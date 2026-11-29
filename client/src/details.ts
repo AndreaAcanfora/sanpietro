@@ -1,0 +1,390 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { BASE } from './world';
+
+export interface DetailsIndex {
+  chunk: number;
+  walls: { x: number; y: number; tris: number }[];
+  trees: { x: number; y: number; n: number }[];
+}
+export interface Boat { x: number; z: number; yaw: number; len: number; sail: boolean; c: number }
+
+const NOISE = /* glsl */ `
+float dh(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float dn(vec2 p) {
+  vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(dh(i), dh(i + vec2(1, 0)), u.x), mix(dh(i + vec2(0, 1)), dh(i + vec2(1, 1)), u.x), u.y);
+}`;
+
+// ----------------------------------------------------------------------------- walls
+
+/**
+ * Walls, fences, hedges and port structures share one material. COLOR_0.a is the kind:
+ * 1.0 dry stone, ~0.98 rock, ~0.9 concrete, ~0.78 plaster, 0.5 wire fence, 0.25 hedge.
+ */
+export function wallMaterial(): THREE.MeshStandardMaterial {
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide });
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vWUv; varying float vWKind; varying vec3 vWW;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWUv = uv; vWKind = color.a; vWW = (modelMatrix * vec4(position, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec2 vWUv; varying float vWKind; varying vec3 vWW;\n${NOISE}`)
+      .replace('#include <color_fragment>', `diffuseColor.rgb *= pow(vColor.rgb, vec3(2.2));
+diffuseColor.a = 1.0;
+{
+  float dist = length(vWW - cameraPosition);
+  vec2 u = vWUv;
+  if (vWKind > 0.99 || (vWKind > 0.97 && vWKind < 0.99)) {
+    // dry stone / rock: irregular stones (Voronoi cells) with dark gaps
+    vec2 q = u * vec2(3.2, 4.2);
+    vec2 iq = floor(q), fq = fract(q);
+    float d1 = 8.0, d2 = 8.0; vec2 id = vec2(0.0);
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 g = vec2(float(i), float(j));
+      vec2 o = vec2(dh(iq + g), dh(iq + g + 17.3)) * 0.8 + 0.1;
+      float d = length(g + o - fq);
+      if (d < d1) { d2 = d1; d1 = d; id = iq + g; } else if (d < d2) { d2 = d; }
+    }
+    float edge = smoothstep(0.03, 0.16, d2 - d1);
+    float tone = 0.7 + 0.55 * dh(id) + 0.12 * dn(u * 11.0);
+    diffuseColor.rgb *= tone * mix(0.35, 1.0, edge);
+  } else if (vWKind > 0.85) {
+    diffuseColor.rgb *= 0.9 + 0.12 * dn(u * 3.0) + 0.06 * dn(u * 21.0);  // concrete
+  } else if (vWKind > 0.7) {
+    diffuseColor.rgb *= 0.93 + 0.1 * dn(u * vec2(0.7, 2.0));             // plaster
+    diffuseColor.rgb *= mix(0.8, 1.0, smoothstep(0.0, 0.5, u.y));
+  } else if (vWKind > 0.4) {
+    // wire mesh fence: posts every 2.5 m, diamond mesh, thinned with distance
+    float post = step(fract(u.x / 2.5), 0.03);
+    vec2 g = fract(vec2(u.x + u.y, u.x - u.y) * 9.0);
+    float wire = step(min(min(g.x, 1.0 - g.x), min(g.y, 1.0 - g.y)), 0.09);
+    float keep = max(post, wire * (1.0 - smoothstep(15.0, 45.0, dist)));
+    keep = max(keep, step(dh(gl_FragCoord.xy), 0.12) * smoothstep(15.0, 45.0, dist));
+    if (keep < 0.5 || u.y < -0.1) discard;
+  } else {
+    // hedge: leafy clumps
+    float leaf = dn(u * 6.0) * 0.6 + dn(u * 23.0) * 0.4;
+    diffuseColor.rgb *= 0.6 + 0.8 * leaf;
+  }
+}`);
+  };
+  return mat;
+}
+
+export class Walls {
+  readonly group = new THREE.Group();
+  private loaded = new Map<string, THREE.Object3D | 'loading'>();
+  private loader = new GLTFLoader();
+  radius = 1500;
+
+  constructor(private index: DetailsIndex, private mat: THREE.Material) {}
+
+  update(x: number, z: number) {
+    const C = this.index.chunk;
+    for (const c of this.index.walls) {
+      const key = `${c.x}_${c.y}`;
+      // distance from the camera to the chunk square
+      const dx = Math.max(c.x * C - x, 0, x - (c.x + 1) * C);
+      const dz = Math.max(-(c.y + 1) * C - z, 0, z + c.y * C);
+      const near = Math.hypot(dx, dz) < this.radius;
+      const have = this.loaded.get(key);
+      if (near && !have) {
+        this.loaded.set(key, 'loading');
+        this.loader.loadAsync(`${BASE}walls/${key}.glb`).then((g) => {
+          if (this.loaded.get(key) !== 'loading') return;
+          g.scene.traverse((o) => {
+            const m = o as THREE.Mesh;
+            if (m.isMesh) { m.material = this.mat; m.castShadow = true; m.receiveShadow = true; }
+          });
+          g.scene.position.set(c.x * C, 0, -c.y * C);
+          this.group.add(g.scene);
+          this.loaded.set(key, g.scene);
+        }).catch(() => this.loaded.delete(key));
+      } else if (!near && have && have !== 'loading') {
+        this.group.remove(have);
+        have.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); });
+        this.loaded.delete(key);
+      } else if (!near && have === 'loading') {
+        this.loaded.delete(key);
+      }
+    }
+  }
+}
+
+// ----------------------------------------------------------------------------- trees
+
+/** Unit tree shapes (height 1, crown radius 1), vertex colour green channel > 0.9 marks the crown. */
+function treeGeometry(kind: number, detail: number): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const paint = (g: THREE.BufferGeometry, rgb: [number, number, number]) => {
+    const n = g.getAttribute('position').count;
+    const col = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) col.set(rgb, i * 3);
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    return g;
+  };
+  const trunk = (h: number, r: number) => {
+    const g = new THREE.CylinderGeometry(r * 0.7, r, h, detail ? 5 : 3, 1, true);
+    g.translate(0, h / 2, 0);
+    return paint(g, [0.28, 0.2, 0.13]);
+  };
+  const crown = (y: number, ry: number, rx = 1) => {
+    const g = new THREE.IcosahedronGeometry(1, detail);
+    // lumpy crown: push each vertex in or out by a hash of its position (shared corners move together)
+    const pa = g.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < pa.count; i++) {
+      const x = pa.getX(i), yy = pa.getY(i), z = pa.getZ(i);
+      const h = Math.abs(Math.sin(x * 12.9898 + yy * 78.233 + z * 37.719) * 43758.5453) % 1;
+      const k = 0.78 + 0.4 * h;
+      pa.setXYZ(i, x * k, yy * (0.85 + 0.25 * h), z * k);
+    }
+    g.scale(rx, ry, rx);
+    g.translate(0, y, 0);
+    return paint(g, [1, 1, 1]);
+  };
+  if (kind === 2) {        // umbrella / Aleppo pine
+    if (detail) parts.push(trunk(0.75, 0.07));
+    parts.push(crown(0.8, 0.2));
+  } else if (kind === 1) { // broadleaf: olive, carob, eucalyptus
+    if (detail) parts.push(trunk(0.45, 0.08));
+    parts.push(crown(0.6, 0.4, 0.95));
+  } else {                 // shrub: lentisk, juniper
+    parts.push(crown(0.45, 0.5));
+  }
+  const g = mergeGeometries(parts.map((p) => p.index ? p.toNonIndexed() : p));
+  g.deleteAttribute('uv');
+  g.computeVertexNormals();
+  return g;
+}
+
+function treeMaterial(time: { value: number }): THREE.MeshStandardMaterial {
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true });
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = time;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uTime;')
+      .replace('#include <color_vertex>', `#ifdef USE_INSTANCING_COLOR
+vColor = vec4(color.g > 0.9 ? instanceColor.rgb : color.rgb, 1.0);
+#else
+vColor = vec4(color.rgb, 1.0);
+#endif`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+{
+  // gentle wind on the crown
+  vec3 o = instanceMatrix[3].xyz;
+  float sway = sin(uTime * 1.3 + o.x * 0.13 + o.z * 0.11) * 0.025 * smoothstep(0.3, 1.0, position.y);
+  transformed.x += sway; transformed.z += sway * 0.6;
+}`);
+  };
+  return mat;
+}
+
+// shrub (lentisk), broadleaf (olive), pine: sRGB 0-255
+const TREE_RGB = [[92, 104, 58], [104, 116, 68], [70, 96, 52]];
+
+interface TreeChunk { key: string; n: number; x: Float32Array; z: Float32Array; y: Float32Array; h: Float32Array; r: Float32Array; col: Uint8Array; cls: Uint8Array }
+
+/**
+ * All loaded trees, drawn with one InstancedMesh per class and level of detail; the instance
+ * lists are rebuilt around the camera when it has moved enough.
+ */
+export class Trees {
+  readonly group = new THREE.Group();
+  readonly time = { value: 0 };
+  private chunks = new Map<string, TreeChunk | 'loading'>();
+  private meshes: THREE.InstancedMesh[][] = [];  // [class][lod]
+  private last = new THREE.Vector3(1e9, 0, 1e9);
+  private dirty = true;
+  near = 260;      // detailed trees within (m)
+  far = 1800;      // trees drawn within (m)
+  shrubFar = 650;  // shrubs drawn within (m)
+  loadRadius = 2000;
+
+  constructor(private index: DetailsIndex) {
+    const mat = treeMaterial(this.time);
+    const caps = [[6000, 30000], [8000, 60000], [4000, 30000]];
+    for (let k = 0; k < 3; k++) {
+      this.meshes.push([0, 1].map((lod) => {
+        const m = new THREE.InstancedMesh(treeGeometry(k, lod === 0 ? 1 : 0), mat, caps[k][lod]);
+        m.count = 0;
+        m.frustumCulled = false;
+        m.castShadow = lod === 0;
+        m.receiveShadow = true;
+        m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(caps[k][lod] * 3), 3);
+        this.group.add(m);
+        return m;
+      }));
+    }
+  }
+
+  async loadChunk(c: { x: number; y: number; n: number }) {
+    const key = `${c.x}_${c.y}`;
+    this.chunks.set(key, 'loading');
+    const buf = await (await fetch(`${BASE}trees/${key}.bin`)).arrayBuffer();
+    const n = new DataView(buf).getUint32(0, true);
+    const i16 = new Int16Array(buf, 4, n * 5);
+    const u8 = new Uint8Array(buf, 4 + n * 10, n * 4);
+    const C = this.index.chunk;
+    const t: TreeChunk = { key, n, x: new Float32Array(n), z: new Float32Array(n), y: new Float32Array(n), h: new Float32Array(n),
+      r: new Float32Array(n), col: new Uint8Array(n * 3), cls: new Uint8Array(n) };
+    for (let i = 0; i < n; i++) {
+      t.x[i] = c.x * C + i16[i * 5] / 10;
+      t.z[i] = -c.y * C + i16[i * 5 + 1] / 10;
+      t.y[i] = i16[i * 5 + 2] / 10;
+      t.h[i] = i16[i * 5 + 3] / 10;
+      t.r[i] = i16[i * 5 + 4] / 10;
+      t.col.set([u8[i * 4], u8[i * 4 + 1], u8[i * 4 + 2]], i * 3);
+      t.cls[i] = u8[i * 4 + 3];
+    }
+    this.chunks.set(key, t);
+    this.dirty = true;
+  }
+
+  update(cam: THREE.Vector3) {
+    const C = this.index.chunk;
+    for (const c of this.index.trees) {
+      const key = `${c.x}_${c.y}`;
+      const d = Math.hypot((c.x + 0.5) * C - cam.x, -(c.y + 0.5) * C - cam.z);
+      if (d < this.loadRadius + C && !this.chunks.has(key)) this.loadChunk(c).catch(() => this.chunks.delete(key));
+      else if (d > this.loadRadius + 2 * C && this.chunks.get(key) && this.chunks.get(key) !== 'loading') { this.chunks.delete(key); this.dirty = true; }
+    }
+    if (!this.dirty && Math.hypot(cam.x - this.last.x, cam.z - this.last.z) < 30) return;
+    this.dirty = false;
+    this.last.copy(cam);
+    const counts = [[0, 0], [0, 0], [0, 0]];
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
+    const col = new THREE.Color();
+    const up = new THREE.Vector3(0, 1, 0);
+    for (const t of this.chunks.values()) {
+      if (t === 'loading') continue;
+      for (let i = 0; i < t.n; i++) {
+        const k = t.cls[i];
+        const d = Math.hypot(t.x[i] - cam.x, t.z[i] - cam.z);
+        if (d > (k === 0 ? this.shrubFar : this.far)) continue;
+        const lod = d < this.near ? 0 : 1;
+        const mesh = this.meshes[k][lod];
+        const j = counts[k][lod];
+        if (j >= mesh.instanceMatrix.count) continue;
+        counts[k][lod]++;
+        const seed = (t.x[i] * 12.9898 + t.z[i] * 78.233) % 6.283;
+        q.setFromAxisAngle(up, seed);
+        s.set(t.r[i], t.h[i], t.r[i]);
+        p.set(t.x[i], t.y[i] - 0.15, t.z[i]);
+        m4.compose(p, q, s);
+        mesh.setMatrixAt(j, m4);
+        // crowns: half orthophoto colour (brightened, the photo includes their shadow), half a
+        // natural colour for the species, so the blurry interior imagery does not turn them teal
+        const base = TREE_RGB[k];
+        const v = 0.9 + 0.2 * (((seed * 1000) % 1) + 1) % 1;
+        col.setRGB(Math.min(0.5 * t.col[i * 3] * 1.3 + 0.5 * base[0] * v, 255) / 255,
+          Math.min(0.5 * t.col[i * 3 + 1] * 1.3 + 0.5 * base[1] * v, 255) / 255,
+          Math.min(0.5 * t.col[i * 3 + 2] * 1.1 + 0.5 * base[2] * v, 255) / 255, THREE.SRGBColorSpace);
+        mesh.setColorAt(j, col);
+      }
+    }
+    for (let k = 0; k < 3; k++) for (let lod = 0; lod < 2; lod++) {
+      const m = this.meshes[k][lod];
+      m.count = counts[k][lod];
+      m.instanceMatrix.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+    }
+  }
+
+  get drawn(): number { return this.meshes.flat().reduce((a, m) => a + m.count, 0); }
+}
+
+// ----------------------------------------------------------------------------- boats
+
+/** Unit boat: length 1 along -z (bow at z = -0.5), waterline at y = 0. */
+function hullGeometry(): THREE.BufferGeometry {
+  const st = 14;
+  const pos: number[] = [], col: number[] = [];
+  const station = (i: number) => {
+    const t = i / (st - 1);            // 0 stern .. 1 bow
+    const z = 0.5 - t;
+    const w = 0.165 * Math.pow(Math.min(1, (1 - t) * 2.4), 0.55) * (t < 0.05 ? 0.92 : 1) + 0.002;
+    const top = 0.11 + 0.035 * t * t;  // sheer rises to the bow
+    const keel = -0.05 * (1 - Math.pow(t, 3));
+    return { z, w, top, keel };
+  };
+  const tri = (a: number[], b: number[], c: number[], rgb: number[]) => { pos.push(...a, ...b, ...c); col.push(...rgb, ...rgb, ...rgb); };
+  const hull = [1, 1, 1], stripe = [0.75, 0.75, 0.78], deck = [0.78, 0.7, 0.58], bottom = [0.55, 0.2, 0.18];
+  for (let i = 0; i < st - 1; i++) {
+    const a = station(i), b = station(i + 1);
+    for (const sgn of [1, -1]) {
+      const aT = [sgn * a.w, a.top, a.z], bT = [sgn * b.w, b.top, b.z];
+      const aM = [sgn * a.w * 0.92, 0.02, a.z], bM = [sgn * b.w * 0.92, 0.02, b.z];
+      const aK = [0, a.keel, a.z], bK = [0, b.keel, b.z];
+      const o = sgn > 0;
+      if (o) { tri(aT, aM, bT, hull); tri(bT, aM, bM, hull); tri(aM, aK, bM, bottom); tri(bM, aK, bK, bottom); }
+      else { tri(aT, bT, aM, hull); tri(bT, bM, aM, hull); tri(aM, bM, aK, bottom); tri(bM, bK, aK, bottom); }
+    }
+    tri([-a.w, a.top - 0.01, a.z], [a.w, a.top - 0.01, a.z], [b.w, b.top - 0.01, b.z], deck);
+    tri([-a.w, a.top - 0.01, a.z], [b.w, b.top - 0.01, b.z], [-b.w, b.top - 0.01, b.z], deck);
+  }
+  const s0 = station(0); // transom
+  tri([s0.w, s0.top, s0.z], [-s0.w, s0.top, s0.z], [0, s0.keel, s0.z], stripe);
+  // small cabin
+  const cabin = new THREE.BoxGeometry(0.17, 0.07, 0.22).toNonIndexed();
+  cabin.translate(0, 0.14, 0.02);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  const cc = new Float32Array(cabin.getAttribute('position').count * 3).fill(0.93);
+  cabin.setAttribute('color', new THREE.BufferAttribute(cc, 3));
+  cabin.deleteAttribute('uv');
+  cabin.deleteAttribute('normal');
+  const merged = mergeGeometries([g, cabin]);
+  merged.computeVertexNormals();
+  return merged;
+}
+
+const HULL_COLORS = [0xf4f4f2, 0xf4f4f2, 0xf0efe9, 0x1f3d6b, 0xf4f4f2, 0x8a1f1f, 0x2a6f8a];
+
+export class Boats {
+  readonly group = new THREE.Group();
+  private hulls: THREE.InstancedMesh;
+  private masts: THREE.InstancedMesh;
+  private m4 = new THREE.Matrix4();
+  private q = new THREE.Quaternion();
+  private e = new THREE.Euler();
+
+  constructor(private boats: Boat[]) {
+    const hullMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: THREE.DoubleSide });
+    this.hulls = new THREE.InstancedMesh(hullGeometry(), hullMat, boats.length);
+    const col = new THREE.Color();
+    boats.forEach((b, i) => this.hulls.setColorAt(i, col.setHex(HULL_COLORS[b.c % HULL_COLORS.length])));
+    const sails = boats.filter((b) => b.sail);
+    const mastGeo = new THREE.CylinderGeometry(0.06, 0.08, 1, 5);
+    mastGeo.translate(0, 0.5, 0);
+    this.masts = new THREE.InstancedMesh(mastGeo, new THREE.MeshStandardMaterial({ color: 0xd8d8d8, roughness: 0.4, metalness: 0.6 }), Math.max(sails.length, 1));
+    this.masts.count = sails.length;
+    for (const m of [this.hulls, this.masts]) { m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; this.group.add(m); }
+    this.update(0);
+  }
+
+  update(t: number) {
+    let j = 0;
+    const s = new THREE.Vector3(), p = new THREE.Vector3();
+    this.boats.forEach((b, i) => {
+      const ph = b.x * 0.37 + b.z * 0.21;
+      const heave = Math.sin(t * 1.1 + ph) * 0.06;
+      this.e.set(Math.sin(t * 0.9 + ph) * 0.015, b.yaw, Math.sin(t * 1.3 + ph * 1.7) * 0.03, 'YXZ');
+      this.q.setFromEuler(this.e);
+      p.set(b.x, heave, b.z);
+      s.setScalar(b.len);
+      this.m4.compose(p, this.q, s);
+      this.hulls.setMatrixAt(i, this.m4);
+      if (b.sail) {
+        p.set(b.x, heave + 0.1 * b.len, b.z);
+        s.set(1, b.len * 1.25, 1);
+        this.m4.compose(p, this.q, s);
+        this.masts.setMatrixAt(j++, this.m4);
+      }
+    });
+    this.hulls.instanceMatrix.needsUpdate = true;
+    this.masts.instanceMatrix.needsUpdate = true;
+  }
+}

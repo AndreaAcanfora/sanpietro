@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { buildingMaterial, loadBuildings } from './buildings';
+import { Boats, Trees, Walls, wallMaterial, type Boat, type DetailsIndex } from './details';
 import { Player } from './player';
 import { Terrain } from './terrain';
 import { createWater } from './water';
@@ -66,12 +67,19 @@ async function main() {
   const buildings = await loadBuildings(bindex, buildingMaterial(), (d, t) => { status.textContent = `Edifici ${d}/${t}…`; });
   scene.add(buildings);
 
+  const details = await loadJSON<DetailsIndex>('details.json');
+  const walls = new Walls(details, wallMaterial());
+  const trees = new Trees(details);
+  const boats = new Boats(await loadJSON<Boat[]>('boats.json'));
+  scene.add(walls.group, trees.group, boats.group);
+
   const player = new Player(camera, terrain, canvas);
   // start: Carloforte waterfront, looking at the town (or ?x=&z=&yaw= for tests)
   const start = places.find((p) => /Municipio/i.test(p.name)) ?? places[0];
   const sx = Number(params.get('x') ?? (start ? start.x + 40 : 0));
   const sz = Number(params.get('z') ?? (start ? start.z + 20 : 0));
   terrain.update(sx, sz);
+  walls.update(sx, sz);
   if (params.has('fly')) player.fly = true;
   player.place(sx, sz, Number(params.get('yaw') ?? 1.9), params.has('y') ? Number(params.get('y')) : undefined);
   player.pitch = Number(params.get('pitch') ?? 0);
@@ -136,7 +144,14 @@ async function main() {
     const t = timer.getElapsed();
     player.update(dt);
     streamT += dt;
-    if (streamT > 0.25) { streamT = 0; terrain.update(player.pos.x, player.pos.z); }
+    if (streamT > 0.25) {
+      streamT = 0;
+      terrain.update(player.pos.x, player.pos.z);
+      walls.update(player.pos.x, player.pos.z);
+      trees.update(player.pos);
+    }
+    trees.time.value = t;
+    if (Math.floor(t * 30) !== Math.floor((t - dt) * 30)) boats.update(t);
 
     // shadow box follows the player, snapped to shadow texels to avoid shimmering
     const fx = Math.round(player.pos.x / texel) * texel, fz = Math.round(player.pos.z / texel) * texel;
@@ -158,7 +173,7 @@ async function main() {
       hud.textContent = [
         `${fps.toFixed(0)} fps   ${(1000 / Math.max(fps, 1)).toFixed(1)} ms`,
         `draw ${info.render.calls}   tris ${(info.render.triangles / 1e3).toFixed(0)}k`,
-        `tiles ${terrain.loadedCount} (+${terrain.pending})   tex ${info.memory.textures}`,
+        `tiles ${terrain.loadedCount} (+${terrain.pending})   tex ${info.memory.textures}   alberi ${trees.drawn}`,
         `UTM ${e.toFixed(0)} E ${n.toFixed(0)} N   h ${player.pos.y.toFixed(1)} m`,
         player.fly ? 'volo libero' : 'a piedi',
       ].join('\n');
@@ -173,7 +188,7 @@ async function main() {
     requestAnimationFrame(frame);
   }
   frame();
-  (window as unknown as { __game: unknown }).__game = { player, terrain, renderer, camera };
+  (window as unknown as { __game: unknown }).__game = { player, terrain, renderer, camera, trees, walls, boats };
 }
 
 main().catch((e) => {

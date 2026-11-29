@@ -66,7 +66,71 @@ interface Loaded {
   mesh?: THREE.Mesh;
   stride: number;
   tex?: THREE.Texture;
+  mask?: THREE.Texture;
   state: 'loading' | 'ready';
+}
+
+const NOISE = /* glsl */ `
+float th(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float tn(vec2 p) {
+  vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(th(i), th(i + vec2(1, 0)), u.x), mix(th(i + vec2(0, 1)), th(i + vec2(1, 1)), u.x), u.y);
+}`;
+
+/**
+ * Ground detail on top of the orthophoto. The mask (R asphalt, G stone paving, B cover class)
+ * says what the ground is; the shader keeps the photo colour and adds close-range texture.
+ */
+export function detailTerrainMaterial(map: THREE.Texture, mask: THREE.Texture): THREE.MeshStandardMaterial {
+  const mat = new THREE.MeshStandardMaterial({ map, roughness: 1, metalness: 0 });
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uMask = { value: mask };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTW;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvTW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying vec3 vTW; uniform sampler2D uMask;
+${NOISE}`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+{
+  vec3 m = texture2D(uMask, vMapUv).rgb;
+  float dist = length(vTW - cameraPosition);
+  float k = 1.0 - smoothstep(40.0, 260.0, dist);
+  vec2 p = vTW.xz;
+  vec3 c = diffuseColor.rgb;
+  float n1 = tn(p * 1.3), n2 = tn(p * 5.1), n3 = tn(p * 17.0), n4 = tn(p * 0.23);
+  float cover = floor(m.b * 4.0 + 0.5);
+  // every ground: soft large-scale variation and fine grain
+  c *= 0.92 + 0.16 * n4;
+  if (cover == 1.0) {        // fields and meadows: grass streaks
+    c *= 1.0 + k * (0.22 * (tn(p * vec2(3.0, 11.0)) - 0.5) + 0.12 * (n3 - 0.5));
+  } else if (cover == 2.0) { // macchia: dark clumps
+    float clump = smoothstep(0.45, 0.75, tn(p * 0.9) * 0.6 + n2 * 0.4);
+    c *= 1.0 + k * (-0.18 * clump + 0.12 * (n3 - 0.5));
+  } else if (cover == 3.0) { // pine wood: needles and shade
+    c *= 1.0 + k * (-0.25 * smoothstep(0.4, 0.8, n1) + 0.15 * (n3 - 0.5));
+  } else if (cover == 4.0) { // dirt track: sandy, pebbles
+    c = mix(c, c * vec3(1.12, 1.06, 0.96), k);
+    c *= 1.0 + k * (0.18 * (n3 - 0.5) - 0.25 * step(0.92, th(floor(p * 9.0))));
+  } else {                   // bare rock and urban ground
+    c *= 1.0 + k * (0.16 * (n2 - 0.5) + 0.1 * (n3 - 0.5));
+  }
+  // asphalt: replace the photo, keep a little of its tone (patches, stains)
+  float lum = dot(c, vec3(0.3, 0.59, 0.11));
+  vec3 asph = vec3(0.055, 0.056, 0.06) * (0.75 + 0.5 * lum / 0.15) * (0.9 + 0.2 * n2 + k * 0.15 * (n3 - 0.5));
+  c = mix(c, clamp(asph, 0.0, 0.25), m.r * 0.85);
+  // stone paving: staggered blocks with joints
+  vec2 q = p * vec2(2.4, 3.4);
+  q.x += step(1.0, mod(floor(q.y), 2.0)) * 0.5;
+  vec2 f = fract(q);
+  float joint = 1.0 - smoothstep(0.0, 0.07, min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)) * 1.4);
+  vec3 stone = vec3(0.36, 0.33, 0.28) * (0.85 + 0.3 * th(floor(q))) * (1.0 - 0.45 * joint * k);
+  c = mix(c, stone, m.g * 0.8);
+  diffuseColor.rgb = c;
+}`);
+  };
+  return mat;
 }
 
 /** Detailed terrain tiles streamed around the camera, plus the always-on far terrain. */
@@ -180,14 +244,18 @@ uniform sampler2D uMask; uniform vec2 uMaskOrigin; uniform vec2 uMaskSize;`)
     this.tiles.set(key, entry);
     this.inflight++;
     try {
-      const [h, tex] = await Promise.all([loadHeights(`terrain/${key}.bin`), this.texLoader.loadAsync(`${BASE}ortho/${key}.jpg`)]);
+      const [h, tex, mask] = await Promise.all([loadHeights(`terrain/${key}.bin`), this.texLoader.loadAsync(`${BASE}ortho/${key}.jpg`),
+        this.texLoader.loadAsync(`${BASE}masks/${key}.png`)]);
+      mask.colorSpace = THREE.NoColorSpace;
+      mask.wrapS = mask.wrapT = THREE.ClampToEdgeWrapping;
+      entry.mask = mask;
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = this.anisotropy;
       tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
       entry.heights = h;
       entry.tex = tex;
-      if (this.tiles.get(key) !== entry) { tex.dispose(); return; }
-      const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 1, metalness: 0 });
+      if (this.tiles.get(key) !== entry) { tex.dispose(); mask.dispose(); return; }
+      const mat = detailTerrainMaterial(tex, mask);
       entry.mesh = new THREE.Mesh(gridGeometry(h, this.world.n, this.world.n, this.world.tile / (this.world.n - 1), stride), mat);
       entry.mesh.position.set(info.x * this.world.tile, 0, -(info.y + 1) * this.world.tile);
       entry.mesh.receiveShadow = true;
@@ -216,6 +284,7 @@ uniform sampler2D uMask; uniform vec2 uMaskOrigin; uniform vec2 uMaskSize;`)
       (t.mesh.material as THREE.Material).dispose();
     }
     t.tex?.dispose();
+    t.mask?.dispose();
     this.setMask(t.info, false);
     this.tiles.delete(key);
   }

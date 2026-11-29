@@ -58,9 +58,13 @@ def wfs_layer(name: str) -> bytes:
 
 
 def fetch_dbgt() -> None:
-    for layer in ("dbgt_10k_22_v05_02_edificio_ingombro_suolo",
-                  "dbgt_10k_22_v05_02_edificio_minore_ingombro_suolo",
-                  "dbgt_10k_22_v05_02_elemento_copertura",
+    v = "dbgt_10k_22_v05_"
+    for layer in (v + "02_edificio_ingombro_suolo", v + "02_edificio_minore_ingombro_suolo", v + "02_elemento_copertura",
+                  v + "01_area_stradale", v + "01_elemento_stradale", v + "01_area_circolazione_pedonale",
+                  v + "02_muro_divisione_arc", v + "02_muro_sostegno_arc", v + "02_muro_sostegno_plg",
+                  v + "02_opera_portuale_arc", v + "02_opera_portuale_plg", v + "02_elemento_divisorio",
+                  v + "06_albero", v + "06_bosco", v + "06_coltura_agricola", v + "06_pascolo_incolto",
+                  v + "06_area_verde_plg", v + "04_linea_costa_marina",
                   "QU2k_fasciacostiera2008_DTM_DSM1m"):
         cached(RAW / "dbgt" / f"{layer}.json", lambda layer=layer: wfs_layer(layer))
 
