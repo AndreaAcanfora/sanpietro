@@ -52,10 +52,14 @@ diffuseColor.a = 1.0;
     diffuseColor.rgb *= tone * mix(0.35, 1.0, edge);
   } else if (vWKind > 0.85) {
     diffuseColor.rgb *= 0.9 + 0.12 * dn(u * 3.0) + 0.06 * dn(u * 21.0);  // concrete
+  } else if (vWKind > 0.80) {
+    // rusticated plaster: horizontal grooves every 0.45 m
+    float gy = fract(u.y / 0.45);
+    diffuseColor.rgb *= (0.93 + 0.08 * dn(u * vec2(0.7, 2.0))) * mix(0.62, 1.0, smoothstep(0.0, 0.06, min(gy, 1.0 - gy)));
   } else if (vWKind > 0.7) {
     diffuseColor.rgb *= 0.93 + 0.1 * dn(u * vec2(0.7, 2.0));             // plaster
     diffuseColor.rgb *= mix(0.8, 1.0, smoothstep(0.0, 0.5, u.y));
-  } else if (vWKind > 0.45) {
+  } else if (vWKind > 0.47) {
     // wire mesh fence: posts every 2.5 m, diamond mesh, thinned with distance
     float post = step(fract(u.x / 2.5), 0.03);
     vec2 g = fract(vec2(u.x + u.y, u.x - u.y) * 9.0);
@@ -63,6 +67,14 @@ diffuseColor.a = 1.0;
     float keep = max(post, wire * (1.0 - smoothstep(15.0, 45.0, dist)));
     keep = max(keep, step(dh(gl_FragCoord.xy), 0.12) * smoothstep(15.0, 45.0, dist));
     if (keep < 0.5 || u.y < -0.1) discard;
+  } else if (vWKind > 0.42) {
+    // balustrade: vase-shaped balusters every 0.2 m between a base and the handrail
+    float bx = fract(u.x / 0.2) - 0.5;
+    float t = clamp(u.y / 0.9, 0.0, 1.0);
+    float w = 0.12 + 0.1 * sin(3.14159 * clamp((t - 0.12) / 0.76, 0.0, 1.0)) - 0.05 * smoothstep(0.55, 0.7, t) * smoothstep(0.85, 0.7, t);
+    float keep = step(abs(bx), w) + step(u.y, 0.1) + step(0.82, u.y);
+    if (keep < 0.5) discard;
+    diffuseColor.rgb *= 0.9 + 0.15 * (1.0 - abs(bx) / max(w, 0.01));
   } else if (vWKind > 0.3) {
     // wrought-iron railing: vertical bars, top and bottom rails, a band of rings
     float bar = step(fract(u.x / 0.13), 0.16);

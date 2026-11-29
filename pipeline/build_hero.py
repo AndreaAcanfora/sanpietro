@@ -27,7 +27,7 @@ from overrides import HEROES as HEROES_DIR, load_building_overrides, replaced_bu
 from glb import write_glb
 
 CELL_W = 3.1  # must match the building shader
-PLASTER, CONCRETE, RAILING = 200, 230, 96
+PLASTER, CONCRETE, RAILING, RUSTIC, BALUSTRADE = 200, 230, 96, 210, 112
 
 def load_heroes() -> list[dict]:
     return [json.loads(p.read_text()) for p in sorted(HEROES_DIR.glob("*.json"))]
@@ -92,26 +92,57 @@ class Boxes:
                      [[0, 1, 2], [0, 2, 3]])
 
 
-def facade(B: Boxes, a, b, ground, eave, wall_rgb, rnd_key, balcony_share):
-    """Details for one wall edge from a to b (utm), matching the shader window grid."""
+def hexc(h: str) -> np.ndarray:
+    return np.array([int(h[i:i + 2], 16) for i in (1, 3, 5)], np.float32)
+
+
+def facade(B: Boxes, a, b, ground, eave, wall_rgb, rnd_key, balcony_share, style: dict | None = None):
+    """Details for one wall edge from a to b (utm), matching the shader window grid.
+    Returns wall lantern positions [(x, y_utm, height, outward unit)]."""
+    style = style or {}
     L = math.hypot(b[0] - a[0], b[1] - a[1])
     u = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
     n = (u[1], -u[0])  # outward for a CCW exterior ring
-    stone = np.array([236, 230, 218], np.float32)
-    trim = np.clip(wall_rgb * 1.08 + 12, 0, 255)
+    stone = hexc(style["trim_color"]) if "trim_color" in style else np.array([236, 230, 218], np.float32)
+    trim = hexc(style["trim_color"]) if "trim_color" in style else np.clip(wall_rgb * 1.08 + 12, 0, 255)
     iron = np.array([40, 40, 42], np.float32)
+    balcony = style.get("balcony", "iron")
     g = ground
+    gh = float(style.get("ground_height", 3.6))
+    band = hexc(style["ground_color"]) if "ground_color" in style else None
+    band_code = RUSTIC if style.get("rustication") else PLASTER
     # plinth, string courses, cornice
-    B.box(a, u, n, 0, L, -0.05, 0.05, g - 0.3, g + 0.75, wall_rgb * 0.82, PLASTER)
+    B.box(a, u, n, 0, L, -0.05, 0.05, g - 0.3, g + 0.75, (band if band is not None else wall_rgb) * 0.82, PLASTER)
     floors = int(max(1, math.floor((eave - 0.5) / FLOOR + 0.2)))
     for f in range(1, floors):
-        if f * FLOOR < eave - 0.6:
+        if f * FLOOR < eave - 0.6 and not (band is not None and abs(f * FLOOR - gh) < 0.8):
             B.box(a, u, n, 0, L, -0.02, 0.07, g + f * FLOOR - 0.04, g + f * FLOOR + 0.12, trim, PLASTER)
     B.box(a, u, n, -0.05, L + 0.05, -0.02, 0.32, g + eave - 0.32, g + eave + 0.02, stone, CONCRETE)
     cells = int(math.floor(L / CELL_W))
+    off = (L - cells * CELL_W) / 2 if cells >= 1 else L / 2
+    if band is not None:
+        # ground floor band in its own colour, interrupted by the door / shop openings
+        top = g + min(gh, eave - 0.5)
+        B.box(a, u, n, -0.04, L + 0.04, 0.0, 0.14, top - 0.1, top + 0.08, trim, PLASTER)  # band cornice
+        spans = [(0.0, off)] if cells >= 1 else [(0.0, L)]
+        for i in range(cells):
+            c0 = off + i * CELL_W
+            wx0, wx1 = c0 + 0.34 * CELL_W - 0.11, c0 + 0.66 * CELL_W + 0.11
+            spans += [(c0, wx0), (wx1, c0 + CELL_W)]
+            B.box(a, u, n, wx0, wx1, 0, 0.04, g + 2.5, top - 0.1, band, band_code)
+        if cells >= 1:
+            spans.append((off + cells * CELL_W, L))
+        for s0, s1 in spans:
+            if s1 - s0 > 0.02:
+                B.box(a, u, n, s0, s1, 0, 0.04, g + 0.75, top - 0.1, band, band_code)
+    lanterns = []
+    if L >= 7 and cells >= 2:
+        # one wall lantern on a cell boundary near the middle, above the ground floor openings
+        k = cells // 2
+        lu = off + k * CELL_W
+        lanterns.append((a[0] + u[0] * lu, a[1] + u[1] * lu, g + 4.1, n))
     if cells < 1:
-        return
-    off = (L - cells * CELL_W) / 2
+        return lanterns
     for i in range(cells):
         c0 = off + i * CELL_W
         wx0, wx1 = c0 + 0.34 * CELL_W, c0 + 0.66 * CELL_W
@@ -123,25 +154,32 @@ def facade(B: Boxes, a, b, ground, eave, wall_rgb, rnd_key, balcony_share):
                 break
             h = (seed(f"{rnd_key}:{i}:{f}") % 1000) / 1000
             fw = 0.11
-            # frame around the opening
             B.box(a, u, n, wx0 - fw, wx0, 0, 0.06, g + y0, g + y1 + fw, stone, CONCRETE)
             B.box(a, u, n, wx1, wx1 + fw, 0, 0.06, g + y0, g + y1 + fw, stone, CONCRETE)
             B.box(a, u, n, wx0 - fw, wx1 + fw, 0, 0.09, g + y1, g + y1 + 0.16, stone, CONCRETE)
             if ground_floor:
                 continue
-            if f >= 1 and h < balcony_share:
-                # balcony: stone slab on two brackets, iron railing on three sides
+            if f >= 1 and balcony != "none" and h < balcony_share:
                 bx0, bx1, depth = wx0 - 0.32, wx1 + 0.32, 0.85
                 ys = g + y0 - 0.02
                 B.box(a, u, n, bx0, bx1, 0, depth, ys - 0.14, ys, stone, CONCRETE)
                 for bu in (bx0 + 0.15, bx1 - 0.25):
                     B.box(a, u, n, bu, bu + 0.1, 0, depth * 0.8, ys - 0.42, ys - 0.14, stone, CONCRETE)
-                B.quad(a, u, n, bx0 + 0.03, bx1 - 0.03, depth - 0.04, ys, ys + 1.0, iron, RAILING)
-                B.quad_side(a, u, n, bx0 + 0.03, 0.02, depth - 0.04, ys, ys + 1.0, iron, RAILING)
-                B.quad_side(a, u, n, bx1 - 0.03, 0.02, depth - 0.04, ys, ys + 1.0, iron, RAILING)
-                B.box(a, u, n, bx0, bx1, depth - 0.07, depth, ys + 0.96, ys + 1.02, iron, CONCRETE)
+                if balcony == "balustrade":
+                    # stone/terracotta balusters (drawn by the shader) under a solid handrail
+                    bal = trim if "trim_color" in style else np.array([214, 150, 112], np.float32)
+                    B.quad(a, u, n, bx0 + 0.05, bx1 - 0.05, depth - 0.08, ys, ys + 0.9, bal, BALUSTRADE)
+                    B.quad_side(a, u, n, bx0 + 0.05, 0.02, depth - 0.08, ys, ys + 0.9, bal, BALUSTRADE)
+                    B.quad_side(a, u, n, bx1 - 0.05, 0.02, depth - 0.08, ys, ys + 0.9, bal, BALUSTRADE)
+                    B.box(a, u, n, bx0, bx1, depth - 0.14, depth, ys + 0.88, ys + 0.98, bal, CONCRETE)
+                else:
+                    B.quad(a, u, n, bx0 + 0.03, bx1 - 0.03, depth - 0.04, ys, ys + 1.0, iron, RAILING)
+                    B.quad_side(a, u, n, bx0 + 0.03, 0.02, depth - 0.04, ys, ys + 1.0, iron, RAILING)
+                    B.quad_side(a, u, n, bx1 - 0.03, 0.02, depth - 0.04, ys, ys + 1.0, iron, RAILING)
+                    B.box(a, u, n, bx0, bx1, depth - 0.07, depth, ys + 0.96, ys + 1.02, iron, CONCRETE)
             else:
                 B.box(a, u, n, wx0 - 0.08, wx1 + 0.08, 0, 0.16, g + y0 - 0.07, g + y0, stone, CONCRETE)  # sill
+    return lanterns
 
 
 def main():
@@ -163,6 +201,7 @@ def main():
         out = Chunked()
         B = Boxes(out, (cx, cy))
         n_fac = 0
+        lanterns = []
         for oid, poly, attrs in fps:
             if poly.distance(centre) > hero["radius"]:
                 continue
@@ -186,7 +225,10 @@ def main():
                     continue
                 # the shader uses the flat roof height at both ends for flat roofs; with a ridge the
                 # eave applies to the long walls only, gable walls get details up to the eave
-                facade(B, (ax, ay), (bx, by), ground, eave, wall, f"{oid}:{ax:.1f}:{ay:.1f}", hero["balcony_share"])
+                for lx, ly, lh, ln in facade(B, (ax, ay), (bx, by), ground, eave, wall, f"{oid}:{ax:.1f}:{ay:.1f}",
+                                             hero["balcony_share"], d.get("style")):
+                    lanterns.append({"x": round(lx - ORIGIN[0], 2), "z": round(-(ly - ORIGIN[1]), 2), "y": round(lh, 2),
+                                     "yaw": round(math.atan2(-ln[0], ln[1]), 3)})
                 n_fac += 1
         parts = out.parts[(0, 0)]
         pos, nrm = np.concatenate(parts["pos"]), np.concatenate(parts["nrm"])
@@ -199,8 +241,9 @@ def main():
             tx, ty = to_utm(t["x"], t["z"])
             trees.append({**t, "y": round(float(R.ground_at([tx], [ty])[0]), 2)})
         index.append({"id": hero["id"], "name": hero["name"], "x": hero["centre"][0], "z": hero["centre"][1],
-                      "exclude": hero["exclude"], "glb": f"hero/{hero['id']}.glb", "trees": trees})
-        print(f"{hero['id']}: {n_fac} facades, {len(idx) // 3} triangles, {len(trees)} trees")
+                      "exclude": hero["exclude"], "glb": f"hero/{hero['id']}.glb", "trees": trees,
+                      "lanterns": lanterns, "benches": hero.get("benches", True)})
+        print(f"{hero['id']}: {n_fac} facades, {len(idx) // 3} triangles, {len(trees)} trees, {len(lanterns)} lanterns")
     write_json(OUT / "hero.json", index)
 
 

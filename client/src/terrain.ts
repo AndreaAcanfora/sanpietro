@@ -123,13 +123,14 @@ ${NOISE}`)
   float lum = dot(c, vec3(0.3, 0.59, 0.11));
   vec3 asph = vec3(0.055, 0.056, 0.06) * (0.75 + 0.5 * lum / 0.15) * (0.9 + 0.2 * n2 + k * 0.15 * (n3 - 0.5));
   c = mix(c, clamp(asph, 0.0, 0.25), m.r * 0.85);
-  // stone paving: staggered blocks with joints
-  vec2 q = p * vec2(2.4, 3.4);
-  q.x += step(1.0, mod(floor(q.y), 2.0)) * 0.5;
+  // stone paving: large smooth slabs, warm beige-pink (as in Carloforte's pedestrian streets)
+  vec2 q = p * vec2(1.15, 1.75);
+  q.x += th(vec2(floor(q.y), 5.0)) * 0.8;
   vec2 f = fract(q);
-  float joint = 1.0 - smoothstep(0.0, 0.07, min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)) * 1.4);
-  vec3 stone = vec3(0.36, 0.33, 0.28) * (0.85 + 0.3 * th(floor(q))) * (1.0 - 0.45 * joint * k);
-  c = mix(c, stone, m.g * 0.8);
+  float joint = 1.0 - smoothstep(0.0, 0.035, min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)));
+  float slab = th(floor(q));
+  vec3 stone = vec3(0.50, 0.38, 0.31) * (0.9 + 0.16 * slab) * (0.96 + 0.08 * tn(p * 3.0)) * (1.0 - 0.3 * joint * k);
+  c = mix(c, stone, m.g * 0.85);
   diffuseColor.rgb = c;
   // street lamps: warm pools of light at night
   float pool = texture2D(uLights, vMapUv).r;
