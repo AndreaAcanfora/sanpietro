@@ -1,0 +1,19 @@
+html, body { margin: 0; height: 100%; overflow: hidden; background: #9fb8cc; font: 13px/1.4 system-ui, sans-serif; color: #fff; }
+#view { display: block; width: 100vw; height: 100vh; }
+#hud { position: fixed; top: 8px; left: 8px; padding: 6px 8px; background: rgba(0,0,0,.45); border-radius: 6px; font: 12px/1.45 ui-monospace, monospace; white-space: pre; pointer-events: none; }
+#hud[hidden] { display: none; }
+#place { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); font-size: 15px; text-shadow: 0 1px 3px #000a; pointer-events: none; }
+#credits { position: fixed; bottom: 4px; right: 8px; font-size: 10.5px; opacity: .8; text-shadow: 0 1px 2px #000; max-width: 70vw; text-align: right; }
+#intro { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(10,25,40,.35); cursor: pointer; }
+#intro[hidden] { display: none; }
+.card { background: rgba(10,20,30,.78); padding: 20px 26px; border-radius: 10px; min-width: 300px; }
+.card h1 { margin: 0 0 6px; font-size: 22px; font-weight: 600; }
+.card h1 span { color: #f0c27a; }
+.card td { padding: 2px 14px 2px 0; }
+.card td:first-child { color: #f0c27a; font-weight: 600; }
+#places { position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%); max-height: 70vh; overflow: auto; background: rgba(10,20,30,.9); border-radius: 10px; padding: 10px; min-width: 320px; }
+#places button { display: block; width: 100%; text-align: left; background: none; border: 0; color: #fff; padding: 5px 8px; font: inherit; cursor: pointer; border-radius: 4px; }
+#places button:hover, #places button:focus { background: #f0c27a33; outline: none; }
+#places h2 { margin: 4px 8px 8px; font-size: 15px; }
+#places small { opacity: .55; margin-left: 6px; }
+#places input { width: calc(100% - 16px); margin: 0 8px 8px; padding: 6px 8px; border-radius: 6px; border: 1px solid #fff4; background: #0006; color: #fff; font: inherit; }

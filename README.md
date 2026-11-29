@@ -1,5 +1,65 @@
 # San Pietro 1:1
 
-A browser game that recreates the Isola di San Pietro (Carloforte, Sardinia) at 1:1 scale with Three.js.
+The Isola di San Pietro (Carloforte, Sardinia) at 1:1 scale in the browser, built with Three.js
+from open data: LiDAR terrain, orthophotos and every building footprint on the island.
 
-Work in progress. See `docs/` for the plan.
+![Carloforte from above](docs/img/carloforte.jpg)
+
+| Street level in Carloforte | Capo Sandalo |
+| --- | --- |
+| ![street](docs/img/street.jpg) | ![Capo Sandalo](docs/img/capo-sandalo.jpg) |
+
+## What is in it (v0.1)
+
+- **Terrain**: the whole island (50.9 km²) from the regional LiDAR 2008 DTM at 1 m, streamed in
+  250 m tiles around the player (full detail within ~380 m, 4x coarser up to ~1.1 km) over an
+  always-loaded far terrain at 32 m. The sea floor is a simple slope away from the coast.
+- **Imagery**: the 2022 coastal orthophoto of Regione Sardegna (~20 cm, resampled to ~0.5 m);
+  the patch in the middle of the island the flight does not cover is filled with
+  Sentinel-2 cloudless 2016 (10 m), colour-matched.
+- **Buildings**: 4,642 footprints (OpenStreetMap, joined with the regional DBGT 10k for use,
+  state and names). Heights come from the LiDAR building DSM; pitched roofs are detected from
+  the spread of roof heights. Roof colours are read from the orthophoto, facades use a
+  Carloforte palette, and windows, green shutters and doors are drawn by the shader.
+  The whole island is ~93k triangles in 62 chunks (8 MB).
+- **Game**: first-person walk and free fly, sea shader, sky, sun shadows near the player,
+  a teleport menu with 159 named places (beaches, coves, capes, peaks, landmarks).
+
+## Run it
+
+```bash
+make venv          # Python 3.10+ with uv
+make world         # downloads ~500 MB of open data and builds client/public/world (~15 min, 3 GB RAM)
+make client        # npm ci
+make dev           # http://localhost:5173
+```
+
+Controls: click to enter, `W A S D` move, `Shift` run, `Space` jump (up when flying),
+`C` down when flying, `F` free fly, `M` places, `H` technical panel.
+URL parameters for testing: `?x=&z=&y=&yaw=&pitch=&fly&hud&nointro&shadows=0`.
+
+## Layout
+
+```
+pipeline/   Python data pipeline (fetch -> mosaic -> terrain -> buildings -> places)
+client/     Three.js + TypeScript + Vite game
+docs/       plan and notes
+scripts/    screenshot helper (Playwright)
+```
+
+Coordinates: UTM 32N metres; the client uses x = east, y = up, z = south, relative to
+`ORIGIN` in `pipeline/common.py`. The island is ~12 km wide, so float32 is precise to about
+1 mm everywhere: no floating origin is needed.
+
+## Data and licences
+
+| Data | Source | Licence |
+| --- | --- | --- |
+| DTM, DSM, building DSM 1 m (LiDAR 2008) | Regione Autonoma della Sardegna, Geoportale | regional open data, attribution |
+| Orthophoto, coastal flight 2022 | Regione Autonoma della Sardegna (WMS) | regional open data, attribution (to be confirmed) |
+| Sentinel-2 cloudless 2016 | EOX IT Services GmbH | CC BY 4.0 |
+| Building footprints, roads, places | © OpenStreetMap contributors | ODbL |
+| DBGT 10k buildings | Regione Autonoma della Sardegna | regional open data, attribution |
+
+Not used on purpose: the 2022 AGEA orthophoto (watermarked, all rights reserved) and any Google
+Maps, Street View or 3D Tiles content (their terms forbid deriving 3D models).

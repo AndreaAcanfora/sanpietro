@@ -1,0 +1,107 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { BASE, type BuildingIndex } from './world';
+
+/**
+ * One shared material for every building. Windows, shutters and doors are drawn in the
+ * fragment shader from the wall UVs (metres along the wall, metres above ground), so the
+ * geometry stays a few triangles per wall.
+ *   color.a: 1 = wall with windows, 0.5 = plain wall, 0 = roof
+ *   uv  = (metres along this wall edge, metres above ground)
+ *   uv1 = (wall edge length, eave height above ground)
+ */
+export function buildingMaterial(): THREE.MeshStandardMaterial {
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0 });
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>
+#ifndef USE_UV1
+attribute vec2 uv1;
+#endif
+varying vec2 vWall; varying vec2 vEdge; varying float vKind; varying vec3 vWPos2;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+vWall = uv; vEdge = uv1; vKind = color.a;
+vWPos2 = (modelMatrix * vec4(position, 1.0)).xyz;`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying vec2 vWall; varying vec2 vEdge; varying float vKind; varying vec3 vWPos2;
+float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }`)
+      .replace('#include <color_fragment>', `// vertex colours are stored as sRGB bytes: convert to linear here
+diffuseColor.rgb *= pow(vColor.rgb, vec3(2.2));
+diffuseColor.a = 1.0;
+float wallRough = 0.0;
+if (vKind > 0.25) {
+  // weathering: darker plinth, faint vertical streaks
+  float h = vWall.y;
+  diffuseColor.rgb *= mix(0.78, 1.0, smoothstep(0.0, 0.9, h));
+  diffuseColor.rgb *= 0.96 + 0.04 * hash12(floor(vec2(vWall.x * 2.0, 0.0) + vWPos2.xz));
+}
+if (vKind > 0.75) {
+  float L = vEdge.x, eave = vEdge.y;
+  float cellW = 3.1, floorH = 3.0;
+  float n = floor(L / cellW);
+  if (n >= 1.0) {
+    float off = (L - n * cellW) * 0.5;
+    float u = vWall.x - off;
+    float v = vWall.y;
+    if (u > 0.0 && u < n * cellW && v > 0.0 && v < eave - 0.5) {
+      float cx = fract(u / cellW);
+      float fl = floor(v / floorH);
+      float fy = fract(v / floorH);
+      vec2 cellId = vec2(floor(u / cellW), fl) + floor(vWPos2.xz * 0.05);
+      float rnd = hash12(cellId + vEdge * 7.0);
+      bool ground = fl < 0.5;
+      // building-wide shutter colour: Carloforte green, sometimes brown or blue-grey
+      float bh = hash12(floor(vWPos2.xz / 9.0) + vec2(eave));
+      vec3 shutter = bh < 0.62 ? vec3(0.16, 0.33, 0.22) : (bh < 0.82 ? vec3(0.33, 0.22, 0.14) : vec3(0.28, 0.36, 0.42));
+      float x0 = 0.34, x1 = 0.66;
+      float y0 = ground ? 0.02 : 0.30, y1 = ground ? 0.78 : 0.82;
+      bool inWin = cx > x0 && cx < x1 && fy > y0 && fy < y1;
+      bool frame = cx > x0 - 0.035 && cx < x1 + 0.035 && fy > y0 - 0.04 && fy < y1 + 0.04;
+      bool shutL = cx > x0 - 0.16 && cx <= x0 - 0.035 && fy > y0 && fy < y1;
+      bool shutR = cx >= x1 + 0.035 && cx < x1 + 0.16 && fy > y0 && fy < y1;
+      bool closed = rnd < 0.35;
+      if (inWin) {
+        if (closed) {
+          float slat = step(0.5, fract(fy * 22.0));
+          diffuseColor.rgb = shutter * (0.85 + 0.15 * slat);
+        } else {
+          diffuseColor.rgb = mix(vec3(0.05, 0.07, 0.09), vec3(0.18, 0.22, 0.26), fy);
+          wallRough = -0.6;
+        }
+      } else if (frame) {
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.91, 0.86), 0.85);
+      } else if ((shutL || shutR) && !closed && !ground) {
+        diffuseColor.rgb = shutter * (0.85 + 0.15 * step(0.5, fract(fy * 22.0)));
+      }
+      // string course between floors
+      if (!ground && fy < 0.06) diffuseColor.rgb *= 0.92;
+    }
+  }
+}`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+roughnessFactor = clamp(roughnessFactor + wallRough, 0.15, 1.0);`);
+  };
+  return mat;
+}
+
+export async function loadBuildings(index: BuildingIndex, mat: THREE.Material, onProgress: (done: number, total: number) => void): Promise<THREE.Group> {
+  const group = new THREE.Group();
+  const loader = new GLTFLoader();
+  let done = 0;
+  await Promise.all(index.chunks.map(async (c) => {
+    const gltf = await loader.loadAsync(`${BASE}buildings/${c.x}_${c.y}.glb`);
+    gltf.scene.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) {
+        const m = o as THREE.Mesh;
+        m.material = mat;
+        m.castShadow = true;
+        m.receiveShadow = true;
+      }
+    });
+    gltf.scene.position.set(c.x * index.chunk, 0, -c.y * index.chunk);
+    group.add(gltf.scene);
+    onProgress(++done, index.chunks.length);
+  }));
+  return group;
+}

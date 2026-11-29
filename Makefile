@@ -1,0 +1,26 @@
+PY := .venv/bin/python
+P := cd pipeline &&
+
+.PHONY: venv world fetch mosaic terrain buildings places client dev test
+
+venv:
+	uv venv .venv && uv pip install --python $(PY) -r pipeline/requirements.txt
+
+# Full world rebuild: downloads are cached in data/raw, so reruns are fast.
+world: fetch mosaic terrain buildings places
+
+fetch:     ; $(P) ../$(PY) fetch.py
+mosaic:    ; $(P) ../$(PY) mosaic.py
+terrain:   ; $(P) ../$(PY) build_terrain.py
+buildings: ; $(P) ../$(PY) build_buildings.py
+places:    ; $(P) ../$(PY) build_places.py
+
+client:
+	cd client && npm ci
+
+dev:
+	cd client && npx vite
+
+test:
+	$(PY) -m pytest -q pipeline/tests
+	cd client && npx vitest run && npx tsc --noEmit
