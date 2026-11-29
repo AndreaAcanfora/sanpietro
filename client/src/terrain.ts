@@ -67,6 +67,7 @@ interface Loaded {
   stride: number;
   tex?: THREE.Texture;
   mask?: THREE.Texture;
+  lights?: THREE.Texture;
   state: 'loading' | 'ready';
 }
 
@@ -81,16 +82,18 @@ float tn(vec2 p) {
  * Ground detail on top of the orthophoto. The mask (R asphalt, G stone paving, B cover class)
  * says what the ground is; the shader keeps the photo colour and adds close-range texture.
  */
-export function detailTerrainMaterial(map: THREE.Texture, mask: THREE.Texture): THREE.MeshStandardMaterial {
+export function detailTerrainMaterial(map: THREE.Texture, mask: THREE.Texture, lights: THREE.Texture, night: { value: number }): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ map, roughness: 1, metalness: 0 });
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uMask = { value: mask };
+    sh.uniforms.uLights = { value: lights };
+    sh.uniforms.uNight = night;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vTW;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvTW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-varying vec3 vTW; uniform sampler2D uMask;
+varying vec3 vTW; uniform sampler2D uMask; uniform sampler2D uLights; uniform float uNight;
 ${NOISE}`)
       .replace('#include <map_fragment>', `#include <map_fragment>
 {
@@ -128,6 +131,9 @@ ${NOISE}`)
   vec3 stone = vec3(0.36, 0.33, 0.28) * (0.85 + 0.3 * th(floor(q))) * (1.0 - 0.45 * joint * k);
   c = mix(c, stone, m.g * 0.8);
   diffuseColor.rgb = c;
+  // street lamps: warm pools of light at night
+  float pool = texture2D(uLights, vMapUv).r;
+  totalEmissiveRadiance += (c * 0.7 + 0.015) * vec3(1.0, 0.58, 0.26) * pool * pool * 1.6 * uNight;
 }`);
   };
   return mat;
@@ -145,6 +151,9 @@ export class Terrain {
   private maskSize: [number, number];
   private texLoader = new THREE.TextureLoader();
   private inflight = 0;
+  private lit = new Set<string>();
+  private black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
+  night = { value: 0 };
   private anisotropy: number;
   near = 380;       // full detail within this distance (m)
   radius = 1100;    // tiles loaded within this distance (m)
@@ -162,6 +171,12 @@ export class Terrain {
   }
 
   async init(): Promise<void> {
+    this.black.needsUpdate = true;
+    try {
+      const l = await (await fetch(BASE + 'lights.json')).json() as { tiles: string[] };
+      this.lit = new Set(l.tiles);
+    } catch { /* no light maps: fine */ }
+    const farLights = await this.texLoader.loadAsync(BASE + 'far_lights.png').catch(() => this.black);
     const f = this.world.far;
     this.farHeights = await loadHeights('far.bin');
     const geo = gridGeometry(this.farHeights, f.w, f.h, f.step, 1);
@@ -171,6 +186,8 @@ export class Terrain {
     const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 1, metalness: 0 });
     const tileSize = this.world.tile;
     mat.onBeforeCompile = (sh) => {
+      sh.uniforms.uFarLights = { value: farLights };
+      sh.uniforms.uNight = this.night;
       sh.uniforms.uMask = { value: this.mask };
       sh.uniforms.uMaskOrigin = { value: new THREE.Vector2(...this.maskOrigin) };
       sh.uniforms.uMaskSize = { value: new THREE.Vector2(...this.maskSize) };
@@ -180,7 +197,10 @@ export class Terrain {
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', `#include <common>
 varying vec3 vWPos;
-uniform sampler2D uMask; uniform vec2 uMaskOrigin; uniform vec2 uMaskSize;`)
+uniform sampler2D uMask; uniform vec2 uMaskOrigin; uniform vec2 uMaskSize;
+uniform sampler2D uFarLights; uniform float uNight;`)
+        .replace('#include <map_fragment>', `#include <map_fragment>
+totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv).r, 1.5) * 0.3 * uNight;`)
         .replace('void main() {', `void main() {
   vec2 ti = floor(vec2(vWPos.x, -vWPos.z) / ${tileSize.toFixed(1)}) - uMaskOrigin;
   if (all(greaterThanEqual(ti, vec2(0.0))) && all(lessThan(ti, uMaskSize))) {
@@ -244,8 +264,11 @@ uniform sampler2D uMask; uniform vec2 uMaskOrigin; uniform vec2 uMaskSize;`)
     this.tiles.set(key, entry);
     this.inflight++;
     try {
-      const [h, tex, mask] = await Promise.all([loadHeights(`terrain/${key}.bin`), this.texLoader.loadAsync(`${BASE}ortho/${key}.jpg`),
-        this.texLoader.loadAsync(`${BASE}masks/${key}.png`)]);
+      const [h, tex, mask, lights] = await Promise.all([loadHeights(`terrain/${key}.bin`), this.texLoader.loadAsync(`${BASE}ortho/${key}.jpg`),
+        this.texLoader.loadAsync(`${BASE}masks/${key}.png`),
+        this.lit.has(key) ? this.texLoader.loadAsync(`${BASE}lights/${key}.png`) : Promise.resolve(this.black)]);
+      lights.colorSpace = THREE.NoColorSpace;
+      entry.lights = lights === this.black ? undefined : lights;
       mask.colorSpace = THREE.NoColorSpace;
       mask.wrapS = mask.wrapT = THREE.ClampToEdgeWrapping;
       entry.mask = mask;
@@ -254,8 +277,8 @@ uniform sampler2D uMask; uniform vec2 uMaskOrigin; uniform vec2 uMaskSize;`)
       tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
       entry.heights = h;
       entry.tex = tex;
-      if (this.tiles.get(key) !== entry) { tex.dispose(); mask.dispose(); return; }
-      const mat = detailTerrainMaterial(tex, mask);
+      if (this.tiles.get(key) !== entry) { tex.dispose(); mask.dispose(); entry.lights?.dispose(); return; }
+      const mat = detailTerrainMaterial(tex, mask, lights, this.night);
       entry.mesh = new THREE.Mesh(gridGeometry(h, this.world.n, this.world.n, this.world.tile / (this.world.n - 1), stride), mat);
       entry.mesh.position.set(info.x * this.world.tile, 0, -(info.y + 1) * this.world.tile);
       entry.mesh.receiveShadow = true;
@@ -285,6 +308,7 @@ uniform sampler2D uMask; uniform vec2 uMaskOrigin; uniform vec2 uMaskSize;`)
     }
     t.tex?.dispose();
     t.mask?.dispose();
+    t.lights?.dispose();
     this.setMask(t.info, false);
     this.tiles.delete(key);
   }

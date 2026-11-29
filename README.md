@@ -10,6 +10,8 @@ from open data: LiDAR terrain, orthophotos and every building footprint on the i
 | ![street](docs/img/street.jpg) | ![Capo Sandalo](docs/img/capo-sandalo.jpg) |
 | **Countryside: dry-stone walls, trees** | **The port** |
 | ![countryside](docs/img/campagna.jpg) | ![port](docs/img/porto.jpg) |
+| **Sunset, 20:18 in July** | **Night, 22:00** |
+| ![sunset](docs/img/tramonto.jpg) | ![night](docs/img/notte.jpg) |
 
 ## What is in it (v0.1)
 
@@ -29,6 +31,10 @@ from open data: LiDAR terrain, orthophotos and every building footprint on the i
 - **Walls, fences, port**: 475 km of dry-stone and masonry walls, fences and hedges from the
   regional DBGT, piers, quays and breakwaters, and 1,095 moored boats.
 - **Vegetation**: ~214k trees and shrubs found in the LiDAR canopy model, coloured from the photo.
+- **Day and night**: the real sun for Carloforte at the current time in Rome (or `?time=`/`?date=`),
+  sky, fog and light colours through dawn, day, sunset and night; stars and moonlight; lit
+  windows, 2,338 street lamps with light pools on the ground, towns glowing from afar, a
+  flashing light on Capo Sandalo.
 - **Game**: first-person walk and free fly, sea shader, sky, sun shadows near the player,
   a teleport menu with 159 named places (beaches, coves, capes, peaks, landmarks).
 
@@ -42,13 +48,14 @@ make dev           # http://localhost:5173
 ```
 
 Controls: click to enter, `W A S D` move, `Shift` run, `Space` jump (up when flying),
-`C` down when flying, `F` free fly, `M` places, `H` technical panel.
-URL parameters for testing: `?x=&z=&y=&yaw=&pitch=&fly&hud&nointro&shadows=0`.
+`C` down when flying, `F` free fly, `M` places, `H` technical panel, `[` `]` one hour back/forward,
+`T` fast time.
+URL parameters for testing: `?x=&z=&y=&yaw=&pitch=&fly&hud&nointro&shadows=0&time=21.5&date=2026-07-15&speed=60`.
 
 ## Layout
 
 ```
-pipeline/   Python data pipeline (fetch -> mosaic -> terrain -> buildings -> places -> details)
+pipeline/   Python data pipeline (fetch -> mosaic -> terrain -> buildings -> places -> details -> lights)
 client/     Three.js + TypeScript + Vite game
 docs/       plan and notes
 scripts/    screenshot helper (Playwright)
