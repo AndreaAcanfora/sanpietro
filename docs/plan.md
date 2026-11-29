@@ -10,7 +10,7 @@ corrections, and 30–60 landmarks get hand-made models.
 | 1 | Engine prototype: renderer, first-person camera, sea, sky, debug HUD | done (WebGL renderer) |
 | 2 | Terrain pipeline: LiDAR mosaic, 250 m tiles, 2 LODs + far terrain, orthophoto | done |
 | 3 | Generated buildings: LiDAR heights, roof type, palette, shader windows | done, first pass |
-| 4 | Roads, dry-stone walls, vegetation, port and boats | to do |
+| 4 | Roads, dry-stone walls, vegetation, port and boats | done, first pass |
 | 5 | Photo-based touch-ups of the ~500–800 buildings in Carloforte (Blender MCP + overrides) | to do |
 | 6 | Landmarks: San Carlo, Torre San Vittorio, tonnara, Capo Sandalo lighthouse… | to do |
 | 7 | Gameplay (collisions, scooter, boat), day/night, profiling, publishing | to do |
@@ -34,6 +34,22 @@ corrections, and 30–60 landmarks get hand-made models.
   `WebGPURenderer` means porting them to TSL (phase 7).
 - **Generator in Python**, not Blender: same output, deterministic, runs in CI. Blender (with the
   Blender MCP) comes in for phases 5 and 6.
+
+## Decisions taken in phase 4
+
+- **Roads as a ground mask, not ribbons**: draped road meshes z-fight and float on a terrain
+  that changes LOD. Each tile gets a 512 px mask (asphalt from DBGT road areas and OSM, stone
+  paving from pedestrian areas, cover class from DBGT woods/crops and OSM tracks); the terrain
+  shader keeps the orthophoto colour and adds close-range texture by class.
+- **Walls from DBGT**: 2742 dividing walls (273 km of dry stone), 221 retaining walls and 1948
+  fences/hedges, extruded on the 1 m DTM every 3 m; one material, the kind in the vertex alpha
+  (dry stone as Voronoi stones, wire fences alpha-tested). Streamed by 1 km chunk within 1.5 km.
+- **Trees from the LiDAR canopy model** (DSM minus building DSM): local maxima above 1.2 m,
+  dropped next to buildings and where the photo is not vegetation-coloured; about 214k shrubs,
+  broadleaf trees and pines (pines inside DBGT conifer woods). Drawn with 6 instanced meshes
+  (3 species x 2 LODs) rebuilt around the camera; crown colour half photo, half species.
+- **Port**: 40 DBGT port structures extruded (piers, quays, moles, breakwaters); 1095 boats
+  moored stern-to along piers and quays where there is water, 202 with a mast; they bob.
 
 ## Open questions
 

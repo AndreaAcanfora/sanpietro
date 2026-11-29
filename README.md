@@ -8,6 +8,8 @@ from open data: LiDAR terrain, orthophotos and every building footprint on the i
 | Street level in Carloforte | Capo Sandalo |
 | --- | --- |
 | ![street](docs/img/street.jpg) | ![Capo Sandalo](docs/img/capo-sandalo.jpg) |
+| **Countryside: dry-stone walls, trees** | **The port** |
+| ![countryside](docs/img/campagna.jpg) | ![port](docs/img/porto.jpg) |
 
 ## What is in it (v0.1)
 
@@ -22,6 +24,11 @@ from open data: LiDAR terrain, orthophotos and every building footprint on the i
   the spread of roof heights. Roof colours are read from the orthophoto, facades use a
   Carloforte palette, and windows, green shutters and doors are drawn by the shader.
   The whole island is ~93k triangles in 62 chunks (8 MB).
+- **Ground and roads**: a per-tile mask (asphalt, stone paving, fields, macchia, woods, dirt
+  tracks) drives close-range detail in the terrain shader.
+- **Walls, fences, port**: 475 km of dry-stone and masonry walls, fences and hedges from the
+  regional DBGT, piers, quays and breakwaters, and 1,095 moored boats.
+- **Vegetation**: ~214k trees and shrubs found in the LiDAR canopy model, coloured from the photo.
 - **Game**: first-person walk and free fly, sea shader, sky, sun shadows near the player,
   a teleport menu with 159 named places (beaches, coves, capes, peaks, landmarks).
 
@@ -41,7 +48,7 @@ URL parameters for testing: `?x=&z=&y=&yaw=&pitch=&fly&hud&nointro&shadows=0`.
 ## Layout
 
 ```
-pipeline/   Python data pipeline (fetch -> mosaic -> terrain -> buildings -> places)
+pipeline/   Python data pipeline (fetch -> mosaic -> terrain -> buildings -> places -> details)
 client/     Three.js + TypeScript + Vite game
 docs/       plan and notes
 scripts/    screenshot helper (Playwright)
