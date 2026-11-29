@@ -32,6 +32,18 @@ float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yz
 diffuseColor.rgb *= pow(vColor.rgb, vec3(2.2));
 diffuseColor.a = 1.0;
 float wallRough = 0.0;
+bool ashlar = abs(vKind - 0.902) < 0.03;
+if (ashlar) {
+  // exposed squared stone (trachyte): courses of blocks of varying length, recessed joints
+  float course = floor(vWall.y / 0.42);
+  float along = vWall.x + hash12(vec2(course, 3.0)) * 1.3;
+  float blockLen = 0.75 + 0.45 * hash12(vec2(course, 7.0));
+  float bi = floor(along / blockLen);
+  float fx = fract(along / blockLen), fy = fract(vWall.y / 0.42);
+  float joint = smoothstep(0.0, 0.035, min(fx, 1.0 - fx) * blockLen) * smoothstep(0.0, 0.05, min(fy, 1.0 - fy) * 0.42);
+  float tone = 0.82 + 0.3 * hash12(vec2(bi, course)) + 0.06 * hash12(floor(vWall * 23.0));
+  diffuseColor.rgb *= tone * mix(0.55, 1.0, joint);
+}
 if (vKind > 0.25) {
   // weathering: darker plinth, faint vertical streaks
   float h = vWall.y;

@@ -1,0 +1,14 @@
+{
+  "id": "osmw1340049667",
+  "wall_color": "#efd79a",
+  "trim_color": "#f7efd9",
+  "windows": false,
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Piazza della Repubblica, summer 2026",
+      "note": "photo 2: San Carlo Borromeo at the end of the street, yellow facade with light pilasters"
+    }
+  ],
+  "note": "church: yellow plaster, no house windows (bell tower and pediment still to model)",
+  "author": "AndreaAcanfora"
+}

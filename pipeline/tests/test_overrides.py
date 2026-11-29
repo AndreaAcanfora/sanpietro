@@ -49,3 +49,16 @@ def test_bearing():
     assert round(server.bearing(0, -1)) == 0     # north
     assert round(server.bearing(1, 0)) == 90     # east
     assert round(server.bearing(0, 1)) == 180    # south
+
+
+def test_facade_style_fields():
+    ok = {"wall_finish": "ashlar", "ground_color": "#ecd394", "ground_height": 3.8, "rustication": True,
+          "trim_color": "#f0dfab", "balcony": "balustrade", "sources": GOOD}
+    assert ov.validate_building(ok) == []
+    bad = {"wall_finish": "marble", "balcony": "glass", "ground_height": 12, "rustication": "yes", "sources": GOOD}
+    assert len(ov.validate_building(bad)) == 4
+
+
+def test_committed_overrides_are_valid():
+    report = ov.validate_all()
+    assert all(not errs for errs in report.values()), report

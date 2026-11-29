@@ -73,10 +73,11 @@ Piazza della Repubblica, the "piazza dei 4 alberi".
 | --- | --- | --- |
 | Tree positions and crown radius (5.6–7.8 m) | 2022 orthophoto at 12 cm/px | measured |
 | Tree height (10.5–12 m) | LiDAR 2008 canopy 9–10 m, plus growth | estimated |
-| Tree species (evergreen, ficus-like) | crown colour and texture from above | to confirm |
+| Tree species: Ficus elastica, aerial roots, round green iron benches | owner's photos, summer 2026 | from photos |
 | Building footprints and heights | OSM + DBGT, LiDAR | measured |
-| Facade colours, balconies, shutters | procedural, Carloforte style | not yet from photos |
-| Paving, lamp style and positions | style from Commons photos of Carloforte | illustrative |
+| Facades: NW corner (yellow rusticated ground floor, pink upper floors), SW side, San Carlo | owner's photos | from photos |
+| Other facades around the square | procedural, Carloforte style | to match with photos |
+| Paving (beige-pink slabs), wall lanterns on brackets | owner's photos | style from photos, positions procedural |
 
 To make the facades exact we need street-level photos of the square: own photos, or Mapillary
 (CC BY-SA; its API needs a free access token). Google Street View cannot be used as a source.

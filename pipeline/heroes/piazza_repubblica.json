@@ -16,28 +16,28 @@
       "z": -659.6,
       "r": 5.6,
       "h": 10.5,
-      "species": "unknown evergreen (ficus-like)"
+      "species": "Ficus elastica (rubber fig)"
     },
     {
       "x": 3324.2,
       "z": -657.8,
       "r": 7.3,
       "h": 11.5,
-      "species": "unknown evergreen (ficus-like)"
+      "species": "Ficus elastica (rubber fig)"
     },
     {
       "x": 3311.6,
       "z": -641.6,
       "r": 7.2,
       "h": 11.5,
-      "species": "unknown evergreen (ficus-like)"
+      "species": "Ficus elastica (rubber fig)"
     },
     {
       "x": 3321.6,
       "z": -639.4,
       "r": 7.8,
       "h": 12.0,
-      "species": "unknown evergreen (ficus-like)"
+      "species": "Ficus elastica (rubber fig)"
     }
   ],
   "balcony_share": 0.55,
@@ -49,6 +49,11 @@
     {
       "photo": "lidar:Regione Sardegna 2008",
       "note": "canopy height 9-10 m, buildings"
+    },
+    {
+      "photo": "survey:photos by the repository owner, Piazza della Repubblica, summer 2026",
+      "note": "photos 1 and 3: four Ficus elastica with aerial roots, round green iron benches, beige-pink stone slabs, wall lanterns"
     }
-  ]
+  ],
+  "benches": true
 }

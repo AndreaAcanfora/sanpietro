@@ -316,12 +316,14 @@ def ring_with_ridge(coords, ridge):
     return out
 
 
-def build_one(mesh: Mesh, poly, ground, eave, ridge, kind, wall_rgb, roof_rgb, base, R: Rasters, windows: bool = True):
+def build_one(mesh: Mesh, poly, ground, eave, ridge, kind, wall_rgb, roof_rgb, base, R: Rasters, windows: bool = True,
+              ashlar: bool = False):
     poly = orient(poly.simplify(0.15), 1.0)
     if poly.is_empty or not isinstance(poly, Polygon) or poly.area < 2:
         return
     fn, rdg = roof_height_fn(poly, eave, ridge)
-    win = 255 if windows and kind in ("flat", "pitched") and eave >= 2.3 else 128
+    # wall code in the colour alpha: 255 plaster + windows, 230 ashlar + windows, 128 plain, 0 roof
+    win = (230 if ashlar else 255) if windows and kind in ("flat", "pitched") and eave >= 2.3 else 128
     wall_col = list(wall_rgb.astype(np.uint8)) + [win]
     rings = [list(poly.exterior.coords)] + [list(r.coords) for r in poly.interiors]
     for ring in rings:
@@ -416,7 +418,8 @@ def describe(oid, poly, attrs, R: Rasters, town, override: dict | None = None):
     if "roof_color" in o:
         roof = hexrgb(o["roof_color"])
     windows = o.get("windows", True)
-    return {"ground": ground, "eave": eave, "ridge": ridge, "kind": kind, "wall": wall, "roof": roof, "windows": windows}
+    return {"ground": ground, "eave": eave, "ridge": ridge, "kind": kind, "wall": wall, "roof": roof, "windows": windows,
+            "ashlar": o.get("wall_finish") == "ashlar", "style": o}
 
 
 def to_hex(rgb) -> str:
@@ -448,7 +451,7 @@ def main(only_chunks: set[tuple[int, int]] | None = None):
         stats[d["kind"]] += 1
         base = (ORIGIN[0] + ck[0] * CHUNK, ORIGIN[1] + ck[1] * CHUNK)
         build_one(chunks[ck], poly, d["ground"], d["eave"], d["ridge"], d["kind"], d["wall"], d["roof"], base, R,
-                  windows=d["windows"])
+                  windows=d["windows"], ashlar=d["ashlar"])
         c = poly.centroid
         dg = attrs.get("dbgt") or {}
         name = dg.get("nome") or (attrs.get("osm") or {}).get("name")

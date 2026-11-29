@@ -37,6 +37,12 @@ BUILDING_FIELDS = {
     "roof": "flat | pitched | none",
     "windows": "true to draw windows and shutters, false for blank walls",
     "remove": "true to hide the generated building (e.g. replaced by a model)",
+    "wall_finish": "plaster | ashlar (exposed squared stone)",
+    "ground_color": "colour of a different ground floor band, #rrggbb (detailed areas)",
+    "ground_height": "height of that ground floor band, metres (default 3.6)",
+    "rustication": "true for horizontal rustication grooves on the ground floor band",
+    "trim_color": "colour of cornice, string courses and window frames, #rrggbb (detailed areas)",
+    "balcony": "iron | balustrade | none (detailed areas)",
     "sources": "list of {photo: '<source>:<id>', note}",
     "note": "free text: what was checked",
     "author": "who made the change",
@@ -72,7 +78,7 @@ def check_sources(sources) -> list[str]:
 
 def validate_building(o: dict) -> list[str]:
     errors = [f"unknown field {k!r}" for k in o if k not in BUILDING_FIELDS and k != "id"]
-    for k in ("wall_color", "roof_color"):
+    for k in ("wall_color", "roof_color", "ground_color", "trim_color"):
         if k in o and not (isinstance(o[k], str) and HEX.match(o[k])):
             errors.append(f"{k}: expected #rrggbb")
     for k, lo, hi in (("eave", 1.0, 80.0), ("ridge", 1.5, 90.0)):
@@ -82,7 +88,13 @@ def validate_building(o: dict) -> list[str]:
         errors.append("roof: flat | pitched | none")
     if o.get("roof") == "pitched" and "ridge" in o and "eave" in o and o["ridge"] <= o["eave"]:
         errors.append("ridge must be above eave")
-    for k in ("windows", "remove"):
+    if "wall_finish" in o and o["wall_finish"] not in ("plaster", "ashlar"):
+        errors.append("wall_finish: plaster | ashlar")
+    if "balcony" in o and o["balcony"] not in ("iron", "balustrade", "none"):
+        errors.append("balcony: iron | balustrade | none")
+    if "ground_height" in o and not (isinstance(o["ground_height"], (int, float)) and 2.5 <= o["ground_height"] <= 6):
+        errors.append("ground_height: metres between 2.5 and 6")
+    for k in ("windows", "remove", "rustication"):
         if k in o and not isinstance(o[k], bool):
             errors.append(f"{k}: true or false")
     errors += check_sources(o.get("sources"))

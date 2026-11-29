@@ -1,0 +1,17 @@
+{
+  "id": "osmw1571752418",
+  "wall_color": "#e8a48c",
+  "ground_color": "#ecd394",
+  "ground_height": 3.8,
+  "rustication": true,
+  "trim_color": "#f0dfab",
+  "balcony": "iron",
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Piazza della Repubblica, summer 2026",
+      "note": "photo 2: corner with the gelateria, looking west to San Carlo"
+    }
+  ],
+  "note": "NW corner of the square: yellow rusticated ground floor, salmon-pink upper floors, yellow trims, wrought-iron balconies on stone corbels",
+  "author": "AndreaAcanfora"
+}
