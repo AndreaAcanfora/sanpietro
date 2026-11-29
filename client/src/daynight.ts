@@ -147,11 +147,16 @@ export class DayNight {
 }
 
 /** Street lamps: instanced poles and heads; the heads glow with the `night` uniform. */
-export async function loadLamps(night: { value: number }): Promise<THREE.Group> {
+export async function loadLamps(night: { value: number }, exclusions: { x: number; z: number; r: number }[] = []): Promise<THREE.Group> {
   const group = new THREE.Group();
   const buf = await (await fetch(`${BASE}lamps.bin`)).arrayBuffer();
-  const n = new DataView(buf).getUint32(0, true);
-  const f = new Float32Array(buf, 4, n * 3);
+  const all = new Float32Array(buf, 4, new DataView(buf).getUint32(0, true) * 3);
+  const keep: number[] = [];
+  for (let i = 0; i < all.length; i += 3) {
+    if (!exclusions.some((e) => Math.hypot(all[i] - e.x, all[i + 1] - e.z) < e.r)) keep.push(all[i], all[i + 1], all[i + 2]);
+  }
+  const f = new Float32Array(keep);
+  const n = f.length / 3;
   const poleGeo = new THREE.CylinderGeometry(0.06, 0.09, 5, 6);
   poleGeo.translate(0, 2.5, 0);
   const headGeo = new THREE.BoxGeometry(0.5, 0.16, 0.28);

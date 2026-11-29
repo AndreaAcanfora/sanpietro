@@ -64,6 +64,23 @@ corrections, and 30–60 landmarks get hand-made models.
 - Lamps: every ~28 m on paved OSM roads with a building within 45 m (2,338 lamps).
 - The Capo Sandalo flash pattern is illustrative, not the official light characteristic.
 
+## Hero areas
+
+`pipeline/build_hero.py` holds the places modelled beyond the procedural town. First one:
+Piazza della Repubblica, the "piazza dei 4 alberi".
+
+| What | Source | Confidence |
+| --- | --- | --- |
+| Tree positions and crown radius (5.6–7.8 m) | 2022 orthophoto at 12 cm/px | measured |
+| Tree height (10.5–12 m) | LiDAR 2008 canopy 9–10 m, plus growth | estimated |
+| Tree species (evergreen, ficus-like) | crown colour and texture from above | to confirm |
+| Building footprints and heights | OSM + DBGT, LiDAR | measured |
+| Facade colours, balconies, shutters | procedural, Carloforte style | not yet from photos |
+| Paving, lamp style and positions | style from Commons photos of Carloforte | illustrative |
+
+To make the facades exact we need street-level photos of the square: own photos, or Mapillary
+(CC BY-SA; its API needs a free access token). Google Street View cannot be used as a source.
+
 ## Open questions
 
 - Licence text of the regional DTM/DSM and of the 2022 coastal orthophoto (the WCS

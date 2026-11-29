@@ -3,6 +3,7 @@ import { Sky } from 'three/addons/objects/Sky.js';
 import { buildingMaterial, loadBuildings } from './buildings';
 import { Boats, Trees, Walls, wallMaterial, type Boat, type DetailsIndex } from './details';
 import { DayNight, loadLamps } from './daynight';
+import { loadHeroes } from './hero';
 import { Player } from './player';
 import { Terrain } from './terrain';
 import { createWater } from './water';
@@ -71,11 +72,16 @@ async function main() {
   scene.add(buildings);
 
   const details = await loadJSON<DetailsIndex>('details.json');
-  const walls = new Walls(details, wallMaterial());
+  const wallMat = wallMaterial();
+  const walls = new Walls(details, wallMat);
   const trees = new Trees(details);
   const boats = new Boats(await loadJSON<Boat[]>('boats.json'));
   scene.add(walls.group, trees.group, boats.group);
-  scene.add(await loadLamps(daynight.night));
+  const heroes = await loadHeroes(wallMat, daynight.night, (x, z) => terrain.heightAt(x, z));
+  scene.add(heroes.group);
+  trees.setExclusions(heroes.exclusions);
+  for (const h of heroes.heroes) places.unshift({ name: h.name, x: h.x, z: h.z, y: 0, kind: 'piazza' });
+  scene.add(await loadLamps(daynight.night, heroes.exclusions));
   const faro = places.find((p) => p.kind === 'faro');
   if (faro) daynight.addLighthouse(faro.x, terrain.heightAt(faro.x, faro.z) + 26, faro.z);
 
