@@ -55,7 +55,7 @@ diffuseColor.a = 1.0;
   } else if (vWKind > 0.7) {
     diffuseColor.rgb *= 0.93 + 0.1 * dn(u * vec2(0.7, 2.0));             // plaster
     diffuseColor.rgb *= mix(0.8, 1.0, smoothstep(0.0, 0.5, u.y));
-  } else if (vWKind > 0.4) {
+  } else if (vWKind > 0.45) {
     // wire mesh fence: posts every 2.5 m, diamond mesh, thinned with distance
     float post = step(fract(u.x / 2.5), 0.03);
     vec2 g = fract(vec2(u.x + u.y, u.x - u.y) * 9.0);
@@ -63,6 +63,16 @@ diffuseColor.a = 1.0;
     float keep = max(post, wire * (1.0 - smoothstep(15.0, 45.0, dist)));
     keep = max(keep, step(dh(gl_FragCoord.xy), 0.12) * smoothstep(15.0, 45.0, dist));
     if (keep < 0.5 || u.y < -0.1) discard;
+  } else if (vWKind > 0.3) {
+    // wrought-iron railing: vertical bars, top and bottom rails, a band of rings
+    float bar = step(fract(u.x / 0.13), 0.16);
+    float rails = step(u.y, 0.06) + step(0.9, u.y) * step(u.y, 1.0);
+    vec2 rc = vec2(fract(u.x / 0.13) - 0.5, (u.y - 0.2) / 0.13);
+    float ring = step(abs(length(rc) - 0.33), 0.08) * step(abs(u.y - 0.2), 0.08);
+    float far = smoothstep(25.0, 60.0, dist);
+    float keep = max(max(bar, rails), ring);
+    keep = mix(keep, step(dh(gl_FragCoord.xy), 0.35), far);
+    if (keep < 0.5) discard;
   } else {
     // hedge: leafy clumps
     float leaf = dn(u * 6.0) * 0.6 + dn(u * 23.0) * 0.4;
@@ -200,6 +210,7 @@ export class Trees {
   near = 260;      // detailed trees within (m)
   far = 1800;      // trees drawn within (m)
   shrubFar = 650;  // shrubs drawn within (m)
+  exclusions: { x: number; z: number; r: number }[] = [];
   loadRadius = 2000;
 
   constructor(private index: DetailsIndex) {
@@ -242,6 +253,8 @@ export class Trees {
     this.dirty = true;
   }
 
+  setExclusions(ex: { x: number; z: number; r: number }[]) { this.exclusions = ex; this.dirty = true; }
+
   update(cam: THREE.Vector3) {
     const C = this.index.chunk;
     for (const c of this.index.trees) {
@@ -263,6 +276,7 @@ export class Trees {
         const k = t.cls[i];
         const d = Math.hypot(t.x[i] - cam.x, t.z[i] - cam.z);
         if (d > (k === 0 ? this.shrubFar : this.far)) continue;
+        if (this.exclusions.some((e) => Math.hypot(t.x[i] - e.x, t.z[i] - e.z) < e.r)) continue;
         const lod = d < this.near ? 0 : 1;
         const mesh = this.meshes[k][lod];
         const j = counts[k][lod];

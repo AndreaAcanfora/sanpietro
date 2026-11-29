@@ -12,6 +12,8 @@ from open data: LiDAR terrain, orthophotos and every building footprint on the i
 | ![countryside](docs/img/campagna.jpg) | ![port](docs/img/porto.jpg) |
 | **Sunset, 20:18 in July** | **Night, 22:00** |
 | ![sunset](docs/img/tramonto.jpg) | ![night](docs/img/notte.jpg) |
+| **Piazza della Repubblica** | **The same at night** |
+| ![piazza](docs/img/piazza.jpg) | ![piazza at night](docs/img/piazza-notte.jpg) |
 
 ## What is in it (v0.1)
 
@@ -35,6 +37,10 @@ from open data: LiDAR terrain, orthophotos and every building footprint on the i
   sky, fog and light colours through dawn, day, sunset and night; stars and moonlight; lit
   windows, 2,338 street lamps with light pools on the ground, towns glowing from afar, a
   flashing light on Capo Sandalo.
+- **Hero area, Piazza della Repubblica (piazza dei 4 alberi)**: the four trees at the positions
+  and crown sizes measured on the 2022 orthophoto, modelled in detail (fluted trunks, limbs,
+  ~2,200 leaf cards each); window frames, sills, balconies with wrought-iron railings, string
+  courses and cornices on the 22 facades around the square.
 - **Game**: first-person walk and free fly, sea shader, sky, sun shadows near the player,
   a teleport menu with 159 named places (beaches, coves, capes, peaks, landmarks).
 
@@ -55,7 +61,7 @@ URL parameters for testing: `?x=&z=&y=&yaw=&pitch=&fly&hud&nointro&shadows=0&tim
 ## Layout
 
 ```
-pipeline/   Python data pipeline (fetch -> mosaic -> terrain -> buildings -> places -> details -> lights)
+pipeline/   Python data pipeline (fetch -> mosaic -> terrain -> buildings -> places -> details -> lights -> hero)
 client/     Three.js + TypeScript + Vite game
 docs/       plan and notes
 scripts/    screenshot helper (Playwright)
