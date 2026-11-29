@@ -10,9 +10,10 @@ import { BASE, type BuildingIndex } from './world';
  *   uv  = (metres along this wall edge, metres above ground)
  *   uv1 = (wall edge length, eave height above ground)
  */
-export function buildingMaterial(): THREE.MeshStandardMaterial {
+export function buildingMaterial(night: { value: number } = { value: 0 }): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0 });
   mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uNight = night;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
 #ifndef USE_UV1
@@ -25,6 +26,7 @@ vWPos2 = (modelMatrix * vec4(position, 1.0)).xyz;`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
 varying vec2 vWall; varying vec2 vEdge; varying float vKind; varying vec3 vWPos2;
+uniform float uNight;
 float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }`)
       .replace('#include <color_fragment>', `// vertex colours are stored as sRGB bytes: convert to linear here
 diffuseColor.rgb *= pow(vColor.rgb, vec3(2.2));
@@ -68,6 +70,12 @@ if (vKind > 0.75) {
         } else {
           diffuseColor.rgb = mix(vec3(0.05, 0.07, 0.09), vec3(0.18, 0.22, 0.26), fy);
           wallRough = -0.6;
+          // at night some windows are lit: warm, a few cooler (TV), more on the ground floor
+          float on = hash12(cellId * 1.7 + 3.1);
+          if (on < (ground ? 0.55 : 0.38)) {
+            vec3 lamp = hash12(cellId + 9.2) < 0.85 ? vec3(1.0, 0.72, 0.42) : vec3(0.7, 0.8, 1.0);
+            totalEmissiveRadiance += lamp * lamp * (0.6 + 0.5 * fy) * 0.55 * uNight;
+          }
         }
       } else if (frame) {
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.91, 0.86), 0.85);

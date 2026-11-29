@@ -13,7 +13,7 @@ corrections, and 30–60 landmarks get hand-made models.
 | 4 | Roads, dry-stone walls, vegetation, port and boats | done, first pass |
 | 5 | Photo-based touch-ups of the ~500–800 buildings in Carloforte (Blender MCP + overrides) | to do |
 | 6 | Landmarks: San Carlo, Torre San Vittorio, tonnara, Capo Sandalo lighthouse… | to do |
-| 7 | Gameplay (collisions, scooter, boat), day/night, profiling, publishing | to do |
+| 7 | Gameplay (collisions, scooter, boat), day/night, profiling, publishing | day/night done; the rest to do |
 
 ## Decisions taken in phases 0–3
 
@@ -50,6 +50,19 @@ corrections, and 30–60 landmarks get hand-made models.
   (3 species x 2 LODs) rebuilt around the camera; crown colour half photo, half species.
 - **Port**: 40 DBGT port structures extruded (piers, quays, moles, breakwaters); 1095 boats
   moored stern-to along piers and quays where there is water, 202 with a mast; they bob.
+
+## Day and night
+
+- Sun position from a standard low-precision solar formula (tested against the solstice and
+  sunrise/sunset azimuths), Rome civil time with daylight saving; the game starts at the
+  real time unless `?time=` is given.
+- Sky, fog, hemisphere and directional light are keyed on the sun elevation; below the
+  horizon the directional light becomes a dim, cool moonlight from a fixed direction (no moon
+  phases yet).
+- One `night` uniform (0 to 1 through civil twilight) drives lit windows, street lamp heads,
+  light pools (128 px per tile, baked from lamp positions) and a far light map.
+- Lamps: every ~28 m on paved OSM roads with a building within 45 m (2,338 lamps).
+- The Capo Sandalo flash pattern is illustrative, not the official light characteristic.
 
 ## Open questions
 

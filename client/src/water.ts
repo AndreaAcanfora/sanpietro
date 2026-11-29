@@ -1,13 +1,15 @@
 import * as THREE from 'three';
 
 /** Sea plane: moving procedural normals, fresnel to the sky colour, sun glint, see-through near shore. */
-export function createWater(sunDir: THREE.Vector3, skyColor: THREE.Color): { mesh: THREE.Mesh; update: (t: number) => void } {
+export function createWater(sunDir: THREE.Vector3, skyColor: THREE.Color): { mesh: THREE.Mesh; update: (t: number, sun?: THREE.Vector3, sky?: THREE.Color, spec?: number, night?: number) => void } {
   const uniforms = THREE.UniformsUtils.merge([
     THREE.UniformsLib.fog,
     {
       uTime: { value: 0 },
       uSun: { value: sunDir.clone() },
       uSky: { value: skyColor.clone() },
+      uSpec: { value: 1 },
+      uNight: { value: 0 },
       uDeep: { value: new THREE.Color(0x0e4f74) },
       uShallow: { value: new THREE.Color(0x2f8f9d) },
     },
@@ -34,7 +36,7 @@ export function createWater(sunDir: THREE.Vector3, skyColor: THREE.Color): { mes
       #include <common>
       #include <fog_pars_fragment>
       #include <logdepthbuf_pars_fragment>
-      uniform float uTime; uniform vec3 uSun; uniform vec3 uSky; uniform vec3 uDeep; uniform vec3 uShallow;
+      uniform float uTime; uniform vec3 uSun; uniform vec3 uSky; uniform vec3 uDeep; uniform vec3 uShallow; uniform float uSpec; uniform float uNight;
       varying vec3 vW;
       vec2 wave(vec2 p, vec2 d, float f, float s, float a) {
         float ph = dot(p, d) * f + uTime * s;
@@ -54,8 +56,8 @@ export function createWater(sunDir: THREE.Vector3, skyColor: THREE.Color): { mes
         vec3 v = normalize(cameraPosition - vW);
         float fres = 0.02 + 0.98 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
         vec3 h = normalize(v + uSun);
-        float spec = pow(max(dot(n, h), 0.0), 380.0) * 6.0;
-        vec3 body = mix(uShallow, uDeep, 0.65);
+        float spec = pow(max(dot(n, h), 0.0), 380.0) * 6.0 * uSpec;
+        vec3 body = mix(uShallow, uDeep, 0.65) * mix(1.0, 0.06, uNight);
         vec3 col = mix(body, uSky, fres * 0.7) + vec3(1.0, 0.95, 0.85) * spec;
         // see-through near the camera (shallow water, sea floor), opaque further away so the
         // edge of the far terrain never shows through
@@ -72,5 +74,14 @@ export function createWater(sunDir: THREE.Vector3, skyColor: THREE.Color): { mes
   const mesh = new THREE.Mesh(geo, mat);
   mesh.renderOrder = 2;
   mesh.frustumCulled = false;
-  return { mesh, update: (t) => { uniforms.uTime.value = t; } };
+  return {
+    mesh,
+    update: (t, sun, sky, spec, night) => {
+      uniforms.uTime.value = t;
+      if (sun) uniforms.uSun.value.copy(sun);
+      if (sky) uniforms.uSky.value.copy(sky);
+      if (spec !== undefined) uniforms.uSpec.value = spec;
+      if (night !== undefined) uniforms.uNight.value = night;
+    },
+  };
 }

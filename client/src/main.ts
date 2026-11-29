@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { buildingMaterial, loadBuildings } from './buildings';
 import { Boats, Trees, Walls, wallMaterial, type Boat, type DetailsIndex } from './details';
+import { DayNight, loadLamps } from './daynight';
 import { Player } from './player';
 import { Terrain } from './terrain';
 import { createWater } from './water';
@@ -23,22 +24,15 @@ async function main() {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.3, 40000);
 
-  // sun and sky: late-afternoon light from the south-west
-  const elevation = Number(params.get('sun') ?? 32);
-  const azimuth = 215;
-  const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - elevation), THREE.MathUtils.degToRad(180 - azimuth));
-  // setFromSphericalCoords: theta around +y from +z; azimuth measured from north (-z)
+  // sky; sun position, light colours and fog are driven by DayNight below
   const sky = new Sky();
   sky.scale.setScalar(35000);
   const su = sky.material.uniforms;
-  su.turbidity.value = 4;
-  su.rayleigh.value = 1.4;
   su.mieCoefficient.value = 0.004;
   su.mieDirectionalG.value = 0.82;
-  su.sunPosition.value.copy(sunDir);
   scene.add(sky);
-  const horizon = new THREE.Color(0xb7cad8);
-  scene.fog = new THREE.FogExp2(horizon, 0.000085);
+  const fog = new THREE.FogExp2(0xb7cad8, 0.000085);
+  scene.fog = fog;
 
   const hemi = new THREE.HemisphereLight(0xcfe3f5, 0x9a8a6f, 2.1);
   scene.add(hemi);
@@ -51,20 +45,29 @@ async function main() {
   sun.shadow.normalBias = 0.6;
   scene.add(sun, sun.target);
 
+  // time of day: real time in Carloforte unless ?time=HH.H (and ?date=YYYY-MM-DD)
+  const clockStart: Partial<{ year: number; month: number; day: number; hours: number }> = {};
+  if (params.has('time')) clockStart.hours = Number(params.get('time'));
+  const dateParam = params.get('date')?.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (dateParam) Object.assign(clockStart, { year: +dateParam[1], month: +dateParam[2], day: +dateParam[3] });
+  const daynight = new DayNight(scene, sky, sun, hemi, renderer, fog, clockStart);
+  if (params.has('speed')) daynight.speed = Number(params.get('speed'));
+
   const world = await loadJSON<World>('world.json');
   const places = await loadJSON<Place[]>('places.json');
   const bindex = await loadJSON<BuildingIndex>('buildings.json');
   $('credits').textContent = world.attribution.join(' · ');
 
   const terrain = new Terrain(world, renderer);
+  terrain.night = daynight.night;
   await terrain.init();
   scene.add(terrain.group);
 
-  const water = createWater(sunDir, horizon);
+  const water = createWater(daynight.sunDir, daynight.horizon);
   scene.add(water.mesh);
 
   const status = $('status');
-  const buildings = await loadBuildings(bindex, buildingMaterial(), (d, t) => { status.textContent = `Edifici ${d}/${t}…`; });
+  const buildings = await loadBuildings(bindex, buildingMaterial(daynight.night), (d, t) => { status.textContent = `Edifici ${d}/${t}…`; });
   scene.add(buildings);
 
   const details = await loadJSON<DetailsIndex>('details.json');
@@ -72,6 +75,9 @@ async function main() {
   const trees = new Trees(details);
   const boats = new Boats(await loadJSON<Boat[]>('boats.json'));
   scene.add(walls.group, trees.group, boats.group);
+  scene.add(await loadLamps(daynight.night));
+  const faro = places.find((p) => p.kind === 'faro');
+  if (faro) daynight.addLighthouse(faro.x, terrain.heightAt(faro.x, faro.z) + 26, faro.z);
 
   const player = new Player(camera, terrain, canvas);
   // start: Carloforte waterfront, looking at the town (or ?x=&z=&yaw= for tests)
@@ -87,6 +93,7 @@ async function main() {
   // HUD, places menu
   const hud = $('hud');
   const placeEl = $('place');
+  const clockEl = $('clock');
   const intro = $('intro');
   const menu = $('places');
   hud.hidden = !params.has('hud');
@@ -118,6 +125,9 @@ async function main() {
   });
   addEventListener('keydown', (e) => {
     if (e.code === 'KeyH') hud.hidden = !hud.hidden;
+    if (e.code === 'BracketRight') daynight.setHours(daynight.clock.hours + 1);
+    if (e.code === 'BracketLeft') daynight.setHours(daynight.clock.hours - 1);
+    if (e.code === 'KeyT') daynight.speed = daynight.speed === 1 ? 240 : 1;
     if (e.target instanceof HTMLInputElement) return;
     if (e.code === 'KeyM') {
       menu.hidden = !menu.hidden;
@@ -157,11 +167,13 @@ async function main() {
     const fx = Math.round(player.pos.x / texel) * texel, fz = Math.round(player.pos.z / texel) * texel;
     const fy = terrain.heightAt(fx, fz);
     sun.target.position.set(fx, fy, fz);
-    sun.position.set(fx + sunDir.x * 600, fy + sunDir.y * 600, fz + sunDir.z * 600);
-    sun.castShadow = player.pos.y - fy < 400;
+    const ld = daynight.lightDir;
+    sun.position.set(fx + ld.x * 600, fy + Math.max(ld.y, 0.05) * 600, fz + ld.z * 600);
+    sun.castShadow = sun.castShadow && player.pos.y - fy < 400;
 
+    daynight.update(dt, t, camera);
     water.mesh.position.set(player.pos.x, 0, player.pos.z);
-    water.update(t);
+    water.update(t, daynight.lightDir, daynight.horizon, sun.intensity / 2.4, daynight.night.value);
     sky.position.copy(camera.position);
     renderer.render(scene, camera);
 
@@ -185,6 +197,8 @@ async function main() {
       if (d < bd) { bd = d; best = p; }
     }
     placeEl.textContent = best ? best.name : '';
+    const lbl = daynight.label + (daynight.speed > 1 ? ' ▸▸' : '');
+    if (clockEl.textContent !== lbl) clockEl.textContent = lbl;
     requestAnimationFrame(frame);
   }
   frame();
