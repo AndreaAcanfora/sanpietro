@@ -18,33 +18,19 @@ import numpy as np
 from shapely.geometry import LineString, Point, shape
 from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
-from pyproj import Transformer
 
-from build_buildings import (FLOOR, RURAL_PALETTE, TOWN_PALETTE, Rasters, analyse, hexrgb, merged_footprints,
-                             ring_with_ridge, roof_height_fn, seed)
+from build_buildings import (FLOOR, Rasters, describe, merged_footprints, ring_with_ridge, roof_height_fn, seed,
+                             town_centre)
 from build_details import Chunked
 from common import CRS, ORIGIN, OUT, RAW, WORK, write_json
+from overrides import HEROES as HEROES_DIR, load_building_overrides, replaced_buildings
 from glb import write_glb
 
 CELL_W = 3.1  # must match the building shader
 PLASTER, CONCRETE, RAILING = 200, 230, 96
 
-HEROES = [{
-    "id": "piazza_repubblica",
-    "name": "Piazza della Repubblica (piazza dei 4 alberi)",
-    "centre": (3314.6, -648.8),        # local x, z
-    "radius": 30.0,                    # facades within this distance of the centre
-    "exclude": 26.0,                   # no generic trees / lamps within this radius
-    "osm_names": ["Piazza della Repubblica"],
-    # crowns measured on the 2022 orthophoto (12 cm/px); heights: LiDAR 2008 (9-10 m) + growth
-    "trees": [
-        {"x": 3310.6, "z": -659.6, "r": 5.6, "h": 10.5},
-        {"x": 3324.2, "z": -657.8, "r": 7.3, "h": 11.5},
-        {"x": 3311.6, "z": -641.6, "r": 7.2, "h": 11.5},
-        {"x": 3321.6, "z": -639.4, "r": 7.8, "h": 12.0},
-    ],
-    "balcony_share": 0.55,
-}]
+def load_heroes() -> list[dict]:
+    return [json.loads(p.read_text()) for p in sorted(HEROES_DIR.glob("*.json"))]
 
 
 def to_utm(x, z):
@@ -162,11 +148,13 @@ def main():
     island = shape(json.loads((WORK / "island.geojson").read_text())["geometry"])
     fps = merged_footprints(island)
     R = Rasters()
-    town = next((p.centroid for _, p, a in fps if "MUNICIPIO" in ((a.get("dbgt") or {}).get("nome") or "")), island.centroid)
+    town = town_centre(fps, island)
+    overrides = load_building_overrides()
+    hidden = replaced_buildings()
     out_dir = OUT / "hero"
     out_dir.mkdir(parents=True, exist_ok=True)
     index = []
-    for hero in HEROES:
+    for hero in load_heroes():
         cx, cy = to_utm(*hero["centre"])
         centre = Point(cx, cy)
         # the open space: everything around the centre that is not a building
@@ -178,12 +166,12 @@ def main():
         for oid, poly, attrs in fps:
             if poly.distance(centre) > hero["radius"]:
                 continue
-            ground, eave, ridge, kind = analyse(poly, attrs, R)
-            if kind == "ruin":
+            if oid in hidden:
                 continue
-            rnd = seed(oid)
-            pal = TOWN_PALETTE if poly.centroid.distance(town) < 900 else RURAL_PALETTE
-            wall = hexrgb(pal[rnd % len(pal)]) * (0.94 + 0.06 * ((rnd >> 8) % 100) / 100)
+            d = describe(oid, poly, attrs, R, town, overrides.get(oid))
+            ground, eave, ridge, kind, wall = d["ground"], d["eave"], d["ridge"], d["kind"], d["wall"]
+            if kind == "ruin" or not d["windows"]:
+                continue
             p = orient(poly.simplify(0.15), 1.0)
             _, rdg = roof_height_fn(p, eave, ridge)
             ring = ring_with_ridge(list(p.exterior.coords), rdg)

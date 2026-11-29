@@ -4,6 +4,7 @@ import { buildingMaterial, loadBuildings } from './buildings';
 import { Boats, Trees, Walls, wallMaterial, type Boat, type DetailsIndex } from './details';
 import { DayNight, loadLamps } from './daynight';
 import { loadHeroes } from './hero';
+import { loadModels } from './models';
 import { Player } from './player';
 import { Terrain } from './terrain';
 import { createWater } from './water';
@@ -81,6 +82,11 @@ async function main() {
   scene.add(heroes.group);
   trees.setExclusions(heroes.exclusions);
   for (const h of heroes.heroes) places.unshift({ name: h.name, x: h.x, z: h.z, y: 0, kind: 'piazza' });
+  const community = await loadModels();
+  scene.add(community.group);
+  if (community.models.length) {
+    $('credits').textContent += ' · Models: ' + community.models.map((m) => `${m.name} (${m.author}, ${m.license})`).join(', ');
+  }
   scene.add(await loadLamps(daynight.night, heroes.exclusions));
   const faro = places.find((p) => p.kind === 'faro');
   if (faro) daynight.addLighthouse(faro.x, terrain.heightAt(faro.x, faro.z) + 26, faro.z);
@@ -93,7 +99,9 @@ async function main() {
   terrain.update(sx, sz);
   walls.update(sx, sz);
   if (params.has('fly')) player.fly = true;
-  player.place(sx, sz, Number(params.get('yaw') ?? 1.9), params.has('y') ? Number(params.get('y')) : undefined);
+  // ?y= absolute height, ?above= metres above the ground (used by the contribution tools)
+  const sy = params.has('y') ? Number(params.get('y')) : params.has('above') ? terrain.heightAt(sx, sz) + Number(params.get('above')) : undefined;
+  player.place(sx, sz, Number(params.get('yaw') ?? 1.9), sy);
   player.pitch = Number(params.get('pitch') ?? 0);
 
   // HUD, places menu

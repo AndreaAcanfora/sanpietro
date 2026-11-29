@@ -7,3 +7,5 @@ requests>=2.32
 pillow>=10.4
 mapbox-earcut>=1.0
 pytest>=8.0
+mcp>=2.3
+exifread>=3.0

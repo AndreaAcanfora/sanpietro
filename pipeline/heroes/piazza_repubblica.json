@@ -1,0 +1,54 @@
+{
+  "id": "piazza_repubblica",
+  "name": "Piazza della Repubblica (piazza dei 4 alberi)",
+  "centre": [
+    3314.6,
+    -648.8
+  ],
+  "radius": 30.0,
+  "exclude": 26.0,
+  "osm_names": [
+    "Piazza della Repubblica"
+  ],
+  "trees": [
+    {
+      "x": 3310.6,
+      "z": -659.6,
+      "r": 5.6,
+      "h": 10.5,
+      "species": "unknown evergreen (ficus-like)"
+    },
+    {
+      "x": 3324.2,
+      "z": -657.8,
+      "r": 7.3,
+      "h": 11.5,
+      "species": "unknown evergreen (ficus-like)"
+    },
+    {
+      "x": 3311.6,
+      "z": -641.6,
+      "r": 7.2,
+      "h": 11.5,
+      "species": "unknown evergreen (ficus-like)"
+    },
+    {
+      "x": 3321.6,
+      "z": -639.4,
+      "r": 7.8,
+      "h": 12.0,
+      "species": "unknown evergreen (ficus-like)"
+    }
+  ],
+  "balcony_share": 0.55,
+  "sources": [
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "tree positions and crown radius at 12 cm/px"
+    },
+    {
+      "photo": "lidar:Regione Sardegna 2008",
+      "note": "canopy height 9-10 m, buildings"
+    }
+  ]
+}
