@@ -1,13 +1,13 @@
 PY := .venv/bin/python
 P := cd pipeline &&
 
-.PHONY: venv world fetch mosaic terrain buildings places details lights hero client dev test
+.PHONY: venv world fetch mosaic terrain buildings places details lights hero models client dev test
 
 venv:
 	uv venv .venv && uv pip install --python $(PY) -r pipeline/requirements.txt
 
 # Full world rebuild: downloads are cached in data/raw, so reruns are fast.
-world: fetch mosaic terrain buildings places details lights hero
+world: fetch mosaic terrain buildings places details lights hero models
 
 fetch:     ; $(P) ../$(PY) fetch.py
 mosaic:    ; $(P) ../$(PY) mosaic.py
@@ -17,6 +17,7 @@ places:    ; $(P) ../$(PY) build_places.py
 details:   ; $(P) ../$(PY) build_details.py
 lights:    ; $(P) ../$(PY) build_lights.py
 hero:      ; $(P) ../$(PY) build_hero.py
+models:    ; $(P) ../$(PY) build_models.py
 
 client:
 	cd client && npm ci

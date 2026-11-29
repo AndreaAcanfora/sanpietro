@@ -36,6 +36,7 @@ from shapely.ops import linemerge, polygonize, split, unary_union
 
 from common import CRS, ORIGIN, OUT, RAW, TILE, WORK, tile_key, write_json
 from glb import write_glb
+from overrides import load_building_overrides, replaced_buildings
 
 CHUNK = 1000.0
 NODATA = -9999.0
@@ -110,13 +111,15 @@ def dbgt_footprints():
 
 
 def merged_footprints(island):
+    from shapely.prepared import prep
+    area = prep(island.buffer(200))  # computed once: buffering the coastline per building took minutes
     osm = osm_footprints()
     dbgt = dbgt_footprints()
     tree = STRtree([g for _, g, _ in dbgt])
     used = set()
     result = []
     for oid, poly, tags in osm:
-        if not poly.intersects(island.buffer(200)):
+        if not area.intersects(poly):
             continue
         attrs = {"osm": tags}
         best, best_a = None, 0.0
@@ -130,7 +133,7 @@ def merged_footprints(island):
         result.append((oid, poly, attrs))
     osm_union = STRtree([p for _, p, _ in result])
     for j, (did, g, props) in enumerate(dbgt):
-        if j in used or not g.intersects(island.buffer(200)):
+        if j in used or not area.intersects(g):
             continue
         covered = sum(g.intersection(result[k][1]).area for k in osm_union.query(g))
         if covered < 0.3 * g.area:
@@ -313,12 +316,12 @@ def ring_with_ridge(coords, ridge):
     return out
 
 
-def build_one(mesh: Mesh, poly, ground, eave, ridge, kind, wall_rgb, roof_rgb, base, R: Rasters):
+def build_one(mesh: Mesh, poly, ground, eave, ridge, kind, wall_rgb, roof_rgb, base, R: Rasters, windows: bool = True):
     poly = orient(poly.simplify(0.15), 1.0)
     if poly.is_empty or not isinstance(poly, Polygon) or poly.area < 2:
         return
     fn, rdg = roof_height_fn(poly, eave, ridge)
-    win = 255 if kind in ("flat", "pitched") and eave >= 2.3 else 128
+    win = 255 if windows and kind in ("flat", "pitched") and eave >= 2.3 else 128
     wall_col = list(wall_rgb.astype(np.uint8)) + [win]
     rings = [list(poly.exterior.coords)] + [list(r.coords) for r in poly.interiors]
     for ring in rings:
@@ -372,71 +375,139 @@ def build_one(mesh: Mesh, poly, ground, eave, ridge, kind, wall_rgb, roof_rgb, b
 
 # ----------------------------------------------------------------------------- main
 
-def main():
+def town_centre(fps, island):
+    for _, poly, attrs in fps:
+        nome = (attrs.get("dbgt") or {}).get("nome")
+        if nome and "MUNICIPIO" in nome:
+            return poly.centroid
+    return island.centroid
+
+
+def chunk_key(poly):
+    c = poly.centroid
+    return (int(math.floor((c.x - ORIGIN[0]) / CHUNK)), int(math.floor((c.y - ORIGIN[1]) / CHUNK)))
+
+
+def describe(oid, poly, attrs, R: Rasters, town, override: dict | None = None):
+    """Everything the generator decides about one building, with community overrides applied."""
+    ground, eave, ridge, kind = analyse(poly, attrs, R)
+    o = override or {}
+    rnd = seed(oid)
+    if kind == "ruin":
+        wall = hexrgb(RUIN)
+    else:
+        pal = TOWN_PALETTE if poly.centroid.distance(town) < 900 else RURAL_PALETTE
+        wall = hexrgb(pal[rnd % len(pal)]) * (0.94 + 0.06 * ((rnd >> 8) % 100) / 100)
+    px = R.footprint_pixels(poly)
+    roof = np.median(R.ortho_rgb(px[2], px[3]), 0) if px is not None and len(px[2]) else hexrgb("#b5553a")
+    if "eave" in o:
+        eave = float(o["eave"])
+    if o.get("roof") == "flat":
+        ridge, kind = None, "flat"
+    elif o.get("roof") == "pitched":
+        kind = "pitched"
+        ridge = float(o.get("ridge") or (ridge if ridge else eave + 2.0))
+    elif o.get("roof") == "none":
+        ridge, kind = None, "ruin"
+    elif "ridge" in o and o["ridge"]:
+        ridge, kind = float(o["ridge"]), "pitched"
+    if "wall_color" in o:
+        wall = hexrgb(o["wall_color"])
+    if "roof_color" in o:
+        roof = hexrgb(o["roof_color"])
+    windows = o.get("windows", True)
+    return {"ground": ground, "eave": eave, "ridge": ridge, "kind": kind, "wall": wall, "roof": roof, "windows": windows}
+
+
+def to_hex(rgb) -> str:
+    return "#" + "".join(f"{int(np.clip(v, 0, 255)):02x}" for v in rgb)
+
+
+def main(only_chunks: set[tuple[int, int]] | None = None):
     island = shape(json.loads((WORK / "island.geojson").read_text())["geometry"])
     fps = merged_footprints(island)
     print(f"{len(fps)} footprints")
     R = Rasters()
+    overrides = load_building_overrides()
+    hidden = replaced_buildings()
+    town = town_centre(fps, island)
 
     places = []
-    town = None
-    for oid, poly, attrs in fps:
-        nome = (attrs.get("dbgt") or {}).get("nome")
-        if nome and "MUNICIPIO" in nome:
-            town = poly.centroid
-    if town is None:
-        town = island.centroid
-
+    catalog = []
     chunks: dict[tuple[int, int], Mesh] = defaultdict(Mesh)
     stats = defaultdict(int)
     for n, (oid, poly, attrs) in enumerate(fps):
-        ground, eave, ridge, kind = analyse(poly, attrs, R)
-        stats[kind] += 1
-        rnd = seed(oid)
-        if kind == "ruin":
-            wall = hexrgb(RUIN)
-        else:
-            pal = TOWN_PALETTE if poly.centroid.distance(town) < 900 else RURAL_PALETTE
-            wall = hexrgb(pal[rnd % len(pal)]) * (0.94 + 0.06 * ((rnd >> 8) % 100) / 100)
-        px = R.footprint_pixels(poly)
-        if px is not None and len(px[2]):
-            roof = np.median(R.ortho_rgb(px[2], px[3]), 0)
-        else:
-            roof = hexrgb("#b5553a")
-        c = poly.centroid
-        ck = (int(math.floor((c.x - ORIGIN[0]) / CHUNK)), int(math.floor((c.y - ORIGIN[1]) / CHUNK)))
+        ck = chunk_key(poly)
+        if only_chunks is not None and ck not in only_chunks:
+            continue
+        chunks[ck]  # a chunk whose buildings are all hidden still gets rewritten
+        if oid in hidden:
+            stats["hidden"] += 1
+            continue
+        d = describe(oid, poly, attrs, R, town, overrides.get(oid))
+        stats[d["kind"]] += 1
         base = (ORIGIN[0] + ck[0] * CHUNK, ORIGIN[1] + ck[1] * CHUNK)
-        build_one(chunks[ck], poly, ground, eave, ridge, kind, wall, roof, base, R)
-        d = attrs.get("dbgt") or {}
-        name = d.get("nome") or (attrs.get("osm") or {}).get("name")
+        build_one(chunks[ck], poly, d["ground"], d["eave"], d["ridge"], d["kind"], d["wall"], d["roof"], base, R,
+                  windows=d["windows"])
+        c = poly.centroid
+        dg = attrs.get("dbgt") or {}
+        name = dg.get("nome") or (attrs.get("osm") or {}).get("name")
         if name and poly.area > 30:
             places.append({"name": name.strip().title(), "x": round(c.x - ORIGIN[0], 1), "z": round(-(c.y - ORIGIN[1]), 1),
-                           "y": round(ground + (ridge or eave), 1)})
+                           "y": round(d["ground"] + (d["ridge"] or d["eave"]), 1)})
+        catalog.append({"id": oid, "chunk": list(ck), "x": round(c.x - ORIGIN[0], 1), "z": round(-(c.y - ORIGIN[1]), 1),
+                        "footprint": [[round(x - ORIGIN[0], 2), round(-(y - ORIGIN[1]), 2)] for x, y in poly.exterior.coords],
+                        "area": round(poly.area, 1), "ground": round(d["ground"], 2), "eave": round(d["eave"], 2),
+                        "ridge": round(d["ridge"], 2) if d["ridge"] else None, "kind": d["kind"],
+                        "wall_color": to_hex(d["wall"]), "roof_color": to_hex(d["roof"]), "windows": d["windows"],
+                        "use": dg.get("uso"), "state": dg.get("stato"), "name": name,
+                        "osm": {k: v for k, v in (attrs.get("osm") or {}).items() if not k.startswith("addr:")} or None,
+                        "address": " ".join(filter(None, [(attrs.get("osm") or {}).get("addr:street"),
+                                                          (attrs.get("osm") or {}).get("addr:housenumber")])) or None,
+                        "override": oid in overrides})
         if n % 1000 == 0:
             print(f"  {n}/{len(fps)}")
     print(dict(stats))
 
     out = OUT / "buildings"
     out.mkdir(parents=True, exist_ok=True)
-    for f in out.glob("*.glb"):
-        f.unlink()
-    index = []
+    old_index = {}
+    if only_chunks is None:
+        for f in out.glob("*.glb"):
+            f.unlink()
+    elif (OUT / "buildings.json").exists():
+        old_index = {(c["x"], c["y"]): c for c in json.loads((OUT / "buildings.json").read_text())["chunks"]}
     total = 0
     for (cx, cy), m in sorted(chunks.items()):
+        path = out / f"{cx}_{cy}.glb"
+        if not m.pos:
+            path.unlink(missing_ok=True)
+            old_index.pop((cx, cy), None)
+            continue
         pos, nrm, col, uv0, uv1, idx = m.arrays()
-        size = write_glb(out / f"{cx}_{cy}.glb", {"POSITION": pos, "NORMAL": nrm, "COLOR_0": col,
-                                                  "TEXCOORD_0": uv0, "TEXCOORD_1": uv1}, idx,
-                         normalized=("COLOR_0",))
-        total += size
-        index.append({"x": cx, "y": cy, "tris": int(len(idx) // 3)})
-    print(f"{len(index)} chunks, {sum(c['tris'] for c in index)} triangles, {total / 1e6:.1f} MB")
-    # de-duplicate place names (keep the largest building per name)
-    seen = {}
-    for p in places:
-        seen.setdefault(p["name"], p)
+        total += write_glb(path, {"POSITION": pos, "NORMAL": nrm, "COLOR_0": col, "TEXCOORD_0": uv0, "TEXCOORD_1": uv1}, idx,
+                           normalized=("COLOR_0",))
+        old_index[(cx, cy)] = {"x": cx, "y": cy, "tris": int(len(idx) // 3)}
+    index = [old_index[k] for k in sorted(old_index)]
+    print(f"{len(chunks)} chunks written, {total / 1e6:.1f} MB")
     write_json(OUT / "buildings.json", {"chunk": CHUNK, "chunks": index})
-    write_json(WORK / "places_buildings.json", sorted(seen.values(), key=lambda p: p["name"]))
+    # the catalog (read by the MCP server) is merged chunk by chunk on partial runs
+    cat_path = WORK / "buildings_catalog.json"
+    if only_chunks is not None and cat_path.exists():
+        keep = [b for b in json.loads(cat_path.read_text()) if tuple(b["chunk"]) not in only_chunks]
+        catalog = keep + catalog
+    write_json(cat_path, sorted(catalog, key=lambda b: b["id"]))
+    if only_chunks is None:
+        seen = {}
+        for p in places:
+            seen.setdefault(p["name"], p)
+        write_json(WORK / "places_buildings.json", sorted(seen.values(), key=lambda p: p["name"]))
 
 
 if __name__ == "__main__":
-    main()
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--chunks", help="only rebuild these 1 km chunks, e.g. 3_-1,3_0")
+    a = ap.parse_args()
+    only = {tuple(int(v) for v in c.split("_")) for c in a.chunks.split(",")} if a.chunks else None
+    main(only)

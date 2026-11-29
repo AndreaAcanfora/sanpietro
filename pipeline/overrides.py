@@ -1,0 +1,176 @@
+"""Community corrections and models: file formats, validation and licence rules.
+
+Shared by the pipeline and the MCP server.
+
+- pipeline/overrides/buildings/<building id>.json   corrections to one generated building
+- assets/models/<slug>/model.json + model.glb      hand-made models placed in the world
+- reference/photos/<id>.jpg + .json                 contributors' own photos (CC BY-SA 4.0)
+
+Every correction or model must cite its sources. Allowed sources are open-licence photos
+(Wikimedia Commons, Mapillary, Panoramax), contributors' own photos, an on-site survey, and
+the open datasets already in the pipeline. Google Maps / Street View / Earth and other
+proprietary imagery are refused: their terms forbid deriving models from them.
+"""
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+BUILDING_OVERRIDES = ROOT / "pipeline" / "overrides" / "buildings"
+MODELS = ROOT / "assets" / "models"
+OWN_PHOTOS = ROOT / "reference" / "photos"
+HEROES = ROOT / "pipeline" / "heroes"
+
+SOURCE_PREFIXES = ("commons:", "mapillary:", "panoramax:", "own:", "survey:", "osm:", "lidar:", "ortho:")
+FORBIDDEN = re.compile(r"google|goo\.gl|gstatic|streetview|street view|apple\.com/maps|bing\.com/maps|yandex", re.I)
+HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
+OK_LICENCES = {"CC0", "CC0 1.0", "PUBLIC DOMAIN", "CC BY 2.0", "CC BY 3.0", "CC BY 4.0", "CC BY-SA 2.0", "CC BY-SA 2.5",
+               "CC BY-SA 3.0", "CC BY-SA 4.0", "CC-BY-SA-4.0", "CC-BY-4.0", "ODBL"}
+
+BUILDING_FIELDS = {
+    "wall_color": "facade colour, #rrggbb",
+    "roof_color": "roof colour, #rrggbb",
+    "eave": "eave (or flat roof) height above ground, metres",
+    "ridge": "ridge height above ground for a pitched roof, metres",
+    "roof": "flat | pitched | none",
+    "windows": "true to draw windows and shutters, false for blank walls",
+    "remove": "true to hide the generated building (e.g. replaced by a model)",
+    "sources": "list of {photo: '<source>:<id>', note}",
+    "note": "free text: what was checked",
+    "author": "who made the change",
+}
+MODEL_FIELDS = {
+    "name": "what it is", "x": "local x (east) of the model origin, metres", "z": "local z (south), metres",
+    "y": "optional height of the origin; default the ground", "yaw": "rotation around up, radians (0 = model -z faces north)",
+    "scale": "uniform scale, default 1", "replaces": "building ids hidden by this model",
+    "license": "licence of the model: CC BY-SA 4.0 or CC BY 4.0 or CC0", "author": "who made it",
+    "sources": "list of {photo, note} used as reference",
+}
+MAX_MODEL_BYTES = 6_000_000
+MAX_MODEL_TRIANGLES = 150_000
+
+
+class Invalid(ValueError):
+    pass
+
+
+def check_sources(sources) -> list[str]:
+    errors = []
+    if not isinstance(sources, list) or not sources:
+        return ["sources: at least one source is required (a photo id like commons:File:..., own:..., or survey:...)"]
+    for s in sources:
+        ref = s.get("photo") if isinstance(s, dict) else s
+        text = json.dumps(s)
+        if not isinstance(ref, str) or not ref.startswith(SOURCE_PREFIXES):
+            errors.append(f"source {ref!r}: must start with one of {', '.join(SOURCE_PREFIXES)}")
+        if FORBIDDEN.search(text):
+            errors.append(f"source {ref!r}: proprietary imagery (Google, Apple, Bing, Yandex) cannot be used")
+    return errors
+
+
+def validate_building(o: dict) -> list[str]:
+    errors = [f"unknown field {k!r}" for k in o if k not in BUILDING_FIELDS and k != "id"]
+    for k in ("wall_color", "roof_color"):
+        if k in o and not (isinstance(o[k], str) and HEX.match(o[k])):
+            errors.append(f"{k}: expected #rrggbb")
+    for k, lo, hi in (("eave", 1.0, 80.0), ("ridge", 1.5, 90.0)):
+        if k in o and o[k] is not None and not (isinstance(o[k], (int, float)) and lo <= o[k] <= hi):
+            errors.append(f"{k}: expected metres between {lo} and {hi}")
+    if "roof" in o and o["roof"] not in ("flat", "pitched", "none"):
+        errors.append("roof: flat | pitched | none")
+    if o.get("roof") == "pitched" and "ridge" in o and "eave" in o and o["ridge"] <= o["eave"]:
+        errors.append("ridge must be above eave")
+    for k in ("windows", "remove"):
+        if k in o and not isinstance(o[k], bool):
+            errors.append(f"{k}: true or false")
+    errors += check_sources(o.get("sources"))
+    return errors
+
+
+def load_building_overrides() -> dict[str, dict]:
+    out = {}
+    for p in sorted(BUILDING_OVERRIDES.glob("*.json")):
+        o = json.loads(p.read_text())
+        out[o.get("id", p.stem)] = o
+    return out
+
+
+def load_models() -> list[dict]:
+    out = []
+    for p in sorted(MODELS.glob("*/model.json")):
+        m = json.loads(p.read_text())
+        m["slug"] = p.parent.name
+        out.append(m)
+    return out
+
+
+def replaced_buildings() -> set[str]:
+    ids = {k for k, o in load_building_overrides().items() if o.get("remove")}
+    for m in load_models():
+        ids.update(m.get("replaces") or [])
+    return ids
+
+
+def glb_triangles(path: Path) -> int:
+    """Triangle count of a GLB (indexed or not), reading only its JSON chunk."""
+    import struct
+    data = path.read_bytes()
+    if data[:4] != b"glTF":
+        raise Invalid("not a binary glTF (.glb) file")
+    jlen = struct.unpack("<I", data[12:16])[0]
+    gltf = json.loads(data[20:20 + jlen])
+    tris = 0
+    for mesh in gltf.get("meshes", []):
+        for prim in mesh.get("primitives", []):
+            if prim.get("mode", 4) != 4:
+                continue
+            acc = prim.get("indices", prim["attributes"]["POSITION"])
+            tris += gltf["accessors"][acc]["count"] // 3
+    return tris
+
+
+def validate_model(m: dict, glb: Path) -> list[str]:
+    errors = [f"unknown field {k!r}" for k in m if k not in MODEL_FIELDS and k != "slug"]
+    for k in ("name", "x", "z", "license", "author"):
+        if k not in m:
+            errors.append(f"{k}: required")
+    if m.get("license") not in ("CC BY-SA 4.0", "CC BY 4.0", "CC0"):
+        errors.append("license: CC BY-SA 4.0, CC BY 4.0 or CC0")
+    errors += check_sources(m.get("sources"))
+    if not glb.exists():
+        errors.append("model.glb missing")
+    else:
+        if glb.stat().st_size > MAX_MODEL_BYTES:
+            errors.append(f"model.glb is {glb.stat().st_size / 1e6:.1f} MB, limit {MAX_MODEL_BYTES / 1e6:.0f} MB")
+        try:
+            t = glb_triangles(glb)
+            if t > MAX_MODEL_TRIANGLES:
+                errors.append(f"model has {t} triangles, limit {MAX_MODEL_TRIANGLES}")
+        except Exception as e:  # noqa: BLE001
+            errors.append(f"model.glb: {e}")
+    return errors
+
+
+def validate_all() -> dict[str, list[str]]:
+    report = {}
+    for p in sorted(BUILDING_OVERRIDES.glob("*.json")):
+        try:
+            report[str(p.relative_to(ROOT))] = validate_building(json.loads(p.read_text()))
+        except json.JSONDecodeError as e:
+            report[str(p.relative_to(ROOT))] = [f"invalid JSON: {e}"]
+    for p in sorted(MODELS.glob("*/model.json")):
+        try:
+            report[str(p.relative_to(ROOT))] = validate_model(json.loads(p.read_text()), p.parent / "model.glb")
+        except json.JSONDecodeError as e:
+            report[str(p.relative_to(ROOT))] = [f"invalid JSON: {e}"]
+    for p in sorted(OWN_PHOTOS.glob("*.json")):
+        meta = json.loads(p.read_text())
+        errs = []
+        if meta.get("license") != "CC BY-SA 4.0":
+            errs.append("own photos are shared as CC BY-SA 4.0")
+        if not (OWN_PHOTOS / f"{p.stem}.jpg").exists():
+            errs.append("image missing")
+        report[str(p.relative_to(ROOT))] = errs
+    return report

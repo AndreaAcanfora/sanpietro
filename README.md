@@ -58,10 +58,20 @@ Controls: click to enter, `W A S D` move, `Shift` run, `Space` jump (up when fly
 `T` fast time.
 URL parameters for testing: `?x=&z=&y=&yaw=&pitch=&fly&hud&nointro&shadows=0&time=21.5&date=2026-07-15&speed=60`.
 
+## Contribute with Claude
+
+The repository ships an MCP server (`contrib/server.py`, enabled by `.mcp.json`) so that anyone
+using Claude Code can improve the island from open photos: find Commons/Mapillary/Panoramax or own
+photos around a building, correct its colours, heights and roof, model landmarks in Blender in
+their real surroundings, rebuild and compare screenshots from the photo's viewpoint. Licence
+rules are enforced (no Google imagery). See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md).
+
 ## Layout
 
 ```
-pipeline/   Python data pipeline (fetch -> mosaic -> terrain -> buildings -> places -> details -> lights -> hero)
+pipeline/   Python data pipeline (fetch -> mosaic -> terrain -> buildings -> places -> details -> lights -> hero -> models)
+contrib/    MCP server for contributors
+assets/     community models;  reference/ contributors' photos
 client/     Three.js + TypeScript + Vite game
 docs/       plan and notes
 scripts/    screenshot helper (Playwright)
