@@ -1,0 +1,183 @@
+import * as THREE from 'three';
+import { Sky } from 'three/addons/objects/Sky.js';
+import { buildingMaterial, loadBuildings } from './buildings';
+import { Player } from './player';
+import { Terrain } from './terrain';
+import { createWater } from './water';
+import { loadJSON, toUTM, type BuildingIndex, type Place, type World } from './world';
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const params = new URLSearchParams(location.search);
+
+async function main() {
+  const canvas = $<HTMLCanvasElement>('view');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', logarithmicDepthBuffer: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.0;
+  renderer.shadowMap.enabled = params.get('shadows') !== '0';
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.3, 40000);
+
+  // sun and sky: late-afternoon light from the south-west
+  const elevation = Number(params.get('sun') ?? 32);
+  const azimuth = 215;
+  const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - elevation), THREE.MathUtils.degToRad(180 - azimuth));
+  // setFromSphericalCoords: theta around +y from +z; azimuth measured from north (-z)
+  const sky = new Sky();
+  sky.scale.setScalar(35000);
+  const su = sky.material.uniforms;
+  su.turbidity.value = 4;
+  su.rayleigh.value = 1.4;
+  su.mieCoefficient.value = 0.004;
+  su.mieDirectionalG.value = 0.82;
+  su.sunPosition.value.copy(sunDir);
+  scene.add(sky);
+  const horizon = new THREE.Color(0xb7cad8);
+  scene.fog = new THREE.FogExp2(horizon, 0.000085);
+
+  const hemi = new THREE.HemisphereLight(0xcfe3f5, 0x9a8a6f, 2.1);
+  scene.add(hemi);
+  const sun = new THREE.DirectionalLight(0xfff1dc, 2.4);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  const S = 160;
+  Object.assign(sun.shadow.camera, { left: -S, right: S, top: S, bottom: -S, near: 1, far: 1200 });
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.6;
+  scene.add(sun, sun.target);
+
+  const world = await loadJSON<World>('world.json');
+  const places = await loadJSON<Place[]>('places.json');
+  const bindex = await loadJSON<BuildingIndex>('buildings.json');
+  $('credits').textContent = world.attribution.join(' · ');
+
+  const terrain = new Terrain(world, renderer);
+  await terrain.init();
+  scene.add(terrain.group);
+
+  const water = createWater(sunDir, horizon);
+  scene.add(water.mesh);
+
+  const status = $('status');
+  const buildings = await loadBuildings(bindex, buildingMaterial(), (d, t) => { status.textContent = `Edifici ${d}/${t}…`; });
+  scene.add(buildings);
+
+  const player = new Player(camera, terrain, canvas);
+  // start: Carloforte waterfront, looking at the town (or ?x=&z=&yaw= for tests)
+  const start = places.find((p) => /Municipio/i.test(p.name)) ?? places[0];
+  const sx = Number(params.get('x') ?? (start ? start.x + 40 : 0));
+  const sz = Number(params.get('z') ?? (start ? start.z + 20 : 0));
+  terrain.update(sx, sz);
+  if (params.has('fly')) player.fly = true;
+  player.place(sx, sz, Number(params.get('yaw') ?? 1.9), params.has('y') ? Number(params.get('y')) : undefined);
+  player.pitch = Number(params.get('pitch') ?? 0);
+
+  // HUD, places menu
+  const hud = $('hud');
+  const placeEl = $('place');
+  const intro = $('intro');
+  const menu = $('places');
+  hud.hidden = !params.has('hud');
+  status.textContent = 'Clicca per entrare';
+  intro.addEventListener('click', () => { canvas.requestPointerLock(); });
+  document.addEventListener('pointerlockchange', () => {
+    intro.hidden = !!document.pointerLockElement || !menu.hidden;
+  });
+  const esc = (t: string) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+  menu.innerHTML = '<h2>Luoghi</h2><input id="q" placeholder="Cerca…" autocomplete="off">' +
+    places.map((p, i) => `<button data-i="${i}">${esc(p.name)} <small>${esc(p.kind ?? '')}</small></button>`).join('');
+  const q = menu.querySelector<HTMLInputElement>('#q')!;
+  q.addEventListener('input', () => {
+    const term = q.value.toLowerCase();
+    menu.querySelectorAll<HTMLButtonElement>('button').forEach((b) => { b.hidden = !b.textContent!.toLowerCase().includes(term); });
+  });
+  const teleport = (p: Place) => {
+    // buildings: stand 30 m south of them, looking north; other places: on the spot
+    const dz = p.kind === 'edificio' ? 30 : 0;
+    terrain.update(p.x, p.z + dz);
+    player.place(p.x, p.z + dz, 0);
+  };
+  menu.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest('button');
+    if (!b) return;
+    teleport(places[Number(b.dataset.i)]);
+    menu.hidden = true;
+    canvas.requestPointerLock();
+  });
+  addEventListener('keydown', (e) => {
+    if (e.code === 'KeyH') hud.hidden = !hud.hidden;
+    if (e.target instanceof HTMLInputElement) return;
+    if (e.code === 'KeyM') {
+      menu.hidden = !menu.hidden;
+      if (!menu.hidden) { document.exitPointerLock(); intro.hidden = true; q.value = ''; q.dispatchEvent(new Event('input')); q.focus(); }
+      else canvas.requestPointerLock();
+    }
+  });
+  if (params.has('nointro')) intro.hidden = true;
+  const goto = params.get('place');
+  if (goto) { const p = places.find((pl) => pl.name.toLowerCase().includes(goto.toLowerCase())); if (p) teleport(p); }
+
+  addEventListener('resize', () => {
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(innerWidth, innerHeight);
+  });
+
+  const timer = new THREE.Timer();
+  let acc = 0, frames = 0, fps = 0, streamT = 0;
+  const texel = (2 * S) / sun.shadow.mapSize.x;
+  function frame() {
+    timer.update();
+    const dt = Math.min(timer.getDelta(), 0.1);
+    const t = timer.getElapsed();
+    player.update(dt);
+    streamT += dt;
+    if (streamT > 0.25) { streamT = 0; terrain.update(player.pos.x, player.pos.z); }
+
+    // shadow box follows the player, snapped to shadow texels to avoid shimmering
+    const fx = Math.round(player.pos.x / texel) * texel, fz = Math.round(player.pos.z / texel) * texel;
+    const fy = terrain.heightAt(fx, fz);
+    sun.target.position.set(fx, fy, fz);
+    sun.position.set(fx + sunDir.x * 600, fy + sunDir.y * 600, fz + sunDir.z * 600);
+    sun.castShadow = player.pos.y - fy < 400;
+
+    water.mesh.position.set(player.pos.x, 0, player.pos.z);
+    water.update(t);
+    sky.position.copy(camera.position);
+    renderer.render(scene, camera);
+
+    frames++; acc += dt;
+    if (acc > 0.5) { fps = frames / acc; frames = 0; acc = 0; }
+    if (!hud.hidden) {
+      const [e, n] = toUTM(world, player.pos.x, player.pos.z);
+      const info = renderer.info;
+      hud.textContent = [
+        `${fps.toFixed(0)} fps   ${(1000 / Math.max(fps, 1)).toFixed(1)} ms`,
+        `draw ${info.render.calls}   tris ${(info.render.triangles / 1e3).toFixed(0)}k`,
+        `tiles ${terrain.loadedCount} (+${terrain.pending})   tex ${info.memory.textures}`,
+        `UTM ${e.toFixed(0)} E ${n.toFixed(0)} N   h ${player.pos.y.toFixed(1)} m`,
+        player.fly ? 'volo libero' : 'a piedi',
+      ].join('\n');
+    }
+    // nearest named place within 120 m
+    let best: Place | undefined, bd = 120;
+    for (const p of places) {
+      const d = Math.hypot(p.x - player.pos.x, p.z - player.pos.z);
+      if (d < bd) { bd = d; best = p; }
+    }
+    placeEl.textContent = best ? best.name : '';
+    requestAnimationFrame(frame);
+  }
+  frame();
+  (window as unknown as { __game: unknown }).__game = { player, terrain, renderer, camera };
+}
+
+main().catch((e) => {
+  console.error(e);
+  const s = document.getElementById('status');
+  if (s) s.textContent = `Errore: ${e.message ?? e}`;
+});

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>San Pietro 1:1</title>
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="hud"></div>
+    <div id="place"></div>
+    <div id="intro">
+      <div class="card">
+        <h1>Isola di San Pietro <span>1:1</span></h1>
+        <p id="status">Caricamento…</p>
+        <table>
+          <tr><td>Clic</td><td>entra e guarda col mouse</td></tr>
+          <tr><td>W A S D</td><td>muoviti</td></tr>
+          <tr><td>Shift</td><td>corri</td></tr>
+          <tr><td>Spazio</td><td>salta (in volo: sali)</td></tr>
+          <tr><td>F</td><td>volo libero</td></tr>
+          <tr><td>M</td><td>luoghi</td></tr>
+          <tr><td>H</td><td>pannello tecnico</td></tr>
+        </table>
+      </div>
+    </div>
+    <div id="places" hidden></div>
+    <div id="credits"></div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>
