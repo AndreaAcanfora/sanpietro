@@ -2,36 +2,20 @@
   "id": "add_repubblica_bunker",
   "footprint": [
     [
-      3315.9,
-      -632.6
+      3312.2,
+      -630.4
     ],
     [
-      3327.7,
-      -632.6
-    ],
-    [
-      3326.9,
-      -628.5
-    ],
-    [
-      3330.0,
-      -627.7
-    ],
-    [
-      3330.0,
-      -626.0
-    ],
-    [
-      3329.0,
-      -626.0
+      3329.1,
+      -626.4
     ],
     [
       3326.3,
       -613.6
     ],
     [
-      3312.9,
-      -615.0
+      3309.1,
+      -614.6
     ]
   ],
   "wall_color": "#e7dcc0",
@@ -63,9 +47,13 @@
     {
       "photo": "ortho:Regione Sardegna, volo costa 2022",
       "note": "roof outlines traced at 5 cm/px; lane = Via Don Nicolo Segni (OSM way 136507020), running SSW to Via Venti Settembre"
+    },
+    {
+      "photo": "lidar:Regione Sardegna 2008",
+      "note": "building edges from the 1 m building DSM; lane = Via Don Nicolo Segni, about 4 m wide, aligned with its continuation towards Piazza Pegli"
     }
   ],
-  "note": "Bunker block (osmw1571739715) without the part of the OSM outline that covered the cobbled lane (west of x 3317.6), and reaching the square and the corner palazzo n. 42: there is no lane or courtyard between them",
+  "note": "Bunker: front on the square parallel to the street grid, west side on Via Don Nicolo Segni; the Vico di Piazza Carlo Emanuele III stays open between it and the corner palazzo n. 42",
   "author": "AndreaAcanfora",
   "roof": "pitched",
   "ridge": 10.6

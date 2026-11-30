@@ -2,20 +2,28 @@
   "id": "add_repubblica_sud_rosa",
   "footprint": [
     [
-      3298.4,
+      3296.5,
+      -635.0
+    ],
+    [
+      3303.6,
+      -633.36
+    ],
+    [
+      3301.2,
+      -621.4
+    ],
+    [
+      3295.0,
+      -622.8
+    ],
+    [
+      3295.2,
+      -626.7
+    ],
+    [
+      3296.2,
       -633.0
-    ],
-    [
-      3305.0,
-      -633.9
-    ],
-    [
-      3304.4,
-      -621.0
-    ],
-    [
-      3298.4,
-      -621.0
     ]
   ],
   "wall_color": "#e6a99f",
@@ -35,6 +43,10 @@
     {
       "photo": "ortho:Regione Sardegna, volo costa 2022",
       "note": "roof outlines traced at 5 cm/px; lane = Via Don Nicolo Segni (OSM way 136507020), running SSW to Via Venti Settembre"
+    },
+    {
+      "photo": "lidar:Regione Sardegna 2008",
+      "note": "building edges from the 1 m building DSM; lane = Via Don Nicolo Segni, about 4 m wide, aligned with its continuation towards Piazza Pegli"
     }
   ],
   "note": "south side of the square, behind the south-west ficus: pink house, shop and dark arched door on the ground floor",
