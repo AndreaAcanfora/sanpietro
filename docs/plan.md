@@ -138,6 +138,14 @@ nave (OSM way 1340049720, now hidden); the south side of the square corrected (p
 with sandstone ground floor, Bunker with its pergola); cobbled lanes (`cobbles` paving) to the south and
 to the stairs; planters, wooden chairs of bar Indere.
 
+### Piazza San Carlo, Via Goito, Via Pastorino
+
+From photos IMG_4117-4123: the bell tower of San Carlo rebuilt from a close-up (shaft with white
+pilasters and string courses, clock stage with concave shoulders and medallions, belfry with the bell)
+at the LiDAR position and height; a small hero for Piazza San Carlo with Ristorante Mistral, 'Rosso di
+Mare', the 1960s corner house of Via Pastorino and the light blue palazzo; setts in Via Goito, fan-laid
+granite setts in Via Pastorino, pots and a cast-iron bollard.
+
 ## Open questions
 
 - Licence text of the regional DTM/DSM and of the 2022 coastal orthophoto (the WCS

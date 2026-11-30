@@ -94,37 +94,77 @@ def facade(m: Model):
 
 
 def tower(m: Model, cx, cz):
-    """Photos 4112, 4114: square bell tower, yellow with white corner pilasters, clock, belfry with an
-    arched opening on each side and the bell in view, cornice, small dome with a cross."""
-    S, TOP = 3.6, 20.6   # LiDAR 2008: about 26.5 m to the top of the cross
-    m.add("plaster_yellow", box(S, TOP, S, (cx, TOP / 2, cz)))
+    """Photo 4120 (and 4112, 4114): square shaft about 4 m wide, yellow with narrow white corner pilasters,
+    white string courses and small square windows; clock stage narrowing with concave scroll shoulders
+    and round medallions; belfry with an arched opening on each side and the bell in view; cornice,
+    small attic and cross. LiDAR 2008: about 27 m to the top."""
+    S, SHAFT = 4.0, 17.4
+    m.add("plaster_yellow", box(S, SHAFT, S, (cx, SHAFT / 2, cz)))
     for sx in (-1, 1):
         for sz in (-1, 1):
-            m.add("stucco_white", box(0.42, TOP, 0.42, (cx + sx * (S / 2 - 0.16), TOP / 2, cz + sz * (S / 2 - 0.16))))
-    m.add("stucco_white", box(S + 0.3, 0.3, S + 0.3, (cx, TOP - 2.2, cz)), box(S + 0.45, 0.4, S + 0.45, (cx, TOP, cz)))
-    face = trimesh.creation.cylinder(radius=0.55, height=0.08, sections=32)
-    face.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [1, 0, 0]))
-    face.apply_translation((cx, TOP - 1.1, cz - S / 2 - 0.04))
-    m.add("stucco_white", face)
-    m.add("cast_iron", box(0.05, 0.4, 0.03, (cx, TOP - 0.93, cz - S / 2 - 0.1)), box(0.3, 0.05, 0.03, (cx + 0.14, TOP - 1.1, cz - S / 2 - 0.1)))
-    B0, B1 = TOP + 0.2, TOP + 3.2
-    for sx in (-1, 1):
-        for sz in (-1, 1):
-            m.add("plaster_yellow", box(0.85, B1 - B0, 0.85, (cx + sx * (S / 2 - 0.42), (B0 + B1) / 2, cz + sz * (S / 2 - 0.42))))
-            m.add("stucco_white", box(0.32, B1 - B0, 0.32, (cx + sx * (S / 2 - 0.16), (B0 + B1) / 2, cz + sz * (S / 2 - 0.16))))
+            m.add("stucco_white", box(0.3, SHAFT, 0.3, (cx + sx * (S / 2 - 0.1), SHAFT / 2, cz + sz * (S / 2 - 0.1))))
+    for y in (6.6, 12.0):
+        m.add("stucco_white", box(S + 0.12, 0.22, S + 0.12, (cx, y, cz)))
+    m.add("stucco_white", box(S + 0.35, 0.35, S + 0.35, (cx, SHAFT, cz)))
+    for y in (8.6, 14.0):                                  # small square windows
+        for ang in range(4):
+            w = box(0.45, 0.55, 0.06, (0, y, -S / 2 - 0.01))
+            w.apply_transform(trimesh.transformations.rotation_matrix(ang * math.pi / 2, [0, 1, 0]))
+            w.apply_translation((cx, 0, cz))
+            m.add("cast_iron", w)
+    # clock stage: core 2.8 m with concave shoulders down to the full width of the shaft
+    C0, C1, core = SHAFT + 0.18, SHAFT + 3.6, 2.8
+    m.add("plaster_yellow", box(core, C1 - C0, core, (cx, (C0 + C1) / 2, cz)))
+    prof = [(core / 2, C0), (S / 2, C0)] + [(S / 2 - (S - core) / 2 * math.sin(t), C0 + 2.2 * (1 - math.cos(t)))
+                                          for t in np.linspace(0.2, math.pi / 2, 7)]
+    for ang in range(4):
+        sh = prism(prof, -core / 2, core / 2)              # shoulder on the +x side, extruded along z
+        sh.apply_transform(trimesh.transformations.rotation_matrix(ang * math.pi / 2, [0, 1, 0]))
+        sh.apply_translation((cx, 0, cz))
+        m.add("plaster_yellow", sh)
     for ang in range(4):
         R = trimesh.transformations.rotation_matrix(ang * math.pi / 2, [0, 1, 0])
-        spandrel = box(S - 0.2, 0.8, 0.5, (0, B1 - 0.4, -S / 2 + 0.25))
-        spandrel.apply_transform(R); spandrel.apply_translation((cx, 0, cz))
-        m.add("plaster_yellow", spandrel)
-    m.add("cast_iron", lathe([(0.0, 0.0), (0.5, 0.0), (0.42, 0.25), (0.3, 0.8), (0.0, 0.85)], seg=16).apply_translation((cx, B0 + 0.8, cz)))
-    m.add("stucco_white", box(S + 0.55, 0.4, S + 0.55, (cx, B1 + 0.2, cz)))
-    cap = lathe([(1.2, B1 + 0.4), (1.2, B1 + 0.9), (1.0, B1 + 1.3), (0.55, B1 + 1.75), (0.2, B1 + 1.95), (0.0, B1 + 2.0)], seg=8)
-    cap.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 8, [0, 1, 0]))
-    cap.apply_translation((cx, 0, cz))
-    m.add("plaster_yellow", cap)
-    m.add("stucco_white", lathe([(0.12, B1 + 1.95), (0.18, B1 + 2.15), (0.0, B1 + 2.3)], seg=8).apply_translation((cx, 0, cz)))
-    m.add("cast_iron", box(0.07, 0.9, 0.07, (cx, B1 + 2.7, cz)), box(0.45, 0.07, 0.07, (cx, B1 + 2.85, cz)))
+        for sx in (-1, 1):                                 # round medallions on the shoulders
+            d = trimesh.creation.cylinder(radius=0.32, height=0.06, sections=20)
+            d.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [1, 0, 0]))
+            d.apply_translation((sx * 1.62, C0 + 0.75, -S / 2 - 0.02))
+            d.apply_transform(R); d.apply_translation((cx, 0, cz))
+            m.add("stucco_white", d)
+        panel = box(1.3, 1.4, 0.06, (0, C0 + 1.4, -core / 2 - 0.03))
+        panel.apply_transform(R); panel.apply_translation((cx, 0, cz))
+        m.add("stucco_white", panel)
+    clock = trimesh.creation.cylinder(radius=0.48, height=0.05, sections=32)
+    clock.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [1, 0, 0]))
+    clock.apply_translation((cx, C0 + 1.4, cz - core / 2 - 0.09))
+    m.add("marble", clock)
+    m.add("cast_iron", box(0.04, 0.36, 0.02, (cx, C0 + 1.55, cz - core / 2 - 0.13)), box(0.28, 0.04, 0.02, (cx + 0.13, C0 + 1.4, cz - core / 2 - 0.13)))
+    m.add("stucco_white", box(core + 0.3, 0.3, core + 0.3, (cx, C1, cz)))
+    # belfry: piers with white pilasters, an arch on each side, the bell
+    B0, B1 = C1 + 0.15, C1 + 3.3
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            m.add("plaster_yellow", box(0.6, B1 - B0, 0.6, (cx + sx * (core / 2 - 0.3), (B0 + B1) / 2, cz + sz * (core / 2 - 0.3))))
+            m.add("stucco_white", box(0.24, B1 - B0, 0.24, (cx + sx * (core / 2 - 0.08), (B0 + B1) / 2, cz + sz * (core / 2 - 0.08))))
+    for ang in range(4):
+        R = trimesh.transformations.rotation_matrix(ang * math.pi / 2, [0, 1, 0])
+        top = prism([(-1.4, 0.0), (1.4, 0.0), (1.4, 0.95), (-1.4, 0.95)], 0, 0.5)
+        top.apply_translation((0, B1 - 0.95, -core / 2))
+        top.apply_transform(R); top.apply_translation((cx, 0, cz))
+        m.add("plaster_yellow", top)
+        ys = B1 - 1.8                                     # springing of the arch, white voussoirs
+        for k in range(9):
+            t = math.pi * k / 8
+            v = box(0.16, 0.16, 0.52, (0.84 * math.cos(t), ys + 0.84 * math.sin(t), -core / 2 + 0.25))
+            v.apply_transform(R); v.apply_translation((cx, 0, cz))
+            m.add("stucco_white", v)
+        sill = box(1.9, 0.12, 0.6, (0, B0 + 0.55, -core / 2 + 0.25))
+        sill.apply_transform(R); sill.apply_translation((cx, 0, cz))
+        m.add("stucco_white", sill)
+    m.add("cast_iron", lathe([(0.0, 0.0), (0.45, 0.0), (0.38, 0.22), (0.27, 0.72), (0.0, 0.78)], seg=16).apply_translation((cx, B0 + 1.1, cz)))
+    m.add("stucco_white", box(core + 0.45, 0.35, core + 0.45, (cx, B1 + 0.17, cz)))
+    m.add("plaster_yellow", box(core - 0.4, 0.6, core - 0.4, (cx, B1 + 0.65, cz)))
+    m.add("stucco_white", box(core - 0.2, 0.12, core - 0.2, (cx, B1 + 0.98, cz)))
+    m.add("cast_iron", box(0.07, 0.9, 0.07, (cx, B1 + 1.5, cz)), box(0.45, 0.07, 0.07, (cx, B1 + 1.65, cz)))
 
 
 def build() -> Model:

@@ -716,6 +716,24 @@ def pergola_bunker() -> Model:
     return m
 
 
+def planter_pot_round() -> Model:
+    """Photos 4118, 4119, 4121: large round terracotta pot with a jade plant or a yucca (Piazza San Carlo)."""
+    m = Model()
+    m.add("terracotta", lathe([(0.0, 0.0), (0.2, 0.0), (0.22, 0.04), (0.3, 0.45), (0.33, 0.47), (0.33, 0.52), (0.0, 0.52)], seg=20))
+    _shrub(m, 0, 1.0, 0, 0.42, 0.45, 0.42, 17, n=12)
+    m.add("wood_light", tube([(0.0, 0.5, 0.0), (0.05, 0.9, 0.02)], 0.03, 5))
+    return m
+
+
+def bollard_ornate() -> Model:
+    """Photo 4122: cast-iron bollard at the entrance of Via Goito, fluted shaft, leafy foot, knob top."""
+    m = Model()
+    prof = [(0.0, 0.0), (0.12, 0.0), (0.12, 0.05), (0.09, 0.1), (0.1, 0.18), (0.065, 0.3), (0.055, 0.32), (0.05, 0.82),
+            (0.07, 0.85), (0.07, 0.9), (0.05, 0.92), (0.075, 0.98), (0.07, 1.03), (0.03, 1.08), (0.0, 1.09)]
+    m.add("cast_iron", lathe(prof, seg=12))
+    return m
+
+
 ASSETS = {
     "lamp_lungomare_double": lamp_lungomare_double,
     "lamp_lungomare_swan": lamp_lungomare_swan,
@@ -739,6 +757,8 @@ ASSETS = {
     "planter_square_white": planter_square_white,
     "cafe_chair_wood": cafe_chair_wood,
     "pergola_bunker": pergola_bunker,
+    "planter_pot_round": planter_pot_round,
+    "bollard_ornate": bollard_ornate,
 }
 
 

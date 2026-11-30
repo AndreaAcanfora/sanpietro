@@ -196,5 +196,23 @@
    2.89,
    4.15
   ]
+ },
+ {
+  "name": "planter_pot_round",
+  "triangles": 1220,
+  "size_m": [
+   0.89,
+   1.5,
+   0.86
+  ]
+ },
+ {
+  "name": "bollard_ornate",
+  "triangles": 336,
+  "size_m": [
+   0.24,
+   1.09,
+   0.24
+  ]
  }
 ]
