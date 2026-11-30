@@ -31,9 +31,10 @@ surfaces = [
     # Via Don Nicolo Segni runs SSW from the square to Via Venti Settembre and straight on to Piazza Pegli
     # (OSM way 136507020; walls from the 2008 LiDAR): about 4 m between the houses, cobbles between stone edges
     {"material": "basalt", "color": "#b3ada5", "angle": -11.0,
-     "polygon": [(3309.2, -635.5), (3313.2, -635.5), (3306.5, -601.5), (3302.5, -601.5)]},
+     # starts on the line of the house fronts on the square (corner of 'dai Giurnoli' to corner of Bunker)
+     "polygon": [(3308.57, -632.22), (3312.2, -630.4), (3306.5, -601.5), (3302.5, -601.5)]},
     {"material": "cobbles", "color": "#77716b", "angle": -11.0,
-     "polygon": [(3309.9, -635.5), (3312.5, -635.5), (3305.8, -601.5), (3303.2, -601.5)]},
+     "polygon": [(3309.27, -631.87), (3311.5, -630.75), (3305.8, -601.5), (3303.2, -601.5)]},
     # Vico di Piazza Carlo Emanuele III: narrow lane from the square between palazzo n. 42 and the houses south of it
     {"material": "basalt", "color": "#9d978f", "angle": 13.0,
      "polygon": [(3326.0, -628.9), (3341.0, -625.4), (3340.6, -623.5), (3326.0, -626.8)]},
