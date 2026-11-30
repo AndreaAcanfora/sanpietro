@@ -69,8 +69,23 @@ export function createWater(sunDir: THREE.Vector3, skyColor: THREE.Color): { mes
         #include <fog_fragment>
       }`,
   });
-  const geo = new THREE.PlaneGeometry(60000, 60000, 1, 1);
-  geo.rotateX(-Math.PI / 2);
+  // a grid that is fine near the player and coarse far away: with one huge quad the depth
+  // interpolated across the clipped triangles is off by metres, and the sea showed through
+  // low streets of the town (Via Vittorio Emanuele, 1.3 m above sea level)
+  const steps = [0];
+  for (let d = 4; d < 30000; d *= 1.5) steps.push(d);
+  steps.push(30000);
+  const xs = [...steps.slice(1).reverse().map((d) => -d), ...steps];
+  const pos: number[] = [], idx: number[] = [];
+  for (const z of xs) for (const x of xs) pos.push(x, 0, z);
+  const n = xs.length;
+  for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
+    const a = j * n + i, b = a + 1, c = a + n, d = c + 1;
+    idx.push(a, c, b, b, c, d);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.renderOrder = 2;
   mesh.frustumCulled = false;

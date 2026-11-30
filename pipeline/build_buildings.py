@@ -36,7 +36,7 @@ from shapely.ops import linemerge, polygonize, split, unary_union
 
 from common import CRS, ORIGIN, OUT, RAW, TILE, WORK, tile_key, write_json
 from glb import write_glb
-from overrides import load_building_overrides, replaced_buildings
+from overrides import load_building_overrides, override_for, replaced_buildings
 
 CHUNK = 1000.0
 NODATA = -9999.0
@@ -377,6 +377,26 @@ def build_one(mesh: Mesh, poly, ground, eave, ridge, kind, wall_rgb, roof_rgb, b
 
 # ----------------------------------------------------------------------------- main
 
+def apply_splits(fps, overrides):
+    """Cut footprints listed with split_x into parts '<id>#1'.. (west to east)."""
+    from shapely.geometry import box as sbox
+    out = []
+    for oid, poly, attrs in fps:
+        xs = (overrides.get(oid) or {}).get("split_x")
+        if not xs:
+            out.append((oid, poly, attrs))
+            continue
+        cuts = [-1e9] + sorted(ORIGIN[0] + float(x) for x in xs) + [1e9]
+        k = 0
+        for a, b in zip(cuts[:-1], cuts[1:]):
+            k += 1
+            part = poly.intersection(sbox(a, poly.bounds[1] - 1, b, poly.bounds[3] + 1))
+            geoms = [g for g in getattr(part, "geoms", [part]) if g.geom_type == "Polygon" and g.area > 3]
+            if geoms:
+                out.append((f"{oid}#{k}", max(geoms, key=lambda g: g.area), attrs))
+    return out
+
+
 def town_centre(fps, island):
     for _, poly, attrs in fps:
         nome = (attrs.get("dbgt") or {}).get("nome")
@@ -434,6 +454,7 @@ def main(only_chunks: set[tuple[int, int]] | None = None):
     overrides = load_building_overrides()
     hidden = replaced_buildings()
     town = town_centre(fps, island)
+    fps = apply_splits(fps, overrides)
 
     places = []
     catalog = []
@@ -444,10 +465,10 @@ def main(only_chunks: set[tuple[int, int]] | None = None):
         if only_chunks is not None and ck not in only_chunks:
             continue
         chunks[ck]  # a chunk whose buildings are all hidden still gets rewritten
-        if oid in hidden:
+        if oid in hidden or oid.split("#")[0] in hidden:
             stats["hidden"] += 1
             continue
-        d = describe(oid, poly, attrs, R, town, overrides.get(oid))
+        d = describe(oid, poly, attrs, R, town, override_for(oid, overrides))
         stats[d["kind"]] += 1
         base = (ORIGIN[0] + ck[0] * CHUNK, ORIGIN[1] + ck[1] * CHUNK)
         build_one(chunks[ck], poly, d["ground"], d["eave"], d["ridge"], d["kind"], d["wall"], d["roof"], base, R,
@@ -467,7 +488,7 @@ def main(only_chunks: set[tuple[int, int]] | None = None):
                         "osm": {k: v for k, v in (attrs.get("osm") or {}).items() if not k.startswith("addr:")} or None,
                         "address": " ".join(filter(None, [(attrs.get("osm") or {}).get("addr:street"),
                                                           (attrs.get("osm") or {}).get("addr:housenumber")])) or None,
-                        "override": oid in overrides})
+                        "override": oid.split("#")[0] in overrides})
         if n % 1000 == 0:
             print(f"  {n}/{len(fps)}")
     print(dict(stats))

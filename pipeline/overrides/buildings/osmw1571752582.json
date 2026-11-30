@@ -1,0 +1,36 @@
+{
+  "id": "osmw1571752582",
+  "balcony": "iron",
+  "split_x": [
+    3374.0
+  ],
+  "parts": [
+    {
+      "wall_color": "#e1eee2",
+      "trim_color": "#ffffff",
+      "shutter_color": "#f2f2ec",
+      "shutters": "mixed",
+      "railing_color": "#ecebe6"
+    },
+    {
+      "wall_finish": "ashlar",
+      "wall_color": "#c6a67a",
+      "trim_color": "#d8c09a",
+      "shutter_color": "#5e4430",
+      "shutters": "mixed",
+      "railing_color": "#2a2a2a"
+    }
+  ],
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Via Vittorio Emanuele, November 2026 (IMG_4080-4086)",
+      "note": "4083, 4086: next to the corner, an exposed sandstone house with dark iron balconies and arched doors; then a mint-white house with white balconies"
+    },
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "house boundaries from the roofs"
+    }
+  ],
+  "note": "north side, two row houses",
+  "author": "AndreaAcanfora"
+}

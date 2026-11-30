@@ -16,10 +16,11 @@ const merge = (gs: THREE.BufferGeometry[]) =>
 
 /**
  * Paving drawn by the hero ground meshes. COLOR_0.a = pattern, uv = metres (rotated per surface):
- * 1.0 granite slabs, .90 porphyry setts, .78 cubetti, .67 gravel, .55 concrete, .47 basalt, .39 zebra, .31 grass.
+ * 1.0 granite squares, .90 porphyry setts, .78 cubetti, .67 gravel, .55 concrete, .47 basalt slabs, .39 zebra,
+ * .31 grass, .24/.16 terrazzo (grey / pink by colour), .08 porphyry cubetti in fan arcs.
  */
 export function pavingMaterial(): THREE.MeshStandardMaterial {
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   mat.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vPv; varying float vPk; varying vec3 vPw;')
@@ -30,47 +31,80 @@ varying vec2 vPv; varying float vPk; varying vec3 vPw;
 float ph(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float pn(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
   return mix(mix(ph(i), ph(i + vec2(1, 0)), u.x), mix(ph(i + vec2(0, 1)), ph(i + vec2(1, 1)), u.x), u.y); }
-float joints(vec2 f, vec2 size, float w) { vec2 d = min(f, 1.0 - f) * size; return smoothstep(0.0, w, min(d.x, d.y)); }`)
+float gAA = 0.0; // pattern metres per pixel, set once per fragment (outside the branches)
+// tile joints, anti-aliased: widened to the pixel footprint and faded out once thinner than a pixel
+float joints(vec2 f, vec2 size, float w) {
+  vec2 d = min(f, 1.0 - f) * size;
+  float m = smoothstep(0.0, w + gAA, min(d.x, d.y));
+  return mix(m, 1.0 - 0.5 * w / max(gAA, w), smoothstep(w, 3.0 * w, gAA));
+}`)
       .replace('#include <color_fragment>', `diffuseColor.rgb *= pow(vColor.rgb, vec3(2.2));
 diffuseColor.a = 1.0;
 {
   vec2 p = vPv;
   float k = vPk;
+  gAA = max(fwidth(vPv.x), fwidth(vPv.y));
   float dist = length(vPw - cameraPosition);
   float fine = 1.0 - smoothstep(30.0, 120.0, dist);
   float tone = 1.0, j = 1.0;
-  if (k > 0.95) {            // granite slabs 60 x 40 cm, dark basalt bands every 4.8 m
-    vec2 q = p / vec2(0.6, 0.4); q.x += 0.5 * step(1.0, mod(floor(q.y), 2.0));
-    j = joints(fract(q), vec2(0.6, 0.4), 0.012);
-    tone = 0.88 + 0.2 * ph(floor(q)) + 0.06 * pn(p * 9.0) * fine;
-    vec2 b = abs(fract(p / 4.8 + 0.5) - 0.5) * 4.8;
-    if (min(b.x, b.y) < 0.15) { diffuseColor.rgb *= vec3(0.42, 0.42, 0.44); j = 1.0; }
-  } else if (k > 0.86) {     // porphyry setts 10 x 16 cm in courses
-    vec2 q = p / vec2(0.16, 0.1); q.x += 0.5 * ph(vec2(floor(q.y), 1.0));
-    j = joints(fract(q), vec2(0.16, 0.1), 0.014);
-    tone = 0.72 + 0.5 * ph(floor(q));
-    diffuseColor.rgb *= mix(vec3(1.0), vec3(1.12, 0.94, 0.9), ph(floor(q) + 7.0));
-  } else if (k > 0.72) {     // cubetti 9 cm in straight courses, darker band every 2.6 m
-    vec2 q = p / 0.09; q.x += 0.5 * step(1.0, mod(floor(q.y), 2.0));
-    j = joints(fract(q), vec2(0.09), 0.009);
-    tone = 0.82 + 0.3 * ph(floor(q));
+  vec3 mortar = vec3(0.0);   // > 0: light mortar colour shown in the joints instead of darkening
+  if (k > 0.95) {            // granite: 50 cm squares (laid at the surface angle), speckled, thin dark joints
+    vec2 q = p / 0.5;
+    j = joints(fract(q), vec2(0.5), 0.008);
+    float speck = ph(floor(p * 140.0)) * fine;
+    tone = 0.9 + 0.12 * ph(floor(q)) + 0.18 * (speck - 0.5) + 0.04 * pn(p * 3.0);
+    vec2 b = abs(fract(p / 6.0 + 0.5) - 0.5) * 6.0;
+    if (min(b.x, b.y) < 0.06) { diffuseColor.rgb *= vec3(0.45); j = 1.0; }
+  } else if (k > 0.86) {     // porphyry setts in courses, 10 x 14 cm, grey-rose-brown, light mortar
+    vec2 q = p / vec2(0.14, 0.1); q.x += 0.5 * ph(vec2(floor(q.y), 1.0));
+    j = joints(fract(q), vec2(0.14, 0.1), 0.012);
+    float h = ph(floor(q));
+    tone = 0.75 + 0.45 * ph(floor(q) + 3.0) + 0.1 * (ph(floor(p * 90.0)) - 0.5) * fine;
+    diffuseColor.rgb *= mix(vec3(1.0), h < 0.33 ? vec3(1.18, 0.95, 0.9) : (h < 0.66 ? vec3(0.95, 0.97, 1.02) : vec3(1.08, 1.0, 0.92)), 0.8);
+    mortar = vec3(0.55, 0.53, 0.5);
+  } else if (k > 0.72) {     // cubetti 10 cm, slightly irregular courses, light mortar; basalt bands every 2.6 m
+    vec2 q = p / 0.1; q.x += 0.5 * ph(vec2(floor(q.y), 4.0)) + 0.06 * sin(q.y * 0.7);
+    j = joints(fract(q), vec2(0.1), 0.011);
+    tone = 0.78 + 0.38 * ph(floor(q)) + 0.08 * (ph(floor(p * 120.0)) - 0.5) * fine;
+    mortar = vec3(0.6, 0.58, 0.54);
     float band = abs(fract(p.y / 2.6) - 0.5) * 2.6;
-    if (band < 0.12) diffuseColor.rgb *= 0.55;
+    if (band < 0.2) { diffuseColor.rgb = vec3(0.12, 0.12, 0.12); mortar = vec3(0.0); tone = 0.9 + 0.2 * ph(floor(p / vec2(0.45, 0.4))); j = joints(fract(p / vec2(0.45, 0.4)), vec2(0.45, 0.4), 0.01); }
   } else if (k > 0.6) {      // gravel
     tone = 0.85 + 0.25 * ph(floor(p * 60.0)) * fine + 0.1 * pn(p * 3.0);
   } else if (k > 0.5) {      // concrete with joints every 4 m
     vec2 f = fract(p / 4.0);
     j = joints(f, vec2(4.0), 0.02);
     tone = 0.9 + 0.12 * pn(p * 0.7) + 0.05 * pn(p * 11.0) * fine;
-  } else if (k > 0.43) {     // basalt edging
-    vec2 q = p / vec2(0.5, 0.15);
-    j = joints(fract(q), vec2(0.5, 0.15), 0.01);
-    tone = 0.9 + 0.15 * ph(floor(q));
+  } else if (k > 0.43) {     // basalt slabs 30 x 50 cm in rows (photo 4128)
+    vec2 q = p / vec2(0.5, 0.3); q.x += 0.5 * ph(vec2(floor(q.y), 9.0));
+    j = joints(fract(q), vec2(0.5, 0.3), 0.01);
+    tone = 0.85 + 0.25 * ph(floor(q)) + 0.08 * (ph(floor(p * 80.0)) - 0.5) * fine;
   } else if (k > 0.35) {     // zebra stripes 50 cm on, 50 cm off
     if (fract(p.x / 1.0) > 0.5) discard;
     tone = 0.95 + 0.05 * pn(p * 6.0);
-  } else {                   // grass
+  } else if (k > 0.28) {     // grass
     tone = 0.75 + 0.35 * pn(p * 2.5) + 0.2 * ph(floor(p * 40.0)) * fine;
+  } else if (k > 0.13) {     // terrazzo tiles 40 x 40 (grey; pink = same pattern with the pink base colour)
+    vec2 q = p / 0.4;
+    j = joints(fract(q), vec2(0.4), 0.006);
+    // marble chips: only up close (sub-pixel further away, where they turn into noise)
+    float chip = ph(floor(p * 70.0));
+    float near = 1.0 - smoothstep(2.0, 9.0, dist);
+    tone = 0.94 + 0.06 * ph(floor(q)) + (chip > 0.94 ? -0.18 : (chip > 0.82 ? 0.06 : 0.0)) * near;
+  } else {                   // porphyry cubetti in fan arcs ("coda di pavone"), wide light mortar (photo 4124)
+    vec2 c = p / 1.8; vec2 ci = floor(c); vec2 cf = (fract(c) - vec2(0.5, 0.0)) * 1.8;
+    cf.x += 0.9 * step(1.0, mod(ci.y, 2.0)) * sign(cf.x + 0.0001) * 0.0;
+    float r = length(cf + vec2(0.0, 0.25));
+    float ring = r / 0.095;
+    float ang = atan(cf.x, cf.y + 0.25) * r / 0.095;
+    vec2 q = vec2(ang + 0.5 * mod(floor(ring), 2.0), ring);
+    j = joints(fract(q), vec2(0.095), 0.016);
+    tone = 0.75 + 0.4 * ph(floor(q) + ci * 13.0) + 0.08 * (ph(floor(p * 110.0)) - 0.5) * fine;
+    mortar = vec3(0.62, 0.6, 0.57);
+  }
+  if (mortar.r > 0.0) {
+    diffuseColor.rgb = mix(pow(mortar, vec3(2.2)), diffuseColor.rgb * tone, mix(1.0, j, fine));
+    tone = 1.0; j = 1.0;
   }
   diffuseColor.rgb *= tone * mix(1.0, mix(0.45, 1.0, j), fine);
 }`);

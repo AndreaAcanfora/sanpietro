@@ -257,31 +257,6 @@ diffuseColor.rgb = mix(diffuseColor.rgb * (0.8 + 0.3 * sh2(floor(vSP * 30.0))), 
   return g;
 }
 
-/** Wall lantern: scrolled iron bracket and a bell-shaped lamp, glowing with `night`. */
-function wallLantern(night: { value: number }): THREE.Group {
-  const g = new THREE.Group();
-  const iron = new THREE.MeshStandardMaterial({ color: 0x2b2f36, roughness: 0.45, metalness: 0.6 });
-  const arm = new THREE.CylinderGeometry(0.025, 0.025, 0.75, 6); arm.rotateX(Math.PI / 2); arm.translate(0, 0, -0.37);
-  const plate = new THREE.BoxGeometry(0.16, 0.3, 0.03); plate.translate(0, -0.05, -0.015);
-  const scroll = new THREE.TorusGeometry(0.18, 0.018, 5, 14, Math.PI * 1.3); scroll.rotateY(Math.PI / 2); scroll.translate(0, -0.2, -0.22);
-  const drop = new THREE.CylinderGeometry(0.012, 0.012, 0.25, 5); drop.translate(0, -0.12, -0.72);
-  const bellPts = [new THREE.Vector2(0.03, 0), new THREE.Vector2(0.06, -0.04), new THREE.Vector2(0.12, -0.16), new THREE.Vector2(0.2, -0.26), new THREE.Vector2(0.22, -0.28)];
-  const bell = new THREE.LatheGeometry(bellPts, 16); bell.translate(0, -0.22, -0.72);
-  g.add(new THREE.Mesh(toNonIndexed([arm, plate, scroll, drop]), iron));
-  const bellMat = new THREE.MeshStandardMaterial({ color: 0x33414f, roughness: 0.4, metalness: 0.5, side: THREE.DoubleSide });
-  g.add(new THREE.Mesh(bell, bellMat));
-  const bulbMat = new THREE.MeshStandardMaterial({ color: 0xe8e2d0, emissive: 0xffc27a, emissiveIntensity: 0 });
-  bulbMat.onBeforeCompile = (sh) => {
-    sh.uniforms.uNight = night;
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance = vec3(1.0, 0.68, 0.36) * 2.2 * uNight;');
-  };
-  const bulb = new THREE.SphereGeometry(0.07, 10, 8); bulb.translate(0, -0.47, -0.72);
-  g.add(new THREE.Mesh(bulb, bulbMat));
-  g.traverse((o) => { o.castShadow = true; });
-  return g;
-}
-
 export async function loadHeroes(wallMat: THREE.Material, night: { value: number }, _heightAt?: (x: number, z: number) => number):
   Promise<{ group: THREE.Group; heroes: Hero[]; exclusions: Exclusion[] }> {
   const group = new THREE.Group();
@@ -332,7 +307,7 @@ export async function loadHeroes(wallMat: THREE.Material, night: { value: number
       }
     });
     for (const l of h.lanterns ?? []) {
-      const lamp = wallLantern(night);
+      const lamp = await libraryAsset('lamp_wall_bracket', night);
       lamp.position.set(l.x, l.y, l.z);
       lamp.rotation.y = l.yaw;
       group.add(lamp);

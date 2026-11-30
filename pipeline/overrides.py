@@ -43,8 +43,11 @@ BUILDING_FIELDS = {
     "rustication": "true for horizontal rustication grooves on the ground floor band",
     "trim_color": "colour of cornice, string courses and window frames, #rrggbb (detailed areas)",
     "balcony": "iron | balustrade | none (detailed areas)",
+    "railing_color": "colour of the balcony railings, #rrggbb (detailed areas; default dark iron)",
     "shutter_color": "colour of the louvered shutters, #rrggbb; draws real 3D windows (detailed areas)",
     "shutters": "open | closed | mixed (detailed areas, default mixed)",
+    "split_x": "local x positions where to cut the footprint into separate houses (row houses mapped as one block)",
+    "parts": "list of style dicts, one per part after split_x, west to east (any field above except sources)",
     "sources": "list of {photo: '<source>:<id>', note}",
     "note": "free text: what was checked",
     "author": "who made the change",
@@ -82,7 +85,7 @@ def validate_building(o: dict) -> list[str]:
     errors = [f"unknown field {k!r}" for k in o if k not in BUILDING_FIELDS and k != "id"]
     if "shutters" in o and o["shutters"] not in ("open", "closed", "mixed"):
         errors.append("shutters: open | closed | mixed")
-    for k in ("wall_color", "roof_color", "ground_color", "trim_color", "shutter_color"):
+    for k in ("wall_color", "roof_color", "ground_color", "trim_color", "shutter_color", "railing_color"):
         if k in o and not (isinstance(o[k], str) and HEX.match(o[k])):
             errors.append(f"{k}: expected #rrggbb")
     for k, lo, hi in (("eave", 1.0, 80.0), ("ridge", 1.5, 90.0)):
@@ -101,8 +104,29 @@ def validate_building(o: dict) -> list[str]:
     for k in ("windows", "remove", "rustication"):
         if k in o and not isinstance(o[k], bool):
             errors.append(f"{k}: true or false")
+    if "split_x" in o and not (isinstance(o["split_x"], list) and all(isinstance(v, (int, float)) for v in o["split_x"])):
+        errors.append("split_x: list of local x positions")
+    for i, part in enumerate(o.get("parts") or []):
+        sub = {k: v for k, v in part.items()}
+        sub["sources"] = o.get("sources")
+        errors += [f"parts[{i}]: {e}" for e in validate_building(sub) if "unknown field" not in e or "'parts'" in e or "'split_x'" in e]
+        errors += [f"parts[{i}]: unknown field {k!r}" for k in part if k not in BUILDING_FIELDS or k in ("parts", "split_x", "sources")]
     errors += check_sources(o.get("sources"))
     return errors
+
+
+def override_for(oid: str, overrides: dict) -> dict | None:
+    """Override of a building or of one part of a split building ('<id>#<k>', k from 1, west to east)."""
+    if "#" not in oid:
+        return overrides.get(oid)
+    base, k = oid.split("#")
+    o = dict(overrides.get(base) or {})
+    parts = o.pop("parts", []) or []
+    o.pop("split_x", None)
+    k = int(k) - 1
+    if k < len(parts):
+        o.update(parts[k])
+    return o
 
 
 def load_building_overrides() -> dict[str, dict]:

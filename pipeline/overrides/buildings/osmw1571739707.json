@@ -1,0 +1,37 @@
+{
+  "id": "osmw1571739707",
+  "trim_color": "#f8f4ea",
+  "balcony": "iron",
+  "railing_color": "#ecebe6",
+  "split_x": [
+    3357.0,
+    3367.0
+  ],
+  "parts": [
+    {
+      "wall_color": "#ead6a0",
+      "ground_color": "#e4ddcc",
+      "ground_height": 3.4,
+      "shutter_color": "#3f7f86",
+      "shutters": "mixed"
+    },
+    {
+      "wall_color": "#f0a088",
+      "shutter_color": "#93b8a0",
+      "shutters": "closed"
+    },
+    {
+      "wall_color": "#ee9b84",
+      "shutter_color": "#f2efe8",
+      "shutters": "mixed"
+    }
+  ],
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Via Vittorio Emanuele, November 2026 (IMG_4080-4086)",
+      "note": "4082, 4086: from the square westwards, salmon Liberty house with white shutters, salmon house with green roller shutters, sand-yellow house with travertine ground floor"
+    }
+  ],
+  "note": "south side, three row houses",
+  "author": "AndreaAcanfora"
+}

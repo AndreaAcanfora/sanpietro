@@ -168,6 +168,9 @@ export class Terrain {
     this.mask = new THREE.DataTexture(new Uint8Array(this.maskSize[0] * this.maskSize[1]), this.maskSize[0], this.maskSize[1],
       THREE.RedFormat, THREE.UnsignedByteType);
     this.mask.magFilter = this.mask.minFilter = THREE.NearestFilter;
+    // one byte per texel and a width that is not a multiple of 4: without this, WebGL reads the
+    // rows shifted and the far terrain is not discarded under some detailed tiles
+    this.mask.unpackAlignment = 1;
     this.mask.needsUpdate = true;
   }
 
@@ -209,7 +212,8 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
   }`);
     };
     this.far = new THREE.Mesh(geo, mat);
-    this.far.position.set(f.minx, 0, -(f.miny + (f.h - 1) * f.step));
+    // a little below the detailed tiles, so the two never fight where both are drawn
+    this.far.position.set(f.minx, -0.4, -(f.miny + (f.h - 1) * f.step));
     this.far.receiveShadow = true;
     this.group.add(this.far);
   }

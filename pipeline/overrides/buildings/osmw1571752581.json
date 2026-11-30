@@ -1,16 +1,16 @@
 {
   "id": "osmw1571752581",
-  "wall_color": "#e5c48c",
-  "trim_color": "#f4e6c2",
-  "shutter_color": "#8a6a46",
+  "wall_color": "#eeb46a",
+  "trim_color": "#f4e7cf",
+  "shutter_color": "#7a5a3c",
   "shutters": "mixed",
   "balcony": "iron",
   "sources": [
     {
-      "photo": "survey:photos by the repository owner, Piazza Carlo Emanuele III, November 2026",
-      "note": "photos 15, 16: ochre building with the arcade behind the statue"
+      "photo": "survey:photos by the repository owner, Via Vittorio Emanuele, November 2026 (IMG_4080-4086)",
+      "note": "4085: orange-yellow corner with large arched shop windows (arches not modelled yet)"
     }
   ],
-  "note": "Mercato civico: ochre, light trims (the ground-floor arcade is not modelled yet)",
+  "note": "Mercato civico, corner of the square and the street, north side",
   "author": "AndreaAcanfora"
 }
