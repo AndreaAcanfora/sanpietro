@@ -1,0 +1,50 @@
+{
+  "id": "add_repubblica_bunker",
+  "footprint": [
+    [
+      3326.29,
+      -613.59
+    ],
+    [
+      3329.05,
+      -626.2
+    ],
+    [
+      3326.44,
+      -626.98
+    ],
+    [
+      3317.6,
+      -628.63
+    ],
+    [
+      3317.6,
+      -615.19
+    ]
+  ],
+  "wall_color": "#e7dcc0",
+  "trim_color": "#b5844c",
+  "balcony": "balustrade",
+  "ground_color": "#ddd1b4",
+  "eave": 8.2,
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Piazza della Repubblica and Via Vittorio Emanuele, November 2026 (IMG_4087-4102)",
+      "note": "4090, 4091"
+    },
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "roof outlines and walls, 12 cm/px"
+    },
+    {
+      "photo": "survey:photos by the repository owner, Corso Tagliafico and Piazza della Repubblica, November 2026 (IMG_4102-4117)",
+      "note": "4105, 4106, 4090"
+    },
+    {
+      "photo": "survey:photos by the repository owner, Piazza della Repubblica, November 2026 (IMG_4104, 4105)",
+      "note": "looking south from the middle of the square the cobbled lane runs straight between Bunker and palazzo 'dai Giurnoli': the OSM outline of the block cut across it"
+    }
+  ],
+  "note": "Bunker block (osmw1571739715) without the part of the OSM outline that covered the cobbled lane (west of x 3317.6)",
+  "author": "AndreaAcanfora"
+}
