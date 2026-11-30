@@ -1,0 +1,16 @@
+{
+  "id": "osmw1571739695",
+  "wall_color": "#eaa79b",
+  "trim_color": "#8d98a8",
+  "shutter_color": "#d7a596",
+  "shutters": "closed",
+  "balcony": "balustrade",
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Piazza Carlo Emanuele III, November 2026",
+      "note": "photos 10-12: salmon-pink palazzo at the south end, grey-blue window frames, pink shutters"
+    }
+  ],
+  "note": "pink palazzo at the south end of the square",
+  "author": "AndreaAcanfora"
+}

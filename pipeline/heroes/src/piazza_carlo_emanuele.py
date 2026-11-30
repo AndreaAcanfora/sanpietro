@@ -1,0 +1,123 @@
+"""Writes pipeline/heroes/piazza_carlo_emanuele.json (Piazza Carlo Emanuele III and the waterfront
+in front of the port). Positions read on the regional 2022 orthophoto (12 cm/px) and the owner's
+photos of 29-30 November 2026; the waterfront curb is slightly rotated, hence curb(z)."""
+import json
+from pathlib import Path
+
+SRC = [{"photo": "survey:photos by the repository owner, Piazza Carlo Emanuele III and waterfront, November 2026",
+        "note": "lamps, bins, granite cubes, gazebos, flower bed, palms, ficus row, paving"},
+       {"photo": "ortho:Regione Sardegna, volo costa 2022", "note": "positions of trees, statue, gazebos, crossings, curb lines"}]
+
+
+def curb(z):
+    """x of the road curb on the town side of the waterfront at local z."""
+    return 3412.0 - 0.1 * (z + 640.0)
+
+
+def strip(x_off0, x_off1, z0, z1, step=5.0):
+    """Polygon between two offsets from the curb line, from z0 to z1."""
+    zs = [z0 + i * step for i in range(int((z1 - z0) / step) + 1)]
+    if zs[-1] < z1:
+        zs.append(z1)
+    left = [(round(curb(z) + x_off0, 2), z) for z in zs]
+    right = [(round(curb(z) + x_off1, 2), z) for z in reversed(zs)]
+    return left + right
+
+
+surfaces = [
+    # square in front of the buildings (statue, café): light beige cubetti (photos 14, 15)
+    {"material": "cubetti", "color": "#cbb9a4", "polygon": [(3383, -686),
+                                                            (curb(-686) - 7.6, -686), (curb(-560) - 7.6, -560), (3383, -560)]},
+    # walkway under the ficus row: grey cubetti with basalt bands (photo 10)
+    {"material": "cubetti", "color": "#a7a5a1", "polygon": strip(-7.6, 0.0, -706, -560)},
+    # road and port forecourt south of the statue: grey granite slabs laid diagonally (photos 4, 5, 9)
+    {"material": "granite_slabs", "color": "#b9b8b3", "angle": 45, "polygon": [(curb(-640), -640), (3441, -640), (3441, -560), (curb(-560), -560)]},
+    # road north: porphyry setts (photos 1, 2, 3)
+    {"material": "porphyry_setts", "color": "#6f6660", "polygon": [(curb(-722), -722), (3446, -722), (3446, -640), (curb(-640), -640)]},
+    # quay in front of the ferry berth: concrete (photos 2, 3)
+    {"material": "concrete", "color": "#a9a59e", "polygon": [(3441, -640), (3476, -640), (3476, -574), (3441, -574)]},
+    # promenade along the sea, north: granite slabs (photo 1 foreground)
+    {"material": "granite_slabs", "color": "#c2c0ba", "angle": 0, "polygon": [(3446, -722), (3484, -722), (3484, -640), (3446, -640)]},
+]
+# gravel beds along the ficus row, interrupted by paved crossings every ~18 m, edged with basalt
+z = -705.0
+while z < -562:
+    z1 = min(z + 15.5, -562)
+    surfaces.append({"material": "basalt", "color": "#4b4b4c", "polygon": strip(-5.25, -0.95, z - 0.15, z1 + 0.15, 2.0)})
+    surfaces.append({"material": "gravel", "color": "#c9b79c", "polygon": strip(-5.1, -1.1, z, z1, 2.0)})
+    z = z1 + 2.6
+# zebra crossings (orthophoto)
+surfaces.append({"material": "zebra", "color": "#e9e8e2", "polygon": [(curb(-634), -634), (3427.5, -634), (3427.5, -626.5), (curb(-626.5), -626.5)]})
+surfaces.append({"material": "zebra", "color": "#e9e8e2", "polygon": [(curb(-675), -675), (3445, -675), (3445, -664.5), (curb(-664.5), -664.5)]})
+# flower bed with palms (photos 6, 10, 11): grass oval
+import math
+bed_c, bed_rx, bed_rz = (3397.6, -607.0), 5.2, 4.3
+surfaces.append({"material": "grass", "color": "#6f8f4a", "polygon": [(round(bed_c[0] + bed_rx * math.cos(a), 2), round(bed_c[1] + bed_rz * math.sin(a), 2))
+                                                                      for a in [i * 2 * math.pi / 40 for i in range(40)]]})
+
+trees = []
+z = -702.0
+while z <= -564:
+    trees.append({"x": round(curb(z) - 3.1, 2), "z": round(z, 2), "r": 4.6, "h": 8.5, "species": "ficus_microcarpa"})
+    z += 5.8
+trees += [
+    {"x": bed_c[0], "z": bed_c[1], "r": 3.4, "h": 13.5, "species": "phoenix_ivy"},
+    {"x": 3409.0, "z": -659.5, "r": 3.6, "h": 12.0, "species": "phoenix"},
+    {"x": 3394.6, "z": -604.6, "r": 1.6, "h": 4.2, "species": "chamaerops"},
+    {"x": 3400.8, "z": -610.2, "r": 1.6, "h": 4.0, "species": "chamaerops"},
+    {"x": 3395.6, "z": -610.8, "r": 1.4, "h": 3.4, "species": "chamaerops"},
+    {"x": 3400.4, "z": -603.6, "r": 1.4, "h": 3.6, "species": "chamaerops"},
+    {"x": 3405.8, "z": -663.0, "r": 1.5, "h": 3.8, "species": "chamaerops"},
+]
+
+props = [{"asset": "monument_carlo_emanuele", "x": 3404.3, "z": -631.5, "yaw": 0.0}]
+props.append({"kind": "flower_bed", "x": bed_c[0], "z": bed_c[1], "rx": bed_rx, "rz": bed_rz, "seat_from": -70, "seat_to": 95})
+# swan-neck lamps along the curb, arm over the road (photos 5, 9, 10)
+for z in (-697, -679, -661, -643, -607, -589, -571):
+    props.append({"asset": "lamp_lungomare_swan", "x": round(curb(z) - 0.6, 2), "z": z, "yaw": -math.pi / 2})
+# granite cubes along the curb (photos 9, 10)
+z = -703.0
+while z < -562:
+    if all(abs(z - lz) > 1.2 for lz in (-697, -679, -661, -643, -607, -589, -571)) and not (-636 < z < -625) and not (-677 < z < -663):
+        props.append({"asset": "granite_cube", "x": round(curb(z) - 0.35, 2), "z": round(z, 2), "yaw": 0.1})
+    z += 3.4
+# four-arm lamps in the square (photos 10, 11, 14, 16)
+for x, zz in ((3404.0, -661.0), (3398.6, -623.6), (3399.0, -583.0)):
+    props.append({"asset": "lamp_piazza_four", "x": x, "z": zz, "yaw": 0.0})
+# double waterfront lamps and quay lanterns on the port side (photos 1, 3, 4)
+for x, zz in ((3439.5, -664.0), (3442.0, -700.0)):
+    props.append({"asset": "lamp_lungomare_double", "x": x, "z": zz, "yaw": math.pi / 2})
+for x, zz in ((3447.0, -628.0), (3447.0, -612.0)):
+    props.append({"asset": "lamp_quay_lantern", "x": x, "z": zz, "yaw": math.pi / 2})
+for k in range(9):
+    props.append({"asset": "bollard_quay", "x": 3449.5, "z": -637.0 + k * 2.6, "yaw": 0.0, "chain_to_next": k < 8})
+# litter bins (photo 8)
+for x, zz in ((3407.2, -636.5), (3406.0, -600.5), (3408.6, -668.0)):
+    props.append({"asset": "bin_cast_iron", "x": x, "z": zz, "yaw": 0.0})
+# café gazebos (photos 7, 13-16); tables and chairs only under the pair beside the statue
+for x, zz in ((3397.9, -618.2), (3402.3, -618.2), (3391.6, -591.6), (3396.1, -591.6), (3412.2, -671.0), (3407.4, -675.0)):
+    props.append({"asset": "gazebo", "x": x, "z": zz, "yaw": 0.08})
+for gx in (3397.9, 3402.3):
+    for dx, dz in ((-0.9, -0.9), (0.9, -0.9), (-0.9, 0.9), (0.9, 0.9)):
+        props.append({"asset": "cafe_table", "x": round(gx + dx, 2), "z": round(-618.2 + dz, 2), "yaw": 0.08})
+        for cx, cz, yaw in ((0, -0.62, 0.0), (0, 0.62, math.pi)):
+            props.append({"asset": "cafe_chair", "x": round(gx + dx + cx, 2), "z": round(-618.2 + dz + cz, 2), "yaw": yaw})
+
+hero = {
+    "id": "piazza_carlo_emanuele",
+    "name": "Piazza Carlo Emanuele III e lungomare",
+    "centre": [3404.3, -631.5],
+    "radius": 34.0,
+    "exclude": 70.0,
+    "balcony_share": 0.4,
+    "benches": False,
+    "wall_lanterns": False,
+    "osm_names": [],
+    "trees": trees,
+    "props": props,
+    "surfaces": surfaces,
+    "sources": SRC,
+}
+out = Path(__file__).resolve().parent.parent / "piazza_carlo_emanuele.json"
+out.write_text(json.dumps(hero, indent=1, ensure_ascii=False) + "\n")
+print(f"{len(trees)} trees, {len(props)} props, {len(surfaces)} surfaces -> {out.name}")

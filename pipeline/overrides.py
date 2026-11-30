@@ -43,6 +43,8 @@ BUILDING_FIELDS = {
     "rustication": "true for horizontal rustication grooves on the ground floor band",
     "trim_color": "colour of cornice, string courses and window frames, #rrggbb (detailed areas)",
     "balcony": "iron | balustrade | none (detailed areas)",
+    "shutter_color": "colour of the louvered shutters, #rrggbb; draws real 3D windows (detailed areas)",
+    "shutters": "open | closed | mixed (detailed areas, default mixed)",
     "sources": "list of {photo: '<source>:<id>', note}",
     "note": "free text: what was checked",
     "author": "who made the change",
@@ -78,7 +80,9 @@ def check_sources(sources) -> list[str]:
 
 def validate_building(o: dict) -> list[str]:
     errors = [f"unknown field {k!r}" for k in o if k not in BUILDING_FIELDS and k != "id"]
-    for k in ("wall_color", "roof_color", "ground_color", "trim_color"):
+    if "shutters" in o and o["shutters"] not in ("open", "closed", "mixed"):
+        errors.append("shutters: open | closed | mixed")
+    for k in ("wall_color", "roof_color", "ground_color", "trim_color", "shutter_color"):
         if k in o and not (isinstance(o[k], str) and HEX.match(o[k])):
             errors.append(f"{k}: expected #rrggbb")
     for k, lo, hi in (("eave", 1.0, 80.0), ("ridge", 1.5, 90.0)):

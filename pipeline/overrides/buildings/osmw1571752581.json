@@ -1,0 +1,16 @@
+{
+  "id": "osmw1571752581",
+  "wall_color": "#e5c48c",
+  "trim_color": "#f4e6c2",
+  "shutter_color": "#8a6a46",
+  "shutters": "mixed",
+  "balcony": "iron",
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Piazza Carlo Emanuele III, November 2026",
+      "note": "photos 15, 16: ochre building with the arcade behind the statue"
+    }
+  ],
+  "note": "Mercato civico: ochre, light trims (the ground-floor arcade is not modelled yet)",
+  "author": "AndreaAcanfora"
+}

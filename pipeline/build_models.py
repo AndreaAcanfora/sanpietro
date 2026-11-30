@@ -13,7 +13,22 @@ from overrides import MODELS, load_models, validate_model
 from build_buildings import Rasters
 
 
+def publish_library():
+    """Copy the reusable asset library (assets/library/*.glb, built by assets/src/library.py)."""
+    src = MODELS.parent / "library"
+    dst = OUT / "library"
+    dst.mkdir(parents=True, exist_ok=True)
+    n = 0
+    for f in src.glob("*.glb"):
+        shutil.copy(f, dst / f.name)
+        n += 1
+    if (src / "index.json").exists():
+        shutil.copy(src / "index.json", dst / "index.json")
+    print(f"{n} library assets")
+
+
 def main():
+    publish_library()
     out = OUT / "models"
     out.mkdir(parents=True, exist_ok=True)
     for f in out.glob("*.glb"):

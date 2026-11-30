@@ -59,6 +59,11 @@ diffuseColor.a = 1.0;
   } else if (vWKind > 0.7) {
     diffuseColor.rgb *= 0.93 + 0.1 * dn(u * vec2(0.7, 2.0));             // plaster
     diffuseColor.rgb *= mix(0.8, 1.0, smoothstep(0.0, 0.5, u.y));
+  } else if (vWKind > 0.56 && vWKind < 0.62) {
+    // louvered shutters / wooden doors: horizontal slats with a frame
+    float slat = fract(u.y / 0.055);
+    diffuseColor.rgb *= 0.78 + 0.22 * smoothstep(0.0, 0.35, slat) * smoothstep(1.0, 0.75, slat);
+    diffuseColor.rgb *= 0.95 + 0.05 * dn(u * 13.0);
   } else if (vWKind > 0.47) {
     // wire mesh fence: posts every 2.5 m, diamond mesh, thinned with distance
     float post = step(fract(u.x / 2.5), 0.03);
