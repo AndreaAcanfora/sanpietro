@@ -154,7 +154,9 @@ model's edges, and with building outlines and paving outlines drawn on the photo
 true orthophoto: around Carloforte a point h metres up appears about h x (0.27 E, 0.06 N) metres away from
 its foot (bell tower of San Carlo: 27 m, top 7.4 m east), so the render is sheared the same way
 (`&lean=0.27,-0.06`) and roofs, crowns and towers can be compared one to one. Ground features (kerbs,
-crossings, tree rows) need no correction.
+crossings, tree rows) need no correction. The orthophoto also has local distortions of a few metres
+(Via Vittorio Emanuele looks less slanted than it is): positions are checked on the 2008 LiDAR, which
+is the reference; the orthophoto is used for what the LiDAR cannot show (markings, colours, materials).
 
 ## Open questions
 

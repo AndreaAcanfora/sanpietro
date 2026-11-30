@@ -6,10 +6,10 @@ from pathlib import Path
 
 from shapely.geometry import LineString
 
-# axis and width measured between the OSM footprints and on the orthophoto (ground level): the street is
-# about 7.2 m between the house fronts
-LINE = [(3399.0, -636.4), (3328.0, -646.6)]
-WIDTH = 7.2
+# axis and width measured between the house fronts (OSM footprints) and confirmed on the 2008 LiDAR (open
+# street from z -650..-642 at x 3332 to -637..-629 at x 3392); the 2022 orthophoto is locally distorted here
+LINE = [(3399.0, -631.4), (3328.0, -646.9)]
+WIDTH = 9.2
 line = LineString(LINE)
 dx, dz = LINE[1][0] - LINE[0][0], LINE[1][1] - LINE[0][1]
 L = math.hypot(dx, dz)

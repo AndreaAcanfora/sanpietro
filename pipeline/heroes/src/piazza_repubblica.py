@@ -10,7 +10,7 @@ from pathlib import Path
 from shapely.geometry import LineString, Polygon
 
 # axis of Via Vittorio Emanuele (via_vittorio_emanuele.py): the square's slabs are laid square to it
-VIA = [(3399.0, -636.4), (3328.0, -646.6)]
+VIA = [(3399.0, -631.4), (3328.0, -646.9)]
 ang = math.degrees(math.atan2(VIA[1][1] - VIA[0][1], VIA[1][0] - VIA[0][0]))
 
 
@@ -18,7 +18,7 @@ def poly_coords(p):
     return [(round(x, 2), round(z, 2)) for x, z in p.exterior.coords[:-1]]
 
 
-via = LineString(VIA).buffer(7.2 / 2 + 1.0, cap_style=2)
+via = LineString(VIA).buffer(9.2 / 2 + 1.0, cap_style=2)
 # the square and the first stretch of the street to San Carlo;
 # the outline runs under the facades, the buildings hide the excess
 square = Polygon([(3297, -669.5), (3334, -669.5), (3334, -629.0), (3329.5, -626.0), (3312, -630.0), (3297, -633.5)]).difference(via)
@@ -42,7 +42,7 @@ surfaces = [
     {"material": "cobbles", "color": "#77716b", "polygon": [(3318.5, -668.6), (3320.5, -668.4), (3320.8, -686.0), (3318.8, -686.0)]},
     # a row of rose slabs where the square meets Via Vittorio Emanuele (photo 4093 foreground)
     {"material": "terrazzo_pink", "color": "#c48d80", "angle": -ang,
-     "polygon": [(3328.6, -651.5), (3329.0, -651.5), (3330.6, -641.6), (3330.2, -641.6)]},
+     "polygon": [(3328.6, -652.0), (3329.0, -652.0), (3331.0, -641.4), (3330.6, -641.4)]},
 ]
 
 # trees: crowns from the orthophoto; the two on the south side have their trunks further apart than the
@@ -65,8 +65,8 @@ for corner in ((3300.0, -657.5), (3298.6, -648.8), (3330.6, -650.8), (3329.6, -6
     props.append({"kind": "cable", "x": corner[0], "z": corner[1], "x2": J[0], "z2": J[1], "h": 7.4, "sag": 0.35, "lamps": []})
 props[0]["lamps"] = [1.0]
 props.append({"kind": "cable", "x": 3298.5, "z": -654.5, "x2": 3263.0, "z2": -660.2, "h": 7.2, "sag": 0.4, "lamps": [0.3, 0.75]})
-props.append({"kind": "cable", "x": 3330.5, "z": -646.3, "x2": 3364.0, "z2": -641.4, "h": 7.2, "sag": 0.45, "lamps": [0.25, 0.75]})
-props.append({"kind": "cable", "x": 3364.0, "z": -641.4, "x2": 3397.0, "z2": -636.6, "h": 7.2, "sag": 0.45, "lamps": [0.5]})
+props.append({"kind": "cable", "x": 3330.5, "z": -647.2, "x2": 3364.0, "z2": -639.9, "h": 7.2, "sag": 0.45, "lamps": [0.25, 0.75]})
+props.append({"kind": "cable", "x": 3364.0, "z": -639.9, "x2": 3397.0, "z2": -632.8, "h": 7.2, "sag": 0.45, "lamps": [0.5]})
 
 # cast-iron bins (photos 4090, 4095)
 props.append({"asset": "bin_cast_iron", "x": 3326.4, "z": -640.8, "yaw": 0.0})
