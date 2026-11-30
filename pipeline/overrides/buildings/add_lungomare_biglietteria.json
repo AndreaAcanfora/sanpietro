@@ -1,0 +1,34 @@
+{
+  "id": "add_lungomare_biglietteria",
+  "footprint": [
+    [
+      3446.0,
+      -648.0
+    ],
+    [
+      3459.0,
+      -648.0
+    ],
+    [
+      3457.2,
+      -637.6
+    ],
+    [
+      3446.0,
+      -637.6
+    ]
+  ],
+  "roof": "flat",
+  "eave": 3.4,
+  "wall_color": "#c9b79c",
+  "roof_color": "#8a5a44",
+  "windows": false,
+  "sources": [
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "ticket kiosk on the quay in front of Piazza Carlo Emanuele III, outline traced at 4 cm/px, roof corrected for the lean of the photo"
+    }
+  ],
+  "note": "small ticket office on the quay by the ferry ramp (missing from OSM and DBGT)",
+  "author": "AndreaAcanfora"
+}

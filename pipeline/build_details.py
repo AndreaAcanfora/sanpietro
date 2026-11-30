@@ -315,6 +315,10 @@ def build_port(out: Chunked):
     return piers
 
 
+# water kept free of moored boats (local x0, z0, x1, z1): ferry berths, empty on the 2022 orthophoto
+NO_BOATS = [(3452.0, -668.0, 3500.0, -560.0)]   # ferry quay in front of Piazza Carlo Emanuele III
+
+
 def place_boats(piers, island, R: Rasters):
     """Boats moored perpendicular to the long sides of piers and quays, where there is water."""
     blockers = STRtree([p for p, _ in piers])
@@ -344,6 +348,9 @@ def place_boats(piers, island, R: Rasters):
                 if land.intersects(hull) or any(piers[i][0].intersects(hull) for i in blockers.query(hull)):
                     continue
                 if R.ground_at([cxp], [cyp])[0] > 0.3 and land.contains(Point(cxp, cyp)):
+                    continue
+                lx, lz = cxp - ORIGIN[0], -(cyp - ORIGIN[1])
+                if any(a <= lx <= c and b <= lz <= d for a, b, c, d in NO_BOATS):
                     continue
                 # bow points away from the pier
                 yaw = math.atan2(-nx, -(-ny))  # three.js yaw of the outward direction

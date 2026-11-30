@@ -15,8 +15,8 @@ SRC = [{"photo": "survey:photos by the repository owner, Piazza Carlo Emanuele I
 ROW = [(-735, 3438.5), (-720, 3434.5), (-700, 3431.0), (-685, 3424.5), (-675, 3420.9), (-665, 3417.4), (-650, 3413.4),
        (-640, 3412.5), (-625, 3407.5), (-610, 3405.5), (-595, 3403.5), (-575, 3401.0), (-545, 3397.5)]
 # east edge of the carriageway (kerb towards the promenade and the ferry forecourt), orthophoto
-ROAD_E = [(-735, 3473.5), (-720, 3468.6), (-700, 3459.0), (-690, 3455.5), (-680, 3450.0), (-660, 3440.5), (-640, 3433.0),
-          (-620, 3429.0), (-600, 3425.5), (-590, 3424.0), (-545, 3418.0)]
+ROAD_E = [(-735, 3473.5), (-720, 3468.6), (-700, 3459.0), (-690, 3455.5), (-680, 3450.0), (-660, 3440.5), (-640, 3432.0),
+          (-630, 3430.0), (-620, 3427.5), (-610, 3426.5), (-600, 3425.5), (-590, 3424.0), (-545, 3418.0)]
 
 
 def _interp(line, z):
@@ -85,6 +85,12 @@ while z < -562:
     z = z1 + 2.6
 # zebra crossings (orthophoto)
 surfaces.append({"material": "granite_slabs", "color": "#c9c7c2", "angle": 0, "polygon": strip(-0.25, 0.05, -735, -548)})
+# dark kerb between the carriageway and the ferry forecourt (orthophoto)
+surfaces.append({"material": "basalt", "color": "#4f4c4a", "polygon": [(road_e(z) - 0.35, z) for z in range(-660, -544, 5)] +
+                 [(road_e(z), z) for z in range(-545, -661, -5)]})
+# light concrete apron of the ferry quay around the ticket office, and the crossing to the ramp (orthophoto)
+surfaces.append({"material": "concrete", "color": "#b8b3aa", "polygon": [(3436.5, -649.2), (3458.5, -649.2), (3456.5, -636.0), (3437.5, -636.8)]})
+surfaces.append({"material": "zebra", "color": "#e9e8e2", "polygon": [(3437.7, -642.0), (3447.8, -642.0), (3447.8, -638.2), (3437.7, -638.2)]})
 # zebra crossings, measured on the orthophoto
 surfaces.append({"material": "zebra", "color": "#e9e8e2", "polygon": [(curb(-630.4), -630.4), (3427.0, -630.4), (3427.0, -624.6), (curb(-624.6), -624.6)]})
 surfaces.append({"material": "zebra", "color": "#e9e8e2", "polygon": [(curb(-669.8), -669.8), (3445.0, -669.8), (3445.0, -664.6), (curb(-664.6), -664.6)]})
