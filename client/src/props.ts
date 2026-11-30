@@ -19,15 +19,30 @@ const merge = (gs: THREE.BufferGeometry[]) =>
  * 1.0 granite squares, .90 porphyry setts, .78 cubetti, .67 gravel, .55 concrete, .47 basalt slabs, .39 zebra,
  * .59 asphalt, .31 grass, .24/.16 terrazzo (grey / pink by colour), .08 porphyry cubetti in fan arcs.
  */
+let porfidoTex: THREE.Texture | undefined;
+/** Porphyry setts of the waterfront: the owner's photo IMG_4126, perspective-corrected and made seamless,
+ * one tile = 0.85 m (about 7 setts). */
+function porfido(): THREE.Texture {
+  if (!porfidoTex) {
+    porfidoTex = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/porfido.jpg`);
+    porfidoTex.wrapS = porfidoTex.wrapT = THREE.RepeatWrapping;
+    porfidoTex.colorSpace = THREE.SRGBColorSpace;
+    porfidoTex.anisotropy = 8;
+  }
+  return porfidoTex;
+}
+
 export function pavingMaterial(): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uPorfido = { value: porfido() };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vPv; varying float vPk; varying vec3 vPw;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPv = uv; vPk = color.a; vPw = (modelMatrix * vec4(position, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
 varying vec2 vPv; varying float vPk; varying vec3 vPw;
+uniform sampler2D uPorfido;
 float ph(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float pn(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
   return mix(mix(ph(i), ph(i + vec2(1, 0)), u.x), mix(ph(i + vec2(0, 1)), ph(i + vec2(1, 1)), u.x), u.y); }
@@ -55,17 +70,8 @@ diffuseColor.a = 1.0;
     tone = 0.9 + 0.12 * ph(floor(q)) + 0.18 * (speck - 0.5) + 0.04 * pn(p * 3.0);
     vec2 b = abs(fract(p / 6.0 + 0.5) - 0.5) * 6.0;
     if (min(b.x, b.y) < 0.06) { diffuseColor.rgb *= vec3(0.45); j = 1.0; }
-  } else if (k > 0.86) {     // porphyry setts about 10 x 12 cm in gently curved courses: grey, violet, rust and
-                             // beige stones, light mortar (owner's photo IMG_4126)
-    vec2 pc = vec2(p.x, p.y + 0.35 * sin(p.x * 0.33) + 0.12 * sin(p.x * 1.1 + 2.0));
-    vec2 q = pc / vec2(0.115, 0.1); q.x += 0.5 * ph(vec2(floor(q.y), 1.0)) + 0.18 * ph(vec2(floor(q.y), 5.0)) * sin(q.y);
-    j = joints(fract(q), vec2(0.115, 0.1), 0.01);
-    float h = ph(floor(q) + 11.0);
-    tone = 0.72 + 0.4 * ph(floor(q) + 3.0) + 0.1 * (ph(floor(pc * 90.0)) - 0.5) * fine;
-    // stone tints measured on the photo: mostly grey, some violet-brown, rust and beige
-    vec3 tint = h < 0.45 ? vec3(0.97, 0.99, 1.02) : (h < 0.68 ? vec3(1.05, 0.98, 0.98) : (h < 0.86 ? vec3(1.1, 1.0, 0.9) : vec3(1.12, 1.08, 1.0)));
-    diffuseColor.rgb *= mix(vec3(1.0), tint, 0.9);
-    mortar = vec3(0.78, 0.76, 0.72);
+  } else if (k > 0.86) {     // porphyry setts: the owner's photo (IMG_4126) as a seamless texture, 0.85 m tile
+    diffuseColor.rgb = texture2D(uPorfido, p / 0.85).rgb;
   } else if (k > 0.72) {     // cubetti 10 cm, slightly irregular courses, light mortar; basalt bands every 2.6 m
     vec2 q = p / 0.1; q.x += 0.5 * ph(vec2(floor(q.y), 4.0)) + 0.06 * sin(q.y * 0.7);
     j = joints(fract(q), vec2(0.1), 0.011);

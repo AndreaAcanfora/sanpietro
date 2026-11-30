@@ -64,14 +64,10 @@ surfaces = [
     {"material": "cubetti_arc", "color": "#86776f", "polygon": square_without_street()},
     # walkway under the ficus row: grey-brown cubetti with light mortar and basalt bands (photos 10, 4130)
     {"material": "cubetti", "color": "#8f8a86", "polygon": strip(-7.6, 0.0, -735, -548)},
-    # road, parking and port forecourt from the ficus row to the quay edge: porphyry setts in slightly curved
-    # courses, grey, violet and rust stones with light mortar (owner's photo IMG_4126, the main paving of the
-    # waterfront); clipped to the coastline by build_hero.py, so nothing is paved over the sea
+    # road, parking and port forecourt from the ficus row to the quay edge: porphyry setts, textured with the
+    # owner's photo IMG_4126 ("use this for the road": the carriageway too, as the owner surveyed it on site);
+    # clipped to the coastline by build_hero.py, so nothing is paved over the sea
     {"material": "porphyry_setts", "color": "#8f8b86", "polygon": strip(0.0, 120.0, -735, -545, 5.0)},
-    # the carriageway itself is asphalt (orthophoto: smooth neutral grey with tyre marks and road markings,
-    # mean colour 133, 139, 138), from the curb by the ficus row to the dark kerb
-    {"material": "asphalt", "color": "#737877",
-     "polygon": [(curb(z) + 0.05, z) for z in range(-735, -544, 5)] + [(road_e(z) - 0.35, z) for z in range(-545, -736, -5)]},
     # promenade with the palms east of the carriageway, north of the ferry quay: light granite slabs laid
     # diagonally (orthophoto, photo 1 foreground), from its kerb to the quay edge
     {"material": "granite_slabs", "color": "#c3c1bb", "angle": 45,
