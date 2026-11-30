@@ -17,7 +17,7 @@ const merge = (gs: THREE.BufferGeometry[]) =>
 /**
  * Paving drawn by the hero ground meshes. COLOR_0.a = pattern, uv = metres (rotated per surface):
  * 1.0 granite squares, .90 porphyry setts, .78 cubetti, .67 gravel, .55 concrete, .47 basalt slabs, .39 zebra,
- * .31 grass, .24/.16 terrazzo (grey / pink by colour), .08 porphyry cubetti in fan arcs.
+ * .59 asphalt, .31 grass, .24/.16 terrazzo (grey / pink by colour), .08 porphyry cubetti in fan arcs.
  */
 export function pavingMaterial(): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
@@ -62,9 +62,10 @@ diffuseColor.a = 1.0;
     j = joints(fract(q), vec2(0.115, 0.1), 0.01);
     float h = ph(floor(q) + 11.0);
     tone = 0.72 + 0.4 * ph(floor(q) + 3.0) + 0.1 * (ph(floor(pc * 90.0)) - 0.5) * fine;
-    vec3 tint = h < 0.38 ? vec3(0.96, 0.98, 1.03) : (h < 0.62 ? vec3(1.07, 0.95, 1.03) : (h < 0.84 ? vec3(1.16, 0.99, 0.88) : vec3(1.17, 1.1, 0.98)));
+    // stone tints measured on the photo: mostly grey, some violet-brown, rust and beige
+    vec3 tint = h < 0.45 ? vec3(0.97, 0.99, 1.02) : (h < 0.68 ? vec3(1.05, 0.98, 0.98) : (h < 0.86 ? vec3(1.1, 1.0, 0.9) : vec3(1.12, 1.08, 1.0)));
     diffuseColor.rgb *= mix(vec3(1.0), tint, 0.9);
-    mortar = vec3(0.6, 0.58, 0.55);
+    mortar = vec3(0.78, 0.76, 0.72);
   } else if (k > 0.72) {     // cubetti 10 cm, slightly irregular courses, light mortar; basalt bands every 2.6 m
     vec2 q = p / 0.1; q.x += 0.5 * ph(vec2(floor(q.y), 4.0)) + 0.06 * sin(q.y * 0.7);
     j = joints(fract(q), vec2(0.1), 0.011);
@@ -74,6 +75,8 @@ diffuseColor.a = 1.0;
     if (band < 0.2) { diffuseColor.rgb = vec3(0.12, 0.12, 0.12); mortar = vec3(0.0); tone = 0.9 + 0.2 * ph(floor(p / vec2(0.45, 0.4))); j = joints(fract(p / vec2(0.45, 0.4)), vec2(0.45, 0.4), 0.01); }
   } else if (k > 0.6) {      // gravel
     tone = 0.85 + 0.25 * ph(floor(p * 60.0)) * fine + 0.1 * pn(p * 3.0);
+  } else if (k > 0.57) {     // asphalt: fine grain, slow patches and wheel-worn bands
+    tone = 0.93 + 0.08 * pn(p * 0.45) + 0.05 * (ph(floor(p * 45.0)) - 0.5) * fine + 0.03 * pn(p * 4.0);
   } else if (k > 0.5) {      // concrete with joints every 4 m
     vec2 f = fract(p / 4.0);
     j = joints(f, vec2(4.0), 0.02);
