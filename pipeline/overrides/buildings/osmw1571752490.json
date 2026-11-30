@@ -1,0 +1,16 @@
+{
+  "id": "osmw1571752490",
+  "remove": true,
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Piazza della Repubblica and Via Vittorio Emanuele, November 2026 (IMG_4087-4102)",
+      "note": "4097-4102: north-east corner of the square"
+    },
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "roof outlines and walls, 12 cm/px"
+    }
+  ],
+  "note": "replaced by add_repubblica_nord_* (five houses with different facades)",
+  "author": "AndreaAcanfora"
+}

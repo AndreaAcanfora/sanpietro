@@ -78,3 +78,16 @@ def test_split_parts_get_their_own_overrides():
     assert override_for("b#2", ov)["wall_color"] == "#ffffff"
     assert "split_x" not in override_for("b#2", ov) and "parts" not in override_for("b#1", ov)
     assert override_for("c", ov) is None
+
+
+def test_added_buildings():
+    from build_buildings import added_footprints
+    from common import ORIGIN
+    src = [{"photo": "survey:test", "note": "x"}]
+    good = {"id": "add_test", "footprint": [[0, 0], [10, 0], [10, -8], [0, -8]], "sources": src}
+    assert ov.validate_building(good) == []
+    assert any("footprint" in e for e in ov.validate_building({"id": "osmw1", "footprint": good["footprint"], "sources": src}))
+    assert any("footprint" in e for e in ov.validate_building({"id": "add_x", "sources": src}))
+    (oid, poly, attrs), = added_footprints({"add_test": good, "osmw1": {"wall_color": "#ffffff"}})
+    assert oid == "add_test" and abs(poly.area - 80) < 1e-6
+    assert abs(poly.bounds[0] - ORIGIN[0]) < 1e-6 and abs(poly.bounds[3] - (ORIGIN[1] + 8)) < 1e-6

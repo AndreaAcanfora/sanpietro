@@ -1,0 +1,40 @@
+{
+  "id": "add_repubblica_sud_rosa",
+  "footprint": [
+    [
+      3300.0,
+      -633.0
+    ],
+    [
+      3306.5,
+      -633.6
+    ],
+    [
+      3306.5,
+      -613.0
+    ],
+    [
+      3300.0,
+      -613.0
+    ]
+  ],
+  "wall_color": "#e6a99f",
+  "trim_color": "#f3ece0",
+  "shutter_color": "#ece9e2",
+  "shutters": "mixed",
+  "balcony": "iron",
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Piazza della Repubblica and Via Vittorio Emanuele, November 2026 (IMG_4087-4102)",
+      "note": "4092, 4093: pink house between the corner of the church street and the yellow palazzo"
+    },
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "roof outlines and walls, 12 cm/px"
+    }
+  ],
+  "note": "south side of the square, behind the south-west ficus: pink house, shop and dark arched door on the ground floor",
+  "author": "AndreaAcanfora",
+  "eave": 11.0,
+  "ridge": 13.2
+}

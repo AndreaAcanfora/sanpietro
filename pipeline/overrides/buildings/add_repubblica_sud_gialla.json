@@ -1,0 +1,47 @@
+{
+  "id": "add_repubblica_sud_gialla",
+  "footprint": [
+    [
+      3306.5,
+      -633.6
+    ],
+    [
+      3314.4,
+      -634.6
+    ],
+    [
+      3314.4,
+      -629.0
+    ],
+    [
+      3313.0,
+      -612.0
+    ],
+    [
+      3306.5,
+      -613.0
+    ]
+  ],
+  "wall_color": "#e5c78f",
+  "trim_color": "#f1e8d2",
+  "shutter_color": "#7a5a3c",
+  "shutters": "mixed",
+  "balcony": "balustrade",
+  "ground_color": "#dcc08c",
+  "rustication": true,
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Piazza della Repubblica and Via Vittorio Emanuele, November 2026 (IMG_4087-4102)",
+      "note": "4092: yellow palazzo behind the hut, left of the south-west ficus"
+    },
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "roof outlines and walls, 12 cm/px"
+    }
+  ],
+  "note": "south side of the square: yellow palazzo with an arched door with fanlight and a balustrade balcony",
+  "author": "AndreaAcanfora",
+  "eave": 10.2,
+  "ridge": 12.4,
+  "roof": "pitched"
+}

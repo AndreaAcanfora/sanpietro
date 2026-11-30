@@ -1,0 +1,54 @@
+{
+  "id": "add_repubblica_nord_tabarka",
+  "footprint": [
+    [
+      3327.0,
+      -666.6
+    ],
+    [
+      3333.6,
+      -665.6
+    ],
+    [
+      3339.3,
+      -665.6
+    ],
+    [
+      3340.3,
+      -670.5
+    ],
+    [
+      3335.5,
+      -671.4
+    ],
+    [
+      3335.6,
+      -681.2
+    ],
+    [
+      3327.5,
+      -681.4
+    ]
+  ],
+  "roof": "flat",
+  "wall_color": "#eeeee9",
+  "trim_color": "#f7f7f3",
+  "shutter_color": "#e6d8b8",
+  "shutters": "closed",
+  "balcony": "iron",
+  "railing_color": "#d8d8d4",
+  "ground_color": "#d9d3c6",
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Piazza della Repubblica and Via Vittorio Emanuele, November 2026 (IMG_4087-4102)",
+      "note": "4091, 4098, 4100"
+    },
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "roof outlines and walls, 12 cm/px"
+    }
+  ],
+  "note": "north side: white 1960s building with beige roller shutters, long balconies with thin rails, travel agency and bar Tabarka on the ground floor",
+  "author": "AndreaAcanfora",
+  "eave": 12.6
+}

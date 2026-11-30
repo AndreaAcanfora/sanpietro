@@ -377,6 +377,21 @@ def build_one(mesh: Mesh, poly, ground, eave, ridge, kind, wall_rgb, roof_rgb, b
 
 # ----------------------------------------------------------------------------- main
 
+def added_footprints(overrides):
+    """Buildings missing from OSM and DBGT, drawn by contributors ('add_<name>' overrides)."""
+    from shapely.geometry import Polygon
+    out = []
+    for oid, o in sorted(overrides.items()):
+        if oid.startswith("add_") and o.get("footprint"):
+            out.append((oid, Polygon([(ORIGIN[0] + x, ORIGIN[1] - z) for x, z in o["footprint"]]), {"added": True}))
+    return out
+
+
+def all_footprints(island, overrides):
+    """OSM + DBGT footprints, the buildings added by contributors, split row houses."""
+    return apply_splits(merged_footprints(island) + added_footprints(overrides), overrides)
+
+
 def apply_splits(fps, overrides):
     """Cut footprints listed with split_x into parts '<id>#1'.. (west to east)."""
     from shapely.geometry import box as sbox
@@ -448,13 +463,13 @@ def to_hex(rgb) -> str:
 
 def main(only_chunks: set[tuple[int, int]] | None = None):
     island = shape(json.loads((WORK / "island.geojson").read_text())["geometry"])
+    overrides = load_building_overrides()
     fps = merged_footprints(island)
+    town = town_centre(fps, island)
+    fps = all_footprints(island, overrides)
     print(f"{len(fps)} footprints")
     R = Rasters()
-    overrides = load_building_overrides()
     hidden = replaced_buildings()
-    town = town_centre(fps, island)
-    fps = apply_splits(fps, overrides)
 
     places = []
     catalog = []

@@ -25,13 +25,25 @@ def quad(a0, a1, o0, o1):
 
 
 half = WIDTH / 2 + 1.0  # runs under the facades: buildings cover the excess
-surfaces = [{"material": "terrazzo", "color": "#d6cec4", "angle": -angle, "polygon": quad(-1, L, -half, half)}]
-for o0, o1 in ((-half, -half + 1.2), (half - 1.2, half)):   # pink strips along the house fronts
-    surfaces.append({"material": "terrazzo_pink", "color": "#c08a7c", "angle": -angle, "polygon": quad(-1, L, o0, o1)})
+# pink-beige terrazzo slabs; rose strips along the fronts; across the street a row of rose slabs and,
+# next to it, a row of light grey ones every 3.2 m (photos 4087, 4089, 4102)
+surfaces = [{"material": "terrazzo", "color": "#ccb1a5", "angle": -angle, "polygon": quad(-1, L, -half, half)}]
+for o0, o1 in ((-half, -half + 1.4), (half - 1.4, half)):
+    surfaces.append({"material": "terrazzo_pink", "color": "#c48d80", "angle": -angle, "polygon": quad(-1, L, o0, o1)})
 a = 2.0
-while a < L - 1:                                            # pink bands across the street every 3.2 m
-    surfaces.append({"material": "terrazzo_pink", "color": "#c08a7c", "angle": -angle, "polygon": quad(a, a + 0.8, -half + 1.2, half - 1.2)})
+while a < L - 1:
+    surfaces.append({"material": "terrazzo_pink", "color": "#c48d80", "angle": -angle, "polygon": quad(a, a + 0.4, -half + 1.4, half - 1.4)})
+    surfaces.append({"material": "terrazzo", "color": "#dcd6ce", "angle": -angle, "polygon": quad(a + 0.4, a + 0.8, -half + 1.4, half - 1.4)})
     a += 3.2
+
+# wall lanterns where the photos show them (4080-4089)
+lantern_points = [
+    (3337.5, -640.4),   # red-orange palazzo n. 34-38 (4087, 4089)
+    (3345.4, -638.4),   # green house above bar Cipollina (4088)
+    (3352.0, -646.4),   # north side, yellow house (4089)
+    (3371.0, -642.5),   # north side, middle of the street (4083)
+    (3384.0, -634.6),   # south side near the square (4080, 4084)
+]
 
 hero = {
     "id": "via_vittorio_emanuele",
@@ -47,6 +59,7 @@ hero = {
     "trees": [],
     "props": [],
     "surfaces": surfaces,
+    "lantern_points": lantern_points,
     "sources": [{"photo": "survey:photos by the repository owner, Via Vittorio Emanuele, November 2026 (IMG_4080-4086)",
                  "note": "facades, terrazzo paving with pink bands, wall lanterns on brackets"}],
 }

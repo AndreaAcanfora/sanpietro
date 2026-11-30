@@ -268,7 +268,7 @@ function cards(count: number, size: number, tex: THREE.Texture, place: (i: numbe
 
 // ----------------------------------------------------------------------------- trees
 
-export interface PlantSpec { x: number; z: number; y: number; r: number; h: number; species?: string }
+export interface PlantSpec { x: number; z: number; y: number; r: number; h: number; species?: string; crown?: number }
 
 /** Ficus microcarpa of the waterfront row (photos 5, 6, 9): two or three smooth pale-grey trunks
  * forking low into many limbs, dense crown of small leaves, flat-ish dome. */
@@ -276,7 +276,7 @@ export function ficusMicrocarpa(t: PlantSpec, seed: number): THREE.Group {
   const r = rng(seed);
   const g = new THREE.Group();
   const wood: THREE.BufferGeometry[] = [];
-  const crownBottom = 2.9;
+  const crownBottom = t.crown ?? 2.9;
   const base = new THREE.CylinderGeometry(0.3, 0.5, 0.45, 16);
   base.translate(0, 0.18, 0);
   wood.push(base);

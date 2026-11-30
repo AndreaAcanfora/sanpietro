@@ -1,0 +1,18 @@
+{
+  "name": "Chiesa di San Carlo Borromeo: facade and bell tower",
+  "x": 3258.75,
+  "z": -662.04,
+  "yaw": -1.759,
+  "license": "CC BY-SA 4.0",
+  "author": "AndreaAcanfora",
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Piazza della Repubblica and Via Vittorio Emanuele, November 2026 (IMG_4087-4102)",
+      "note": "4089, 4093, 4095: yellow neoclassical facade, white pilasters, portal with small pediment, rose window, pediment with cross; bell tower behind the south corner with clock and belfry"
+    },
+    {
+      "photo": "osm:way/1340049667",
+      "note": "facade width and orientation from the outline of the church"
+    }
+  ]
+}

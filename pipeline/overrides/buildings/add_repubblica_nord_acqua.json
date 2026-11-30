@@ -1,0 +1,44 @@
+{
+  "id": "add_repubblica_nord_acqua",
+  "footprint": [
+    [
+      3336.5,
+      -649.6
+    ],
+    [
+      3340.4,
+      -648.8
+    ],
+    [
+      3343.0,
+      -664.9
+    ],
+    [
+      3339.3,
+      -665.6
+    ],
+    [
+      3338.2,
+      -657.2
+    ]
+  ],
+  "wall_color": "#f1ead6",
+  "trim_color": "#faf6ec",
+  "shutter_color": "#86cbbb",
+  "shutters": "mixed",
+  "balcony": "iron",
+  "railing_color": "#ecebe6",
+  "ground_color": "#e9e2d2",
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Piazza della Repubblica and Via Vittorio Emanuele, November 2026 (IMG_4087-4102)",
+      "note": "4089, 4101, 4102"
+    },
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "roof outlines and walls, 12 cm/px"
+    }
+  ],
+  "note": "Via Vittorio Emanuele 35, north side next to the red house: cream with aqua shutters, white iron balconies on carved consoles, brick-pattern ground floor",
+  "author": "AndreaAcanfora"
+}

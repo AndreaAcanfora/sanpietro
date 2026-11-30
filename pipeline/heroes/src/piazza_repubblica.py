@@ -1,0 +1,118 @@
+"""Writes pipeline/heroes/piazza_repubblica.json: Piazza della Repubblica, "piazza dei 4 alberi".
+
+Sources: the 2022 orthophoto (tree positions and crowns, building outlines), the 2008 LiDAR (heights),
+the owner's photos of summer 2026 (1-3) and of November 2026 (IMG_4087-4102). Left out on purpose:
+the wooden Christmas huts, people, flags and the Christmas lights on the cables."""
+import json
+import math
+from pathlib import Path
+
+from shapely.geometry import LineString, Polygon
+
+# axis of Via Vittorio Emanuele (via_vittorio_emanuele.py): the square's slabs are laid square to it
+VIA = [(3399.0, -633.5), (3328.0, -647.5)]
+ang = math.degrees(math.atan2(VIA[1][1] - VIA[0][1], VIA[1][0] - VIA[0][0]))
+
+
+def poly_coords(p):
+    return [(round(x, 2), round(z, 2)) for x, z in p.exterior.coords[:-1]]
+
+
+via = LineString(VIA).buffer(9.0 / 2 + 1.0, cap_style=2)
+# the square, the courtyard to the south-east and the first stretch of the street to San Carlo;
+# the outline runs under the facades, the buildings hide the excess
+square = Polygon([(3297, -669.5), (3334, -669.5), (3334, -632), (3329, -632), (3329, -625.5), (3313, -625.5),
+                  (3313, -633), (3297, -633)]).difference(via)
+church_street = Polygon([(3266, -660), (3297.5, -660), (3297.5, -646), (3266, -646)])
+assert square.geom_type == "Polygon"
+surfaces = [
+    # pink-beige terrazzo slabs 40 x 40 (photos 4091, 4093, 4095, 4101)
+    {"material": "terrazzo", "color": "#c8aa9d", "angle": -ang, "polygon": poly_coords(square)},
+    {"material": "terrazzo", "color": "#c8aa9d", "angle": -ang, "polygon": poly_coords(church_street)},
+    # a row of rose slabs where the square meets Via Vittorio Emanuele (photo 4093 foreground)
+    {"material": "terrazzo_pink", "color": "#c48d80", "angle": -ang,
+     "polygon": [(3328.6, -653.0), (3329.0, -653.0), (3331.0, -640.6), (3330.6, -640.6)]},
+]
+
+# trees: positions and crowns from the orthophoto; the two on the west are Ficus elastica (big leathery
+# leaves, photos 4096, 4097), the two on the east have smaller narrow leaves and smooth grey trunks
+# (photos 4091, 4099-4101): modelled with the Ficus microcarpa of the waterfront
+trees = [
+    {"x": 3310.6, "z": -659.6, "r": 6.4, "h": 10.5, "crown": 3.8, "bench": 3.5, "species": "Ficus elastica (rubber fig)"},
+    {"x": 3324.2, "z": -657.8, "r": 7.3, "h": 11.5, "crown": 4.3, "bench": 3.5, "species": "ficus_microcarpa"},
+    {"x": 3311.6, "z": -641.6, "r": 7.2, "h": 11.5, "crown": 3.8, "bench": 3.5, "species": "Ficus elastica (rubber fig)"},
+    {"x": 3321.6, "z": -639.4, "r": 7.6, "h": 12.0, "crown": 4.3, "bench": 3.5, "species": "ficus_microcarpa"},
+]
+
+props = []
+# cables with hanging bell lamps (photos 4089, 4093, 4095): a junction over the middle of the square,
+# cables to the corners, then one along the axis of each street
+J = (3316.5, -650.5)
+for corner in ((3300.0, -657.5), (3298.6, -648.8), (3330.6, -650.8), (3329.6, -642.0)):
+    props.append({"kind": "cable", "x": corner[0], "z": corner[1], "x2": J[0], "z2": J[1], "h": 7.4, "sag": 0.35, "lamps": []})
+props[0]["lamps"] = [1.0]
+props.append({"kind": "cable", "x": 3298.6, "z": -653.0, "x2": 3266.0, "z2": -654.5, "h": 7.2, "sag": 0.4, "lamps": [0.3, 0.75]})
+props.append({"kind": "cable", "x": 3330.5, "z": -646.4, "x2": 3364.0, "z2": -640.2, "h": 7.2, "sag": 0.45, "lamps": [0.25, 0.75]})
+props.append({"kind": "cable", "x": 3364.0, "z": -640.2, "x2": 3397.0, "z2": -634.0, "h": 7.2, "sag": 0.45, "lamps": [0.5]})
+
+# cast-iron bins (photos 4090, 4095)
+props.append({"asset": "bin_cast_iron", "x": 3326.4, "z": -640.8, "yaw": 0.0})
+props.append({"asset": "bin_cast_iron", "x": 3297.6, "z": -646.9, "yaw": 0.0})
+
+# bar Tabarka, north-east (photos 4091, 4098, 4100): light grey umbrellas, round tables, light woven chairs,
+# a trellis screen with plants towards the red house
+for i, x in enumerate((3322.4, 3325.8, 3329.2)):
+    props.append({"asset": "cafe_umbrella", "x": x, "z": -663.4, "yaw": 0.12})
+for x in (3321.2, 3323.4, 3325.6, 3327.8, 3330.0):
+    z = -663.6 + (0.3 if int(x) % 2 else -0.2)
+    props.append({"asset": "cafe_table_round", "x": x, "z": z, "yaw": 0.0})
+    for dx, yaw in ((-0.62, -math.pi / 2), (0.62, math.pi / 2)):
+        props.append({"asset": "cafe_chair_rattan", "x": round(x + dx, 2), "z": round(z, 2), "yaw": yaw})
+for z in (-660.4, -662.3):
+    props.append({"asset": "lattice_screen", "x": 3331.4, "z": z, "yaw": math.pi / 2})
+# bar under the north-west ficus (photos 4096, 4097): two umbrellas, tables and chairs
+for x in (3305.8, 3311.2):
+    props.append({"asset": "cafe_umbrella", "x": x, "z": -665.6, "yaw": 0.1})
+for x in (3304.4, 3307.0, 3310.0, 3312.6):
+    props.append({"asset": "cafe_table_round", "x": x, "z": -665.6, "yaw": 0.0})
+    for dx, yaw in ((-0.6, -math.pi / 2), (0.6, math.pi / 2)):
+        props.append({"asset": "cafe_chair", "x": round(x + dx, 2), "z": -665.6, "yaw": yaw})
+
+# wall lanterns on curled brackets where the photos show them
+lantern_points = [
+    (3331.2, -653.6),   # red house, side on the square (4101, 4102)
+    (3328.4, -641.2),   # corner n. 42 (4090, 4102)
+    (3309.6, -634.0),   # yellow palazzo, south side (4092)
+    (3302.4, -633.3),   # pink house, south side (4093)
+    (3300.5, -659.6),   # gelateria palazzo, side on the square (4096)
+    (3296.0, -657.9),   # same, towards the church (4095)
+    (3294.0, -649.4),   # pink corner with travertine ground floor, towards the church (4095)
+    (3322.6, -667.0),   # cream house by the stairs (4097, 4099)
+    (3324.0, -627.2),   # end of the courtyard (4090, 4091)
+]
+
+hero = {
+    "id": "piazza_repubblica",
+    "name": "Piazza della Repubblica (piazza dei 4 alberi)",
+    "centre": [3314.6, -648.8],
+    "radius": 30.0,
+    "exclude": 26.0,
+    "osm_names": ["Piazza della Repubblica"],
+    "trees": trees,
+    "balcony_share": 0.55,
+    "benches": True,
+    "props": props,
+    "lantern_points": lantern_points,
+    "surfaces": surfaces,
+    "sources": [
+        {"photo": "ortho:Regione Sardegna, volo costa 2022", "note": "tree positions and crown radius at 12 cm/px, outlines"},
+        {"photo": "lidar:Regione Sardegna 2008", "note": "canopy height 9-10 m, buildings"},
+        {"photo": "survey:photos by the repository owner, Piazza della Repubblica, summer 2026",
+         "note": "photos 1 and 3: Ficus with aerial roots, round green iron benches, wall lanterns"},
+        {"photo": "survey:photos by the repository owner, Piazza della Repubblica and Via Vittorio Emanuele, November 2026 (IMG_4087-4102)",
+         "note": "paving, benches and raised beds, the two species of ficus, cables with hanging lamps, bins, bar furniture"},
+    ],
+}
+out = Path(__file__).resolve().parent.parent / "piazza_repubblica.json"
+out.write_text(json.dumps(hero, indent=1, ensure_ascii=False) + "\n")
+print(f"{len(trees)} trees, {len(props)} props, {len(surfaces)} surfaces -> {out.name}")

@@ -28,6 +28,12 @@ MATERIALS = {
     "marble": PBRMaterial(name="marble", baseColorFactor=[234, 230, 220, 255], metallicFactor=0.0, roughnessFactor=0.45),
     "canvas": PBRMaterial(name="canvas", baseColorFactor=[236, 229, 210, 255], metallicFactor=0.0, roughnessFactor=0.9, doubleSided=True),
     "rattan": PBRMaterial(name="rattan", baseColorFactor=[38, 38, 40, 255], metallicFactor=0.0, roughnessFactor=0.8),
+    "rattan_light": PBRMaterial(name="rattan_light", baseColorFactor=[196, 182, 150, 255], metallicFactor=0.0, roughnessFactor=0.85),
+    "umbrella": PBRMaterial(name="umbrella", baseColorFactor=[205, 200, 190, 255], metallicFactor=0.0, roughnessFactor=0.9, doubleSided=True),
+    "wood_dark": PBRMaterial(name="wood_dark", baseColorFactor=[92, 66, 44, 255], metallicFactor=0.0, roughnessFactor=0.8),
+    "plaster_yellow": PBRMaterial(name="plaster_yellow", baseColorFactor=[238, 210, 138, 255], metallicFactor=0.0, roughnessFactor=0.92),
+    "stucco_white": PBRMaterial(name="stucco_white", baseColorFactor=[240, 236, 224, 255], metallicFactor=0.0, roughnessFactor=0.85),
+    "stained_glass": PBRMaterial(name="stained_glass", baseColorFactor=[58, 84, 118, 255], metallicFactor=0.1, roughnessFactor=0.2),
     "glass_top": PBRMaterial(name="glass_top", baseColorFactor=[60, 70, 72, 255], metallicFactor=0.2, roughnessFactor=0.1),
 }
 
@@ -540,6 +546,81 @@ def lamp_wall_bracket() -> Model:
     return m
 
 
+def lamp_hanging() -> Model:
+    """Photos 4089, 4093, 4095, 4099: bell lamp hung from the cables over the street and the square.
+    Origin at the cable (top); the lamp hangs about 0.9 m below it."""
+    m = Model()
+    m.add("cast_iron", tube([(0, 0, 0), (0, -0.45, 0)], 0.008, 5))
+    m.add("cast_iron", lathe([(0.0, -0.5), (0.05, -0.48), (0.05, -0.44), (0.0, -0.42)], seg=10))
+    bell_lamp(m, 0, -0.98, 0, r=0.28, h=0.4)
+    return m
+
+
+def cafe_umbrella() -> Model:
+    """Photos 4097-4101: square market umbrella of the bars in Piazza della Repubblica, light grey canvas,
+    about 3 m, dark pole on a cross base. Origin at the foot of the pole."""
+    m = Model()
+    S, H = 3.0, 2.45
+    m.add("black_steel", tube([(0, 0, 0), (0, H + 0.55, 0)], 0.025, 8))
+    m.add("black_steel", box(0.9, 0.05, 0.08, (0, 0.03, 0)), box(0.08, 0.05, 0.9, (0, 0.03, 0)))
+    top = (0.0, H + 0.5, 0.0)
+    corners = [(-S / 2, H, -S / 2), (S / 2, H, -S / 2), (S / 2, H, S / 2), (-S / 2, H, S / 2)]
+    v = [top] + corners
+    f = [[0, 2, 1], [0, 3, 2], [0, 4, 3], [0, 1, 4]]
+    m.add("umbrella", trimesh.Trimesh(vertices=v, faces=f, process=False))
+    for a, b in zip(corners, corners[1:] + corners[:1]):   # valance
+        mid = ((a[0] + b[0]) / 2, H - 0.1, (a[2] + b[2]) / 2)
+        sx, sz = abs(a[0] - b[0]) or 0.01, abs(a[2] - b[2]) or 0.01
+        m.add("umbrella", box(sx, 0.2, sz, mid))
+    for c in corners:
+        m.add("black_steel", tube([(0, H - 0.6, 0), (c[0] * 0.97, H - 0.02, c[2] * 0.97)], 0.012, 5))
+    return m
+
+
+def cafe_chair_rattan() -> Model:
+    """Photos 4098, 4100: light woven armchair of bar Tabarka, round back."""
+    m = Model()
+    m.add("rattan_light", lathe([(0.25, 0.42), (0.26, 0.47), (0.0, 0.47)], seg=16, cap_bottom=False))
+    back = lathe([(0.27, 0.47), (0.29, 0.85), (0.27, 0.88)], seg=24, cap_top=False, cap_bottom=False)
+    keep = [i for i, c in enumerate(back.triangles_center) if c[2] > -0.02]   # half ring behind the seat (+z)
+    back.update_faces(keep); back.remove_unreferenced_vertices()
+    m.add("rattan_light", back)
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            m.add("black_steel", tube([(sx * 0.18, 0.0, sz * 0.18), (sx * 0.17, 0.43, sz * 0.17)], 0.012, 5))
+    return m
+
+
+def cafe_table_round() -> Model:
+    """Photos 4098, 4100: round bistro table, dark top on a cast-iron foot."""
+    m = Model()
+    m.add("black_steel", lathe([(0.24, 0.0), (0.22, 0.03), (0.04, 0.06), (0.03, 0.7), (0.0, 0.7)], seg=16))
+    m.add("wood_dark", lathe([(0.35, 0.7), (0.35, 0.74), (0.0, 0.74)], seg=28))
+    return m
+
+
+def lattice_screen() -> Model:
+    """Photo 4100: wooden trellis screen of bar Tabarka's dehors, 1.8 m wide, 1.1 m high, planter at the foot.
+    Origin at the foot, centred, panel in the XY plane."""
+    m = Model()
+    W, Hs = 1.8, 1.1
+    m.add("wood_dark", box(W, 0.3, 0.32, (0, 0.15, 0)))
+    for x in (-W / 2 + 0.03, W / 2 - 0.03):
+        m.add("wood_dark", box(0.06, Hs, 0.06, (x, 0.3 + Hs / 2, 0)))
+    m.add("wood_dark", box(W, 0.05, 0.06, (0, 0.3 + Hs, 0)))
+    from shapely.geometry import LineString, box as sbox
+    frame = sbox(-W / 2 + 0.03, 0.3, W / 2 - 0.03, 0.3 + Hs)
+    for i in range(-14, 15):
+        x0 = i * 0.2
+        for sgn in (-1, 1):
+            seg = LineString([(x0 - sgn * 2, 0.3 - 2), (x0 + sgn * 2, 0.3 + 2)]).intersection(frame)
+            if seg.is_empty or seg.length < 0.05:
+                continue
+            (ax, ay), (bx, by) = list(seg.coords)[0], list(seg.coords)[-1]
+            m.add("wood_dark", tube([(ax, ay, 0.0), (bx, by, 0.0)], 0.012, 4))
+    return m
+
+
 ASSETS = {
     "lamp_lungomare_double": lamp_lungomare_double,
     "lamp_lungomare_swan": lamp_lungomare_swan,
@@ -553,6 +634,11 @@ ASSETS = {
     "cafe_chair": cafe_chair,
     "monument_carlo_emanuele": monument_carlo_emanuele,
     "lamp_wall_bracket": lamp_wall_bracket,
+    "lamp_hanging": lamp_hanging,
+    "cafe_umbrella": cafe_umbrella,
+    "cafe_chair_rattan": cafe_chair_rattan,
+    "cafe_table_round": cafe_table_round,
+    "lattice_screen": lattice_screen,
 }
 
 
