@@ -1,0 +1,21 @@
+{
+  "id": "osmw1571739728",
+  "wall_color": "#ebc57c",
+  "trim_color": "#f5e6c6",
+  "shutter_color": "#f2efe8",
+  "shutters": "mixed",
+  "balcony": "iron",
+  "railing_color": "#eeeeea",
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Corso Tagliafico and Piazza della Repubblica, November 2026 (IMG_4102-4117)",
+      "note": "4114, 4116"
+    },
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "roof outlines, 12 cm/px"
+    }
+  ],
+  "note": "south side of Corso Tagliafico: ochre-yellow palazzo with white shutters",
+  "author": "AndreaAcanfora"
+}

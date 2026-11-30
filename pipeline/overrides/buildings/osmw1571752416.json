@@ -9,6 +9,10 @@
     {
       "photo": "survey:photos by the repository owner, Piazza della Repubblica and Via Vittorio Emanuele, November 2026 (IMG_4087-4102)",
       "note": "4093, 4095: corner on the square pink with travertine ground floor (n. 15)"
+    },
+    {
+      "photo": "survey:photos by the repository owner, Corso Tagliafico and Piazza della Repubblica, November 2026 (IMG_4102-4117)",
+      "note": "4104, 4112: Miamar corner pink with travertine ground floor, then a pale yellow-green house towards the church"
     }
   ],
   "note": "SW of the square: pale yellow towards the church, pink with travertine ground floor on the corner of the square",
@@ -18,16 +22,20 @@
   ],
   "parts": [
     {
-      "wall_color": "#ecd9a6",
-      "trim_color": "#f6ecd2"
+      "wall_color": "#e8dd9c",
+      "trim_color": "#f4ecd2",
+      "shutter_color": "#f2efe8",
+      "shutters": "mixed"
     },
     {
-      "wall_color": "#e9aaa3",
+      "wall_color": "#eba796",
       "trim_color": "#f3e9dc",
       "ground_color": "#cdc3b2",
       "ground_height": 3.8,
       "shutter_color": "#dcd9d2",
-      "shutters": "closed"
+      "shutters": "closed",
+      "balcony": "iron",
+      "railing_color": "#f0efea"
     }
   ]
 }

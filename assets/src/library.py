@@ -34,6 +34,12 @@ MATERIALS = {
     "plaster_yellow": PBRMaterial(name="plaster_yellow", baseColorFactor=[238, 210, 138, 255], metallicFactor=0.0, roughnessFactor=0.92),
     "stucco_white": PBRMaterial(name="stucco_white", baseColorFactor=[240, 236, 224, 255], metallicFactor=0.0, roughnessFactor=0.85),
     "stained_glass": PBRMaterial(name="stained_glass", baseColorFactor=[58, 84, 118, 255], metallicFactor=0.1, roughnessFactor=0.2),
+    "terracotta": PBRMaterial(name="terracotta", baseColorFactor=[184, 104, 70, 255], metallicFactor=0.0, roughnessFactor=0.9),
+    "foliage": PBRMaterial(name="foliage", baseColorFactor=[62, 96, 50, 255], metallicFactor=0.0, roughnessFactor=0.85),
+    "foliage_light": PBRMaterial(name="foliage_light", baseColorFactor=[104, 132, 64, 255], metallicFactor=0.0, roughnessFactor=0.85),
+    "wood_light": PBRMaterial(name="wood_light", baseColorFactor=[168, 124, 84, 255], metallicFactor=0.0, roughnessFactor=0.75),
+    "white_plastic": PBRMaterial(name="white_plastic", baseColorFactor=[236, 236, 232, 255], metallicFactor=0.0, roughnessFactor=0.5),
+    "canvas_dark": PBRMaterial(name="canvas_dark", baseColorFactor=[58, 58, 60, 255], metallicFactor=0.0, roughnessFactor=0.9, doubleSided=True),
     "glass_top": PBRMaterial(name="glass_top", baseColorFactor=[60, 70, 72, 255], metallicFactor=0.2, roughnessFactor=0.1),
 }
 
@@ -621,6 +627,95 @@ def lattice_screen() -> Model:
     return m
 
 
+def _shrub(m: Model, cx, cy, cz, rx, ry, rz, seed, mat="foliage", n=14):
+    """Bushy foliage: a cluster of low-poly blobs."""
+    rng = np.random.default_rng(seed)
+    for _ in range(n):
+        r = 0.35 + 0.3 * rng.random()
+        b = trimesh.creation.icosphere(subdivisions=1, radius=1.0)
+        b.apply_scale((rx * r, ry * r, rz * r))
+        b.apply_translation((cx + rx * (rng.random() - 0.5) * 1.2, cy + ry * (rng.random() - 0.3), cz + rz * (rng.random() - 0.5) * 1.2))
+        m.add(mat if rng.random() > 0.3 else "foliage_light", b)
+
+
+def planter_terracotta() -> Model:
+    """Photos 4110, 4117: long terracotta trough with a shrub, in front of houses and bars."""
+    m = Model()
+    m.add("terracotta", lathe([(0.0, 0.0), (0.3, 0.0), (0.36, 0.32), (0.0, 0.32)], seg=4).apply_scale((1.6, 1, 0.75)))
+    _shrub(m, 0, 0.75, 0, 0.45, 0.45, 0.3, 11)
+    return m
+
+
+def planter_barrel_cactus() -> Model:
+    """Photos 4108, 4109: half barrel on short legs with prickly pears, in front of AMARSI."""
+    m = Model()
+    for a in range(3):
+        t = a * 2 * math.pi / 3
+        m.add("wood_light", box(0.06, 0.2, 0.06, (0.22 * math.cos(t), 0.1, 0.22 * math.sin(t))))
+    m.add("wood_light", lathe([(0.0, 0.2), (0.27, 0.2), (0.31, 0.38), (0.3, 0.58), (0.0, 0.58)], seg=14))
+    for y in (0.27, 0.52):
+        m.add("cast_iron", lathe([(0.3, y - 0.02), (0.315, y), (0.3, y + 0.02)], seg=14, cap_top=False, cap_bottom=False))
+    rng = np.random.default_rng(5)
+    for k in range(6):   # cactus pads
+        pad = trimesh.creation.icosphere(subdivisions=1, radius=1.0)
+        pad.apply_scale((0.13, 0.18, 0.04))
+        pad.apply_transform(trimesh.transformations.rotation_matrix(rng.random() * math.pi, [0, 1, 0]))
+        pad.apply_translation(((rng.random() - 0.5) * 0.3, 0.72 + 0.25 * rng.random(), (rng.random() - 0.5) * 0.3))
+        m.add("foliage_light", pad)
+    return m
+
+
+def planter_square_white() -> Model:
+    """Photo 4107: tall square white planter with a small plant (optician, n. 18)."""
+    m = Model()
+    m.add("white_plastic", lathe([(0.0, 0.0), (0.16, 0.0), (0.22, 0.7), (0.0, 0.7)], seg=4).apply_transform(
+        trimesh.transformations.rotation_matrix(math.pi / 4, [0, 1, 0])))
+    _shrub(m, 0, 0.85, 0, 0.2, 0.18, 0.2, 3, n=8)
+    return m
+
+
+def cafe_chair_wood() -> Model:
+    """Photos 4108, 4113: light wooden chair of bar Indere, curved back rail."""
+    m = Model()
+    m.add("wood_light", box(0.44, 0.04, 0.42, (0, 0.45, 0)))
+    back = lathe([(0.24, 0.66), (0.24, 0.76), (0.2, 0.76), (0.2, 0.66)], seg=20, cap_top=False, cap_bottom=False)
+    keep = [i for i, c in enumerate(back.triangles_center) if c[2] > 0.08]
+    back.update_faces(keep); back.remove_unreferenced_vertices()
+    m.add("wood_light", back)
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            m.add("wood_light", tube([(sx * 0.19, 0.0, sz * 0.18), (sx * 0.18, 0.45, sz * 0.17)], 0.018, 5))
+        m.add("wood_light", tube([(sx * 0.18, 0.45, 0.17), (sx * 0.2, 0.74, 0.19)], 0.016, 5))
+    return m
+
+
+def pergola_bunker() -> Model:
+    """Photos 4105, 4106: dehors of the Bunker bar: black steel pergola about 5 x 3.2 m, dark canvas roof
+    sloping to the front, slatted wooden screens on the sides, black planters with weeping figs in front.
+    Origin at the middle of the back (against the wall), front towards -z."""
+    m = Model()
+    W, D, H0, H1 = 5.0, 3.2, 2.75, 2.5
+    for x in (-W / 2, W / 2):
+        m.add("black_steel", box(0.1, H1, 0.1, (x, H1 / 2, -D)), box(0.1, H0, 0.1, (x, H0 / 2, -0.1)))
+        m.add("black_steel", box(0.1, 0.18, D, (x, (H0 + H1) / 2, -D / 2)))
+    m.add("black_steel", box(W + 0.1, 0.22, 0.1, (0, H1 - 0.1, -D)))
+    roof = box(W + 0.2, 0.03, D + 0.25)
+    roof.apply_transform(trimesh.transformations.rotation_matrix(-math.atan2(H0 - H1, D), [1, 0, 0]))
+    roof.apply_translation((0, (H0 + H1) / 2 + 0.12, -D / 2))
+    m.add("canvas_dark", roof)
+    m.add("canvas_dark", box(W + 0.2, 0.3, 0.02, (0, H1 - 0.05, -D - 0.12)))
+    for x in (-W / 2 + 0.05, W / 2 - 0.05):            # slatted side screens
+        for k in range(9):
+            m.add("wood_light", box(0.03, 0.08, D - 0.3, (x, 0.35 + k * 0.17, -D / 2)))
+    for k in range(5):                                   # planters with ficus along the front
+        x = -W / 2 + 0.55 + k * (W - 1.1) / 4
+        m.add("black_steel", box(0.9, 0.42, 0.42, (x, 0.21, -D - 0.35)))
+        if k % 2 == 0:
+            m.add("wood_light", tube([(x, 0.42, -D - 0.35), (x + 0.1, 2.0, -D - 0.3)], 0.025, 5))
+            _shrub(m, x + 0.1, 2.1, -D - 0.3, 0.45, 0.6, 0.45, 20 + k, "foliage_light", n=10)
+    return m
+
+
 ASSETS = {
     "lamp_lungomare_double": lamp_lungomare_double,
     "lamp_lungomare_swan": lamp_lungomare_swan,
@@ -639,6 +734,11 @@ ASSETS = {
     "cafe_chair_rattan": cafe_chair_rattan,
     "cafe_table_round": cafe_table_round,
     "lattice_screen": lattice_screen,
+    "planter_terracotta": planter_terracotta,
+    "planter_barrel_cactus": planter_barrel_cactus,
+    "planter_square_white": planter_square_white,
+    "cafe_chair_wood": cafe_chair_wood,
+    "pergola_bunker": pergola_bunker,
 }
 
 

@@ -202,7 +202,7 @@ def facade(B: Boxes, a, b, ground, eave, wall_rgb, rnd_key, balcony_share, style
 
 
 SURFACE_CODES = {"granite_slabs": 255, "porphyry_setts": 230, "cubetti": 200, "gravel": 170, "concrete": 140, "basalt": 120,
-                 "zebra": 100, "grass": 80, "terrazzo": 60, "terrazzo_pink": 40, "cubetti_arc": 20}
+                 "zebra": 100, "grass": 80, "terrazzo": 60, "terrazzo_pink": 40, "cubetti_arc": 20, "cobbles": 8}
 
 
 TILE_N = 129

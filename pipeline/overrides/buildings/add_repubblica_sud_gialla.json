@@ -22,13 +22,6 @@
       -613.0
     ]
   ],
-  "wall_color": "#e5c78f",
-  "trim_color": "#f1e8d2",
-  "shutter_color": "#7a5a3c",
-  "shutters": "mixed",
-  "balcony": "balustrade",
-  "ground_color": "#dcc08c",
-  "rustication": true,
   "sources": [
     {
       "photo": "survey:photos by the repository owner, Piazza della Repubblica and Via Vittorio Emanuele, November 2026 (IMG_4087-4102)",
@@ -37,11 +30,25 @@
     {
       "photo": "ortho:Regione Sardegna, volo costa 2022",
       "note": "roof outlines and walls, 12 cm/px"
+    },
+    {
+      "photo": "survey:photos by the repository owner, Corso Tagliafico and Piazza della Repubblica, November 2026 (IMG_4102-4117)",
+      "note": "4104-4107"
     }
   ],
-  "note": "south side of the square: yellow palazzo with an arched door with fanlight and a balustrade balcony",
+  "note": "palazzo 'dai Giurnoli' (n. 20), corner of the cobbled street to the south: dark sandstone ground floor with three arched fanlights, yellow upper floors with stone quoins, white cast-iron balconies",
   "author": "AndreaAcanfora",
   "eave": 10.2,
   "ridge": 12.4,
-  "roof": "pitched"
+  "roof": "pitched",
+  "wall_color": "#e6c77e",
+  "trim_color": "#b8a27c",
+  "ground_color": "#9c8566",
+  "ground_height": 4.6,
+  "rustication": true,
+  "wall_finish": "plaster",
+  "balcony": "iron",
+  "railing_color": "#eeeeea",
+  "shutter_color": "#ece9e0",
+  "shutters": "closed"
 }

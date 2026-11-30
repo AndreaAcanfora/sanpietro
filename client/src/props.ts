@@ -91,6 +91,19 @@ diffuseColor.a = 1.0;
     float chip = ph(floor(p * 70.0));
     float near = 1.0 - smoothstep(2.0, 9.0, dist);
     tone = 0.94 + 0.06 * ph(floor(q)) + (chip > 0.94 ? -0.18 : (chip > 0.82 ? 0.06 : 0.0)) * near;
+  } else if (k < 0.06) {     // cobbles: rounded dark stones of uneven size in grey mortar (photos 4106, 4109)
+    vec2 q = p / 0.13;
+    vec2 ci = floor(q), cf = fract(q);
+    float dmin = 9.0, id = 0.0;
+    for (int yy = -1; yy <= 1; yy++) for (int xx = -1; xx <= 1; xx++) {
+      vec2 o = vec2(float(xx), float(yy));
+      vec2 c = o + 0.2 + 0.6 * vec2(ph(ci + o), ph(ci + o + 7.3));
+      float d = length(cf - c);
+      if (d < dmin) { dmin = d; id = ph(ci + o + 3.1); }
+    }
+    j = mix(1.0, smoothstep(0.38, 0.3, dmin), fine);
+    tone = 0.55 + 0.45 * id + 0.1 * (1.0 - dmin);
+    mortar = vec3(0.5, 0.48, 0.45);
   } else {                   // porphyry cubetti in fan arcs ("coda di pavone"), wide light mortar (photo 4124)
     vec2 c = p / 1.8; vec2 ci = floor(c); vec2 cf = (fract(c) - vec2(0.5, 0.0)) * 1.8;
     cf.x += 0.9 * step(1.0, mod(ci.y, 2.0)) * sign(cf.x + 0.0001) * 0.0;

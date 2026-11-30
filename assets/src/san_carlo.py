@@ -19,8 +19,8 @@ import library as L
 from library import Model, box, lathe, tube
 
 W = 11.2           # facade width
-H_ORDER = 8.4      # top of the lower pilasters
-APEX = 15.0
+APEX = 16.5        # top of the pediment
+TOWER = (8.25, 16.9)    # bell tower centre in the model frame: OSM way 1340048120, south of the nave
 
 
 def prism(points_xy, z0, z1):
@@ -31,91 +31,106 @@ def prism(points_xy, z0, z1):
     return m
 
 
+def pilaster(m, x, y0, y1, w, depth=0.28):
+    m.add("stucco_white", box(w, y1 - y0, depth, (x, (y0 + y1) / 2, -depth / 2)))
+    m.add("stucco_white", box(w + 0.18, 0.28, depth + 0.12, (x, y1 - 0.14, -(depth + 0.12) / 2)))   # capital
+    m.add("stucco_white", box(w + 0.14, 0.3, depth + 0.1, (x, y0 + 0.15, -(depth + 0.1) / 2)))     # base
+
+
 def facade(m: Model):
-    m.add("plaster_yellow", box(W, APEX - 2.2, 0.8, (0, (APEX - 2.2) / 2, 0.4)))
-    m.add("stucco_white", box(W + 0.2, 0.7, 0.5, (0, 0.35, -0.1)))                       # plinth
-    for x, w in ((-W / 2 + 0.5, 1.0), (W / 2 - 0.5, 1.0), (-2.35, 0.8), (2.35, 0.8)):    # lower pilasters
-        m.add("stucco_white", box(w, H_ORDER - 0.7, 0.3, (x, 0.7 + (H_ORDER - 0.7) / 2, -0.15)))
-        m.add("stucco_white", box(w + 0.2, 0.3, 0.42, (x, H_ORDER - 0.05, -0.2)))       # capitals
-        m.add("stucco_white", box(w + 0.16, 0.25, 0.4, (x, 0.82, -0.2)))                 # bases
-    m.add("stucco_white", box(W + 0.3, 0.9, 0.5, (0, H_ORDER + 0.55, -0.2)))             # entablature
-    m.add("stucco_white", box(W + 0.7, 0.28, 0.8, (0, H_ORDER + 1.12, -0.3)))            # cornice
-    top = H_ORDER + 1.26
-    for x in (-W / 2 + 0.5, W / 2 - 0.5, -2.35, 2.35):                                    # attic pilasters
-        m.add("stucco_white", box(0.7, 12.4 - top, 0.22, (x, (top + 12.4) / 2, -0.11)))
-    m.add("stucco_white", box(W + 0.4, 0.45, 0.55, (0, 12.55, -0.22)))
-    # pediment: yellow tympanum framed by white raking cornices, cross on the apex
-    base = 12.78
-    tri = [(-W / 2 - 0.2, base), (W / 2 + 0.2, base), (0, APEX)]
+    """Photo 4115 (close-up): two orders. Lower: four broad white pilasters, portal with an inscription
+    frieze (DIVO CAROLO) and a small pediment, entablature with a strong cornice. Upper: four narrower
+    pilasters, rose window in a thick white ring, entablature, pediment with a wrought-iron cross."""
+    m.add("plaster_yellow", box(W, 14.0, 0.8, (0, 7.0, 0.4)))
+    m.add("stucco_white", box(W + 0.2, 0.6, 0.45, (0, 0.3, -0.12)))                          # plinth
+    for x, w in ((-W / 2 + 0.6, 1.2), (W / 2 - 0.6, 1.2), (-2.55, 0.95), (2.55, 0.95)):
+        pilaster(m, x, 0.6, 7.8, w)
+    # lower entablature: architrave, frieze (yellow wall shows between), projecting cornice
+    m.add("stucco_white", box(W + 0.25, 0.45, 0.42, (0, 8.02, -0.2)))
+    m.add("stucco_white", box(W + 0.25, 0.25, 0.3, (0, 8.75, -0.15)))
+    m.add("stucco_white", box(W + 0.7, 0.3, 0.75, (0, 9.4, -0.3)), box(W + 0.5, 0.18, 0.6, (0, 9.18, -0.25)))
+    # upper order, a little narrower
+    WU = W - 0.6
+    for x, w in ((-WU / 2 + 0.5, 0.85), (WU / 2 - 0.5, 0.85), (-2.25, 0.75), (2.25, 0.75)):
+        pilaster(m, x, 9.55, 13.3, w, 0.22)
+    m.add("stucco_white", box(WU + 0.3, 0.35, 0.4, (0, 13.48, -0.18)))
+    m.add("stucco_white", box(WU + 0.7, 0.3, 0.7, (0, 13.95, -0.28)))
+    # pediment
+    base = 14.1
+    tri = [(-WU / 2 - 0.3, base), (WU / 2 + 0.3, base), (0, APEX)]
     m.add("plaster_yellow", prism(tri, -0.05, 0.6))
-    slope = math.atan2(APEX - base, W / 2 + 0.2)
-    run = math.hypot(W / 2 + 0.2, APEX - base)
-    for s in (-1, 1):
-        c = box(run + 0.5, 0.3, 0.75)
-        c.apply_transform(trimesh.transformations.rotation_matrix(-s * slope, [0, 0, 1]))
-        c.apply_translation((s * (W / 2 + 0.2) / 2, (base + APEX) / 2 + 0.12, -0.25))
+    slope = math.atan2(APEX - base, WU / 2 + 0.3)
+    run = math.hypot(WU / 2 + 0.3, APEX - base)
+    for sg in (-1, 1):
+        c = box(run + 0.45, 0.3, 0.75)
+        c.apply_transform(trimesh.transformations.rotation_matrix(-sg * slope, [0, 0, 1]))
+        c.apply_translation((sg * (WU / 2 + 0.3) / 2, (base + APEX) / 2 + 0.12, -0.25))
         m.add("stucco_white", c)
-    m.add("stucco_white", box(W + 0.6, 0.25, 0.7, (0, base + 0.05, -0.25)))
-    m.add("stucco_white", box(0.14, 1.3, 0.14, (0, APEX + 0.8, 0)), box(0.75, 0.14, 0.14, (0, APEX + 1.05, 0)))
-    # portal: dark wooden door in a white frame with a small pediment
-    m.add("wood_dark", box(2.0, 3.9, 0.1, (0, 0.7 + 1.95, -0.02)))
-    for x in (-1.2, 1.2):
-        m.add("stucco_white", box(0.4, 4.3, 0.3, (x, 0.7 + 2.15, -0.12)))
-    m.add("stucco_white", box(2.9, 0.45, 0.35, (0, 5.2, -0.15)))
-    m.add("stucco_white", prism([(-1.65, 5.42), (1.65, 5.42), (0, 6.15)], -0.3, 0.0))
-    # rose window between the portal and the entablature
-    cy = 7.05
-    ring = lathe([(0.95, -0.25), (1.25, -0.25), (1.25, 0.05), (0.95, 0.05)], seg=40)
-    ring.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [1, 0, 0]))
-    ring.apply_translation((0, cy, -0.1))
+    # wrought-iron cross with small scrolls
+    m.add("cast_iron", box(0.07, 1.7, 0.07, (0, APEX + 0.9, 0)), box(0.9, 0.07, 0.07, (0, APEX + 1.25, 0)))
+    for sx in (-1, 1):
+        v = [(x, y, 0.0) for x, y, _ in L.volute(sx * 0.18, APEX + 0.55, 0.1, 1.2, 0.0, sx)]
+        m.add("cast_iron", tube(v, 0.015, 4))
+    # portal: panelled door, white frame, frieze with the inscription, small pediment
+    m.add("wood_dark", box(1.9, 3.7, 0.12, (0, 0.6 + 1.85, -0.02)))
+    for x in (-1.12, 1.12):
+        m.add("stucco_white", box(0.34, 4.3, 0.3, (x, 0.6 + 2.15, -0.12)))
+    m.add("stucco_white", box(2.6, 0.75, 0.32, (0, 5.25, -0.14)))           # DIVO CAROLO frieze
+    m.add("stucco_white", box(2.9, 0.18, 0.42, (0, 5.7, -0.18)))
+    m.add("stucco_white", prism([(-1.55, 5.79), (1.55, 5.79), (0, 6.45)], -0.38, 0.0))
+    # rose window in the upper order
+    cy = 11.3
+    ring = trimesh.creation.annulus(r_min=0.88, r_max=1.28, height=0.33, sections=48)   # axis along z
+    ring.apply_translation((0, cy, -0.12))
     m.add("stucco_white", ring)
-    glass = trimesh.creation.cylinder(radius=0.96, height=0.06, sections=40)
+    glass = trimesh.creation.cylinder(radius=0.9, height=0.06, sections=40)
     glass.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [1, 0, 0]))
     glass.apply_translation((0, cy, -0.02))
     m.add("stained_glass", glass)
-    for k in range(8):                                   # tracery spokes
-        a = k * math.pi / 4
-        m.add("stucco_white", tube([(0, cy, -0.06), (0.95 * math.cos(a), cy + 0.95 * math.sin(a), -0.06)], 0.035, 4))
+    # south side: lower wing with a curved scroll shoulder (photo 4115, left)
+    m.add("plaster_yellow", box(1.6, 9.2, 4.0, (W / 2 + 0.8, 4.6, 2.2)))
+    prof = [(0.0, 9.2), (1.6, 9.2)] + [(1.6 - 1.6 * math.sin(t), 9.2 + 2.2 * (1 - math.cos(t))) for t in np.linspace(0.15, math.pi / 2, 8)]
+    m.add("plaster_yellow", prism([(W / 2 + x, y) for x, y in prof[1:]] + [(W / 2, 9.2)], 0.2, 4.0))
 
 
 def tower(m: Model, cx, cz):
-    S, TOP = 3.4, 17.6
+    """Photos 4112, 4114: square bell tower, yellow with white corner pilasters, clock, belfry with an
+    arched opening on each side and the bell in view, cornice, small dome with a cross."""
+    S, TOP = 3.6, 20.6   # LiDAR 2008: about 26.5 m to the top of the cross
     m.add("plaster_yellow", box(S, TOP, S, (cx, TOP / 2, cz)))
     for sx in (-1, 1):
         for sz in (-1, 1):
-            m.add("stucco_white", box(0.4, TOP, 0.4, (cx + sx * (S / 2 - 0.15), TOP / 2, cz + sz * (S / 2 - 0.15))))
-    m.add("stucco_white", box(S + 0.3, 0.3, S + 0.3, (cx, 14.8, cz)), box(S + 0.4, 0.35, S + 0.4, (cx, TOP, cz)))
-    # clock on the face towards the street
-    face = trimesh.creation.cylinder(radius=0.62, height=0.08, sections=32)
+            m.add("stucco_white", box(0.42, TOP, 0.42, (cx + sx * (S / 2 - 0.16), TOP / 2, cz + sz * (S / 2 - 0.16))))
+    m.add("stucco_white", box(S + 0.3, 0.3, S + 0.3, (cx, TOP - 2.2, cz)), box(S + 0.45, 0.4, S + 0.45, (cx, TOP, cz)))
+    face = trimesh.creation.cylinder(radius=0.55, height=0.08, sections=32)
     face.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [1, 0, 0]))
-    face.apply_translation((cx, 16.2, cz - S / 2 - 0.04))
+    face.apply_translation((cx, TOP - 1.1, cz - S / 2 - 0.04))
     m.add("stucco_white", face)
-    m.add("cast_iron", box(0.05, 0.45, 0.03, (cx, 16.38, cz - S / 2 - 0.1)), box(0.32, 0.05, 0.03, (cx + 0.15, 16.2, cz - S / 2 - 0.1)))
-    # belfry: corner piers, an arched opening on each side, bell inside
-    B0, B1 = TOP + 0.18, TOP + 3.0
+    m.add("cast_iron", box(0.05, 0.4, 0.03, (cx, TOP - 0.93, cz - S / 2 - 0.1)), box(0.3, 0.05, 0.03, (cx + 0.14, TOP - 1.1, cz - S / 2 - 0.1)))
+    B0, B1 = TOP + 0.2, TOP + 3.2
     for sx in (-1, 1):
         for sz in (-1, 1):
-            m.add("plaster_yellow", box(0.8, B1 - B0, 0.8, (cx + sx * (S / 2 - 0.45), (B0 + B1) / 2, cz + sz * (S / 2 - 0.45))))
-            m.add("stucco_white", box(0.3, B1 - B0, 0.3, (cx + sx * (S / 2 - 0.15), (B0 + B1) / 2, cz + sz * (S / 2 - 0.15))))
+            m.add("plaster_yellow", box(0.85, B1 - B0, 0.85, (cx + sx * (S / 2 - 0.42), (B0 + B1) / 2, cz + sz * (S / 2 - 0.42))))
+            m.add("stucco_white", box(0.32, B1 - B0, 0.32, (cx + sx * (S / 2 - 0.16), (B0 + B1) / 2, cz + sz * (S / 2 - 0.16))))
     for ang in range(4):
         R = trimesh.transformations.rotation_matrix(ang * math.pi / 2, [0, 1, 0])
-        frame = box(S - 0.2, 0.9, 0.5, (0, B1 - 0.45, -S / 2 + 0.25))
-        frame.apply_transform(R); frame.apply_translation((cx, 0, cz))
-        m.add("plaster_yellow", frame)
-    m.add("cast_iron", lathe([(0.0, 0.0), (0.5, 0.0), (0.42, 0.25), (0.3, 0.8), (0.0, 0.85)], seg=16).apply_translation((cx, B0 + 0.6, cz)))
-    m.add("stucco_white", box(S + 0.5, 0.35, S + 0.5, (cx, B1 + 0.17, cz)))
-    # octagonal drum and small dome, cross on top
-    drum = lathe([(1.25, B1 + 0.35), (1.25, B1 + 1.2), (1.35, B1 + 1.3), (1.0, B1 + 1.9), (0.45, B1 + 2.35), (0.15, B1 + 2.5), (0.0, B1 + 2.5)], seg=8)
-    drum.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 8, [0, 1, 0]))
-    drum.apply_translation((cx, 0, cz))
-    m.add("plaster_yellow", drum)
-    m.add("cast_iron", box(0.08, 1.0, 0.08, (cx, B1 + 3.0, cz)), box(0.5, 0.08, 0.08, (cx, B1 + 3.2, cz)))
+        spandrel = box(S - 0.2, 0.8, 0.5, (0, B1 - 0.4, -S / 2 + 0.25))
+        spandrel.apply_transform(R); spandrel.apply_translation((cx, 0, cz))
+        m.add("plaster_yellow", spandrel)
+    m.add("cast_iron", lathe([(0.0, 0.0), (0.5, 0.0), (0.42, 0.25), (0.3, 0.8), (0.0, 0.85)], seg=16).apply_translation((cx, B0 + 0.8, cz)))
+    m.add("stucco_white", box(S + 0.55, 0.4, S + 0.55, (cx, B1 + 0.2, cz)))
+    cap = lathe([(1.2, B1 + 0.4), (1.2, B1 + 0.9), (1.0, B1 + 1.3), (0.55, B1 + 1.75), (0.2, B1 + 1.95), (0.0, B1 + 2.0)], seg=8)
+    cap.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 8, [0, 1, 0]))
+    cap.apply_translation((cx, 0, cz))
+    m.add("plaster_yellow", cap)
+    m.add("stucco_white", lathe([(0.12, B1 + 1.95), (0.18, B1 + 2.15), (0.0, B1 + 2.3)], seg=8).apply_translation((cx, 0, cz)))
+    m.add("cast_iron", box(0.07, 0.9, 0.07, (cx, B1 + 2.7, cz)), box(0.45, 0.07, 0.07, (cx, B1 + 2.85, cz)))
 
 
 def build() -> Model:
     m = Model()
     facade(m)
-    tower(m, 3.7, 4.6)
+    tower(m, *TOWER)
     return m
 
 

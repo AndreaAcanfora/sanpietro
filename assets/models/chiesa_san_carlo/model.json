@@ -8,11 +8,18 @@
   "sources": [
     {
       "photo": "survey:photos by the repository owner, Piazza della Repubblica and Via Vittorio Emanuele, November 2026 (IMG_4087-4102)",
-      "note": "4089, 4093, 4095: yellow neoclassical facade, white pilasters, portal with small pediment, rose window, pediment with cross; bell tower behind the south corner with clock and belfry"
+      "note": "4112-4115 (close-up of the facade), 4089, 4093, 4095: two orders of white pilasters on yellow plaster, portal with DIVO CAROLO frieze and small pediment, rose window in the upper order, pediment with wrought-iron cross; bell tower south of the nave with clock, belfry and small dome"
     },
     {
       "photo": "osm:way/1340049667",
       "note": "facade width and orientation from the outline of the church"
+    },
+    {
+      "photo": "osm:way/1340048120",
+      "note": "position of the bell tower; height from the 2008 LiDAR (about 26.5 m)"
     }
+  ],
+  "replaces": [
+    "osmw1340048120"
   ]
 }
