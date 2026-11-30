@@ -29,8 +29,8 @@ surfaces = [
     {"material": "terrazzo", "color": "#c8aa9d", "angle": -ang, "polygon": poly_coords(square)},
     # cobbled lanes with stone edges: south from the square by palazzo 'dai Giurnoli' (photos 4105, 4106) and
     # north towards the stairs (4109)
-    {"material": "basalt", "color": "#b3ada5", "polygon": [(3313.9, -634.8), (3317.6, -634.8), (3317.6, -604.0), (3313.9, -604.0)]},
-    {"material": "cobbles", "color": "#77716b", "polygon": [(3314.4, -634.8), (3317.1, -634.8), (3317.1, -604.0), (3314.4, -604.0)]},
+    {"material": "basalt", "color": "#b3ada5", "polygon": [(3313.2, -634.8), (3317.6, -634.8), (3317.6, -604.0), (3313.2, -604.0)]},
+    {"material": "cobbles", "color": "#77716b", "polygon": [(3314.0, -634.8), (3316.8, -634.8), (3316.8, -604.0), (3314.0, -604.0)]},
     {"material": "basalt", "color": "#b3ada5", "polygon": [(3317.7, -667.6), (3321.2, -667.4), (3321.6, -686.0), (3318.0, -686.0)]},
     {"material": "cobbles", "color": "#77716b", "polygon": [(3318.5, -668.6), (3320.5, -668.4), (3320.8, -686.0), (3318.8, -686.0)]},
     # a row of rose slabs where the square meets Via Vittorio Emanuele (photo 4093 foreground)
@@ -38,14 +38,16 @@ surfaces = [
      "polygon": [(3328.6, -653.0), (3329.0, -653.0), (3331.0, -640.6), (3330.6, -640.6)]},
 ]
 
-# trees: positions and crowns from the orthophoto; the two on the west are Ficus elastica (big leathery
+# trees: crowns from the orthophoto; the two on the south side have their trunks further apart than the
+# crowns, which lean over the square: the cobbled lane opens between them (owner's photos 4104, 4105); the two on the west are Ficus elastica (big leathery
 # leaves, photos 4096, 4097), the two on the east have smaller narrow leaves and smooth grey trunks
-# (photos 4091, 4099-4101): modelled with the Ficus microcarpa of the waterfront
+# (photos 4099-4101, north-east): modelled with the Ficus microcarpa of the waterfront; the south-east one
+# has the aerial roots of a rubber fig (photos 4103, 4105)
 trees = [
     {"x": 3310.6, "z": -659.6, "r": 6.4, "h": 10.5, "crown": 3.8, "bench": 3.5, "species": "Ficus elastica (rubber fig)"},
     {"x": 3324.2, "z": -657.8, "r": 7.3, "h": 11.5, "crown": 4.3, "bench": 3.5, "species": "ficus_microcarpa"},
-    {"x": 3311.6, "z": -641.6, "r": 7.2, "h": 11.5, "crown": 3.8, "bench": 3.5, "species": "Ficus elastica (rubber fig)"},
-    {"x": 3321.6, "z": -639.4, "r": 7.6, "h": 12.0, "crown": 4.3, "bench": 3.5, "species": "ficus_microcarpa"},
+    {"x": 3307.6, "z": -642.0, "r": 7.2, "h": 11.5, "crown": 3.8, "bench": 3.5, "species": "Ficus elastica (rubber fig)"},
+    {"x": 3322.8, "z": -640.0, "r": 7.6, "h": 12.0, "crown": 3.9, "bench": 3.5, "species": "Ficus elastica (rubber fig)"},
 ]
 
 props = []
