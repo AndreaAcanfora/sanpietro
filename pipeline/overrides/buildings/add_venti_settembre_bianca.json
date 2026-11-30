@@ -4,24 +4,28 @@
     {
       "photo": "ortho:Regione Sardegna, volo costa 2022",
       "note": "roof outlines traced at 5 cm/px; lane = Via Don Nicolo Segni (OSM way 136507020), running SSW to Via Venti Settembre"
+    },
+    {
+      "photo": "lidar:Regione Sardegna 2008",
+      "note": "building edges from the 1 m building DSM; lane = Via Don Nicolo Segni, about 4 m wide, aligned with its continuation towards Piazza Pegli"
     }
   ],
   "author": "AndreaAcanfora",
   "footprint": [
     [
-      3289.7,
+      3289.4,
       -614.6
     ],
     [
-      3306.8,
+      3305.0,
       -614.3
     ],
     [
-      3305.8,
+      3303.4,
       -606.2
     ],
     [
-      3289.0,
+      3288.9,
       -608.6
     ]
   ],
