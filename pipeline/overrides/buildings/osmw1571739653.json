@@ -1,0 +1,38 @@
+{
+  "id": "osmw1571739653",
+  "split_x": [
+    3247.5
+  ],
+  "parts": [
+    {
+      "wall_color": "#dcd7a4",
+      "ground_color": "#e7957a",
+      "ground_height": 3.4,
+      "trim_color": "#f4f2ea",
+      "shutter_color": "#2f4a3a",
+      "shutters": "open"
+    },
+    {
+      "wall_color": "#8fa25e",
+      "ground_color": "#ea9479",
+      "ground_height": 3.6,
+      "trim_color": "#f6f4ee",
+      "balcony": "iron",
+      "railing_color": "#f1f0ea",
+      "eave": 9.6,
+      "windows": true
+    }
+  ],
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Piazza San Carlo, Via Goito and Via Pastorino, November 2026 (IMG_4117-4123)",
+      "note": "4119-4122"
+    },
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "roof outlines, 12 cm/px"
+    }
+  ],
+  "note": "between Via Goito and Piazza San Carlo: 'Rosso di Mare', narrow house with an olive green upper part and a salmon ground floor, white frames and a white balcony; west of it the same colours along Via Goito",
+  "author": "AndreaAcanfora"
+}

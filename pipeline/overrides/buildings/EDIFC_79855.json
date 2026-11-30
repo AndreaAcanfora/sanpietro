@@ -1,0 +1,42 @@
+{
+  "id": "EDIFC_79855",
+  "split_x": [
+    3236.0,
+    3244.0
+  ],
+  "parts": [
+    {},
+    {
+      "wall_color": "#bcd3e4",
+      "trim_color": "#f3f5f6",
+      "shutter_color": "#f2f2ee",
+      "shutters": "mixed",
+      "balcony": "iron",
+      "railing_color": "#eeeeea"
+    },
+    {
+      "wall_color": "#ead9ad",
+      "trim_color": "#c4633f",
+      "ground_color": "#e6ddc6",
+      "ground_height": 3.2,
+      "roof": "flat",
+      "shutter_color": "#d8c9a3",
+      "shutters": "closed",
+      "balcony": "iron",
+      "railing_color": "#f0efea",
+      "eave": 8.8
+    }
+  ],
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Piazza San Carlo, Via Goito and Via Pastorino, November 2026 (IMG_4117-4123)",
+      "note": "4119, 4121, 4123"
+    },
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "roof outlines, 12 cm/px"
+    }
+  ],
+  "note": "corner of Via Giacomo Pastorino on Piazza San Carlo: 1960s house, cream with terracotta-red bands, ground floor in patterned white tiles, upper floor cantilevered over the corner; west of it a light blue palazzo with white shutters",
+  "author": "AndreaAcanfora"
+}
