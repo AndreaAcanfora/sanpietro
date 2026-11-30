@@ -53,7 +53,7 @@ def square_without_street():
     (via_vittorio_emanuele.py), and two pavings drawn on top of each other flicker."""
     from shapely.geometry import LineString, Polygon
     sq = Polygon([(3383, -686), (curb(-686) - 7.6, -686), (curb(-560) - 7.6, -560), (3383, -560)])
-    street = LineString([(3399.0, -636.4), (3328.0, -646.6)]).buffer(7.2 / 2 + 1.0, cap_style=2)
+    street = LineString([(3399.0, -631.4), (3328.0, -646.9)]).buffer(9.2 / 2 + 1.0, cap_style=2)
     out = sq.difference(street)
     assert out.geom_type == "Polygon", out.geom_type
     return [(round(x, 2), round(z, 2)) for x, z in out.exterior.coords[:-1]]
