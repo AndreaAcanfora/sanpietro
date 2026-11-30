@@ -6,8 +6,10 @@ from pathlib import Path
 
 from shapely.geometry import LineString
 
-LINE = [(3399.0, -633.5), (3328.0, -647.5)]
-WIDTH = 9.0
+# axis and width measured between the OSM footprints and on the orthophoto (ground level): the street is
+# about 7.2 m between the house fronts
+LINE = [(3399.0, -636.4), (3328.0, -646.6)]
+WIDTH = 7.2
 line = LineString(LINE)
 dx, dz = LINE[1][0] - LINE[0][0], LINE[1][1] - LINE[0][1]
 L = math.hypot(dx, dz)
@@ -24,16 +26,17 @@ def quad(a0, a1, o0, o1):
     return pts
 
 
-half = WIDTH / 2 + 1.0  # runs under the facades: buildings cover the excess
-# pink-beige terrazzo slabs; rose strips along the fronts; across the street a row of rose slabs and,
-# next to it, a row of light grey ones every 3.2 m (photos 4087, 4089, 4102)
+F = WIDTH / 2            # house fronts
+half = F + 1.0           # the paving runs under the facades: buildings cover the excess
+# pink-beige terrazzo slabs; rose strips 1.2 m wide along the fronts; across the street a row of rose
+# slabs and, next to it, a row of light grey ones every 3.2 m (photos 4087, 4089, 4102)
 surfaces = [{"material": "terrazzo", "color": "#ccb1a5", "angle": -angle, "polygon": quad(-1, L, -half, half)}]
-for o0, o1 in ((-half, -half + 1.4), (half - 1.4, half)):
+for o0, o1 in ((-half, -F + 1.2), (F - 1.2, half)):
     surfaces.append({"material": "terrazzo_pink", "color": "#c48d80", "angle": -angle, "polygon": quad(-1, L, o0, o1)})
 a = 2.0
 while a < L - 1:
-    surfaces.append({"material": "terrazzo_pink", "color": "#c48d80", "angle": -angle, "polygon": quad(a, a + 0.4, -half + 1.4, half - 1.4)})
-    surfaces.append({"material": "terrazzo", "color": "#dcd6ce", "angle": -angle, "polygon": quad(a + 0.4, a + 0.8, -half + 1.4, half - 1.4)})
+    surfaces.append({"material": "terrazzo_pink", "color": "#c48d80", "angle": -angle, "polygon": quad(a, a + 0.4, -F + 1.2, F - 1.2)})
+    surfaces.append({"material": "terrazzo", "color": "#dcd6ce", "angle": -angle, "polygon": quad(a + 0.4, a + 0.8, -F + 1.2, F - 1.2)})
     a += 3.2
 
 # wall lanterns where the photos show them (4080-4089)
