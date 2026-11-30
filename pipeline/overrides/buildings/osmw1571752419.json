@@ -1,0 +1,37 @@
+{
+  "id": "osmw1571752419",
+  "split_x": [
+    3284.0
+  ],
+  "balcony": "iron",
+  "parts": [
+    {
+      "wall_color": "#f0e7d6",
+      "trim_color": "#f8f3ea",
+      "ground_color": "#e9e2d6",
+      "shutter_color": "#f2efe8",
+      "shutters": "mixed",
+      "railing_color": "#eeeeea"
+    },
+    {
+      "wall_color": "#eedbc4",
+      "trim_color": "#f3e6d4",
+      "ground_color": "#e6e0d6",
+      "shutter_color": "#7a2434",
+      "shutters": "open",
+      "railing_color": "#3a3a3a"
+    }
+  ],
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Corso Tagliafico and Piazza della Repubblica, November 2026 (IMG_4102-4117)",
+      "note": "4114, 4116"
+    },
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "roof outlines, 12 cm/px"
+    }
+  ],
+  "note": "north side of Corso Tagliafico: cream house with white shutters and an arched door (n. 53), then a cream palazzo with tall arched windows, wine-red shutters and dark iron balconies above the Mini Market (n. 49-51)",
+  "author": "AndreaAcanfora"
+}

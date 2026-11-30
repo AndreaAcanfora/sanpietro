@@ -129,6 +129,15 @@ From 16 more photos of the owner (IMG_4087-4102):
 - facade and bell tower of San Carlo as a model (`assets/src/san_carlo.py` -> `assets/models/chiesa_san_carlo`).
 - Left out on purpose: the wooden Christmas huts, people, flags, Christmas lights.
 
+### Corso Tagliafico and San Carlo
+
+From photos IMG_4102-4117: the church street as a street hero (`corso_tagliafico`) with its facades
+(oratorio, Mini Market palazzo with wine-red shutters, n. 53, n. 57), the facade of San Carlo redone
+with two orders (rose window in the upper one) and the bell tower moved to its real place south of the
+nave (OSM way 1340049720, now hidden); the south side of the square corrected (palazzo 'dai Giurnoli'
+with sandstone ground floor, Bunker with its pergola); cobbled lanes (`cobbles` paving) to the south and
+to the stairs; planters, wooden chairs of bar Indere.
+
 ## Open questions
 
 - Licence text of the regional DTM/DSM and of the 2022 coastal orthophoto (the WCS

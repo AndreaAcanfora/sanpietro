@@ -1,0 +1,22 @@
+{
+  "id": "osmw1571752417",
+  "wall_color": "#ef9c84",
+  "trim_color": "#f6d8c8",
+  "ground_color": "#d9755e",
+  "shutter_color": "#6a4a3c",
+  "shutters": "mixed",
+  "balcony": "iron",
+  "railing_color": "#f1efea",
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Corso Tagliafico and Piazza della Repubblica, November 2026 (IMG_4102-4117)",
+      "note": "4115, 4117"
+    },
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "roof outlines, 12 cm/px"
+    }
+  ],
+  "note": "Corso Tagliafico 57, next to the church: salmon pink, white railings on moulded consoles, awnings on the ground floor",
+  "author": "AndreaAcanfora"
+}

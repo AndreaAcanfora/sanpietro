@@ -1,9 +1,5 @@
 {
   "id": "osmw1571739715",
-  "wall_color": "#ebe1c6",
-  "trim_color": "#b78a52",
-  "balcony": "balustrade",
-  "ground_color": "#e6dbbd",
   "sources": [
     {
       "photo": "survey:photos by the repository owner, Piazza della Repubblica and Via Vittorio Emanuele, November 2026 (IMG_4087-4102)",
@@ -12,8 +8,17 @@
     {
       "photo": "ortho:Regione Sardegna, volo costa 2022",
       "note": "roof outlines and walls, 12 cm/px"
+    },
+    {
+      "photo": "survey:photos by the repository owner, Corso Tagliafico and Piazza della Repubblica, November 2026 (IMG_4102-4117)",
+      "note": "4105, 4106, 4090"
     }
   ],
-  "note": "end of the courtyard south of the square: cream, ochre window surrounds, balustrade under each window, no shutters",
-  "author": "AndreaAcanfora"
+  "note": "Bunker (Piazza della Repubblica 21): two storeys, weathered cream plaster, ochre window surrounds and cornice, terracotta balustrades under the windows",
+  "author": "AndreaAcanfora",
+  "wall_color": "#e7dcc0",
+  "trim_color": "#b5844c",
+  "balcony": "balustrade",
+  "ground_color": "#ddd1b4",
+  "eave": 8.2
 }

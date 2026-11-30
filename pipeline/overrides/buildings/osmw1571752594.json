@@ -1,0 +1,23 @@
+{
+  "id": "osmw1571752594",
+  "wall_color": "#efc6a2",
+  "trim_color": "#f6efe2",
+  "ground_color": "#e8dcc4",
+  "ground_height": 3.4,
+  "roof": "flat",
+  "shutter_color": "#f3efe6",
+  "shutters": "closed",
+  "balcony": "none",
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Corso Tagliafico and Piazza della Repubblica, November 2026 (IMG_4102-4117)",
+      "note": "4108, 4109, 4113"
+    },
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "roof outlines, 12 cm/px"
+    }
+  ],
+  "note": "north side of the square (n. 6, AMARSI, bar Indere): 1960s peach building, flat roof, concrete canopy over the rough cream ground floor, white doors with frames",
+  "author": "AndreaAcanfora"
+}

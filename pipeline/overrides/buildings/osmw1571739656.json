@@ -1,0 +1,38 @@
+{
+  "id": "osmw1571739656",
+  "split_x": [
+    3265.0
+  ],
+  "balcony": "iron",
+  "railing_color": "#eeeeea",
+  "parts": [
+    {
+      "wall_color": "#efcf82",
+      "trim_color": "#f6ead0",
+      "ground_color": "#a9a49d",
+      "ground_height": 2.5,
+      "shutter_color": "#f2efe8",
+      "shutters": "closed"
+    },
+    {
+      "wall_color": "#f2da92",
+      "trim_color": "#f8efd8",
+      "ground_color": "#ddd3c0",
+      "ground_height": 3.6,
+      "shutter_color": "#f2efe8",
+      "shutters": "mixed"
+    }
+  ],
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Corso Tagliafico and Piazza della Repubblica, November 2026 (IMG_4102-4117)",
+      "note": "4114-4116"
+    },
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "roof outlines, 12 cm/px"
+    }
+  ],
+  "note": "south side of Corso Tagliafico: the Oratorio Mons. Mario Chighizola by the church (yellow, grey granite base), then a yellow house with white shutters and a travertine ground floor",
+  "author": "AndreaAcanfora"
+}
