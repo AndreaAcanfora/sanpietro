@@ -2,20 +2,20 @@
   "id": "add_repubblica_sud_gialla",
   "footprint": [
     [
-      3306.5,
-      -633.6
+      3305.0,
+      -633.9
     ],
     [
-      3313.2,
-      -634.4
+      3311.5,
+      -634.6
     ],
     [
-      3313.2,
-      -612.0
+      3309.9,
+      -621.0
     ],
     [
-      3306.5,
-      -613.0
+      3304.4,
+      -621.0
     ]
   ],
   "sources": [
@@ -30,6 +30,10 @@
     {
       "photo": "survey:photos by the repository owner, Corso Tagliafico and Piazza della Repubblica, November 2026 (IMG_4102-4117)",
       "note": "4104-4107"
+    },
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "roof outlines traced at 5 cm/px; lane = Via Don Nicolo Segni (OSM way 136507020), running SSW to Via Venti Settembre"
     }
   ],
   "note": "palazzo 'dai Giurnoli' (n. 20), corner of the cobbled street to the south: dark sandstone ground floor with three arched fanlights, yellow upper floors with stone quoins, white cast-iron balconies",

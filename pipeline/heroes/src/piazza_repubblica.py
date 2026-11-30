@@ -28,8 +28,12 @@ surfaces = [
     {"material": "terrazzo", "color": "#c8aa9d", "angle": -ang, "polygon": poly_coords(square)},
     # cobbled lanes with stone edges: south from the square by palazzo 'dai Giurnoli' (photos 4105, 4106) and
     # north towards the stairs (4109)
-    {"material": "basalt", "color": "#b3ada5", "polygon": [(3313.2, -634.8), (3317.6, -634.8), (3317.6, -604.0), (3313.2, -604.0)]},
-    {"material": "cobbles", "color": "#77716b", "polygon": [(3314.0, -634.8), (3316.8, -634.8), (3316.8, -604.0), (3314.0, -604.0)]},
+    # Via Don Nicolo Segni runs SSW from the square to Via Venti Settembre and on to Piazza Pegli
+    # (OSM way 136507020, orthophoto): cobbles between stone edges, about 4.8 m between the houses
+    {"material": "basalt", "color": "#b3ada5", "angle": -10.5,
+     "polygon": [(3311.2, -635.2), (3316.3, -635.2), (3311.0, -601.5), (3305.4, -601.5)]},
+    {"material": "cobbles", "color": "#77716b", "angle": -10.5,
+     "polygon": [(3312.1, -635.2), (3315.3, -635.2), (3310.1, -601.5), (3306.4, -601.5)]},
     {"material": "basalt", "color": "#b3ada5", "polygon": [(3317.7, -667.6), (3321.2, -667.4), (3321.6, -686.0), (3318.0, -686.0)]},
     {"material": "cobbles", "color": "#77716b", "polygon": [(3318.5, -668.6), (3320.5, -668.4), (3320.8, -686.0), (3318.8, -686.0)]},
     # a row of rose slabs where the square meets Via Vittorio Emanuele (photo 4093 foreground)
@@ -76,7 +80,7 @@ for x in (3321.2, 3323.4, 3325.6, 3327.8, 3330.0):
 for z in (-660.4, -662.3):
     props.append({"asset": "lattice_screen", "x": 3331.4, "z": z, "yaw": math.pi / 2})
 # bar Bunker (photos 4105, 4106): pergola against the facade, by the cobbled lane
-props.append({"asset": "pergola_bunker", "x": 3320.2, "z": -632.5, "yaw": 0.0})
+props.append({"asset": "pergola_bunker", "x": 3318.7, "z": -632.5, "yaw": 0.0})
 # planters (4107-4110): terracotta troughs by Tabarka, barrels with prickly pears by AMARSI, white ones by the optician
 for x, z in ((3322.4, -666.3), (3324.3, -666.0), (3327.6, -665.7)):
     props.append({"asset": "planter_terracotta", "x": x, "z": z, "yaw": 0.13})
@@ -84,7 +88,7 @@ for x, z in ((3312.8, -667.2), (3316.4, -667.6)):
     props.append({"asset": "planter_barrel_cactus", "x": x, "z": z, "yaw": 0.0})
 for x, z in ((3303.4, -633.0), (3305.8, -633.3)):
     props.append({"asset": "planter_square_white", "x": x, "z": z, "yaw": 0.0})
-props.append({"asset": "bin_cast_iron", "x": 3313.5, "z": -634.2, "yaw": 0.0})
+props.append({"asset": "bin_cast_iron", "x": 3310.9, "z": -635.3, "yaw": 0.0})
 # bar Indere under the north-west ficus (photos 4096, 4097, 4108, 4113): wooden chairs: two umbrellas, tables and chairs
 for x in (3305.8, 3311.2):
     props.append({"asset": "cafe_umbrella", "x": x, "z": -665.6, "yaw": 0.1})
