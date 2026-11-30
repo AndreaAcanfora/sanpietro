@@ -164,6 +164,33 @@ async function main() {
   const timer = new THREE.Timer();
   let acc = 0, frames = 0, fps = 0, streamT = 0;
   const texel = (2 * S) / sun.shadow.mapSize.x;
+  // ?top=x0,z0,x1,z1: orthographic view straight down on that box, north up, nothing but the scene
+  // (scripts/compare_ortho.py puts it side by side with the orthophoto of the same box)
+  const topBox = params.get('top')?.split(',').map(Number);
+  let topCam: THREE.OrthographicCamera | undefined;
+  if (topBox && topBox.length === 4 && topBox.every(Number.isFinite)) {
+    const [x0, z0, x1, z1] = topBox;
+    const w = Math.abs(x1 - x0), h = Math.abs(z1 - z0);
+    topCam = new THREE.OrthographicCamera(-w / 2, w / 2, h / 2, -h / 2, 1, 3000);
+    topCam.position.set((x0 + x1) / 2, 1000, (z0 + z1) / 2);
+    topCam.up.set(0, 0, -1);
+    topCam.lookAt((x0 + x1) / 2, 0, (z0 + z1) / 2);
+    topCam.updateProjectionMatrix();
+    // ?lean=kx,kz: shear x += kx*y, z += kz*y, the relief displacement of the aerial photo (it is not a
+    // true orthophoto: a roof h metres up appears h*(kx, kz) away from its foot), so roofs line up with it
+    const lean = (params.get('lean') ?? '0,0').split(',').map(Number);
+    if (lean.length === 2 && (lean[0] || lean[1])) {
+      topCam.updateMatrixWorld();
+      const shear = new THREE.Matrix4().set(1, lean[0], 0, 0, 0, 1, 0, 0, 0, lean[1], 1, 0, 0, 0, 0, 1);
+      const view = topCam.matrixWorldInverse.clone().multiply(shear);
+      topCam.matrixAutoUpdate = false;
+      topCam.matrixWorld.copy(view).invert();
+      topCam.matrixWorldInverse.copy(view);
+      topCam.matrixWorldAutoUpdate = false;
+    }
+    for (const el of Array.from(document.body.children)) if (el !== canvas) (el as HTMLElement).style.display = 'none';
+  }
+
   function frame() {
     timer.update();
     const dt = Math.min(timer.getDelta(), 0.1);
@@ -191,7 +218,7 @@ async function main() {
     water.mesh.position.set(player.pos.x, 0, player.pos.z);
     water.update(t, daynight.lightDir, daynight.horizon, sun.intensity / 2.4, daynight.night.value);
     sky.position.copy(camera.position);
-    renderer.render(scene, camera);
+    renderer.render(scene, topCam ?? camera);
 
     frames++; acc += dt;
     if (acc > 0.5) { fps = frames / acc; frames = 0; acc = 0; }

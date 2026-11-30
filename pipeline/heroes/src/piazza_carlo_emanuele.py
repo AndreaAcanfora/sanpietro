@@ -10,9 +10,32 @@ SRC = [{"photo": "survey:photos by the repository owner, Piazza Carlo Emanuele I
        {"photo": "ortho:Regione Sardegna, volo costa 2022", "note": "positions of trees, statue, gazebos, crossings, curb lines"}]
 
 
+# centre of the ficus row at ground level, measured on the orthophoto every 10-25 m (crowns corrected for
+# the lean of the photo); the row is not straight: steeper north of z -665
+ROW = [(-735, 3438.5), (-720, 3434.5), (-700, 3431.0), (-685, 3424.5), (-675, 3420.9), (-665, 3417.4), (-650, 3413.4),
+       (-640, 3412.5), (-625, 3407.5), (-610, 3405.5), (-595, 3403.5), (-575, 3401.0), (-545, 3397.5)]
+# east edge of the carriageway (kerb towards the promenade and the ferry forecourt), orthophoto
+ROAD_E = [(-735, 3473.5), (-720, 3468.6), (-700, 3459.0), (-690, 3455.5), (-680, 3450.0), (-660, 3440.5), (-640, 3433.0),
+          (-620, 3429.0), (-600, 3425.5), (-590, 3424.0), (-545, 3418.0)]
+
+
+def _interp(line, z):
+    zs = [a for a, _ in line]; xs = [b for _, b in line]
+    if z <= zs[0]:
+        return xs[0]
+    for (za, xa), (zb, xb) in zip(line, line[1:]):
+        if za <= z <= zb:
+            return xa + (xb - xa) * (z - za) / (zb - za)
+    return xs[-1]
+
+
 def curb(z):
-    """x of the road curb on the town side of the waterfront at local z."""
-    return 3412.0 - 0.1 * (z + 640.0)
+    """x of the road curb on the town side of the waterfront at local z (east side of the ficus row)."""
+    return _interp(ROW, z) + 3.1
+
+
+def road_e(z):
+    return _interp(ROAD_E, z)
 
 
 def strip(x_off0, x_off1, z0, z1, step=5.0):
@@ -30,7 +53,7 @@ def square_without_street():
     (via_vittorio_emanuele.py), and two pavings drawn on top of each other flicker."""
     from shapely.geometry import LineString, Polygon
     sq = Polygon([(3383, -686), (curb(-686) - 7.6, -686), (curb(-560) - 7.6, -560), (3383, -560)])
-    street = LineString([(3399.0, -633.5), (3328.0, -647.5)]).buffer(9.0 / 2 + 1.0, cap_style=2)
+    street = LineString([(3399.0, -636.4), (3328.0, -646.6)]).buffer(7.2 / 2 + 1.0, cap_style=2)
     out = sq.difference(street)
     assert out.geom_type == "Polygon", out.geom_type
     return [(round(x, 2), round(z, 2)) for x, z in out.exterior.coords[:-1]]
@@ -40,18 +63,20 @@ surfaces = [
     # square in front of the buildings (statue, café): porphyry cubetti laid in fan arcs (photo 4124)
     {"material": "cubetti_arc", "color": "#86776f", "polygon": square_without_street()},
     # walkway under the ficus row: grey-brown cubetti with light mortar and basalt bands (photos 10, 4130)
-    {"material": "cubetti", "color": "#8f8a86", "polygon": strip(-7.6, 0.0, -706, -560)},
+    {"material": "cubetti", "color": "#8f8a86", "polygon": strip(-7.6, 0.0, -735, -548)},
     # road, parking and port forecourt from the ficus row to the quay edge: porphyry setts in slightly curved
     # courses, grey, violet and rust stones with light mortar (owner's photo IMG_4126, the main paving of the
     # waterfront); clipped to the coastline by build_hero.py, so nothing is paved over the sea
-    {"material": "porphyry_setts", "color": "#7b7270", "polygon": [(curb(-725), -725), (3500, -725), (3500, -545), (curb(-545), -545)]},
-    # promenade along the sea north of the ferry quay, with the palms: light granite slabs laid diagonally
-    # (orthophoto, photo 1 foreground), from its curb to the quay edge
-    {"material": "granite_slabs", "color": "#c3c1bb", "angle": 45, "polygon": [(3448.0, -725), (3500, -725), (3500, -641), (3444.0, -641)]},
-    {"material": "granite_slabs", "color": "#d2d0cb", "angle": 0, "polygon": [(3447.6, -725), (3448.0, -725), (3444.0, -641), (3443.6, -641)]},
+    {"material": "porphyry_setts", "color": "#7b7270", "polygon": strip(0.0, 120.0, -735, -545, 5.0)},
+    # promenade with the palms east of the carriageway, north of the ferry quay: light granite slabs laid
+    # diagonally (orthophoto, photo 1 foreground), from its kerb to the quay edge
+    {"material": "granite_slabs", "color": "#c3c1bb", "angle": 45,
+     "polygon": [(road_e(z), z) for z in range(-735, -649, 5)] + [(3510, -650), (3510, -735)]},
+    {"material": "granite_slabs", "color": "#d2d0cb", "angle": 0,
+     "polygon": [(road_e(z) - 0.3, z) for z in range(-735, -649, 5)] + [(road_e(z), z) for z in range(-650, -736, -5)]},
 ]
 # gravel beds along the ficus row, interrupted by paved crossings every ~18 m, edged with basalt
-z = -705.0
+z = -733.0
 while z < -562:
     z1 = min(z + 15.5, -562)
     # basalt slabs in rows between the gravel and the road, light granite curb (photo 4128)
@@ -59,9 +84,13 @@ while z < -562:
     surfaces.append({"material": "gravel", "color": "#c9b79c", "polygon": strip(-5.1, -1.6, z, z1, 2.0)})
     z = z1 + 2.6
 # zebra crossings (orthophoto)
-surfaces.append({"material": "granite_slabs", "color": "#c9c7c2", "angle": 0, "polygon": strip(-0.25, 0.05, -706, -560)})
-surfaces.append({"material": "zebra", "color": "#e9e8e2", "polygon": [(curb(-634), -634), (3427.5, -634), (3427.5, -626.5), (curb(-626.5), -626.5)]})
-surfaces.append({"material": "zebra", "color": "#e9e8e2", "polygon": [(curb(-675), -675), (3445, -675), (3445, -664.5), (curb(-664.5), -664.5)]})
+surfaces.append({"material": "granite_slabs", "color": "#c9c7c2", "angle": 0, "polygon": strip(-0.25, 0.05, -735, -548)})
+# zebra crossings, measured on the orthophoto
+surfaces.append({"material": "zebra", "color": "#e9e8e2", "polygon": [(curb(-630.4), -630.4), (3427.0, -630.4), (3427.0, -624.6), (curb(-624.6), -624.6)]})
+surfaces.append({"material": "zebra", "color": "#e9e8e2", "polygon": [(curb(-669.8), -669.8), (3445.0, -669.8), (3445.0, -664.6), (curb(-664.6), -664.6)]})
+surfaces.append({"material": "zebra", "color": "#e9e8e2", "angle": 90, "polygon": [(3435.6, -680.5), (3440.6, -680.5), (3440.6, -669.8), (3435.6, -669.8)]})
+surfaces.append({"material": "zebra", "color": "#e9e8e2", "angle": -17,
+                 "polygon": [(3447.5, -724.5), (3466.0, -719.0), (3466.0, -713.5), (3447.5, -719.0)]})
 # flower bed with palms (photos 6, 10, 11): grass oval
 import math
 bed_c, bed_rx, bed_rz = (3397.6, -607.0), 5.2, 4.3
@@ -69,7 +98,7 @@ surfaces.append({"material": "grass", "color": "#6f8f4a", "polygon": [(round(bed
                                                                       for a in [i * 2 * math.pi / 40 for i in range(40)]]})
 
 trees = []
-z = -702.0
+z = -731.0
 while z <= -564:
     trees.append({"x": round(curb(z) - 3.1, 2), "z": round(z, 2), "r": 4.2, "h": 6.8, "species": "ficus_microcarpa"})
     z += 5.8

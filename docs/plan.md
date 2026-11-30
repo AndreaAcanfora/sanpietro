@@ -146,6 +146,16 @@ at the LiDAR position and height; a small hero for Piazza San Carlo with Ristora
 Mare', the 1960s corner house of Via Pastorino and the light blue palazzo; setts in Via Goito, fan-laid
 granite setts in Via Pastorino, pots and a cast-iron bollard.
 
+### Checking against the orthophoto
+
+`scripts/compare_ortho.py NAME X0 Z0 X1 Z1 [PX_PER_M]` renders the game straight down over a box
+(`?top=x0,z0,x1,z1`) at the scale of the 2022 orthophoto and writes them side by side, blended, with the
+model's edges, and with building outlines and paving outlines drawn on the photo. The orthophoto is not a
+true orthophoto: around Carloforte a point h metres up appears about h x (0.27 E, 0.06 N) metres away from
+its foot (bell tower of San Carlo: 27 m, top 7.4 m east), so the render is sheared the same way
+(`&lean=0.27,-0.06`) and roofs, crowns and towers can be compared one to one. Ground features (kerbs,
+crossings, tree rows) need no correction.
+
 ## Open questions
 
 - Licence text of the regional DTM/DSM and of the 2022 coastal orthophoto (the WCS
