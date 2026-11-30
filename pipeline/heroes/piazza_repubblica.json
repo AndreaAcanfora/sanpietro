@@ -1,59 +1,510 @@
 {
-  "id": "piazza_repubblica",
-  "name": "Piazza della Repubblica (piazza dei 4 alberi)",
-  "centre": [
-    3314.6,
-    -648.8
+ "id": "piazza_repubblica",
+ "name": "Piazza della Repubblica (piazza dei 4 alberi)",
+ "centre": [
+  3314.6,
+  -648.8
+ ],
+ "radius": 30.0,
+ "exclude": 26.0,
+ "osm_names": [
+  "Piazza della Repubblica"
+ ],
+ "trees": [
+  {
+   "x": 3310.6,
+   "z": -659.6,
+   "r": 6.4,
+   "h": 10.5,
+   "crown": 3.8,
+   "bench": 3.5,
+   "species": "Ficus elastica (rubber fig)"
+  },
+  {
+   "x": 3324.2,
+   "z": -657.8,
+   "r": 7.3,
+   "h": 11.5,
+   "crown": 4.3,
+   "bench": 3.5,
+   "species": "ficus_microcarpa"
+  },
+  {
+   "x": 3311.6,
+   "z": -641.6,
+   "r": 7.2,
+   "h": 11.5,
+   "crown": 3.8,
+   "bench": 3.5,
+   "species": "Ficus elastica (rubber fig)"
+  },
+  {
+   "x": 3321.6,
+   "z": -639.4,
+   "r": 7.6,
+   "h": 12.0,
+   "crown": 4.3,
+   "bench": 3.5,
+   "species": "ficus_microcarpa"
+  }
+ ],
+ "balcony_share": 0.55,
+ "benches": true,
+ "props": [
+  {
+   "kind": "cable",
+   "x": 3300.0,
+   "z": -657.5,
+   "x2": 3316.5,
+   "z2": -650.5,
+   "h": 7.4,
+   "sag": 0.35,
+   "lamps": [
+    1.0
+   ]
+  },
+  {
+   "kind": "cable",
+   "x": 3298.6,
+   "z": -648.8,
+   "x2": 3316.5,
+   "z2": -650.5,
+   "h": 7.4,
+   "sag": 0.35,
+   "lamps": []
+  },
+  {
+   "kind": "cable",
+   "x": 3330.6,
+   "z": -650.8,
+   "x2": 3316.5,
+   "z2": -650.5,
+   "h": 7.4,
+   "sag": 0.35,
+   "lamps": []
+  },
+  {
+   "kind": "cable",
+   "x": 3329.6,
+   "z": -642.0,
+   "x2": 3316.5,
+   "z2": -650.5,
+   "h": 7.4,
+   "sag": 0.35,
+   "lamps": []
+  },
+  {
+   "kind": "cable",
+   "x": 3298.6,
+   "z": -653.0,
+   "x2": 3266.0,
+   "z2": -654.5,
+   "h": 7.2,
+   "sag": 0.4,
+   "lamps": [
+    0.3,
+    0.75
+   ]
+  },
+  {
+   "kind": "cable",
+   "x": 3330.5,
+   "z": -646.4,
+   "x2": 3364.0,
+   "z2": -640.2,
+   "h": 7.2,
+   "sag": 0.45,
+   "lamps": [
+    0.25,
+    0.75
+   ]
+  },
+  {
+   "kind": "cable",
+   "x": 3364.0,
+   "z": -640.2,
+   "x2": 3397.0,
+   "z2": -634.0,
+   "h": 7.2,
+   "sag": 0.45,
+   "lamps": [
+    0.5
+   ]
+  },
+  {
+   "asset": "bin_cast_iron",
+   "x": 3326.4,
+   "z": -640.8,
+   "yaw": 0.0
+  },
+  {
+   "asset": "bin_cast_iron",
+   "x": 3297.6,
+   "z": -646.9,
+   "yaw": 0.0
+  },
+  {
+   "asset": "cafe_umbrella",
+   "x": 3322.4,
+   "z": -663.4,
+   "yaw": 0.12
+  },
+  {
+   "asset": "cafe_umbrella",
+   "x": 3325.8,
+   "z": -663.4,
+   "yaw": 0.12
+  },
+  {
+   "asset": "cafe_umbrella",
+   "x": 3329.2,
+   "z": -663.4,
+   "yaw": 0.12
+  },
+  {
+   "asset": "cafe_table_round",
+   "x": 3321.2,
+   "z": -663.3000000000001,
+   "yaw": 0.0
+  },
+  {
+   "asset": "cafe_chair_rattan",
+   "x": 3320.58,
+   "z": -663.3,
+   "yaw": -1.5707963267948966
+  },
+  {
+   "asset": "cafe_chair_rattan",
+   "x": 3321.82,
+   "z": -663.3,
+   "yaw": 1.5707963267948966
+  },
+  {
+   "asset": "cafe_table_round",
+   "x": 3323.4,
+   "z": -663.3000000000001,
+   "yaw": 0.0
+  },
+  {
+   "asset": "cafe_chair_rattan",
+   "x": 3322.78,
+   "z": -663.3,
+   "yaw": -1.5707963267948966
+  },
+  {
+   "asset": "cafe_chair_rattan",
+   "x": 3324.02,
+   "z": -663.3,
+   "yaw": 1.5707963267948966
+  },
+  {
+   "asset": "cafe_table_round",
+   "x": 3325.6,
+   "z": -663.3000000000001,
+   "yaw": 0.0
+  },
+  {
+   "asset": "cafe_chair_rattan",
+   "x": 3324.98,
+   "z": -663.3,
+   "yaw": -1.5707963267948966
+  },
+  {
+   "asset": "cafe_chair_rattan",
+   "x": 3326.22,
+   "z": -663.3,
+   "yaw": 1.5707963267948966
+  },
+  {
+   "asset": "cafe_table_round",
+   "x": 3327.8,
+   "z": -663.3000000000001,
+   "yaw": 0.0
+  },
+  {
+   "asset": "cafe_chair_rattan",
+   "x": 3327.18,
+   "z": -663.3,
+   "yaw": -1.5707963267948966
+  },
+  {
+   "asset": "cafe_chair_rattan",
+   "x": 3328.42,
+   "z": -663.3,
+   "yaw": 1.5707963267948966
+  },
+  {
+   "asset": "cafe_table_round",
+   "x": 3330.0,
+   "z": -663.8000000000001,
+   "yaw": 0.0
+  },
+  {
+   "asset": "cafe_chair_rattan",
+   "x": 3329.38,
+   "z": -663.8,
+   "yaw": -1.5707963267948966
+  },
+  {
+   "asset": "cafe_chair_rattan",
+   "x": 3330.62,
+   "z": -663.8,
+   "yaw": 1.5707963267948966
+  },
+  {
+   "asset": "lattice_screen",
+   "x": 3331.4,
+   "z": -660.4,
+   "yaw": 1.5707963267948966
+  },
+  {
+   "asset": "lattice_screen",
+   "x": 3331.4,
+   "z": -662.3,
+   "yaw": 1.5707963267948966
+  },
+  {
+   "asset": "cafe_umbrella",
+   "x": 3305.8,
+   "z": -665.6,
+   "yaw": 0.1
+  },
+  {
+   "asset": "cafe_umbrella",
+   "x": 3311.2,
+   "z": -665.6,
+   "yaw": 0.1
+  },
+  {
+   "asset": "cafe_table_round",
+   "x": 3304.4,
+   "z": -665.6,
+   "yaw": 0.0
+  },
+  {
+   "asset": "cafe_chair",
+   "x": 3303.8,
+   "z": -665.6,
+   "yaw": -1.5707963267948966
+  },
+  {
+   "asset": "cafe_chair",
+   "x": 3305.0,
+   "z": -665.6,
+   "yaw": 1.5707963267948966
+  },
+  {
+   "asset": "cafe_table_round",
+   "x": 3307.0,
+   "z": -665.6,
+   "yaw": 0.0
+  },
+  {
+   "asset": "cafe_chair",
+   "x": 3306.4,
+   "z": -665.6,
+   "yaw": -1.5707963267948966
+  },
+  {
+   "asset": "cafe_chair",
+   "x": 3307.6,
+   "z": -665.6,
+   "yaw": 1.5707963267948966
+  },
+  {
+   "asset": "cafe_table_round",
+   "x": 3310.0,
+   "z": -665.6,
+   "yaw": 0.0
+  },
+  {
+   "asset": "cafe_chair",
+   "x": 3309.4,
+   "z": -665.6,
+   "yaw": -1.5707963267948966
+  },
+  {
+   "asset": "cafe_chair",
+   "x": 3310.6,
+   "z": -665.6,
+   "yaw": 1.5707963267948966
+  },
+  {
+   "asset": "cafe_table_round",
+   "x": 3312.6,
+   "z": -665.6,
+   "yaw": 0.0
+  },
+  {
+   "asset": "cafe_chair",
+   "x": 3312.0,
+   "z": -665.6,
+   "yaw": -1.5707963267948966
+  },
+  {
+   "asset": "cafe_chair",
+   "x": 3313.2,
+   "z": -665.6,
+   "yaw": 1.5707963267948966
+  }
+ ],
+ "lantern_points": [
+  [
+   3331.2,
+   -653.6
   ],
-  "radius": 30.0,
-  "exclude": 26.0,
-  "osm_names": [
-    "Piazza della Repubblica"
+  [
+   3328.4,
+   -641.2
   ],
-  "trees": [
-    {
-      "x": 3310.6,
-      "z": -659.6,
-      "r": 5.6,
-      "h": 10.5,
-      "species": "Ficus elastica (rubber fig)"
-    },
-    {
-      "x": 3324.2,
-      "z": -657.8,
-      "r": 7.3,
-      "h": 11.5,
-      "species": "Ficus elastica (rubber fig)"
-    },
-    {
-      "x": 3311.6,
-      "z": -641.6,
-      "r": 7.2,
-      "h": 11.5,
-      "species": "Ficus elastica (rubber fig)"
-    },
-    {
-      "x": 3321.6,
-      "z": -639.4,
-      "r": 7.8,
-      "h": 12.0,
-      "species": "Ficus elastica (rubber fig)"
-    }
+  [
+   3309.6,
+   -634.0
   ],
-  "balcony_share": 0.55,
-  "sources": [
-    {
-      "photo": "ortho:Regione Sardegna, volo costa 2022",
-      "note": "tree positions and crown radius at 12 cm/px"
-    },
-    {
-      "photo": "lidar:Regione Sardegna 2008",
-      "note": "canopy height 9-10 m, buildings"
-    },
-    {
-      "photo": "survey:photos by the repository owner, Piazza della Repubblica, summer 2026",
-      "note": "photos 1 and 3: four Ficus elastica with aerial roots, round green iron benches, beige-pink stone slabs, wall lanterns"
-    }
+  [
+   3302.4,
+   -633.3
   ],
-  "benches": true
+  [
+   3300.5,
+   -659.6
+  ],
+  [
+   3296.0,
+   -657.9
+  ],
+  [
+   3294.0,
+   -649.4
+  ],
+  [
+   3322.6,
+   -667.0
+  ],
+  [
+   3324.0,
+   -627.2
+  ]
+ ],
+ "surfaces": [
+  {
+   "material": "terrazzo",
+   "color": "#c8aa9d",
+   "angle": 168.8453402610717,
+   "polygon": [
+    [
+     3334.0,
+     -669.5
+    ],
+    [
+     3297.0,
+     -669.5
+    ],
+    [
+     3297.0,
+     -633.0
+    ],
+    [
+     3313.0,
+     -633.0
+    ],
+    [
+     3313.0,
+     -625.5
+    ],
+    [
+     3329.0,
+     -625.5
+    ],
+    [
+     3329.0,
+     -632.0
+    ],
+    [
+     3334.0,
+     -632.0
+    ],
+    [
+     3334.0,
+     -640.71
+    ],
+    [
+     3326.94,
+     -642.1
+    ],
+    [
+     3329.06,
+     -652.9
+    ],
+    [
+     3334.0,
+     -651.92
+    ]
+   ]
+  },
+  {
+   "material": "terrazzo",
+   "color": "#c8aa9d",
+   "angle": 168.8453402610717,
+   "polygon": [
+    [
+     3266.0,
+     -660.0
+    ],
+    [
+     3297.5,
+     -660.0
+    ],
+    [
+     3297.5,
+     -646.0
+    ],
+    [
+     3266.0,
+     -646.0
+    ]
+   ]
+  },
+  {
+   "material": "terrazzo_pink",
+   "color": "#c48d80",
+   "angle": 168.8453402610717,
+   "polygon": [
+    [
+     3328.6,
+     -653.0
+    ],
+    [
+     3329.0,
+     -653.0
+    ],
+    [
+     3331.0,
+     -640.6
+    ],
+    [
+     3330.6,
+     -640.6
+    ]
+   ]
+  }
+ ],
+ "sources": [
+  {
+   "photo": "ortho:Regione Sardegna, volo costa 2022",
+   "note": "tree positions and crown radius at 12 cm/px, outlines"
+  },
+  {
+   "photo": "lidar:Regione Sardegna 2008",
+   "note": "canopy height 9-10 m, buildings"
+  },
+  {
+   "photo": "survey:photos by the repository owner, Piazza della Repubblica, summer 2026",
+   "note": "photos 1 and 3: Ficus with aerial roots, round green iron benches, wall lanterns"
+  },
+  {
+   "photo": "survey:photos by the repository owner, Piazza della Repubblica and Via Vittorio Emanuele, November 2026 (IMG_4087-4102)",
+   "note": "paving, benches and raised beds, the two species of ficus, cables with hanging lamps, bins, bar furniture"
+  }
+ ]
 }

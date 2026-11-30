@@ -1,14 +1,33 @@
 {
   "id": "osmw1571752416",
-  "wall_color": "#ecd9a6",
-  "trim_color": "#f6ecd2",
   "balcony": "iron",
   "sources": [
     {
       "photo": "survey:photos by the repository owner, Piazza della Repubblica, summer 2026",
       "note": "photo 2: south side of the street towards San Carlo"
+    },
+    {
+      "photo": "survey:photos by the repository owner, Piazza della Repubblica and Via Vittorio Emanuele, November 2026 (IMG_4087-4102)",
+      "note": "4093, 4095: corner on the square pink with travertine ground floor (n. 15)"
     }
   ],
-  "note": "SW of the square, south side of the street to the church: pale yellow with light trims",
-  "author": "AndreaAcanfora"
+  "note": "SW of the square: pale yellow towards the church, pink with travertine ground floor on the corner of the square",
+  "author": "AndreaAcanfora",
+  "split_x": [
+    3289.0
+  ],
+  "parts": [
+    {
+      "wall_color": "#ecd9a6",
+      "trim_color": "#f6ecd2"
+    },
+    {
+      "wall_color": "#e9aaa3",
+      "trim_color": "#f3e9dc",
+      "ground_color": "#cdc3b2",
+      "ground_height": 3.8,
+      "shutter_color": "#dcd9d2",
+      "shutters": "closed"
+    }
+  ]
 }

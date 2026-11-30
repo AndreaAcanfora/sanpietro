@@ -1,17 +1,40 @@
 {
   "id": "osmw1571739706",
-  "wall_color": "#efd394",
-  "trim_color": "#f7efd8",
-  "shutter_color": "#6e5038",
-  "shutters": "mixed",
-  "balcony": "iron",
-  "railing_color": "#ecebe6",
-  "sources": [
+  "split_x": [
+    3333.5
+  ],
+  "balcony": "balustrade",
+  "wall_finish": "plaster",
+  "parts": [
     {
-      "photo": "survey:photos by the repository owner, Via Vittorio Emanuele, November 2026 (IMG_4080-4086)",
-      "note": "4084: yellow house west of the green one"
+      "wall_color": "#efebe2",
+      "trim_color": "#d8c8a6",
+      "ground_color": "#ab9372",
+      "ground_height": 4.2,
+      "rustication": true,
+      "shutter_color": "#4b3b30",
+      "shutters": "closed"
+    },
+    {
+      "wall_color": "#d6623f",
+      "trim_color": "#d9c7a2",
+      "ground_color": "#ab9372",
+      "ground_height": 4.2,
+      "rustication": true,
+      "shutter_color": "#5b4133",
+      "shutters": "mixed"
     }
   ],
-  "note": "south side",
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Piazza della Repubblica and Via Vittorio Emanuele, November 2026 (IMG_4087-4102)",
+      "note": "4087, 4089, 4090, 4102"
+    },
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "roof outlines and walls, 12 cm/px"
+    }
+  ],
+  "note": "south-east corner of the square (n. 42): sandstone ground floor, white upper floors on the corner, then red-orange with stone pilasters and arched windows (n. 34-38)",
   "author": "AndreaAcanfora"
 }

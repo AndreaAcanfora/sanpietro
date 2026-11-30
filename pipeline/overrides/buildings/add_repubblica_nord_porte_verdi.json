@@ -1,0 +1,40 @@
+{
+  "id": "add_repubblica_nord_porte_verdi",
+  "footprint": [
+    [
+      3321.2,
+      -667.4
+    ],
+    [
+      3327.0,
+      -666.6
+    ],
+    [
+      3327.5,
+      -681.4
+    ],
+    [
+      3323.0,
+      -681.5
+    ]
+  ],
+  "wall_color": "#efe2b8",
+  "trim_color": "#f6efda",
+  "shutter_color": "#2f6e50",
+  "shutters": "open",
+  "balcony": "iron",
+  "railing_color": "#2a2a28",
+  "ground_color": "#e8d8a8",
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Piazza della Repubblica and Via Vittorio Emanuele, November 2026 (IMG_4087-4102)",
+      "note": "4098, 4099: right of the stairs street"
+    },
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "roof outlines and walls, 12 cm/px"
+    }
+  ],
+  "note": "north side, next to the stairs street: cream house with two green garage doors and a balcony full of plants",
+  "author": "AndreaAcanfora"
+}

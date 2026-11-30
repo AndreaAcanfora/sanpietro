@@ -106,5 +106,50 @@
    0.61,
    1.07
   ]
+ },
+ {
+  "name": "lamp_hanging",
+  "triangles": 1174,
+  "size_m": [
+   0.57,
+   0.98,
+   0.57
+  ]
+ },
+ {
+  "name": "cafe_umbrella",
+  "triangles": 188,
+  "size_m": [
+   3.01,
+   3.0,
+   3.01
+  ]
+ },
+ {
+  "name": "cafe_chair_rattan",
+  "triangles": 192,
+  "size_m": [
+   0.58,
+   0.88,
+   0.55
+  ]
+ },
+ {
+  "name": "cafe_table_round",
+  "triangles": 284,
+  "size_m": [
+   0.7,
+   0.74,
+   0.7
+  ]
+ },
+ {
+  "name": "lattice_screen",
+  "triangles": 496,
+  "size_m": [
+   1.8,
+   1.43,
+   0.32
+  ]
  }
 ]

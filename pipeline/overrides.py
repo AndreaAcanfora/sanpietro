@@ -47,6 +47,7 @@ BUILDING_FIELDS = {
     "shutter_color": "colour of the louvered shutters, #rrggbb; draws real 3D windows (detailed areas)",
     "shutters": "open | closed | mixed (detailed areas, default mixed)",
     "split_x": "local x positions where to cut the footprint into separate houses (row houses mapped as one block)",
+    "footprint": "new buildings missing from OSM and DBGT only (file and id 'add_<name>'): local [x, z] corners",
     "parts": "list of style dicts, one per part after split_x, west to east (any field above except sources)",
     "sources": "list of {photo: '<source>:<id>', note}",
     "note": "free text: what was checked",
@@ -111,6 +112,21 @@ def validate_building(o: dict) -> list[str]:
         sub["sources"] = o.get("sources")
         errors += [f"parts[{i}]: {e}" for e in validate_building(sub) if "unknown field" not in e or "'parts'" in e or "'split_x'" in e]
         errors += [f"parts[{i}]: unknown field {k!r}" for k in part if k not in BUILDING_FIELDS or k in ("parts", "split_x", "sources")]
+    oid = str(o.get("id", ""))
+    if "footprint" in o:
+        fp = o["footprint"]
+        if not oid.startswith("add_"):
+            errors.append("footprint: only for new buildings, with an id starting with 'add_'")
+        if not (isinstance(fp, list) and len(fp) >= 3 and all(isinstance(p, list) and len(p) == 2
+                                                               and all(isinstance(v, (int, float)) for v in p) for p in fp)):
+            errors.append("footprint: list of at least 3 [x, z] local corners")
+        else:
+            from shapely.geometry import Polygon
+            poly = Polygon(fp)
+            if not poly.is_valid or not 4 <= poly.area <= 5000:
+                errors.append("footprint: must be a simple polygon between 4 and 5000 m2")
+    elif oid.startswith("add_"):
+        errors.append("footprint: required for a new building ('add_...')")
     errors += check_sources(o.get("sources"))
     return errors
 

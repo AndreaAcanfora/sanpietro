@@ -114,6 +114,21 @@ From 16 more photos of the owner (paving and statue close-ups, the street toward
 - Not modelled yet: arched shop windows of the civic market corner, café dehors and umbrellas,
   potted ficus; the statue figures are simplified.
 
+### Piazza della Repubblica from the November photos
+
+From 16 more photos of the owner (IMG_4087-4102):
+- new buildings missing from OSM and DBGT: overrides with id `add_<name>` and a `footprint` of local
+  [x, z] corners (heights from the LiDAR, `eave`/`ridge` to correct them). The block on the south
+  side of the square was missing; osmw1571752490 (five houses mapped as one) is replaced by five.
+- paving: pink-beige terrazzo slabs in the square and the street, rose and light grey rows across
+  the street; trees: two Ficus elastica (west) and two narrow-leaved ficus (east), crown height per tree;
+  continuous ring benches with tall slatted backs around raised beds with ground cover.
+- cables with hanging bell lamps (`lamp_hanging`, prop kind `cable`), bar furniture (umbrellas, round
+  tables, woven chairs, trellis), cast-iron bins, wall lanterns at the positions in the photos
+  (`lantern_points` in the hero JSON).
+- facade and bell tower of San Carlo as a model (`assets/src/san_carlo.py` -> `assets/models/chiesa_san_carlo`).
+- Left out on purpose: the wooden Christmas huts, people, flags, Christmas lights.
+
 ## Open questions
 
 - Licence text of the regional DTM/DSM and of the 2022 coastal orthophoto (the WCS

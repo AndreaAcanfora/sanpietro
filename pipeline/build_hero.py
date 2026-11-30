@@ -19,7 +19,7 @@ from shapely.geometry import LineString, Point, shape
 from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
 
-from build_buildings import (FLOOR, Rasters, apply_splits, describe, merged_footprints, ring_with_ridge, roof_height_fn, seed,
+from build_buildings import (FLOOR, Rasters, all_footprints, describe, merged_footprints, ring_with_ridge, roof_height_fn, seed,
                              town_centre)
 from build_details import Chunked
 from common import CRS, ORIGIN, OUT, RAW, WORK, write_json
@@ -284,7 +284,7 @@ def main():
     town = town_centre(fps, island)
     overrides = load_building_overrides()
     hidden = replaced_buildings()
-    fps = apply_splits(fps, overrides)
+    fps = all_footprints(island, overrides)
     out_dir = OUT / "hero"
     out_dir.mkdir(parents=True, exist_ok=True)
     index = []
@@ -306,6 +306,7 @@ def main():
         B = Boxes(out, (cx, cy))
         n_fac = 0
         lanterns = []
+        walls = []
         for oid, poly, attrs in fps:
             if poly.distance(area if street else centre) > (2.0 if street else hero["radius"]):
                 continue
@@ -329,11 +330,29 @@ def main():
                     continue
                 # the shader uses the flat roof height at both ends for flat roofs; with a ridge the
                 # eave applies to the long walls only, gable walls get details up to the eave
+                walls.append(((ax, ay), (bx, by), ground, (nx, ny)))
                 for lx, ly, lh, ln in facade(B, (ax, ay), (bx, by), ground, eave, wall, f"{oid}:{ax:.1f}:{ay:.1f}",
                                              hero["balcony_share"], d.get("style")):
                     lanterns.append({"x": round(lx - ORIGIN[0], 2), "z": round(-(ly - ORIGIN[1]), 2), "y": round(lh, 2),
                                      "yaw": round(math.atan2(-ln[0], ln[1]), 3)})
                 n_fac += 1
+        if hero.get("lantern_points"):
+            # lanterns where the photos show them: each point snaps to the nearest detailed wall
+            lanterns = []
+            for lp in hero["lantern_points"]:
+                px, py = to_utm(lp[0], lp[1])
+                best = None
+                for (ax, ay), (bx, by), g, (nx, ny) in walls:
+                    L = math.hypot(bx - ax, by - ay)
+                    t = max(0.3, min(L - 0.3, ((px - ax) * (bx - ax) + (py - ay) * (by - ay)) / L))
+                    qx, qy = ax + (bx - ax) * t / L, ay + (by - ay) * t / L
+                    dist = math.hypot(px - qx, py - qy)
+                    if best is None or dist < best[0]:
+                        best = (dist, qx, qy, g, nx, ny)
+                if best and best[0] < 4.0:
+                    _, qx, qy, g, nx, ny = best
+                    lanterns.append({"x": round(qx - ORIGIN[0], 2), "z": round(-(qy - ORIGIN[1]), 2), "y": round(g + 4.1, 2),
+                                     "yaw": round(math.atan2(-nx, ny), 3)})
         parts = out.parts[(0, 0)]
         pos, nrm = np.concatenate(parts["pos"]), np.concatenate(parts["nrm"])
         col, uv = np.concatenate(parts["col"]), np.concatenate(parts["uv"])
@@ -351,7 +370,11 @@ def main():
         props = []
         for p in hero.get("props", []):
             px, py = to_utm(p["x"], p["z"])
-            props.append({**p, "y": round(float(R.ground_at([px], [py])[0]) + p.get("dy", 0.0), 3)})
+            q = {**p, "y": round(float(R.ground_at([px], [py])[0]) + p.get("dy", 0.0), 3)}
+            if "x2" in p:   # cables: ground under the far end too
+                ex, ey = to_utm(p["x2"], p["z2"])
+                q["y2"] = round(float(R.ground_at([ex], [ey])[0]), 3)
+            props.append(q)
         index.append({"id": hero["id"], "name": hero["name"], "x": hero["centre"][0], "z": hero["centre"][1],
                       "exclude": hero["exclude"], "glb": f"hero/{hero['id']}.glb", "trees": trees,
                       "lanterns": lanterns if hero.get("wall_lanterns", True) else [], "benches": hero.get("benches", True),

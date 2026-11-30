@@ -4,10 +4,12 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { BASE } from './world';
 import { chain, chamaeropsClump, ficusMicrocarpa, flowerBed, libraryAsset, pavingMaterial, phoenixPalm } from './props';
 
-export interface HeroTree { x: number; z: number; y: number; r: number; h: number }
+export interface HeroTree { x: number; z: number; y: number; r: number; h: number; bench?: number; crown?: number }
 export interface HeroProp {
   asset?: string; kind?: string; x: number; z: number; y: number; yaw?: number; chain_to_next?: boolean;
   rx?: number; rz?: number; seat_from?: number; seat_to?: number;
+  // cables (kind 'cable'): far end, height above the ground at both ends, sag at mid-span, lamps at these fractions
+  x2?: number; z2?: number; y2?: number; h?: number; sag?: number; lamps?: number[];
 }
 export interface Hero {
   id: string; name: string; x: number; z: number; exclude: number; glb: string; trees: (HeroTree & { species?: string })[];
@@ -112,7 +114,7 @@ export function detailedTree(t: HeroTree, seed: number): THREE.Group {
     wood.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([b0, mid, top]), 8, (0.26 + r() * 0.1) * k, 9, false));
   }
   // limbs spreading low and wide, then branches towards the crown edge
-  const crownBottom = 3.1 * k;
+  const crownBottom = t.crown ?? 3.1 * k;
   const tips: THREE.Vector3[] = [];
   const rootStarts: THREE.Vector3[] = [];
   for (let i = 0; i < 10; i++) {
@@ -200,12 +202,22 @@ export function detailedTree(t: HeroTree, seed: number): THREE.Group {
   return group;
 }
 
-/** Round bench of green-painted iron slats around a tree (people sit facing out), and the raised bed inside. */
+/** Cable strung across the street, dark, thin. */
+function cable(pts: THREE.Vector3[]): THREE.Mesh {
+  const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), pts.length * 2, 0.008, 4, false),
+    new THREE.MeshStandardMaterial({ color: 0x1c1d1e, roughness: 0.7 }));
+  m.castShadow = false;
+  return m;
+}
+
+/** Round bench around the trees of Piazza della Repubblica (photos 4091, 4097-4101): one continuous ring of
+ * green-painted slats, people sit facing out; tall slatted back leaning towards the tree, curved cast-iron
+ * frames every 1.6 m; behind it a raised round bed with a concrete curb and ground cover. */
 export function ringBench(radius = 3.3): THREE.Group {
   const g = new THREE.Group();
   const slats: THREE.BufferGeometry[] = [];
   const legs: THREE.BufferGeometry[] = [];
-  const N = 30;
+  const N = Math.round((2 * Math.PI * radius) / 0.45);
   const seg = (2 * Math.PI * radius) / N;
   const put = (geo: THREE.BufferGeometry, a: number, rr: number, y: number, tiltX = 0) => {
     geo.rotateX(tiltX);
@@ -213,34 +225,41 @@ export function ringBench(radius = 3.3): THREE.Group {
     geo.rotateY(-a);
     return geo;
   };
+  const frames = Math.round((2 * Math.PI * radius) / 1.6);
   for (let i = 0; i < N; i++) {
     const a = (i / N) * Math.PI * 2;
-    for (const [dr, w] of [[-0.18, 0.09], [-0.04, 0.09], [0.1, 0.09], [0.22, 0.07]] as const) {
-      const rr = radius + dr;
-      slats.push(put(new THREE.BoxGeometry((seg * rr) / radius + 0.02, 0.035, w), a, rr, 0.45));
+    for (let k = 0; k < 5; k++) {                       // seat: 5 slats, outer edge at radius + 0.22
+      const rr = radius + 0.22 - k * 0.095;
+      slats.push(put(new THREE.BoxGeometry((seg * rr) / radius + 0.012, 0.03, 0.07), a, rr, 0.44));
     }
-    // backrest towards the tree, leaning back
-    for (const y of [0.62, 0.78]) {
-      const rr = radius - 0.3 - (y - 0.45) * 0.25;
-      slats.push(put(new THREE.BoxGeometry((seg * rr) / radius + 0.02, 0.09, 0.03), a, rr, y, 0.25));
-    }
-    if (i % 3 === 0) {
-      legs.push(put(new THREE.BoxGeometry(0.05, 0.45, 0.05), a, radius + 0.2, 0.225));
-      legs.push(put(new THREE.BoxGeometry(0.05, 0.85, 0.05), a, radius - 0.3, 0.42, 0.25));
+    for (let k = 0; k < 7; k++) {                       // back: 7 slats from 0.52 to 0.98 m, leaning back
+      const y = 0.53 + k * 0.068;
+      const rr = radius - 0.25 - (y - 0.5) * 0.3;
+      slats.push(put(new THREE.BoxGeometry((seg * rr) / radius + 0.012, 0.05, 0.022), a, rr, y, 0.3));
     }
   }
-  const green = new THREE.MeshStandardMaterial({ color: 0x35553a, roughness: 0.55, metalness: 0.35 });
-  const iron = new THREE.MeshStandardMaterial({ color: 0x2a332b, roughness: 0.5, metalness: 0.5 });
+  for (let i = 0; i < frames; i++) {
+    const a = (i / frames) * Math.PI * 2;
+    legs.push(put(new THREE.BoxGeometry(0.04, 0.44, 0.04), a, radius + 0.17, 0.22, -0.12));
+    legs.push(put(new THREE.BoxGeometry(0.04, 0.03, 0.5), a, radius - 0.02, 0.41));
+    legs.push(put(new THREE.BoxGeometry(0.04, 1.0, 0.04), a, radius - 0.32, 0.5, 0.3));
+  }
+  const green = new THREE.MeshStandardMaterial({ color: 0x2f6b4c, roughness: 0.5, metalness: 0.3 });
+  const iron = new THREE.MeshStandardMaterial({ color: 0x29483a, roughness: 0.5, metalness: 0.45 });
   const sm = new THREE.Mesh(toNonIndexed(slats), green); sm.geometry.computeVertexNormals();
   const lm = new THREE.Mesh(toNonIndexed(legs), iron); lm.geometry.computeVertexNormals();
-  // raised bed: stone curb and soil with fallen leaves
-  const curb = new THREE.CylinderGeometry(radius - 0.42, radius - 0.42, 0.24, 48, 1, true);
-  curb.translate(0, 0.08, 0);
-  const curbM = new THREE.Mesh(curb, new THREE.MeshStandardMaterial({ color: 0xb8ab98, roughness: 0.9, side: THREE.DoubleSide }));
-  const soilGeo = new THREE.CircleGeometry(radius - 0.42, 48);
+  // raised bed: concrete curb (0.45 m, hidden behind the backs) and ground cover with fallen leaves
+  const R = radius - 0.45;
+  const curb = new THREE.CylinderGeometry(R + 0.12, R + 0.12, 0.45, 64, 1, true);
+  curb.translate(0, 0.225, 0);
+  const curbTop = new THREE.RingGeometry(R - 0.02, R + 0.12, 64, 1);
+  curbTop.rotateX(-Math.PI / 2); curbTop.translate(0, 0.45, 0);
+  const concrete = new THREE.MeshStandardMaterial({ color: 0xb9b2a6, roughness: 0.9, side: THREE.DoubleSide });
+  const curbM = new THREE.Mesh(curb, concrete), curbT = new THREE.Mesh(curbTop, concrete);
+  const soilGeo = new THREE.CircleGeometry(R, 64);
   soilGeo.rotateX(-Math.PI / 2);
-  soilGeo.translate(0, 0.17, 0);
-  const soilMat = new THREE.MeshStandardMaterial({ color: 0x5a4636, roughness: 1 });
+  soilGeo.translate(0, 0.4, 0);
+  const soilMat = new THREE.MeshStandardMaterial({ color: 0x4f6a2c, roughness: 1 });
   soilMat.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vSP;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSP = position.xz;');
@@ -248,12 +267,12 @@ export function ringBench(radius = 3.3): THREE.Group {
 varying vec2 vSP;
 float sh2(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-vec2 cell = floor(vSP * 5.0);
-float leafy = step(0.72, sh2(cell));
-diffuseColor.rgb = mix(diffuseColor.rgb * (0.8 + 0.3 * sh2(floor(vSP * 30.0))), vec3(0.42, 0.33, 0.16), leafy * 0.8);`);
+float leaf = sh2(floor(vSP * 14.0));
+diffuseColor.rgb *= 0.65 + 0.6 * leaf;
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.45, 0.36, 0.2), step(0.93, sh2(floor(vSP * 6.0) + 3.0)) * 0.7);`);
   };
   const soil = new THREE.Mesh(soilGeo, soilMat);
-  for (const m of [sm, lm, curbM, soil]) { m.castShadow = true; m.receiveShadow = true; g.add(m); }
+  for (const m of [sm, lm, curbM, curbT, soil]) { m.castShadow = true; m.receiveShadow = true; g.add(m); }
   return g;
 }
 
@@ -287,6 +306,16 @@ export async function loadHeroes(wallMat: THREE.Material, night: { value: number
           const off = (q: HeroProp) => new THREE.Vector3(q.x, q.y + 0.8, q.z);
           group.add(chain(off(p), off(next)));
         }
+      } else if (p.kind === 'cable') {
+        const h = p.h ?? 6.5, sag = p.sag ?? 0.5;
+        const a = new THREE.Vector3(p.x, p.y + h, p.z), b = new THREE.Vector3(p.x2 ?? p.x, (p.y2 ?? p.y) + h, p.z2 ?? p.z);
+        const at = (t: number) => { const q = a.clone().lerp(b, t); q.y -= 4 * sag * t * (1 - t); return q; };
+        group.add(cable(Array.from({ length: 25 }, (_, k) => at(k / 24))));
+        for (const t of p.lamps ?? []) {
+          const lamp = await libraryAsset('lamp_hanging', night);
+          lamp.position.copy(at(t));
+          group.add(lamp);
+        }
       } else if (p.kind === 'flower_bed') {
         const bed = flowerBed(p.rx ?? 4, p.rz ?? 3, p.seat_from ?? 0, p.seat_to ?? 120, i + 7);
         bed.position.set(p.x, p.y, p.z);
@@ -294,17 +323,17 @@ export async function loadHeroes(wallMat: THREE.Material, night: { value: number
       }
     }));
     h.trees.forEach((t, i) => {
+      if (h.benches && t.bench !== 0) {
+        const b = ringBench(t.bench ?? 3.3);
+        b.position.set(t.x, t.y - 0.02, t.z);
+        b.rotation.y = i * 0.4;
+        group.add(b);
+      }
       const sp = (t.species ?? '').toLowerCase();
       if (sp === 'ficus_microcarpa') { group.add(ficusMicrocarpa(t, 3000 + i * 31)); return; }
       if (sp === 'phoenix' || sp === 'phoenix_ivy') { group.add(phoenixPalm(t, 4000 + i * 17, sp === 'phoenix_ivy')); return; }
       if (sp === 'chamaerops') { group.add(chamaeropsClump(t, 5000 + i * 13)); return; }
       group.add(detailedTree(t, 1000 + i * 77));
-      if (h.benches) {
-        const b = ringBench();
-        b.position.set(t.x, t.y - 0.02, t.z);
-        b.rotation.y = i * 0.4;
-        group.add(b);
-      }
     });
     for (const l of h.lanterns ?? []) {
       const lamp = await libraryAsset('lamp_wall_bracket', night);
