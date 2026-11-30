@@ -41,14 +41,14 @@ surfaces = [
     {"material": "cubetti_arc", "color": "#86776f", "polygon": square_without_street()},
     # walkway under the ficus row: grey-brown cubetti with light mortar and basalt bands (photos 10, 4130)
     {"material": "cubetti", "color": "#8f8a86", "polygon": strip(-7.6, 0.0, -706, -560)},
-    # road and port forecourt south of the statue: grey granite slabs laid diagonally (photos 4, 5, 9)
-    {"material": "granite_slabs", "color": "#b9b8b3", "angle": 45, "polygon": [(curb(-640), -640), (3441, -640), (3441, -560), (curb(-560), -560)]},
-    # road north: porphyry setts (photos 1, 2, 3)
-    {"material": "porphyry_setts", "color": "#6f6660", "polygon": [(curb(-722), -722), (3446, -722), (3446, -640), (curb(-640), -640)]},
-    # quay in front of the ferry berth: concrete (photos 2, 3)
-    {"material": "concrete", "color": "#a9a59e", "polygon": [(3441, -640), (3476, -640), (3476, -574), (3441, -574)]},
-    # promenade along the sea, north: granite slabs (photo 1 foreground)
-    {"material": "granite_slabs", "color": "#c2c0ba", "angle": 0, "polygon": [(3446, -722), (3484, -722), (3484, -640), (3446, -640)]},
+    # road, parking and port forecourt from the ficus row to the quay edge: porphyry setts in slightly curved
+    # courses, grey, violet and rust stones with light mortar (owner's photo IMG_4126, the main paving of the
+    # waterfront); clipped to the coastline by build_hero.py, so nothing is paved over the sea
+    {"material": "porphyry_setts", "color": "#7b7270", "polygon": [(curb(-725), -725), (3500, -725), (3500, -545), (curb(-545), -545)]},
+    # promenade along the sea north of the ferry quay, with the palms: light granite slabs laid diagonally
+    # (orthophoto, photo 1 foreground), from its curb to the quay edge
+    {"material": "granite_slabs", "color": "#c3c1bb", "angle": 45, "polygon": [(3448.0, -725), (3500, -725), (3500, -641), (3444.0, -641)]},
+    {"material": "granite_slabs", "color": "#d2d0cb", "angle": 0, "polygon": [(3447.6, -725), (3448.0, -725), (3444.0, -641), (3443.6, -641)]},
 ]
 # gravel beds along the ficus row, interrupted by paved crossings every ~18 m, edged with basalt
 z = -705.0
