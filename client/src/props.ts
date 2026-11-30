@@ -55,13 +55,16 @@ diffuseColor.a = 1.0;
     tone = 0.9 + 0.12 * ph(floor(q)) + 0.18 * (speck - 0.5) + 0.04 * pn(p * 3.0);
     vec2 b = abs(fract(p / 6.0 + 0.5) - 0.5) * 6.0;
     if (min(b.x, b.y) < 0.06) { diffuseColor.rgb *= vec3(0.45); j = 1.0; }
-  } else if (k > 0.86) {     // porphyry setts in courses, 10 x 14 cm, grey-rose-brown, light mortar
-    vec2 q = p / vec2(0.14, 0.1); q.x += 0.5 * ph(vec2(floor(q.y), 1.0));
-    j = joints(fract(q), vec2(0.14, 0.1), 0.012);
-    float h = ph(floor(q));
-    tone = 0.75 + 0.45 * ph(floor(q) + 3.0) + 0.1 * (ph(floor(p * 90.0)) - 0.5) * fine;
-    diffuseColor.rgb *= mix(vec3(1.0), h < 0.33 ? vec3(1.18, 0.95, 0.9) : (h < 0.66 ? vec3(0.95, 0.97, 1.02) : vec3(1.08, 1.0, 0.92)), 0.8);
-    mortar = vec3(0.55, 0.53, 0.5);
+  } else if (k > 0.86) {     // porphyry setts about 10 x 12 cm in gently curved courses: grey, violet, rust and
+                             // beige stones, light mortar (owner's photo IMG_4126)
+    vec2 pc = vec2(p.x, p.y + 0.35 * sin(p.x * 0.33) + 0.12 * sin(p.x * 1.1 + 2.0));
+    vec2 q = pc / vec2(0.115, 0.1); q.x += 0.5 * ph(vec2(floor(q.y), 1.0)) + 0.18 * ph(vec2(floor(q.y), 5.0)) * sin(q.y);
+    j = joints(fract(q), vec2(0.115, 0.1), 0.01);
+    float h = ph(floor(q) + 11.0);
+    tone = 0.72 + 0.4 * ph(floor(q) + 3.0) + 0.1 * (ph(floor(pc * 90.0)) - 0.5) * fine;
+    vec3 tint = h < 0.38 ? vec3(0.96, 0.98, 1.03) : (h < 0.62 ? vec3(1.07, 0.95, 1.03) : (h < 0.84 ? vec3(1.16, 0.99, 0.88) : vec3(1.17, 1.1, 0.98)));
+    diffuseColor.rgb *= mix(vec3(1.0), tint, 0.9);
+    mortar = vec3(0.6, 0.58, 0.55);
   } else if (k > 0.72) {     // cubetti 10 cm, slightly irregular courses, light mortar; basalt bands every 2.6 m
     vec2 q = p / 0.1; q.x += 0.5 * ph(vec2(floor(q.y), 4.0)) + 0.06 * sin(q.y * 0.7);
     j = joints(fract(q), vec2(0.1), 0.011);

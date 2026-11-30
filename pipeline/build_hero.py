@@ -223,7 +223,7 @@ def terrain_mesh_height(R: Rasters, e, n):
     return ((h(c0, r0) * (1 - fc) + h(c0 + 1, r0) * fc) * (1 - fr) + (h(c0, r0 + 1) * (1 - fc) + h(c0 + 1, r0 + 1) * fc) * fr)
 
 
-def build_surfaces(hero: dict, R: Rasters, path):
+def build_surfaces(hero: dict, R: Rasters, path, land=None, quays=None):
     """Paving polygons draped on the 1 m DTM, cut on a 1 m grid so they follow the ground.
     Vertex colour = base colour + pattern code (alpha); TEXCOORD_0 = pattern coordinates in metres
     (rotated by the surface angle)."""
@@ -234,6 +234,10 @@ def build_surfaces(hero: dict, R: Rasters, path):
     cx, cz = hero["centre"]
     for order, srf in enumerate(hero.get("surfaces", [])):
         poly = Polygon(srf["polygon"]).buffer(0)
+        if land is not None:          # never pave the sea: clip to the coastline (quays included)
+            poly = poly.intersection(land)
+            if poly.is_empty:
+                continue
         code = SURFACE_CODES[srf["material"]]
         rgb = hexc(srf.get("color", "#a0a0a0"))
         ang = math.radians(srf.get("angle", 0.0))
@@ -256,6 +260,10 @@ def build_surfaces(hero: dict, R: Rasters, path):
                     e = ORIGIN[0] + ring[:, 0]
                     nn = ORIGIN[1] - ring[:, 1]
                     y = np.maximum(R.ground_at(e, nn), terrain_mesh_height(R, e, nn)) + lift
+                    if quays is not None:     # on a quay: at least its deck height
+                        for qpoly, top in quays:
+                            if qpoly.intersects(part):
+                                y = np.maximum(y, top + lift)
                     for (x, z), yy in zip(ring, y):
                         pos.append((x - cx, yy, z - cz))
                         u = x * math.cos(ang) - z * math.sin(ang)
@@ -285,6 +293,15 @@ def main():
     overrides = load_building_overrides()
     hidden = replaced_buildings()
     fps = all_footprints(island, overrides)
+    from shapely.affinity import affine_transform
+    to_local = [1, 0, 0, -1, -ORIGIN[0], ORIGIN[1]]
+    # paving may cover the land and the quays along the shore (DBGT "banchina"), never the sea or the piers
+    from build_details import PORT, dbgt as dbgt_layer
+    quays_local = []
+    for g, p in dbgt_layer("02_opera_portuale_plg"):
+        if p.get("tipo") == "banchina/pontile":
+            quays_local.append((affine_transform(g, to_local).buffer(0), PORT["banchina/pontile"][0]))
+    land_local = unary_union([affine_transform(island, to_local).buffer(0)] + [q for q, _ in quays_local])
     out_dir = OUT / "hero"
     out_dir.mkdir(parents=True, exist_ok=True)
     index = []
@@ -365,7 +382,7 @@ def main():
             trees.append({**t, "y": round(float(R.ground_at([tx], [ty])[0]), 2)})
         ground = None
         if hero.get("surfaces"):
-            if build_surfaces(hero, R, out_dir / f"{hero['id']}_ground.glb"):
+            if build_surfaces(hero, R, out_dir / f"{hero['id']}_ground.glb", land_local, quays_local):
                 ground = f"hero/{hero['id']}_ground.glb"
         props = []
         for p in hero.get("props", []):
