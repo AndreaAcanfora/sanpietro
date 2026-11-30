@@ -19,11 +19,11 @@ from shapely.geometry import LineString, Point, shape
 from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
 
-from build_buildings import (FLOOR, Rasters, describe, merged_footprints, ring_with_ridge, roof_height_fn, seed,
+from build_buildings import (FLOOR, Rasters, apply_splits, describe, merged_footprints, ring_with_ridge, roof_height_fn, seed,
                              town_centre)
 from build_details import Chunked
 from common import CRS, ORIGIN, OUT, RAW, WORK, write_json
-from overrides import HEROES as HEROES_DIR, load_building_overrides, replaced_buildings
+from overrides import HEROES as HEROES_DIR, load_building_overrides, override_for, replaced_buildings
 from glb import write_glb
 
 CELL_W = 3.1  # must match the building shader
@@ -105,7 +105,7 @@ def facade(B: Boxes, a, b, ground, eave, wall_rgb, rnd_key, balcony_share, style
     n = (u[1], -u[0])  # outward for a CCW exterior ring
     stone = hexc(style["trim_color"]) if "trim_color" in style else np.array([236, 230, 218], np.float32)
     trim = hexc(style["trim_color"]) if "trim_color" in style else np.clip(wall_rgb * 1.08 + 12, 0, 255)
-    iron = np.array([40, 40, 42], np.float32)
+    iron = hexc(style["railing_color"]) if "railing_color" in style else np.array([40, 40, 42], np.float32)
     balcony = style.get("balcony", "iron")
     g = ground
     gh = float(style.get("ground_height", 3.6))
@@ -202,7 +202,25 @@ def facade(B: Boxes, a, b, ground, eave, wall_rgb, rnd_key, balcony_share, style
 
 
 SURFACE_CODES = {"granite_slabs": 255, "porphyry_setts": 230, "cubetti": 200, "gravel": 170, "concrete": 140, "basalt": 120,
-                 "zebra": 100, "grass": 80}
+                 "zebra": 100, "grass": 80, "terrazzo": 60, "terrazzo_pink": 40, "cubetti_arc": 20}
+
+
+TILE_N = 129
+
+
+def terrain_mesh_height(R: Rasters, e, n):
+    """Height of the client's terrain mesh: DTM sampled on the 129 x 129 tile grid, linear in between.
+    Paving must sit above it, or the coarser terrain pokes through on small steps of the 1 m DTM."""
+    from common import TILE
+    e = np.asarray(e, float); n = np.asarray(n, float)
+    step = TILE / (TILE_N - 1)
+    ix = np.floor((e - ORIGIN[0]) / TILE); iy = np.floor((n - ORIGIN[1]) / TILE)
+    x0 = ORIGIN[0] + ix * TILE; ytop = ORIGIN[1] + (iy + 1) * TILE
+    c = (e - x0) / step; r = (ytop - n) / step
+    c0 = np.floor(c); r0 = np.floor(r); fc = c - c0; fr = r - r0
+    def h(cc, rr):
+        return R.ground_at(x0 + cc * step, ytop - rr * step)
+    return ((h(c0, r0) * (1 - fc) + h(c0 + 1, r0) * fc) * (1 - fr) + (h(c0, r0 + 1) * (1 - fc) + h(c0 + 1, r0 + 1) * fc) * fr)
 
 
 def build_surfaces(hero: dict, R: Rasters, path):
@@ -219,7 +237,7 @@ def build_surfaces(hero: dict, R: Rasters, path):
         code = SURFACE_CODES[srf["material"]]
         rgb = hexc(srf.get("color", "#a0a0a0"))
         ang = math.radians(srf.get("angle", 0.0))
-        lift = 0.03 + 0.004 * order
+        lift = 0.04 + 0.004 * order
         minx, minz, maxx, maxz = poly.bounds
         for gx in range(int(math.floor(minx)), int(math.ceil(maxx))):
             for gz in range(int(math.floor(minz)), int(math.ceil(maxz))):
@@ -237,7 +255,7 @@ def build_surfaces(hero: dict, R: Rasters, path):
                         continue
                     e = ORIGIN[0] + ring[:, 0]
                     nn = ORIGIN[1] - ring[:, 1]
-                    y = R.ground_at(e, nn) + lift
+                    y = np.maximum(R.ground_at(e, nn), terrain_mesh_height(R, e, nn)) + lift
                     for (x, z), yy in zip(ring, y):
                         pos.append((x - cx, yy, z - cz))
                         u = x * math.cos(ang) - z * math.sin(ang)
@@ -266,25 +284,34 @@ def main():
     town = town_centre(fps, island)
     overrides = load_building_overrides()
     hidden = replaced_buildings()
+    fps = apply_splits(fps, overrides)
     out_dir = OUT / "hero"
     out_dir.mkdir(parents=True, exist_ok=True)
     index = []
     for hero in load_heroes():
         cx, cy = to_utm(*hero["centre"])
         centre = Point(cx, cy)
-        # the open space: everything around the centre that is not a building
-        near = [p for _, p, _ in fps if p.distance(centre) < hero["radius"] + 30]
-        open_space = centre.buffer(hero["radius"] + 8).difference(unary_union(near).buffer(0.3))
+        # the open space: around the centre (or along the street line) and not inside a building
+        street = hero.get("street")
+        if street:
+            sline = LineString([to_utm(x, z) for x, z in street["line"]])
+            area = sline.buffer(street["width"] / 2 + 1.5)
+            hero_radius = 1e9
+        else:
+            area = centre.buffer(hero["radius"] + 8)
+            hero_radius = hero["radius"]
+        near = [p for _, p, _ in fps if p.distance(area) < 30]
+        open_space = area.difference(unary_union(near).buffer(0.3))
         out = Chunked()
         B = Boxes(out, (cx, cy))
         n_fac = 0
         lanterns = []
         for oid, poly, attrs in fps:
-            if poly.distance(centre) > hero["radius"]:
+            if poly.distance(area if street else centre) > (2.0 if street else hero["radius"]):
                 continue
-            if oid in hidden:
+            if oid in hidden or oid.split("#")[0] in hidden:
                 continue
-            d = describe(oid, poly, attrs, R, town, overrides.get(oid))
+            d = describe(oid, poly, attrs, R, town, override_for(oid, overrides))
             ground, eave, ridge, kind, wall = d["ground"], d["eave"], d["ridge"], d["kind"], d["wall"]
             if kind == "ruin" or not d["windows"]:
                 continue
@@ -298,7 +325,7 @@ def main():
                 mid = Point((ax + bx) / 2, (ay + by) / 2)
                 nx, ny = (by - ay) / L, -(bx - ax) / L
                 probe = Point(mid.x + nx * 1.5, mid.y + ny * 1.5)
-                if not open_space.contains(probe) or probe.distance(centre) > hero["radius"]:
+                if not open_space.contains(probe) or (not street and probe.distance(centre) > hero_radius):
                     continue
                 # the shader uses the flat roof height at both ends for flat roofs; with a ridge the
                 # eave applies to the long walls only, gable walls get details up to the eave

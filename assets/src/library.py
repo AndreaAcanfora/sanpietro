@@ -466,44 +466,77 @@ def cafe_chair() -> Model:
 
 
 def monument_carlo_emanuele() -> Model:
-    """Photos 7, 8, 15, 16: monument to Carlo Emanuele III. Round basin, stepped sandstone pedestal with
-    white marble inscription panels, cornice, upper plinth with a seated allegorical figure, standing
-    statue on top. The statues are simplified figures: a faithful version needs photogrammetry."""
+    """Photos 4078-4079 (close-ups) and 7, 15, 16: monument to Carlo Emanuele III.
+    Low round stone basin; lower pedestal in cream plaster with chamfered corners, corner pilasters,
+    a marble inscription plaque on each face and a projecting moulded cornice; upper block in ochre
+    sandstone, tapering, with a seated white marble figure on each front corner of the cornice;
+    standing statue group on top. Figures are simplified: a faithful version needs photogrammetry."""
     m = Model()
-    m.add("granite", lathe([(3.25, 0), (3.28, 0.05), (3.28, 0.5), (3.22, 0.56), (3.0, 0.56), (2.96, 0.5), (2.96, 0.08)], seg=72,
+    # basin: low curb ring (about 0.45 m) on a stone step, measured diameter about 6.6 m
+    m.add("granite", lathe([(3.3, 0), (3.32, 0.05), (3.32, 0.42), (3.26, 0.47), (3.02, 0.47), (2.98, 0.42), (2.98, 0.1)], seg=96,
                            cap_bottom=False, cap_top=False))
-    m.add("granite", disc(2.97, 0.08, (0, 0.04, 0), seg=72))
-    # pedestal and statues, scaled up as a whole (photo 16: the statue rises about twice the gazebos);
-    # the basin keeps the diameter measured on the orthophoto
-    top = Model()
-    st = "sandstone"
-    top.add(st, box(2.5, 0.3, 2.5, (0, 0.23, 0)), box(2.2, 0.25, 2.2, (0, 0.5, 0)), box(1.9, 0.12, 1.9, (0, 0.68, 0)))
-    top.add(st, box(1.6, 2.0, 1.6, (0, 1.74, 0)))
+    m.add("granite", disc(3.0, 0.1, (0, 0.05, 0), seg=96))
+    plaster = "marble"  # cream plaster: light, matte (reuses the marble colour, slightly rough)
+    m.add(plaster, box(2.7, 0.55, 2.7, (0, 0.38, 0)), box(2.5, 0.12, 2.5, (0, 0.71, 0)))
+    # die: square with chamfered corners and pilasters, 2.3 m wide, 2.6 m tall
+    W, H0, H1 = 2.3, 0.77, 3.37
+    # octagonal die: square faces with chamfered corners (8-sided prism, flats facing the axes)
+    r_oct = (W / 2) / math.cos(math.pi / 8)
+    core = lathe([(r_oct, H0), (r_oct, H1)], seg=8)
+    core.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 8, [0, 1, 0]))
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            a = math.atan2(sz, sx)
+            for k in (-1, 1):  # pilasters either side of each chamfer
+                ang = a + k * 0.32
+                m.add(plaster, box(0.2, H1 - H0, 0.2, (math.cos(ang) * W * 0.62, (H0 + H1) / 2, math.sin(ang) * W * 0.62), rot_y=-ang))
+    m.add(plaster, core)
     for s in (-1, 1):
-        top.add("marble", box(1.05, 1.35, 0.03, (0, 1.72, s * 0.815)), box(0.03, 1.35, 1.05, (s * 0.815, 1.72, 0)))
-    top.add(st, box(1.85, 0.1, 1.85, (0, 2.79, 0)), box(2.0, 0.16, 2.0, (0, 2.92, 0)), box(1.75, 0.08, 1.75, (0, 3.04, 0)))
-    top.add(st, box(1.3, 1.0, 1.3, (0, 3.58, 0)), box(1.45, 0.1, 1.45, (0, 4.13, 0)))
-    # standing figure (about 2.3 m): robe, torso, cloak, head, one arm raised forward
+        m.add("marble", box(1.05, 1.55, 0.04, (0, 2.05, s * (W / 2 + 0.03))), box(0.04, 1.55, 1.05, (s * (W / 2 + 0.03), 2.05, 0)))
+    # projecting cornice
+    m.add(plaster, box(2.6, 0.12, 2.6, (0, 3.43, 0)), box(2.8, 0.16, 2.8, (0, 3.57, 0)), box(2.65, 0.08, 2.65, (0, 3.69, 0)))
+    # upper block: ochre sandstone, tapering, with a moulded top
+    st = "sandstone"
+    m.add(st, lathe([(1.25, 3.73), (1.25, 3.85), (1.1, 3.95), (1.02, 4.85), (1.12, 4.98), (1.2, 5.1), (1.08, 5.2)], seg=4,
+                    mod=None).apply_transform(trimesh.transformations.rotation_matrix(math.pi / 4, [0, 1, 0])))
+    # seated figures on the front corners of the cornice (photo 4078: one each side of the ochre block)
+    for sx in (-1, 1):
+        seat = Model()
+        seat.add("marble", lathe([(0.34, 0), (0.32, 0.35), (0.25, 0.5), (0.22, 0.85), (0.15, 0.97), (0.0, 0.99)], seg=18,
+                                 mod=lambda t, y: 1 + 0.12 * math.cos(2 * t)))
+        h = trimesh.creation.icosphere(2, 0.12); h.apply_translation((0, 1.1, 0)); seat.add("marble", h)
+        seat.add("marble", tube(spline([(0.0, 0.35, -0.12), (0.0, 0.33, -0.42), (0.0, 0.05, -0.5)], 8), 0.085, 7))
+        S2 = trimesh.transformations.scale_matrix(1.3)
+        for k, v in seat.parts.items():
+            m.add(k, *[x.copy().apply_transform(S2).apply_translation((sx * 1.12, 3.77, -1.0)) for x in v])
+    # standing statue group on top (about 2.6 m): figure in a long cloak, a lower figure / trophy at its feet
     fig = Model()
-    fig.add("marble", lathe([(0.42, 0), (0.4, 0.15), (0.33, 0.7), (0.27, 1.1), (0.25, 1.3), (0.3, 1.55), (0.29, 1.75),
-                             (0.18, 1.85), (0.08, 1.9), (0.0, 1.92)], seg=24, mod=lambda t, y: 1 + 0.08 * math.cos(2 * t)))
-    head = trimesh.creation.icosphere(2, 0.13); head.apply_translation((0, 2.03, 0)); fig.add("marble", head)
-    fig.add("marble", tube(spline([(0.27, 1.7, 0), (0.38, 1.45, -0.1), (0.42, 1.25, -0.28), (0.45, 1.3, -0.45)], 12), 0.07, 8, 0.05))
-    fig.add("marble", tube(spline([(-0.27, 1.7, 0), (-0.33, 1.4, 0.05), (-0.3, 1.1, 0.1)], 10), 0.07, 8, 0.055))
-    fig.add("marble", box(0.75, 0.04, 0.75, (0, 0.02, 0)))
+    fig.add("marble", box(0.9, 0.12, 0.9, (0, 0.06, 0)))
+    fig.add("marble", lathe([(0.45, 0.12), (0.42, 0.3), (0.34, 0.85), (0.28, 1.25), (0.27, 1.45), (0.33, 1.7), (0.31, 1.95),
+                             (0.19, 2.05), (0.09, 2.12), (0.0, 2.14)], seg=26, mod=lambda t, y: 1 + 0.12 * math.cos(2 * t) + 0.05 * math.cos(5 * t)))
+    head = trimesh.creation.icosphere(2, 0.14); head.apply_translation((0, 2.27, 0)); fig.add("marble", head)
+    fig.add("marble", tube(spline([(0.3, 1.9, 0), (0.42, 1.62, -0.1), (0.46, 1.4, -0.3), (0.5, 1.44, -0.5)], 12), 0.075, 8, 0.055))
+    fig.add("marble", tube(spline([(-0.3, 1.9, 0), (-0.36, 1.6, 0.05), (-0.33, 1.3, 0.12)], 10), 0.075, 8, 0.06))
+    low = trimesh.creation.icosphere(2, 0.32); low.apply_scale((1.3, 0.8, 0.9)); low.apply_translation((0.25, 0.42, -0.3))
+    fig.add("marble", low)
     for k, v in fig.parts.items():
-        top.add(k, *[x.copy().apply_translation((0, 4.18, 0)) for x in v])
-    # seated figure at the front corner of the upper plinth (photo 16)
-    seat = Model()
-    seat.add("marble", lathe([(0.32, 0), (0.3, 0.3), (0.22, 0.45), (0.2, 0.75), (0.13, 0.85), (0.0, 0.87)], seg=18))
-    h2 = trimesh.creation.icosphere(2, 0.1); h2.apply_translation((0, 0.96, 0)); seat.add("marble", h2)
-    seat.add("marble", tube(spline([(0.0, 0.3, -0.15), (0.0, 0.3, -0.45), (0.0, 0.05, -0.55)], 8), 0.08, 7))
-    for k, v in seat.parts.items():
-        top.add(k, *[x.copy().apply_translation((-0.75, 3.1, -0.75)) for x in v])
-    S = 1.32
-    T = trimesh.transformations.scale_matrix(S)
-    for k, v in top.parts.items():
-        m.add(k, *[x.copy().apply_transform(T) for x in v])
+        m.add(k, *[x.copy().apply_translation((0, 5.2, 0)) for x in v])
+    return m
+
+
+def lamp_wall_bracket() -> Model:
+    """Photos 4080, 4083-4085: wall lantern on a scrolled cast-iron bracket with a bell lamp.
+    Origin on the wall at the bracket plate, bracket along -Z (out of the wall)."""
+    m = Model()
+    m.add("cast_iron", box(0.12, 0.42, 0.03, (0, -0.05, -0.015)))
+    m.add("cast_iron", tube([(0, 0.12, -0.02), (0, 0.12, -0.78)], 0.022, 8))
+    m.add("cast_iron", tube(spline([(0, -0.24, -0.02), (0, -0.12, -0.25), (0, 0.04, -0.5), (0, 0.11, -0.66)], 20), 0.016, 6))
+    for cz, r in ((-0.22, 0.09), (-0.46, 0.07)):
+        v = [(0, y, x) for x, y, _ in volute(cz, 0.0, r, 1.3, math.pi / 2, 1)]
+        m.add("cast_iron", tube(v, 0.01, 5))
+    m.add("cast_iron", lathe([(0.0, -0.06), (0.03, -0.04), (0.035, 0.0), (0.0, 0.03)], seg=10).apply_translation((0, 0.12, -0.8)))
+    m.add("cast_iron", tube([(0, 0.1, -0.8), (0, -0.05, -0.8)], 0.012, 5))
+    bell_lamp(m, 0, -0.45, -0.8, r=0.27, h=0.36)
     return m
 
 
@@ -519,6 +552,7 @@ ASSETS = {
     "cafe_table": cafe_table,
     "cafe_chair": cafe_chair,
     "monument_carlo_emanuele": monument_carlo_emanuele,
+    "lamp_wall_bracket": lamp_wall_bracket,
 }
 
 

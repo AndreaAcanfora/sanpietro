@@ -62,3 +62,19 @@ def test_facade_style_fields():
 def test_committed_overrides_are_valid():
     report = ov.validate_all()
     assert all(not errs for errs in report.values()), report
+
+
+def test_split_parts_get_their_own_overrides():
+    from shapely.geometry import box
+    from build_buildings import apply_splits
+    from common import ORIGIN
+    from overrides import override_for
+    ov = {"b": {"wall_color": "#ffffff", "split_x": [10], "parts": [{"wall_color": "#ff0000"}, {}]}}
+    fps = [("b", box(ORIGIN[0], 0, ORIGIN[0] + 20, 8), {}), ("c", box(0, 0, 5, 5), {})]
+    out = apply_splits(fps, ov)
+    assert [o[0] for o in out] == ["b#1", "b#2", "c"]
+    assert abs(out[0][1].area - 80) < 1e-6
+    assert override_for("b#1", ov)["wall_color"] == "#ff0000"
+    assert override_for("b#2", ov)["wall_color"] == "#ffffff"
+    assert "split_x" not in override_for("b#2", ov) and "parts" not in override_for("b#1", ov)
+    assert override_for("c", ov) is None

@@ -96,6 +96,24 @@ From 16 photos of the owner (November 2026) and the 2022 orthophoto:
 - facades with real 3D windows and shutters for the five buildings identified in the photos.
 - The square is shown without the 2026 works around the statue. Ferries and people are not modelled.
 
+### Via Vittorio Emanuele and the monument
+
+From 16 more photos of the owner (paving and statue close-ups, the street towards San Carlo):
+- street heroes: `"street": {"line": [...], "width": W}` in the hero JSON; the open space is the
+  line buffer minus the buildings, facades within 2 m of it get the hero details
+  (`pipeline/heroes/src/via_vittorio_emanuele.py`).
+- terrazzo paving (grey 40 x 40 tiles, pink strips along the fronts and pink bands every 3.2 m);
+  the square is porphyry cubetti in fan arcs and stops at the mouth of the street.
+- buildings split into parts with different colours: `split_x` (local x of the cuts) and `parts`
+  in the override, part ids `<id>#1`, `<id>#2`... from west to east.
+- wall lanterns on curled brackets (`lamp_wall_bracket`), monument rebuilt from close-ups
+  (basin, octagonal plastered base with marble plaques, sandstone block, two seated figures).
+- fixes: the sea plane is now a grid (one huge quad got the depth wrong and the sea showed
+  through low streets), the far-terrain mask texture is uploaded with 1-byte alignment, paving
+  joints are anti-aliased, paving stays above the client's terrain mesh.
+- Not modelled yet: arched shop windows of the civic market corner, café dehors and umbrellas,
+  potted ficus; the statue figures are simplified.
+
 ## Open questions
 
 - Licence text of the regional DTM/DSM and of the 2022 coastal orthophoto (the WCS

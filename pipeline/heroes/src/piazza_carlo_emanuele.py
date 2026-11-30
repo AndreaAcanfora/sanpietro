@@ -2,6 +2,7 @@
 in front of the port). Positions read on the regional 2022 orthophoto (12 cm/px) and the owner's
 photos of 29-30 November 2026; the waterfront curb is slightly rotated, hence curb(z)."""
 import json
+import math
 from pathlib import Path
 
 SRC = [{"photo": "survey:photos by the repository owner, Piazza Carlo Emanuele III and waterfront, November 2026",
@@ -24,12 +25,22 @@ def strip(x_off0, x_off1, z0, z1, step=5.0):
     return left + right
 
 
+def square_without_street():
+    """The square, minus the mouth of Via Vittorio Emanuele: the street's terrazzo starts there
+    (via_vittorio_emanuele.py), and two pavings drawn on top of each other flicker."""
+    from shapely.geometry import LineString, Polygon
+    sq = Polygon([(3383, -686), (curb(-686) - 7.6, -686), (curb(-560) - 7.6, -560), (3383, -560)])
+    street = LineString([(3399.0, -633.5), (3328.0, -647.5)]).buffer(9.0 / 2 + 1.0, cap_style=2)
+    out = sq.difference(street)
+    assert out.geom_type == "Polygon", out.geom_type
+    return [(round(x, 2), round(z, 2)) for x, z in out.exterior.coords[:-1]]
+
+
 surfaces = [
-    # square in front of the buildings (statue, café): light beige cubetti (photos 14, 15)
-    {"material": "cubetti", "color": "#cbb9a4", "polygon": [(3383, -686),
-                                                            (curb(-686) - 7.6, -686), (curb(-560) - 7.6, -560), (3383, -560)]},
-    # walkway under the ficus row: grey cubetti with basalt bands (photo 10)
-    {"material": "cubetti", "color": "#a7a5a1", "polygon": strip(-7.6, 0.0, -706, -560)},
+    # square in front of the buildings (statue, café): porphyry cubetti laid in fan arcs (photo 4124)
+    {"material": "cubetti_arc", "color": "#86776f", "polygon": square_without_street()},
+    # walkway under the ficus row: grey-brown cubetti with light mortar and basalt bands (photos 10, 4130)
+    {"material": "cubetti", "color": "#8f8a86", "polygon": strip(-7.6, 0.0, -706, -560)},
     # road and port forecourt south of the statue: grey granite slabs laid diagonally (photos 4, 5, 9)
     {"material": "granite_slabs", "color": "#b9b8b3", "angle": 45, "polygon": [(curb(-640), -640), (3441, -640), (3441, -560), (curb(-560), -560)]},
     # road north: porphyry setts (photos 1, 2, 3)
@@ -43,10 +54,12 @@ surfaces = [
 z = -705.0
 while z < -562:
     z1 = min(z + 15.5, -562)
-    surfaces.append({"material": "basalt", "color": "#4b4b4c", "polygon": strip(-5.25, -0.95, z - 0.15, z1 + 0.15, 2.0)})
-    surfaces.append({"material": "gravel", "color": "#c9b79c", "polygon": strip(-5.1, -1.1, z, z1, 2.0)})
+    # basalt slabs in rows between the gravel and the road, light granite curb (photo 4128)
+    surfaces.append({"material": "basalt", "color": "#77777a", "polygon": strip(-5.25, -0.25, z - 0.15, z1 + 0.15, 2.0)})
+    surfaces.append({"material": "gravel", "color": "#c9b79c", "polygon": strip(-5.1, -1.6, z, z1, 2.0)})
     z = z1 + 2.6
 # zebra crossings (orthophoto)
+surfaces.append({"material": "granite_slabs", "color": "#c9c7c2", "angle": 0, "polygon": strip(-0.25, 0.05, -706, -560)})
 surfaces.append({"material": "zebra", "color": "#e9e8e2", "polygon": [(curb(-634), -634), (3427.5, -634), (3427.5, -626.5), (curb(-626.5), -626.5)]})
 surfaces.append({"material": "zebra", "color": "#e9e8e2", "polygon": [(curb(-675), -675), (3445, -675), (3445, -664.5), (curb(-664.5), -664.5)]})
 # flower bed with palms (photos 6, 10, 11): grass oval
@@ -58,7 +71,7 @@ surfaces.append({"material": "grass", "color": "#6f8f4a", "polygon": [(round(bed
 trees = []
 z = -702.0
 while z <= -564:
-    trees.append({"x": round(curb(z) - 3.1, 2), "z": round(z, 2), "r": 4.6, "h": 8.5, "species": "ficus_microcarpa"})
+    trees.append({"x": round(curb(z) - 3.1, 2), "z": round(z, 2), "r": 4.2, "h": 6.8, "species": "ficus_microcarpa"})
     z += 5.8
 trees += [
     {"x": bed_c[0], "z": bed_c[1], "r": 3.4, "h": 13.5, "species": "phoenix_ivy"},
@@ -70,7 +83,8 @@ trees += [
     {"x": 3405.8, "z": -663.0, "r": 1.5, "h": 3.8, "species": "chamaerops"},
 ]
 
-props = [{"asset": "monument_carlo_emanuele", "x": 3404.3, "z": -631.5, "yaw": 0.0}]
+# the side with the seated figures faces the street to the west (photo 4078)
+props = [{"asset": "monument_carlo_emanuele", "x": 3404.3, "z": -631.5, "yaw": math.pi / 2}]
 props.append({"kind": "flower_bed", "x": bed_c[0], "z": bed_c[1], "rx": bed_rx, "rz": bed_rz, "seat_from": -70, "seat_to": 95})
 # swan-neck lamps along the curb, arm over the road (photos 5, 9, 10)
 for z in (-697, -679, -661, -643, -607, -589, -571):
