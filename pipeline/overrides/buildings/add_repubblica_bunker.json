@@ -2,36 +2,36 @@
   "id": "add_repubblica_bunker",
   "footprint": [
     [
-      3330.0,
-      -626.0
-    ],
-    [
-      3330.0,
-      -627.73
-    ],
-    [
-      3326.91,
-      -628.48
+      3315.9,
+      -632.6
     ],
     [
       3327.7,
       -632.6
     ],
     [
-      3317.6,
-      -632.6
+      3326.9,
+      -628.5
     ],
     [
-      3317.6,
-      -615.19
+      3330.0,
+      -627.7
     ],
     [
-      3326.29,
-      -613.59
-    ],
-    [
-      3329.01,
+      3330.0,
       -626.0
+    ],
+    [
+      3329.0,
+      -626.0
+    ],
+    [
+      3326.3,
+      -613.6
+    ],
+    [
+      3312.9,
+      -615.0
     ]
   ],
   "wall_color": "#e7dcc0",
@@ -59,8 +59,14 @@
     {
       "photo": "survey:the repository owner, November 2026",
       "note": "only one lane on the south side of the square, between the two ficus"
+    },
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "roof outlines traced at 5 cm/px; lane = Via Don Nicolo Segni (OSM way 136507020), running SSW to Via Venti Settembre"
     }
   ],
   "note": "Bunker block (osmw1571739715) without the part of the OSM outline that covered the cobbled lane (west of x 3317.6), and reaching the square and the corner palazzo n. 42: there is no lane or courtyard between them",
-  "author": "AndreaAcanfora"
+  "author": "AndreaAcanfora",
+  "roof": "pitched",
+  "ridge": 10.6
 }

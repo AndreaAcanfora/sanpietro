@@ -1,0 +1,33 @@
+{
+  "id": "add_venti_settembre_bianca",
+  "sources": [
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "roof outlines traced at 5 cm/px; lane = Via Don Nicolo Segni (OSM way 136507020), running SSW to Via Venti Settembre"
+    }
+  ],
+  "author": "AndreaAcanfora",
+  "footprint": [
+    [
+      3289.7,
+      -614.6
+    ],
+    [
+      3306.8,
+      -614.3
+    ],
+    [
+      3305.8,
+      -606.2
+    ],
+    [
+      3289.0,
+      -608.6
+    ]
+  ],
+  "roof": "flat",
+  "wall_color": "#efede6",
+  "trim_color": "#f7f6f2",
+  "note": "white flat-roofed building at the corner of Via Don Nicolo Segni and Via Venti Settembre (missing from OSM and DBGT)",
+  "eave": 7.2
+}

@@ -1,0 +1,35 @@
+{
+  "id": "add_venti_settembre_est",
+  "sources": [
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "roof outlines traced at 5 cm/px; lane = Via Don Nicolo Segni (OSM way 136507020), running SSW to Via Venti Settembre"
+    }
+  ],
+  "author": "AndreaAcanfora",
+  "footprint": [
+    [
+      3312.9,
+      -615.0
+    ],
+    [
+      3326.3,
+      -613.6
+    ],
+    [
+      3323.6,
+      -600.7
+    ],
+    [
+      3315.9,
+      -602.9
+    ],
+    [
+      3311.0,
+      -604.0
+    ]
+  ],
+  "wall_color": "#e9d8b2",
+  "trim_color": "#f3ead6",
+  "note": "block between Via Don Nicolo Segni and osmw1571739711, south of Bunker (part of the old OSM outline osmw1571739715)"
+}
