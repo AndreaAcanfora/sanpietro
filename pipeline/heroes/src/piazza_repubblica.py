@@ -19,10 +19,9 @@ def poly_coords(p):
 
 
 via = LineString(VIA).buffer(9.0 / 2 + 1.0, cap_style=2)
-# the square, the courtyard to the south-east and the first stretch of the street to San Carlo;
+# the square and the first stretch of the street to San Carlo;
 # the outline runs under the facades, the buildings hide the excess
-square = Polygon([(3297, -669.5), (3334, -669.5), (3334, -632), (3329, -632), (3329, -625.5), (3313, -625.5),
-                  (3313, -633), (3297, -633)]).difference(via)
+square = Polygon([(3297, -669.5), (3334, -669.5), (3334, -632), (3297, -632)]).difference(via)
 assert square.geom_type == "Polygon"
 surfaces = [
     # pink-beige terrazzo slabs 40 x 40 (photos 4091, 4093, 4095, 4101)
@@ -77,7 +76,7 @@ for x in (3321.2, 3323.4, 3325.6, 3327.8, 3330.0):
 for z in (-660.4, -662.3):
     props.append({"asset": "lattice_screen", "x": 3331.4, "z": z, "yaw": math.pi / 2})
 # bar Bunker (photos 4105, 4106): pergola against the facade, by the cobbled lane
-props.append({"asset": "pergola_bunker", "x": 3320.0, "z": -628.3, "yaw": -0.18})
+props.append({"asset": "pergola_bunker", "x": 3320.2, "z": -632.5, "yaw": 0.0})
 # planters (4107-4110): terracotta troughs by Tabarka, barrels with prickly pears by AMARSI, white ones by the optician
 for x, z in ((3322.4, -666.3), (3324.3, -666.0), (3327.6, -665.7)):
     props.append({"asset": "planter_terracotta", "x": x, "z": z, "yaw": 0.13})
@@ -104,8 +103,8 @@ lantern_points = [
     (3296.0, -657.9),   # same, towards the church (4095)
     (3294.0, -649.4),   # pink corner with travertine ground floor, towards the church (4095)
     (3322.6, -667.0),   # cream house by the stairs (4097, 4099)
-    (3324.0, -627.2),   # Bunker, east (4090, 4091)
-    (3317.6, -628.6),   # Bunker, by the cobbled lane (4105, 4106)
+    (3325.5, -632.6),   # Bunker, east (4091)
+    (3317.8, -632.7),   # Bunker, by the cobbled lane (4105, 4106)
     (3298.4, -646.4),   # Miamar corner, side on the square (4104)
     (3321.4, -670.5),   # lane to the stairs (4109)
 ]

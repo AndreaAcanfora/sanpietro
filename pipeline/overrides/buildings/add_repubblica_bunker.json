@@ -2,24 +2,36 @@
   "id": "add_repubblica_bunker",
   "footprint": [
     [
-      3326.29,
-      -613.59
+      3330.0,
+      -626.0
     ],
     [
-      3329.05,
-      -626.2
+      3330.0,
+      -627.73
     ],
     [
-      3326.44,
-      -626.98
+      3326.91,
+      -628.48
+    ],
+    [
+      3327.7,
+      -632.6
     ],
     [
       3317.6,
-      -628.63
+      -632.6
     ],
     [
       3317.6,
       -615.19
+    ],
+    [
+      3326.29,
+      -613.59
+    ],
+    [
+      3329.01,
+      -626.0
     ]
   ],
   "wall_color": "#e7dcc0",
@@ -43,8 +55,12 @@
     {
       "photo": "survey:photos by the repository owner, Piazza della Repubblica, November 2026 (IMG_4104, 4105)",
       "note": "looking south from the middle of the square the cobbled lane runs straight between Bunker and palazzo 'dai Giurnoli': the OSM outline of the block cut across it"
+    },
+    {
+      "photo": "survey:the repository owner, November 2026",
+      "note": "only one lane on the south side of the square, between the two ficus"
     }
   ],
-  "note": "Bunker block (osmw1571739715) without the part of the OSM outline that covered the cobbled lane (west of x 3317.6)",
+  "note": "Bunker block (osmw1571739715) without the part of the OSM outline that covered the cobbled lane (west of x 3317.6), and reaching the square and the corner palazzo n. 42: there is no lane or courtyard between them",
   "author": "AndreaAcanfora"
 }
