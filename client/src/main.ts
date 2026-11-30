@@ -5,6 +5,7 @@ import { Boats, Trees, Walls, wallMaterial, type Boat, type DetailsIndex } from 
 import { DayNight, loadLamps } from './daynight';
 import { loadHeroes } from './hero';
 import { loadModels } from './models';
+import { previewAsset } from './preview';
 import { Player } from './player';
 import { Terrain } from './terrain';
 import { createWater } from './water';
@@ -15,6 +16,7 @@ const params = new URLSearchParams(location.search);
 
 async function main() {
   const canvas = $<HTMLCanvasElement>('view');
+  if (params.has('asset')) { await previewAsset(canvas, params.get('asset')!, params); return; }
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', logarithmicDepthBuffer: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.setSize(innerWidth, innerHeight);

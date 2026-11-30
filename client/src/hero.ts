@@ -2,11 +2,16 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { BASE } from './world';
+import { chain, chamaeropsClump, ficusMicrocarpa, flowerBed, libraryAsset, pavingMaterial, phoenixPalm } from './props';
 
 export interface HeroTree { x: number; z: number; y: number; r: number; h: number }
+export interface HeroProp {
+  asset?: string; kind?: string; x: number; z: number; y: number; yaw?: number; chain_to_next?: boolean;
+  rx?: number; rz?: number; seat_from?: number; seat_to?: number;
+}
 export interface Hero {
-  id: string; name: string; x: number; z: number; exclude: number; glb: string; trees: HeroTree[];
-  lanterns?: { x: number; z: number; y: number; yaw: number }[]; benches?: boolean;
+  id: string; name: string; x: number; z: number; exclude: number; glb: string; trees: (HeroTree & { species?: string })[];
+  lanterns?: { x: number; z: number; y: number; yaw: number }[]; benches?: boolean; ground?: string | null; props?: HeroProp[];
 }
 export interface Exclusion { x: number; z: number; r: number }
 
@@ -288,7 +293,36 @@ export async function loadHeroes(wallMat: THREE.Material, night: { value: number
     g.scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.material = wallMat; m.castShadow = m.receiveShadow = true; } });
     g.scene.position.set(h.x, 0, h.z);
     group.add(g.scene);
+    if (h.ground) {
+      const gg = await loader.loadAsync(BASE + h.ground);
+      const pav = pavingMaterial();
+      gg.scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.material = pav; m.receiveShadow = true; } });
+      gg.scene.position.set(h.x, 0, h.z);
+      group.add(gg.scene);
+    }
+    const props = h.props ?? [];
+    await Promise.all(props.map(async (p, i) => {
+      if (p.asset) {
+        const obj = await libraryAsset(p.asset, night);
+        obj.position.set(p.x, p.y, p.z);
+        obj.rotation.y = p.yaw ?? 0;
+        group.add(obj);
+        const next = props[i + 1];
+        if (p.chain_to_next && next) {
+          const off = (q: HeroProp) => new THREE.Vector3(q.x, q.y + 0.8, q.z);
+          group.add(chain(off(p), off(next)));
+        }
+      } else if (p.kind === 'flower_bed') {
+        const bed = flowerBed(p.rx ?? 4, p.rz ?? 3, p.seat_from ?? 0, p.seat_to ?? 120, i + 7);
+        bed.position.set(p.x, p.y, p.z);
+        group.add(bed);
+      }
+    }));
     h.trees.forEach((t, i) => {
+      const sp = (t.species ?? '').toLowerCase();
+      if (sp === 'ficus_microcarpa') { group.add(ficusMicrocarpa(t, 3000 + i * 31)); return; }
+      if (sp === 'phoenix' || sp === 'phoenix_ivy') { group.add(phoenixPalm(t, 4000 + i * 17, sp === 'phoenix_ivy')); return; }
+      if (sp === 'chamaerops') { group.add(chamaeropsClump(t, 5000 + i * 13)); return; }
       group.add(detailedTree(t, 1000 + i * 77));
       if (h.benches) {
         const b = ringBench();

@@ -27,7 +27,7 @@ from overrides import HEROES as HEROES_DIR, load_building_overrides, replaced_bu
 from glb import write_glb
 
 CELL_W = 3.1  # must match the building shader
-PLASTER, CONCRETE, RAILING, RUSTIC, BALUSTRADE = 200, 230, 96, 210, 112
+PLASTER, CONCRETE, RAILING, RUSTIC, BALUSTRADE, SHUTTER = 200, 230, 96, 210, 112, 150
 
 def load_heroes() -> list[dict]:
     return [json.loads(p.read_text()) for p in sorted(HEROES_DIR.glob("*.json"))]
@@ -135,6 +135,12 @@ def facade(B: Boxes, a, b, ground, eave, wall_rgb, rnd_key, balcony_share, style
         for s0, s1 in spans:
             if s1 - s0 > 0.02:
                 B.box(a, u, n, s0, s1, 0, 0.04, g + 0.75, top - 0.1, band, band_code)
+    windows3d = "shutter_color" in style
+    if windows3d:
+        # a thin skin in the wall colour hides the shader-drawn windows of this facade
+        B.box(a, u, n, 0, L, 0.0, 0.016, g - 0.3, g + eave - 0.32, band if band is not None and False else wall_rgb, PLASTER)
+    shutter = hexc(style["shutter_color"]) if windows3d else None
+    shutters_mode = style.get("shutters", "mixed")
     lanterns = []
     if L >= 7 and cells >= 2:
         # one wall lantern on a cell boundary near the middle, above the ground floor openings
@@ -154,6 +160,19 @@ def facade(B: Boxes, a, b, ground, eave, wall_rgb, rnd_key, balcony_share, style
                 break
             h = (seed(f"{rnd_key}:{i}:{f}") % 1000) / 1000
             fw = 0.11
+            if windows3d:
+                ww = wx1 - wx0
+                closed = shutters_mode == "closed" or (shutters_mode == "mixed" and (seed(f"s{rnd_key}:{i}:{f}") % 100) < 45)
+                if ground_floor:
+                    door = (seed(f"d{rnd_key}:{i}") % 3)
+                    col = np.array([[40, 48, 52], [92, 60, 38], [40, 110, 84]][door], np.float32)
+                    B.box(a, u, n, wx0, wx1, 0.016, 0.03, g + y0, g + y1, col, CONCRETE if door == 0 else SHUTTER)
+                elif closed:
+                    B.box(a, u, n, wx0, wx1, 0.016, 0.045, g + y0, g + y1, shutter, SHUTTER)
+                else:
+                    B.box(a, u, n, wx0, wx1, 0.016, 0.026, g + y0, g + y1, np.array([30, 36, 40], np.float32), CONCRETE)
+                    B.box(a, u, n, wx0 - ww * 0.5 - 0.02, wx0 - 0.02, 0.016, 0.04, g + y0, g + y1, shutter, SHUTTER)
+                    B.box(a, u, n, wx1 + 0.02, wx1 + ww * 0.5 + 0.02, 0.016, 0.04, g + y0, g + y1, shutter, SHUTTER)
             B.box(a, u, n, wx0 - fw, wx0, 0, 0.06, g + y0, g + y1 + fw, stone, CONCRETE)
             B.box(a, u, n, wx1, wx1 + fw, 0, 0.06, g + y0, g + y1 + fw, stone, CONCRETE)
             B.box(a, u, n, wx0 - fw, wx1 + fw, 0, 0.09, g + y1, g + y1 + 0.16, stone, CONCRETE)
@@ -180,6 +199,64 @@ def facade(B: Boxes, a, b, ground, eave, wall_rgb, rnd_key, balcony_share, style
             else:
                 B.box(a, u, n, wx0 - 0.08, wx1 + 0.08, 0, 0.16, g + y0 - 0.07, g + y0, stone, CONCRETE)  # sill
     return lanterns
+
+
+SURFACE_CODES = {"granite_slabs": 255, "porphyry_setts": 230, "cubetti": 200, "gravel": 170, "concrete": 140, "basalt": 120,
+                 "zebra": 100, "grass": 80}
+
+
+def build_surfaces(hero: dict, R: Rasters, path):
+    """Paving polygons draped on the 1 m DTM, cut on a 1 m grid so they follow the ground.
+    Vertex colour = base colour + pattern code (alpha); TEXCOORD_0 = pattern coordinates in metres
+    (rotated by the surface angle)."""
+    from shapely.geometry import Polygon, box as sbox
+    import mapbox_earcut as earcut
+    pos, col, uv, idx = [], [], [], []
+    n = 0
+    cx, cz = hero["centre"]
+    for order, srf in enumerate(hero.get("surfaces", [])):
+        poly = Polygon(srf["polygon"]).buffer(0)
+        code = SURFACE_CODES[srf["material"]]
+        rgb = hexc(srf.get("color", "#a0a0a0"))
+        ang = math.radians(srf.get("angle", 0.0))
+        lift = 0.03 + 0.004 * order
+        minx, minz, maxx, maxz = poly.bounds
+        for gx in range(int(math.floor(minx)), int(math.ceil(maxx))):
+            for gz in range(int(math.floor(minz)), int(math.ceil(maxz))):
+                cell = poly.intersection(sbox(gx, gz, gx + 1, gz + 1))
+                if cell.is_empty or cell.area < 1e-4:
+                    continue
+                for part in getattr(cell, "geoms", [cell]):
+                    if part.geom_type != "Polygon" or part.area < 1e-4:
+                        continue
+                    ring = np.array(part.exterior.coords[:-1])
+                    if len(ring) < 3:
+                        continue
+                    tri = earcut.triangulate_float64(ring, np.array([len(ring)], np.uint32)).reshape(-1, 3)
+                    if not len(tri):
+                        continue
+                    e = ORIGIN[0] + ring[:, 0]
+                    nn = ORIGIN[1] - ring[:, 1]
+                    y = R.ground_at(e, nn) + lift
+                    for (x, z), yy in zip(ring, y):
+                        pos.append((x - cx, yy, z - cz))
+                        u = x * math.cos(ang) - z * math.sin(ang)
+                        v = x * math.sin(ang) + z * math.cos(ang)
+                        uv.append((u, v))
+                        col.append(list(rgb.astype(int)) + [code])
+                    # earcut on (x, z): make triangles face up (+y)
+                    for t in tri:
+                        a, b, c = ring[t[0]], ring[t[1]], ring[t[2]]
+                        cross = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+                        idx.append([n + t[0], n + t[2], n + t[1]] if cross > 0 else [n + t[0], n + t[1], n + t[2]])
+                    n += len(ring)
+    if not pos:
+        return False
+    P = np.array(pos, np.float32)
+    write_glb(path, {"POSITION": P, "NORMAL": np.tile(np.array([0, 1, 0], np.float32), (len(P), 1)),
+                     "COLOR_0": np.array(col, np.uint8), "TEXCOORD_0": np.array(uv, np.float32)},
+              np.array(idx, np.uint32).ravel(), normalized=("COLOR_0",))
+    return True
 
 
 def main():
@@ -240,9 +317,18 @@ def main():
         for t in hero["trees"]:
             tx, ty = to_utm(t["x"], t["z"])
             trees.append({**t, "y": round(float(R.ground_at([tx], [ty])[0]), 2)})
+        ground = None
+        if hero.get("surfaces"):
+            if build_surfaces(hero, R, out_dir / f"{hero['id']}_ground.glb"):
+                ground = f"hero/{hero['id']}_ground.glb"
+        props = []
+        for p in hero.get("props", []):
+            px, py = to_utm(p["x"], p["z"])
+            props.append({**p, "y": round(float(R.ground_at([px], [py])[0]) + p.get("dy", 0.0), 3)})
         index.append({"id": hero["id"], "name": hero["name"], "x": hero["centre"][0], "z": hero["centre"][1],
                       "exclude": hero["exclude"], "glb": f"hero/{hero['id']}.glb", "trees": trees,
-                      "lanterns": lanterns, "benches": hero.get("benches", True)})
+                      "lanterns": lanterns if hero.get("wall_lanterns", True) else [], "benches": hero.get("benches", True),
+                      "ground": ground, "props": props})
         print(f"{hero['id']}: {n_fac} facades, {len(idx) // 3} triangles, {len(trees)} trees, {len(lanterns)} lanterns")
     write_json(OUT / "hero.json", index)
 

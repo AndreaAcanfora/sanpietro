@@ -82,6 +82,20 @@ Piazza della Repubblica, the "piazza dei 4 alberi".
 To make the facades exact we need street-level photos of the square: own photos, or Mapillary
 (CC BY-SA; its API needs a free access token). Google Street View cannot be used as a source.
 
+### Piazza Carlo Emanuele III and the waterfront
+
+From 16 photos of the owner (November 2026) and the 2022 orthophoto:
+- reusable asset library in `assets/src/library.py` (GLB, PBR materials): waterfront double lamp,
+  swan-neck lamp, four-arm square lamp, quay lantern lamp, cast-iron bin, granite cube, quay
+  bollard, café gazebo, table, chair, monument to Carlo Emanuele III. Preview any asset with
+  `?asset=<name>`. Sizes are estimated from the photos and kept as constants in the code.
+- paving as draped polygons (`surfaces` in the hero JSON): granite slabs with basalt bands,
+  porphyry setts, cubetti, gravel beds with basalt edging, concrete quay, zebra crossings, grass.
+- props placed at measured positions; ficus microcarpa row, Canary palms (one wrapped in a
+  creeper), fan-palm clumps, the flower bed with its curved granite seat.
+- facades with real 3D windows and shutters for the five buildings identified in the photos.
+- The square is shown without the 2026 works around the statue. Ferries and people are not modelled.
+
 ## Open questions
 
 - Licence text of the regional DTM/DSM and of the 2022 coastal orthophoto (the WCS

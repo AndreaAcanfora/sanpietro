@@ -1,0 +1,18 @@
+{
+  "id": "osmw1571739713",
+  "wall_color": "#eef1ea",
+  "trim_color": "#ffffff",
+  "shutter_color": "#a9cda4",
+  "shutters": "closed",
+  "balcony": "balustrade",
+  "roof": "flat",
+  "eave": 15.0,
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Piazza Carlo Emanuele III, November 2026",
+      "note": "photos 11-13: white Liberty building, pale green louvered shutters, round balconies with balusters, flat roof"
+    }
+  ],
+  "note": "white Liberty palazzo north-west of the flower bed",
+  "author": "AndreaAcanfora"
+}

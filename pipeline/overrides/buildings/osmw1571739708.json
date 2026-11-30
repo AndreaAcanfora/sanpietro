@@ -1,0 +1,16 @@
+{
+  "id": "osmw1571739708",
+  "wall_color": "#ecd48c",
+  "trim_color": "#f6eed6",
+  "shutter_color": "#2f7c58",
+  "shutters": "closed",
+  "balcony": "iron",
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Piazza Carlo Emanuele III, November 2026",
+      "note": "photos 13-15: yellow building of the bar, green shutters, white frames, iron balconies"
+    }
+  ],
+  "note": "yellow building with the bar, west of the statue",
+  "author": "AndreaAcanfora"
+}
