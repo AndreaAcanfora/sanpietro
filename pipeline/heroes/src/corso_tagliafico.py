@@ -6,8 +6,9 @@ from pathlib import Path
 
 from shapely.geometry import LineString, Polygon
 
-LINE = [(3298.5, -654.5), (3259.5, -660.8)]
-WIDTH = 9.0
+# centred between the house fronts (OSM footprints, measured every 3 m; the 2008 LiDAR agrees within 1 m)
+LINE = [(3298.5, -653.4), (3259.5, -659.2)]
+WIDTH = 9.6
 dx, dz = LINE[1][0] - LINE[0][0], LINE[1][1] - LINE[0][1]
 L = math.hypot(dx, dz)
 ux, uz = dx / L, dz / L

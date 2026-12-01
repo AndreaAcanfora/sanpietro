@@ -26,7 +26,7 @@ function photoTex(name: string): THREE.Texture {
     t = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/${name}`);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 8;
+    t.anisotropy = 16;   // clamped by three.js to the GPU maximum
     texCache.set(name, t);
   }
   return t;
@@ -39,7 +39,7 @@ function porfido(): THREE.Texture {
     porfidoTex = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/porfido.jpg`);
     porfidoTex.wrapS = porfidoTex.wrapT = THREE.RepeatWrapping;
     porfidoTex.colorSpace = THREE.SRGBColorSpace;
-    porfidoTex.anisotropy = 8;
+    porfidoTex.anisotropy = 16;
   }
   return porfidoTex;
 }
