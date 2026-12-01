@@ -19,6 +19,18 @@ const merge = (gs: THREE.BufferGeometry[]) =>
  * 1.0 granite squares, .90 porphyry setts, .78 cubetti, .67 gravel, .55 concrete, .47 basalt slabs, .39 zebra,
  * .59 asphalt, .31 grass, .24/.16 terrazzo (grey / pink by colour), .08 porphyry cubetti in fan arcs.
  */
+const texCache = new Map<string, THREE.Texture>();
+function photoTex(name: string): THREE.Texture {
+  let t = texCache.get(name);
+  if (!t) {
+    t = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/${name}`);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 8;
+    texCache.set(name, t);
+  }
+  return t;
+}
 let porfidoTex: THREE.Texture | undefined;
 /** Porphyry setts of the waterfront: the owner's photo IMG_4126, perspective-corrected and made seamless,
  * one tile = 0.85 m (about 7 setts). */
@@ -36,13 +48,14 @@ export function pavingMaterial(): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uPorfido = { value: porfido() };
+    sh.uniforms.uGraniglia = { value: photoTex('graniglia.jpg') };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vPv; varying float vPk; varying vec3 vPw;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPv = uv; vPk = color.a; vPw = (modelMatrix * vec4(position, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
 varying vec2 vPv; varying float vPk; varying vec3 vPw;
-uniform sampler2D uPorfido;
+uniform sampler2D uPorfido; uniform sampler2D uGraniglia;
 float ph(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float pn(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
   return mix(mix(ph(i), ph(i + vec2(1, 0)), u.x), mix(ph(i + vec2(0, 1)), ph(i + vec2(1, 1)), u.x), u.y); }
@@ -96,13 +109,10 @@ diffuseColor.a = 1.0;
     tone = 0.95 + 0.05 * pn(p * 6.0);
   } else if (k > 0.28) {     // grass
     tone = 0.75 + 0.35 * pn(p * 2.5) + 0.2 * ph(floor(p * 40.0)) * fine;
-  } else if (k > 0.13) {     // terrazzo tiles 40 x 40 (grey; pink = same pattern with the pink base colour)
-    vec2 q = p / 0.4;
-    j = joints(fract(q), vec2(0.4), 0.006);
-    // marble chips: only up close (sub-pixel further away, where they turn into noise)
-    float chip = ph(floor(p * 70.0));
-    float near = 1.0 - smoothstep(2.0, 9.0, dist);
-    tone = 0.94 + 0.06 * ph(floor(q)) + (chip > 0.94 ? -0.18 : (chip > 0.82 ? 0.06 : 0.0)) * near;
+  } else if (k > 0.13) {     // terrazzo slabs 40 x 40: the owner's photo IMG_4125 (3 x 3 slabs = 1.2 m), tinted by the
+                             // surface colour relative to the base terrazzo #ccb1a5 (rose and light grey rows)
+    vec3 ref = vec3(0.604, 0.434, 0.381);
+    diffuseColor.rgb = texture2D(uGraniglia, p / 1.2).rgb * (diffuseColor.rgb / ref);
   } else if (k < 0.06) {     // cobbles: rounded dark stones of uneven size in grey mortar (photos 4106, 4109)
     vec2 q = p / 0.13;
     vec2 ci = floor(q), cf = fract(q);

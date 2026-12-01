@@ -8,8 +8,7 @@ from shapely.geometry import LineString
 
 # axis and width measured between the house fronts (OSM footprints) and confirmed on the 2008 LiDAR (open
 # street from z -650..-642 at x 3332 to -637..-629 at x 3392); the 2022 orthophoto is locally distorted here
-LINE = [(3399.0, -631.4), (3328.0, -646.9)]
-WIDTH = 9.2
+from streets import VIA_LINE as LINE, VIA_WIDTH as WIDTH, via_clip
 line = LineString(LINE)
 dx, dz = LINE[1][0] - LINE[0][0], LINE[1][1] - LINE[0][1]
 L = math.hypot(dx, dz)
@@ -47,6 +46,18 @@ lantern_points = [
     (3371.0, -642.5),   # north side, middle of the street (4083)
     (3384.0, -634.6),   # south side near the square (4080, 4084)
 ]
+
+# cut every surface at the house corners at both ends (no paving sticking out into the squares)
+from shapely.geometry import Polygon as _P
+_clip = via_clip()
+_out = []
+for srf in surfaces:
+    g = _P(srf["polygon"]).intersection(_clip)
+    if g.is_empty or g.area < 0.01:
+        continue
+    srf["polygon"] = [(round(x, 2), round(z, 2)) for x, z in g.exterior.coords[:-1]]
+    _out.append(srf)
+surfaces = _out
 
 hero = {
     "id": "via_vittorio_emanuele",
