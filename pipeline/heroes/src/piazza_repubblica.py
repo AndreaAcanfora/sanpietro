@@ -18,7 +18,8 @@ def poly_coords(p):
     return [(round(x, 2), round(z, 2)) for x, z in p.exterior.coords[:-1]]
 
 
-via = LineString(VIA).buffer(9.2 / 2 + 1.0, cap_style=2)
+from streets import via_area
+via = via_area()
 # the square and the first stretch of the street to San Carlo;
 # the outline runs under the facades, the buildings hide the excess
 square = Polygon([(3297, -669.5), (3334, -669.5), (3334, -629.0), (3329.5, -626.0), (3312, -630.0), (3297, -633.5)]).difference(via)
