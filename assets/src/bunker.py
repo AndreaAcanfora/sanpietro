@@ -20,6 +20,7 @@ from PIL import Image
 from trimesh.visual.material import PBRMaterial
 
 import library as L
+from phototex import rectify
 
 OUT = Path(__file__).resolve().parent.parent / "models" / "bunker"
 TEX = Image.open(OUT / "intonaco.png")
@@ -53,7 +54,7 @@ MATS = {
     "lamp_grey": mat("lamp_grey", (160, 166, 168), 0.4, 0.6),
     "steel": mat("steel", (30, 31, 33), 0.5, 0.5),
     "canvas": mat("canvas", (64, 66, 68), 0.9, double=True),
-    "slats": mat("slats", (176, 122, 74), 0.8),
+    "slats": mat("slats", (255, 255, 255), 0.75, tex=rectify("ecf4fed2-image.jpg", [(580, 1338), (831, 1353), (831, 1366), (580, 1351)], 0.6, 0.6, 600)),
     "planter": mat("planter", (34, 34, 36), 0.8),
     "sign_white": mat("sign_white", (240, 238, 232), 0.7),
     "sign_red": mat("sign_red", (122, 29, 34), 0.7),
@@ -61,6 +62,47 @@ MATS = {
     "foliage_light": mat("foliage_light", (112, 140, 62), 0.85),
     "wood_light": mat("wood_light", (168, 124, 84), 0.75),
 }
+
+
+# ---------------------------------------------------------------- photo textures (owner's photos IMG_4160-4169)
+from phototex import rectify
+P68, P69, P63, P62, P66 = "10b71995-image.jpg", "cd80d1a2-image.jpg", "3712cb46-image.jpg", "f8132370-image.jpg", "ecf4fed2-image.jpg"
+PHOTOS = {   # name: (photo, corners TL TR BR BL in photo pixels, width m, height m)
+    "door23": (P68, [(653, 1300), (885, 1300), (885, 1986), (653, 1986)], 0.64, 2.35),
+    "door22": (P68, [(1445, 1320), (1839, 1320), (1839, 2009), (1445, 2009)], 1.3, 2.43),
+    "gate24": (P69, [(415, 1304), (744, 1298), (740, 1942), (412, 1946)], 1.65, 2.75),
+    "win_curtain": (P69, [(460, 600), (705, 590), (705, 1160), (460, 1170)], 1.06, 2.4),
+    "win_mid": (P68, [(651, 464), (960, 464), (960, 1130), (651, 1130)], 1.06, 2.4),
+    "win_right": (P68, [(1395, 429), (1752, 429), (1752, 1086), (1395, 1086)], 1.06, 2.4),
+    "win_segni": (P62, [(966, 506), (1352, 518), (1356, 1279), (962, 1265)], 1.06, 2.4),
+    "meter": (P69, [(773, 1762), (923, 1762), (923, 1903), (773, 1903)], 0.5, 0.5),
+    "notice": (P69, [(1561, 1333), (1658, 1333), (1658, 1677), (1561, 1677)], 0.46, 1.01),
+    "sign_bunker": (P63, [(923, 1716), (1171, 1716), (1171, 1984), (923, 1984)], 0.8, 0.86),
+    "brewpub_door": (P62, [(1169, 1638), (1484, 1638), (1488, 2425), (1175, 2425)], 0.94, 2.37),
+    "menu": (P62, [(628, 1725), (941, 1725), (931, 2197), (609, 2193)], 1.0, 1.4),
+    "burger": (P62, [(1613, 1687), (1778, 1687), (1778, 1865), (1613, 1865)], 0.4, 0.45),
+    "wood": (P66, [(580, 1333), (831, 1352), (831, 1546), (580, 1527)], 0.6, 0.6),
+}
+
+
+def photo_mat(name):
+    photo, quad, wm, hm = PHOTOS[name]
+    img = rectify(photo, quad, wm, hm, px_per_m=500, max_px=1024)
+    MATS[name] = PBRMaterial(name=name, baseColorTexture=img, baseColorFactor=[255, 255, 255, 255], metallicFactor=0.0,
+                             roughnessFactor=0.55)
+    return name
+
+
+def photo_plane(w, name, s0, s1, y0, y1, d=0.0):
+    """Front-facing quad on wall w with the rectified photo `name` (uv 0..1)."""
+    if name not in MATS:
+        photo_mat(name)
+    V = np.array([(s0, y0, d), (s1, y0, d), (s1, y1, d), (s0, y1, d)])
+    me = trimesh.Trimesh(V, np.array([(0, 1, 2), (0, 2, 3)]), process=False)
+    if me.face_normals[0][2] < 0:
+        me.invert()
+    me._uv = np.array([(0, 0), (1, 0), (1, 1), (0, 1)])
+    return name, w.put(me)
 
 
 class Model:
@@ -183,63 +225,39 @@ def roof(m):
             m.add("solar", pm)
 
 
-def window(m, w, c):
-    """French window with moulded surround and pierced terracotta balustrade, centred at s = c."""
+def window(m, w, c, photo="win_mid"):
+    """French window: moulded ochre surround, the real window and balustrade from the photo, a shallow reveal."""
     hw = 0.53
     m.add("moulding", w.box(c - hw - 0.25, c - hw, 4.2, 6.95, 0, 0.07), w.box(c + hw, c + hw + 0.25, 4.2, 6.95, 0, 0.07),
           w.box(c - hw - 0.3, c + hw + 0.3, 6.7, 7.0, 0, 0.1), w.box(c - hw - 0.1, c + hw + 0.1, 4.2, 4.3, 0, 0.12))
-    m.add("glass", w.box(c - hw, c + hw, 4.9, 6.7, 0, 0.005))
-    for s0, s1, y0, y1 in ((c - hw, c - hw + 0.06, 4.9, 6.7), (c + hw - 0.06, c + hw, 4.9, 6.7), (c - 0.03, c + 0.03, 4.9, 6.7),
-                           (c - hw, c + hw, 6.64, 6.7), (c - hw, c + hw, 4.9, 4.98)):
-        m.add("pvc", w.box(s0, s1, y0, y1, 0, 0.03))
-    # balustrade: rails and six balusters, dark recess behind
-    m.add("glass", w.box(c - hw, c + hw, 4.3, 4.9, -0.02, 0.0))
-    m.add("terracotta", w.box(c - hw, c + hw, 4.3, 4.38, 0, 0.1), w.box(c - hw, c + hw, 4.82, 4.9, 0, 0.1))
-    for k in range(6):
-        s = c - hw + 0.09 + k * (2 * hw - 0.18) / 5
-        b = L.lathe([(0.0, 0.0), (0.045, 0.0), (0.03, 0.08), (0.05, 0.22), (0.03, 0.36), (0.045, 0.44), (0.0, 0.44)], seg=8)
-        b.apply_translation((s, 4.38, 0.05))
-        m.add("terracotta", w.put(b))
+    m.add(*photo_plane(w, photo, c - hw, c + hw, 4.3, 6.7, 0.008))
 
 
 def front(m):
     w = Wall(FP[0], FP[1])          # outward normal is -z, the square
-    for c in (4.6, 8.6, 12.5, 16.1):
-        window(m, w, c)
+    for c, ph in ((4.6, "win_right"), (8.6, "win_right"), (12.5, "win_mid"), (16.1, "win_curtain")):
+        window(m, w, c, ph)
     # thin salmon line at the plinth, between the doors
     for s0, s1 in ((0.0, 7.75), (9.45, 11.95), (13.15, 15.3), (17.0, 17.37)):
         m.add("salmon", w.box(s0, s1, 0.53, 0.57, 0, 0.012))
     # n. 22: green double door with diamond lights in a brown frame
     m.add("door_frame", w.box(7.75, 7.95, 0, 2.65, 0, 0.05), w.box(9.25, 9.45, 0, 2.65, 0, 0.05), w.box(7.75, 9.45, 2.45, 2.65, 0, 0.05))
-    m.add("green_door", w.box(7.95, 9.25, 0.02, 2.45, -0.02, 0.02))
-    for s in (8.27, 8.93):
-        d = trimesh.creation.box((0.14, 0.14, 0.01)); d.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 4, [0, 0, 1]))
-        d.apply_translation((s, 2.05, 0.025)); m.add("glass", w.put(d))
-        m.add("door_frame", w.box(s - 0.2, s + 0.2, 0.25, 1.55, 0.02, 0.035))
+    m.add(*photo_plane(w, "door22", 7.95, 9.25, 0.02, 2.45, 0.008))
     m.add("marble", w.box(7.75, 9.45, 0, 0.04, 0, 0.25))
     # notice case and downpipe
-    m.add("pvc", w.box(10.15, 10.75, 1.0, 2.15, 0, 0.06)); m.add("glass", w.box(10.22, 10.68, 1.07, 2.08, 0.06, 0.065))
-    m.add("door_frame", w.box(10.2, 10.7, 1.05, 2.1, 0.06, 0.062))
+    m.add("pvc", w.box(10.15, 10.75, 1.0, 2.15, 0, 0.06))
+    m.add(*photo_plane(w, "notice", 10.2, 10.7, 1.05, 2.1, 0.062))
     p = L.tube([(11.3, 0.1, 0.08), (11.3, 7.6, 0.08)], 0.045, 8); m.add("pipe", w.put(p))
     f = L.lathe([(0.05, 7.6), (0.16, 7.75), (0.0, 7.76)], seg=10, cap_bottom=False); f.apply_translation((11.3, 0, 0.12)); m.add("lamp_grey", w.put(f))
     # n. 23: weathered plank door in a salmon frame, marble step
     m.add("salmon", w.box(11.95, 12.18, 0, 2.62, 0, 0.04), w.box(12.82, 13.05, 0, 2.62, 0, 0.04), w.box(11.95, 13.05, 2.4, 2.62, 0, 0.04))
-    m.add("wood_grey", w.box(12.18, 12.82, 0.05, 2.4, -0.02, 0.02))
-    for k in range(1, 6):
-        s = 12.18 + k * 0.107
-        m.add("door_frame", w.box(s - 0.006, s + 0.006, 0.05, 2.4, 0.02, 0.025))
-    m.add("door_frame", w.box(12.18, 12.82, 0.75, 0.8, 0.02, 0.03))
+    m.add(*photo_plane(w, "door23", 12.18, 12.82, 0.05, 2.4, 0.008))
     m.add("marble", w.box(11.95, 13.05, 0, 0.05, 0, 0.25))
     m.add("pvc", w.box(13.35, 13.85, 0.12, 0.62, 0, 0.05))       # meter box
+    m.add(*photo_plane(w, "meter", 13.35, 13.85, 0.12, 0.62, 0.052))
     # n. 24: wrought-iron gate with scrolls
     m.add("salmon", w.box(15.15, 15.3, 0, 2.8, 0, 0.03), w.box(16.95, 17.1, 0, 2.8, 0, 0.03))
-    m.add("glass", w.box(15.3, 16.95, 0.02, 2.75, -0.03, 0.0))
-    for s0, s1, y0, y1 in ((15.3, 15.36, 0, 2.75), (16.89, 16.95, 0, 2.75), (16.1, 16.15, 0, 2.75), (15.3, 16.95, 2.7, 2.75),
-                           (15.3, 16.95, 0.02, 0.08), (15.3, 16.95, 1.3, 1.34)):
-        m.add("iron", w.box(s0, s1, y0, y1, 0, 0.03))
-    for cx, cy, sg in ((15.72, 0.7, 1), (16.53, 0.7, -1), (15.72, 1.95, 1), (16.53, 1.95, -1), (15.72, 2.4, -1), (16.53, 2.4, 1)):
-        v = [(x, y, 0.015) for x, y, _ in L.volute(cx, cy, 0.3, 1.6, 0.0, sg)]
-        m.add("iron", w.put(L.tube(v, 0.011, 4)))
+    m.add(*photo_plane(w, "gate24", 15.3, 16.95, 0.02, 2.75, 0.008))
     # small cone lamps over the doors
     for s, y in ((14.6, 3.55), (11.75, 3.6)):
         m.add("iron", w.box(s - 0.02, s + 0.02, y, y + 0.35, 0, 0.42))
@@ -252,13 +270,14 @@ def west(m):
     Lw = w.len
     sf = lambda d: Lw - d           # distance d from the front corner
     for d in (2.4, 7.4, 12.4):
-        window(m, w, sf(d))
+        window(m, w, sf(d), "win_segni")
     m.add("plaster_ground", w.box(0, Lw, 0, 0.9, 0, 0.03))      # raised plinth band
     # brewpub glass door and menu board under a dark awning
     a, b = sf(3.15), sf(2.05)
-    m.add("pvc", w.box(a, b, 0, 2.45, 0, 0.05)); m.add("glass", w.box(a + 0.08, b - 0.08, 0.05, 2.37, 0.05, 0.055))
-    m.add("pvc", w.box(a + 0.08, b - 0.08, 1.05, 1.12, 0.055, 0.08))
-    m.add("glass", w.box(sf(1.75), sf(0.75), 0.95, 2.35, 0, 0.04)); m.add("pvc", w.box(sf(1.75), sf(0.75), 2.31, 2.35, 0.04, 0.05))
+    m.add(*photo_plane(w, "brewpub_door", min(a, b), max(a, b), 0.02, 2.4, -0.03))
+    m.add("iron", w.box(min(sf(1.75), sf(0.75)), max(sf(1.75), sf(0.75)), 0.9, 2.4, 0, 0.03))
+    m.add(*photo_plane(w, "menu", min(sf(1.75), sf(0.75)), max(sf(1.75), sf(0.75)), 0.95, 2.35, 0.032))
+    m.add(*photo_plane(w, "burger", min(sf(0.45), sf(0.05)), max(sf(0.45), sf(0.05)), 1.95, 2.4, 0.01))
     aw = trimesh.Trimesh(np.array([(sf(3.4), 3.0, 0.02), (sf(0.4), 3.0, 0.02), (sf(0.4), 2.75, 0.85), (sf(3.4), 2.75, 0.85)]),
                          np.array([(0, 1, 2), (0, 2, 3)]), process=False)
     m.add("canvas", w.put(aw), w.box(sf(3.4), sf(0.4), 2.5, 2.75, 0.82, 0.86))
@@ -282,11 +301,12 @@ def pergola(m):
     for k in range(9):
         y = 0.35 + k * 0.16
         m.add("slats", bx(X1 - 0.03, X1 + 0.03, y, y + 0.09, Z1 + 0.1, Z0 - 0.3))
-        m.add("slats", bx(3.4, X1, y, y + 0.09, Z1 + 0.04, Z1 + 0.1))
     # bar counter with dark mesh panel above, wooden slat cabinet, signs
     m.add("slats", bx(0.8, 4.6, 0, 1.1, -1.0, -1.55))
     m.add("glass", bx(0.8, 4.6, 1.1, 2.15, -1.2, -1.24))
-    m.add("sign_white", bx(4.75, 5.55, 0.25, 1.45, -1.3, -1.33)); m.add("sign_red", bx(4.8, 5.5, 1.2, 1.23, -1.33, -1.34))
+    sg = Wall((4.75, -1.34), (5.55, -1.34))
+    m.add("sign_white", bx(4.75, 5.55, 0.4, 1.3, -1.3, -1.33))
+    m.add(*photo_plane(sg, "sign_bunker", 0.0, 0.8, 0.42, 1.28, 0.0))
     m.add("sign_red", bx(-0.35, 0.15, 0.4, 2.3, -3.9, -3.94)); m.add("sign_white", bx(-0.28, 0.08, 1.75, 2.2, -3.94, -3.95))
     for tx in (1.9, 3.0):                                     # tall wooden tables with stools
         m.add("wood_light", bx(tx - 0.35, tx + 0.35, 1.0, 1.05, -2.25, -2.95))
@@ -299,6 +319,26 @@ def pergola(m):
                 m.add("wood_light", bx(lx - 0.02, lx + 0.02, 0, 0.72, -3.2, -3.24))
 
 
+LEAVES = Image.open(Path(__file__).resolve().parents[2] / "client/public/textures/ficus_foglie.png")
+MATS["leaves"] = PBRMaterial(name="leaves", baseColorTexture=LEAVES, baseColorFactor=[235, 245, 215, 255], metallicFactor=0.0,
+                             roughnessFactor=0.7, alphaMode="MASK", alphaCutoff=0.45, doubleSided=True)
+
+
+def leaf_cards(m, cx, cy, cz, r, n, seed):
+    """Crown of crossed cards textured with real leaf clusters (owner's photo IMG_4163)."""
+    rng = np.random.default_rng(seed)
+    for _ in range(n):
+        c = np.array([cx, cy, cz]) + rng.normal(0, 1, 3) * [r * 0.45, r * 0.4, r * 0.45]
+        a, t = rng.uniform(0, math.pi), rng.uniform(-0.5, 0.5)
+        sz = r * rng.uniform(0.7, 1.0)
+        u = np.array([math.cos(a), 0, math.sin(a)]) * sz / 2
+        v = np.array([-math.sin(a) * math.sin(t), math.cos(t), math.cos(a) * math.sin(t)]) * sz / 2
+        V = np.array([c - u - v, c + u - v, c + u + v, c - u + v])
+        me = trimesh.Trimesh(V, np.array([(0, 1, 2), (0, 2, 3)]), process=False)
+        me._uv = np.array([(0, 0), (1, 0), (1, 1), (0, 1)])
+        m.add("leaves", me)
+
+
 def planters(m):
     """Black wooden planters with weeping figs and oleander (photos 4163-4167)."""
     def box_planter(cx, cz, w, d, rot=0.0):
@@ -306,8 +346,10 @@ def planters(m):
             y = k * 0.13
             m.add("planter", bx(cx - w / 2, cx + w / 2, y, y + 0.11, cz - d / 2, cz + d / 2))
     def fig(cx, cz, h, seed, mat="foliage_light"):
-        m.add("wood_light", L.tube([(cx, 0.5, cz), (cx + 0.05, h * 0.6, cz + 0.03), (cx + 0.1, h * 0.9, cz)], 0.03, 5))
-        L._shrub(m, cx + 0.08, h * 0.82, cz, 0.55, 0.65, 0.55, seed, mat, n=12)
+        for k in range(3):                      # weeping fig: three thin intertwined stems
+            o = 0.04 * (k - 1)
+            m.add("wood_light", L.tube([(cx + o, 0.5, cz), (cx - o, h * 0.45, cz + 0.02), (cx + o + 0.06, h * 0.8, cz - 0.02)], 0.018, 5))
+        leaf_cards(m, cx + 0.05, h * 0.78, cz, 0.75 if h > 2 else 0.55, 22 if h > 2 else 12, seed)
     for cx, h in ((0.55, 2.6), (1.7, 1.3), (4.7, 2.8)):
         box_planter(cx, -4.55, 1.0, 0.5)
         fig(cx, -4.55, h, int(cx * 10))

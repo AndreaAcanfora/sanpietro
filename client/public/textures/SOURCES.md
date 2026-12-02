@@ -6,3 +6,5 @@
 - `graniglia.jpg`: pink-beige terrazzo slabs (40 x 40 cm) of Via Vittorio Emanuele and Piazza della
   Repubblica, from the repository owner's photo IMG_4125 (November 2026), 3 x 3 slabs cropped on the
   joints, light evened out; one tile is 1.2 m. CC BY-SA 4.0, Andrea Acanfora.
+- `ficus_foglie.png`: leaf cluster of the ficus of Piazza della Repubblica, from the repository owner's
+  photo IMG_4163 (December 2026), sky keyed out; used for the crowns of all ficus. CC BY-SA 4.0, Andrea Acanfora.

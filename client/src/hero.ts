@@ -25,42 +25,12 @@ function rng(seed: number) {
 
 let leafTexture: THREE.Texture | undefined;
 /** Rosettes of large, glossy Ficus elastica leaves (some young ones yellow-bronze), drawn once. */
-function ficusLeaves(): THREE.Texture {
+/** Leaf clusters of the ficus of Piazza della Repubblica: the owner's photo IMG_4163, sky keyed out. */
+export function ficusLeaves(): THREE.Texture {
   if (leafTexture) return leafTexture;
-  const c = document.createElement('canvas');
-  c.width = c.height = 256;
-  const g = c.getContext('2d')!;
-  const r = rng(11);
-  const leaf = (x: number, y: number, a: number, len: number, young: boolean) => {
-    const k = 0.7 + r() * 0.3;
-    g.save();
-    g.translate(x, y);
-    g.rotate(a);
-    const grd = g.createLinearGradient(0, -len * 0.3, 0, len * 0.3);
-    if (young) {
-      grd.addColorStop(0, `rgb(${Math.round(170 * k)},${Math.round(150 * k)},${Math.round(70 * k)})`);
-      grd.addColorStop(1, `rgb(${Math.round(120 * k)},${Math.round(120 * k)},${Math.round(50 * k)})`);
-    } else {
-      grd.addColorStop(0, `rgb(${Math.round(78 * k)},${Math.round(118 * k)},${Math.round(70 * k)})`);
-      grd.addColorStop(1, `rgb(${Math.round(48 * k)},${Math.round(80 * k)},${Math.round(50 * k)})`);
-    }
-    g.fillStyle = grd;
-    g.beginPath();
-    g.ellipse(len * 0.5, 0, len * 0.5, len * 0.21, 0, 0, Math.PI * 2);
-    g.fill();
-    g.strokeStyle = young ? 'rgba(230,200,120,0.6)' : 'rgba(150,170,120,0.55)';
-    g.lineWidth = 1.4;
-    g.beginPath(); g.moveTo(0, 0); g.lineTo(len * 0.97, 0); g.stroke();
-    g.restore();
-  };
-  for (let i = 0; i < 9; i++) {
-    const cx = 40 + r() * 176, cy = 40 + r() * 176;
-    const n = 5 + Math.floor(r() * 4);
-    for (let j = 0; j < n; j++) leaf(cx, cy, (j / n) * Math.PI * 2 + r() * 0.5, 42 + r() * 26, r() < 0.06);
-  }
-  leafTexture = new THREE.CanvasTexture(c);
+  leafTexture = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/ficus_foglie.png`);
   leafTexture.colorSpace = THREE.SRGBColorSpace;
-  leafTexture.anisotropy = 4;
+  leafTexture.anisotropy = 8;
   return leafTexture;
 }
 
@@ -154,11 +124,11 @@ export function detailedTree(t: HeroTree, seed: number): THREE.Group {
   // crown: leaf rosette cards on a broad dome, clustered at the branch tips
   const centre = new THREE.Vector3(0, crownBottom + 0.5, 0);
   const H = t.h - centre.y;
-  const cards = 3000;
+  const cards = 2200;
   const pos = new Float32Array(cards * 12), nrm = new Float32Array(cards * 12), uv = new Float32Array(cards * 8), col = new Float32Array(cards * 12);
   const idx: number[] = [];
   const q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), o = new THREE.Vector3(), nn = new THREE.Vector3();
-  const size = 1.35 * Math.max(k, 0.85);
+  const size = 1.9 * Math.max(k, 0.85);   // one card = a cluster of real leaves (photo)
   for (let i = 0; i < cards; i++) {
     if (i % 3 === 0) {
       const tip = tips[Math.floor(r() * tips.length)];
