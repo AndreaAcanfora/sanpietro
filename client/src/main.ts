@@ -21,7 +21,7 @@ async function main() {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', logarithmicDepthBuffer: true });
   const coarse = matchMedia('(pointer: coarse)').matches || params.has('touch');
   renderer.setPixelRatio(Math.min(devicePixelRatio, coarse ? 1.5 : 2));
-  renderer.setSize(innerWidth, innerHeight);
+  renderer.setSize(innerWidth, innerHeight, false);   // the canvas is sized by CSS (always the whole screen)
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = params.get('shadows') !== '0';
@@ -183,11 +183,19 @@ async function main() {
   const goto = params.get('place');
   if (goto) { const p = places.find((pl) => pl.name.toLowerCase().includes(goto.toLowerCase())); if (p) teleport(p); }
 
-  addEventListener('resize', () => {
-    camera.aspect = innerWidth / innerHeight;
-    camera.updateProjectionMatrix();
-    renderer.setSize(innerWidth, innerHeight);
-  });
+  // fit the drawing buffer to the canvas' real size, checked every frame: after a rotation iPhone (above all
+  // as a Home screen app) reports the new size late, and an old portrait width left half the screen empty
+  const fit = () => {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    const cur = renderer.getSize(new THREE.Vector2());
+    if (w > 0 && h > 0 && (w !== cur.x || h !== cur.y)) {
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    }
+  };
+  addEventListener('resize', fit);
+  addEventListener('orientationchange', () => setTimeout(fit, 300));
 
   const timer = new THREE.Timer();
   let acc = 0, frames = 0, fps = 0, streamT = 0;
@@ -245,6 +253,7 @@ async function main() {
   }
 
   function frame() {
+    fit();
     timer.update();
     const dt = Math.min(timer.getDelta(), 0.1);
     const t = timer.getElapsed();
