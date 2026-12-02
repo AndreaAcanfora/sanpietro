@@ -5,6 +5,7 @@ import { Boats, Trees, Walls, wallMaterial, type Boat, type DetailsIndex } from 
 import { DayNight, loadLamps } from './daynight';
 import { Heroes } from './hero';
 import { Models } from './models';
+import { enterLandscape, isTouch, setupTouch } from './touch';
 import { previewAsset } from './preview';
 import { Player } from './player';
 import { Terrain } from './terrain';
@@ -18,7 +19,8 @@ async function main() {
   const canvas = $<HTMLCanvasElement>('view');
   if (params.has('asset')) { await previewAsset(canvas, params.get('asset')!, params); return; }
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', logarithmicDepthBuffer: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  const coarse = matchMedia('(pointer: coarse)').matches || params.has('touch');
+  renderer.setPixelRatio(Math.min(devicePixelRatio, coarse ? 1.5 : 2));
   renderer.setSize(innerWidth, innerHeight);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
@@ -42,7 +44,7 @@ async function main() {
   scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff1dc, 2.4);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(coarse ? 1024 : 2048, coarse ? 1024 : 2048);
   const S = 160;
   Object.assign(sun.shadow.camera, { left: -S, right: S, top: S, bottom: -S, near: 1, far: 1200 });
   sun.shadow.bias = -0.0004;
@@ -121,8 +123,12 @@ async function main() {
   const intro = $('intro');
   const menu = $('places');
   hud.hidden = !params.has('hud');
-  status.textContent = 'Clicca per entrare';
-  intro.addEventListener('click', () => { canvas.requestPointerLock(); });
+  const touch = isTouch();
+  const lock = () => { if (!touch) canvas.requestPointerLock(); };
+  status.textContent = touch ? 'Tocca per entrare' : 'Clicca per entrare';
+  intro.addEventListener('click', () => {
+    if (touch) { intro.hidden = true; enterLandscape(); } else lock();
+  });
   document.addEventListener('pointerlockchange', () => {
     intro.hidden = !!document.pointerLockElement || !menu.hidden;
   });
@@ -145,19 +151,21 @@ async function main() {
     if (!b) return;
     teleport(places[Number(b.dataset.i)]);
     menu.hidden = true;
-    canvas.requestPointerLock();
+    lock();
   });
+  const toggleMenu = () => {
+    menu.hidden = !menu.hidden;
+    if (!menu.hidden) { if (!touch) document.exitPointerLock(); intro.hidden = true; q.value = ''; q.dispatchEvent(new Event('input')); if (!touch) q.focus(); }
+    else lock();
+  };
+  if (touch) setupTouch(player, canvas, toggleMenu);
   addEventListener('keydown', (e) => {
     if (e.code === 'KeyH') hud.hidden = !hud.hidden;
     if (e.code === 'BracketRight') daynight.setHours(daynight.clock.hours + 1);
     if (e.code === 'BracketLeft') daynight.setHours(daynight.clock.hours - 1);
     if (e.code === 'KeyT') daynight.speed = daynight.speed === 1 ? 240 : 1;
     if (e.target instanceof HTMLInputElement) return;
-    if (e.code === 'KeyM') {
-      menu.hidden = !menu.hidden;
-      if (!menu.hidden) { document.exitPointerLock(); intro.hidden = true; q.value = ''; q.dispatchEvent(new Event('input')); q.focus(); }
-      else canvas.requestPointerLock();
-    }
+    if (e.code === 'KeyM') toggleMenu();
   });
   if (params.has('nointro')) intro.hidden = true;
   const goto = params.get('place');

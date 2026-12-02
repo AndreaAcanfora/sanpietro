@@ -1,0 +1,99 @@
+import type { Player } from './player';
+
+/** True on phones and tablets (coarse pointer, touch screen). `?touch` forces it for testing on a desktop. */
+export function isTouch(): boolean {
+  return new URLSearchParams(location.search).has('touch') || matchMedia('(pointer: coarse)').matches;
+}
+
+/**
+ * Mobile controls in landscape, as in third/first-person mobile games:
+ * - left half: floating joystick (appears where the thumb lands), push further to run;
+ * - right half: drag to look around;
+ * - buttons: jump (up while flying), down (flying), fly, places, fullscreen.
+ */
+export function setupTouch(player: Player, canvas: HTMLCanvasElement, toggleMenu: () => void) {
+  document.body.classList.add('touch');
+  const ui = document.createElement('div');
+  ui.id = 'touch';
+  ui.innerHTML = `
+    <div id="stick"><div id="knob"></div></div>
+    <button id="t-jump" class="tb big">⤒</button>
+    <button id="t-down" class="tb" hidden>⤓</button>
+    <button id="t-fly" class="tb">✈</button>
+    <button id="t-menu" class="tb">☰</button>
+    <button id="t-full" class="tb">⛶</button>`;
+  document.body.appendChild(ui);
+  const stick = ui.querySelector<HTMLDivElement>('#stick')!, knob = ui.querySelector<HTMLDivElement>('#knob')!;
+  const R = 60;   // joystick radius in CSS px
+  let moveId: number | null = null, lookId: number | null = null;
+  let ox = 0, oy = 0, lx = 0, ly = 0;
+
+  const showStick = (x: number, y: number) => {
+    stick.style.left = `${x - R}px`; stick.style.top = `${y - R}px`; stick.classList.add('on');
+  };
+  const onStart = (e: TouchEvent) => {
+    for (const t of Array.from(e.changedTouches)) {
+      if (t.clientX < innerWidth * 0.45 && moveId === null) {
+        moveId = t.identifier; ox = t.clientX; oy = t.clientY; showStick(ox, oy);
+      } else if (lookId === null) {
+        lookId = t.identifier; lx = t.clientX; ly = t.clientY;
+      }
+    }
+    e.preventDefault();
+  };
+  const onMove = (e: TouchEvent) => {
+    for (const t of Array.from(e.changedTouches)) {
+      if (t.identifier === moveId) {
+        let dx = t.clientX - ox, dy = t.clientY - oy;
+        const l = Math.hypot(dx, dy);
+        if (l > R) { dx *= R / l; dy *= R / l; }
+        knob.style.transform = `translate(${dx}px, ${dy}px)`;
+        player.stick.x = dx / R; player.stick.y = dy / R;
+      } else if (t.identifier === lookId) {
+        const k = 0.0055;
+        player.yaw -= (t.clientX - lx) * k;
+        player.pitch = Math.max(-1.5, Math.min(1.5, player.pitch - (t.clientY - ly) * k));
+        lx = t.clientX; ly = t.clientY;
+      }
+    }
+    e.preventDefault();
+  };
+  const onEnd = (e: TouchEvent) => {
+    for (const t of Array.from(e.changedTouches)) {
+      if (t.identifier === moveId) {
+        moveId = null; player.stick.x = player.stick.y = 0;
+        knob.style.transform = ''; stick.classList.remove('on');
+      } else if (t.identifier === lookId) lookId = null;
+    }
+  };
+  for (const el of [canvas]) {
+    el.addEventListener('touchstart', onStart, { passive: false });
+    el.addEventListener('touchmove', onMove, { passive: false });
+    el.addEventListener('touchend', onEnd);
+    el.addEventListener('touchcancel', onEnd);
+  }
+
+  // hold-type buttons map to the same keys as the keyboard
+  const hold = (id: string, code: string) => {
+    const b = ui.querySelector<HTMLButtonElement>(id)!;
+    b.addEventListener('touchstart', (e) => { e.preventDefault(); player.press(code, true); b.classList.add('down'); }, { passive: false });
+    const up = () => { player.press(code, false); b.classList.remove('down'); };
+    b.addEventListener('touchend', up); b.addEventListener('touchcancel', up);
+  };
+  hold('#t-jump', 'Space');
+  hold('#t-down', 'KeyC');
+  const tap = (id: string, fn: () => void) =>
+    ui.querySelector<HTMLButtonElement>(id)!.addEventListener('touchend', (e) => { e.preventDefault(); fn(); });
+  const down = ui.querySelector<HTMLButtonElement>('#t-down')!, fly = ui.querySelector<HTMLButtonElement>('#t-fly')!;
+  tap('#t-fly', () => { player.toggleFly(); down.hidden = !player.fly; fly.classList.toggle('active', player.fly); });
+  tap('#t-menu', toggleMenu);
+  tap('#t-full', () => enterLandscape());
+}
+
+/** Fullscreen and landscape lock where the browser allows it (Android Chrome; iPhone Safari ignores both). */
+export function enterLandscape() {
+  const d = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void };
+  const p = d.requestFullscreen ? d.requestFullscreen({ navigationUI: 'hide' }) : (d.webkitRequestFullscreen?.(), Promise.resolve());
+  Promise.resolve(p).then(() => (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape'))
+    .catch(() => { /* not supported */ });
+}
