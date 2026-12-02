@@ -154,27 +154,41 @@ diffuseColor.a = 1.0;
 const loader = new GLTFLoader();
 const library = new Map<string, Promise<THREE.Group>>();
 
-/** Loads assets/library/<name>.glb once; lamp glass (material `lamp_light`) glows with `night`. */
-export function libraryAsset(name: string, night: { value: number }): Promise<THREE.Group> {
+function prepare(g: THREE.Group, night: { value: number }): THREE.Group {
+  g.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    m.castShadow = true;
+    m.receiveShadow = true;
+    const mat = m.material as THREE.MeshStandardMaterial;
+    if (mat.name === 'lamp_light') {
+      mat.emissive = new THREE.Color(0xffc27a);
+      mat.onBeforeCompile = (sh) => {
+        sh.uniforms.uNight = night;
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;')
+          .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance = vec3(1.0, 0.72, 0.42) * 2.4 * uNight;');
+      };
+    }
+  });
+  return g;
+}
+
+/** Loads assets/library/<name>.glb once, with its light copy <name>_lo.glb (about a third of the triangles,
+ * built by assets/src/library.py) used beyond 35 m; lamp glass (material `lamp_light`) glows with `night`. */
+export function libraryAsset(name: string, night: { value: number }): Promise<THREE.Object3D> {
   let p = library.get(name);
   if (!p) {
-    p = loader.loadAsync(`${BASE}library/${name}.glb`).then((g) => {
-      g.scene.traverse((o) => {
-        const m = o as THREE.Mesh;
-        if (!m.isMesh) return;
-        m.castShadow = true;
-        m.receiveShadow = true;
-        const mat = m.material as THREE.MeshStandardMaterial;
-        if (mat.name === 'lamp_light') {
-          mat.emissive = new THREE.Color(0xffc27a);
-          mat.onBeforeCompile = (sh) => {
-            sh.uniforms.uNight = night;
-            sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;')
-              .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance = vec3(1.0, 0.72, 0.42) * 2.4 * uNight;');
-          };
-        }
-      });
-      return g.scene;
+    p = Promise.all([loader.loadAsync(`${BASE}library/${name}.glb`),
+      loader.loadAsync(`${BASE}library/${name}_lo.glb`).catch(() => undefined)]).then(([hi, lo]) => {
+      const lod = new THREE.LOD();
+      lod.addLevel(prepare(hi.scene, night), 0);
+      if (lo) {
+        const l = prepare(lo.scene, night);
+        l.traverse((o) => { o.castShadow = false; });
+        lod.addLevel(l, 35);
+      }
+      lod.autoUpdate = true;
+      return lod as unknown as THREE.Group;
     });
     library.set(name, p);
   }
@@ -330,7 +344,7 @@ export function ficusMicrocarpa(t: PlantSpec, seed: number): THREE.Group {
   // dense, slightly flattened dome from about 2.9 m to the top
   const crownC = new THREE.Vector3(0, (crownBottom + t.h) / 2, 0);
   const H = (t.h - crownBottom) / 2;
-  g.add(cards(1700, 1.5, photoLeaves(), (i, o, n) => {
+  g.add(cards(1200, 1.75, photoLeaves(), (i, o, n) => {
     if (i % 5 === 0) {
       const tip = tips[Math.floor(r() * tips.length)];
       o.set((r() - 0.5) * 2.0, (r() - 0.3) * 1.0, (r() - 0.5) * 2.0).add(tip);
