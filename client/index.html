@@ -4,6 +4,10 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="San Pietro" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="theme-color" content="#0a1928" />
     <title>San Pietro 1:1</title>
@@ -12,6 +16,7 @@
   <body>
     <canvas id="view"></canvas>
     <div id="rotate">↻<br>Ruota il telefono in orizzontale</div>
+    <div id="ios-full" hidden><div class="card"><b>Schermo intero su iPhone</b><br>Safari non lo permette alle pagine: installa il gioco come app.<br><br>1. Tocca <b>Condividi</b> (il quadrato con la freccia)<br>2. <b>Aggiungi alla schermata Home</b><br>3. Apri <b>San Pietro</b> dalla Home: parte a schermo intero<br><br><button>OK</button></div></div>
     <div id="hud"></div>
     <div id="place"></div>
     <div id="clock"></div>

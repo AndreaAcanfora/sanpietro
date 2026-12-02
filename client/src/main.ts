@@ -158,7 +158,19 @@ async function main() {
     if (!menu.hidden) { if (!touch) document.exitPointerLock(); intro.hidden = true; q.value = ''; q.dispatchEvent(new Event('input')); if (!touch) q.focus(); }
     else lock();
   };
-  if (touch) setupTouch(player, canvas, toggleMenu);
+  // time of day: real Carloforte time, or fixed day / sunset / night (button ☀ on phones, key Y on desktop)
+  const modes: [string, number | null][] = [['Giorno (11:00)', 11], ['Tramonto (17:00)', 17], ['Notte (22:00)', 22], ['Ora reale', null]];
+  let mode = -1;
+  const realSpeed = daynight.speed;
+  const cycleTime = () => {
+    mode = (mode + 1) % modes.length;
+    const [label, h] = modes[mode];
+    if (h === null) { const d = new Date(); daynight.setHours(Number(d.toLocaleString('en-GB', { timeZone: 'Europe/Rome', hour: 'numeric', hour12: false })) + d.getMinutes() / 60); daynight.speed = realSpeed; }
+    else { daynight.setHours(h); daynight.speed = 0; }
+    return label;
+  };
+  addEventListener('keydown', (e) => { if (e.code === 'KeyY' && !(e.target instanceof HTMLInputElement)) cycleTime(); });
+  if (touch) setupTouch(player, canvas, toggleMenu, cycleTime);
   addEventListener('keydown', (e) => {
     if (e.code === 'KeyH') hud.hidden = !hud.hidden;
     if (e.code === 'BracketRight') daynight.setHours(daynight.clock.hours + 1);
