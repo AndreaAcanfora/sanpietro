@@ -46,7 +46,16 @@ MATERIALS = {
 
 # ----------------------------------------------------------------------------- geometry helpers
 
+# Level of detail: 1.0 for the full model, lower for the light "_lo" copy used beyond 35 m (client props.ts).
+LOD = 1.0
+
+
+def _n(v, lo):
+    return max(lo, int(round(v * LOD)))
+
+
 def lathe(profile, seg=32, mod=None, cap_top=True, cap_bottom=True) -> trimesh.Trimesh:
+    seg = _n(seg, 6)
     """Surface of revolution around +Y. profile: [(radius, y), ...] bottom to top.
     mod(theta, y) -> radius multiplier (flutes, lobes)."""
     prof = np.asarray(profile, float)
@@ -80,6 +89,9 @@ def lathe(profile, seg=32, mod=None, cap_top=True, cap_bottom=True) -> trimesh.T
 
 def tube(points, radius, sides=8, radius_end=None) -> trimesh.Trimesh:
     """Tube along a 3D polyline (parallel-transport frames), optional taper."""
+    sides = _n(sides, 3)
+    if LOD < 1 and len(points) > 6:
+        points = list(points)[::2] + ([points[-1]] if (len(points) - 1) % 2 else [])
     P = np.asarray(points, float)
     n = len(P)
     radii = np.linspace(radius, radius if radius_end is None else radius_end, n)
@@ -137,6 +149,7 @@ def box(sx, sy, sz, at=(0, 0, 0), rot_y=0.0) -> trimesh.Trimesh:
 
 
 def disc(r, thick, at, axis="y", seg=24) -> trimesh.Trimesh:
+    seg = _n(seg, 6)
     m = trimesh.creation.cylinder(radius=r, height=thick, sections=seg)
     if axis == "y":
         m.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [1, 0, 0]))
@@ -765,6 +778,10 @@ ASSETS = {
 if __name__ == "__main__":
     import json
     index = [fn().save(name) for name, fn in ASSETS.items()]
+    LOD = 0.3                                   # light copies for distance
+    for name, fn in ASSETS.items():
+        fn().save(name + "_lo")
+    LOD = 1.0
     (OUT / "index.json").write_text(json.dumps(index, indent=1) + "\n")
     for a in index:
         print(f"{a['name']:28s} {a['triangles']:7d} tris  {a['size_m']}")

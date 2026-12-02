@@ -224,8 +224,8 @@ export class Trees {
   private meshes: THREE.InstancedMesh[][] = [];  // [class][lod]
   private last = new THREE.Vector3(1e9, 0, 1e9);
   private dirty = true;
-  near = 260;      // detailed trees within (m)
-  far = 1800;      // trees drawn within (m)
+  near = 200;      // detailed trees within (m)
+  far = 1500;      // trees drawn within (m)
   shrubFar = 650;  // shrubs drawn within (m)
   exclusions: { x: number; z: number; r: number }[] = [];
   loadRadius = 2000;

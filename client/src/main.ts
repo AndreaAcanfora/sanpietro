@@ -191,6 +191,31 @@ async function main() {
     for (const el of Array.from(document.body.children)) if (el !== canvas) (el as HTMLElement).style.display = 'none';
   }
 
+  // ?stats: triangles drawn per scene group and per hero child, printed on the console (scripts/scene_stats.mjs)
+  if (params.has('stats')) {
+    const tris = (o: THREE.Object3D) => {
+      let t = 0;
+      o.traverseVisible((c) => {
+        const m = c as THREE.Mesh;
+        if (!m.isMesh || !m.geometry) return;
+        const g = m.geometry;
+        const n = (g.index ? g.index.count : g.attributes.position.count) / 3;
+        t += n * ((c as THREE.InstancedMesh).isInstancedMesh ? (c as THREE.InstancedMesh).count : 1);
+      });
+      return t;
+    };
+    setTimeout(() => {
+      const named: [string, THREE.Object3D][] = [['terrain', terrain.group], ['buildings', buildings], ['walls', walls.group],
+        ['trees', trees.group], ['boats', boats.group], ['heroes', heroes.group], ['models', community.group]];
+      const out: Record<string, number> = {};
+      for (const [k, o] of named) out[k] = Math.round(tris(o) / 1000);
+      const kids: Record<string, number> = {};
+      heroes.group.children.forEach((c) => { const k = c.name || c.type + ':' + (c.children[0]?.name ?? ''); kids[k] = (kids[k] ?? 0) + tris(c); });
+      const top = Object.entries(kids).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, v]) => `${k}=${Math.round(v / 1000)}k`);
+      console.log('STATS ktris ' + JSON.stringify(out) + ' heroTop ' + top.join(' '));
+    }, 20000);
+  }
+
   function frame() {
     timer.update();
     const dt = Math.min(timer.getDelta(), 0.1);

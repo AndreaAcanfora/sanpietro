@@ -4,7 +4,7 @@ import { BASE, loadHeights, sampleGrid, type TileInfo, type World } from './worl
 const SKIRT = 6;
 
 /** Grid mesh from a height array (row 0 = north), with skirts against cracks between LODs. */
-export function gridGeometry(h: Float32Array, n: number, rowsN: number, step: number, stride: number): THREE.BufferGeometry {
+export function gridGeometry(h: Float32Array, n: number, rowsN: number, step: number, stride: number, dropBelow?: number): THREE.BufferGeometry {
   const w = Math.floor((n - 1) / stride) + 1;
   const hh = Math.floor((rowsN - 1) / stride) + 1;
   const vcount = w * hh + 2 * (w + hh) * 1;
@@ -29,6 +29,8 @@ export function gridGeometry(h: Float32Array, n: number, rowsN: number, step: nu
   for (let r = 0; r < hh - 1; r++) {
     for (let c = 0; c < w - 1; c++) {
       const a = r * w + c, b = a + 1, d = a + w, e = d + 1;
+      // far terrain: no cells that lie entirely under the sea (hidden by the opaque far water)
+      if (dropBelow !== undefined && Math.max(pos[a * 3 + 1], pos[b * 3 + 1], pos[d * 3 + 1], pos[e * 3 + 1]) < dropBelow) continue;
       idx.push(a, d, b, b, d, e);
     }
   }
@@ -183,7 +185,7 @@ export class Terrain {
     const farLights = await this.texLoader.loadAsync(BASE + 'far_lights.png').catch(() => this.black);
     const f = this.world.far;
     this.farHeights = await loadHeights('far.bin');
-    const geo = gridGeometry(this.farHeights, f.w, f.h, f.step, 1);
+    const geo = gridGeometry(this.farHeights, f.w, f.h, f.step, 1, -6);
     const tex = await this.texLoader.loadAsync(BASE + 'far.jpg');
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = this.anisotropy;
@@ -253,7 +255,8 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
       if (!wanted.has(key) && t.state === 'ready') this.drop(key, t);
     }
     for (const { key, d } of want) {
-      const stride = d < this.near ? 1 : 4;
+      // four levels of detail (tile centre distance): 2 m, 4 m, 8 m, 16 m between vertices
+      const stride = d < 200 ? 1 : d < 450 ? 2 : d < 800 ? 4 : 8;
       const t = this.tiles.get(key);
       if (!t) {
         if (this.inflight < 6) this.load(key, stride);
