@@ -10,10 +10,23 @@ import { BASE, type BuildingIndex } from './world';
  *   uv  = (metres along this wall edge, metres above ground)
  *   uv1 = (wall edge length, eave height above ground)
  */
+let plasterTex: THREE.Texture | undefined;
+/** Pebble-dash plaster (owner's photo IMG_4160), greyscale, 0.6 m tile: half of the buildings use it. */
+function plaster(): THREE.Texture {
+  if (!plasterTex) {
+    plasterTex = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/intonaco.jpg`);
+    plasterTex.wrapS = plasterTex.wrapT = THREE.RepeatWrapping;
+    plasterTex.colorSpace = THREE.NoColorSpace;
+    plasterTex.anisotropy = 8;
+  }
+  return plasterTex;
+}
+
 export function buildingMaterial(night: { value: number } = { value: 0 }): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0 });
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uNight = night;
+    sh.uniforms.uPlaster = { value: plaster() };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
 #ifndef USE_UV1
@@ -26,7 +39,7 @@ vWPos2 = (modelMatrix * vec4(position, 1.0)).xyz;`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
 varying vec2 vWall; varying vec2 vEdge; varying float vKind; varying vec3 vWPos2;
-uniform float uNight;
+uniform float uNight; uniform sampler2D uPlaster;
 float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }`)
       .replace('#include <color_fragment>', `// vertex colours are stored as sRGB bytes: convert to linear here
 diffuseColor.rgb *= pow(vColor.rgb, vec3(2.2));
@@ -43,6 +56,13 @@ if (ashlar) {
   float joint = smoothstep(0.0, 0.035, min(fx, 1.0 - fx) * blockLen) * smoothstep(0.0, 0.05, min(fy, 1.0 - fy) * 0.42);
   float tone = 0.82 + 0.3 * hash12(vec2(bi, course)) + 0.06 * hash12(floor(vWall * 23.0));
   diffuseColor.rgb *= tone * mix(0.55, 1.0, joint);
+}
+if (vKind > 0.25 && !ashlar && hash12(vec2(vEdge.y * 13.1, 0.7)) < 0.5) {
+  // rough pebble-dash plaster on half of the buildings (chosen by eave height: the same for every wall of a
+  // building); the relief fades out with distance, where it would only shimmer
+  float relief = clamp(1.0 + (texture2D(uPlaster, vWall / 0.6).r - 0.87) * 3.2, 0.55, 1.25);
+  float far = smoothstep(40.0, 110.0, length(vWPos2 - cameraPosition));
+  diffuseColor.rgb *= mix(relief, 1.0, far);
 }
 if (vKind > 0.25) {
   // weathering: darker plinth, faint vertical streaks
