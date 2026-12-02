@@ -1,0 +1,25 @@
+{
+  "name": "Bunker brewpub (Piazza della Repubblica 21-24) with its dehors",
+  "x": 3312.2,
+  "z": -630.4,
+  "yaw": -0.2335,
+  "replaces": [
+    "add_repubblica_bunker"
+  ],
+  "license": "CC BY-SA 4.0",
+  "author": "AndreaAcanfora",
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Piazza della Repubblica, December 2026 (IMG_4160-4169)",
+      "note": "facade, doors, windows, balustrades, pergola, planters; plaster texture from the close-up IMG_4160"
+    },
+    {
+      "photo": "lidar:Regione Sardegna 2008",
+      "note": "outline and height"
+    },
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "hipped roof and solar panels"
+    }
+  ]
+}

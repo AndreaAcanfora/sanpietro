@@ -85,7 +85,14 @@ for x in (3321.2, 3323.4, 3325.6, 3327.8, 3330.0):
 for z in (-660.4, -662.3):
     props.append({"asset": "lattice_screen", "x": 3331.4, "z": z, "yaw": math.pi / 2})
 # bar Bunker (photos 4105, 4106): pergola against the facade, by the cobbled lane
-props.append({"asset": "pergola_bunker", "x": 3315.3, "z": -629.6, "yaw": -0.233})
+# Bunker: building, pergola and planters are the model assets/models/bunker (photos 4160-4169);
+# its wall lanterns on curled brackets: front between n. 22 and the pergola, and on Via Segni
+W, U, V = (3312.2, -630.4), (0.973, 0.231), (-0.231, 0.973)
+bw = lambda mx, mz: (round(W[0] + mx * U[0] + mz * V[0], 2), round(W[1] + mx * U[1] + mz * V[1], 2))
+fx, fz = bw(6.4, 0.0)
+props.append({"asset": "lamp_wall_bracket", "x": fx, "z": fz, "yaw": -0.2335, "dy": 4.35})
+wx, wz = bw(-0.03, 4.3)
+props.append({"asset": "lamp_wall_bracket", "x": wx, "z": wz, "yaw": 1.376, "dy": 4.9})
 # planters (4107-4110): terracotta troughs by Tabarka, barrels with prickly pears by AMARSI, white ones by the optician
 for x, z in ((3322.4, -666.3), (3324.3, -666.0), (3327.6, -665.7)):
     props.append({"asset": "planter_terracotta", "x": x, "z": z, "yaw": 0.13})
@@ -112,8 +119,6 @@ lantern_points = [
     (3296.0, -657.9),   # same, towards the church (4095)
     (3294.0, -649.4),   # pink corner with travertine ground floor, towards the church (4095)
     (3322.6, -667.0),   # cream house by the stairs (4097, 4099)
-    (3324.5, -627.8),   # Bunker, east (4091)
-    (3318.0, -629.4),   # Bunker, by the cobbled lane (4105, 4106)
     (3298.4, -646.4),   # Miamar corner, side on the square (4104)
     (3321.4, -670.5),   # lane to the stairs (4109)
 ]
