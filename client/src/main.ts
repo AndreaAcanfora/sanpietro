@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
-import { buildingMaterial, loadBuildings } from './buildings';
+import { buildingMaterial, Buildings } from './buildings';
 import { Boats, Trees, Walls, wallMaterial, type Boat, type DetailsIndex } from './details';
 import { DayNight, loadLamps } from './daynight';
-import { loadHeroes } from './hero';
-import { loadModels } from './models';
+import { Heroes } from './hero';
+import { Models } from './models';
 import { previewAsset } from './preview';
 import { Player } from './player';
 import { Terrain } from './terrain';
@@ -71,7 +71,8 @@ async function main() {
   scene.add(water.mesh);
 
   const status = $('status');
-  const buildings = await loadBuildings(bindex, buildingMaterial(daynight.night), (d, t) => { status.textContent = `Edifici ${d}/${t}…`; });
+  const buildingStream = new Buildings(bindex, buildingMaterial(daynight.night));
+  const buildings = buildingStream.group;
   scene.add(buildings);
 
   const details = await loadJSON<DetailsIndex>('details.json');
@@ -80,11 +81,13 @@ async function main() {
   const trees = new Trees(details);
   const boats = new Boats(await loadJSON<Boat[]>('boats.json'));
   scene.add(walls.group, trees.group, boats.group);
-  const heroes = await loadHeroes(wallMat, daynight.night, (x, z) => terrain.heightAt(x, z));
+  const heroes = new Heroes(wallMat, daynight.night);
+  await heroes.init();
   scene.add(heroes.group);
   trees.setExclusions(heroes.exclusions);
   for (const h of heroes.heroes) places.unshift({ name: h.name, x: h.x, z: h.z, y: 0, kind: 'piazza' });
-  const community = await loadModels();
+  const community = new Models();
+  await community.init();
   scene.add(community.group);
   if (community.models.length) {
     $('credits').textContent += ' · Models: ' + community.models.map((m) => `${m.name} (${m.author}, ${m.license})`).join(', ');
@@ -105,6 +108,11 @@ async function main() {
   const sy = params.has('y') ? Number(params.get('y')) : params.has('above') ? terrain.heightAt(sx, sz) + Number(params.get('above')) : undefined;
   player.place(sx, sz, Number(params.get('yaw') ?? 1.9), sy);
   player.pitch = Number(params.get('pitch') ?? 0);
+  // what is visible from the start point first; the rest streams in while playing (frame loop)
+  status.textContent = 'Caricamento della zona…';
+  const groundAt = () => player.pos.y - terrain.heightAt(player.pos.x, player.pos.z);
+  await Promise.all([buildingStream.update(player.pos.x, player.pos.z, groundAt()),
+    heroes.update(player.pos.x, player.pos.z), community.update(player.pos.x, player.pos.z)]);
 
   // HUD, places menu
   const hud = $('hud');
@@ -227,6 +235,9 @@ async function main() {
       terrain.update(player.pos.x, player.pos.z);
       walls.update(player.pos.x, player.pos.z);
       trees.update(player.pos);
+      buildingStream.update(player.pos.x, player.pos.z, player.pos.y - terrain.heightAt(player.pos.x, player.pos.z));
+      heroes.update(player.pos.x, player.pos.z);
+      community.update(player.pos.x, player.pos.z);
     }
     trees.time.value = t;
     if (Math.floor(t * 30) !== Math.floor((t - dt) * 30)) boats.update(t);
