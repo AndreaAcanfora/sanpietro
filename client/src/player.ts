@@ -15,6 +15,11 @@ export class Player {
   private onGround = false;
   private keys = new Set<string>();
   locked = false;
+  /** touch joystick: x right, y down, each -1..1 (touch.ts) */
+  stick = { x: 0, y: 0 };
+
+  /** virtual key from the touch buttons */
+  press(code: string, on: boolean) { if (on) this.keys.add(code); else this.keys.delete(code); }
 
   constructor(private camera: THREE.PerspectiveCamera, private ground: Ground, private dom: HTMLElement) {
     addEventListener('keydown', (e) => {
@@ -53,10 +58,13 @@ export class Player {
     if (k.has('ArrowUp')) this.pitch = Math.min(this.pitch + dt * 1.2, 1.5);
     if (k.has('ArrowDown')) this.pitch = Math.max(this.pitch - dt * 1.2, -1.5);
 
-    const fwd = (k.has('KeyW') ? 1 : 0) - (k.has('KeyS') ? 1 : 0);
-    const side = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0);
-    const run = k.has('ShiftLeft') || k.has('ShiftRight');
-    const speed = this.fly ? (run ? 180 : 40) : (run ? 9 : 3.2);
+    const amount = Math.min(Math.hypot(this.stick.x, this.stick.y), 1);
+    const fwd = (k.has('KeyW') ? 1 : 0) - (k.has('KeyS') ? 1 : 0) - this.stick.y;
+    const side = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0) + this.stick.x;
+    // joystick: speed grows with how far it is pushed, running at the rim
+    const run = k.has('ShiftLeft') || k.has('ShiftRight') || amount > 0.92;
+    const scale = amount > 0 && !k.has('KeyW') && !k.has('KeyS') && !k.has('KeyA') && !k.has('KeyD') ? Math.max(amount, 0.3) : 1;
+    const speed = (this.fly ? (run ? 180 : 40) : (run ? 9 : 3.2)) * scale;
     const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
     // forward = (-sin(yaw), -cos(yaw)) in x/z, right = (cos(yaw), -sin(yaw))
     let mx = -sy * fwd + cy * side;

@@ -18,3 +18,26 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #9fb8cc; fon
 #places small { opacity: .55; margin-left: 6px; }
 #places input { width: calc(100% - 16px); margin: 0 8px 8px; padding: 6px 8px; border-radius: 6px; border: 1px solid #fff4; background: #0006; color: #fff; font: inherit; }
 #clock { position: fixed; top: 10px; right: 12px; font: 600 15px ui-monospace, monospace; text-shadow: 0 1px 3px #000a; pointer-events: none; }
+
+/* ---- touch controls (touch.ts) ---- */
+body.touch, body.touch canvas { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
+#touch { position: fixed; inset: 0; pointer-events: none; }
+#stick { position: fixed; width: 120px; height: 120px; border-radius: 50%; background: rgba(255,255,255,.12); border: 2px solid rgba(255,255,255,.35); opacity: 0; transition: opacity .15s; }
+#stick.on { opacity: 1; }
+#knob { position: absolute; left: 35px; top: 35px; width: 50px; height: 50px; border-radius: 50%; background: rgba(255,255,255,.55); }
+.tb { position: fixed; pointer-events: auto; width: 56px; height: 56px; border-radius: 50%; border: 2px solid rgba(255,255,255,.45); background: rgba(10,25,40,.45); color: #fff; font-size: 22px; touch-action: none; }
+.tb.big { width: 76px; height: 76px; font-size: 30px; }
+.tb.down, .tb.active { background: rgba(240,194,122,.6); }
+#t-jump { right: calc(24px + env(safe-area-inset-right)); bottom: 28px; }
+#t-down { right: calc(110px + env(safe-area-inset-right)); bottom: 24px; }
+#t-fly { right: calc(34px + env(safe-area-inset-right)); bottom: 118px; }
+#t-menu { right: calc(24px + env(safe-area-inset-right)); top: 16px; }
+#t-full { right: calc(90px + env(safe-area-inset-right)); top: 16px; }
+body.touch #places { min-width: 0; width: min(420px, 90vw); max-height: 80vh; }
+body.touch #places button { padding: 9px 8px; }
+#rotate { display: none; }
+@media (orientation: portrait) and (pointer: coarse) {
+  #rotate { display: grid; place-content: center; text-align: center; position: fixed; inset: 0; z-index: 50; background: #0a1928; color: #fff; font: 600 20px/1.6 system-ui; }
+}
+body.touch #credits { left: 50%; right: auto; transform: translateX(-50%); bottom: 4px; max-width: 46vw; font-size: 8px; line-height: 1.3; text-align: center; opacity: .75; }
+body.touch #clock { right: calc(170px + env(safe-area-inset-right)); }
