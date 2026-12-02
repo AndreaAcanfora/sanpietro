@@ -11,7 +11,7 @@ export function isTouch(): boolean {
  * - right half: drag to look around;
  * - buttons: jump (up while flying), down (flying), fly, places, fullscreen.
  */
-export function setupTouch(player: Player, canvas: HTMLCanvasElement, toggleMenu: () => void) {
+export function setupTouch(player: Player, canvas: HTMLCanvasElement, toggleMenu: () => void, cycleTime: () => string) {
   document.body.classList.add('touch');
   const ui = document.createElement('div');
   ui.id = 'touch';
@@ -21,7 +21,9 @@ export function setupTouch(player: Player, canvas: HTMLCanvasElement, toggleMenu
     <button id="t-down" class="tb" hidden>⤓</button>
     <button id="t-fly" class="tb">✈</button>
     <button id="t-menu" class="tb">☰</button>
-    <button id="t-full" class="tb">⛶</button>`;
+    <button id="t-time" class="tb">☀</button>
+    <button id="t-full" class="tb">⛶</button>
+    <div id="t-toast" hidden></div>`;
   document.body.appendChild(ui);
   const stick = ui.querySelector<HTMLDivElement>('#stick')!, knob = ui.querySelector<HTMLDivElement>('#knob')!;
   const R = 60;   // joystick radius in CSS px
@@ -87,11 +89,28 @@ export function setupTouch(player: Player, canvas: HTMLCanvasElement, toggleMenu
   const down = ui.querySelector<HTMLButtonElement>('#t-down')!, fly = ui.querySelector<HTMLButtonElement>('#t-fly')!;
   tap('#t-fly', () => { player.toggleFly(); down.hidden = !player.fly; fly.classList.toggle('active', player.fly); });
   tap('#t-menu', toggleMenu);
-  tap('#t-full', () => enterLandscape());
+  const toast = ui.querySelector<HTMLDivElement>('#t-toast')!;
+  let toastT = 0;
+  tap('#t-time', () => {
+    toast.textContent = cycleTime(); toast.hidden = false;
+    clearTimeout(toastT); toastT = window.setTimeout(() => { toast.hidden = true; }, 1600);
+  });
+  const full = ui.querySelector<HTMLButtonElement>('#t-full')!;
+  if (standalone()) full.hidden = true;          // already an installed app, full screen
+  tap('#t-full', () => {
+    if (isIOS()) { document.getElementById('ios-full')!.hidden = false; return; }
+    enterLandscape();
+  });
+  document.querySelector('#ios-full button')?.addEventListener('click', () => { document.getElementById('ios-full')!.hidden = true; });
 }
+
+const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const standalone = () => matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches ||
+  (navigator as Navigator & { standalone?: boolean }).standalone === true;
 
 /** Fullscreen and landscape lock where the browser allows it (Android Chrome; iPhone Safari ignores both). */
 export function enterLandscape() {
+  if (isIOS()) return;
   const d = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void };
   const p = d.requestFullscreen ? d.requestFullscreen({ navigationUI: 'hide' }) : (d.webkitRequestFullscreen?.(), Promise.resolve());
   Promise.resolve(p).then(() => (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape'))

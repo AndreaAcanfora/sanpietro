@@ -41,3 +41,13 @@ body.touch #places button { padding: 9px 8px; }
 }
 body.touch #credits { left: 50%; right: auto; transform: translateX(-50%); bottom: 4px; max-width: 46vw; font-size: 8px; line-height: 1.3; text-align: center; opacity: .75; }
 body.touch #clock { right: calc(170px + env(safe-area-inset-right)); }
+#t-time { right: calc(156px + env(safe-area-inset-right)); top: 16px; }
+#t-full { right: calc(90px + env(safe-area-inset-right)); top: 16px; }
+#t-full[hidden] { display: none; }
+#t-toast { position: fixed; top: 80px; left: 50%; transform: translateX(-50%); padding: 6px 14px; border-radius: 16px; background: rgba(10,25,40,.75); color: #fff; font: 600 15px system-ui; }
+#t-toast[hidden] { display: none; }
+body.touch #clock { right: calc(236px + env(safe-area-inset-right)); }
+#ios-full { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgba(10,25,40,.6); }
+#ios-full[hidden] { display: none; }
+#ios-full .card { max-width: 82vw; padding: 18px 22px; border-radius: 12px; background: #0a1928ee; color: #fff; font: 15px/1.5 system-ui; }
+#ios-full button { padding: 6px 22px; border-radius: 8px; border: 0; background: #f0c27a; font: 600 15px system-ui; }
