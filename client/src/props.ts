@@ -20,11 +20,13 @@ const merge = (gs: THREE.BufferGeometry[]) =>
  * .59 asphalt, .31 grass, .24/.16 terrazzo (grey / pink by colour), .08 porphyry cubetti in fan arcs.
  */
 const texCache = new Map<string, THREE.Texture>();
+/** Leaf clusters cut from the owner's photo of the ficus (IMG_4163), for every ficus crown. */
+export function photoLeaves(): THREE.Texture { return photoTex('ficus_foglie.png'); }
 function photoTex(name: string): THREE.Texture {
   let t = texCache.get(name);
   if (!t) {
     t = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/${name}`);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    if (!name.endsWith('.png')) t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 16;   // clamped by three.js to the GPU maximum
     texCache.set(name, t);
@@ -211,16 +213,6 @@ function canvasTexture(key: string, draw: (g: CanvasRenderingContext2D, r: () =>
   return t;
 }
 
-const smallLeaves = () => canvasTexture('ficus-microcarpa', (g, r) => {
-  for (let i = 0; i < 260; i++) {
-    const x = 14 + r() * 228, y = 14 + r() * 228, a = r() * Math.PI * 2, l = 10 + r() * 7, k = 0.65 + r() * 0.45;
-    const young = r() < 0.18;
-    g.save(); g.translate(x, y); g.rotate(a);
-    g.fillStyle = young ? `rgb(${Math.round(130 * k)},${Math.round(160 * k)},${Math.round(60 * k)})` : `rgb(${Math.round(52 * k)},${Math.round(86 * k)},${Math.round(44 * k)})`;
-    g.beginPath(); g.ellipse(0, 0, l, l * 0.55, 0, 0, Math.PI * 2); g.fill();
-    g.restore();
-  }
-});
 
 const palmFrond = () => canvasTexture('palm-frond', (g) => {
   // texture of a pinnate frond: rachis along x, leaflets at ±60° (u along the frond, v across)
@@ -338,7 +330,7 @@ export function ficusMicrocarpa(t: PlantSpec, seed: number): THREE.Group {
   // dense, slightly flattened dome from about 2.9 m to the top
   const crownC = new THREE.Vector3(0, (crownBottom + t.h) / 2, 0);
   const H = (t.h - crownBottom) / 2;
-  g.add(cards(2200, 1.1, smallLeaves(), (i, o, n) => {
+  g.add(cards(1700, 1.5, photoLeaves(), (i, o, n) => {
     if (i % 5 === 0) {
       const tip = tips[Math.floor(r() * tips.length)];
       o.set((r() - 0.5) * 2.0, (r() - 0.3) * 1.0, (r() - 0.5) * 2.0).add(tip);
