@@ -246,71 +246,106 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.45, 0.36, 0.2), step(0.93, sh2(f
   return g;
 }
 
-export async function loadHeroes(wallMat: THREE.Material, night: { value: number }, _heightAt?: (x: number, z: number) => number):
-  Promise<{ group: THREE.Group; heroes: Hero[]; exclusions: Exclusion[] }> {
+const heroLoader = new GLTFLoader();
+
+/** Everything of one hero area: facade details, paving, props, trees, benches, lanterns. */
+async function buildHero(h: Hero, wallMat: THREE.Material, night: { value: number }): Promise<THREE.Group> {
   const group = new THREE.Group();
-  let heroes: Hero[] = [];
-  try { heroes = await (await fetch(`${BASE}hero.json`)).json(); } catch { return { group, heroes, exclusions: [] }; }
-  const loader = new GLTFLoader();
-  for (const h of heroes) {
-    const g = await loader.loadAsync(BASE + h.glb);
-    g.scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.material = wallMat; m.castShadow = m.receiveShadow = true; } });
-    g.scene.position.set(h.x, 0, h.z);
-    group.add(g.scene);
-    if (h.ground) {
-      const gg = await loader.loadAsync(BASE + h.ground);
-      const pav = pavingMaterial();
-      gg.scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.material = pav; m.receiveShadow = true; } });
-      gg.scene.position.set(h.x, 0, h.z);
-      group.add(gg.scene);
-    }
-    const props = h.props ?? [];
-    await Promise.all(props.map(async (p, i) => {
-      if (p.asset) {
-        const obj = await libraryAsset(p.asset, night);
-        obj.position.set(p.x, p.y, p.z);
-        obj.rotation.y = p.yaw ?? 0;
-        group.add(obj);
-        const next = props[i + 1];
-        if (p.chain_to_next && next) {
-          const off = (q: HeroProp) => new THREE.Vector3(q.x, q.y + 0.8, q.z);
-          group.add(chain(off(p), off(next)));
-        }
-      } else if (p.kind === 'cable') {
-        const h = p.h ?? 6.5, sag = p.sag ?? 0.5;
-        const a = new THREE.Vector3(p.x, p.y + h, p.z), b = new THREE.Vector3(p.x2 ?? p.x, (p.y2 ?? p.y) + h, p.z2 ?? p.z);
-        const at = (t: number) => { const q = a.clone().lerp(b, t); q.y -= 4 * sag * t * (1 - t); return q; };
-        group.add(cable(Array.from({ length: 25 }, (_, k) => at(k / 24))));
-        for (const t of p.lamps ?? []) {
-          const lamp = await libraryAsset('lamp_hanging', night);
-          lamp.position.copy(at(t));
-          group.add(lamp);
-        }
-      } else if (p.kind === 'flower_bed') {
-        const bed = flowerBed(p.rx ?? 4, p.rz ?? 3, p.seat_from ?? 0, p.seat_to ?? 120, i + 7);
-        bed.position.set(p.x, p.y, p.z);
-        group.add(bed);
-      }
-    }));
-    h.trees.forEach((t, i) => {
-      if (h.benches && t.bench !== 0) {
-        const b = ringBench(t.bench ?? 3.3);
-        b.position.set(t.x, t.y - 0.02, t.z);
-        b.rotation.y = i * 0.4;
-        group.add(b);
-      }
-      const sp = (t.species ?? '').toLowerCase();
-      if (sp === 'ficus_microcarpa') { group.add(ficusMicrocarpa(t, 3000 + i * 31)); return; }
-      if (sp === 'phoenix' || sp === 'phoenix_ivy') { group.add(phoenixPalm(t, 4000 + i * 17, sp === 'phoenix_ivy')); return; }
-      if (sp === 'chamaerops') { group.add(chamaeropsClump(t, 5000 + i * 13)); return; }
-      group.add(detailedTree(t, 1000 + i * 77));
-    });
-    for (const l of h.lanterns ?? []) {
-      const lamp = await libraryAsset('lamp_wall_bracket', night);
-      lamp.position.set(l.x, l.y, l.z);
-      lamp.rotation.y = l.yaw;
-      group.add(lamp);
-    }
+  group.name = h.id;
+  const loader = heroLoader;
+  const g = await loader.loadAsync(BASE + h.glb);
+  g.scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.material = wallMat; m.castShadow = m.receiveShadow = true; } });
+  g.scene.position.set(h.x, 0, h.z);
+  group.add(g.scene);
+  if (h.ground) {
+    const gg = await loader.loadAsync(BASE + h.ground);
+    const pav = pavingMaterial();
+    gg.scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.material = pav; m.receiveShadow = true; } });
+    gg.scene.position.set(h.x, 0, h.z);
+    group.add(gg.scene);
   }
-  return { group, heroes, exclusions: heroes.map((h) => ({ x: h.x, z: h.z, r: h.exclude })) };
+  const props = h.props ?? [];
+  await Promise.all(props.map(async (p, i) => {
+    if (p.asset) {
+      const obj = await libraryAsset(p.asset, night);
+      obj.position.set(p.x, p.y, p.z);
+      obj.rotation.y = p.yaw ?? 0;
+      group.add(obj);
+      const next = props[i + 1];
+      if (p.chain_to_next && next) {
+        const off = (q: HeroProp) => new THREE.Vector3(q.x, q.y + 0.8, q.z);
+        group.add(chain(off(p), off(next)));
+      }
+    } else if (p.kind === 'cable') {
+      const h = p.h ?? 6.5, sag = p.sag ?? 0.5;
+      const a = new THREE.Vector3(p.x, p.y + h, p.z), b = new THREE.Vector3(p.x2 ?? p.x, (p.y2 ?? p.y) + h, p.z2 ?? p.z);
+      const at = (t: number) => { const q = a.clone().lerp(b, t); q.y -= 4 * sag * t * (1 - t); return q; };
+      group.add(cable(Array.from({ length: 25 }, (_, k) => at(k / 24))));
+      for (const t of p.lamps ?? []) {
+        const lamp = await libraryAsset('lamp_hanging', night);
+        lamp.position.copy(at(t));
+        group.add(lamp);
+      }
+    } else if (p.kind === 'flower_bed') {
+      const bed = flowerBed(p.rx ?? 4, p.rz ?? 3, p.seat_from ?? 0, p.seat_to ?? 120, i + 7);
+      bed.position.set(p.x, p.y, p.z);
+      group.add(bed);
+    }
+  }));
+  h.trees.forEach((t, i) => {
+    if (h.benches && t.bench !== 0) {
+      const b = ringBench(t.bench ?? 3.3);
+      b.position.set(t.x, t.y - 0.02, t.z);
+      b.rotation.y = i * 0.4;
+      group.add(b);
+    }
+    const sp = (t.species ?? '').toLowerCase();
+    if (sp === 'ficus_microcarpa') { group.add(ficusMicrocarpa(t, 3000 + i * 31)); return; }
+    if (sp === 'phoenix' || sp === 'phoenix_ivy') { group.add(phoenixPalm(t, 4000 + i * 17, sp === 'phoenix_ivy')); return; }
+    if (sp === 'chamaerops') { group.add(chamaeropsClump(t, 5000 + i * 13)); return; }
+    group.add(detailedTree(t, 1000 + i * 77));
+  });
+  for (const l of h.lanterns ?? []) {
+    const lamp = await libraryAsset('lamp_wall_bracket', night);
+    lamp.position.set(l.x, l.y, l.z);
+    lamp.rotation.y = l.yaw;
+    group.add(lamp);
+  }
+  return group;
+}
+
+/**
+ * Hero areas are built when the player comes within LOAD m of their centre and hidden beyond DROP m (kept in
+ * memory, so coming back is instant). hero.json is small and read at start: exclusions and places are known
+ * before any area is loaded.
+ */
+export class Heroes {
+  group = new THREE.Group();
+  heroes: Hero[] = [];
+  exclusions: Exclusion[] = [];
+  static LOAD = 420;
+  static DROP = 650;
+  private built = new Map<string, Promise<THREE.Group>>();
+  constructor(private wallMat: THREE.Material, private night: { value: number }) {}
+
+  async init() {
+    try { this.heroes = await (await fetch(`${BASE}hero.json`)).json(); } catch { this.heroes = []; }
+    this.exclusions = this.heroes.map((h) => ({ x: h.x, z: h.z, r: h.exclude }));
+  }
+
+  /** Load what is near (x, z); resolves when the areas within LOAD m are in the scene. */
+  update(x: number, z: number): Promise<unknown> {
+    const waits: Promise<unknown>[] = [];
+    for (const h of this.heroes) {
+      const d = Math.hypot(h.x - x, h.z - z);
+      if (d < Heroes.LOAD) {
+        let p = this.built.get(h.id);
+        if (!p) { p = buildHero(h, this.wallMat, this.night); this.built.set(h.id, p); }
+        waits.push(p.then((g) => { if (!g.parent) this.group.add(g); }));
+      } else if (d > Heroes.DROP) {
+        this.built.get(h.id)?.then((g) => { if (Math.hypot(h.x - x, h.z - z) > Heroes.DROP) this.group.remove(g); });
+      }
+    }
+    return Promise.all(waits);
+  }
 }

@@ -105,23 +105,42 @@ roughnessFactor = clamp(roughnessFactor + wallRough, 0.15, 1.0);`);
   return mat;
 }
 
-export async function loadBuildings(index: BuildingIndex, mat: THREE.Material, onProgress: (done: number, total: number) => void): Promise<THREE.Group> {
-  const group = new THREE.Group();
-  const loader = new GLTFLoader();
-  let done = 0;
-  await Promise.all(index.chunks.map(async (c) => {
-    const gltf = await loader.loadAsync(`${BASE}buildings/${c.x}_${c.y}.glb`);
-    gltf.scene.traverse((o) => {
-      if ((o as THREE.Mesh).isMesh) {
-        const m = o as THREE.Mesh;
-        m.material = mat;
-        m.castShadow = true;
-        m.receiveShadow = true;
+/**
+ * Building chunks (1 km) streamed around the player: loaded within RADIUS m of the chunk centre (more when
+ * flying high), unloaded and freed beyond RADIUS + 900 m.
+ */
+export class Buildings {
+  group = new THREE.Group();
+  static RADIUS = 2300;
+  private loader = new GLTFLoader();
+  private chunks = new Map<string, THREE.Object3D | 'loading'>();
+  constructor(private index: BuildingIndex, private mat: THREE.Material) {}
+
+  update(x: number, z: number, height = 0): Promise<unknown> {
+    const C = this.index.chunk, R = Buildings.RADIUS + 3 * Math.max(height, 0);
+    const waits: Promise<unknown>[] = [];
+    for (const c of this.index.chunks) {
+      const key = `${c.x}_${c.y}`;
+      const d = Math.hypot((c.x + 0.5) * C - x, -(c.y + 0.5) * C - z);
+      const have = this.chunks.get(key);
+      if (d < R && !have) {
+        this.chunks.set(key, 'loading');
+        waits.push(this.loader.loadAsync(`${BASE}buildings/${key}.glb`).then((gltf) => {
+          gltf.scene.traverse((o) => {
+            const m = o as THREE.Mesh;
+            if (m.isMesh) { m.material = this.mat; m.castShadow = true; m.receiveShadow = true; }
+          });
+          gltf.scene.position.set(c.x * C, 0, -c.y * C);
+          if (this.chunks.get(key) !== 'loading') return;   // dropped meanwhile
+          this.chunks.set(key, gltf.scene);
+          this.group.add(gltf.scene);
+        }).catch(() => this.chunks.delete(key)));
+      } else if (d > R + 900 && have && have !== 'loading') {
+        this.group.remove(have);
+        have.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+        this.chunks.delete(key);
       }
-    });
-    gltf.scene.position.set(c.x * index.chunk, 0, -c.y * index.chunk);
-    group.add(gltf.scene);
-    onProgress(++done, index.chunks.length);
-  }));
-  return group;
+    }
+    return Promise.all(waits);
+  }
 }
