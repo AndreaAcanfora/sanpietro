@@ -7,6 +7,7 @@ import { Heroes } from './hero';
 import { Models } from './models';
 import { enterLandscape, isTouch, setupTouch } from './touch';
 import { Character } from './character';
+import { Minimap } from './minimap';
 import { previewAsset } from './preview';
 import { Player } from './player';
 import { Terrain } from './terrain';
@@ -181,6 +182,7 @@ async function main() {
   };
   addEventListener('keydown', (e) => { if (e.code === 'KeyY' && !(e.target instanceof HTMLInputElement)) cycleTime(); });
   if (touch) setupTouch(player, canvas, toggleMenu, cycleTime, () => character.toggleView());
+  const minimap = params.has('top') || params.has('nomap') ? undefined : new Minimap(world, touch);
   addEventListener('keydown', (e) => {
     if (e.code === 'KeyH') hud.hidden = !hud.hidden;
     if (e.code === 'BracketRight') daynight.setHours(daynight.clock.hours + 1);
@@ -269,6 +271,9 @@ async function main() {
     const t = timer.getElapsed();
     player.update(dt);
     character.update(dt);
+    minimap?.draw(player.pos.x, player.pos.z, player.yaw,
+      character.enabled && character.thirdPerson && !player.fly ? character.heading : player.yaw,
+      player.pos.y - terrain.heightAt(player.pos.x, player.pos.z));
     streamT += dt;
     if (streamT > 0.25) {
       streamT = 0;
