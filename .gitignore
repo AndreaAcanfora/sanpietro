@@ -6,3 +6,4 @@ client/dist/
 client/public/world/
 *.log
 .DS_Store
+client/public/characters/   # player models: licence to check before publishing
