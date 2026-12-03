@@ -11,7 +11,7 @@ export function isTouch(): boolean {
  * - right half: drag to look around;
  * - buttons: jump (up while flying), down (flying), fly, places, fullscreen.
  */
-export function setupTouch(player: Player, canvas: HTMLCanvasElement, toggleMenu: () => void, cycleTime: () => string) {
+export function setupTouch(player: Player, canvas: HTMLCanvasElement, toggleMenu: () => void, cycleTime: () => string, toggleView: () => void = () => {}) {
   document.body.classList.add('touch');
   const ui = document.createElement('div');
   ui.id = 'touch';
@@ -22,6 +22,7 @@ export function setupTouch(player: Player, canvas: HTMLCanvasElement, toggleMenu
     <button id="t-fly" class="tb">✈</button>
     <button id="t-menu" class="tb">☰</button>
     <button id="t-time" class="tb">☀</button>
+    <button id="t-view" class="tb">👁</button>
     <button id="t-full" class="tb">⛶</button>
     <div id="t-toast" hidden></div>`;
   document.body.appendChild(ui);
@@ -89,6 +90,7 @@ export function setupTouch(player: Player, canvas: HTMLCanvasElement, toggleMenu
   const down = ui.querySelector<HTMLButtonElement>('#t-down')!, fly = ui.querySelector<HTMLButtonElement>('#t-fly')!;
   tap('#t-fly', () => { player.toggleFly(); down.hidden = !player.fly; fly.classList.toggle('active', player.fly); });
   tap('#t-menu', toggleMenu);
+  tap('#t-view', toggleView);
   const toast = ui.querySelector<HTMLDivElement>('#t-toast')!;
   let toastT = 0;
   tap('#t-time', () => {

@@ -6,6 +6,7 @@ import { DayNight, loadLamps } from './daynight';
 import { Heroes } from './hero';
 import { Models } from './models';
 import { enterLandscape, isTouch, setupTouch } from './touch';
+import { Character } from './character';
 import { previewAsset } from './preview';
 import { Player } from './player';
 import { Terrain } from './terrain';
@@ -110,6 +111,11 @@ async function main() {
   const sy = params.has('y') ? Number(params.get('y')) : params.has('above') ? terrain.heightAt(sx, sz) + Number(params.get('above')) : undefined;
   player.place(sx, sz, Number(params.get('yaw') ?? 1.9), sy);
   player.pitch = Number(params.get('pitch') ?? 0);
+  // third-person character (GTA-style); ?fp starts in first person
+  const character = new Character(player, camera, terrain);
+  scene.add(character.root);
+  if (params.has('fp')) character.thirdPerson = false;
+  character.load(`${import.meta.env.BASE_URL}characters/player.glb`);
   // what is visible from the start point first; the rest streams in while playing (frame loop)
   status.textContent = 'Caricamento della zona…';
   const groundAt = () => player.pos.y - terrain.heightAt(player.pos.x, player.pos.z);
@@ -170,7 +176,7 @@ async function main() {
     return label;
   };
   addEventListener('keydown', (e) => { if (e.code === 'KeyY' && !(e.target instanceof HTMLInputElement)) cycleTime(); });
-  if (touch) setupTouch(player, canvas, toggleMenu, cycleTime);
+  if (touch) setupTouch(player, canvas, toggleMenu, cycleTime, () => character.toggleView());
   addEventListener('keydown', (e) => {
     if (e.code === 'KeyH') hud.hidden = !hud.hidden;
     if (e.code === 'BracketRight') daynight.setHours(daynight.clock.hours + 1);
@@ -258,6 +264,7 @@ async function main() {
     const dt = Math.min(timer.getDelta(), 0.1);
     const t = timer.getElapsed();
     player.update(dt);
+    character.update(dt);
     streamT += dt;
     if (streamT > 0.25) {
       streamT = 0;

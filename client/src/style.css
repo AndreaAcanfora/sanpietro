@@ -51,3 +51,5 @@ body.touch #clock { right: calc(236px + env(safe-area-inset-right)); }
 #ios-full[hidden] { display: none; }
 #ios-full .card { max-width: 82vw; padding: 18px 22px; border-radius: 12px; background: #0a1928ee; color: #fff; font: 15px/1.5 system-ui; }
 #ios-full button { padding: 6px 22px; border-radius: 8px; border: 0; background: #f0c27a; font: 600 15px system-ui; }
+#t-view { right: calc(222px + env(safe-area-inset-right)); top: 16px; }
+body.touch #clock { right: calc(300px + env(safe-area-inset-right)); }
