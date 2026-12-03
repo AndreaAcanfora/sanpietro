@@ -3,6 +3,10 @@
 The Isola di San Pietro (Carloforte, Sardinia) at 1:1 scale in the browser, built with Three.js
 from open data: LiDAR terrain, orthophotos and every building footprint on the island.
 
+**▶ Play it: https://andreaacanfora.github.io/sanpietro/** (desktop: WASD + mouse, M places, Y time of day;
+phone: landscape, joystick on the left, drag on the right; on iPhone add it to the Home screen for full screen).
+The first load downloads about 30-60 MB around the start point; the rest streams in while you move.
+
 ![Carloforte from above](docs/img/carloforte.jpg)
 
 | Street level in Carloforte | Capo Sandalo |
