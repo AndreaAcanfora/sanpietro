@@ -1,0 +1,365 @@
+import * as THREE from 'three';
+import { libraryAsset } from './props';
+import { BASE } from './world';
+import type { IslandLamps } from './daynight';
+import type { Ground } from './player';
+
+/** One movable thing: a library asset (Object3D) or an island street lamp (instance of the lamp InstancedMesh). */
+interface Item {
+  key: string;
+  asset: string;
+  obj?: THREE.Object3D;
+  lamp?: number;                       // instance index in IslandLamps
+  orig: { x: number; y: number; z: number; yaw: number };
+  added?: boolean;
+}
+interface Pose { x: number; y: number; z: number; yaw: number }
+interface Edits { removed: string[]; moved: Record<string, Pose>; added: (Pose & { id: string; asset: string })[] }
+
+const STORE = 'sanpietro-edits-v1';
+const empty = (): Edits => ({ removed: [], moved: {}, added: [] });
+
+/**
+ * Object editor: in edit mode (E, or ✎ on phones) the nearest object in front of the player is highlighted; it can be picked up
+ * and put down elsewhere (click / ✋), turned (Q R / ⟲ ⟳), deleted (X / 🗑), and new objects of every library asset
+ * can be placed (N, mouse wheel to change type / ＋ ◀ ▶). Ctrl+Z undoes. Edits are kept in the browser
+ * (localStorage) and can be exported as JSON. Objects are picked by walking up to them, carried in front of the player. Lamps keep working after being moved or added.
+ */
+export class Editor {
+  group = new THREE.Group();          // added objects
+  active = false;
+  private items = new Map<string, Item>();
+  private edits: Edits = empty();
+  private undo: string[] = [];
+  private assets: string[] = [];
+  private target?: Item;
+  private carried?: Item;
+  private placing?: { asset: string; obj?: THREE.Object3D; loading?: boolean };
+  private assetIdx = 0;
+  private box = new THREE.Box3Helper(new THREE.Box3(), 0xffd34d);
+  private ui: HTMLDivElement;
+
+  private carryYaw = 0;                // yaw of the carried object relative to the character's heading
+  /** where the player stands and faces (character heading in third person, camera yaw in first person) */
+  anchor: () => { x: number; y: number; z: number; heading: number } = () => ({ x: 0, y: 0, z: 0, heading: 0 });
+
+  constructor(private scene: THREE.Scene, private ground: Ground,
+    private lampUniform: { value: number }, private lamps?: IslandLamps, private touch = false) {
+    scene.add(this.group, this.box);
+    this.box.visible = false;
+    try { this.edits = { ...empty(), ...JSON.parse(localStorage.getItem(STORE) ?? '{}') }; } catch { this.edits = empty(); }
+    this.ui = document.createElement('div');
+    this.ui.id = 'editor';
+    this.ui.hidden = true;
+    document.body.appendChild(this.ui);
+    fetch(`${BASE}library/index.json`).then((r) => r.json()).then((ix: { name: string }[]) => {
+      this.assets = ix.map((a) => a.name).filter((n) => !n.endsWith('_lo'));
+    }).catch(() => { /* no library */ });
+    if (lamps) {
+      for (let i = 0; i < lamps.pos.length / 3; i++) {
+        const x = lamps.pos[i * 3], z = lamps.pos[i * 3 + 1], y = lamps.pos[i * 3 + 2];
+        const key = `lamp:${x.toFixed(1)},${z.toFixed(1)}`;
+        this.items.set(key, { key, asset: 'lampione', lamp: i, orig: { x, y, z, yaw: lamps.yaw[i] } });
+      }
+    }
+    this.applyAll();
+    this.bindKeys();
+    if (touch) this.touchButton();
+    this.render();
+  }
+
+  // ------------------------------------------------------------------ registry and state
+  /** objects of a hero area (userData.edit = { key, asset }) */
+  register(root: THREE.Object3D) {
+    root.traverse((o) => {
+      const e = o.userData.edit as { key: string; asset: string } | undefined;
+      if (!e || this.items.has(e.key)) return;
+      const it: Item = { key: e.key, asset: e.asset, obj: o, orig: { x: o.position.x, y: o.position.y, z: o.position.z, yaw: o.rotation.y } };
+      this.items.set(e.key, it);
+      this.applyItem(it);
+    });
+  }
+
+  private save() { localStorage.setItem(STORE, JSON.stringify(this.edits)); }
+  private snapshot() { this.undo.push(JSON.stringify(this.edits)); if (this.undo.length > 100) this.undo.shift(); }
+
+  private pose(it: Item): Pose {
+    if (it.obj) return { x: it.obj.position.x, y: it.obj.position.y, z: it.obj.position.z, yaw: it.obj.rotation.y };
+    const l = this.lamps!, i = it.lamp!;
+    return { x: l.pos[i * 3], y: l.pos[i * 3 + 2], z: l.pos[i * 3 + 1], yaw: l.yaw[i] };
+  }
+  private setPose(it: Item, p: Pose, visible = true) {
+    if (it.obj) { it.obj.position.set(p.x, p.y, p.z); it.obj.rotation.y = p.yaw; it.obj.visible = visible; }
+    else this.lamps!.set(it.lamp!, p.x, p.y, p.z, p.yaw, visible);
+  }
+  private applyItem(it: Item) {
+    if (it.added) return;
+    this.setPose(it, this.edits.moved[it.key] ?? it.orig, !this.edits.removed.includes(it.key));
+  }
+  /** make the scene match `edits` (start, undo, reset) */
+  private applyAll() {
+    for (const it of this.items.values()) this.applyItem(it);
+    const want = new Set(this.edits.added.map((a) => a.id));
+    for (const it of [...this.items.values()]) {
+      if (it.added && !want.has(it.key)) { this.group.remove(it.obj!); this.items.delete(it.key); }
+    }
+    for (const a of this.edits.added) {
+      const it = this.items.get(a.id);
+      if (it) { this.setPose(it, a); continue; }
+      const placeholder: Item = { key: a.id, asset: a.asset, added: true, orig: a };
+      this.items.set(a.id, placeholder);
+      libraryAsset(a.asset, this.lampUniform).then((o) => {
+        if (this.items.get(a.id) !== placeholder) return;
+        placeholder.obj = o; this.group.add(o);
+        const now = this.edits.added.find((b) => b.id === a.id);
+        if (now) this.setPose(placeholder, now); else { this.group.remove(o); this.items.delete(a.id); }
+      });
+    }
+  }
+
+  // ------------------------------------------------------------------ lights: every lamp, island or library
+  /** world positions of the lit lamps near (x, z), nearest first */
+  lampLights(x: number, z: number, maxDist: number, out: THREE.Vector3[]): number {
+    const cand: [number, THREE.Vector3][] = [];
+    for (const it of this.items.values()) {
+      const p = this.pose(it);
+      const d = Math.hypot(p.x - x, p.z - z);
+      if (d > maxDist) continue;
+      if (it.lamp !== undefined) {
+        if (this.edits.removed.includes(it.key)) continue;
+        cand.push([d, new THREE.Vector3(p.x + 0.25 * Math.cos(p.yaw), p.y + 4.85, p.z - 0.25 * Math.sin(p.yaw))]);
+      } else if (it.obj && it.obj.visible && lightHeights[it.asset] !== undefined) {
+        cand.push([d, new THREE.Vector3(p.x, p.y + lightHeights[it.asset], p.z)]);
+      }
+    }
+    cand.sort((a, b) => a[0] - b[0]);
+    let n = 0;
+    for (const [, v] of cand) { if (n >= out.length) break; out[n++].copy(v); }
+    return n;
+  }
+
+  // ------------------------------------------------------------------ interaction
+  toggle(on = !this.active) {
+    this.active = on;
+    this.ui.hidden = !on;
+    if (!on) { this.drop(); this.stopPlacing(); this.box.visible = false; }
+    this.render();
+  }
+
+  /** point on the ground `d` metres in front of the player */
+  private front(d: number): THREE.Vector3 {
+    const a = this.anchor();
+    const x = a.x - Math.sin(a.heading) * d, z = a.z - Math.cos(a.heading) * d;
+    return new THREE.Vector3(x, this.ground.heightAt(x, z), z);
+  }
+  private boxOf(it: Item, b: THREE.Box3): THREE.Box3 {
+    if (it.obj) b.setFromObject(it.obj);
+    else { const p = this.pose(it); b.set(new THREE.Vector3(p.x - 0.35, p.y, p.z - 0.35), new THREE.Vector3(p.x + 0.35, p.y + 5.2, p.z + 0.35)); }
+    return b.expandByScalar(0.15);
+  }
+  /** the nearest object within reach in front of the player (GTA-style: walk up to it) */
+  private pick(): Item | undefined {
+    const f = this.front(1.0), b = new THREE.Box3();
+    let best: Item | undefined, bd = 2.2;
+    for (const it of this.items.values()) {
+      if (this.edits.removed.includes(it.key) || it === this.carried) continue;
+      if (it.obj && !it.obj.visible) continue;
+      const p = this.pose(it);
+      if (Math.hypot(p.x - f.x, p.z - f.z) > 12) continue;
+      this.boxOf(it, b);
+      // horizontal distance from the point in front of the player to the object's footprint
+      const dx = Math.max(b.min.x - f.x, 0, f.x - b.max.x), dz = Math.max(b.min.z - f.z, 0, f.z - b.max.z);
+      const d = Math.hypot(dx, dz);
+      if (d < bd) { bd = d; best = it; }
+    }
+    return best;
+  }
+
+  /** every frame */
+  update() {
+    if (!this.active) return;
+    if (this.carried) {
+      const g = this.front(1.6), p = this.pose(this.carried);
+      const lift = this.carried.asset === 'lamp_wall_bracket' || this.carried.asset === 'lamp_hanging' ? p.y - this.ground.heightAt(p.x, p.z) : 0;
+      this.setPose(this.carried, { x: g.x, y: g.y + lift, z: g.z, yaw: this.anchor().heading + this.carryYaw });
+      this.highlight(this.carried, 0x6fe36f);
+      return;
+    }
+    if (this.placing?.obj) {
+      this.placing.obj.position.copy(this.front(1.8));
+      this.placing.obj.rotation.y = this.anchor().heading + this.carryYaw;
+      this.highlight(undefined, 0x6fe36f, this.placing.obj);
+      return;
+    }
+    const t = this.pick();
+    if (t !== this.target) { this.target = t; this.render(); }
+    this.highlight(this.target, 0xffd34d);
+  }
+  private highlight(it: Item | undefined, color: number, obj?: THREE.Object3D) {
+    if (!it && !obj) { this.box.visible = false; return; }
+    const b = this.box.box;
+    if (obj) b.setFromObject(obj); else this.boxOf(it!, b);
+    (this.box.material as THREE.LineBasicMaterial).color.setHex(color);
+    this.box.visible = true;
+  }
+
+  /** pick up the target, or put down what is carried / place a new object */
+  primary() {
+    if (!this.active) return;
+    if (this.placing) { this.placeNew(); return; }
+    if (this.carried) { this.drop(); return; }
+    if (this.target) { this.snapshot(); this.carried = this.target; this.carryYaw = this.pose(this.target).yaw - this.anchor().heading; }
+    this.render();
+  }
+  private drop() {
+    if (!this.carried) return;
+    const it = this.carried, p = this.pose(it);
+    if (it.added) { const a = this.edits.added.find((x) => x.id === it.key); if (a) Object.assign(a, p); }
+    else this.edits.moved[it.key] = p;
+    this.carried = undefined;
+    this.save(); this.render();
+  }
+  remove() {
+    if (this.placing) { this.stopPlacing(); this.target = this.pick(); }
+    const it = this.carried ?? this.target;
+    if (!this.active || !it) return;
+    this.snapshot();
+    if (it.added) this.edits.added = this.edits.added.filter((a) => a.id !== it.key);
+    else this.edits.removed.push(it.key);
+    this.carried = undefined;
+    this.applyAll(); this.save(); this.render();
+  }
+  rotate(dir: number) {
+    const it = this.carried ?? this.target;
+    if (this.placing || this.carried) { this.carryYaw += dir * Math.PI / 12; return; }
+    if (!this.active || !it) return;
+    if (!this.carried) this.snapshot();
+    const p = this.pose(it); p.yaw += dir * Math.PI / 12;
+    this.setPose(it, p);
+    if (!this.carried) { if (it.added) { const a = this.edits.added.find((x) => x.id === it.key); if (a) a.yaw = p.yaw; } else this.edits.moved[it.key] = p; this.save(); }
+  }
+  /** start placing new objects (or change type while placing) */
+  add(step = 0) {
+    if (!this.active || !this.assets.length) return;
+    this.drop();
+    if (this.placing && step === 0) { this.stopPlacing(); this.render(); return; }
+    this.assetIdx = (this.assetIdx + step + this.assets.length) % this.assets.length;
+    const asset = this.assets[this.assetIdx];
+        this.stopPlacing();
+    const pl: { asset: string; obj?: THREE.Object3D } = { asset };
+    this.placing = pl;
+    libraryAsset(asset, this.lampUniform).then((o) => {
+      if (this.placing !== pl) return;
+      pl.obj = o; this.scene.add(o);
+    });
+    this.render();
+  }
+  private stopPlacing() {
+    if (this.placing?.obj) this.scene.remove(this.placing.obj);
+    this.placing = undefined;
+  }
+  private placeNew() {
+    const o = this.placing?.obj;
+    if (!o) return;
+    this.snapshot();
+    const id = `new:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    this.edits.added.push({ id, asset: this.placing!.asset, x: o.position.x, y: o.position.y, z: o.position.z, yaw: o.rotation.y });
+    this.applyAll(); this.save(); this.render();
+  }
+  undoLast() {
+    const prev = this.undo.pop();
+    if (!prev) return;
+    this.carried = undefined;
+    this.edits = JSON.parse(prev);
+    this.applyAll(); this.save(); this.render();
+  }
+  reset() {
+    if (!confirm('Annullare tutte le modifiche agli oggetti?')) return;
+    this.snapshot(); this.edits = empty(); this.applyAll(); this.save(); this.render();
+  }
+  exportJSON() {
+    const blob = new Blob([JSON.stringify(this.edits, null, 1)], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'sanpietro-oggetti.json'; a.click();
+  }
+
+  // ------------------------------------------------------------------ input and panel
+  private bindKeys() {
+    addEventListener('keydown', (e) => {
+      if (e.target instanceof HTMLInputElement) return;
+      if (e.code === 'KeyE') { this.toggle(); return; }
+      if (!this.active) return;
+      if (e.code === 'KeyX' || e.code === 'Delete' || e.code === 'Backspace') this.remove();
+      else if (e.code === 'KeyQ') this.rotate(1);
+      else if (e.code === 'KeyR') this.rotate(-1);
+      else if (e.code === 'KeyN') this.add();
+      else if (e.code === 'KeyZ' && (e.ctrlKey || e.metaKey)) this.undoLast();
+      else if (e.code === 'KeyG') this.primary();
+      else if (e.code === 'Escape') { this.drop(); this.stopPlacing(); this.render(); }
+    });
+    addEventListener('mousedown', (e) => { if (this.active && document.pointerLockElement && e.button === 0) this.primary(); });
+    addEventListener('wheel', (e) => { if (this.active && this.placing) this.add(Math.sign(e.deltaY)); }, { passive: true });
+  }
+  private touchButton() {
+    const b = document.createElement('button');
+    b.id = 't-edit'; b.className = 'tb'; b.textContent = '✎';
+    b.addEventListener('touchend', (e) => { e.preventDefault(); this.toggle(); b.classList.toggle('active', this.active); });
+    document.body.appendChild(b);
+  }
+  private render() {
+    if (!this.active) return;
+    const name = this.placing ? `Nuovo: <b>${this.placing.asset}</b>` : this.carried ? `In mano: <b>${this.carried.asset}</b>` : this.target ? `Vicino: <b>${this.target.asset}</b>` : 'Avvicinati a un oggetto';
+    const n = this.edits.added.length, m = Object.keys(this.edits.moved).length, r = this.edits.removed.length;
+    if (this.touch) {
+      this.ui.innerHTML = `<div class="state">${name}</div>
+        <button data-a="primary">${this.placing ? '＋ Metti' : this.carried ? '✋ Posa' : '✋ Prendi'}</button>
+        <button data-a="remove">🗑</button><button data-a="rl">⟲</button><button data-a="rr">⟳</button>
+        <button data-a="add">${this.placing ? '✕ Fine' : '＋ Nuovo'}</button>${this.placing ? '<button data-a="prev">◀</button><button data-a="next">▶</button>' : ''}
+        <button data-a="undo">↶</button><button data-a="more">⋯</button>`;
+      this.ui.querySelectorAll<HTMLButtonElement>('button').forEach((bt) => bt.addEventListener('touchend', (e) => {
+        e.preventDefault();
+        const a = bt.dataset.a;
+        if (a === 'primary') this.primary(); else if (a === 'remove') this.remove(); else if (a === 'rl') this.rotate(1);
+        else if (a === 'rr') this.rotate(-1); else if (a === 'add') this.add(); else if (a === 'prev') this.add(-1);
+        else if (a === 'next') this.add(1); else if (a === 'undo') this.undoLast();
+        else if (a === 'more') { if (confirm('Esportare le modifiche? (Annulla = azzerarle)')) this.exportJSON(); else this.reset(); }
+      }));
+    } else {
+      this.ui.innerHTML = `<div class="state">${name} · modifiche: ${n} aggiunti, ${m} spostati, ${r} eliminati</div>
+        <div class="keys">G o clic prendi / posa · X elimina · Q R ruota · N nuovo oggetto (rotella: tipo) · Ctrl+Z annulla · E esci
+        · <a href="#" data-a="export">esporta</a> · <a href="#" data-a="reset">azzera</a></div>`;
+      this.ui.querySelector('[data-a="export"]')!.addEventListener('click', (e) => { e.preventDefault(); this.exportJSON(); });
+      this.ui.querySelector('[data-a="reset"]')!.addEventListener('click', (e) => { e.preventDefault(); this.reset(); });
+    }
+  }
+}
+
+/** height of the lamp glass above the object's origin, per library asset (for the light) */
+const lightHeights: Record<string, number> = {
+  lamp_lungomare_double: 4.6, lamp_lungomare_swan: 4.9, lamp_piazza_four: 4.0, lamp_quay_lantern: 3.6,
+  lamp_wall_bracket: -0.3, lamp_hanging: -0.8,
+};
+
+/** A fixed pool of warm point lights placed on the nearest lit lamps (fixed count: no shader recompiles). */
+export class LampLights {
+  group = new THREE.Group();
+  private lights: THREE.PointLight[] = [];
+  private pts: THREE.Vector3[];
+  private t = 0;
+  constructor(count: number, private lamps: { value: number }) {
+    for (let i = 0; i < count; i++) {
+      const l = new THREE.PointLight(0xffb066, 0, 22, 1.6);
+      this.lights.push(l); this.group.add(l);
+    }
+    this.pts = this.lights.map(() => new THREE.Vector3());
+  }
+  update(dt: number, editor: Editor, x: number, z: number) {
+    const on = this.lamps.value;
+    this.t -= dt;
+    if (this.t <= 0 && on > 0) {
+      this.t = 0.3;
+      const n = editor.lampLights(x, z, 90, this.pts);
+      this.lights.forEach((l, i) => { l.visible = i < n; if (i < n) l.position.copy(this.pts[i]); });
+    }
+    for (const l of this.lights) l.intensity = 38 * on;
+  }
+}
