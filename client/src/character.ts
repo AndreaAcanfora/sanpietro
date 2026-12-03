@@ -20,7 +20,7 @@ export class Character {
   private run?: THREE.AnimationAction;
   private walkSpeed = 1.4;   // ground speed of the clips (m/s), measured at load
   private runSpeed = 4.5;
-  private heading = 0;
+  heading = 0;
   private last = new THREE.Vector3();
   private speed = 0;
   private camDist = 3.4;

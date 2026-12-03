@@ -53,3 +53,5 @@ body.touch #clock { right: calc(236px + env(safe-area-inset-right)); }
 #ios-full button { padding: 6px 22px; border-radius: 8px; border: 0; background: #f0c27a; font: 600 15px system-ui; }
 #t-view { right: calc(222px + env(safe-area-inset-right)); top: 16px; }
 body.touch #clock { right: calc(300px + env(safe-area-inset-right)); }
+#minimap { position: fixed; left: calc(18px + env(safe-area-inset-left)); bottom: 18px; border-radius: 50%; pointer-events: none; box-shadow: 0 2px 10px #0008; }
+body.touch #minimap { left: calc(12px + env(safe-area-inset-left)); bottom: 10px; }
