@@ -119,6 +119,7 @@ async function main() {
   const lite = matchMedia('(pointer: coarse)').matches || params.has('touch') || params.has('lite');
   const charUrl = (f: string) => `${import.meta.env.BASE_URL}characters/${f}`;
   character.load(charUrl(lite ? 'player.glb' : 'player_hd.glb')).then((ok) => { if (!ok && !lite) character.load(charUrl('player.glb')); });
+  $('credits').textContent += ' · Character: Woman Base Mesh by Grab3D (CC0)';
   // what is visible from the start point first; the rest streams in while playing (frame loop)
   status.textContent = 'Caricamento della zona…';
   const groundAt = () => player.pos.y - terrain.heightAt(player.pos.x, player.pos.z);
