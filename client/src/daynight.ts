@@ -34,6 +34,10 @@ export class DayNight {
   clock: Clock;
   speed = 1;               // game seconds per real second
   readonly night = { value: 0 };
+  /** street lights: switch on when the sun goes LAMPS_ON degrees below the horizon (dusk), off at dawn, with a
+   * short warm-up; separate from `night` (which follows the sky) so lamps are either on or off */
+  readonly lamps = { value: 0 };
+  static LAMPS_ON = -1.5;
   readonly sunDir = new THREE.Vector3();
   readonly lightDir = new THREE.Vector3();
   readonly horizon = new THREE.Color();
@@ -102,6 +106,8 @@ export class DayNight {
     const light = smooth(-4, 6, el);
     const night = 1 - smooth(-7, 1, el);
     this.night.value = night;
+    const want = el < DayNight.LAMPS_ON ? 1 : 0;
+    this.lamps.value += THREE.MathUtils.clamp(want - this.lamps.value, -dt * 0.8, dt * 0.8);
 
     // sky shader: keep its sun a little above the horizon at night so it stays dark blue, then dim it
     const u = this.sky.material.uniforms;
@@ -146,8 +152,19 @@ export class DayNight {
   }
 }
 
-/** Street lamps: instanced poles and heads; the heads glow with the `night` uniform. */
-export async function loadLamps(night: { value: number }, exclusions: { x: number; z: number; r: number }[] = []): Promise<THREE.Group> {
+export interface IslandLamps {
+  group: THREE.Group;
+  /** x, z, y (ground) per lamp, in the order of the instances */
+  pos: Float32Array;
+  pole: THREE.InstancedMesh;
+  head: THREE.InstancedMesh;
+  yaw: Float32Array;
+  set(i: number, x: number, y: number, z: number, yaw: number, visible: boolean): void;
+}
+
+/** Street lamps: instanced poles and heads; the heads glow with the `lamps` uniform. Each one can be moved or
+ * hidden by the editor (set). */
+export async function loadLamps(lamps: { value: number }, exclusions: { x: number; z: number; r: number }[] = []): Promise<IslandLamps> {
   const group = new THREE.Group();
   const buf = await (await fetch(`${BASE}lamps.bin`)).arrayBuffer();
   const all = new Float32Array(buf, 4, new DataView(buf).getUint32(0, true) * 3);
@@ -164,19 +181,24 @@ export async function loadLamps(night: { value: number }, exclusions: { x: numbe
   const pole = new THREE.InstancedMesh(poleGeo, new THREE.MeshStandardMaterial({ color: 0x3b3d40, roughness: 0.6, metalness: 0.5 }), n);
   const headMat = new THREE.MeshStandardMaterial({ color: 0x2c2c2c, emissive: 0xffc27a, emissiveIntensity: 0 });
   headMat.onBeforeCompile = (sh) => {
-    sh.uniforms.uNight = night;
+    sh.uniforms.uNight = lamps;
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform float uNight;')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance = vec3(1.0, 0.76, 0.48) * 6.0 * uNight;');
   };
   const head = new THREE.InstancedMesh(headGeo, headMat, n);
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), s = new THREE.Vector3(1, 1, 1);
-  for (let i = 0; i < n; i++) {
-    q.setFromAxisAngle(up, (f[i * 3] * 0.37 + f[i * 3 + 1] * 0.11) % 6.283);
-    m.compose(new THREE.Vector3(f[i * 3], f[i * 3 + 2] - 0.1, f[i * 3 + 1]), q, s);
-    pole.setMatrixAt(i, m);
-    head.setMatrixAt(i, m);
-  }
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
+  const zero = new THREE.Vector3(0, 0, 0);
+  const yaw = new Float32Array(n);
+  const set = (i: number, x: number, y: number, z: number, a: number, visible: boolean) => {
+    f[i * 3] = x; f[i * 3 + 1] = z; f[i * 3 + 2] = y; yaw[i] = a;
+    q.setFromAxisAngle(up, a);
+    m.compose(new THREE.Vector3(x, y - 0.1, z), q, visible ? one : zero);
+    pole.setMatrixAt(i, m); head.setMatrixAt(i, m);
+    pole.instanceMatrix.needsUpdate = head.instanceMatrix.needsUpdate = true;
+    pole.computeBoundingSphere(); head.computeBoundingSphere();
+  };
+  for (let i = 0; i < n; i++) set(i, f[i * 3], f[i * 3 + 2], f[i * 3 + 1], (f[i * 3] * 0.37 + f[i * 3 + 1] * 0.11) % 6.283, true);
   for (const mesh of [pole, head]) { mesh.castShadow = true; group.add(mesh); }
-  return group;
+  return { group, pos: f, pole, head, yaw, set };
 }

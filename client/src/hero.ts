@@ -270,6 +270,7 @@ async function buildHero(h: Hero, wallMat: THREE.Material, night: { value: numbe
       const obj = await libraryAsset(p.asset, night);
       obj.position.set(p.x, p.y, p.z);
       obj.rotation.y = p.yaw ?? 0;
+      obj.userData.edit = { key: `${h.id}:p${i}`, asset: p.asset };
       group.add(obj);
       const next = props[i + 1];
       if (p.chain_to_next && next) {
@@ -284,6 +285,7 @@ async function buildHero(h: Hero, wallMat: THREE.Material, night: { value: numbe
       for (const t of p.lamps ?? []) {
         const lamp = await libraryAsset('lamp_hanging', night);
         lamp.position.copy(at(t));
+        lamp.userData.edit = { key: `${group.name}:c${i}:${t}`, asset: 'lamp_hanging' };
         group.add(lamp);
       }
     } else if (p.kind === 'flower_bed') {
@@ -305,10 +307,11 @@ async function buildHero(h: Hero, wallMat: THREE.Material, night: { value: numbe
     if (sp === 'chamaerops') { group.add(chamaeropsClump(t, 5000 + i * 13)); return; }
     group.add(detailedTree(t, 1000 + i * 77));
   });
-  for (const l of h.lanterns ?? []) {
+  for (const [j, l] of (h.lanterns ?? []).entries()) {
     const lamp = await libraryAsset('lamp_wall_bracket', night);
     lamp.position.set(l.x, l.y, l.z);
     lamp.rotation.y = l.yaw;
+    lamp.userData.edit = { key: `${h.id}:l${j}`, asset: 'lamp_wall_bracket' };
     group.add(lamp);
   }
   return group;
@@ -326,6 +329,8 @@ export class Heroes {
   static LOAD = 420;
   static DROP = 650;
   private built = new Map<string, Promise<THREE.Group>>();
+  /** called once for every area when it is built (the editor registers its objects) */
+  onBuilt?: (g: THREE.Group) => void;
   constructor(private wallMat: THREE.Material, private night: { value: number }) {}
 
   async init() {
@@ -340,7 +345,10 @@ export class Heroes {
       const d = Math.hypot(h.x - x, h.z - z);
       if (d < Heroes.LOAD) {
         let p = this.built.get(h.id);
-        if (!p) { p = buildHero(h, this.wallMat, this.night); this.built.set(h.id, p); }
+        if (!p) {
+          p = buildHero(h, this.wallMat, this.night).then((g) => { this.onBuilt?.(g); return g; });
+          this.built.set(h.id, p);
+        }
         waits.push(p.then((g) => { if (!g.parent) this.group.add(g); }));
       } else if (d > Heroes.DROP) {
         this.built.get(h.id)?.then((g) => { if (Math.hypot(h.x - x, h.z - z) > Heroes.DROP) this.group.remove(g); });

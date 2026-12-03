@@ -8,6 +8,7 @@ import { Models } from './models';
 import { enterLandscape, isTouch, setupTouch } from './touch';
 import { Character } from './character';
 import { Minimap } from './minimap';
+import { Editor, LampLights } from './editor';
 import { previewAsset } from './preview';
 import { Player } from './player';
 import { Terrain } from './terrain';
@@ -85,7 +86,7 @@ async function main() {
   const trees = new Trees(details);
   const boats = new Boats(await loadJSON<Boat[]>('boats.json'));
   scene.add(walls.group, trees.group, boats.group);
-  const heroes = new Heroes(wallMat, daynight.night);
+  const heroes = new Heroes(wallMat, daynight.lamps);
   await heroes.init();
   scene.add(heroes.group);
   trees.setExclusions(heroes.exclusions);
@@ -96,7 +97,15 @@ async function main() {
   if (community.models.length) {
     $('credits').textContent += ' · Models: ' + community.models.map((m) => `${m.name} (${m.author}, ${m.license})`).join(', ');
   }
-  scene.add(await loadLamps(daynight.night, heroes.exclusions));
+  const islandLamps = await loadLamps(daynight.lamps, heroes.exclusions);
+  scene.add(islandLamps.group);
+  // object editor (E / ✎) and the warm lights of the nearest lamps
+  const editor = new Editor(scene, terrain, daynight.lamps, islandLamps, coarse);
+  heroes.onBuilt = (g) => editor.register(g);
+  editor.anchor = () => ({ x: player.pos.x, y: player.pos.y, z: player.pos.z,
+    heading: character.enabled && character.thirdPerson && !player.fly ? character.heading : player.yaw });
+  const lampLights = new LampLights(coarse ? 4 : 8, daynight.lamps);
+  scene.add(lampLights.group);
   const faro = places.find((p) => p.kind === 'faro');
   if (faro) daynight.addLighthouse(faro.x, terrain.heightAt(faro.x, faro.z) + 26, faro.z);
 
@@ -272,6 +281,8 @@ async function main() {
     const t = timer.getElapsed();
     player.update(dt);
     character.update(dt);
+    editor.update();
+    lampLights.update(dt, editor, player.pos.x, player.pos.z);
     minimap?.draw(player.pos.x, player.pos.z, player.yaw,
       character.enabled && character.thirdPerson && !player.fly ? character.heading : player.yaw,
       player.pos.y - terrain.heightAt(player.pos.x, player.pos.z));
