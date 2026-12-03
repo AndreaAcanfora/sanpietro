@@ -145,7 +145,8 @@ async function main() {
   });
   const esc = (t: string) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
   menu.innerHTML = '<h2>Luoghi</h2><input id="q" placeholder="Cerca…" autocomplete="off">' +
-    places.map((p, i) => `<button data-i="${i}">${esc(p.name)} <small>${esc(p.kind ?? '')}</small></button>`).join('');
+    places.map((p, i) => `<button data-i="${i}">${esc(p.name)} <small>${esc(p.kind ?? '')}</small></button>`).join('') +
+    `<p class="cred">${esc($('credits').textContent ?? '')}</p>`;
   const q = menu.querySelector<HTMLInputElement>('#q')!;
   q.addEventListener('input', () => {
     const term = q.value.toLowerCase();
