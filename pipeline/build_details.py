@@ -15,6 +15,7 @@ import json
 import math
 import struct
 from collections import defaultdict
+from pathlib import Path
 
 import mapbox_earcut as earcut
 import numpy as np
@@ -277,14 +278,29 @@ PORT = {
 }
 
 
+def hero_ramps():
+    """ramps of the hero areas (pipeline/heroes/*.json, rise.planes, local coordinates) as UTM polygons: the DBGT
+    quay deck (flat at its top height) must not cover them"""
+    from shapely.geometry import Polygon
+    out = []
+    for f in sorted((Path(__file__).parent / "heroes").glob("*.json")):
+        for srf in json.loads(f.read_text()).get("surfaces", []):
+            for pl in (srf.get("rise") or {}).get("planes", []):
+                out.append(Polygon([(ORIGIN[0] + x, ORIGIN[1] - z) for x, z in pl["ring"]]).buffer(0.3))
+    return unary_union(out) if out else None
+
+
 def build_port(out: Chunked):
     piers = []
+    ramps = hero_ramps()
     for g, p in dbgt("02_opera_portuale_plg"):
         kind = p.get("tipo")
         if kind not in PORT:
             continue
         top, color, code = PORT[kind]
         col = hexc(color, code)
+        if ramps is not None and g.intersects(ramps):
+            g = g.difference(ramps)
         for poly in (g.geoms if isinstance(g, MultiPolygon) else [g]):
             poly = orient(poly.simplify(0.1), 1.0)
             if poly.area < 2:

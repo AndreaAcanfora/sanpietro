@@ -241,6 +241,31 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
       const xs = r.ring.map((p) => p[0]), zs = r.ring.map((p) => p[1]);
       this.raises.push({ ...r, box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)] });
     }
+    for (const t of this.tiles.values()) if (t.state === 'ready' && this.carve(t)) this.rebuild(t, t.stride);
+  }
+
+  /** Ramps go below the smoothed DTM: lower the terrain under them (and a grid step around) so it does not show
+   * through. Returns whether anything changed. */
+  private carve(t: Loaded): boolean {
+    const n = this.world.n, T = this.world.tile, step = T / (n - 1);
+    const x0 = t.info.x * T, zTop = -(t.info.y + 1) * T;
+    let changed = false;
+    for (const r of this.raises) for (const pl of r.planes ?? []) {
+      const xs = pl.ring.map((p) => p[0]), zs = pl.ring.map((p) => p[1]);
+      const pad = step * 1.5;
+      const c0 = Math.max(0, Math.floor((Math.min(...xs) - pad - x0) / step)), c1 = Math.min(n - 1, Math.ceil((Math.max(...xs) + pad - x0) / step));
+      const r0 = Math.max(0, Math.floor((Math.min(...zs) - pad - zTop) / step)), r1 = Math.min(n - 1, Math.ceil((Math.max(...zs) + pad - zTop) / step));
+      const [ax, az] = pl.a, [bx, bz] = pl.b, L2 = (bx - ax) ** 2 + (bz - az) ** 2;
+      for (let row = r0; row <= r1; row++) for (let col = c0; col <= c1; col++) {
+        const x = x0 + col * step, z = zTop + row * step;
+        if (!inRing(pl.ring, x, z) && ringDistance(pl.ring, x, z) > pad) continue;
+        const s = Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / L2));
+        const y = pl.ya + (pl.yb - pl.ya) * s - 0.1;
+        const i = row * n + col;
+        if (t.heights[i] > y) { t.heights[i] = y; changed = true; }
+      }
+    }
+    return changed;
   }
 
   /** Ground height at local (x, z): detailed tile when loaded, far grid otherwise; raised platforms on top. */
@@ -306,6 +331,7 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
       tex.anisotropy = this.anisotropy;
       tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
       entry.heights = h;
+      this.carve(entry);
       entry.tex = tex;
       if (this.tiles.get(key) !== entry) { tex.dispose(); mask.dispose(); entry.lights?.dispose(); return; }
       const mat = detailTerrainMaterial(tex, mask, lights, this.night);
@@ -374,4 +400,15 @@ function inRing(ring: [number, number][], x: number, z: number): boolean {
     if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
   }
   return inside;
+}
+
+function ringDistance(ring: [number, number][], x: number, z: number): number {
+  let d = Infinity;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [x0, z0] = ring[j], [x1, z1] = ring[i];
+    const dx = x1 - x0, dz = z1 - z0, L2 = dx * dx + dz * dz || 1e-9;
+    const t = Math.min(1, Math.max(0, ((x - x0) * dx + (z - z0) * dz) / L2));
+    d = Math.min(d, Math.hypot(x - x0 - dx * t, z - z0 - dz * t));
+  }
+  return d;
 }
