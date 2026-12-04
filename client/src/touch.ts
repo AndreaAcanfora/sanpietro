@@ -26,6 +26,11 @@ export function setupTouch(player: Player, canvas: HTMLCanvasElement, toggleMenu
     <button id="t-full" class="tb">⛶</button>
     <div id="t-toast" hidden></div>`;
   document.body.appendChild(ui);
+  // top-right buttons in one row that closes up when some are hidden (☀ only for the admin, ⛶ not in the app)
+  const top = document.createElement('div');
+  top.id = 't-top';
+  for (const id of ['#t-view', '#t-time', '#t-full', '#t-menu']) { const b = ui.querySelector(id); if (b) top.appendChild(b); }
+  ui.appendChild(top);
   const stick = ui.querySelector<HTMLDivElement>('#stick')!, knob = ui.querySelector<HTMLDivElement>('#knob')!;
   const R = 60;   // joystick radius in CSS px
   let moveId: number | null = null, lookId: number | null = null;

@@ -31,8 +31,6 @@ body.touch, body.touch canvas { touch-action: none; -webkit-user-select: none; u
 #t-jump { right: calc(24px + env(safe-area-inset-right)); bottom: 28px; }
 #t-down { right: calc(110px + env(safe-area-inset-right)); bottom: 24px; }
 #t-fly { right: calc(34px + env(safe-area-inset-right)); bottom: 118px; }
-#t-menu { right: calc(24px + env(safe-area-inset-right)); top: 16px; }
-#t-full { right: calc(90px + env(safe-area-inset-right)); top: 16px; }
 body.touch #places { min-width: 0; width: min(420px, 90vw); max-height: 80vh; }
 body.touch #places button { padding: 9px 8px; }
 #rotate { display: none; }
@@ -40,9 +38,7 @@ body.touch #places button { padding: 9px 8px; }
   #rotate { display: grid; place-content: center; text-align: center; position: fixed; inset: 0; z-index: 50; background: #0a1928; color: #fff; font: 600 20px/1.6 system-ui; }
 }
 body.touch #clock { right: calc(170px + env(safe-area-inset-right)); }
-#t-time { right: calc(156px + env(safe-area-inset-right)); top: 16px; }
-#t-full { right: calc(90px + env(safe-area-inset-right)); top: 16px; }
-#t-full[hidden] { display: none; }
+
 #t-toast { position: fixed; top: 80px; left: 50%; transform: translateX(-50%); padding: 6px 14px; border-radius: 16px; background: rgba(10,25,40,.75); color: #fff; font: 600 15px system-ui; }
 #t-toast[hidden] { display: none; }
 body.touch #clock { right: calc(236px + env(safe-area-inset-right)); }
@@ -50,7 +46,6 @@ body.touch #clock { right: calc(236px + env(safe-area-inset-right)); }
 #ios-full[hidden] { display: none; }
 #ios-full .card { max-width: 82vw; padding: 18px 22px; border-radius: 12px; background: #0a1928ee; color: #fff; font: 15px/1.5 system-ui; }
 #ios-full button { padding: 6px 22px; border-radius: 8px; border: 0; background: #f0c27a; font: 600 15px system-ui; }
-#t-view { right: calc(222px + env(safe-area-inset-right)); top: 16px; }
 body.touch #clock { right: calc(300px + env(safe-area-inset-right)); }
 #minimap { position: fixed; left: calc(18px + env(safe-area-inset-left)); bottom: 18px; border-radius: 50%; pointer-events: none; box-shadow: 0 2px 10px #0008; }
 body.touch #minimap { left: calc(12px + env(safe-area-inset-left)); bottom: 10px; }
@@ -95,3 +90,6 @@ body.touch #place { font-size: 14px; top: 10px; max-width: 46vw; white-space: no
 #loading .bar { margin-top: 12px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.2); overflow: hidden; max-width: 460px; }
 #loading .bar i { display: block; height: 100%; width: 35%; border-radius: 2px; background: #ff5fa8; animation: lbar 1.4s ease-in-out infinite; }
 @keyframes lbar { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }
+#t-top { position: fixed; top: 16px; right: calc(24px + env(safe-area-inset-right)); display: flex; gap: 10px; flex-direction: row; }
+#t-top .tb { position: static; }
+#t-top .tb[hidden] { display: none; }
