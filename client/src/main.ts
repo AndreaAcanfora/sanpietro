@@ -13,6 +13,7 @@ import { Sync } from './sync';
 import { RemotePlayers } from './players';
 import { Chat } from './chat';
 import { Voice } from './voice';
+import { loadingScreen } from './loading';
 import { previewAsset } from './preview';
 import { Player } from './player';
 import { Terrain } from './terrain';
@@ -23,6 +24,8 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const params = new URLSearchParams(location.search);
 
 async function main() {
+  const loading = loadingScreen();
+  loading.step('Preparo il motore grafico');
   const canvas = $<HTMLCanvasElement>('view');
   if (params.has('asset')) { await previewAsset(canvas, params.get('asset')!, params); return; }
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', logarithmicDepthBuffer: true });
@@ -79,6 +82,7 @@ async function main() {
   const bindex = await loadJSON<BuildingIndex>('buildings.json');
   $('credits').textContent = world.attribution.join(' · ');
 
+  loading.step('Terreno, ortofoto e mare');
   const terrain = new Terrain(world, renderer);
   terrain.night = daynight.night;
   await terrain.init();
@@ -92,6 +96,7 @@ async function main() {
   const buildings = buildingStream.group;
   scene.add(buildings);
 
+  loading.step('Muri a secco, alberi e barche');
   const details = await loadJSON<DetailsIndex>('details.json');
   const wallMat = wallMaterial();
   const walls = new Walls(details, wallMat);
@@ -148,6 +153,7 @@ async function main() {
   $('credits').textContent += ' · Character: Woman Base Mesh by Grab3D (CC0)';
   // what is visible from the start point first; the rest streams in while playing (frame loop)
   status.textContent = 'Caricamento della zona…';
+  loading.step('Edifici, piazze e personaggi intorno a te');
   const groundAt = () => player.pos.y - terrain.heightAt(player.pos.x, player.pos.z);
   await Promise.all([buildingStream.update(player.pos.x, player.pos.z, groundAt()),
     heroes.update(player.pos.x, player.pos.z), community.update(player.pos.x, player.pos.z)]);
@@ -162,6 +168,7 @@ async function main() {
   const touch = isTouch();
   const lock = () => { if (!touch) canvas.requestPointerLock(); };
   status.textContent = touch ? 'Tocca per entrare' : 'Clicca per entrare';
+  loading.done();
   // name: asked at the first start, kept in the browser, shown above the character and in the chat
   const nameIn = $('name') as HTMLInputElement;
   nameIn.value = localStorage.getItem('sanpietro-name') ?? '';
