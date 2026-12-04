@@ -11,3 +11,4 @@
 - `intonaco.jpg`: pebble-dash plaster, from the repository owner's photo IMG_4160 (December 2026), light
   removed and made seamless, greyscale (tinted by each building's colour); one tile is 0.6 m. CC BY-SA 4.0,
   Andrea Acanfora.
+- `asfalto.jpg`: Asphalt031 from ambientCG (https://ambientcg.com/a/Asphalt031), CC0; one tile is 3 m.

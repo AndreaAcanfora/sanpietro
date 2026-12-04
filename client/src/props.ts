@@ -51,13 +51,14 @@ export function pavingMaterial(): THREE.MeshStandardMaterial {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uPorfido = { value: porfido() };
     sh.uniforms.uGraniglia = { value: photoTex('graniglia.jpg') };
+    sh.uniforms.uAsfalto = { value: photoTex('asfalto.jpg') };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vPv; varying float vPk; varying vec3 vPw;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPv = uv; vPk = color.a; vPw = (modelMatrix * vec4(position, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
 varying vec2 vPv; varying float vPk; varying vec3 vPw;
-uniform sampler2D uPorfido; uniform sampler2D uGraniglia;
+uniform sampler2D uPorfido; uniform sampler2D uGraniglia; uniform sampler2D uAsfalto;
 float ph(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float pn(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
   return mix(mix(ph(i), ph(i + vec2(1, 0)), u.x), mix(ph(i + vec2(0, 1)), ph(i + vec2(1, 1)), u.x), u.y); }
@@ -96,8 +97,9 @@ diffuseColor.a = 1.0;
     if (band < 0.2) { diffuseColor.rgb = vec3(0.12, 0.12, 0.12); mortar = vec3(0.0); tone = 0.9 + 0.2 * ph(floor(p / vec2(0.45, 0.4))); j = joints(fract(p / vec2(0.45, 0.4)), vec2(0.45, 0.4), 0.01); }
   } else if (k > 0.6) {      // gravel
     tone = 0.85 + 0.25 * ph(floor(p * 60.0)) * fine + 0.1 * pn(p * 3.0);
-  } else if (k > 0.57) {     // asphalt: fine grain, slow patches and wheel-worn bands
-    tone = 0.93 + 0.08 * pn(p * 0.45) + 0.05 * (ph(floor(p * 45.0)) - 0.5) * fine + 0.03 * pn(p * 4.0);
+  } else if (k > 0.57) {     // asphalt: ambientCG Asphalt031 (CC0), 3 m tile, tinted by the surface colour; slow patches
+    diffuseColor.rgb = texture2D(uAsfalto, p / 3.0).rgb * (diffuseColor.rgb / vec3(0.47, 0.47, 0.46));
+    tone = 0.94 + 0.08 * pn(p * 0.35);
   } else if (k > 0.5) {      // concrete with joints every 4 m
     vec2 f = fract(p / 4.0);
     j = joints(f, vec2(4.0), 0.02);
