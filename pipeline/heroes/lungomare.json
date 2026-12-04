@@ -2459,55 +2459,64 @@
    "asset": "railing_segment",
    "x": 3446.865,
    "z": -657.159,
-   "yaw": 2.7209
+   "yaw": 2.7209,
+   "dy": 0.129
   },
   {
    "asset": "railing_segment",
    "x": 3444.583,
    "z": -658.18,
-   "yaw": 2.7209
+   "yaw": 2.7209,
+   "dy": 0.303
   },
   {
    "asset": "railing_segment",
    "x": 3442.392,
    "z": -659.16,
-   "yaw": -1.9915
+   "yaw": -1.9915,
+   "dy": 0.509
   },
   {
    "asset": "railing_segment",
    "x": 3441.412,
    "z": -656.97,
-   "yaw": -1.9915
+   "yaw": -1.9915,
+   "dy": 0.098
   },
   {
    "asset": "railing_segment",
    "x": 3440.432,
    "z": -654.779,
-   "yaw": -1.9915
+   "yaw": -1.9915,
+   "dy": 0.04
   },
   {
    "asset": "railing_segment",
    "x": 3439.452,
    "z": -652.588,
-   "yaw": -0.4206
+   "yaw": -0.4206,
+   "dy": 0.015
   },
   {
    "asset": "railing_segment",
    "x": 3441.643,
    "z": -651.608,
-   "yaw": -0.4206
+   "yaw": -0.4206,
+   "dy": 0.01
   },
   {
    "asset": "railing_segment",
    "x": 3443.833,
    "z": -650.628,
-   "yaw": -0.4206
+   "yaw": -0.4206,
+   "dy": 0.093
   },
   {
    "asset": "railing_segment",
    "x": 3446.024,
    "z": -649.648,
-   "yaw": -0.4206
+   "yaw": -0.4206,
+   "dy": 0.13
   },
   {
    "kind": "wall",

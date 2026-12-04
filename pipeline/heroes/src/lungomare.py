@@ -273,6 +273,9 @@ print("railing runs (m):", [round(math.dist(a, b), 2) for a, b in [(lm_point(_zn
       (lm_point(_zn, _rk), lm_point(_zsq, _rk)), (lm_point(_zsq, _rk), lm_point(_zsq, STATUE_V))]])
 props += railing_run(lm_point(_zn, _rk), lm_point(_zsq, _rk))            # along the kerb
 props += railing_run(lm_point(_zsq, _rk), lm_point(_zsq, STATUE_V))      # south side
+for p in props:   # the railings above were added after the props were raised: on the square they stand at FLOOR
+    if p.get("asset") == "railing_segment" and "dy" not in p:
+        p["dy"] = round(rise(p["x"], p["z"]), 3)
 coast_lines = land.boundary.intersection(area.buffer(0.3))
 for ln in getattr(coast_lines, "geoms", [coast_lines]):
     if ln.geom_type != "LineString" or ln.length < 3:
