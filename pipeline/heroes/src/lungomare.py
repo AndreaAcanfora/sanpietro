@@ -21,30 +21,42 @@ from build_details import dbgt  # noqa: E402
 from build_buildings import Rasters  # noqa: E402
 
 # the quay stands above the road: ~0.5 m in the 2008 LiDAR DTM and in the owner's photo IMG_4158 (the wall is as
-# tall as the planter beside it). A ramp ~10 m wide along the kerb, right after the Stella Maris column (placed by
-# the owner at 3449.2, -659.0), goes down sideways to the road (in the DTM too: z -655.5 .. -665.5, from 2 m off the
-# palm row to the kerb); a wall with the railing on top runs along its north side, tapering to nothing at the top.
-# South of the ramp the promenade meets the ferry forecourt at road level.
+# tall as the planter beside it). A ramp right after the Stella Maris column (placed by the owner at 3449.2, -659.0)
+# goes down sideways to the road: a tilted plane ~10 m wide along the kerb (z -656 .. -666, where the DTM has it),
+# from the granite band 2.3 m off the palm row (its top, IMG_4158 foreground) down to the road at the kerb;
+# a wall with the railing on top runs along its north side, tapering to nothing at the top.
 RISE, FLOOR = 0.0, 1.33     # FLOOR: the quay top in the DTM; the paving is never lower (the DTM smooths the step)
-RAMP_Z = (-665.5, -655.5)   # north, south edge
-RAMP_TOP = -2.0             # v of the top of the ramp
-_a, _b = lm_point(RAMP_Z[1], 0), lm_point(RAMP_Z[1] - 0.5, 0)
-NOTCH = [lm_point(RAMP_Z[1], -KERB_OFF - 3), lm_point(RAMP_Z[1], RAMP_TOP), lm_point(RAMP_Z[0], RAMP_TOP),
-         lm_point(RAMP_Z[0], -KERB_OFF - 3)]
-RISE_SPEC = {"a": [round(_a[0], 2), round(_a[1], 2)], "b": [round(_b[0], 2), round(_b[1], 2)], "h": RISE, "floor": FLOOR,
-             "holes": [[[round(x, 2), round(z, 2)] for x, z in NOTCH]]}
-_notch = Polygon(NOTCH)
+RAMP_Z = (-666.0, -656.0)   # north, south edge
+RAMP_TOP = -2.05            # v of the top of the ramp (inner side of the granite band at -2.3)
 
 R = Rasters()
 ground = lambda x, z: float(R.ground_at([ORIGIN[0] + x], [ORIGIN[1] - z])[0])   # noqa: E731
 
+_a, _b = lm_point(RAMP_Z[1], 0), lm_point(RAMP_Z[1] - 0.5, 0)
+NOTCH = [lm_point(RAMP_Z[1], -KERB_OFF - 0.05), lm_point(RAMP_Z[1], RAMP_TOP), lm_point(RAMP_Z[0], RAMP_TOP),
+         lm_point(RAMP_Z[0], -KERB_OFF - 0.05)]
+_zm = (RAMP_Z[0] + RAMP_Z[1]) / 2
+_pa, _pb = lm_point(_zm, -KERB_OFF), lm_point(_zm, RAMP_TOP)
+ROAD_Y = round(sum(ground(*lm_point(z, -KERB_OFF - 1.0)) for z in (RAMP_Z[0], _zm, RAMP_Z[1])) / 3, 2)
+PLANE = {"ring": [[round(x, 2), round(z, 2)] for x, z in NOTCH], "a": [round(_pa[0], 2), round(_pa[1], 2)],
+         "b": [round(_pb[0], 2), round(_pb[1], 2)], "ya": ROAD_Y + 0.02, "yb": FLOOR}
+RISE_SPEC = {"a": [round(_a[0], 2), round(_a[1], 2)], "b": [round(_b[0], 2), round(_b[1], 2)], "h": RISE, "floor": FLOOR,
+             "planes": [PLANE]}
+_notch = Polygon(NOTCH)
+
+
+def plane_y(x, z):
+    (ax, az), (bx, bz) = PLANE["a"], PLANE["b"]
+    t = ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2)
+    return PLANE["ya"] + (PLANE["yb"] - PLANE["ya"]) * min(1.0, max(0.0, t))
+
 
 def rise(x, z):
     """height added over the terrain at (x, z) (same rule as build_hero and the client)"""
+    if _notch.contains(Point(x, z)):
+        return plane_y(x, z) - ground(x, z)
     L2 = (_b[0] - _a[0]) ** 2 + (_b[1] - _a[1]) ** 2
     tt = min(1.0, max(0.0, ((x - _a[0]) * (_b[0] - _a[0]) + (z - _a[1]) * (_b[1] - _a[1])) / L2))
-    if _notch.contains(Point(x, z)):
-        return 0.0
     return tt * max(RISE, FLOOR + RISE - ground(x, z))
 
 # land as build_hero sees it: island + quays along the shore
@@ -66,7 +78,8 @@ def coords(g):
 
 surfaces = []
 for poly in coords(area):     # porphyry setts (texture from the owner's photo IMG_4126)
-    surfaces.append({"material": "porphyry_setts", "color": "#8f8b86", "polygon": poly})
+    # courses parallel to the road (IMG_4158, the column photo)
+    surfaces.append({"material": "porphyry_setts", "color": "#8f8b86", "angle": A0, "polygon": poly})
 RAISED_FROM = 0   # index of the first raised surface (after the asphalt road)
 # the road next to the promenade, north of the square's hero (z < -735): asphalt from the kerb to 15 m inland;
 # the buildings and the town-side sidewalk hide the excess
@@ -176,7 +189,7 @@ ramp_side = [lm_point(RAMP_Z[0], v) for v in [-KERB_OFF + 0.5 * k for k in range
 ramp_pts = []
 for x, z in ramp_side:
     t = lm_frame(z)[1]
-    low = ground(x - t[0] * 1.0, z - t[1] * 1.0)                  # the ramp, 1 m south
+    low = plane_y(x - t[0] * 1.0, z - t[1] * 1.0)                 # the ramp, 1 m south
     high = ground(x + t[0] * 1.0, z + t[1] * 1.0) + rise(x + t[0] * 1.0, z + t[1] * 1.0) + 0.05
     ramp_pts.append([round(x, 2), round(z, 2), round(low, 2), round(max(high, low + 0.02), 2)])
 props.append({"kind": "wall", "x": ramp_pts[0][0], "z": ramp_pts[0][1], "style": "porphyry", "pts": ramp_pts})

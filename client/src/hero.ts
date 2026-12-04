@@ -13,7 +13,9 @@ export interface HeroProp {
   // walls (kind 'wall'): [x, z, bottom y, top y] along the wall, style porphyry (road side) or granite (quay face)
   pts?: [number, number, number, number][]; style?: string;
 }
-export interface Raise { ring: [number, number][]; a: [number, number]; b: [number, number]; h: number; floor?: number; holes?: [number, number][][] }
+export interface Raise { ring: [number, number][]; a: [number, number]; b: [number, number]; h: number; floor?: number; planes?: RampPlane[] }
+/** a ramp: tilted plane over ring, height ya at a to yb at b */
+export interface RampPlane { ring: [number, number][]; a: [number, number]; b: [number, number]; ya: number; yb: number }
 
 export interface Hero {
   id: string; name: string; x: number; z: number; exclude: number; excl?: [number, number, number][]; glb: string | null; trees: (HeroTree & { species?: string })[];
