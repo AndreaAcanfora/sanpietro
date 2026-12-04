@@ -18,6 +18,11 @@ export class RemotePlayers {
   constructor(private character: Character) {}
 
   get count() { return this.list.size; }
+  /** world position of a player's head (voice chat) */
+  head(id: string): THREE.Vector3 | undefined {
+    const r = this.list.get(id);
+    return r?.target ? new THREE.Vector3(r.cur.x, r.cur.y + 1.6, r.cur.z) : undefined;
+  }
   names() { return [...this.list.values()].map((r) => r.name); }
 
   set(players: PlayerInfo[]) {

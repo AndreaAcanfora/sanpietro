@@ -10,7 +10,10 @@ export class Chat {
     this.input.maxLength = 200;
     this.input.placeholder = 'Scrivi e premi Invio';
     this.input.hidden = true;
-    document.body.append(this.box, this.input);
+    const hint = document.createElement('div');
+    hint.id = 'chat-hint';
+    hint.textContent = touch ? '💬 tocca per scrivere in chat' : 'Invio: scrivi in chat';
+    document.body.append(this.box, this.input, hint);
     this.input.addEventListener('keydown', (e) => {
       e.stopPropagation();
       if (e.key === 'Enter') { const t = this.input.value.trim(); if (t) this.onSend?.(t); this.close(); }

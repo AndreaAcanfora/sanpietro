@@ -4,7 +4,8 @@
  * GET  /ws                       WebSocket. Client: { t:'hello', name, dev }, { t:'op', op }, { t:'pose', … }, { t:'chat', text }.
  *                                Server: { t:'welcome', id }, { t:'state', edits }, { t:'op', op, by }, { t:'online', n },
  *                                { t:'players', list }, { t:'join'|'leave', id, name }, { t:'pose', id, … }, { t:'chat', name, text },
- *                                { t:'error', msg }
+ *                                { t:'time', mode, hours }, { t:'admin', ok }, { t:'rtc', from, data }, { t:'error', msg }
+ *                                Client also: { t:'time', mode, hours } (admin only), { t:'rtc', to, data } (voice signalling).
  *                                Presence (players, poses, carried objects) and chat are relayed, not stored.
  * GET  /state                    current edits (JSON)
  * GET  /admin/log?token=&limit=  last operations with who and when
@@ -30,17 +31,22 @@ export default {
   },
 };
 
-interface Att { id: string; name: string; dev: string; times: number[]; chat: number[]; joined: boolean; pose?: Pose }
-interface Pose { x: number; y: number; z: number; h: number; s: number; fly?: boolean; carry?: unknown }
+interface Att { id: string; name: string; dev: string; times: number[]; chat: number[]; joined: boolean; admin?: boolean; pose?: Pose }
+/** time of day for everybody: the real Carloforte time, or a fixed hour set by the admin */
+interface TimeState { mode: 'real' | 'fixed'; hours?: number }
+interface Pose { x: number; y: number; z: number; h: number; s: number; fly?: boolean; carry?: unknown; v?: boolean }
 const clip = (v: unknown, n: number) => (typeof v === 'string' ? v : '').replace(/[^\p{L}\p{N} _.,:;!?'"()@#&+\-]/gu, '').trim().slice(0, n);
 
 export class Island extends DurableObject<Env> {
   private edits: Edits = emptyEdits();
+  private time: TimeState = { mode: 'real' };
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => {
       ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS ops (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, name TEXT, op TEXT)`);
+      ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)`);
+      for (const r of ctx.storage.sql.exec<{ v: string }>(`SELECT v FROM kv WHERE k = 'time'`)) this.time = JSON.parse(r.v);
       this.rebuild();
     });
   }
@@ -67,6 +73,7 @@ export class Island extends DurableObject<Env> {
       server.serializeAttachment({ id, name: 'ospite', dev: '', times: [], chat: [], joined: false } satisfies Att);
       server.send(JSON.stringify({ t: 'welcome', id }));
       server.send(JSON.stringify({ t: 'state', edits: this.edits }));
+      server.send(JSON.stringify({ t: 'time', ...this.time }));
       const list = this.ctx.getWebSockets().map((w) => w.deserializeAttachment() as Att).filter((a) => a.joined && a.id !== id)
         .map((a) => ({ id: a.id, name: a.name, ...a.pose }));
       server.send(JSON.stringify({ t: 'players', list }));
@@ -101,7 +108,8 @@ export class Island extends DurableObject<Env> {
     try { msg = JSON.parse(typeof data === 'string' ? data : new TextDecoder().decode(data)); } catch { return; }
     const att = ws.deserializeAttachment() as Att;
     if (msg.t === 'hello') {
-      const m = msg as { name?: string; dev?: string };
+      const m = msg as { name?: string; dev?: string; admin?: string };
+      if (m.admin && this.env.ADMIN_TOKEN && m.admin === this.env.ADMIN_TOKEN) { att.admin = true; ws.send(JSON.stringify({ t: 'admin', ok: true })); }
       const first = !att.joined;
       att.name = clip(m.name, 20) || 'ospite';
       att.dev = clip(m.dev, 20);
@@ -113,9 +121,25 @@ export class Island extends DurableObject<Env> {
     if (msg.t === 'pose') {
       const p = msg as unknown as Pose;
       if (![p.x, p.y, p.z, p.h, p.s].every((v) => typeof v === 'number' && Number.isFinite(v))) return;
-      att.pose = { x: p.x, y: p.y, z: p.z, h: p.h, s: p.s, fly: !!p.fly, carry: p.carry ?? null };
+      att.pose = { x: p.x, y: p.y, z: p.z, h: p.h, s: p.s, fly: !!p.fly, carry: p.carry ?? null, v: !!(p as { v?: boolean }).v };
       ws.serializeAttachment(att);
       if (att.joined) this.broadcast({ t: 'pose', id: att.id, ...att.pose }, ws);
+      return;
+    }
+    if (msg.t === 'time') {                         // only the admin sets the time of day
+      if (!att.admin) return;
+      const m = msg as { mode?: string; hours?: number };
+      this.time = m.mode === 'fixed' && typeof m.hours === 'number' && m.hours >= 0 && m.hours < 24 ? { mode: 'fixed', hours: m.hours } : { mode: 'real' };
+      this.ctx.storage.sql.exec(`INSERT OR REPLACE INTO kv (k, v) VALUES ('time', ?)`, JSON.stringify(this.time));
+      this.broadcast({ t: 'time', ...this.time });
+      return;
+    }
+    if (msg.t === 'rtc') {                          // voice chat signalling (WebRTC offer / answer / ICE), relayed to one player
+      const m = msg as { to?: string; data?: unknown };
+      if (!att.joined || typeof m.to !== 'string' || JSON.stringify(m.data ?? null).length > 20000) return;
+      for (const w of this.ctx.getWebSockets()) {
+        if ((w.deserializeAttachment() as Att).id === m.to) { try { w.send(JSON.stringify({ t: 'rtc', from: att.id, data: m.data })); } catch { /* gone */ } break; }
+      }
       return;
     }
     if (msg.t === 'chat') {

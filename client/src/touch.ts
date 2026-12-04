@@ -93,8 +93,10 @@ export function setupTouch(player: Player, canvas: HTMLCanvasElement, toggleMenu
   tap('#t-view', toggleView);
   const toast = ui.querySelector<HTMLDivElement>('#t-toast')!;
   let toastT = 0;
-  if (!cycleTime) ui.querySelector('#t-time')?.remove();
-  else tap('#t-time', () => {
+  const tb = ui.querySelector<HTMLButtonElement>('#t-time')!;
+  tb.hidden = !cycleTime;                         // shown later for the admin (main.ts)
+  tap('#t-time', () => {
+    if (!cycleTime) return;
     toast.textContent = cycleTime(); toast.hidden = false;
     clearTimeout(toastT); toastT = window.setTimeout(() => { toast.hidden = true; }, 1600);
   });
