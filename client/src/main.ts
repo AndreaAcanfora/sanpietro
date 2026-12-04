@@ -12,6 +12,7 @@ import { Editor, LampLights } from './editor';
 import { Sync } from './sync';
 import { RemotePlayers } from './players';
 import { Chat } from './chat';
+import { Voice } from './voice';
 import { previewAsset } from './preview';
 import { Player } from './player';
 import { Terrain } from './terrain';
@@ -61,6 +62,12 @@ async function main() {
   const clockStart: Partial<{ year: number; month: number; day: number; hours: number }> = {};
   // everybody shares the real Carloforte time; ?dev unlocks ?time=, ?date= and the time keys for testing
   const devMode = params.has('dev');
+  // the admin opens the game once with ?admin=<key>: the key stays in this browser and the address is cleaned
+  if (params.get('admin')) {
+    localStorage.setItem('sanpietro-admin', params.get('admin')!);
+    params.delete('admin');
+    history.replaceState(null, '', location.pathname + (params.toString() ? `?${params}` : ''));
+  }
   if (devMode && params.has('time')) clockStart.hours = Number(params.get('time'));
   const dateParam = devMode && params.get('date')?.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (dateParam) Object.assign(clockStart, { year: +dateParam[1], month: +dateParam[2], day: +dateParam[3] });
@@ -196,24 +203,39 @@ async function main() {
     if (!menu.hidden) { if (!touch) document.exitPointerLock(); intro.hidden = true; q.value = ''; q.dispatchEvent(new Event('input')); if (!touch) q.focus(); }
     else lock();
   };
+  let chat: Chat | undefined;
   // time of day: real Carloforte time, or fixed day / sunset / night (button ☀ on phones, key Y on desktop)
   const modes: [string, number | null][] = [['Giorno (11:00)', 11], ['Tramonto (17:00)', 17], ['Notte (22:00)', 22], ['Ora reale', null]];
   let mode = -1;
   const realSpeed = daynight.speed;
+  const applyTime = (h: number | null) => {
+    if (h === null) { const d = new Date(); daynight.setHours(Number(d.toLocaleString('en-GB', { timeZone: 'Europe/Rome', hour: 'numeric', hour12: false })) + d.getMinutes() / 60); daynight.speed = realSpeed; }
+    else { daynight.setHours(h); daynight.speed = 0; }
+  };
   const cycleTime = () => {
     mode = (mode + 1) % modes.length;
     const [label, h] = modes[mode];
-    if (h === null) { const d = new Date(); daynight.setHours(Number(d.toLocaleString('en-GB', { timeZone: 'Europe/Rome', hour: 'numeric', hour12: false })) + d.getMinutes() / 60); daynight.speed = realSpeed; }
-    else { daynight.setHours(h); daynight.speed = 0; }
+    if (sync && !devMode) sync.setTime(h === null ? 'real' : 'fixed', h ?? undefined);   // for everybody (admin)
+    else applyTime(h);
     return label;
   };
-  if (devMode) addEventListener('keydown', (e) => { if (e.code === 'KeyY' && !(e.target instanceof HTMLInputElement)) cycleTime(); });
-  if (touch) setupTouch(player, canvas, toggleMenu, devMode ? cycleTime : undefined, () => character.toggleView());
+  // the time of day comes from the server: real time, or the hour fixed by the admin
+  if (sync && !devMode) {
+    sync.onTime = (m, h) => applyTime(m === 'fixed' && h !== undefined ? h : null);
+    sync.onTime(sync.time.mode, sync.time.hours);
+  }
+  // only the admin (or ?dev) changes the time: key Y, ☀ on phones
+  const canSetTime = () => devMode || !!sync?.admin;
+  addEventListener('keydown', (e) => { if (e.code === 'KeyY' && canSetTime() && !(e.target instanceof HTMLInputElement)) chat?.add(`Ora per tutti: ${cycleTime()}`); });
+  if (touch) setupTouch(player, canvas, toggleMenu, (() => (canSetTime() ? cycleTime() : '')) as () => string, () => character.toggleView());
+  const showAdmin = () => { const b = document.getElementById('t-time'); if (b && canSetTime()) b.hidden = false; };
+  showAdmin();
+  if (sync) sync.onAdmin = () => { showAdmin(); chat?.add('Sei l’admin: Y (☀ sul telefono) cambia giorno e notte per tutti'); };
 
   // multiplayer: the other players, what they carry, the chat
   const others = new RemotePlayers(character);
   scene.add(others.group);
-  const chat = sync ? new Chat(touch) : undefined;
+  chat = sync ? new Chat(touch) : undefined;
   if (sync && chat) {
     let greeted = false;
     sync.onPlayers = (list) => {
@@ -226,6 +248,19 @@ async function main() {
     sync.onChat = (name, text) => chat.add(text, name);
     chat.onSend = (t) => sync.chat(t);
     if (sync.connected) sync.onPlayers([...sync.players.values()]);   // already connected while loading
+  }
+  // proximity voice: T on desktop, 🎤 on phones
+  const voice = sync ? new Voice(sync, (id) => others.head(id), camera) : undefined;
+  if (voice) {
+    voice.onMessage = (m) => chat?.add(m);
+    addEventListener('keydown', (e) => { if (e.code === 'KeyT' && !devMode && !(e.target instanceof HTMLInputElement)) voice.toggle().then(() => micBtn?.classList.toggle('active', voice.enabled)); });
+  }
+  let micBtn: HTMLButtonElement | undefined;
+  (window as unknown as { sanpietro: unknown }).sanpietro = { voice, sync, daynight };   // for the browser console and tests
+  if (voice && touch) {
+    micBtn = document.createElement('button'); micBtn.id = 't-mic'; micBtn.className = 'tb'; micBtn.textContent = '🎤';
+    micBtn.addEventListener('touchend', (e) => { e.preventDefault(); voice.toggle().then(() => micBtn!.classList.toggle('active', voice.enabled)); });
+    document.body.appendChild(micBtn);
   }
   let poseT = 0, lastPose = '';
   const minimap = params.has('top') || params.has('nomap') ? undefined : new Minimap(world, touch);
@@ -320,12 +355,14 @@ async function main() {
     editor.update();
     lampLights.update(dt, editor, player.pos.x, player.pos.z);
     others.update(dt);
+    voice?.update(dt);
     poseT += dt;
     if (sync && poseT > 0.1) {                // 10 times a second, only when something changed
       poseT = 0;
       const third = character.enabled && character.thirdPerson && !player.fly;
       const p = { x: +player.pos.x.toFixed(2), y: +(player.pos.y - 1.7).toFixed(2), z: +player.pos.z.toFixed(2),
-        h: +(third ? character.heading : player.yaw).toFixed(3), s: +character.moveSpeed.toFixed(2), fly: player.fly, carry: editor.carryInfo() };
+        h: +(third ? character.heading : player.yaw).toFixed(3), s: +character.moveSpeed.toFixed(2), fly: player.fly, carry: editor.carryInfo(),
+        v: !!voice?.enabled };
       const k = JSON.stringify(p);
       if (k !== lastPose) { lastPose = k; sync.pose(p); }
     }

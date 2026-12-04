@@ -74,3 +74,7 @@ body.touch #chat { bottom: 150px; width: min(300px, 38vw); font-size: 12px; }
 #chat-input { position: fixed; left: calc(14px + env(safe-area-inset-left)); bottom: 196px; width: min(360px, 40vw); padding: 6px 10px; border-radius: 8px; border: 1px solid #fff6; background: rgba(10,25,40,.85); color: #fff; font: 14px system-ui; z-index: 30; }
 #chat-input[hidden] { display: none; }
 #t-chat { left: calc(76px + env(safe-area-inset-left)); top: 16px; }
+#chat-hint { position: fixed; left: calc(14px + env(safe-area-inset-left)); bottom: 212px; font: 11px system-ui; opacity: .6; text-shadow: 0 1px 2px #000; pointer-events: none; z-index: 4; }
+body.touch #chat-hint { bottom: 136px; }
+.tb[hidden] { display: none; }
+#t-mic { left: calc(140px + env(safe-area-inset-left)); top: 16px; }

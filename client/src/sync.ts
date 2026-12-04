@@ -2,7 +2,7 @@ import type { Edits, Op } from './edits';
 
 /** what a player shows to the others: feet position, heading, speed (animation), flying, carried object */
 export interface Carry { key?: string; asset?: string; x: number; y: number; z: number; yaw: number }
-export interface PoseMsg { x: number; y: number; z: number; h: number; s: number; fly?: boolean; carry?: Carry | null }
+export interface PoseMsg { x: number; y: number; z: number; h: number; s: number; fly?: boolean; carry?: Carry | null; v?: boolean }
 export interface PlayerInfo extends Partial<PoseMsg> { id: string; name: string }
 
 /**
@@ -13,6 +13,8 @@ export class Sync {
   id = '';
   /** players online (kept here: the game wires its handlers after the connection may already be open) */
   players = new Map<string, PlayerInfo>();
+  /** time of day set on the server (admin) */
+  time: { mode: 'real' | 'fixed'; hours?: number } = { mode: 'real' };
   online = 0;
   connected = false;
   onState?: (e: Edits) => void;
@@ -24,6 +26,10 @@ export class Sync {
   onLeave?: (p: PlayerInfo) => void;
   onPose?: (id: string, p: PoseMsg) => void;
   onChat?: (name: string, text: string, id: string) => void;
+  onTime?: (mode: 'real' | 'fixed', hours?: number) => void;
+  onAdmin?: () => void;
+  onRtc?: (from: string, data: unknown) => void;
+  admin = false;
   private ws?: WebSocket;
   private retry = 1000;
   private queue: string[] = [];
@@ -59,6 +65,9 @@ export class Sync {
           this.onPose?.(m.id as string, m as unknown as PoseMsg); break;
         }
         case 'chat': this.onChat?.(m.name as string, m.text as string, m.id as string); break;
+        case 'time': this.time = { mode: m.mode as 'real' | 'fixed', hours: m.hours as number | undefined }; this.onTime?.(this.time.mode, this.time.hours); break;
+        case 'admin': this.admin = true; this.onAdmin?.(); break;
+        case 'rtc': this.onRtc?.(m.from as string, m.data); break;
       }
     };
     ws.onclose = () => {
@@ -71,12 +80,17 @@ export class Sync {
   }
 
   /** join under the player's name (not before it is known: the others would see a guest come in) */
-  hello() { if (this.connected && this.name()) this.ws!.send(JSON.stringify({ t: 'hello', name: this.name(), dev: this.dev() })); }
+  hello() {
+    if (this.connected && this.name()) this.ws!.send(JSON.stringify({ t: 'hello', name: this.name(), dev: this.dev(), admin: localStorage.getItem('sanpietro-admin') ?? undefined }));
+  }
 
   send(op: Op) {
     const m = JSON.stringify({ t: 'op', op });
     if (this.connected) this.ws!.send(m); else this.queue.push(m);
   }
   pose(p: PoseMsg) { if (this.connected) this.ws!.send(JSON.stringify({ t: 'pose', ...p })); }
+  /** admin only (the server ignores everybody else) */
+  setTime(mode: 'real' | 'fixed', hours?: number) { if (this.connected) this.ws!.send(JSON.stringify({ t: 'time', mode, hours })); }
+  rtc(to: string, data: unknown) { if (this.connected) this.ws!.send(JSON.stringify({ t: 'rtc', to, data })); }
   chat(text: string) { if (this.connected) this.ws!.send(JSON.stringify({ t: 'chat', text })); }
 }
