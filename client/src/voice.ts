@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import type { Sync } from './sync';
 
-const HEAR = 5;          // metres: beyond this you hear nothing; louder the closer you are
-const LINK = 9;          // open a connection a little before (no delay when walking up), close beyond CLOSE
-const CLOSE = 13;
+const FULL = 2.5;        // metres: full volume within this
+const HEAR = 12;         // fades out gradually to silence here (a normal voice in a square)
+const LINK = 16;         // open a connection a little before (no delay when walking up), close beyond CLOSE
+const CLOSE = 20;
 const ICE: RTCIceServer[] = [{ urls: 'stun:stun.cloudflare.com:3478' }, { urls: 'stun:stun.l.google.com:19302' }];
 
 interface Peer { pc: RTCPeerConnection; panner?: PannerNode; audio?: HTMLAudioElement; src?: MediaStreamAudioSourceNode }
@@ -11,8 +12,8 @@ interface Peer { pc: RTCPeerConnection; panner?: PannerNode; audio?: HTMLAudioEl
 /**
  * Proximity voice chat: microphone on (T, or 🎤 on phones) → a direct WebRTC audio link with every other player
  * who also has it on and is within LINK m (signalling through the game server); their voice is placed in 3D at
- * their head with a linear fall-off to silence at HEAR m, so it is louder the closer you are and comes from
- * where they stand.
+ * their head: full volume within FULL m, fading to silence at HEAR m, measured from our character (not from the
+ * third-person camera), turned with the camera so it comes from where they stand on screen.
  */
 export class Voice {
   enabled = false;
@@ -22,7 +23,8 @@ export class Voice {
   private peers = new Map<string, Peer>();
   private t = 0;
 
-  constructor(private sync: Sync, private head: (id: string) => THREE.Vector3 | undefined, private camera: THREE.Camera) {
+  constructor(private sync: Sync, private head: (id: string) => THREE.Vector3 | undefined, private camera: THREE.Camera,
+    private ears: () => THREE.Vector3) {
     sync.onRtc = (from, data) => { this.signal(from, data as Record<string, unknown>).catch((e) => console.warn('voice', e)); };
   }
 
@@ -53,13 +55,14 @@ export class Voice {
   /** every frame */
   update(dt: number) {
     if (!this.enabled || !this.ctx) return;
-    // listener = the camera
+    // listener: our character's head, facing where the camera looks
     const c = this.camera, l = this.ctx.listener, f = new THREE.Vector3(), u = new THREE.Vector3(0, 1, 0);
     c.getWorldDirection(f); u.applyQuaternion(c.quaternion);
+    const e = this.ears();
     if (l.positionX) {
-      l.positionX.value = c.position.x; l.positionY.value = c.position.y; l.positionZ.value = c.position.z;
+      l.positionX.value = e.x; l.positionY.value = e.y; l.positionZ.value = e.z;
       l.forwardX.value = f.x; l.forwardY.value = f.y; l.forwardZ.value = f.z; l.upX.value = u.x; l.upY.value = u.y; l.upZ.value = u.z;
-    } else { l.setPosition(c.position.x, c.position.y, c.position.z); l.setOrientation(f.x, f.y, f.z, u.x, u.y, u.z); }
+    } else { l.setPosition(e.x, e.y, e.z); l.setOrientation(f.x, f.y, f.z, u.x, u.y, u.z); }
     for (const [id, p] of this.peers) {
       const h = this.head(id);
       if (h && p.panner) { p.panner.positionX.value = h.x; p.panner.positionY.value = h.y; p.panner.positionZ.value = h.z; }
@@ -68,7 +71,7 @@ export class Voice {
     this.t -= dt;
     if (this.t > 0) return;
     this.t = 0.5;
-    const me = c.position;
+    const me = e;
     for (const p of this.sync.players.values()) {
       const h = this.head(p.id);
       const d = h ? Math.hypot(h.x - me.x, h.z - me.z) : Infinity;
@@ -110,13 +113,13 @@ export class Voice {
       await p.pc.addIceCandidate(d.ice as RTCIceCandidateInit).catch(() => { /* late candidate */ });
     }
   }
-  /** play a remote voice in 3D: linear fall-off from 0.5 m to silence at HEAR m */
+  /** play a remote voice in 3D: full volume within FULL m, then linear down to silence at HEAR m */
   private listen(p: Peer, stream: MediaStream) {
     if (!this.ctx || p.src) return;
     p.audio = new Audio();                       // Chrome only feeds WebRTC audio to WebAudio if an element plays it
     p.audio.srcObject = stream; p.audio.muted = true; p.audio.play().catch(() => { /* muted autoplay */ });
     p.src = this.ctx.createMediaStreamSource(stream);
-    p.panner = new PannerNode(this.ctx, { panningModel: 'HRTF', distanceModel: 'linear', refDistance: 0.5, maxDistance: HEAR, rolloffFactor: 1 });
+    p.panner = new PannerNode(this.ctx, { panningModel: 'HRTF', distanceModel: 'linear', refDistance: FULL, maxDistance: HEAR, rolloffFactor: 1 });
     p.src.connect(p.panner).connect(this.ctx.destination);
   }
   private close(id: string, tell: boolean) {
