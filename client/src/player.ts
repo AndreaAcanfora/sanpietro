@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 
-export interface Ground { heightAt(x: number, z: number): number }
+export interface Ground {
+  heightAt(x: number, z: number): number;
+  /** walls and railings: corrected (x, z) for a walker with feet at feet, coming from (px, pz) */
+  collide?(x: number, z: number, feet: number, px: number, pz: number): [number, number];
+}
 
 const EYE = 1.7;
 const GRAVITY = 9.81;
@@ -80,8 +84,12 @@ export class Player {
       const g = Math.max(this.ground.heightAt(this.pos.x, this.pos.z), 0) + 1;
       if (this.pos.y < g) this.pos.y = g;
     } else {
+      const px = this.pos.x, pz = this.pos.z;
       this.pos.x += mx * speed * dt;
       this.pos.z += mz * speed * dt;
+      if (this.ground.collide) {
+        [this.pos.x, this.pos.z] = this.ground.collide(this.pos.x, this.pos.z, this.pos.y - EYE, px, pz);
+      }
       const g = this.ground.heightAt(this.pos.x, this.pos.z);
       // swim at the surface when the ground is under the sea
       const floor = Math.max(g, -1.2) + EYE;

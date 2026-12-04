@@ -108,6 +108,16 @@ async function main() {
   scene.add(heroes.group);
   trees.setExclusions(heroes.exclusions);
   terrain.addRaises(heroes.heroes.flatMap((h) => h.raises ?? []));
+  for (const h of heroes.heroes) {
+    for (const p of h.props ?? []) {
+      // the porphyry walls along the road; the quay face to the sea stays open (swimmers climb out)
+      if (p.kind === 'wall' && p.pts && p.style === 'porphyry') terrain.colliders.addLine(p.pts.map(([x, z, , t]) => [x, z, t]));
+      else if (p.asset === 'railing_segment') {   // 2.4 m along +x of the model, ~1 m tall: never jumped over
+        const yaw = p.yaw ?? 0;
+        terrain.colliders.add({ x0: p.x, z0: p.z, x1: p.x + Math.cos(yaw) * 2.4, z1: p.z - Math.sin(yaw) * 2.4, top: p.y + 1.6 });
+      }
+    }
+  }
   for (const h of heroes.heroes) places.unshift({ name: h.name, x: h.x, z: h.z, y: 0, kind: 'piazza' });
   const community = new Models();
   await community.init();

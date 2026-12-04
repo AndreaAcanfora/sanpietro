@@ -1,4 +1,5 @@
 import type { Raise } from './hero';
+import { Colliders } from './colliders';
 import * as THREE from 'three';
 import { BASE, loadHeights, sampleGrid, type TileInfo, type World } from './world';
 
@@ -225,6 +226,12 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
     const i = (t.y - this.maskOrigin[1]) * this.maskSize[0] + (t.x - this.maskOrigin[0]);
     (this.mask.image.data as Uint8Array)[i] = on ? 255 : 0;
     this.mask.needsUpdate = true;
+  }
+
+  /** walls of raised quays and railings (filled from hero.json) */
+  colliders = new Colliders();
+  collide(x: number, z: number, feet: number, px: number, pz: number): [number, number] {
+    return this.colliders.resolve(x, z, feet, 0.3, px, pz);
   }
 
   private raises: (Raise & { box: [number, number, number, number] })[] = [];
