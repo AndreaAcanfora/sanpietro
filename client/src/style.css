@@ -79,7 +79,16 @@ body.touch #place { font-size: 14px; top: 10px; max-width: 46vw; white-space: no
 /* ---- loading screen (loading.ts) ---- */
 #loading { position: fixed; inset: 0; z-index: 100; background: #120a1e; overflow: hidden; transition: opacity .8s; }
 #loading.gone { opacity: 0; pointer-events: none; }
-#loading img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 1.2s; }
+#loading img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 1.4s; will-change: transform, opacity; }
+/* slow zoom and drift, four directions picked at random */
+#loading img.kb0 { animation: kb0 9s ease-out forwards; }
+#loading img.kb1 { animation: kb1 9s ease-out forwards; }
+#loading img.kb2 { animation: kb2 9s ease-out forwards; }
+#loading img.kb3 { animation: kb3 9s ease-out forwards; }
+@keyframes kb0 { from { transform: scale(1.02) translate(0, 0); } to { transform: scale(1.12) translate(-1.5%, -1%); } }
+@keyframes kb1 { from { transform: scale(1.02) translate(0, 0); } to { transform: scale(1.12) translate(1.5%, -1%); } }
+@keyframes kb2 { from { transform: scale(1.12) translate(-1%, 1%); } to { transform: scale(1.03) translate(0, 0); } }
+@keyframes kb3 { from { transform: scale(1.03) translate(1%, 0); } to { transform: scale(1.13) translate(-1%, 1%); } }
 #loading img.shown { opacity: 1; }
 #loading .bottom { position: absolute; left: 0; right: 0; bottom: 0; padding: 40px 5vw calc(22px + env(safe-area-inset-bottom));
   background: linear-gradient(transparent, rgba(10,5,20,.82)); color: #fff; text-shadow: 0 2px 6px #000; }
