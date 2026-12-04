@@ -1,0 +1,22 @@
+import { describe, expect, it } from 'vitest';
+import { Colliders } from './colliders';
+
+describe('Colliders', () => {
+  const c = new Colliders();
+  c.add({ x0: 0, z0: -5, x1: 0, z1: 5, top: 1.3 });   // a wall along z at x = 0
+  it('stops a walker at the wall', () => {
+    const [x] = c.resolve(-0.1, 0, 0.8, 0.3, -0.35, 0);
+    expect(x).toBeCloseTo(-0.3);
+  });
+  it('does not let a step jump across it', () => {
+    const [x] = c.resolve(0.1, 0, 0.8, 0.3, -0.31, 0);
+    expect(x).toBeCloseTo(-0.3);
+  });
+  it('slides along it', () => {
+    const [x, z] = c.resolve(-0.2, 1, 0.8, 0.3, -0.3, 0.9);
+    expect(x).toBeCloseTo(-0.3); expect(z).toBeCloseTo(1);
+  });
+  it('lets the walker over when the feet are above the top', () => {
+    expect(c.resolve(0.1, 0, 1.25, 0.3, -0.31, 0)[0]).toBeCloseTo(0.1);
+  });
+});
