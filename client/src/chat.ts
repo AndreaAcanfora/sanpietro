@@ -1,0 +1,48 @@
+/** Chat on the left: who comes and goes, the messages; Enter (or 💬) to write. Lines fade after a while. */
+export class Chat {
+  private box = document.createElement('div');
+  private input = document.createElement('input');
+  onSend?: (text: string) => void;
+
+  constructor(touch: boolean) {
+    this.box.id = 'chat';
+    this.input.id = 'chat-input';
+    this.input.maxLength = 200;
+    this.input.placeholder = 'Scrivi e premi Invio';
+    this.input.hidden = true;
+    document.body.append(this.box, this.input);
+    this.input.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') { const t = this.input.value.trim(); if (t) this.onSend?.(t); this.close(); }
+      if (e.key === 'Escape') this.close();
+    });
+    if (touch) {
+      const b = document.createElement('button');
+      b.id = 't-chat'; b.className = 'tb'; b.textContent = '💬';
+      b.addEventListener('touchend', (e) => {
+        e.preventDefault();
+        const t = prompt('Messaggio')?.trim();
+        if (t) this.onSend?.(t);
+      });
+      document.body.appendChild(b);
+    } else {
+      addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' || e.target instanceof HTMLInputElement || !this.onSend) return;
+        document.exitPointerLock?.();
+        this.input.hidden = false; this.input.value = ''; this.input.focus();
+      });
+    }
+  }
+  private close() { this.input.hidden = true; this.input.blur(); }
+
+  /** a line; `who` bold, or a grey system line when absent */
+  add(text: string, who?: string) {
+    const line = document.createElement('div');
+    if (who) { const b = document.createElement('b'); b.textContent = `${who}: `; line.append(b); }
+    else line.className = 'sys';
+    line.append(text);
+    this.box.append(line);
+    while (this.box.children.length > 9) this.box.firstChild!.remove();
+    setTimeout(() => line.classList.add('old'), 30000);
+  }
+}

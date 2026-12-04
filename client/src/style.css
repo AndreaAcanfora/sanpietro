@@ -64,3 +64,13 @@ body.touch #editor { bottom: 8px; padding: 6px 8px; }
 body.touch #editor button { pointer-events: auto; margin: 2px; min-width: 44px; height: 40px; border-radius: 8px; border: 1px solid #fff5; background: #0008; color: #fff; font: 600 15px system-ui; touch-action: none; }
 #t-edit { left: calc(12px + env(safe-area-inset-left)); top: 16px; }
 #editor .net { font-size: 12px; opacity: .85; }
+#name { width: 220px; padding: 8px 10px; border-radius: 8px; border: 1px solid #fff6; background: #0007; color: #fff; font: 600 16px system-ui; }
+#name.need { border-color: #f0c27a; box-shadow: 0 0 0 2px #f0c27a88; }
+#chat { position: fixed; left: calc(14px + env(safe-area-inset-left)); bottom: 230px; width: min(360px, 40vw); font: 13px/1.45 system-ui; pointer-events: none; z-index: 4; }
+body.touch #chat { bottom: 150px; width: min(300px, 38vw); font-size: 12px; }
+#chat div { margin-top: 3px; padding: 3px 8px; border-radius: 6px; background: rgba(10,25,40,.55); text-shadow: 0 1px 2px #000; transition: opacity 1.5s; overflow-wrap: anywhere; }
+#chat div.sys { color: #f0c27a; }
+#chat div.old { opacity: 0; }
+#chat-input { position: fixed; left: calc(14px + env(safe-area-inset-left)); bottom: 196px; width: min(360px, 40vw); padding: 6px 10px; border-radius: 8px; border: 1px solid #fff6; background: rgba(10,25,40,.85); color: #fff; font: 14px system-ui; z-index: 30; }
+#chat-input[hidden] { display: none; }
+#t-chat { left: calc(76px + env(safe-area-inset-left)); top: 16px; }

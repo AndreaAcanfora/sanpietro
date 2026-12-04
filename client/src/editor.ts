@@ -4,7 +4,7 @@ import { BASE } from './world';
 import type { IslandLamps } from './daynight';
 import type { Ground } from './player';
 import { applyOp, emptyEdits, inverse, type Edits, type Op, type Pose } from './edits';
-import type { Sync } from './sync';
+import type { Carry, Sync } from './sync';
 
 /** One movable thing: a library asset (Object3D) or an island street lamp (instance of the lamp InstancedMesh). */
 interface Item {
@@ -17,6 +17,7 @@ interface Item {
 }
 const STORE = 'sanpietro-edits-v1';
 const NAME = 'sanpietro-name';
+const DEV = 'sanpietro-device';
 const empty = emptyEdits;
 
 /**
@@ -97,16 +98,52 @@ export class Editor {
   connect(sync: Sync) {
     this.sync = sync;
     sync.onState = (e) => { this.edits = e; this.undo = []; this.applyAll(); this.render(); };
-    sync.onOp = (op) => { applyOp(this.edits, op); this.applyAll(); this.status = `qualcuno ${opLabel(op)}`; this.render(); };
+    sync.onOp = (op, by) => { applyOp(this.edits, op); this.applyAll(); this.status = `${by || 'qualcuno'} ${opLabel(op)}`; this.render(); };
     sync.onStatus = () => this.render();
     sync.onError = (m) => { this.status = `⚠ ${m}`; this.render(); };
   }
-  /** no names for now: an anonymous random code per device, so the owner can still revert one device's edits */
-  static playerName = () => {
-    let id = localStorage.getItem(NAME);
-    if (!id) { id = `anon-${Math.random().toString(36).slice(2, 10)}`; localStorage.setItem(NAME, id); }
+  /** the player's name (asked at the first start, main.ts) */
+  static playerName = () => localStorage.getItem(NAME) || 'ospite';
+  /** an anonymous random code per device: the owner can revert one device's edits */
+  static deviceId = () => {
+    let id = localStorage.getItem(DEV);
+    if (!id) {
+      const old = localStorage.getItem(NAME);                 // first version stored the code as the name
+      id = old?.startsWith('anon-') ? old : `anon-${Math.random().toString(36).slice(2, 10)}`;
+      if (old?.startsWith('anon-')) localStorage.removeItem(NAME);
+      localStorage.setItem(DEV, id);
+    }
     return id;
   };
+
+  /** what the player is carrying or placing, for the others (sent with the pose) */
+  carryInfo(): Carry | null {
+    if (this.carried) return { key: this.carried.key, ...this.pose(this.carried) };
+    const o = this.placing?.obj;
+    if (o) return { asset: this.placing!.asset, x: o.position.x, y: o.position.y, z: o.position.z, yaw: o.rotation.y };
+    return null;
+  }
+  private remote = new Map<string, { key?: string; ghost?: THREE.Object3D; asset?: string }>();
+  /** show what another player is carrying (moved live) or placing (a ghost), until they put it down */
+  remoteCarry(player: string, c: Carry | null | undefined) {
+    const was = this.remote.get(player);
+    if (was?.key && was.key !== c?.key) { const it = this.items.get(was.key); if (it && it !== this.carried) this.applyItem(it); }
+    if (was?.ghost && (!c || c.asset !== was.asset)) { this.scene.remove(was.ghost); was.ghost = undefined; }
+    if (!c) { this.remote.delete(player); return; }
+    const r = { key: c.key, asset: c.asset, ghost: was?.asset === c.asset ? was?.ghost : undefined };
+    this.remote.set(player, r);
+    if (c.key) {
+      const it = this.items.get(c.key);
+      if (it && it !== this.carried) this.setPose(it, c, true);
+    } else if (c.asset) {
+      if (r.ghost) { r.ghost.position.set(c.x, c.y, c.z); r.ghost.rotation.y = c.yaw; }
+      else libraryAsset(c.asset, this.lampUniform).then((o) => {
+        const now = this.remote.get(player);
+        if (now !== r || r.ghost) return;
+        r.ghost = o; o.position.set(c.x, c.y, c.z); o.rotation.y = c.yaw; this.scene.add(o);
+      });
+    }
+  }
 
   private pose(it: Item): Pose {
     if (it.obj) return { x: it.obj.position.x, y: it.obj.position.y, z: it.obj.position.z, yaw: it.obj.rotation.y };
