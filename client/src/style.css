@@ -63,3 +63,4 @@ body.touch #minimap { left: calc(12px + env(safe-area-inset-left)); bottom: 10px
 body.touch #editor { bottom: 8px; padding: 6px 8px; }
 body.touch #editor button { pointer-events: auto; margin: 2px; min-width: 44px; height: 40px; border-radius: 8px; border: 1px solid #fff5; background: #0008; color: #fff; font: 600 15px system-ui; touch-action: none; }
 #t-edit { left: calc(12px + env(safe-area-inset-left)); top: 16px; }
+#editor .net { font-size: 12px; opacity: .85; }

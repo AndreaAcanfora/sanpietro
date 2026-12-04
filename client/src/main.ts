@@ -9,6 +9,7 @@ import { enterLandscape, isTouch, setupTouch } from './touch';
 import { Character } from './character';
 import { Minimap } from './minimap';
 import { Editor, LampLights } from './editor';
+import { Sync } from './sync';
 import { previewAsset } from './preview';
 import { Player } from './player';
 import { Terrain } from './terrain';
@@ -102,6 +103,9 @@ async function main() {
   // object editor (E / ✎) and the warm lights of the nearest lamps
   const editor = new Editor(scene, terrain, daynight.lamps, islandLamps, coarse);
   heroes.onBuilt = (g) => editor.register(g);
+  // shared map: server from the build (VITE_SYNC_URL) or ?sync=wss://…; ?sync=off keeps the edits on this device
+  const syncUrl = params.get('sync') ?? (import.meta.env as Record<string, string | undefined>).VITE_SYNC_URL;
+  if (syncUrl && syncUrl !== 'off') editor.connect(new Sync(syncUrl, Editor.playerName));
   editor.anchor = () => ({ x: player.pos.x, y: player.pos.y, z: player.pos.z,
     heading: character.enabled && character.thirdPerson && !player.fly ? character.heading : player.yaw });
   const lampLights = new LampLights(coarse ? 4 : 8, daynight.lamps);
