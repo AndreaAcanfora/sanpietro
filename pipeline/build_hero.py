@@ -223,7 +223,7 @@ def terrain_mesh_height(R: Rasters, e, n):
     return ((h(c0, r0) * (1 - fc) + h(c0 + 1, r0) * fc) * (1 - fr) + (h(c0, r0 + 1) * (1 - fc) + h(c0 + 1, r0 + 1) * fc) * fr)
 
 
-def build_surfaces(hero: dict, R: Rasters, path, land=None, quays=None):
+def build_surfaces(hero: dict, R: Rasters, path, land=None, quays=None, planes=()):
     """Paving polygons draped on the 1 m DTM, cut on a 1 m grid so they follow the ground.
     Vertex colour = base colour + pattern code (alpha); TEXCOORD_0 = pattern coordinates in metres
     (rotated by the surface angle)."""
@@ -271,14 +271,16 @@ def build_surfaces(hero: dict, R: Rasters, path, land=None, quays=None):
                         for qpoly, top in quays:
                             if qpoly.intersects(part):
                                 y = np.maximum(y, top + lift)
-                    if rise:   # ramps last: they go below the quay deck height
-                        for pl in rise.get("planes", []):   # ramps: tilted planes from ya at a to yb at b
-                            from shapely.geometry import Point
-                            hp = Polygon(pl["ring"]).buffer(0.01)
-                            (pax, paz), (pbx, pbz) = pl["a"], pl["b"]
-                            pt = np.clip(((ring[:, 0] - pax) * (pbx - pax) + (ring[:, 1] - paz) * (pbz - paz))
+                    # planes last (all heroes': a ramp or the road at the foot of a wall may cross another
+                    # hero's paving): they go below the quay deck height and the smoothed DTM
+                    for pl, hp in planes:
+                        if not hp.intersects(part):
+                            continue
+                        (pax, paz), (pbx, pbz) = pl["a"], pl["b"]
+                        pt = np.clip(((ring[:, 0] - pax) * (pbx - pax) + (ring[:, 1] - paz) * (pbz - paz))
                                      / ((pbx - pax) ** 2 + (pbz - paz) ** 2), 0, 1)
-                            inside = np.array([hp.contains(Point(x_, z_)) for x_, z_ in ring])
+                        inside = np.array([hp.contains(Point(x_, z_)) for x_, z_ in ring])
+                        if inside.any():   # noqa: E501
                             y = np.where(inside, pl["ya"] + (pl["yb"] - pl["ya"]) * pt + lift, y)
                     for (x, z), yy in zip(ring, y):
                         pos.append((x - cx, yy, z - cz))
@@ -321,6 +323,8 @@ def main():
     out_dir = OUT / "hero"
     out_dir.mkdir(parents=True, exist_ok=True)
     index = []
+    from shapely.geometry import Point, Polygon
+    all_planes = [(pl, Polygon(pl["ring"]).buffer(0.01)) for h in load_heroes() for pl in h.get("planes", [])]
     for hero in load_heroes():
         cx, cy = to_utm(*hero["centre"])
         centre = Point(cx, cy)
@@ -401,7 +405,7 @@ def main():
             trees.append({**t, "y": round(float(R.ground_at([tx], [ty])[0]), 2)})
         ground = None
         if hero.get("surfaces"):
-            if build_surfaces(hero, R, out_dir / f"{hero['id']}_ground.glb", land_local, quays_local):
+            if build_surfaces(hero, R, out_dir / f"{hero['id']}_ground.glb", land_local, quays_local, all_planes):
                 ground = f"hero/{hero['id']}_ground.glb"
         raises = []      # raised platforms, so the walker climbs them: outline + ramp (a -> b, h)
         rs = [s_ for s_ in hero.get("surfaces", []) if s_.get("rise")]
@@ -425,7 +429,8 @@ def main():
         index.append({"id": hero["id"], "name": hero["name"], "x": hero["centre"][0], "z": hero["centre"][1],
                       "exclude": hero["exclude"], "excl": hero.get("exclude_points", []), "glb": glb, "trees": trees,
                       "lanterns": lanterns if hero.get("wall_lanterns", True) else [], "benches": hero.get("benches", True),
-                      "ground": ground, "props": props, "raises": raises})
+                      "ground": ground, "props": props, "raises": raises,
+                      "planes": hero.get("planes", [])})
         print(f"{hero['id']}: {n_fac} facades, {len(idx) // 3 if glb else 0} triangles, {len(trees)} trees, {len(lanterns)} lanterns")
     write_json(OUT / "hero.json", index)
 

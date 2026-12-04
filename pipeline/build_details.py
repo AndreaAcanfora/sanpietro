@@ -279,13 +279,13 @@ PORT = {
 
 
 def hero_ramps():
-    """ramps of the hero areas (pipeline/heroes/*.json, rise.planes, local coordinates) as UTM polygons: the DBGT
+    """ramps of the hero areas (pipeline/heroes/*.json, planes with "cut", local coordinates) as UTM polygons: the DBGT
     quay deck (flat at its top height) must not cover them"""
     from shapely.geometry import Polygon
     out = []
     for f in sorted((Path(__file__).parent / "heroes").glob("*.json")):
-        for srf in json.loads(f.read_text()).get("surfaces", []):
-            for pl in (srf.get("rise") or {}).get("planes", []):
+        for pl in json.loads(f.read_text()).get("planes", []):
+            if pl.get("cut"):
                 out.append(Polygon([(ORIGIN[0] + x, ORIGIN[1] - z) for x, z in pl["ring"]]).buffer(0.3))
     return unary_union(out) if out else None
 

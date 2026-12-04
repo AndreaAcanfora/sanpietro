@@ -108,7 +108,9 @@ async function main() {
   scene.add(heroes.group);
   trees.setExclusions(heroes.exclusions);
   terrain.addRaises(heroes.heroes.flatMap((h) => h.raises ?? []));
-  setWallCuts(heroes.heroes.flatMap((h) => (h.raises ?? []).flatMap((r) => r.planes ?? [])));
+  const planes = heroes.heroes.flatMap((h) => h.planes ?? []);
+  terrain.addPlanes(planes);
+  setWallCuts(planes.filter((p) => p.cut));
   for (const h of heroes.heroes) {
     for (const p of h.props ?? []) {
       // the porphyry walls along the road; the quay face to the sea stays open (swimmers climb out)
