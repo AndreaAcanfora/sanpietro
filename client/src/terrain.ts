@@ -1,4 +1,4 @@
-import type { Raise } from './hero';
+import type { Raise, RampPlane } from './hero';
 import { Colliders } from './colliders';
 import * as THREE from 'three';
 import { BASE, loadHeights, sampleGrid, type TileInfo, type World } from './world';
@@ -235,6 +235,24 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
   }
 
   private raises: (Raise & { box: [number, number, number, number] })[] = [];
+  private planes: (RampPlane & { box: [number, number, number, number] })[] = [];
+  /** ramps and flat road strips (hero planes): the ground is the plane, the terrain is lowered under it */
+  addPlanes(ps: RampPlane[]): void {
+    for (const p of ps) {
+      const xs = p.ring.map((q) => q[0]), zs = p.ring.map((q) => q[1]);
+      this.planes.push({ ...p, box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)] });
+    }
+    for (const t of this.tiles.values()) if (t.state === 'ready' && this.carve(t)) this.rebuild(t, t.stride);
+  }
+
+  private planeAt(x: number, z: number): number | undefined {
+    for (const p of this.planes) {
+      if (x < p.box[0] || x > p.box[2] || z < p.box[1] || z > p.box[3] || !inRing(p.ring, x, z)) continue;
+      return planeY(p, x, z);
+    }
+    return undefined;
+  }
+
   /** platforms built above the terrain (the raised lungomare): the walker stands on them */
   addRaises(rs: Raise[]): void {
     for (const r of rs) {
@@ -250,17 +268,15 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
     const n = this.world.n, T = this.world.tile, step = T / (n - 1);
     const x0 = t.info.x * T, zTop = -(t.info.y + 1) * T;
     let changed = false;
-    for (const r of this.raises) for (const pl of r.planes ?? []) {
+    for (const pl of this.planes) {
       const xs = pl.ring.map((p) => p[0]), zs = pl.ring.map((p) => p[1]);
       const pad = step * 1.5;
       const c0 = Math.max(0, Math.floor((Math.min(...xs) - pad - x0) / step)), c1 = Math.min(n - 1, Math.ceil((Math.max(...xs) + pad - x0) / step));
       const r0 = Math.max(0, Math.floor((Math.min(...zs) - pad - zTop) / step)), r1 = Math.min(n - 1, Math.ceil((Math.max(...zs) + pad - zTop) / step));
-      const [ax, az] = pl.a, [bx, bz] = pl.b, L2 = (bx - ax) ** 2 + (bz - az) ** 2;
       for (let row = r0; row <= r1; row++) for (let col = c0; col <= c1; col++) {
         const x = x0 + col * step, z = zTop + row * step;
         if (!inRing(pl.ring, x, z) && ringDistance(pl.ring, x, z) > pad) continue;
-        const s = Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / L2));
-        const y = pl.ya + (pl.yb - pl.ya) * s - 0.1;
+        const y = planeY(pl, x, z) - 0.1;
         const i = row * n + col;
         if (t.heights[i] > y) { t.heights[i] = y; changed = true; }
       }
@@ -270,6 +286,8 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
 
   /** Ground height at local (x, z): detailed tile when loaded, far grid otherwise; raised platforms on top. */
   heightAt(x: number, z: number): number {
+    const p = this.planeAt(x, z);
+    if (p !== undefined) return p;
     const y = this.terrainAt(x, z);
     return y + raiseAt(this.raises, x, z, y);
   }
@@ -411,4 +429,10 @@ function ringDistance(ring: [number, number][], x: number, z: number): number {
     d = Math.min(d, Math.hypot(x - x0 - dx * t, z - z0 - dz * t));
   }
   return d;
+}
+
+function planeY(p: RampPlane, x: number, z: number): number {
+  const [ax, az] = p.a, [bx, bz] = p.b;
+  const s = Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2)));
+  return p.ya + (p.yb - p.ya) * s;
 }

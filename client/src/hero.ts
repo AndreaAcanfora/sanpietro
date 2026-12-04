@@ -15,13 +15,15 @@ export interface HeroProp {
 }
 export interface Raise { ring: [number, number][]; a: [number, number]; b: [number, number]; h: number; floor?: number; planes?: RampPlane[] }
 /** a ramp: tilted plane over ring, height ya at a to yb at b */
-export interface RampPlane { ring: [number, number][]; a: [number, number]; b: [number, number]; ya: number; yb: number }
+export interface RampPlane { ring: [number, number][]; a: [number, number]; b: [number, number]; ya: number; yb: number; cut?: boolean }
 
 export interface Hero {
   id: string; name: string; x: number; z: number; exclude: number; excl?: [number, number, number][]; glb: string | null; trees: (HeroTree & { species?: string })[];
   lanterns?: { x: number; z: number; y: number; yaw: number }[]; benches?: boolean; ground?: string | null; props?: HeroProp[];
   /** raised platforms (lungomare): outline, ramp from a (0) to b (h) */
   raises?: Raise[];
+  /** ramps and the flat road at the foot of walls: the ground there is this plane */
+  planes?: RampPlane[];
 }
 export interface Exclusion { x: number; z: number; r: number }
 

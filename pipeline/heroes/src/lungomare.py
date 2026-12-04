@@ -40,8 +40,28 @@ _pa, _pb = lm_point(_zm, -KERB_OFF), lm_point(_zm, RAMP_TOP)
 ROAD_Y = round(sum(ground(*lm_point(z, -KERB_OFF - 1.0)) for z in (RAMP_Z[0], _zm, RAMP_Z[1])) / 3, 2)
 PLANE = {"ring": [[round(x, 2), round(z, 2)] for x, z in NOTCH], "a": [round(_pa[0], 2), round(_pa[1], 2)],
          "b": [round(_pb[0], 2), round(_pb[1], 2)], "ya": ROAD_Y + 0.02, "yb": FLOOR}
-RISE_SPEC = {"a": [round(_a[0], 2), round(_a[1], 2)], "b": [round(_b[0], 2), round(_b[1], 2)], "h": RISE, "floor": FLOOR,
-             "planes": [PLANE]}
+PLANE["cut"] = True        # the flat DBGT quay deck is not drawn over it
+RISE_SPEC = {"a": [round(_a[0], 2), round(_a[1], 2)], "b": [round(_b[0], 2), round(_b[1], 2)], "h": RISE, "floor": FLOOR}
+
+# the road along the wall: the DTM smooths the 0.5 m step over ~1.5 m, so asphalt and terrain climbed the foot of
+# the wall in small humps. A flat strip 3 m wide on the road side of the kerb, at the carriageway height (sampled
+# 3.5 m from the kerb), in 8 m pieces, meets the wall at a right angle.
+STRIP_W = 3.0
+ROAD_PLANES = []
+_zs = [RAMP_Z[0] - 8.0 * k for k in range(int((RAMP_Z[0] - Z_NORTH) / 8.0) + 1)] + [Z_NORTH]
+
+
+def road_y(z):
+    return round(ground(*lm_point(z, -KERB_OFF - STRIP_W - 0.5)) + 0.0, 3)
+
+
+for z0, z1 in zip(_zs, _zs[1:]):
+    if z0 - z1 < 0.5:
+        continue
+    ring = [lm_point(z0, -KERB_OFF - STRIP_W), lm_point(z0, -KERB_OFF), lm_point(z1, -KERB_OFF), lm_point(z1, -KERB_OFF - STRIP_W)]
+    pa, pb = lm_point(z0, -KERB_OFF - STRIP_W / 2), lm_point(z1, -KERB_OFF - STRIP_W / 2)
+    ROAD_PLANES.append({"ring": [[round(x, 2), round(z, 2)] for x, z in ring], "a": [round(pa[0], 2), round(pa[1], 2)],
+                        "b": [round(pb[0], 2), round(pb[1], 2)], "ya": road_y(z0), "yb": road_y(z1)})
 _notch = Polygon(NOTCH)
 
 
@@ -175,7 +195,7 @@ def wall_pts(line_pts, base, top):
     return [[round(x, 2), round(z, 2), round(base(x, z), 2), round(top(x, z), 2)] for x, z in line_pts]
 
 kerb = [p for p in lm_line(-KERB_OFF, RAMP_Z[0], Z_NORTH, step=2.0)]
-road_side = lambda x, z: ground(x - lm_frame(z)[2][0] * 1.2, z - lm_frame(z)[2][1] * 1.2)          # noqa: E731
+road_side = lambda x, z: road_y(z)          # noqa: E731   the flat road strip
 def paved(x, z, d):
     """paving height d m from (x, z) towards the sea (d < 0: inland)"""
     n = lm_frame(z)[2]
@@ -217,6 +237,7 @@ hero = {
     "trees": trees,
     "props": props,
     "surfaces": surfaces,
+    "planes": [PLANE] + ROAD_PLANES,     # tilted/flat planes the paving and the walker follow, terrain lowered under
     "sources": [
         {"photo": "ortho:Regione Sardegna, volo costa 2022", "note": "palm planters, kerb, zebra crossings, quay edge, granite bands (8 px/m)"},
         {"photo": "survey:photos by the repository owner, Lungomare di Carloforte, December 2026 (IMG_4153-4159)",
