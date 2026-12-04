@@ -76,10 +76,11 @@ def coords(g):
     return [[(round(x, 2), round(z, 2)) for x, z in p.exterior.coords[:-1]] for p in gs]
 
 
+PORFIDO = "#9a8782"
 surfaces = []
 for poly in coords(area):     # porphyry setts (texture from the owner's photo IMG_4126)
-    # courses parallel to the road (IMG_4158, the column photo)
-    surfaces.append({"material": "porphyry_setts", "color": "#8f8b86", "angle": A0, "polygon": poly})
+    # courses (long side of the setts) parallel to the road and a warmer, red-violet tone (IMG_4158, column photo)
+    surfaces.append({"material": "porphyry_setts", "color": PORFIDO, "angle": A0 + 90.0, "polygon": poly})
 RAISED_FROM = 0   # index of the first raised surface (after the asphalt road)
 # the road next to the promenade, north of the square's hero (z < -735): asphalt from the kerb to 15 m inland;
 # the buildings and the town-side sidewalk hide the excess

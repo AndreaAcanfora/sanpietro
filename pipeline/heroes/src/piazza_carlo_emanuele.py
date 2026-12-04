@@ -77,7 +77,7 @@ surfaces = [
     # road, parking and port forecourt from the ficus row to the quay edge: porphyry setts, textured with the
     # owner's photo IMG_4126 ("use this for the road": the carriageway too, as the owner surveyed it on site);
     # clipped to the coastline by build_hero.py, so nothing is paved over the sea
-    {"material": "porphyry_setts", "color": "#8f8b86", "polygon": _without_lungomare(strip(0.0, 120.0, -735, -545, 5.0))},
+    {"material": "porphyry_setts", "color": "#9a8782", "polygon": _without_lungomare(strip(0.0, 120.0, -735, -545, 5.0))},
     # the carriageway along the ficus row is asphalt (owner, December 2026; orthophoto): from the curb by the ficus
     # row to the dark kerb of the ferry forecourt, and up to the wall of the raised lungomare further north
     {"material": "asphalt", "color": "#77797a",
