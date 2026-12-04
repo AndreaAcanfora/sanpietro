@@ -346,7 +346,12 @@ export function raiseAt(rs: (Raise & { box: [number, number, number, number] })[
     if (x < r.box[0] || x > r.box[2] || z < r.box[1] || z > r.box[3]) continue;
     const inside = inRing(r.ring, x, z);
     if (!inside) continue;
-    if (r.holes?.some((h) => inRing(h, x, z))) return 0;
+    for (const pl of r.planes ?? []) {
+      if (!inRing(pl.ring, x, z)) continue;
+      const [ax, az] = pl.a, [bx, bz] = pl.b;
+      const s = Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2)));
+      return pl.ya + (pl.yb - pl.ya) * s - y;
+    }
     const [ax, az] = r.a, [bx, bz] = r.b;
     const L2 = (bx - ax) ** 2 + (bz - az) ** 2;
     const t = Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / L2));
