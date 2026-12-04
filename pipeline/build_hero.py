@@ -370,12 +370,15 @@ def main():
                     _, qx, qy, g, nx, ny = best
                     lanterns.append({"x": round(qx - ORIGIN[0], 2), "z": round(-(qy - ORIGIN[1]), 2), "y": round(g + 4.1, 2),
                                      "yaw": round(math.atan2(-nx, ny), 3)})
-        parts = out.parts[(0, 0)]
-        pos, nrm = np.concatenate(parts["pos"]), np.concatenate(parts["nrm"])
-        col, uv = np.concatenate(parts["col"]), np.concatenate(parts["uv"])
-        idx = np.concatenate(parts["idx"]).ravel()
-        write_glb(out_dir / f"{hero['id']}.glb", {"POSITION": pos, "NORMAL": nrm, "COLOR_0": col, "TEXCOORD_0": uv}, idx,
-                  normalized=("COLOR_0",))
+        parts = out.parts.get((0, 0))
+        glb = None
+        if parts and parts["pos"]:          # areas without buildings (a promenade) have no facade mesh
+            pos, nrm = np.concatenate(parts["pos"]), np.concatenate(parts["nrm"])
+            col, uv = np.concatenate(parts["col"]), np.concatenate(parts["uv"])
+            idx = np.concatenate(parts["idx"]).ravel()
+            write_glb(out_dir / f"{hero['id']}.glb", {"POSITION": pos, "NORMAL": nrm, "COLOR_0": col, "TEXCOORD_0": uv}, idx,
+                      normalized=("COLOR_0",))
+            glb = f"hero/{hero['id']}.glb"
         trees = []
         for t in hero["trees"]:
             tx, ty = to_utm(t["x"], t["z"])
@@ -393,10 +396,10 @@ def main():
                 q["y2"] = round(float(R.ground_at([ex], [ey])[0]), 3)
             props.append(q)
         index.append({"id": hero["id"], "name": hero["name"], "x": hero["centre"][0], "z": hero["centre"][1],
-                      "exclude": hero["exclude"], "glb": f"hero/{hero['id']}.glb", "trees": trees,
+                      "exclude": hero["exclude"], "excl": hero.get("exclude_points", []), "glb": glb, "trees": trees,
                       "lanterns": lanterns if hero.get("wall_lanterns", True) else [], "benches": hero.get("benches", True),
                       "ground": ground, "props": props})
-        print(f"{hero['id']}: {n_fac} facades, {len(idx) // 3} triangles, {len(trees)} trees, {len(lanterns)} lanterns")
+        print(f"{hero['id']}: {n_fac} facades, {len(idx) // 3 if glb else 0} triangles, {len(trees)} trees, {len(lanterns)} lanterns")
     write_json(OUT / "hero.json", index)
 
 

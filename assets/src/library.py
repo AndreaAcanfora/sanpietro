@@ -40,6 +40,13 @@ MATERIALS = {
     "wood_light": PBRMaterial(name="wood_light", baseColorFactor=[168, 124, 84, 255], metallicFactor=0.0, roughnessFactor=0.75),
     "white_plastic": PBRMaterial(name="white_plastic", baseColorFactor=[236, 236, 232, 255], metallicFactor=0.0, roughnessFactor=0.5),
     "canvas_dark": PBRMaterial(name="canvas_dark", baseColorFactor=[58, 58, 60, 255], metallicFactor=0.0, roughnessFactor=0.9, doubleSided=True),
+    "alu_grey": PBRMaterial(name="alu_grey", baseColorFactor=[168, 172, 176, 255], metallicFactor=0.6, roughnessFactor=0.45),
+    "bench_wood": PBRMaterial(name="bench_wood", baseColorFactor=[96, 58, 36, 255], metallicFactor=0.0, roughnessFactor=0.7),
+    "porphyry_brick": PBRMaterial(name="porphyry_brick", baseColorFactor=[150, 112, 108, 255], metallicFactor=0.0, roughnessFactor=0.85),
+    "grass": PBRMaterial(name="grass", baseColorFactor=[86, 118, 58, 255], metallicFactor=0.0, roughnessFactor=0.95),
+    "travertine": PBRMaterial(name="travertine", baseColorFactor=[226, 214, 192, 255], metallicFactor=0.0, roughnessFactor=0.8),
+    "dark_iron": PBRMaterial(name="dark_iron", baseColorFactor=[40, 40, 42, 255], metallicFactor=0.5, roughnessFactor=0.55),
+    "rust_wood": PBRMaterial(name="rust_wood", baseColorFactor=[110, 66, 40, 255], metallicFactor=0.1, roughnessFactor=0.7),
     "glass_top": PBRMaterial(name="glass_top", baseColorFactor=[60, 70, 72, 255], metallicFactor=0.2, roughnessFactor=0.1),
 }
 
@@ -747,6 +754,90 @@ def bollard_ornate() -> Model:
     return m
 
 
+def planter_palm() -> Model:
+    """Lungomare (owner's photos IMG_4154-4155): raised square planter of a palm, 3.2 m, 0.5 m high, sides in
+    porphyry slabs laid in courses, light granite cap, grass inside. Origin at the centre on the ground."""
+    m = Model()
+    S, H = 3.2, 0.5
+    for k in range(3):                               # three courses of porphyry slabs, slightly set back joints
+        y = 0.02 + k * 0.15
+        m.add("porphyry_brick", box(S - 0.06, 0.14, S - 0.06, (0, y + 0.07, 0)))
+    for s_ in (-1, 1):                               # granite cap, 0.3 wide, 0.08 thick
+        m.add("granite", box(S + 0.04, 0.08, 0.3, (0, H + 0.0, s_ * (S / 2 - 0.13))), box(0.3, 0.08, S + 0.04, (s_ * (S / 2 - 0.13), H, 0)))
+    m.add("grass", box(S - 0.56, 0.02, S - 0.56, (0, H - 0.04, 0)))
+    return m
+
+
+def bench_lungomare() -> Model:
+    """Lungomare (IMG_4159, 4155): bench with cast-aluminium legs (seat bracket curving down into a looped foot,
+    backrest post leaning back) and brown wooden boards: two on the back, two on the seat. 1.9 m long.
+    Origin at the centre on the ground, the sitter faces -z."""
+    m = Model()
+    L = 1.9
+    for sx in (-0.72, 0.72):
+        foot = spline([(sx, 0.02, -0.32), (sx, 0.02, -0.05), (sx, 0.16, 0.08), (sx, 0.04, 0.24), (sx, 0.02, 0.33)], 16)
+        m.add("alu_grey", tube(foot, 0.028, 6))
+        m.add("alu_grey", tube(spline([(sx, 0.02, -0.28), (sx, 0.22, -0.24), (sx, 0.42, -0.22)], 10), 0.026, 6))
+        m.add("alu_grey", tube([(sx, 0.42, -0.26), (sx, 0.44, 0.2)], 0.024, 6))
+        m.add("alu_grey", tube(spline([(sx, 0.04, 0.22), (sx, 0.4, 0.2), (sx, 0.62, 0.26), (sx, 0.92, 0.33)], 12), 0.024, 6))
+    for z, y in ((-0.12, 0.45), (0.08, 0.46)):       # seat boards
+        m.add("bench_wood", box(L, 0.04, 0.14, (0, y, z)))
+    for y, z in ((0.62, 0.27), (0.82, 0.31)):        # back boards, leaning back
+        b = box(L, 0.14, 0.035)
+        b.apply_transform(trimesh.transformations.rotation_matrix(-0.22, [1, 0, 0]))
+        b.apply_translation((0, y, z))
+        m.add("bench_wood", b)
+    return m
+
+
+def railing_segment() -> Model:
+    """Lungomare (IMG_4157-4159): cast-iron railing along the road: post with octagonal foot, fluted shaft,
+    collars where the two pipes cross and a round finial; one segment = post + 2.4 m of pipes along +x."""
+    m = Model()
+    post = [(0.0, 0.0), (0.075, 0.0), (0.075, 0.16), (0.055, 0.2), (0.042, 0.26), (0.036, 0.4), (0.05, 0.43), (0.05, 0.5),
+            (0.034, 0.53), (0.032, 0.88), (0.05, 0.91), (0.05, 0.99), (0.03, 1.02), (0.042, 1.06), (0.045, 1.1), (0.03, 1.14), (0.0, 1.15)]
+    m.add("cast_iron", lathe(post, seg=8))
+    for y in (0.46, 0.95):
+        m.add("cast_iron", tube([(0.0, y, 0.0), (2.4, y, 0.0)], 0.024, 8))
+    return m
+
+
+def madonna_stella_maris() -> Model:
+    """Monument 'Stella Maris' on the waterfront (IMG_4195): three octagonal travertine steps, base with a black
+    anchor and flowers, tall square shaft with a ship's wheel and an inscription, fluted capitals, white statue of
+    the Madonna with the Child on top (simplified). About 8.5 m. Origin at the centre on the ground."""
+    m = Model()
+    for k, (r, h) in enumerate(((1.55, 0.2), (1.25, 0.2), (0.95, 0.2))):
+        st = lathe([(r, 0), (r, h), (0, h)], seg=8)
+        st.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 8, [0, 1, 0]))
+        st.apply_translation((0, k * h, 0))
+        m.add("travertine", st)
+    m.add("travertine", box(0.95, 1.2, 0.95, (0, 0.6 + 0.6, 0)), box(1.05, 0.12, 1.05, (0, 1.86, 0)))
+    m.add("travertine", box(0.8, 0.55, 0.8, (0, 2.2, 0)))
+    for k in range(5):                                # flutes of the lower capital
+        m.add("travertine", box(0.06, 0.5, 0.84, (-0.32 + k * 0.16, 2.2, 0)))
+    m.add("travertine", box(0.62, 4.0, 0.62, (0, 2.47 + 2.0, 0)))
+    m.add("travertine", box(0.8, 0.55, 0.8, (0, 6.7, 0)), box(0.9, 0.1, 0.9, (0, 7.02, 0)))
+    for k in range(5):
+        m.add("travertine", box(0.06, 0.5, 0.84, (-0.32 + k * 0.16, 6.7, 0)))
+    # anchor on the base (front, -z) and ship's wheel on the shaft
+    m.add("dark_iron", box(0.06, 0.9, 0.04, (0, 1.25, -0.5)), tube(spline([(-0.32, 0.95, -0.5), (0, 0.78, -0.5), (0.32, 0.95, -0.5)], 10), 0.035, 6))
+    m.add("dark_iron", box(0.34, 0.05, 0.04, (0, 1.62, -0.5)))
+    wheel = trimesh.creation.annulus(r_min=0.42, r_max=0.5, height=0.06, sections=24)
+    wheel.apply_translation((0, 3.9, -0.34)); m.add("rust_wood", wheel)
+    for k in range(8):
+        a = k * math.pi / 4
+        m.add("rust_wood", tube([(0.08 * math.cos(a), 3.9 + 0.08 * math.sin(a), -0.34), (0.68 * math.cos(a), 3.9 + 0.68 * math.sin(a), -0.34)], 0.025, 5))
+    m.add("dark_iron", box(0.4, 0.5, 0.02, (0, 5.6, -0.32)))          # inscription plate
+    # statue: robe, head, child on the left arm
+    m.add("marble", lathe([(0.0, 7.07), (0.26, 7.07), (0.24, 7.6), (0.2, 8.1), (0.15, 8.35), (0.0, 8.4)], seg=16))
+    m.add("marble", trimesh.creation.icosphere(subdivisions=2, radius=0.12).apply_translation((0, 8.5, 0)))
+    m.add("marble", trimesh.creation.icosphere(subdivisions=1, radius=0.14).apply_translation((-0.17, 8.2, -0.08)))
+    m.add("marble", trimesh.creation.icosphere(subdivisions=1, radius=0.07).apply_translation((-0.2, 8.4, -0.1)))
+    m.add("marble", tube([(-0.2, 8.42, -0.1), (-0.26, 8.62, -0.1)], 0.025, 5))
+    return m
+
+
 ASSETS = {
     "lamp_lungomare_double": lamp_lungomare_double,
     "lamp_lungomare_swan": lamp_lungomare_swan,
@@ -772,6 +863,10 @@ ASSETS = {
     "pergola_bunker": pergola_bunker,
     "planter_pot_round": planter_pot_round,
     "bollard_ornate": bollard_ornate,
+    "planter_palm": planter_palm,
+    "bench_lungomare": bench_lungomare,
+    "railing_segment": railing_segment,
+    "madonna_stella_maris": madonna_stella_maris,
 }
 
 

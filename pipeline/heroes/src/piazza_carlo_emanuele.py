@@ -48,6 +48,15 @@ def strip(x_off0, x_off1, z0, z1, step=5.0):
     return left + right
 
 
+def _without_lungomare(pts):
+    """the promenade north of the ferry pier is the lungomare hero (lungomare.py): not paved twice"""
+    from shapely.geometry import Polygon
+    from streets import lungomare_area
+    g = Polygon(pts).buffer(0).difference(lungomare_area(60.0).buffer(0.05))
+    g = max(getattr(g, "geoms", [g]), key=lambda p: p.area)
+    return [(round(x, 2), round(z, 2)) for x, z in g.exterior.coords[:-1]]
+
+
 def square_without_street():
     """The square, minus the mouth of Via Vittorio Emanuele: the street's terrazzo starts there
     (via_vittorio_emanuele.py), and two pavings drawn on top of each other flicker."""
@@ -68,13 +77,7 @@ surfaces = [
     # road, parking and port forecourt from the ficus row to the quay edge: porphyry setts, textured with the
     # owner's photo IMG_4126 ("use this for the road": the carriageway too, as the owner surveyed it on site);
     # clipped to the coastline by build_hero.py, so nothing is paved over the sea
-    {"material": "porphyry_setts", "color": "#8f8b86", "polygon": strip(0.0, 120.0, -735, -545, 5.0)},
-    # promenade with the palms east of the carriageway, north of the ferry quay: light granite slabs laid
-    # diagonally (orthophoto, photo 1 foreground), from its kerb to the quay edge
-    {"material": "granite_slabs", "color": "#c3c1bb", "angle": 45,
-     "polygon": [(road_e(z), z) for z in range(-735, -649, 5)] + [(3510, -650), (3510, -735)]},
-    {"material": "granite_slabs", "color": "#d2d0cb", "angle": 0,
-     "polygon": [(road_e(z) - 0.3, z) for z in range(-735, -649, 5)] + [(road_e(z), z) for z in range(-650, -736, -5)]},
+    {"material": "porphyry_setts", "color": "#8f8b86", "polygon": _without_lungomare(strip(0.0, 120.0, -735, -545, 5.0))},
 ]
 # gravel beds along the ficus row, interrupted by paved crossings every ~18 m, edged with basalt
 z = -733.0
@@ -87,8 +90,8 @@ while z < -562:
 # zebra crossings (orthophoto)
 surfaces.append({"material": "granite_slabs", "color": "#c9c7c2", "angle": 0, "polygon": strip(-0.25, 0.05, -735, -548)})
 # dark kerb between the carriageway and the ferry forecourt (orthophoto)
-surfaces.append({"material": "basalt", "color": "#4f4c4a", "polygon": [(road_e(z) - 0.35, z) for z in range(-660, -544, 5)] +
-                 [(road_e(z), z) for z in range(-545, -661, -5)]})
+surfaces.append({"material": "basalt", "color": "#4f4c4a", "polygon": [(road_e(z) - 0.35, z) for z in range(-649, -544, 5)] +
+                 [(road_e(z), z) for z in range(-545, -650, -5)]})
 # light concrete apron of the ferry quay around the ticket office, and the crossing to the ramp (orthophoto)
 surfaces.append({"material": "concrete", "color": "#b8b3aa", "polygon": [(3436.5, -649.2), (3458.5, -649.2), (3456.5, -636.0), (3437.5, -636.8)]})
 surfaces.append({"material": "zebra", "color": "#e9e8e2", "polygon": [(3437.7, -642.0), (3447.8, -642.0), (3447.8, -638.2), (3437.7, -638.2)]})
