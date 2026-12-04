@@ -250,7 +250,7 @@ async function main() {
     if (sync.connected) sync.onPlayers([...sync.players.values()]);   // already connected while loading
   }
   // proximity voice: T on desktop, 🎤 on phones
-  const voice = sync ? new Voice(sync, (id) => others.head(id), camera) : undefined;
+  const voice = sync ? new Voice(sync, (id) => others.head(id), camera, () => player.pos) : undefined;
   if (voice) {
     voice.onMessage = (m) => chat?.add(m);
     addEventListener('keydown', (e) => { if (e.code === 'KeyT' && !devMode && !(e.target instanceof HTMLInputElement)) voice.toggle().then(() => micBtn?.classList.toggle('active', voice.enabled)); });
