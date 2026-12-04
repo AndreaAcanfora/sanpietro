@@ -1,3 +1,4 @@
+import type { Raise } from './hero';
 import * as THREE from 'three';
 import { BASE, loadHeights, sampleGrid, type TileInfo, type World } from './world';
 
@@ -226,8 +227,22 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
     this.mask.needsUpdate = true;
   }
 
-  /** Ground height at local (x, z): detailed tile when loaded, far grid otherwise. */
+  private raises: (Raise & { box: [number, number, number, number] })[] = [];
+  /** platforms built above the terrain (the raised lungomare): the walker stands on them */
+  addRaises(rs: Raise[]): void {
+    for (const r of rs) {
+      const xs = r.ring.map((p) => p[0]), zs = r.ring.map((p) => p[1]);
+      this.raises.push({ ...r, box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)] });
+    }
+  }
+
+  /** Ground height at local (x, z): detailed tile when loaded, far grid otherwise; raised platforms on top. */
   heightAt(x: number, z: number): number {
+    const y = this.terrainAt(x, z);
+    return y + raiseAt(this.raises, x, z, y);
+  }
+
+  private terrainAt(x: number, z: number): number {
     const T = this.world.tile;
     const ix = Math.floor(x / T), iy = Math.floor(-z / T);
     const t = this.tiles.get(`${ix}_${iy}`);
@@ -323,4 +338,23 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
 
   get loadedCount(): number { return [...this.tiles.values()].filter((t) => t.state === 'ready').length; }
   get pending(): number { return this.inflight; }
+}
+
+/** height a raised platform adds at (x, z): 0 outside, ramping from a to b, h beyond */
+export function raiseAt(rs: (Raise & { box: [number, number, number, number] })[], x: number, z: number, y: number): number {
+  for (const r of rs) {
+    if (x < r.box[0] || x > r.box[2] || z < r.box[1] || z > r.box[3]) continue;
+    let inside = false;
+    const ring = r.ring;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [xi, zi] = ring[i], [xj, zj] = ring[j];
+      if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+    }
+    if (!inside) continue;
+    const [ax, az] = r.a, [bx, bz] = r.b;
+    const L2 = (bx - ax) ** 2 + (bz - az) ** 2;
+    const t = Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / L2));
+    return t * Math.max(r.h, (r.floor ?? -1e9) + r.h - y);
+  }
+  return 0;
 }

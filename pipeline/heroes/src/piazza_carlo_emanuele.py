@@ -79,9 +79,10 @@ surfaces = [
     # clipped to the coastline by build_hero.py, so nothing is paved over the sea
     {"material": "porphyry_setts", "color": "#8f8b86", "polygon": _without_lungomare(strip(0.0, 120.0, -735, -545, 5.0))},
     # the carriageway along the ficus row is asphalt (owner, December 2026; orthophoto): from the curb by the ficus
-    # row to the dark kerb of the ferry forecourt, and to the lungomare railing further north
+    # row to the dark kerb of the ferry forecourt, and up to the wall of the raised lungomare further north
     {"material": "asphalt", "color": "#77797a",
-     "polygon": _without_lungomare([(curb(z) + 0.05, z) for z in range(-735, -544, 5)] + [(road_e(z) - 0.35, z) for z in range(-545, -736, -5)])},
+     "polygon": _without_lungomare([(curb(z) + 0.05, z) for z in range(-735, -544, 5)]
+                                   + [(road_e(z) + (4.0 if z < -655 else -0.35), z) for z in range(-545, -736, -5)])},
 ]
 # gravel beds along the ficus row, interrupted by paved crossings every ~18 m, edged with basalt
 z = -733.0

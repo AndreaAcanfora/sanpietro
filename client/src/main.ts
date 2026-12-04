@@ -107,6 +107,7 @@ async function main() {
   await heroes.init();
   scene.add(heroes.group);
   trees.setExclusions(heroes.exclusions);
+  terrain.addRaises(heroes.heroes.flatMap((h) => h.raises ?? []));
   for (const h of heroes.heroes) places.unshift({ name: h.name, x: h.x, z: h.z, y: 0, kind: 'piazza' });
   const community = new Models();
   await community.init();
