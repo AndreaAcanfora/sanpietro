@@ -20,17 +20,20 @@ from common import ORIGIN, WORK  # noqa: E402
 from build_details import dbgt  # noqa: E402
 from build_buildings import Rasters  # noqa: E402
 
-# the quay stands about 1 m above the road (owner; the 2008 LiDAR shows ~0.5 m, smoothed): the paving is raised by
-# RISE over the terrain north of a ramp that starts a few metres after the Stella Maris column (placed by the owner
-# at 3449.2, -659.0) and climbs over RAMP_LEN m along the promenade
-RISE, RAMP_Z0, RAMP_LEN = 0.5, -663.0, 10.0
-_a = lm_point(RAMP_Z0, 0)
-_t = lm_frame(RAMP_Z0)[1]
-_b = (_a[0] + _t[0] * RAMP_LEN, _a[1] + _t[1] * RAMP_LEN)
-# FLOOR: the quay top in the DTM (1.33-1.37 m); the paving is never lower than FLOOR + RISE, so the edge of the
-# DTM step (smoothed over ~1.5 m) does not slope down to the wall
-FLOOR = 1.33
-RISE_SPEC = {"a": [round(_a[0], 2), round(_a[1], 2)], "b": [round(_b[0], 2), round(_b[1], 2)], "h": RISE, "floor": FLOOR}
+# the quay stands above the road: ~0.5 m in the 2008 LiDAR DTM and in the owner's photo IMG_4158 (the wall is as
+# tall as the planter beside it). A ramp ~10 m wide along the kerb, right after the Stella Maris column (placed by
+# the owner at 3449.2, -659.0), goes down sideways to the road (in the DTM too: z -655.5 .. -665.5, from 2 m off the
+# palm row to the kerb); a wall with the railing on top runs along its north side, tapering to nothing at the top.
+# South of the ramp the promenade meets the ferry forecourt at road level.
+RISE, FLOOR = 0.0, 1.33     # FLOOR: the quay top in the DTM; the paving is never lower (the DTM smooths the step)
+RAMP_Z = (-665.5, -655.5)   # north, south edge
+RAMP_TOP = -2.0             # v of the top of the ramp
+_a, _b = lm_point(RAMP_Z[1], 0), lm_point(RAMP_Z[1] - 0.5, 0)
+NOTCH = [lm_point(RAMP_Z[1], -KERB_OFF - 3), lm_point(RAMP_Z[1], RAMP_TOP), lm_point(RAMP_Z[0], RAMP_TOP),
+         lm_point(RAMP_Z[0], -KERB_OFF - 3)]
+RISE_SPEC = {"a": [round(_a[0], 2), round(_a[1], 2)], "b": [round(_b[0], 2), round(_b[1], 2)], "h": RISE, "floor": FLOOR,
+             "holes": [[[round(x, 2), round(z, 2)] for x, z in NOTCH]]}
+_notch = Polygon(NOTCH)
 
 R = Rasters()
 ground = lambda x, z: float(R.ground_at([ORIGIN[0] + x], [ORIGIN[1] - z])[0])   # noqa: E731
@@ -40,6 +43,8 @@ def rise(x, z):
     """height added over the terrain at (x, z) (same rule as build_hero and the client)"""
     L2 = (_b[0] - _a[0]) ** 2 + (_b[1] - _a[1]) ** 2
     tt = min(1.0, max(0.0, ((x - _a[0]) * (_b[0] - _a[0]) + (z - _a[1]) * (_b[1] - _a[1])) / L2))
+    if _notch.contains(Point(x, z)):
+        return 0.0
     return tt * max(RISE, FLOOR + RISE - ground(x, z))
 
 # land as build_hero sees it: island + quays along the shore
@@ -96,10 +101,17 @@ d = 0.0
 while d + 2.4 <= line.length:
     a, b = line.interpolate(d), line.interpolate(d + 2.4)
     mid_z = (a.y + b.y) / 2
-    if not any(lo <= mid_z <= hi for lo, hi in gaps):
+    if not any(lo <= mid_z <= hi for lo, hi in gaps + [(RAMP_Z[0] - 1.2, RAMP_Z[1] + 1.2)]):
         props.append({"asset": "railing_segment", "x": round(a.x, 2), "z": round(a.y, 2),
                       "yaw": round(math.atan2(-(b.y - a.y), b.x - a.x), 3)})
     d += 2.4
+
+# railing on the wall along the north side of the ramp (IMG_4158)
+side = LineString([lm_point(RAMP_Z[0] - 0.25, -KERB_OFF + 0.25), lm_point(RAMP_Z[0] - 0.25, RAMP_TOP - 0.3)])
+for k in range(int(side.length // 2.4)):
+    a, b = side.interpolate(k * 2.4), side.interpolate((k + 1) * 2.4)
+    props.append({"asset": "railing_segment", "x": round(a.x, 2), "z": round(a.y, 2),
+                  "yaw": round(math.atan2(-(b.y - a.y), b.x - a.x), 3)})
 
 # pairs of benches about every 50 m, in front of the railing, facing the sea (IMG_4155, 4159)
 for z in (-675.0, -727.0, -771.0, -823.0, -862.0):
@@ -110,7 +122,7 @@ for z in (-675.0, -727.0, -771.0, -823.0, -862.0):
         props.append({"asset": "bench_lungomare", "x": round(p[0] + t[0] * du, 2), "z": round(p[1] + t[1] * du, 2), "yaw": round(face, 3)})
 
 # double lamps along the railing, between the bench pairs, every ~24 m (IMG_4159, 4153)
-for z in (-660.0, -699.0, -748.0, -797.0, -845.0, -875.0):
+for z in (-668.0, -699.0, -748.0, -797.0, -845.0, -875.0):
     p = lm_point(z, -KERB_OFF + 0.7)
     props.append({"asset": "lamp_lungomare_double", "x": round(p[0], 2), "z": round(p[1], 2), "yaw": round(math.atan2(-lm_frame(z)[1][1], lm_frame(z)[1][0]), 3)})
 
@@ -148,7 +160,7 @@ for t in trees:
 def wall_pts(line_pts, base, top):
     return [[round(x, 2), round(z, 2), round(base(x, z), 2), round(top(x, z), 2)] for x, z in line_pts]
 
-kerb = [p for p in lm_line(-KERB_OFF, RAMP_Z0 - 1.0, Z_NORTH, step=2.0)]
+kerb = [p for p in lm_line(-KERB_OFF, RAMP_Z[0], Z_NORTH, step=2.0)]
 road_side = lambda x, z: ground(x - lm_frame(z)[2][0] * 1.2, z - lm_frame(z)[2][1] * 1.2)          # noqa: E731
 def paved(x, z, d):
     """paving height d m from (x, z) towards the sea (d < 0: inland)"""
@@ -159,6 +171,15 @@ def paved(x, z, d):
 
 top_side = lambda x, z: paved(x, z, 0.8)  # noqa: E731
 props.append({"kind": "wall", "x": kerb[0][0], "z": kerb[0][1], "style": "porphyry", "pts": wall_pts(kerb, road_side, top_side)})
+# the side of the ramp: from the kerb (full height) to the top of the ramp (nothing)
+ramp_side = [lm_point(RAMP_Z[0], v) for v in [-KERB_OFF + 0.5 * k for k in range(int((RAMP_TOP + KERB_OFF) / 0.5) + 1)]]
+ramp_pts = []
+for x, z in ramp_side:
+    t = lm_frame(z)[1]
+    low = ground(x - t[0] * 1.0, z - t[1] * 1.0)                  # the ramp, 1 m south
+    high = ground(x + t[0] * 1.0, z + t[1] * 1.0) + rise(x + t[0] * 1.0, z + t[1] * 1.0) + 0.05
+    ramp_pts.append([round(x, 2), round(z, 2), round(low, 2), round(max(high, low + 0.02), 2)])
+props.append({"kind": "wall", "x": ramp_pts[0][0], "z": ramp_pts[0][1], "style": "porphyry", "pts": ramp_pts})
 coast_lines = land.boundary.intersection(area.buffer(0.3))
 for ln in getattr(coast_lines, "geoms", [coast_lines]):
     if ln.geom_type != "LineString" or ln.length < 3:

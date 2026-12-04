@@ -265,6 +265,10 @@ def build_surfaces(hero: dict, R: Rasters, path, land=None, quays=None):
                         (ax, az), (bx, bz), hh = rise["a"], rise["b"], rise["h"]
                         L2 = (bx - ax) ** 2 + (bz - az) ** 2
                         tt = np.clip(((ring[:, 0] - ax) * (bx - ax) + (ring[:, 1] - az) * (bz - az)) / L2, 0, 1)
+                        for hole in rise.get("holes", []):   # ramps down to the road: the terrain as it is
+                            from shapely.geometry import Point
+                            hp = Polygon(hole)
+                            tt = np.where([hp.contains(Point(x_, z_)) for x_, z_ in ring], 0.0, tt)
                         # never below the quay floor + h (the DTM step is smoothed over ~1.5 m)
                         y = y + tt * np.maximum(hh, rise.get("floor", -1e9) + hh - y)
                     if quays is not None:     # on a quay: at least its deck height

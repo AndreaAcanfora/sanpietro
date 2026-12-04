@@ -344,17 +344,22 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
 export function raiseAt(rs: (Raise & { box: [number, number, number, number] })[], x: number, z: number, y: number): number {
   for (const r of rs) {
     if (x < r.box[0] || x > r.box[2] || z < r.box[1] || z > r.box[3]) continue;
-    let inside = false;
-    const ring = r.ring;
-    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-      const [xi, zi] = ring[i], [xj, zj] = ring[j];
-      if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
-    }
+    const inside = inRing(r.ring, x, z);
     if (!inside) continue;
+    if (r.holes?.some((h) => inRing(h, x, z))) return 0;
     const [ax, az] = r.a, [bx, bz] = r.b;
     const L2 = (bx - ax) ** 2 + (bz - az) ** 2;
     const t = Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / L2));
     return t * Math.max(r.h, (r.floor ?? -1e9) + r.h - y);
   }
   return 0;
+}
+
+function inRing(ring: [number, number][], x: number, z: number): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, zi] = ring[i], [xj, zj] = ring[j];
+    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+  }
+  return inside;
 }
