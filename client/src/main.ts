@@ -256,7 +256,7 @@ async function main() {
     addEventListener('keydown', (e) => { if (e.code === 'KeyT' && !devMode && !(e.target instanceof HTMLInputElement)) voice.toggle().then(() => micBtn?.classList.toggle('active', voice.enabled)); });
   }
   let micBtn: HTMLButtonElement | undefined;
-  (window as unknown as { sanpietro: unknown }).sanpietro = { voice, sync, daynight };   // for the browser console and tests
+  (window as unknown as { sanpietro: unknown }).sanpietro = { voice, sync, daynight, editor };   // for the browser console and tests
   if (voice && touch) {
     micBtn = document.createElement('button'); micBtn.id = 't-mic'; micBtn.className = 'tb'; micBtn.textContent = '🎤';
     micBtn.addEventListener('touchend', (e) => { e.preventDefault(); voice.toggle().then(() => micBtn!.classList.toggle('active', voice.enabled)); });
