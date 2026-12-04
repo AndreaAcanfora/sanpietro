@@ -87,11 +87,6 @@ export class Editor {
 
   /** one change: applied here at once, remembered for undo, sent to everybody */
   private commit(op: Op, undoable = true) {
-    if (this.sync && !localStorage.getItem(NAME)) {
-      const n = prompt('Come ti chiami? Il nome compare nello storico delle modifiche della mappa condivisa.')?.trim();
-      localStorage.setItem(NAME, n || 'anonimo');
-      this.sync.hello();
-    }
     if (undoable) { this.undo.push(inverse(structuredClone(this.edits), op)); if (this.undo.length > 100) this.undo.shift(); }
     applyOp(this.edits, op);
     this.sync?.send(op);
@@ -102,11 +97,16 @@ export class Editor {
   connect(sync: Sync) {
     this.sync = sync;
     sync.onState = (e) => { this.edits = e; this.undo = []; this.applyAll(); this.render(); };
-    sync.onOp = (op, by) => { applyOp(this.edits, op); this.applyAll(); this.status = `${by}: ${opLabel(op)}`; this.render(); };
+    sync.onOp = (op) => { applyOp(this.edits, op); this.applyAll(); this.status = `qualcuno ${opLabel(op)}`; this.render(); };
     sync.onStatus = () => this.render();
     sync.onError = (m) => { this.status = `⚠ ${m}`; this.render(); };
   }
-  static playerName = () => localStorage.getItem(NAME) ?? 'anonimo';
+  /** no names for now: an anonymous random code per device, so the owner can still revert one device's edits */
+  static playerName = () => {
+    let id = localStorage.getItem(NAME);
+    if (!id) { id = `anon-${Math.random().toString(36).slice(2, 10)}`; localStorage.setItem(NAME, id); }
+    return id;
+  };
 
   private pose(it: Item): Pose {
     if (it.obj) return { x: it.obj.position.x, y: it.obj.position.y, z: it.obj.position.z, yaw: it.obj.rotation.y };
