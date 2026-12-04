@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { buildingMaterial, Buildings } from './buildings';
-import { Boats, Trees, Walls, wallMaterial, type Boat, type DetailsIndex } from './details';
+import { Boats, Trees, Walls, setWallCuts, wallMaterial, type Boat, type DetailsIndex } from './details';
 import { DayNight, loadLamps } from './daynight';
 import { Heroes } from './hero';
 import { Models } from './models';
@@ -108,6 +108,7 @@ async function main() {
   scene.add(heroes.group);
   trees.setExclusions(heroes.exclusions);
   terrain.addRaises(heroes.heroes.flatMap((h) => h.raises ?? []));
+  setWallCuts(heroes.heroes.flatMap((h) => (h.raises ?? []).flatMap((r) => r.planes ?? [])));
   for (const h of heroes.heroes) {
     for (const p of h.props ?? []) {
       // the porphyry walls along the road; the quay face to the sea stays open (swimmers climb out)

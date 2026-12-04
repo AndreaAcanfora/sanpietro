@@ -267,18 +267,19 @@ def build_surfaces(hero: dict, R: Rasters, path, land=None, quays=None):
                         tt = np.clip(((ring[:, 0] - ax) * (bx - ax) + (ring[:, 1] - az) * (bz - az)) / L2, 0, 1)
                         # never below the quay floor + h (the DTM step is smoothed over ~1.5 m)
                         y = y + tt * np.maximum(hh, rise.get("floor", -1e9) + hh - y)
+                    if quays is not None:     # on a quay: at least its deck height
+                        for qpoly, top in quays:
+                            if qpoly.intersects(part):
+                                y = np.maximum(y, top + lift)
+                    if rise:   # ramps last: they go below the quay deck height
                         for pl in rise.get("planes", []):   # ramps: tilted planes from ya at a to yb at b
                             from shapely.geometry import Point
                             hp = Polygon(pl["ring"]).buffer(0.01)
                             (pax, paz), (pbx, pbz) = pl["a"], pl["b"]
                             pt = np.clip(((ring[:, 0] - pax) * (pbx - pax) + (ring[:, 1] - paz) * (pbz - paz))
-                                         / ((pbx - pax) ** 2 + (pbz - paz) ** 2), 0, 1)
+                                     / ((pbx - pax) ** 2 + (pbz - paz) ** 2), 0, 1)
                             inside = np.array([hp.contains(Point(x_, z_)) for x_, z_ in ring])
                             y = np.where(inside, pl["ya"] + (pl["yb"] - pl["ya"]) * pt + lift, y)
-                    if quays is not None:     # on a quay: at least its deck height
-                        for qpoly, top in quays:
-                            if qpoly.intersects(part):
-                                y = np.maximum(y, top + lift)
                     for (x, z), yy in zip(ring, y):
                         pos.append((x - cx, yy, z - cz))
                         u = x * math.cos(ang) - z * math.sin(ang)

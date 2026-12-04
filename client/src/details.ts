@@ -23,14 +23,49 @@ float dn(vec2 p) {
  * Walls, fences, hedges and port structures share one material. COLOR_0.a is the kind:
  * 1.0 dry stone, ~0.98 rock, ~0.9 concrete, ~0.78 plaster, 0.5 wire fence, 0.25 hedge.
  */
+/** Ramps that go below the flat DBGT quay decks (hero `raises.planes`, up to 4 quads): the deck is not drawn
+ * above them. Filled by setWallCuts once the hero areas are known. */
+const CUTS = 4;
+const wallCuts = {
+  uCutN: { value: 0 },
+  uCutA: { value: Array.from({ length: CUTS }, () => new THREE.Vector4()) },   // quad corners 0, 1 (x, z)
+  uCutB: { value: Array.from({ length: CUTS }, () => new THREE.Vector4()) },   // quad corners 2, 3
+  uCutP: { value: Array.from({ length: CUTS }, () => new THREE.Vector4()) },   // plane: a (x, z), b (x, z)
+  uCutY: { value: Array.from({ length: CUTS }, () => new THREE.Vector2()) },   // heights at a, b
+};
+export function setWallCuts(planes: { ring: [number, number][]; a: [number, number]; b: [number, number]; ya: number; yb: number }[]) {
+  const q = planes.filter((p) => p.ring.length === 4).slice(0, CUTS);
+  q.forEach((p, i) => {
+    const r = p.ring;
+    wallCuts.uCutA.value[i].set(r[0][0], r[0][1], r[1][0], r[1][1]);
+    wallCuts.uCutB.value[i].set(r[2][0], r[2][1], r[3][0], r[3][1]);
+    wallCuts.uCutP.value[i].set(p.a[0], p.a[1], p.b[0], p.b[1]);
+    wallCuts.uCutY.value[i].set(p.ya, p.yb);
+  });
+  wallCuts.uCutN.value = q.length;
+}
+
 export function wallMaterial(): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide });
   mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, wallCuts);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vWUv; varying float vWKind; varying vec3 vWW;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWUv = uv; vWKind = color.a; vWW = (modelMatrix * vec4(position, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec2 vWUv; varying float vWKind; varying vec3 vWW;\n${NOISE}`)
+      .replace('#include <common>', `#include <common>\nvarying vec2 vWUv; varying float vWKind; varying vec3 vWW;\n${NOISE}
+uniform int uCutN; uniform vec4 uCutA[${CUTS}]; uniform vec4 uCutB[${CUTS}]; uniform vec4 uCutP[${CUTS}]; uniform vec2 uCutY[${CUTS}];
+float cutSide(vec2 p, vec2 a, vec2 b) { vec2 d = b - a; return sign(d.x * (p.y - a.y) - d.y * (p.x - a.x)); }`)
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+for (int i = 0; i < ${CUTS}; i++) {
+  if (i >= uCutN) break;
+  vec2 p = vWW.xz, c0 = uCutA[i].xy, c1 = uCutA[i].zw, c2 = uCutB[i].xy, c3 = uCutB[i].zw;
+  float s0 = cutSide(p, c0, c1), s1 = cutSide(p, c1, c2), s2 = cutSide(p, c2, c3), s3 = cutSide(p, c3, c0);
+  if (abs(s0 + s1 + s2 + s3) < 3.5) continue;          // outside the quad
+  vec2 a = uCutP[i].xy, d = uCutP[i].zw - a;
+  float t = clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0);
+  if (vWW.y > mix(uCutY[i].x, uCutY[i].y, t) + 0.02 && vWW.y < 2.5) discard;
+}`)
       .replace('#include <color_fragment>', `diffuseColor.rgb *= pow(vColor.rgb, vec3(2.2));
 diffuseColor.a = 1.0;
 {
