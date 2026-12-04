@@ -39,6 +39,11 @@ def coords(g):
 surfaces = []
 for poly in coords(area):     # porphyry setts (texture from the owner's photo IMG_4126)
     surfaces.append({"material": "porphyry_setts", "color": "#8f8b86", "polygon": poly})
+# the road next to the promenade, north of the square's hero (z < -735): asphalt from the kerb to 15 m inland;
+# the buildings and the town-side sidewalk hide the excess
+road = Polygon(lm_line(-KERB_OFF, -735.0) + lm_line(-KERB_OFF - 15.0, -735.0)[::-1]).buffer(0)
+for poly in coords(road):
+    surfaces.insert(0, {"material": "asphalt", "color": "#77797a", "polygon": poly})
 # light granite bands: along the promenade on both sides of the palm row and on the quay edge, across at every
 # palm and half-way between (orthophoto, IMG_4155, 4156)
 bands = []
