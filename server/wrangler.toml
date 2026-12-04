@@ -1,0 +1,14 @@
+name = "sanpietro"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+# one shared island: a Durable Object with SQLite storage keeps the edits and the connected players
+[[durable_objects.bindings]]
+name = "ISLAND"
+class_name = "Island"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Island"]
+
+# secret (wrangler secret put ADMIN_TOKEN): needed for /admin/* (history and bulk revert)

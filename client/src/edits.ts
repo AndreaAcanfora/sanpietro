@@ -1,0 +1,79 @@
+/**
+ * Shared object edits: the state of the moved / removed / added objects of the island and the operations that
+ * change it. The same code runs in the game and in the server (server/src/index.ts), so every client that applies
+ * the same operations in the same order gets the same map.
+ */
+export interface Pose { x: number; y: number; z: number; yaw: number }
+export interface Added extends Pose { id: string; asset: string }
+export interface Edits { removed: string[]; moved: Record<string, Pose>; added: Added[] }
+
+export type Op =
+  | { k: 'move'; key: string; p: Pose }        // move an existing object (or an added one)
+  | { k: 'unmove'; key: string }               // back to its original place
+  | { k: 'remove'; key: string }               // delete an existing object (or an added one)
+  | { k: 'restore'; key: string }              // undo a removal
+  | { k: 'add'; a: Added };                    // place a new object
+
+export const emptyEdits = (): Edits => ({ removed: [], moved: {}, added: [] });
+
+const KEY = /^[\w:.,\-]{1,80}$/;
+const ASSET = /^[a-z0-9_]{1,40}$/;
+const num = (v: unknown, lim: number) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= lim;
+const pose = (p: unknown): p is Pose => {
+  const q = p as Pose;
+  return !!q && num(q.x, 30000) && num(q.y, 2000) && num(q.z, 30000) && num(q.yaw, 1000);
+};
+
+/** null if the operation is well formed, else the reason (the server refuses it) */
+export function invalid(op: unknown): string | null {
+  const o = op as Op;
+  if (!o || typeof o !== 'object') return 'not an object';
+  switch (o.k) {
+    case 'move': return KEY.test(o.key) && pose(o.p) ? null : 'bad move';
+    case 'unmove': case 'remove': case 'restore': return KEY.test(o.key) ? null : 'bad key';
+    case 'add': return o.a && KEY.test(o.a.id) && o.a.id.startsWith('new:') && ASSET.test(o.a.asset) && pose(o.a) ? null : 'bad add';
+    default: return 'unknown op';
+  }
+}
+
+const clean = (p: Pose): Pose => ({ x: +p.x.toFixed(3), y: +p.y.toFixed(3), z: +p.z.toFixed(3), yaw: +p.yaw.toFixed(4) });
+
+/** apply one operation (mutates and returns `e`) */
+export function applyOp(e: Edits, op: Op): Edits {
+  switch (op.k) {
+    case 'move': {
+      const a = e.added.find((x) => x.id === op.key);
+      if (a) Object.assign(a, clean(op.p)); else e.moved[op.key] = clean(op.p);
+      break;
+    }
+    case 'unmove': delete e.moved[op.key]; break;
+    case 'remove':
+      if (op.key.startsWith('new:')) e.added = e.added.filter((x) => x.id !== op.key);
+      else if (!e.removed.includes(op.key)) e.removed.push(op.key);
+      break;
+    case 'restore': e.removed = e.removed.filter((k) => k !== op.key); break;
+    case 'add':
+      if (!e.added.some((x) => x.id === op.a.id)) e.added.push({ id: op.a.id, asset: op.a.asset, ...clean(op.a) });
+      break;
+  }
+  return e;
+}
+
+/** the operation that undoes `op` on the state `before` it was applied */
+export function inverse(before: Edits, op: Op): Op[] {
+  switch (op.k) {
+    case 'move': {
+      const a = before.added.find((x) => x.id === op.key);
+      if (a) return [{ k: 'move', key: op.key, p: { x: a.x, y: a.y, z: a.z, yaw: a.yaw } }];
+      const m = before.moved[op.key];
+      return [m ? { k: 'move', key: op.key, p: m } : { k: 'unmove', key: op.key }];
+    }
+    case 'unmove': { const m = before.moved[op.key]; return m ? [{ k: 'move', key: op.key, p: m }] : []; }
+    case 'remove': {
+      const a = before.added.find((x) => x.id === op.key);
+      return a ? [{ k: 'add', a: { ...a } }] : [{ k: 'restore', key: op.key }];
+    }
+    case 'restore': return [{ k: 'remove', key: op.key }];
+    case 'add': return [{ k: 'remove', key: op.a.id }];
+  }
+}

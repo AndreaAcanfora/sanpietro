@@ -3,6 +3,8 @@ import { libraryAsset } from './props';
 import { BASE } from './world';
 import type { IslandLamps } from './daynight';
 import type { Ground } from './player';
+import { applyOp, emptyEdits, inverse, type Edits, type Op, type Pose } from './edits';
+import type { Sync } from './sync';
 
 /** One movable thing: a library asset (Object3D) or an island street lamp (instance of the lamp InstancedMesh). */
 interface Item {
@@ -13,11 +15,9 @@ interface Item {
   orig: { x: number; y: number; z: number; yaw: number };
   added?: boolean;
 }
-interface Pose { x: number; y: number; z: number; yaw: number }
-interface Edits { removed: string[]; moved: Record<string, Pose>; added: (Pose & { id: string; asset: string })[] }
-
 const STORE = 'sanpietro-edits-v1';
-const empty = (): Edits => ({ removed: [], moved: {}, added: [] });
+const NAME = 'sanpietro-name';
+const empty = emptyEdits;
 
 /**
  * Object editor: in edit mode (E, or ✎ on phones) the nearest object in front of the player is highlighted; it can be picked up
@@ -30,7 +30,10 @@ export class Editor {
   active = false;
   private items = new Map<string, Item>();
   private edits: Edits = empty();
-  private undo: string[] = [];
+  private undo: Op[][] = [];
+  /** shared map: when set, every change goes to the server and the others' changes arrive here */
+  private sync?: Sync;
+  private status = '';
   private assets: string[] = [];
   private target?: Item;
   private carried?: Item;
@@ -80,8 +83,30 @@ export class Editor {
     });
   }
 
-  private save() { localStorage.setItem(STORE, JSON.stringify(this.edits)); }
-  private snapshot() { this.undo.push(JSON.stringify(this.edits)); if (this.undo.length > 100) this.undo.shift(); }
+  private save() { if (!this.sync) localStorage.setItem(STORE, JSON.stringify(this.edits)); }
+
+  /** one change: applied here at once, remembered for undo, sent to everybody */
+  private commit(op: Op, undoable = true) {
+    if (this.sync && !localStorage.getItem(NAME)) {
+      const n = prompt('Come ti chiami? Il nome compare nello storico delle modifiche della mappa condivisa.')?.trim();
+      localStorage.setItem(NAME, n || 'anonimo');
+      this.sync.hello();
+    }
+    if (undoable) { this.undo.push(inverse(structuredClone(this.edits), op)); if (this.undo.length > 100) this.undo.shift(); }
+    applyOp(this.edits, op);
+    this.sync?.send(op);
+    this.applyAll(); this.save(); this.render();
+  }
+
+  /** switch to the shared map (server state replaces the local edits) */
+  connect(sync: Sync) {
+    this.sync = sync;
+    sync.onState = (e) => { this.edits = e; this.undo = []; this.applyAll(); this.render(); };
+    sync.onOp = (op, by) => { applyOp(this.edits, op); this.applyAll(); this.status = `${by}: ${opLabel(op)}`; this.render(); };
+    sync.onStatus = () => this.render();
+    sync.onError = (m) => { this.status = `⚠ ${m}`; this.render(); };
+  }
+  static playerName = () => localStorage.getItem(NAME) ?? 'anonimo';
 
   private pose(it: Item): Pose {
     if (it.obj) return { x: it.obj.position.x, y: it.obj.position.y, z: it.obj.position.z, yaw: it.obj.rotation.y };
@@ -208,35 +233,31 @@ export class Editor {
     if (!this.active) return;
     if (this.placing) { this.placeNew(); return; }
     if (this.carried) { this.drop(); return; }
-    if (this.target) { this.snapshot(); this.carried = this.target; this.carryYaw = this.pose(this.target).yaw - this.anchor().heading; }
+    this.target = this.pick();
+    if (this.target) { this.carried = this.target; this.carryYaw = this.pose(this.target).yaw - this.anchor().heading; }
     this.render();
   }
   private drop() {
     if (!this.carried) return;
-    const it = this.carried, p = this.pose(it);
-    if (it.added) { const a = this.edits.added.find((x) => x.id === it.key); if (a) Object.assign(a, p); }
-    else this.edits.moved[it.key] = p;
+    const it = this.carried;
     this.carried = undefined;
-    this.save(); this.render();
+    const g = this.front(1.6), p = this.pose(it);
+    const lift = it.asset === 'lamp_wall_bracket' || it.asset === 'lamp_hanging' ? p.y - this.ground.heightAt(p.x, p.z) : 0;
+    this.commit({ k: 'move', key: it.key, p: { x: g.x, y: g.y + lift, z: g.z, yaw: this.anchor().heading + this.carryYaw } });
   }
   remove() {
-    if (this.placing) { this.stopPlacing(); this.target = this.pick(); }
-    const it = this.carried ?? this.target;
+    if (this.placing) this.stopPlacing();
+    const it = this.carried ?? this.pick();
     if (!this.active || !it) return;
-    this.snapshot();
-    if (it.added) this.edits.added = this.edits.added.filter((a) => a.id !== it.key);
-    else this.edits.removed.push(it.key);
     this.carried = undefined;
-    this.applyAll(); this.save(); this.render();
+    this.commit({ k: 'remove', key: it.key });
   }
   rotate(dir: number) {
     const it = this.carried ?? this.target;
     if (this.placing || this.carried) { this.carryYaw += dir * Math.PI / 12; return; }
     if (!this.active || !it) return;
-    if (!this.carried) this.snapshot();
     const p = this.pose(it); p.yaw += dir * Math.PI / 12;
-    this.setPose(it, p);
-    if (!this.carried) { if (it.added) { const a = this.edits.added.find((x) => x.id === it.key); if (a) a.yaw = p.yaw; } else this.edits.moved[it.key] = p; this.save(); }
+    this.commit({ k: 'move', key: it.key, p });
   }
   /** start placing new objects (or change type while placing) */
   add(step = 0) {
@@ -250,7 +271,7 @@ export class Editor {
     this.placing = pl;
     libraryAsset(asset, this.lampUniform).then((o) => {
       if (this.placing !== pl) return;
-      pl.obj = o; this.scene.add(o);
+      pl.obj = o; o.position.copy(this.front(1.8)); o.rotation.y = this.anchor().heading + this.carryYaw; this.scene.add(o);
     });
     this.render();
   }
@@ -261,21 +282,20 @@ export class Editor {
   private placeNew() {
     const o = this.placing?.obj;
     if (!o) return;
-    this.snapshot();
     const id = `new:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-    this.edits.added.push({ id, asset: this.placing!.asset, x: o.position.x, y: o.position.y, z: o.position.z, yaw: o.rotation.y });
-    this.applyAll(); this.save(); this.render();
+    const g = this.front(1.8);
+    this.commit({ k: 'add', a: { id, asset: this.placing!.asset, x: g.x, y: g.y, z: g.z, yaw: this.anchor().heading + this.carryYaw } });
   }
   undoLast() {
-    const prev = this.undo.pop();
-    if (!prev) return;
+    const ops = this.undo.pop();
+    if (!ops) return;
     this.carried = undefined;
-    this.edits = JSON.parse(prev);
-    this.applyAll(); this.save(); this.render();
+    for (const op of ops) this.commit(op, false);
   }
+  /** local map only: forget every change (the shared map is reverted by the owner, server /admin/revert) */
   reset() {
-    if (!confirm('Annullare tutte le modifiche agli oggetti?')) return;
-    this.snapshot(); this.edits = empty(); this.applyAll(); this.save(); this.render();
+    if (this.sync || !confirm('Annullare tutte le modifiche agli oggetti?')) return;
+    this.undo = []; this.edits = empty(); this.applyAll(); this.save(); this.render();
   }
   exportJSON() {
     const blob = new Blob([JSON.stringify(this.edits, null, 1)], { type: 'application/json' });
@@ -309,8 +329,10 @@ export class Editor {
     if (!this.active) return;
     const name = this.placing ? `Nuovo: <b>${this.placing.asset}</b>` : this.carried ? `In mano: <b>${this.carried.asset}</b>` : this.target ? `Vicino: <b>${this.target.asset}</b>` : 'Avvicinati a un oggetto';
     const n = this.edits.added.length, m = Object.keys(this.edits.moved).length, r = this.edits.removed.length;
+    const net = this.sync ? (this.sync.connected ? `🟢 mappa condivisa · ${this.sync.online} online` : '🟠 riconnessione…') : '⚪ solo su questo dispositivo';
+    const st = `<div class="net">${net}${this.status ? ' · ' + this.status : ''}</div>`;
     if (this.touch) {
-      this.ui.innerHTML = `<div class="state">${name}</div>
+      this.ui.innerHTML = `${st}<div class="state">${name}</div>
         <button data-a="primary">${this.placing ? '＋ Metti' : this.carried ? '✋ Posa' : '✋ Prendi'}</button>
         <button data-a="remove">🗑</button><button data-a="rl">⟲</button><button data-a="rr">⟳</button>
         <button data-a="add">${this.placing ? '✕ Fine' : '＋ Nuovo'}</button>${this.placing ? '<button data-a="prev">◀</button><button data-a="next">▶</button>' : ''}
@@ -321,17 +343,20 @@ export class Editor {
         if (a === 'primary') this.primary(); else if (a === 'remove') this.remove(); else if (a === 'rl') this.rotate(1);
         else if (a === 'rr') this.rotate(-1); else if (a === 'add') this.add(); else if (a === 'prev') this.add(-1);
         else if (a === 'next') this.add(1); else if (a === 'undo') this.undoLast();
-        else if (a === 'more') { if (confirm('Esportare le modifiche? (Annulla = azzerarle)')) this.exportJSON(); else this.reset(); }
+        else if (a === 'more') { if (confirm('Esportare le modifiche in un file?')) this.exportJSON(); else if (!this.sync) this.reset(); }
       }));
     } else {
-      this.ui.innerHTML = `<div class="state">${name} · modifiche: ${n} aggiunti, ${m} spostati, ${r} eliminati</div>
+      this.ui.innerHTML = `${st}<div class="state">${name} · sulla mappa: ${n} aggiunti, ${m} spostati, ${r} eliminati</div>
         <div class="keys">G o clic prendi / posa · X elimina · Q R ruota · N nuovo oggetto (rotella: tipo) · Ctrl+Z annulla · E esci
-        · <a href="#" data-a="export">esporta</a> · <a href="#" data-a="reset">azzera</a></div>`;
+        · <a href="#" data-a="export">esporta</a>${this.sync ? '' : ' · <a href="#" data-a="reset">azzera</a>'}</div>`;
       this.ui.querySelector('[data-a="export"]')!.addEventListener('click', (e) => { e.preventDefault(); this.exportJSON(); });
-      this.ui.querySelector('[data-a="reset"]')!.addEventListener('click', (e) => { e.preventDefault(); this.reset(); });
+      this.ui.querySelector('[data-a="reset"]')?.addEventListener('click', (e) => { e.preventDefault(); this.reset(); });
     }
   }
 }
+
+const opLabel = (op: Op) => ({ move: 'ha spostato un oggetto', unmove: 'ha rimesso a posto un oggetto', remove: 'ha eliminato un oggetto',
+  restore: 'ha ripristinato un oggetto', add: 'ha aggiunto un oggetto' })[op.k];
 
 /** height of the lamp glass above the object's origin, per library asset (for the light) */
 const lightHeights: Record<string, number> = {
