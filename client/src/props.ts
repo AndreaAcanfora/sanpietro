@@ -87,7 +87,8 @@ diffuseColor.a = 1.0;
     vec2 b = abs(fract(p / 6.0 + 0.5) - 0.5) * 6.0;
     if (min(b.x, b.y) < 0.06) { diffuseColor.rgb *= vec3(0.45); j = 1.0; }
   } else if (k > 0.86) {     // porphyry setts: the owner's photo (IMG_4126) as a seamless texture, 0.85 m tile
-    diffuseColor.rgb = texture2D(uPorfido, p / 0.85).rgb;
+    // tinted by the surface colour relative to #8f8b86 (the photo as it is)
+    diffuseColor.rgb = texture2D(uPorfido, p / 0.85).rgb * (diffuseColor.rgb / vec3(0.2801, 0.2632, 0.2428));
   } else if (k > 0.72) {     // cubetti 10 cm, slightly irregular courses, light mortar; basalt bands every 2.6 m
     vec2 q = p / 0.1; q.x += 0.5 * ph(vec2(floor(q.y), 4.0)) + 0.06 * sin(q.y * 0.7);
     j = joints(fract(q), vec2(0.1), 0.011);
