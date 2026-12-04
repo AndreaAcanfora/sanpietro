@@ -33,6 +33,24 @@ const wallCuts = {
   uCutP: { value: Array.from({ length: CUTS }, () => new THREE.Vector4()) },   // plane: a (x, z), b (x, z)
   uCutY: { value: Array.from({ length: CUTS }, () => new THREE.Vector2()) },   // heights at a, b
 };
+const ZONE_PTS = 96, ZONES = 8;
+Object.assign(wallCuts, {
+  uZoneN: { value: 0 },
+  uZoneEnd: { value: new Array(ZONES).fill(0) },
+  uZone: { value: Array.from({ length: ZONE_PTS }, () => new THREE.Vector2()) },
+});
+/** the flat DBGT quay deck (concrete) is not drawn inside these outlines: hero paving that follows the DTM */
+export function setDeckCuts(rings: [number, number][][]) {
+  const zs = wallCuts as unknown as { uZoneN: { value: number }; uZoneEnd: { value: number[] }; uZone: { value: THREE.Vector2[] } };
+  let k = 0, n = 0;
+  for (const r of rings) {
+    if (n >= ZONES || k + r.length > ZONE_PTS) break;
+    for (const [x, z] of r) zs.uZone.value[k++].set(x, z);
+    zs.uZoneEnd.value[n++] = k;
+  }
+  zs.uZoneN.value = n;
+}
+
 export function setWallCuts(planes: { ring: [number, number][]; a: [number, number]; b: [number, number]; ya: number; yb: number }[]) {
   const q = planes.filter((p) => p.ring.length === 4).slice(0, CUTS);
   q.forEach((p, i) => {
@@ -55,7 +73,25 @@ export function wallMaterial(): THREE.MeshStandardMaterial {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec2 vWUv; varying float vWKind; varying vec3 vWW;\n${NOISE}
 uniform int uCutN; uniform vec4 uCutA[${CUTS}]; uniform vec4 uCutB[${CUTS}]; uniform vec4 uCutP[${CUTS}]; uniform vec2 uCutY[${CUTS}];
-float cutSide(vec2 p, vec2 a, vec2 b) { vec2 d = b - a; return sign(d.x * (p.y - a.y) - d.y * (p.x - a.x)); }`)
+float cutSide(vec2 p, vec2 a, vec2 b) { vec2 d = b - a; return sign(d.x * (p.y - a.y) - d.y * (p.x - a.x)); }
+uniform int uZoneN; uniform int uZoneEnd[${ZONES}]; uniform vec2 uZone[${ZONE_PTS}];
+bool inZones(vec2 p) {
+  int start = 0;
+  for (int z = 0; z < ${ZONES}; z++) {
+    if (z >= uZoneN) break;
+    int end = uZoneEnd[z];
+    bool inside = false;
+    for (int i = 0; i < ${ZONE_PTS}; i++) {
+      if (i < start) continue;
+      if (i >= end) break;
+      vec2 a = uZone[i], b = uZone[i + 1 < end ? i + 1 : start];
+      if ((a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) inside = !inside;
+    }
+    if (inside) return true;
+    start = end;
+  }
+  return false;
+}`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
 for (int i = 0; i < ${CUTS}; i++) {
   if (i >= uCutN) break;
@@ -65,7 +101,8 @@ for (int i = 0; i < ${CUTS}; i++) {
   vec2 a = uCutP[i].xy, d = uCutP[i].zw - a;
   float t = clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0);
   if (vWW.y > mix(uCutY[i].x, uCutY[i].y, t) + 0.02 && vWW.y < 2.5) discard;
-}`)
+}
+if (uZoneN > 0 && abs(vWKind - 0.9) < 0.04 && vWW.y < 2.5 && inZones(vWW.xz)) discard;`)
       .replace('#include <color_fragment>', `diffuseColor.rgb *= pow(vColor.rgb, vec3(2.2));
 diffuseColor.a = 1.0;
 {

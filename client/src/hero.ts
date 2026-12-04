@@ -24,6 +24,8 @@ export interface Hero {
   raises?: Raise[];
   /** ramps and the flat road at the foot of walls: the ground there is this plane */
   planes?: RampPlane[];
+  /** where the flat DBGT quay deck is hidden under the paving */
+  deck_cut?: [number, number][][];
 }
 export interface Exclusion { x: number; z: number; r: number }
 
