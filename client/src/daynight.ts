@@ -196,9 +196,10 @@ export async function loadLamps(lamps: { value: number }, exclusions: { x: numbe
     m.compose(new THREE.Vector3(x, y - 0.1, z), q, visible ? one : zero);
     pole.setMatrixAt(i, m); head.setMatrixAt(i, m);
     pole.instanceMatrix.needsUpdate = head.instanceMatrix.needsUpdate = true;
-    pole.computeBoundingSphere(); head.computeBoundingSphere();
   };
   for (let i = 0; i < n; i++) set(i, f[i * 3], f[i * 3 + 2], f[i * 3 + 1], (f[i * 3] * 0.37 + f[i * 3 + 1] * 0.11) % 6.283, true);
-  for (const mesh of [pole, head]) { mesh.castShadow = true; group.add(mesh); }
+  // the lamps cover the whole island and move with the editor: no per-mesh culling (recomputing the bounding
+  // sphere of 2300 instances on every move made each edit take seconds)
+  for (const mesh of [pole, head]) { mesh.castShadow = true; mesh.frustumCulled = false; group.add(mesh); }
   return { group, pos: f, pole, head, yaw, set };
 }

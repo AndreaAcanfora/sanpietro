@@ -151,16 +151,24 @@ export class Editor {
     return { x: l.pos[i * 3], y: l.pos[i * 3 + 2], z: l.pos[i * 3 + 1], yaw: l.yaw[i] };
   }
   private setPose(it: Item, p: Pose, visible = true) {
+    this.shown.delete(it.key);                       // moved by hand: applyItem must redo it next time
     if (it.obj) { it.obj.position.set(p.x, p.y, p.z); it.obj.rotation.y = p.yaw; it.obj.visible = visible; }
     else this.lamps!.set(it.lamp!, p.x, p.y, p.z, p.yaw, visible);
   }
-  private applyItem(it: Item) {
+  private shown = new Map<string, string>();          // what was last applied to each item: only changes are redone
+  private applyItem(it: Item, removed?: Set<string>) {
     if (it.added) return;
-    this.setPose(it, this.edits.moved[it.key] ?? it.orig, !this.edits.removed.includes(it.key));
+    const p = this.edits.moved[it.key] ?? it.orig;
+    const vis = removed ? !removed.has(it.key) : !this.edits.removed.includes(it.key);
+    const sig = `${p.x},${p.y},${p.z},${p.yaw},${vis}`;
+    if (this.shown.get(it.key) === sig) return;
+    this.setPose(it, p, vis);
+    this.shown.set(it.key, sig);
   }
   /** make the scene match `edits` (start, undo, reset) */
   private applyAll() {
-    for (const it of this.items.values()) this.applyItem(it);
+    const removed = new Set(this.edits.removed);
+    for (const it of this.items.values()) this.applyItem(it, removed);
     const want = new Set(this.edits.added.map((a) => a.id));
     for (const it of [...this.items.values()]) {
       if (it.added && !want.has(it.key)) { this.group.remove(it.obj!); this.items.delete(it.key); }

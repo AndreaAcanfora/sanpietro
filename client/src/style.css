@@ -78,3 +78,6 @@ body.touch #chat { bottom: 150px; width: min(300px, 38vw); font-size: 12px; }
 body.touch #chat-hint { bottom: 136px; }
 .tb[hidden] { display: none; }
 #t-mic { left: calc(140px + env(safe-area-inset-left)); top: 16px; }
+/* phones: the clock goes under the place name (they overlapped) */
+body.touch #clock { right: auto; left: 50%; transform: translateX(-50%); top: 34px; font-size: 13px; opacity: .9; }
+body.touch #place { font-size: 14px; top: 10px; max-width: 46vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

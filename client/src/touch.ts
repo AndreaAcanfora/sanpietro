@@ -94,7 +94,7 @@ export function setupTouch(player: Player, canvas: HTMLCanvasElement, toggleMenu
   const toast = ui.querySelector<HTMLDivElement>('#t-toast')!;
   let toastT = 0;
   const tb = ui.querySelector<HTMLButtonElement>('#t-time')!;
-  tb.hidden = !cycleTime;                         // shown later for the admin (main.ts)
+  tb.hidden = true;                               // shown only to the admin (main.ts)
   tap('#t-time', () => {
     if (!cycleTime) return;
     toast.textContent = cycleTime(); toast.hidden = false;
