@@ -13,7 +13,7 @@ concurrency:
   group: pages
   cancel-in-progress: true
 env:
-  WORLD_TAG: world-20261203
+  WORLD_TAG: world-20261204
 jobs:
   build:
     runs-on: ubuntu-latest
