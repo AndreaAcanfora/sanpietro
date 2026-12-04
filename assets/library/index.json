@@ -214,5 +214,41 @@
    1.09,
    0.24
   ]
+ },
+ {
+  "name": "planter_palm",
+  "triangles": 96,
+  "size_m": [
+   3.24,
+   0.52,
+   3.24
+  ]
+ },
+ {
+  "name": "bench_lungomare",
+  "triangles": 1080,
+  "size_m": [
+   1.9,
+   0.94,
+   0.67
+  ]
+ },
+ {
+  "name": "railing_segment",
+  "triangles": 320,
+  "size_m": [
+   2.48,
+   1.15,
+   0.15
+  ]
+ },
+ {
+  "name": "madonna_stella_maris",
+  "triangles": 1492,
+  "size_m": [
+   2.86,
+   8.63,
+   2.86
+  ]
  }
 ]

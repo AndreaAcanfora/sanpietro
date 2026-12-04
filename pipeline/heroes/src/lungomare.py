@@ -1,0 +1,134 @@
+"""Writes pipeline/heroes/lungomare.json: the waterfront promenade north of the ferry pier (Lungomare / Via Roma),
+from the ferry quay to the marina. Palm planters measured on the 2022 orthophoto; materials and street furniture
+from the owner's photos IMG_4153-4159 (December 2026): porphyry setts with light granite bands, Washingtonia palms
+in raised square planters, cast-iron railing along the road, pairs of benches about every 50 m, double lamps,
+mooring bollards on the granite edge of the quay."""
+import json
+import math
+import sys
+from pathlib import Path
+
+from shapely.affinity import affine_transform
+from shapely.geometry import LineString, Point, Polygon, shape
+from shapely.ops import unary_union
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent.parent))
+from streets import KERB_OFF, PALMS, Z_NORTH, Z_SOUTH, lm_frame, lm_line, lm_point, lungomare_area  # noqa: E402
+from common import ORIGIN, WORK  # noqa: E402
+from build_details import dbgt  # noqa: E402
+
+# land as build_hero sees it: island + quays along the shore
+to_local = [1, 0, 0, -1, -ORIGIN[0], ORIGIN[1]]
+island = shape(json.loads((WORK / "island.geojson").read_text())["geometry"])
+quays = [affine_transform(g, to_local).buffer(0) for g, p in dbgt("02_opera_portuale_plg") if p.get("tipo") == "banchina/pontile"]
+land = unary_union([affine_transform(island, to_local).buffer(0)] + quays)
+
+area = lungomare_area().intersection(land)
+area = max(getattr(area, "geoms", [area]), key=lambda g: g.area)
+ang = lambda z: math.degrees(math.atan2(lm_frame(z)[1][1], lm_frame(z)[1][0]))   # noqa: E731
+A0 = -ang(-760)
+
+
+def coords(g):
+    gs = [p for p in getattr(g, "geoms", [g]) if p.geom_type == "Polygon" and p.area > 0.05]
+    return [[(round(x, 2), round(z, 2)) for x, z in p.exterior.coords[:-1]] for p in gs]
+
+
+surfaces = []
+for poly in coords(area):     # porphyry setts (texture from the owner's photo IMG_4126)
+    surfaces.append({"material": "porphyry_setts", "color": "#8f8b86", "polygon": poly})
+# light granite bands: along the promenade on both sides of the palm row and on the quay edge, across at every
+# palm and half-way between (orthophoto, IMG_4155, 4156)
+bands = []
+for v in (-2.3, 2.3, 9.5):
+    bands.append(LineString(lm_line(v)).buffer(0.25, cap_style=2))
+zs = [p[1] for p in PALMS]
+mids = [(a + b) / 2 for a, b in zip(zs, zs[1:])]
+for z in zs + mids + [Z_SOUTH - 0.4]:
+    bands.append(LineString([lm_point(z, -KERB_OFF - 1), lm_point(z, 40)]).buffer(0.22, cap_style=2))
+edge = area.difference(land.buffer(-1.0))           # granite slabs along the quay edge, 1 m
+for g in [b.intersection(area) for b in bands] + [edge]:
+  for poly in coords(g):
+    surfaces.append({"material": "granite_slabs", "color": "#c4c0b9", "angle": A0, "polygon": poly})
+
+trees, props = [], []
+for i, (x, z) in enumerate(PALMS):
+    (_, _), t, n = lm_frame(z)
+    yaw = math.atan2(-t[1], t[0])
+    props.append({"asset": "planter_palm", "x": x, "z": z, "yaw": round(yaw, 3)})
+    trees.append({"x": x, "z": z, "r": 2.4, "h": 6.8 + (i * 7 % 5) * 0.35, "species": "washingtonia", "dy": 0.48})
+
+# railing on the promenade side of the kerb, 2.4 m segments, open at the two zebra crossings (orthophoto)
+gaps = [(-722.0, -713.0), (-786.0, -776.0), (-880.0, -871.0)]
+line = LineString(lm_line(-KERB_OFF + 0.25, step=1.0))
+d = 0.0
+while d + 2.4 <= line.length:
+    a, b = line.interpolate(d), line.interpolate(d + 2.4)
+    mid_z = (a.y + b.y) / 2
+    if not any(lo <= mid_z <= hi for lo, hi in gaps):
+        props.append({"asset": "railing_segment", "x": round(a.x, 2), "z": round(a.y, 2),
+                      "yaw": round(math.atan2(-(b.y - a.y), b.x - a.x), 3)})
+    d += 2.4
+
+# pairs of benches about every 50 m, in front of the railing, facing the sea (IMG_4155, 4159)
+for z in (-675.0, -727.0, -771.0, -823.0, -862.0):
+    (_, _), t, n = lm_frame(z)
+    face = math.atan2(-n[0], -n[1])
+    for du in (-1.15, 1.15):
+        p = lm_point(z, -KERB_OFF + 1.05)
+        props.append({"asset": "bench_lungomare", "x": round(p[0] + t[0] * du, 2), "z": round(p[1] + t[1] * du, 2), "yaw": round(face, 3)})
+
+# double lamps along the railing, between the bench pairs, every ~24 m (IMG_4159, 4153)
+for z in (-660.0, -699.0, -748.0, -797.0, -845.0, -875.0):
+    p = lm_point(z, -KERB_OFF + 0.7)
+    props.append({"asset": "lamp_lungomare_double", "x": round(p[0], 2), "z": round(p[1], 2), "yaw": round(math.atan2(-lm_frame(z)[1][1], lm_frame(z)[1][0]), 3)})
+
+# mooring bollards on the granite edge, 0.55 m from the water, every palm
+coast = land.boundary
+for (x, z) in PALMS + [(None, m) for m in mids]:
+    z0 = z
+    a, b = lm_point(z0, 0), lm_point(z0, 40)
+    hit = LineString([a, b]).intersection(coast)
+    if hit.is_empty:
+        continue
+    pts = [hit] if hit.geom_type == "Point" else list(getattr(hit, "geoms", []))
+    q = min(pts, key=lambda p: p.distance(Point(a)))
+    if q.distance(Point(a)) > 30:
+        continue
+    (_, _), t, n = lm_frame(z0)
+    bx, bz = q.x - n[0] * 0.55, q.y - n[1] * 0.55
+    if land.buffer(-0.2).contains(Point(bx, bz)):
+        props.append({"asset": "bollard_quay", "x": round(bx, 2), "z": round(bz, 2), "yaw": round(math.atan2(-n[0], -n[1]), 3)})
+
+# no generic island trees or street lamps on the promenade
+excl = [[round(p[0], 1), round(p[1], 1), 9.0] for p in lm_line(5.0, step=8.0)]
+
+c = lm_point((Z_SOUTH + Z_NORTH) / 2, 5)
+hero = {
+    "id": "lungomare",
+    "name": "Lungomare",
+    "centre": [round(c[0], 2), round(c[1], 2)],
+    "radius": 0,
+    "exclude": 0,
+    "exclude_points": excl,
+    "balcony_share": 0.5,
+    "benches": False,
+    "wall_lanterns": False,
+    "osm_names": [],
+    "trees": trees,
+    "props": props,
+    "surfaces": surfaces,
+    "sources": [
+        {"photo": "ortho:Regione Sardegna, volo costa 2022", "note": "palm planters, kerb, zebra crossings, quay edge, granite bands (8 px/m)"},
+        {"photo": "survey:photos by the repository owner, Lungomare di Carloforte, December 2026 (IMG_4153-4159)",
+         "note": "porphyry and granite paving, Washingtonia palms in raised planters, cast-iron railing, benches, lamps, bollards"},
+    ],
+}
+out = HERE.parent / "lungomare.json"
+out.write_text(json.dumps(hero, indent=1, ensure_ascii=False) + "\n")
+kinds = {}
+for p in props:
+    kinds[p["asset"]] = kinds.get(p["asset"], 0) + 1
+print(f"{len(trees)} palms, {len(surfaces)} surfaces, {kinds} -> {out.name}")

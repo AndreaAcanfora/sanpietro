@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { BASE } from './world';
-import { chain, chamaeropsClump, ficusMicrocarpa, flowerBed, libraryAsset, pavingMaterial, phoenixPalm } from './props';
+import { chain, chamaeropsClump, ficusMicrocarpa, washingtonia, flowerBed, libraryAsset, pavingMaterial, phoenixPalm } from './props';
 
-export interface HeroTree { x: number; z: number; y: number; r: number; h: number; bench?: number; crown?: number }
+export interface HeroTree { x: number; z: number; y: number; r: number; h: number; bench?: number; crown?: number; dy?: number }
 export interface HeroProp {
   asset?: string; kind?: string; x: number; z: number; y: number; yaw?: number; chain_to_next?: boolean;
   rx?: number; rz?: number; seat_from?: number; seat_to?: number;
@@ -12,7 +12,7 @@ export interface HeroProp {
   x2?: number; z2?: number; y2?: number; h?: number; sag?: number; lamps?: number[];
 }
 export interface Hero {
-  id: string; name: string; x: number; z: number; exclude: number; glb: string; trees: (HeroTree & { species?: string })[];
+  id: string; name: string; x: number; z: number; exclude: number; excl?: [number, number, number][]; glb: string | null; trees: (HeroTree & { species?: string })[];
   lanterns?: { x: number; z: number; y: number; yaw: number }[]; benches?: boolean; ground?: string | null; props?: HeroProp[];
 }
 export interface Exclusion { x: number; z: number; r: number }
@@ -253,10 +253,12 @@ async function buildHero(h: Hero, wallMat: THREE.Material, night: { value: numbe
   const group = new THREE.Group();
   group.name = h.id;
   const loader = heroLoader;
-  const g = await loader.loadAsync(BASE + h.glb);
-  g.scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.material = wallMat; m.castShadow = m.receiveShadow = true; } });
-  g.scene.position.set(h.x, 0, h.z);
-  group.add(g.scene);
+  if (h.glb) {
+    const g = await loader.loadAsync(BASE + h.glb);
+    g.scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.material = wallMat; m.castShadow = m.receiveShadow = true; } });
+    g.scene.position.set(h.x, 0, h.z);
+    group.add(g.scene);
+  }
   if (h.ground) {
     const gg = await loader.loadAsync(BASE + h.ground);
     const pav = pavingMaterial();
@@ -305,6 +307,7 @@ async function buildHero(h: Hero, wallMat: THREE.Material, night: { value: numbe
     if (sp === 'ficus_microcarpa') { group.add(ficusMicrocarpa(t, 3000 + i * 31)); return; }
     if (sp === 'phoenix' || sp === 'phoenix_ivy') { group.add(phoenixPalm(t, 4000 + i * 17, sp === 'phoenix_ivy')); return; }
     if (sp === 'chamaerops') { group.add(chamaeropsClump(t, 5000 + i * 13)); return; }
+    if (sp === 'washingtonia') { group.add(washingtonia(t, 6000 + i * 19)); return; }
     group.add(detailedTree(t, 1000 + i * 77));
   });
   for (const [j, l] of (h.lanterns ?? []).entries()) {
@@ -335,7 +338,7 @@ export class Heroes {
 
   async init() {
     try { this.heroes = await (await fetch(`${BASE}hero.json`)).json(); } catch { this.heroes = []; }
-    this.exclusions = this.heroes.map((h) => ({ x: h.x, z: h.z, r: h.exclude }));
+    this.exclusions = this.heroes.flatMap((h) => [{ x: h.x, z: h.z, r: h.exclude }, ...(h.excl ?? []).map(([x, z, r]) => ({ x, z, r }))]);
   }
 
   /** Load what is near (x, z); resolves when the areas within LOAD m are in the scene. */

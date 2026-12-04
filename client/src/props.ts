@@ -309,7 +309,7 @@ function cards(count: number, size: number, tex: THREE.Texture, place: (i: numbe
 
 // ----------------------------------------------------------------------------- trees
 
-export interface PlantSpec { x: number; z: number; y: number; r: number; h: number; species?: string; crown?: number }
+export interface PlantSpec { x: number; z: number; y: number; r: number; h: number; species?: string; crown?: number; dy?: number }
 
 /** Ficus microcarpa of the waterfront row (photos 5, 6, 9): two or three smooth pale-grey trunks
  * forking low into many limbs, dense crown of small leaves, flat-ish dome. */
@@ -471,6 +471,64 @@ export function chamaeropsClump(t: PlantSpec, seed: number): THREE.Group {
   lm.castShadow = lm.receiveShadow = true;
   g.add(lm);
   g.position.set(t.x, t.y - 0.05, t.z);
+  return g;
+}
+
+/** Washingtonia of the lungomare (owner's photos IMG_4155, 4156): straight trunk wider at the foot, a shaggy
+ * skirt of dry leaf bases under the crown, a round head of large stiff fans on long petioles. */
+export function washingtonia(t: PlantSpec, seed: number): THREE.Group {
+  const r = rng(seed);
+  const g = new THREE.Group();
+  const H = t.h, top = H - 0.4;
+  const prof: THREE.Vector2[] = [];
+  for (let i = 0; i <= 16; i++) {
+    const y = (i / 16) * top;
+    const k = y / top;
+    const rad = 0.24 + 0.16 * Math.exp(-k * 9) + 0.03 * Math.sin(k * 40) * (k < 0.5 ? 1 : 0) + (k > 0.45 ? 0.08 * (k - 0.45) : 0);
+    prof.push(new THREE.Vector2(rad, y));
+  }
+  const trunk = new THREE.Mesh(new THREE.LatheGeometry(prof, 12), barkMaterial(0x6d6458));
+  trunk.castShadow = trunk.receiveShadow = true;
+  g.add(trunk);
+  // skirt: dry leaf bases hanging down, from 45 % of the height to the crown
+  const skirt: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < 140; i++) {
+    const y = top * (0.45 + 0.5 * r()), a = r() * Math.PI * 2;
+    const w = 0.28 + r() * 0.15, l = 0.45 + r() * 0.35;
+    const p = new THREE.PlaneGeometry(w, l);
+    p.translate(0, -l / 2, 0);
+    p.rotateX(0.35 + r() * 0.4);
+    p.rotateY(a);
+    p.translate(Math.sin(a) * (0.3 + 0.06 * r()), y, Math.cos(a) * (0.3 + 0.06 * r()));
+    skirt.push(p.toNonIndexed());
+  }
+  const sm = new THREE.Mesh(mergeGeometries(skirt), new THREE.MeshStandardMaterial({ color: 0xa08a68, roughness: 0.95, side: THREE.DoubleSide }));
+  sm.castShadow = true;
+  g.add(sm);
+  // crown: fans on petioles, pointing up and out, a few hanging lower
+  const leaves: THREE.BufferGeometry[] = [], stems: THREE.BufferGeometry[] = [];
+  const c = new THREE.Vector3(0, top, 0);
+  for (let k = 0; k < 26; k++) {
+    const az = k * 2.39996 + r() * 0.3, el = THREE.MathUtils.degToRad(80 - (k / 26) * 105);
+    const dir = new THREE.Vector3(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el));
+    const pet = 0.7 + r() * 0.4;
+    const base = c.clone().addScaledVector(dir, pet);
+    const stem = new THREE.CylinderGeometry(0.02, 0.03, pet, 4);
+    stem.translate(0, pet / 2, 0);
+    stem.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir));
+    stem.translate(c.x, c.y, c.z);
+    stems.push(stem.toNonIndexed());
+    const L = 1.5 + r() * 0.4;
+    const plane = new THREE.PlaneGeometry(L * 1.15, L);
+    plane.translate(0, L / 2, 0);
+    plane.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir));
+    plane.translate(base.x, base.y, base.z);
+    leaves.push(plane.toNonIndexed());
+  }
+  const st = new THREE.Mesh(mergeGeometries(stems), new THREE.MeshStandardMaterial({ color: 0x6f7a4a, roughness: 0.8 }));
+  const lm = new THREE.Mesh(mergeGeometries(leaves), new THREE.MeshStandardMaterial({ map: fanLeaf(), color: 0xd6e8b8, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.7 }));
+  for (const m of [st, lm]) { m.castShadow = m.receiveShadow = true; g.add(m); }
+  g.position.set(t.x, t.y + (t.dy ?? 0), t.z);
   return g;
 }
 
