@@ -12,4 +12,6 @@ describe('raiseAt', () => {
     expect(raiseAt([square], 5, 15, 1.3)).toBeCloseTo(0.5);
   });
   it('never leaves the paving below floor + h', () => expect(1.0 + raiseAt([square], 5, 15, 1.0)).toBeCloseTo(1.8));
+  it('leaves the ramps (holes) on the terrain', () =>
+    expect(raiseAt([{ ...square, holes: [[[2, 12], [8, 12], [8, 18], [2, 18]]] }], 5, 15, 1.0)).toBe(0));
 });
