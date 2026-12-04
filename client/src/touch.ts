@@ -11,7 +11,7 @@ export function isTouch(): boolean {
  * - right half: drag to look around;
  * - buttons: jump (up while flying), down (flying), fly, places, fullscreen.
  */
-export function setupTouch(player: Player, canvas: HTMLCanvasElement, toggleMenu: () => void, cycleTime: () => string, toggleView: () => void = () => {}) {
+export function setupTouch(player: Player, canvas: HTMLCanvasElement, toggleMenu: () => void, cycleTime: (() => string) | undefined, toggleView: () => void = () => {}) {
   document.body.classList.add('touch');
   const ui = document.createElement('div');
   ui.id = 'touch';
@@ -93,7 +93,8 @@ export function setupTouch(player: Player, canvas: HTMLCanvasElement, toggleMenu
   tap('#t-view', toggleView);
   const toast = ui.querySelector<HTMLDivElement>('#t-toast')!;
   let toastT = 0;
-  tap('#t-time', () => {
+  if (!cycleTime) ui.querySelector('#t-time')?.remove();
+  else tap('#t-time', () => {
     toast.textContent = cycleTime(); toast.hidden = false;
     clearTimeout(toastT); toastT = window.setTimeout(() => { toast.hidden = true; }, 1600);
   });

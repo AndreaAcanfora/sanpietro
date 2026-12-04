@@ -15,6 +15,10 @@ export class Character {
   enabled = false;
   thirdPerson = true;
   private mixer?: THREE.AnimationMixer;
+  /** for the other players (players.ts): the loaded model, its clips and their ground speeds */
+  template?: { scene: THREE.Object3D; idle?: THREE.AnimationClip; walk?: THREE.AnimationClip; run?: THREE.AnimationClip; walkSpeed: number; runSpeed: number };
+  /** current horizontal speed (m/s), sent to the others */
+  get moveSpeed() { return this.speed; }
   private idle?: THREE.AnimationAction;
   private walk?: THREE.AnimationAction;
   private run?: THREE.AnimationAction;
@@ -49,6 +53,7 @@ export class Character {
         this.idle = this.mixer.clipAction(idleClip(model, walk, this.mixer));
       }
       if (run) { this.runSpeed = groundSpeed(model, run, this.mixer) || this.runSpeed; this.run = this.mixer.clipAction(run); }
+      this.template = { scene: model, idle: this.idle?.getClip(), walk, run, walkSpeed: this.walkSpeed, runSpeed: this.runSpeed };
       for (const a of [this.idle, this.walk, this.run]) if (a) { a.play(); a.setEffectiveWeight(0); }
       this.idle?.setEffectiveWeight(1);
       this.enabled = true;

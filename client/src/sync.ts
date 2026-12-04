@@ -1,50 +1,82 @@
 import type { Edits, Op } from './edits';
 
+/** what a player shows to the others: feet position, heading, speed (animation), flying, carried object */
+export interface Carry { key?: string; asset?: string; x: number; y: number; z: number; yaw: number }
+export interface PoseMsg { x: number; y: number; z: number; h: number; s: number; fly?: boolean; carry?: Carry | null }
+export interface PlayerInfo extends Partial<PoseMsg> { id: string; name: string }
+
 /**
- * Connection to the shared world server (server/, Cloudflare). Reconnects with backoff; the server sends the full
- * state on every (re)connection, then single operations. Later the same socket will carry the multiplayer.
+ * Connection to the shared world server (server/, Cloudflare): object edits, other players' positions and the
+ * chat. Reconnects with backoff; on every (re)connection the server sends the full map and the players online.
  */
 export class Sync {
+  id = '';
+  /** players online (kept here: the game wires its handlers after the connection may already be open) */
+  players = new Map<string, PlayerInfo>();
   online = 0;
   connected = false;
   onState?: (e: Edits) => void;
   onOp?: (op: Op, by: string) => void;
   onStatus?: () => void;
   onError?: (msg: string) => void;
+  onPlayers?: (list: PlayerInfo[]) => void;
+  onJoin?: (p: PlayerInfo) => void;
+  onLeave?: (p: PlayerInfo) => void;
+  onPose?: (id: string, p: PoseMsg) => void;
+  onChat?: (name: string, text: string, id: string) => void;
   private ws?: WebSocket;
   private retry = 1000;
   private queue: string[] = [];
 
-  constructor(private url: string, private name: () => string) { this.connect(); }
+  constructor(private url: string, private name: () => string, private dev: () => string) { this.connect(); }
 
   private connect() {
     const ws = new WebSocket(this.url);
     this.ws = ws;
     ws.onopen = () => {
       this.connected = true; this.retry = 1000;
-      ws.send(JSON.stringify({ t: 'hello', name: this.name() }));
+      this.hello();
       for (const m of this.queue.splice(0)) ws.send(m);
       this.onStatus?.();
     };
     ws.onmessage = (ev) => {
-      let m: { t: string; edits?: Edits; op?: Op; by?: string; n?: number; msg?: string };
+      let m: Record<string, unknown> & { t: string };
       try { m = JSON.parse(ev.data); } catch { return; }
-      if (m.t === 'state' && m.edits) this.onState?.(m.edits);
-      else if (m.t === 'op' && m.op) this.onOp?.(m.op, m.by ?? '');
-      else if (m.t === 'online') { this.online = m.n ?? 0; this.onStatus?.(); }
-      else if (m.t === 'error') this.onError?.(m.msg ?? '');
+      switch (m.t) {
+        case 'welcome': this.id = m.id as string; break;
+        case 'state': this.onState?.(m.edits as Edits); break;
+        case 'op': this.onOp?.(m.op as Op, (m.by as string) ?? ''); break;
+        case 'online': this.online = (m.n as number) ?? 0; this.onStatus?.(); break;
+        case 'error': this.onError?.((m.msg as string) ?? ''); break;
+        case 'players':
+          this.players = new Map((m.list as PlayerInfo[]).map((p) => [p.id, p]));
+          this.onPlayers?.(m.list as PlayerInfo[]); break;
+        case 'join': this.players.set(m.id as string, m as unknown as PlayerInfo); this.onJoin?.(m as unknown as PlayerInfo); break;
+        case 'leave': this.players.delete(m.id as string); this.onLeave?.(m as unknown as PlayerInfo); break;
+        case 'pose': {
+          const p = this.players.get(m.id as string);
+          if (p) Object.assign(p, m);
+          this.onPose?.(m.id as string, m as unknown as PoseMsg); break;
+        }
+        case 'chat': this.onChat?.(m.name as string, m.text as string, m.id as string); break;
+      }
     };
     ws.onclose = () => {
       this.connected = false; this.onStatus?.();
+      this.players.clear();
+      this.onPlayers?.([]);
       setTimeout(() => this.connect(), this.retry);
       this.retry = Math.min(this.retry * 2, 30000);
     };
   }
 
-  hello() { if (this.connected) this.ws!.send(JSON.stringify({ t: 'hello', name: this.name() })); }
+  /** join under the player's name (not before it is known: the others would see a guest come in) */
+  hello() { if (this.connected && this.name()) this.ws!.send(JSON.stringify({ t: 'hello', name: this.name(), dev: this.dev() })); }
 
   send(op: Op) {
     const m = JSON.stringify({ t: 'op', op });
     if (this.connected) this.ws!.send(m); else this.queue.push(m);
   }
+  pose(p: PoseMsg) { if (this.connected) this.ws!.send(JSON.stringify({ t: 'pose', ...p })); }
+  chat(text: string) { if (this.connected) this.ws!.send(JSON.stringify({ t: 'chat', text })); }
 }

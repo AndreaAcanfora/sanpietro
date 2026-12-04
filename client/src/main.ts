@@ -10,6 +10,8 @@ import { Character } from './character';
 import { Minimap } from './minimap';
 import { Editor, LampLights } from './editor';
 import { Sync } from './sync';
+import { RemotePlayers } from './players';
+import { Chat } from './chat';
 import { previewAsset } from './preview';
 import { Player } from './player';
 import { Terrain } from './terrain';
@@ -57,8 +59,10 @@ async function main() {
 
   // time of day: real time in Carloforte unless ?time=HH.H (and ?date=YYYY-MM-DD)
   const clockStart: Partial<{ year: number; month: number; day: number; hours: number }> = {};
-  if (params.has('time')) clockStart.hours = Number(params.get('time'));
-  const dateParam = params.get('date')?.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  // everybody shares the real Carloforte time; ?dev unlocks ?time=, ?date= and the time keys for testing
+  const devMode = params.has('dev');
+  if (devMode && params.has('time')) clockStart.hours = Number(params.get('time'));
+  const dateParam = devMode && params.get('date')?.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (dateParam) Object.assign(clockStart, { year: +dateParam[1], month: +dateParam[2], day: +dateParam[3] });
   const daynight = new DayNight(scene, sky, sun, hemi, renderer, fog, clockStart);
   if (params.has('speed')) daynight.speed = Number(params.get('speed'));
@@ -105,7 +109,8 @@ async function main() {
   heroes.onBuilt = (g) => editor.register(g);
   // shared map: server from the build (VITE_SYNC_URL) or ?sync=wss://…; ?sync=off keeps the edits on this device
   const syncUrl = params.get('sync') ?? (import.meta.env as Record<string, string | undefined>).VITE_SYNC_URL;
-  if (syncUrl && syncUrl !== 'off') editor.connect(new Sync(syncUrl, Editor.playerName));
+  const sync = syncUrl && syncUrl !== 'off' ? new Sync(syncUrl, () => localStorage.getItem('sanpietro-name') ?? '', Editor.deviceId) : undefined;
+  if (sync) editor.connect(sync);
   editor.anchor = () => ({ x: player.pos.x, y: player.pos.y, z: player.pos.z,
     heading: character.enabled && character.thirdPerson && !player.fly ? character.heading : player.yaw });
   const lampLights = new LampLights(coarse ? 4 : 8, daynight.lamps);
@@ -150,7 +155,15 @@ async function main() {
   const touch = isTouch();
   const lock = () => { if (!touch) canvas.requestPointerLock(); };
   status.textContent = touch ? 'Tocca per entrare' : 'Clicca per entrare';
+  // name: asked at the first start, kept in the browser, shown above the character and in the chat
+  const nameIn = $('name') as HTMLInputElement;
+  nameIn.value = localStorage.getItem('sanpietro-name') ?? '';
+  nameIn.addEventListener('click', (e) => e.stopPropagation());
+  nameIn.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') intro.click(); });
   intro.addEventListener('click', () => {
+    const n = nameIn.value.replace(/\s+/g, ' ').trim().slice(0, 20);
+    if (!n) { nameIn.focus(); nameIn.classList.add('need'); return; }
+    if (n !== localStorage.getItem('sanpietro-name')) { localStorage.setItem('sanpietro-name', n); sync?.hello(); }
     if (touch) { intro.hidden = true; enterLandscape(); } else lock();
   });
   document.addEventListener('pointerlockchange', () => {
@@ -194,14 +207,33 @@ async function main() {
     else { daynight.setHours(h); daynight.speed = 0; }
     return label;
   };
-  addEventListener('keydown', (e) => { if (e.code === 'KeyY' && !(e.target instanceof HTMLInputElement)) cycleTime(); });
-  if (touch) setupTouch(player, canvas, toggleMenu, cycleTime, () => character.toggleView());
+  if (devMode) addEventListener('keydown', (e) => { if (e.code === 'KeyY' && !(e.target instanceof HTMLInputElement)) cycleTime(); });
+  if (touch) setupTouch(player, canvas, toggleMenu, devMode ? cycleTime : undefined, () => character.toggleView());
+
+  // multiplayer: the other players, what they carry, the chat
+  const others = new RemotePlayers(character);
+  scene.add(others.group);
+  const chat = sync ? new Chat(touch) : undefined;
+  if (sync && chat) {
+    let greeted = false;
+    sync.onPlayers = (list) => {
+      others.set(list);
+      if (!greeted && sync.connected) { greeted = true; chat.add(list.length ? `Online: ${list.map((p) => p.name).join(', ')}` : 'Sei l’unico online per ora'); }
+    };
+    sync.onJoin = (p) => { others.add(p); chat.add(`${p.name} è entrato`); };
+    sync.onLeave = (p) => { others.remove(p.id); editor.remoteCarry(p.id, null); chat.add(`${p.name} è uscito`); };
+    sync.onPose = (id, p) => { others.pose(id, p); editor.remoteCarry(id, p.carry); };
+    sync.onChat = (name, text) => chat.add(text, name);
+    chat.onSend = (t) => sync.chat(t);
+    if (sync.connected) sync.onPlayers([...sync.players.values()]);   // already connected while loading
+  }
+  let poseT = 0, lastPose = '';
   const minimap = params.has('top') || params.has('nomap') ? undefined : new Minimap(world, touch);
   addEventListener('keydown', (e) => {
     if (e.code === 'KeyH') hud.hidden = !hud.hidden;
-    if (e.code === 'BracketRight') daynight.setHours(daynight.clock.hours + 1);
-    if (e.code === 'BracketLeft') daynight.setHours(daynight.clock.hours - 1);
-    if (e.code === 'KeyT') daynight.speed = daynight.speed === 1 ? 240 : 1;
+    if (devMode && e.code === 'BracketRight') daynight.setHours(daynight.clock.hours + 1);
+    if (devMode && e.code === 'BracketLeft') daynight.setHours(daynight.clock.hours - 1);
+    if (devMode && e.code === 'KeyT') daynight.speed = daynight.speed === 1 ? 240 : 1;
     if (e.target instanceof HTMLInputElement) return;
     if (e.code === 'KeyM') toggleMenu();
   });
@@ -287,6 +319,16 @@ async function main() {
     character.update(dt);
     editor.update();
     lampLights.update(dt, editor, player.pos.x, player.pos.z);
+    others.update(dt);
+    poseT += dt;
+    if (sync && poseT > 0.1) {                // 10 times a second, only when something changed
+      poseT = 0;
+      const third = character.enabled && character.thirdPerson && !player.fly;
+      const p = { x: +player.pos.x.toFixed(2), y: +(player.pos.y - 1.7).toFixed(2), z: +player.pos.z.toFixed(2),
+        h: +(third ? character.heading : player.yaw).toFixed(3), s: +character.moveSpeed.toFixed(2), fly: player.fly, carry: editor.carryInfo() };
+      const k = JSON.stringify(p);
+      if (k !== lastPose) { lastPose = k; sync.pose(p); }
+    }
     minimap?.draw(player.pos.x, player.pos.z, player.yaw,
       character.enabled && character.thirdPerson && !player.fly ? character.heading : player.yaw,
       player.pos.y - terrain.heightAt(player.pos.x, player.pos.z));

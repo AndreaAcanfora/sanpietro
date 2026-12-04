@@ -1,8 +1,11 @@
 /**
  * San Pietro 1:1 shared world server (Cloudflare Worker + one Durable Object).
  *
- * GET  /ws                       WebSocket: { t:'hello', name } then { t:'op', op } ; receives
- *                                { t:'state', edits }, { t:'op', op, by }, { t:'online', n }, { t:'error', msg }
+ * GET  /ws                       WebSocket. Client: { t:'hello', name, dev }, { t:'op', op }, { t:'pose', … }, { t:'chat', text }.
+ *                                Server: { t:'welcome', id }, { t:'state', edits }, { t:'op', op, by }, { t:'online', n },
+ *                                { t:'players', list }, { t:'join'|'leave', id, name }, { t:'pose', id, … }, { t:'chat', name, text },
+ *                                { t:'error', msg }
+ *                                Presence (players, poses, carried objects) and chat are relayed, not stored.
  * GET  /state                    current edits (JSON)
  * GET  /admin/log?token=&limit=  last operations with who and when
  * POST /admin/revert?token=&name=X | &since=<op id>   drop those operations and rebuild the map for everybody
@@ -27,7 +30,9 @@ export default {
   },
 };
 
-interface Att { name: string; times: number[] }
+interface Att { id: string; name: string; dev: string; times: number[]; chat: number[]; joined: boolean; pose?: Pose }
+interface Pose { x: number; y: number; z: number; h: number; s: number; fly?: boolean; carry?: unknown }
+const clip = (v: unknown, n: number) => (typeof v === 'string' ? v : '').replace(/[^\p{L}\p{N} _.,:;!?'"()@#&+\-]/gu, '').trim().slice(0, n);
 
 export class Island extends DurableObject<Env> {
   private edits: Edits = emptyEdits();
@@ -50,7 +55,7 @@ export class Island extends DurableObject<Env> {
     const s = JSON.stringify(msg);
     for (const ws of this.ctx.getWebSockets()) if (ws !== except) { try { ws.send(s); } catch { /* closed */ } }
   }
-  private online() { this.broadcast({ t: 'online', n: this.ctx.getWebSockets().length }); }
+  private online() { this.broadcast({ t: 'online', n: this.ctx.getWebSockets().filter((w) => w.readyState === WebSocket.OPEN).length }); }
 
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
@@ -58,8 +63,13 @@ export class Island extends DurableObject<Env> {
       if (req.headers.get('Upgrade') !== 'websocket') return new Response('expected websocket', { status: 426 });
       const [client, server] = Object.values(new WebSocketPair());
       this.ctx.acceptWebSocket(server);
-      server.serializeAttachment({ name: 'anonimo', times: [] } satisfies Att);
+      const id = crypto.randomUUID().slice(0, 8);
+      server.serializeAttachment({ id, name: 'ospite', dev: '', times: [], chat: [], joined: false } satisfies Att);
+      server.send(JSON.stringify({ t: 'welcome', id }));
       server.send(JSON.stringify({ t: 'state', edits: this.edits }));
+      const list = this.ctx.getWebSockets().map((w) => w.deserializeAttachment() as Att).filter((a) => a.joined && a.id !== id)
+        .map((a) => ({ id: a.id, name: a.name, ...a.pose }));
+      server.send(JSON.stringify({ t: 'players', list }));
       this.online();
       return new Response(null, { status: 101, webSocket: client });
     }
@@ -73,9 +83,11 @@ export class Island extends DurableObject<Env> {
       }
       if (url.pathname === '/admin/revert' && req.method === 'POST') {
         const name = url.searchParams.get('name'), since = url.searchParams.get('since');
+        const dev = url.searchParams.get('dev');
         if (name) this.ctx.storage.sql.exec('DELETE FROM ops WHERE name = ?', name);
+        else if (dev) this.ctx.storage.sql.exec('DELETE FROM ops WHERE name LIKE ?', `%(${dev})`);
         else if (since) this.ctx.storage.sql.exec('DELETE FROM ops WHERE id >= ?', Number(since));
-        else return new Response('name or since required', { status: 400 });
+        else return new Response('name, dev or since required', { status: 400 });
         this.rebuild();
         this.broadcast({ t: 'state', edits: this.edits });
         return Response.json({ ok: true, added: this.edits.added.length, moved: Object.keys(this.edits.moved).length, removed: this.edits.removed.length }, { headers: cors });
@@ -88,9 +100,32 @@ export class Island extends DurableObject<Env> {
     let msg: { t?: string; name?: string; op?: Op };
     try { msg = JSON.parse(typeof data === 'string' ? data : new TextDecoder().decode(data)); } catch { return; }
     const att = ws.deserializeAttachment() as Att;
-    if (msg.t === 'hello' && typeof msg.name === 'string') {
-      att.name = msg.name.replace(/[^\p{L}\p{N} _.\-]/gu, '').slice(0, 24) || 'anonimo';
+    if (msg.t === 'hello') {
+      const m = msg as { name?: string; dev?: string };
+      const first = !att.joined;
+      att.name = clip(m.name, 20) || 'ospite';
+      att.dev = clip(m.dev, 20);
+      att.joined = true;
       ws.serializeAttachment(att);
+      if (first) this.broadcast({ t: 'join', id: att.id, name: att.name }, ws);
+      return;
+    }
+    if (msg.t === 'pose') {
+      const p = msg as unknown as Pose;
+      if (![p.x, p.y, p.z, p.h, p.s].every((v) => typeof v === 'number' && Number.isFinite(v))) return;
+      att.pose = { x: p.x, y: p.y, z: p.z, h: p.h, s: p.s, fly: !!p.fly, carry: p.carry ?? null };
+      ws.serializeAttachment(att);
+      if (att.joined) this.broadcast({ t: 'pose', id: att.id, ...att.pose }, ws);
+      return;
+    }
+    if (msg.t === 'chat') {
+      const text = clip((msg as { text?: string }).text, 200);
+      const now = Date.now();
+      att.chat = att.chat.filter((t) => now - t < 10000);
+      if (!text || !att.joined) return;
+      if (att.chat.length >= 5) { ws.send(JSON.stringify({ t: 'error', msg: 'Troppi messaggi: aspetta qualche secondo' })); return; }
+      att.chat.push(now); ws.serializeAttachment(att);
+      this.broadcast({ t: 'chat', id: att.id, name: att.name, text });
       return;
     }
     if (msg.t !== 'op') return;
@@ -102,11 +137,15 @@ export class Island extends DurableObject<Env> {
     if (msg.op!.k === 'add' && this.edits.added.length >= MAX_ADDED) { ws.send(JSON.stringify({ t: 'error', msg: 'Troppi oggetti sulla mappa' })); return; }
     att.times.push(now);
     ws.serializeAttachment(att);
-    this.ctx.storage.sql.exec('INSERT INTO ops (ts, name, op) VALUES (?, ?, ?)', now, att.name, JSON.stringify(msg.op));
+    this.ctx.storage.sql.exec('INSERT INTO ops (ts, name, op) VALUES (?, ?, ?)', now, `${att.name} (${att.dev || att.id})`, JSON.stringify(msg.op));
     applyOp(this.edits, msg.op!);
-    this.broadcast({ t: 'op', op: msg.op, by: att.name }, ws);
+    this.broadcast({ t: 'op', op: msg.op, by: att.name, id: att.id }, ws);
   }
 
-  async webSocketClose(ws: WebSocket) { try { ws.close(); } catch { /* already closed */ } this.online(); }
-  async webSocketError() { this.online(); }
+  private left(ws: WebSocket) {
+    const att = ws.deserializeAttachment() as Att | null;
+    if (att?.joined) this.broadcast({ t: 'leave', id: att.id, name: att.name }, ws);
+  }
+  async webSocketClose(ws: WebSocket) { this.left(ws); try { ws.close(); } catch { /* already closed */ } this.online(); }
+  async webSocketError(ws: WebSocket) { this.left(ws); this.online(); }
 }

@@ -55,7 +55,7 @@ def main():
     ortho = Image.open(io.BytesIO(r.content)).convert("RGB")
     ortho.save(out / f"{name}_ortho.png")
     cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
-    url = (f"http://127.0.0.1:5181/?nointro&shadows=0&time=12&date=2026-06-21&fly&x={cx}&z={cz}&y=120&pitch=-1.5"
+    url = (f"http://127.0.0.1:5181/?nointro&dev&sync=off&nomap&shadows=0&time=12&date=2026-06-21&fly&x={cx}&z={cz}&y=120&pitch=-1.5"
            f"&top={x0},{z0},{x1},{z1}&lean={LEAN[0]},{LEAN[1]}")
     env = dict(os.environ, SHOT_W=str(W), SHOT_H=str(H), PW_FROM=str(Path.home() / "workspace/lume/package.json"))
     subprocess.run(["node", str(ROOT / "scripts/shot.mjs"), url, str(out / f"{name}_game.png"), "240000"], env=env, check=True,
