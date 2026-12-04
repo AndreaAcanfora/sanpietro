@@ -1,18 +1,24 @@
 /**
- * Loading screen: full-screen artwork (more images alternate with a cross-fade), "Caricamento…" with the current
- * step at the bottom, until the world around the start point is ready. Add images to IMAGES (client/public/loading/).
+ * Loading screen: full-screen artwork in random order (the first one is picked by an inline script in index.html,
+ * so it shows before the game code loads), changing every EVERY ms with a cross-fade and a slow zoom and drift
+ * (CSS "Ken Burns"); "Caricamento…" with the current step at the bottom. Add images to IMAGES (and index.html).
  */
-const IMAGES = ['loading/sanpietro-1.jpg'];
-const EVERY = 7000;   // ms per image
+export const IMAGES = ['loading/sanpietro-1.jpg', 'loading/sanpietro-2.jpg', 'loading/sanpietro-3.jpg', 'loading/sanpietro-4.jpg'];
+const EVERY = 6000;   // ms per image
 
 export function loadingScreen() {
   const box = document.getElementById('loading')!;
   const step = document.getElementById('loading-step')!;
-  let i = 0;
-  const timer = IMAGES.length > 1 ? setInterval(() => {
-    i = (i + 1) % IMAGES.length;
+  // random order, starting after the image already on screen
+  const first = (box.querySelector('img') as HTMLImageElement | null)?.getAttribute('src')?.replace('./', '') ?? '';
+  const order = IMAGES.filter((x) => x !== first).sort(() => Math.random() - 0.5);
+  let i = -1;
+  const timer = order.length ? setInterval(() => {
+    i = (i + 1) % order.length;
+    if (i === 0 && order.length > 2) order.sort(() => Math.random() - 0.5);
     const img = document.createElement('img');
-    img.src = `${import.meta.env.BASE_URL}${IMAGES[i]}`;
+    img.className = `kb${Math.floor(Math.random() * 4)}`;
+    img.src = `${import.meta.env.BASE_URL}${order[i]}`;
     img.onload = () => {
       box.insertBefore(img, box.querySelector('.bottom'));
       requestAnimationFrame(() => img.classList.add('shown'));
