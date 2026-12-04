@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { LINKS, snapPose } from './snap';
 import { libraryAsset } from './props';
 import { BASE } from './world';
 import type { IslandLamps } from './daynight';
@@ -245,19 +246,33 @@ export class Editor {
     return best;
   }
 
+  /** a railing carried or placed near another one joins it (end to end, lined up when almost straight) */
+  private snap(asset: string, p: { x: number; y: number; z: number; yaw: number }, except?: Item) {
+    if (!LINKS[asset]) return p;
+    const others = [...this.items.values()]
+      .filter((it) => it !== except && it.asset === asset && !this.edits.removed.includes(it.key))
+      .map((it) => this.pose(it))
+      .filter((o) => Math.hypot(o.x - p.x, o.z - p.z) < 8);
+    const q = snapPose(asset, p, others);
+    if (q === p) return p;
+    return { x: q.x, z: q.z, yaw: q.yaw, y: this.ground.heightAt(q.x, q.z) + (p.y - this.ground.heightAt(p.x, p.z)) };
+  }
+
   /** every frame */
   update() {
     if (!this.active) return;
     if (this.carried) {
       const g = this.front(1.6), p = this.pose(this.carried);
       const lift = this.carried.asset === 'lamp_wall_bracket' || this.carried.asset === 'lamp_hanging' ? p.y - this.ground.heightAt(p.x, p.z) : 0;
-      this.setPose(this.carried, { x: g.x, y: g.y + lift, z: g.z, yaw: this.anchor().heading + this.carryYaw });
+      this.setPose(this.carried, this.snap(this.carried.asset, { x: g.x, y: g.y + lift, z: g.z, yaw: this.anchor().heading + this.carryYaw }, this.carried));
       this.highlight(this.carried, 0x6fe36f);
       return;
     }
     if (this.placing?.obj) {
-      this.placing.obj.position.copy(this.front(1.8));
-      this.placing.obj.rotation.y = this.anchor().heading + this.carryYaw;
+      const g = this.front(1.8);
+      const q = this.snap(this.placing.asset, { x: g.x, y: g.y, z: g.z, yaw: this.anchor().heading + this.carryYaw });
+      this.placing.obj.position.set(q.x, q.y, q.z);
+      this.placing.obj.rotation.y = q.yaw;
       this.highlight(undefined, 0x6fe36f, this.placing.obj);
       return;
     }
@@ -288,7 +303,7 @@ export class Editor {
     this.carried = undefined;
     const g = this.front(1.6), p = this.pose(it);
     const lift = it.asset === 'lamp_wall_bracket' || it.asset === 'lamp_hanging' ? p.y - this.ground.heightAt(p.x, p.z) : 0;
-    this.commit({ k: 'move', key: it.key, p: { x: g.x, y: g.y + lift, z: g.z, yaw: this.anchor().heading + this.carryYaw } });
+    this.commit({ k: 'move', key: it.key, p: this.snap(it.asset, { x: g.x, y: g.y + lift, z: g.z, yaw: this.anchor().heading + this.carryYaw }, it) });
   }
   remove() {
     if (this.placing) this.stopPlacing();
@@ -329,7 +344,8 @@ export class Editor {
     if (!o) return;
     const id = `new:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
     const g = this.front(1.8);
-    this.commit({ k: 'add', a: { id, asset: this.placing!.asset, x: g.x, y: g.y, z: g.z, yaw: this.anchor().heading + this.carryYaw } });
+    const q = this.snap(this.placing!.asset, { x: g.x, y: g.y, z: g.z, yaw: this.anchor().heading + this.carryYaw });
+    this.commit({ k: 'add', a: { id, asset: this.placing!.asset, ...q } });
   }
   undoLast() {
     const ops = this.undo.pop();

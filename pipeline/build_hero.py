@@ -244,12 +244,24 @@ def build_surfaces(hero: dict, R: Rasters, path, land=None, quays=None, planes=(
         lift = 0.04 + 0.004 * order
         rise = srf.get("rise")      # raised platform: + h, growing from 0 at a to h at b (a ramp), h beyond b
         minx, minz, maxx, maxz = poly.bounds
+        hard = [(pl, Polygon(pl["ring"])) for pl, _ in planes if pl.get("hard")]
         for gx in range(int(math.floor(minx)), int(math.ceil(maxx))):
             for gz in range(int(math.floor(minz)), int(math.ceil(maxz))):
                 cell = poly.intersection(sbox(gx, gz, gx + 1, gz + 1))
                 if cell.is_empty or cell.area < 1e-4:
                     continue
-                for part in getattr(cell, "geoms", [cell]):
+                # hard-edged planes (ramps, raised platforms): the cell is split on their outline and each piece
+                # takes its own height, so the edge is a step (covered by a wall) and not a 1 m slope
+                pieces = []
+                for pl, hp in hard:
+                    if hp.intersects(cell):
+                        inner = cell.intersection(hp)
+                        if inner.area > 1e-4:
+                            pieces.append((inner, pl))
+                            cell = cell.difference(hp)
+                pieces.append((cell, None))
+                for piece, own in pieces:
+                  for part in getattr(piece, "geoms", [piece]):
                     if part.geom_type != "Polygon" or part.area < 1e-4:
                         continue
                     ring = np.array(part.exterior.coords[:-1])
@@ -267,14 +279,14 @@ def build_surfaces(hero: dict, R: Rasters, path, land=None, quays=None, planes=(
                         tt = np.clip(((ring[:, 0] - ax) * (bx - ax) + (ring[:, 1] - az) * (bz - az)) / L2, 0, 1)
                         # never below the quay floor + h (the DTM step is smoothed over ~1.5 m)
                         y = y + tt * np.maximum(hh, rise.get("floor", -1e9) + hh - y)
-                    if quays is not None:     # on a quay: at least its deck height
-                        for qpoly, top in quays:
-                            if qpoly.intersects(part):
-                                y = np.maximum(y, top + lift)
+                    if quays is not None:     # on a quay the DTM has no ground (water, built after 2008): its deck
+                        for qpoly, top in quays:  # height; where the DTM has ground (the DBGT outline is off by
+                            if qpoly.intersects(part):  # metres on the ferry forecourt) the paving follows it
+                                y = np.where(y < 0.4 + lift, np.maximum(y, top + lift), y)
                     # planes last (all heroes': a ramp or the road at the foot of a wall may cross another
                     # hero's paving): they go below the quay deck height and the smoothed DTM
                     for pl, hp in planes:
-                        if not hp.intersects(part):
+                        if pl.get("hard") or not hp.intersects(part):
                             continue
                         (pax, paz), (pbx, pbz) = pl["a"], pl["b"]
                         pt = np.clip(((ring[:, 0] - pax) * (pbx - pax) + (ring[:, 1] - paz) * (pbz - paz))
@@ -282,6 +294,11 @@ def build_surfaces(hero: dict, R: Rasters, path, land=None, quays=None, planes=(
                         inside = np.array([hp.contains(Point(x_, z_)) for x_, z_ in ring])
                         if inside.any():   # noqa: E501
                             y = np.where(inside, pl["ya"] + (pl["yb"] - pl["ya"]) * pt + lift, y)
+                    if own is not None:      # a piece of a hard-edged plane: all of it on the plane
+                        (pax, paz), (pbx, pbz) = own["a"], own["b"]
+                        pt = np.clip(((ring[:, 0] - pax) * (pbx - pax) + (ring[:, 1] - paz) * (pbz - paz))
+                                     / ((pbx - pax) ** 2 + (pbz - paz) ** 2), 0, 1)
+                        y = own["ya"] + (own["yb"] - own["ya"]) * pt + lift
                     for (x, z), yy in zip(ring, y):
                         pos.append((x - cx, yy, z - cz))
                         u = x * math.cos(ang) - z * math.sin(ang)
@@ -418,6 +435,18 @@ def main():
             for part in getattr(up, "geoms", [up]):
                 if part.geom_type == "Polygon" and part.area > 1:
                     raises.append({**rs[0]["rise"], "ring": [[round(x, 2), round(z, 2)] for x, z in part.exterior.coords[:-1]]})
+        # the flat DBGT quay deck (port details) is not drawn under the paving: the paving follows the DTM there
+        deck_cut = []
+        if hero.get("surfaces"):
+            from shapely.ops import unary_union as _uu
+            pav = _uu([Polygon(s_["polygon"]).buffer(0) for s_ in hero["surfaces"]])
+            qs = _uu([q for q, _ in quays_local])
+            # its whole outline under the paving goes (the DBGT edge runs through the forecourt), except along the
+            # real coast, where its face down to the water stays
+            zone = pav.intersection(qs).buffer(0.6).difference(land_local.buffer(1.5).buffer(-1.5).boundary.buffer(1.0)).simplify(0.4)
+            for g in getattr(zone, "geoms", [zone]):
+                if g.geom_type == "Polygon" and g.area > 4:
+                    deck_cut.append([[round(x, 2), round(z, 2)] for x, z in g.exterior.coords[:-1]])
         props = []
         for p in hero.get("props", []):
             px, py = to_utm(p["x"], p["z"])
@@ -430,7 +459,7 @@ def main():
                       "exclude": hero["exclude"], "excl": hero.get("exclude_points", []), "glb": glb, "trees": trees,
                       "lanterns": lanterns if hero.get("wall_lanterns", True) else [], "benches": hero.get("benches", True),
                       "ground": ground, "props": props, "raises": raises,
-                      "planes": hero.get("planes", [])})
+                      "planes": hero.get("planes", []), "deck_cut": deck_cut})
         print(f"{hero['id']}: {n_fac} facades, {len(idx) // 3 if glb else 0} triangles, {len(trees)} trees, {len(lanterns)} lanterns")
     write_json(OUT / "hero.json", index)
 

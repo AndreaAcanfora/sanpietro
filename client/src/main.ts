@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { buildingMaterial, Buildings } from './buildings';
-import { Boats, Trees, Walls, setWallCuts, wallMaterial, type Boat, type DetailsIndex } from './details';
+import { Boats, Trees, Walls, setDeckCuts, setWallCuts, wallMaterial, type Boat, type DetailsIndex } from './details';
 import { DayNight, loadLamps } from './daynight';
 import { Heroes } from './hero';
 import { Models } from './models';
@@ -111,6 +111,7 @@ async function main() {
   const planes = heroes.heroes.flatMap((h) => h.planes ?? []);
   terrain.addPlanes(planes);
   setWallCuts(planes.filter((p) => p.cut));
+  setDeckCuts(heroes.heroes.flatMap((h) => h.deck_cut ?? []));
   for (const h of heroes.heroes) {
     for (const p of h.props ?? []) {
       // the porphyry walls along the road; the quay face to the sea stays open (swimmers climb out)
@@ -442,7 +443,7 @@ async function main() {
     requestAnimationFrame(frame);
   }
   frame();
-  (window as unknown as { __game: unknown }).__game = { player, terrain, renderer, camera, trees, walls, boats };
+  (window as unknown as { __game: unknown }).__game = { player, terrain, renderer, camera, trees, walls, boats, scene, THREE };
 }
 
 main().catch((e) => {

@@ -41,6 +41,19 @@ ROAD_Y = round(sum(ground(*lm_point(z, -KERB_OFF - 1.0)) for z in (RAMP_Z[0], _z
 PLANE = {"ring": [[round(x, 2), round(z, 2)] for x, z in NOTCH], "a": [round(_pa[0], 2), round(_pa[1], 2)],
          "b": [round(_pb[0], 2), round(_pb[1], 2)], "ya": ROAD_Y + 0.02, "yb": FLOOR}
 PLANE["cut"] = True        # the flat DBGT quay deck is not drawn over it
+PLANE["hard"] = True       # its edges are steps (walls), the paving is split on them
+
+# the Stella Maris column stands on a raised square south of the ramp (LiDAR: 1.3 m; the owner drew its railings
+# with the editor on 04/12): from the ramp to z -648.8, from the kerb to 1.25 m seaward of the palm row, railings on
+# the ramp side (up to 3.45 m off the palm row: open towards the top of the ramp), on the kerb and on the south side
+STATUE_Z = (RAMP_Z[1], -648.8)       # north (ramp side), south edge
+STATUE_V = 1.25                      # seaward end of the south railing
+_sq = [lm_point(STATUE_Z[0], -KERB_OFF - 0.05), lm_point(STATUE_Z[0], STATUE_V), lm_point(STATUE_Z[1], STATUE_V),
+       lm_point(STATUE_Z[1], -KERB_OFF - 0.05)]
+_qa, _qb = lm_point(STATUE_Z[0], 0), lm_point(STATUE_Z[1], 0)
+STATUE_PLANE = {"ring": [[round(x, 2), round(z, 2)] for x, z in _sq], "a": [round(_qa[0], 2), round(_qa[1], 2)],
+                "b": [round(_qb[0], 2), round(_qb[1], 2)], "ya": FLOOR, "yb": FLOOR, "hard": True}
+_square = Polygon(_sq)
 RISE_SPEC = {"a": [round(_a[0], 2), round(_a[1], 2)], "b": [round(_b[0], 2), round(_b[1], 2)], "h": RISE, "floor": FLOOR}
 
 # the road along the wall: the DTM smooths the 0.5 m step over ~1.5 m, so asphalt and terrain climbed the foot of
@@ -48,7 +61,7 @@ RISE_SPEC = {"a": [round(_a[0], 2), round(_a[1], 2)], "b": [round(_b[0], 2), rou
 # 3.5 m from the kerb), in 8 m pieces, meets the wall at a right angle.
 STRIP_W = 3.0
 ROAD_PLANES = []
-_zs = [RAMP_Z[0] - 8.0 * k for k in range(int((RAMP_Z[0] - Z_NORTH) / 8.0) + 1)] + [Z_NORTH]
+_zs = [STATUE_Z[1]] + [RAMP_Z[1] - 8.0 * k for k in range(int((RAMP_Z[1] - Z_NORTH) / 8.0) + 1)] + [Z_NORTH]
 
 
 def road_y(z):
@@ -73,6 +86,8 @@ def plane_y(x, z):
 
 def rise(x, z):
     """height added over the terrain at (x, z) (same rule as build_hero and the client)"""
+    if _square.contains(Point(x, z)):
+        return FLOOR - ground(x, z)
     if _notch.contains(Point(x, z)):
         return plane_y(x, z) - ground(x, z)
     L2 = (_b[0] - _a[0]) ** 2 + (_b[1] - _a[1]) ** 2
@@ -214,6 +229,50 @@ for x, z in ramp_side:
     high = ground(x + t[0] * 1.0, z + t[1] * 1.0) + rise(x + t[0] * 1.0, z + t[1] * 1.0) + 0.05
     ramp_pts.append([round(x, 2), round(z, 2), round(low, 2), round(max(high, low + 0.02), 2)])
 props.append({"kind": "wall", "x": ramp_pts[0][0], "z": ramp_pts[0][1], "style": "porphyry", "pts": ramp_pts})
+
+# the raised square of the column: walls on the ramp side (tapering up the ramp), on the kerb and on the south
+# side (down to the ferry forecourt), and its railings, end to end (appended last: the shared map keys props by
+# their index, so the earlier ones keep theirs)
+def side_wall(z_edge, v0, v1, low_at):
+    pts = []
+    for k in range(int(abs(v1 - v0) / 0.5) + 1):
+        v = v0 + (0.5 if v1 > v0 else -0.5) * k
+        x, z = lm_point(z_edge, v)
+        lo = low_at(v)
+        pts.append([round(x, 2), round(z, 2), round(lo, 2), round(max(FLOOR + 0.05, lo + 0.02), 2)])
+    return pts
+
+
+props.append({"kind": "wall", "x": 0, "z": 0, "style": "porphyry",
+              "pts": side_wall(STATUE_Z[0], -KERB_OFF, RAMP_TOP, lambda v: plane_y(*lm_point(STATUE_Z[0] - 1.0, v)))})
+props.append({"kind": "wall", "x": 0, "z": 0, "style": "porphyry",
+              "pts": wall_pts(lm_line(-KERB_OFF, STATUE_Z[1], STATUE_Z[0], step=1.0), road_side, lambda x, z: FLOOR + 0.05)})
+props.append({"kind": "wall", "x": 0, "z": 0, "style": "porphyry",
+              "pts": side_wall(STATUE_Z[1], -KERB_OFF, STATUE_V, lambda v: min(FLOOR, ground(*lm_point(STATUE_Z[1] + 1.0, v))))})
+for w in props[-3:]:
+    w["x"], w["z"] = w["pts"][0][0], w["pts"][0][1]
+
+
+def railing_run(p0, p1, step=2.4):
+    """segments from p0 to p1 end to end; the last one ends exactly at p1 (overlapping the previous one)"""
+    L = math.hypot(p1[0] - p0[0], p1[1] - p0[1])
+    ux, uz = (p1[0] - p0[0]) / L, (p1[1] - p0[1]) / L
+    n = max(1, math.ceil(L / step - 0.05))
+    starts = [k * step for k in range(n - 1)] + [max(0.0, L - step)]
+    yaw = round(math.atan2(-uz, ux), 4)
+    return [{"asset": "railing_segment", "x": round(p0[0] + ux * d, 3), "z": round(p0[1] + uz * d, 3), "yaw": yaw} for d in starts]
+
+
+_rk = -KERB_OFF + 0.25
+_zn = STATUE_Z[0] + 0.25
+# the kerb run is exactly three segments (7.2 m): the south railing goes where it ends (~0.1 m from the edge)
+_k = math.dist(lm_point(_zn, _rk), lm_point(STATUE_Z[1] - 0.25, _rk)) / abs(STATUE_Z[1] - 0.25 - _zn)
+_zsq = _zn + 7.2 / _k
+props += railing_run(lm_point(_zn, -3.45), lm_point(_zn, _rk))           # ramp side, from the opening to the kerb
+print("railing runs (m):", [round(math.dist(a, b), 2) for a, b in [(lm_point(_zn, -3.45), lm_point(_zn, _rk)),
+      (lm_point(_zn, _rk), lm_point(_zsq, _rk)), (lm_point(_zsq, _rk), lm_point(_zsq, STATUE_V))]])
+props += railing_run(lm_point(_zn, _rk), lm_point(_zsq, _rk))            # along the kerb
+props += railing_run(lm_point(_zsq, _rk), lm_point(_zsq, STATUE_V))      # south side
 coast_lines = land.boundary.intersection(area.buffer(0.3))
 for ln in getattr(coast_lines, "geoms", [coast_lines]):
     if ln.geom_type != "LineString" or ln.length < 3:
@@ -237,7 +296,7 @@ hero = {
     "trees": trees,
     "props": props,
     "surfaces": surfaces,
-    "planes": [PLANE] + ROAD_PLANES,     # tilted/flat planes the paving and the walker follow, terrain lowered under
+    "planes": [PLANE, STATUE_PLANE] + ROAD_PLANES,     # tilted/flat planes the paving and the walker follow, terrain lowered under
     "sources": [
         {"photo": "ortho:Regione Sardegna, volo costa 2022", "note": "palm planters, kerb, zebra crossings, quay edge, granite bands (8 px/m)"},
         {"photo": "survey:photos by the repository owner, Lungomare di Carloforte, December 2026 (IMG_4153-4159)",
