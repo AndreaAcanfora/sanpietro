@@ -10,10 +10,16 @@ export interface HeroProp {
   rx?: number; rz?: number; seat_from?: number; seat_to?: number;
   // cables (kind 'cable'): far end, height above the ground at both ends, sag at mid-span, lamps at these fractions
   x2?: number; z2?: number; y2?: number; h?: number; sag?: number; lamps?: number[];
+  // walls (kind 'wall'): [x, z, bottom y, top y] along the wall, style porphyry (road side) or granite (quay face)
+  pts?: [number, number, number, number][]; style?: string;
 }
+export interface Raise { ring: [number, number][]; a: [number, number]; b: [number, number]; h: number; floor?: number }
+
 export interface Hero {
   id: string; name: string; x: number; z: number; exclude: number; excl?: [number, number, number][]; glb: string | null; trees: (HeroTree & { species?: string })[];
   lanterns?: { x: number; z: number; y: number; yaw: number }[]; benches?: boolean; ground?: string | null; props?: HeroProp[];
+  /** raised platforms (lungomare): outline, ramp from a (0) to b (h) */
+  raises?: Raise[];
 }
 export interface Exclusion { x: number; z: number; r: number }
 
@@ -172,6 +178,70 @@ export function detailedTree(t: HeroTree, seed: number): THREE.Group {
   return group;
 }
 
+let wallTex: THREE.CanvasTexture | undefined;
+/** porphyry slabs laid in courses (lungomare wall, IMG_4158): 1 m x 0.6 m of texture */
+function porphyryCourses(): THREE.CanvasTexture {
+  if (wallTex) return wallTex;
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+  const g = c.getContext('2d')!; const r = rng(77);
+  g.fillStyle = '#b9aaa0'; g.fillRect(0, 0, 512, 256);
+  for (let row = 0; row < 4; row++) {
+    let x = -r() * 120;
+    while (x < 512) {
+      const w = 90 + r() * 110, k = 0.75 + r() * 0.35, tint = r();
+      const base = tint < 0.5 ? [150, 108, 104] : tint < 0.8 ? [128, 98, 96] : [168, 132, 118];
+      g.fillStyle = `rgb(${base.map((v) => Math.round(v * k)).join(',')})`;
+      g.fillRect(x + 2, row * 64 + 2, w - 4, 60);
+      x += w;
+    }
+  }
+  wallTex = new THREE.CanvasTexture(c);
+  wallTex.wrapS = wallTex.wrapT = THREE.RepeatWrapping;
+  wallTex.colorSpace = THREE.SRGBColorSpace;
+  return wallTex;
+}
+
+/** a wall along a polyline: front face from bottom to top (both sides), and a granite cap on the porphyry ones */
+function retainingWall(pts: [number, number, number, number][], style: string): THREE.Group {
+  const g = new THREE.Group();
+  const pos: number[] = [], uv: number[] = [], idx: number[] = [];
+  let along = 0;
+  pts.forEach(([x, z, b, t], i) => {
+    if (i) along += Math.hypot(x - pts[i - 1][0], z - pts[i - 1][1]);
+    pos.push(x, b, z, x, t, z);
+    uv.push(along, b / 0.6, along, t / 0.6);
+    if (i) { const k = i * 2; idx.push(k - 2, k, k - 1, k - 1, k, k + 1); }
+  });
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx); geo.computeVertexNormals();
+  const mat = style === 'porphyry'
+    ? new THREE.MeshStandardMaterial({ map: porphyryCourses(), roughness: 0.85, side: THREE.DoubleSide })
+    : new THREE.MeshStandardMaterial({ color: 0xb3aea6, roughness: 0.9, side: THREE.DoubleSide });
+  const face = new THREE.Mesh(geo, mat);
+  face.castShadow = face.receiveShadow = true;
+  g.add(face);
+  if (style === 'porphyry') {                         // granite cap 0.3 m wide, 6 cm thick, on top
+    const caps: THREE.BufferGeometry[] = [];
+    for (let i = 1; i < pts.length; i++) {
+      const [x0, z0, , t0] = pts[i - 1], [x1, z1, , t1] = pts[i];
+      const L = Math.hypot(x1 - x0, z1 - z0);
+      if (L < 0.01) continue;
+      const box = new THREE.BoxGeometry(L + 0.02, 0.06, 0.32);
+      box.rotateZ(Math.atan2(t1 - t0, L));
+      box.rotateY(-Math.atan2(z1 - z0, x1 - x0));
+      box.translate((x0 + x1) / 2, (t0 + t1) / 2 + 0.03, (z0 + z1) / 2);
+      caps.push(box.toNonIndexed());
+    }
+    const cap = new THREE.Mesh(mergeGeometries(caps.map((c) => { c.deleteAttribute('uv'); return c; })),
+      new THREE.MeshStandardMaterial({ color: 0xd2cfc8, roughness: 0.75 }));
+    cap.castShadow = cap.receiveShadow = true;
+    g.add(cap);
+  }
+  return g;
+}
+
 /** Cable strung across the street, dark, thin. */
 function cable(pts: THREE.Vector3[]): THREE.Mesh {
   const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), pts.length * 2, 0.008, 4, false),
@@ -290,6 +360,8 @@ async function buildHero(h: Hero, wallMat: THREE.Material, night: { value: numbe
         lamp.userData.edit = { key: `${group.name}:c${i}:${t}`, asset: 'lamp_hanging' };
         group.add(lamp);
       }
+    } else if (p.kind === 'wall' && p.pts) {
+      group.add(retainingWall(p.pts, p.style ?? 'granite'));
     } else if (p.kind === 'flower_bed') {
       const bed = flowerBed(p.rx ?? 4, p.rz ?? 3, p.seat_from ?? 0, p.seat_to ?? 120, i + 7);
       bed.position.set(p.x, p.y, p.z);

@@ -46,7 +46,7 @@ _C = _fit()
 PALM_X = lambda z: float(_C[0] * z * z + _C[1] * z + _C[2])          # noqa: E731
 PALMS = [(round(PALM_X(z), 2), z) for _, z in _PALMS_RAW]
 Z_SOUTH, Z_NORTH = -649.3, -878.0
-KERB_OFF = 7.2          # palm row to the road kerb (railing), metres
+KERB_OFF = 8.6          # palm row to the road kerb (railing), metres: the step in the LiDAR DTM
 
 
 def lm_frame(z):

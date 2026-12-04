@@ -242,6 +242,7 @@ def build_surfaces(hero: dict, R: Rasters, path, land=None, quays=None):
         rgb = hexc(srf.get("color", "#a0a0a0"))
         ang = math.radians(srf.get("angle", 0.0))
         lift = 0.04 + 0.004 * order
+        rise = srf.get("rise")      # raised platform: + h, growing from 0 at a to h at b (a ramp), h beyond b
         minx, minz, maxx, maxz = poly.bounds
         for gx in range(int(math.floor(minx)), int(math.ceil(maxx))):
             for gz in range(int(math.floor(minz)), int(math.ceil(maxz))):
@@ -260,6 +261,12 @@ def build_surfaces(hero: dict, R: Rasters, path, land=None, quays=None):
                     e = ORIGIN[0] + ring[:, 0]
                     nn = ORIGIN[1] - ring[:, 1]
                     y = np.maximum(R.ground_at(e, nn), terrain_mesh_height(R, e, nn)) + lift
+                    if rise:
+                        (ax, az), (bx, bz), hh = rise["a"], rise["b"], rise["h"]
+                        L2 = (bx - ax) ** 2 + (bz - az) ** 2
+                        tt = np.clip(((ring[:, 0] - ax) * (bx - ax) + (ring[:, 1] - az) * (bz - az)) / L2, 0, 1)
+                        # never below the quay floor + h (the DTM step is smoothed over ~1.5 m)
+                        y = y + tt * np.maximum(hh, rise.get("floor", -1e9) + hh - y)
                     if quays is not None:     # on a quay: at least its deck height
                         for qpoly, top in quays:
                             if qpoly.intersects(part):
@@ -387,6 +394,17 @@ def main():
         if hero.get("surfaces"):
             if build_surfaces(hero, R, out_dir / f"{hero['id']}_ground.glb", land_local, quays_local):
                 ground = f"hero/{hero['id']}_ground.glb"
+        raises = []      # raised platforms, so the walker climbs them: outline + ramp (a -> b, h)
+        rs = [s_ for s_ in hero.get("surfaces", []) if s_.get("rise")]
+        if rs:
+            from shapely.geometry import Polygon
+            up = unary_union([Polygon(s_["polygon"]).buffer(0) for s_ in rs])
+            if land_local is not None:
+                up = up.intersection(land_local)
+            up = up.buffer(0.2).simplify(0.3)
+            for part in getattr(up, "geoms", [up]):
+                if part.geom_type == "Polygon" and part.area > 1:
+                    raises.append({**rs[0]["rise"], "ring": [[round(x, 2), round(z, 2)] for x, z in part.exterior.coords[:-1]]})
         props = []
         for p in hero.get("props", []):
             px, py = to_utm(p["x"], p["z"])
@@ -398,7 +416,7 @@ def main():
         index.append({"id": hero["id"], "name": hero["name"], "x": hero["centre"][0], "z": hero["centre"][1],
                       "exclude": hero["exclude"], "excl": hero.get("exclude_points", []), "glb": glb, "trees": trees,
                       "lanterns": lanterns if hero.get("wall_lanterns", True) else [], "benches": hero.get("benches", True),
-                      "ground": ground, "props": props})
+                      "ground": ground, "props": props, "raises": raises})
         print(f"{hero['id']}: {n_fac} facades, {len(idx) // 3 if glb else 0} triangles, {len(trees)} trees, {len(lanterns)} lanterns")
     write_json(OUT / "hero.json", index)
 

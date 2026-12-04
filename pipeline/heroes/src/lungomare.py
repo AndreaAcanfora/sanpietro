@@ -18,6 +18,29 @@ sys.path.insert(0, str(HERE.parent.parent))
 from streets import KERB_OFF, PALMS, Z_NORTH, Z_SOUTH, lm_frame, lm_line, lm_point, lungomare_area  # noqa: E402
 from common import ORIGIN, WORK  # noqa: E402
 from build_details import dbgt  # noqa: E402
+from build_buildings import Rasters  # noqa: E402
+
+# the quay stands about 1 m above the road (owner; the 2008 LiDAR shows ~0.5 m, smoothed): the paving is raised by
+# RISE over the terrain north of a ramp that starts a few metres after the Stella Maris column (placed by the owner
+# at 3449.2, -659.0) and climbs over RAMP_LEN m along the promenade
+RISE, RAMP_Z0, RAMP_LEN = 0.5, -663.0, 10.0
+_a = lm_point(RAMP_Z0, 0)
+_t = lm_frame(RAMP_Z0)[1]
+_b = (_a[0] + _t[0] * RAMP_LEN, _a[1] + _t[1] * RAMP_LEN)
+# FLOOR: the quay top in the DTM (1.33-1.37 m); the paving is never lower than FLOOR + RISE, so the edge of the
+# DTM step (smoothed over ~1.5 m) does not slope down to the wall
+FLOOR = 1.33
+RISE_SPEC = {"a": [round(_a[0], 2), round(_a[1], 2)], "b": [round(_b[0], 2), round(_b[1], 2)], "h": RISE, "floor": FLOOR}
+
+R = Rasters()
+ground = lambda x, z: float(R.ground_at([ORIGIN[0] + x], [ORIGIN[1] - z])[0])   # noqa: E731
+
+
+def rise(x, z):
+    """height added over the terrain at (x, z) (same rule as build_hero and the client)"""
+    L2 = (_b[0] - _a[0]) ** 2 + (_b[1] - _a[1]) ** 2
+    tt = min(1.0, max(0.0, ((x - _a[0]) * (_b[0] - _a[0]) + (z - _a[1]) * (_b[1] - _a[1])) / L2))
+    return tt * max(RISE, FLOOR + RISE - ground(x, z))
 
 # land as build_hero sees it: island + quays along the shore
 to_local = [1, 0, 0, -1, -ORIGIN[0], ORIGIN[1]]
@@ -39,6 +62,7 @@ def coords(g):
 surfaces = []
 for poly in coords(area):     # porphyry setts (texture from the owner's photo IMG_4126)
     surfaces.append({"material": "porphyry_setts", "color": "#8f8b86", "polygon": poly})
+RAISED_FROM = 0   # index of the first raised surface (after the asphalt road)
 # the road next to the promenade, north of the square's hero (z < -735): asphalt from the kerb to 15 m inland;
 # the buildings and the town-side sidewalk hide the excess
 road = Polygon(lm_line(-KERB_OFF, -735.0) + lm_line(-KERB_OFF - 15.0, -735.0)[::-1]).buffer(0)
@@ -111,6 +135,39 @@ for (x, z) in PALMS + [(None, m) for m in mids]:
 excl = [[round(p[0], 1), round(p[1], 1), 9.0] for p in lm_line(5.0, step=8.0)]
 
 c = lm_point((Z_SOUTH + Z_NORTH) / 2, 5)
+for srf in surfaces:
+    if srf["material"] != "asphalt":
+        srf["rise"] = RISE_SPEC
+for p in props:
+    p["dy"] = round(p.get("dy", 0.0) + rise(p["x"], p["z"]), 3)
+for t in trees:
+    t["dy"] = round(t.get("dy", 0.0) + rise(t["x"], t["z"]), 3)
+
+# walls: along the road (porphyry slabs in courses, granite cap, IMG_4158) from the road up to the raised paving,
+# and the face of the quay down to the sea
+def wall_pts(line_pts, base, top):
+    return [[round(x, 2), round(z, 2), round(base(x, z), 2), round(top(x, z), 2)] for x, z in line_pts]
+
+kerb = [p for p in lm_line(-KERB_OFF, RAMP_Z0 - 1.0, Z_NORTH, step=2.0)]
+road_side = lambda x, z: ground(x - lm_frame(z)[2][0] * 1.2, z - lm_frame(z)[2][1] * 1.2)          # noqa: E731
+def paved(x, z, d):
+    """paving height d m from (x, z) towards the sea (d < 0: inland)"""
+    n = lm_frame(z)[2]
+    px, pz = x + n[0] * d, z + n[1] * d
+    return ground(px, pz) + rise(px, pz) + 0.05
+
+
+top_side = lambda x, z: paved(x, z, 0.8)  # noqa: E731
+props.append({"kind": "wall", "x": kerb[0][0], "z": kerb[0][1], "style": "porphyry", "pts": wall_pts(kerb, road_side, top_side)})
+coast_lines = land.boundary.intersection(area.buffer(0.3))
+for ln in getattr(coast_lines, "geoms", [coast_lines]):
+    if ln.geom_type != "LineString" or ln.length < 3:
+        continue
+    pts = [ln.interpolate(d).coords[0] for d in [i * 2.0 for i in range(int(ln.length / 2.0) + 1)] + [ln.length]]
+    inland = lambda x, z: paved(x, z, -1.0)  # noqa: E731
+    props.append({"kind": "wall", "x": pts[0][0], "z": pts[0][1], "style": "granite",
+                  "pts": wall_pts(pts, lambda x, z: -0.4, inland)})
+
 hero = {
     "id": "lungomare",
     "name": "Lungomare",
@@ -135,5 +192,5 @@ out = HERE.parent / "lungomare.json"
 out.write_text(json.dumps(hero, indent=1, ensure_ascii=False) + "\n")
 kinds = {}
 for p in props:
-    kinds[p["asset"]] = kinds.get(p["asset"], 0) + 1
+    k = p.get("asset", p.get("kind")); kinds[k] = kinds.get(k, 0) + 1
 print(f"{len(trees)} palms, {len(surfaces)} surfaces, {kinds} -> {out.name}")
