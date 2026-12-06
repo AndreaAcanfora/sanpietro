@@ -106,6 +106,15 @@ export class Character {
     const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
     const back = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
     const cam = tgt.clone().addScaledVector(back, this.camDist).addScaledVector(right, 0.45);
+    // a wall between the head and the camera: the camera comes forward, 30 cm short of it
+    if (this.ground.ray) {
+      const t = this.ground.ray(tgt.x, tgt.z, tgt.y, cam.x, cam.z, cam.y);
+      if (t < 1) {
+        const len = tgt.distanceTo(cam);
+        const keep = Math.max(0.05, t - 0.3 / Math.max(len, 0.01));
+        cam.lerpVectors(tgt, cam, keep);
+      }
+    }
     const gmin = this.ground.heightAt(cam.x, cam.z) + 0.35;
     if (cam.y < gmin) cam.y = gmin;
     this.camera.position.copy(cam);

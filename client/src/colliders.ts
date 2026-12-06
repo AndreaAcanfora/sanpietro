@@ -61,6 +61,32 @@ export class Colliders {
     this.groups.delete(key);
   }
 
+  /** How far along the line from (x0, z0, y0) to (x1, z1, y1) the first obstacle taller than the line is: 0..1,
+   * 1 if none (walls, buildings, railings; posts and trunks are thin and left out). For the third-person camera. */
+  ray(x0: number, z0: number, y0: number, x1: number, z1: number, y1: number): number {
+    const dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz);
+    const seen = new Set<string>();
+    let best = 1;
+    for (let k = 0; k <= Math.ceil(len / 4); k++) {
+      const t = Math.min(1, (k * 4) / Math.max(len, 1e-6));
+      const key = `${Math.floor((x0 + dx * t) / CELL)},${Math.floor((z0 + dz * t) / CELL)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      for (const s of this.grid.get(key) ?? []) {
+        if (isCircle(s)) continue;
+        const ex = s.x1 - s.x0, ez = s.z1 - s.z0;
+        const den = dx * ez - dz * ex;
+        if (Math.abs(den) < 1e-9) continue;
+        const t1 = ((s.x0 - x0) * ez - (s.z0 - z0) * ex) / den;     // along the line
+        const t2 = ((s.x0 - x0) * dz - (s.z0 - z0) * dx) / den;     // along the wall
+        if (t1 < 0 || t1 > best || t2 < 0 || t2 > 1) continue;
+        if (s.top <= y0 + (y1 - y0) * t1) continue;                  // the line passes over it
+        best = t1;
+      }
+    }
+    return best;
+  }
+
   /** Move (x, z) out of every obstacle closer than r whose top is above the feet; prev is where the walker was
    * (it decides the side when the step went right onto a line). Returns the corrected position. */
   resolve(x: number, z: number, feet: number, r: number, px: number, pz: number): [number, number] {

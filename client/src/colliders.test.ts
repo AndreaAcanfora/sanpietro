@@ -32,3 +32,13 @@ describe('Colliders groups and circles', () => {
     expect(c.count).toBe(0);
   });
 });
+
+describe('Colliders.ray', () => {
+  it('finds the wall between the head and the camera, not a low one', () => {
+    const c = new Colliders();
+    c.add({ x0: 2, z0: -5, x1: 2, z1: 5, top: 10 });
+    c.add({ x0: 1, z0: -5, x1: 1, z1: 5, top: 0.5 });
+    expect(c.ray(0, 0, 1.6, 4, 0, 1.6)).toBeCloseTo(0.5);
+    expect(c.ray(0, 0, 1.6, 1.5, 0, 1.6)).toBe(1);
+  });
+});

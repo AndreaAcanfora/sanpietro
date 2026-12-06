@@ -233,6 +233,9 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
   collide(x: number, z: number, feet: number, px: number, pz: number): [number, number] {
     return this.colliders.resolve(x, z, feet, 0.3, px, pz);
   }
+  ray(x0: number, z0: number, y0: number, x1: number, z1: number, y1: number): number {
+    return this.colliders.ray(x0, z0, y0, x1, z1, y1);
+  }
 
   private raises: (Raise & { box: [number, number, number, number] })[] = [];
   private planes: (RampPlane & { box: [number, number, number, number] })[] = [];
