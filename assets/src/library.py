@@ -46,6 +46,8 @@ MATERIALS = {
     "grass": PBRMaterial(name="grass", baseColorFactor=[86, 118, 58, 255], metallicFactor=0.0, roughnessFactor=0.95),
     "travertine": PBRMaterial(name="travertine", baseColorFactor=[226, 214, 192, 255], metallicFactor=0.0, roughnessFactor=0.8),
     "dark_iron": PBRMaterial(name="dark_iron", baseColorFactor=[40, 40, 42, 255], metallicFactor=0.5, roughnessFactor=0.55),
+    "rust": PBRMaterial(name="rust", baseColorFactor=[112, 58, 34, 255], metallicFactor=0.3, roughnessFactor=0.85),
+    "painted_iron": PBRMaterial(name="painted_iron", baseColorFactor=[34, 38, 44, 255], metallicFactor=0.4, roughnessFactor=0.35),
     "rust_wood": PBRMaterial(name="rust_wood", baseColorFactor=[110, 66, 40, 255], metallicFactor=0.1, roughnessFactor=0.7),
     "glass_top": PBRMaterial(name="glass_top", baseColorFactor=[60, 70, 72, 255], metallicFactor=0.2, roughnessFactor=0.1),
 }
@@ -416,6 +418,25 @@ def bollard_quay() -> Model:
         ring.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [0, 1, 0]))
         ring.apply_translation((s * 0.075, 0.8, 0))
         m.add("cast_iron", ring)
+    return m
+
+
+def bitta() -> Model:
+    """Owner's photo IMG_4154 (lungomare): cast-iron mushroom mooring bitt on the granite quay edge. Rusty square
+    base plate ~0.42 x 0.38 m with four bolt holes, short round neck, dark painted cap, oval in plan (wider along
+    the quay edge, local x). ~0.42 m tall."""
+    m = Model()
+    # base: a low plate with sloping sides and bolt bosses at the corners
+    m.add("rust", box(0.44, 0.06, 0.40, (0, 0.03, 0)), box(0.40, 0.05, 0.36, (0, 0.085, 0)))
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            m.add("dark_iron", lathe([(0.025, 0.095), (0.025, 0.11), (0.0, 0.112)], seg=8).apply_translation((sx * 0.14, 0, sz * 0.125)))
+    # neck: slightly flared at the foot
+    m.add("painted_iron", lathe([(0.11, 0.10), (0.085, 0.14), (0.08, 0.26), (0.09, 0.28)], seg=24, cap_top=False, cap_bottom=False))
+    # cap: flattened dome, oval
+    cap = lathe([(0.09, 0.26), (0.17, 0.275), (0.2, 0.31), (0.195, 0.35), (0.16, 0.39), (0.09, 0.415), (0.0, 0.42)], seg=32)
+    cap.apply_scale([1.2, 1.0, 0.9])
+    m.add("painted_iron", cap)
     return m
 
 
@@ -846,6 +867,7 @@ ASSETS = {
     "bin_cast_iron": bin_cast_iron,
     "granite_cube": granite_cube,
     "bollard_quay": bollard_quay,
+    "bitta": bitta,
     "gazebo": gazebo,
     "cafe_table": cafe_table,
     "cafe_chair": cafe_chair,
