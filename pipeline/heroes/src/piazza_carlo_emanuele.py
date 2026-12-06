@@ -49,12 +49,14 @@ def strip(x_off0, x_off1, z0, z1, step=5.0):
 
 
 def _without_lungomare(pts):
-    """the promenade north of the ferry pier is the lungomare hero (lungomare.py): not paved twice"""
+    """the promenade north of the ferry pier is the lungomare hero (lungomare.py) and the ferry boarding apron too:
+    not paved twice. The apron would be a hole (surfaces have no holes): cut out with its band to the sea, so the
+    paving comes in pieces; a list of rings"""
     from shapely.geometry import Polygon
     from streets import ferry_apron, lungomare_area
-    g = Polygon(pts).buffer(0).difference(lungomare_area(60.0).buffer(0.05)).difference(ferry_apron().buffer(0.05))
-    g = max(getattr(g, "geoms", [g]), key=lambda p: p.area)
-    return [(round(x, 2), round(z, 2)) for x, z in g.exterior.coords[:-1]]
+    g = Polygon(pts).buffer(0).difference(lungomare_area(60.0).buffer(0.05)).difference(ferry_apron(400.0))
+    parts = [p for p in getattr(g, "geoms", [g]) if p.geom_type == "Polygon" and p.area > 1.0]
+    return [[(round(x, 2), round(z, 2)) for x, z in p.exterior.coords[:-1]] for p in parts]
 
 
 def square_without_street():
@@ -77,13 +79,15 @@ surfaces = [
     # road, parking and port forecourt from the ficus row to the quay edge: porphyry setts, textured with the
     # owner's photo IMG_4126 ("use this for the road": the carriageway too, as the owner surveyed it on site);
     # clipped to the coastline by build_hero.py, so nothing is paved over the sea
-    {"material": "porphyry_setts", "color": "#9a8782", "polygon": _without_lungomare(strip(0.0, 120.0, -735, -545, 5.0))},
+    {"material": "porphyry_setts", "color": "#9a8782", "polygons": _without_lungomare(strip(0.0, 120.0, -735, -545, 5.0))},
     # the carriageway along the ficus row is asphalt (owner, December 2026; orthophoto): from the curb by the ficus
-    # row to the dark kerb of the ferry forecourt, and up to the wall of the raised lungomare further north
+    # row to the dark kerb of the ferry forecourt, and up to the wall of the raised lungomare and the boarding apron
     {"material": "asphalt", "color": "#77797a",
-     "polygon": _without_lungomare([(curb(z) + 0.05, z) for z in range(-735, -544, 5)]
-                                   + [(road_e(z) + (4.0 if z < -655 else -0.35), z) for z in range(-545, -736, -5)])},
+     "polygons": _without_lungomare([(curb(z) + 0.05, z) for z in range(-735, -544, 5)]
+                                   + [(road_e(z) + (8.0 if z <= -645 else -0.35), z) for z in range(-545, -736, -5)])},
 ]
+surfaces = [{**{k: v for k, v in s_.items() if k != "polygons"}, "polygon": ring} if "polygons" in s_ else s_
+            for s_ in surfaces for ring in (s_.get("polygons") or [None])]
 # gravel beds along the ficus row, interrupted by paved crossings every ~18 m, edged with basalt
 z = -733.0
 while z < -562:
@@ -97,9 +101,7 @@ surfaces.append({"material": "granite_slabs", "color": "#c9c7c2", "angle": 0, "p
 # dark kerb between the carriageway and the ferry forecourt (orthophoto)
 surfaces.append({"material": "basalt", "color": "#4f4c4a", "polygon": [(road_e(z) - 0.35, z) for z in range(-649, -544, 5)] +
                  [(road_e(z), z) for z in range(-545, -650, -5)]})
-# light concrete apron of the ferry quay around the ticket office, and the crossing to the ramp (orthophoto)
-surfaces.append({"material": "concrete", "color": "#b8b3aa", "polygon": [(3436.5, -649.2), (3458.5, -649.2), (3456.5, -636.0), (3437.5, -636.8)]})
-surfaces.append({"material": "zebra", "color": "#e9e8e2", "polygon": [(3437.7, -642.0), (3447.8, -642.0), (3447.8, -638.2), (3437.7, -638.2)]})
+# (the ferry boarding apron is in lungomare.py: streets.ferry_apron, from the owner's photos)
 # zebra crossings, measured on the orthophoto
 surfaces.append({"material": "zebra", "color": "#e9e8e2", "polygon": [(curb(-630.4), -630.4), (3427.0, -630.4), (3427.0, -624.6), (curb(-624.6), -624.6)]})
 surfaces.append({"material": "zebra", "color": "#e9e8e2", "polygon": [(curb(-669.8), -669.8), (3445.0, -669.8), (3445.0, -664.6), (curb(-664.6), -664.6)]})
