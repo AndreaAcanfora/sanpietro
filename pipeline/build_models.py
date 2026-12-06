@@ -48,6 +48,8 @@ def main():
         shutil.copy(glb, out / f"{m['slug']}.glb")
         placed.append({"slug": m["slug"], "name": m["name"], "x": m["x"], "z": m["z"], "y": round(y, 3),
                        "yaw": m.get("yaw", 0.0), "scale": m.get("scale", 1.0), "author": m["author"], "license": m["license"]})
+        if m.get("collide"):
+            placed[-1]["collide"] = m["collide"]
     write_json(OUT / "models.json", placed)
     print(f"{len(placed)} models")
 

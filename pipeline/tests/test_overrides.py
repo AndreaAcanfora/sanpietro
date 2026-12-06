@@ -91,3 +91,15 @@ def test_added_buildings():
     (oid, poly, attrs), = added_footprints({"add_test": good, "osmw1": {"wall_color": "#ffffff"}})
     assert oid == "add_test" and abs(poly.area - 80) < 1e-6
     assert abs(poly.bounds[0] - ORIGIN[0]) < 1e-6 and abs(poly.bounds[3] - (ORIGIN[1] + 8)) < 1e-6
+
+
+def test_model_collide():
+    assert ov.check_collide(None) == []
+    good = [{"box": [-1, -1, 1, 1], "top": 3}, {"poly": [[0, 0], [2, 0], [1, 2]], "top": 2.5}, {"floor": [-2, -2, 2, 2], "h": 0.2}]
+    assert ov.check_collide(good) == []
+    assert ov.check_collide({"box": [0, 0, 1, 1]})
+    assert ov.check_collide([{"box": [1, 0, 0, 1], "top": 3}])          # x0 > x1
+    assert ov.check_collide([{"box": [0, 0, 1, 1]}])                     # no top
+    assert ov.check_collide([{"poly": [[0, 0], [1, 1]], "top": 1}])      # two points
+    assert ov.check_collide([{"floor": [0, 0, 1, 1], "h": 50}])          # not a step
+    assert ov.check_collide([{"box": [0, 0, 1, 1], "floor": [0, 0, 1, 1], "top": 1, "h": 1}])

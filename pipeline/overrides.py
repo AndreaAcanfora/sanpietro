@@ -62,6 +62,9 @@ MODEL_FIELDS = {
     "name": "what it is", "x": "local x (east) of the model origin, metres", "z": "local z (south), metres",
     "y": "optional height of the origin; default the ground", "yaw": "rotation around up, radians (0 = model -z faces north)",
     "scale": "uniform scale, default 1", "replaces": "building ids hidden by this model",
+    "collide": "optional walker collision in the model's frame (metres): obstacles {box: [x0, z0, x1, z1], top} or "
+               "{poly: [[x, z], ...], top}, top above the origin; walkable platforms {floor: [x0, z0, x1, z1], h} "
+               "(steps: one floor per step)",
     "license": "licence of the model: CC BY-SA 4.0 or CC BY 4.0 or CC0", "author": "who made it",
     "sources": "list of {photo, note} used as reference",
 }
@@ -192,6 +195,33 @@ def glb_triangles(path: Path) -> int:
     return tris
 
 
+def check_collide(c) -> list[str]:
+    if c is None:
+        return []
+    if not isinstance(c, list):
+        return ["collide: a list of shapes"]
+    num = lambda v, lo, hi: isinstance(v, (int, float)) and not isinstance(v, bool) and lo <= v <= hi  # noqa: E731
+    errors = []
+    for i, s in enumerate(c):
+        kinds = [k for k in ("box", "poly", "floor") if isinstance(s, dict) and k in s]
+        if len(kinds) != 1:
+            errors.append(f"collide[{i}]: one of box, poly, floor"); continue
+        k = kinds[0]
+        if k in ("box", "floor"):
+            r = s[k]
+            if not (isinstance(r, list) and len(r) == 4 and all(num(v, -500, 500) for v in r) and r[0] < r[2] and r[1] < r[3]):
+                errors.append(f"collide[{i}].{k}: [x0, z0, x1, z1] with x0 < x1, z0 < z1")
+        else:
+            r = s["poly"]
+            if not (isinstance(r, list) and len(r) >= 3 and all(isinstance(p, list) and len(p) == 2 and all(num(v, -500, 500) for v in p) for p in r)):
+                errors.append(f"collide[{i}].poly: at least 3 [x, z] points")
+        if k == "floor" and not num(s.get("h"), 0.01, 10):
+            errors.append(f"collide[{i}].h: platform height in metres, 0-10")
+        if k != "floor" and not num(s.get("top"), 0.1, 200):
+            errors.append(f"collide[{i}].top: height in metres above the origin, 0.1-200")
+    return errors
+
+
 def validate_model(m: dict, glb: Path) -> list[str]:
     errors = [f"unknown field {k!r}" for k in m if k not in MODEL_FIELDS and k != "slug"]
     for k in ("name", "x", "z", "license", "author"):
@@ -199,6 +229,7 @@ def validate_model(m: dict, glb: Path) -> list[str]:
             errors.append(f"{k}: required")
     if m.get("license") not in ("CC BY-SA 4.0", "CC BY 4.0", "CC0"):
         errors.append("license: CC BY-SA 4.0, CC BY 4.0 or CC0")
+    errors += check_collide(m.get("collide"))
     errors += check_sources(m.get("sources"))
     if not glb.exists():
         errors.append("model.glb missing")
