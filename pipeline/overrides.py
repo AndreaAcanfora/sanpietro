@@ -46,6 +46,11 @@ BUILDING_FIELDS = {
     "railing_color": "colour of the balcony railings, #rrggbb (detailed areas; default dark iron)",
     "shutter_color": "colour of the louvered shutters, #rrggbb; draws real 3D windows (detailed areas)",
     "shutters": "open | closed | mixed (detailed areas, default mixed)",
+    "ground_finish": "stone: the ground floor band in squared stone blocks (detailed areas)",
+    "openings": "detailed areas: the openings of the street front from photos, a list of {x: local x of the centre, f: floor "
+                "(0 ground), kind: door | shop | roller | gate | window | balcony, w, h, color, frame, shutters: open | "
+                "closed | half | roller | none, balcony: iron | ornate | balustrade, bal_w, railing; balcony: x0, x1}",
+    "front": "detailed areas: which side the openings are on, N | S (default N)",
     "split_x": "local x positions where to cut the footprint into separate houses (row houses mapped as one block)",
     "footprint": "new buildings missing from OSM and DBGT only (file and id 'add_<name>'): local [x, z] corners",
     "parts": "list of style dicts, one per part after split_x, west to east (any field above except sources)",

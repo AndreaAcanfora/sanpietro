@@ -28,6 +28,7 @@ from glb import write_glb
 
 CELL_W = 3.1  # must match the building shader
 PLASTER, CONCRETE, RAILING, RUSTIC, BALUSTRADE, SHUTTER = 200, 230, 96, 210, 112, 150
+GLASS, DOOR, ROLLER, STONEBLOCK = 140, 188, 176, 236     # detailed openings (shader: exact codes)
 
 def load_heroes() -> list[dict]:
     return [json.loads(p.read_text()) for p in sorted(HEROES_DIR.glob("*.json"))]
@@ -96,6 +97,139 @@ def hexc(h: str) -> np.ndarray:
     return np.array([int(h[i:i + 2], 16) for i in (1, 3, 5)], np.float32)
 
 
+def openings(B: Boxes, a, b, u, n, L, g, eave, gh, style, stone, trim, iron):
+    """The street front drawn from the photos (override "openings"): doors with panels, shop windows, roller
+    shutters, gates, windows with frames, glass and shutters, balconies with corbels. x is local (east), the floor
+    levels follow the ground floor height and the eave."""
+    from common import ORIGIN as O
+    ups = max(1, round((eave - 0.6 - gh) / 3.2))
+    fh = (eave - 0.6 - gh) / ups
+
+    def at(x):                                   # local x -> position along the edge
+        e = O[0] + x
+        return (e - a[0]) / (b[0] - a[0]) * L if abs(b[0] - a[0]) > 1e-6 else None
+
+    def floor_y(f):
+        return g + (0.0 if f == 0 else gh + (f - 1) * fh)
+
+    shutter_def = hexc(style["shutter_color"]) if "shutter_color" in style else np.array([60, 90, 70], np.float32)
+    white = np.array([238, 236, 230], np.float32)
+
+    def frame_box(u0, u1, y0, y1, col, depth=0.07, w=0.12):
+        B.box(a, u, n, u0 - w, u0, 0, depth, y0, y1 + w, col, CONCRETE)
+        B.box(a, u, n, u1, u1 + w, 0, depth, y0, y1 + w, col, CONCRETE)
+        B.box(a, u, n, u0 - w, u1 + w, 0, depth + 0.02, y1, y1 + w + 0.04, col, CONCRETE)
+
+    def leaves(u0, u1, y0, y1, col, code, n0=0.02, n1=0.05, split=2):
+        w = (u1 - u0) / split
+        for k in range(split):
+            l0, l1 = u0 + k * w + 0.01, u0 + (k + 1) * w - 0.01
+            B.box(a, u, n, l0, l1, n0, n1, y0, y1, col, code)
+            if code == DOOR:                     # two raised panels per leaf and a handle
+                pm = 0.09
+                hh = (y1 - y0 - 3 * pm) / 2
+                for j in range(2):
+                    py0 = y0 + pm + j * (hh + pm)
+                    B.box(a, u, n, l0 + pm, l1 - pm, n1, n1 + 0.018, py0, py0 + hh, col * 0.86, DOOR)
+                hx = l1 - 0.07 if k == 0 else l0 + 0.04
+                B.box(a, u, n, hx, hx + 0.03, n1, n1 + 0.05, y0 + 1.0, y0 + 1.12, np.array([150, 130, 80], np.float32), CONCRETE)
+
+    def window_frame(u0, u1, y0, y1, col):
+        B.box(a, u, n, u0, u1, 0.005, 0.02, y0, y1, np.array([24, 30, 36], np.float32), GLASS)
+        t = 0.055
+        for (p0, p1, q0, q1) in ((u0, u0 + t, y0, y1), (u1 - t, u1, y0, y1), (u0, u1, y0, y0 + t), (u0, u1, y1 - t, y1),
+                                 ((u0 + u1) / 2 - t / 2, (u0 + u1) / 2 + t / 2, y0, y1)):
+            B.box(a, u, n, p0, p1, 0.02, 0.06, q0, q1, col, CONCRETE)
+        tr = y0 + (y1 - y0) * 0.72                 # transom
+        B.box(a, u, n, u0, u1, 0.02, 0.06, tr - t / 2, tr + t / 2, col, CONCRETE)
+
+    def balcony_at(u0, u1, y, kind, col, depth=0.75):
+        B.box(a, u, n, u0, u1, 0, depth, y - 0.14, y, stone, CONCRETE)                       # slab
+        k = max(2, int((u1 - u0) / 0.7) + 1)
+        for i in range(k):                                                                   # corbels
+            cu = u0 + 0.12 + i * (u1 - u0 - 0.34) / (k - 1)
+            B.box(a, u, n, cu, cu + 0.1, 0, depth * 0.85, y - 0.46, y - 0.14, stone, CONCRETE)
+            B.box(a, u, n, cu - 0.02, cu + 0.12, 0, depth * 0.5, y - 0.6, y - 0.46, stone, CONCRETE)
+        if kind == "balustrade":
+            B.quad(a, u, n, u0 + 0.05, u1 - 0.05, depth - 0.08, y, y + 0.9, stone, BALUSTRADE)
+            B.quad_side(a, u, n, u0 + 0.05, 0.02, depth - 0.08, y, y + 0.9, stone, BALUSTRADE)
+            B.quad_side(a, u, n, u1 - 0.05, 0.02, depth - 0.08, y, y + 0.9, stone, BALUSTRADE)
+            B.box(a, u, n, u0, u1, depth - 0.14, depth, y + 0.88, y + 0.98, stone, CONCRETE)
+        else:
+            B.quad(a, u, n, u0 + 0.03, u1 - 0.03, depth - 0.04, y, y + 1.0, col, RAILING)
+            B.quad_side(a, u, n, u0 + 0.03, 0.02, depth - 0.04, y, y + 1.0, col, RAILING)
+            B.quad_side(a, u, n, u1 - 0.03, 0.02, depth - 0.04, y, y + 1.0, col, RAILING)
+            B.box(a, u, n, u0, u1, depth - 0.07, depth, y + 0.96, y + 1.03, col, CONCRETE)
+
+    for o in style["openings"]:
+        f = int(o.get("f", 0))
+        kind = o.get("kind", "window")
+        if kind == "balcony":
+            ua, ub = at(o["x0"]), at(o["x1"])
+            if ua is None or ub is None:
+                continue
+            ua, ub = sorted((ua, ub))
+            if ub < 0 or ua > L:
+                continue
+            rc = hexc(o["railing"]) if "railing" in o else iron
+            balcony_at(max(ua, 0.05), min(ub, L - 0.05), floor_y(f) + 0.05, o.get("style", "iron"), rc, depth=o.get("depth", 0.9))
+            continue
+        cu = at(o["x"])
+        if cu is None or cu < 0 or cu >= L:      # on the stretch of the front that holds its centre (a ridge can
+            continue                             # split the front in two)
+        w = float(o.get("w", 1.1 if kind in ("window", "door") else 1.6))
+        u0, u1 = cu - w / 2, cu + w / 2
+        y0 = floor_y(f) + float(o.get("sill", 0.02 if f == 0 or o.get("balcony") or kind != "window" else 0.95))
+        h = float(o.get("h", 2.6 if f == 0 else (2.3 if o.get("balcony") else 1.55)))
+        y1 = min(y0 + h, floor_y(f) + (gh if f == 0 else fh) - 0.25)
+        col = hexc(o["color"]) if "color" in o else None
+        fr = hexc(o["frame"]) if "frame" in o else white
+        if kind == "door":
+            frame_box(u0, u1, y0, y1, trim)
+            B.box(a, u, n, u0, u1, 0.0, 0.02, y0, y1, np.array([20, 18, 16], np.float32), CONCRETE)   # reveal
+            leaves(u0, u1, y0, y1, col if col is not None else np.array([92, 58, 36], np.float32), DOOR,
+                   split=int(o.get("leaves", 2)))
+        elif kind == "shop":
+            frame_box(u0, u1, y0, y1, trim)
+            fc = col if col is not None else np.array([70, 52, 36], np.float32)
+            B.box(a, u, n, u0, u1, 0.005, 0.02, y0, y1, np.array([30, 34, 38], np.float32), GLASS)
+            for p0 in (u0, u1 - 0.07, (u0 + u1) / 2 - 0.035):
+                B.box(a, u, n, p0, p0 + 0.07, 0.02, 0.07, y0, y1, fc, CONCRETE)
+            for q in (y0, y0 + 0.9, y1 - 0.07):
+                B.box(a, u, n, u0, u1, 0.02, 0.07, q, q + 0.07, fc, CONCRETE)
+        elif kind == "roller":
+            frame_box(u0, u1, y0, y1, trim)
+            rc = col if col is not None else np.array([132, 92, 62], np.float32)
+            B.box(a, u, n, u0, u1, 0.01, 0.05, y0, y1 - 0.25, rc, ROLLER)
+            B.box(a, u, n, u0 - 0.02, u1 + 0.02, 0.01, 0.09, y1 - 0.25, y1, rc * 0.8, CONCRETE)    # box of the roll
+        elif kind == "gate":
+            frame_box(u0, u1, y0, y1, trim)
+            B.box(a, u, n, u0, u1, 0.0, 0.02, y0, y1, np.array([24, 22, 20], np.float32), GLASS)
+            B.quad(a, u, n, u0 + 0.04, u1 - 0.04, 0.05, y0, y1, col if col is not None else np.array([36, 36, 38], np.float32), RAILING)
+        else:                                    # window
+            frame_box(u0, u1, y0, y1, trim)
+            window_frame(u0, u1, y0, y1, fr)
+            sc = hexc(o["shutter_color"]) if "shutter_color" in o else shutter_def
+            mode = o.get("shutters", style.get("shutters", "open"))
+            if mode == "roller":
+                B.box(a, u, n, u0, u1, 0.06, 0.09, y0 + (y1 - y0) * 0.05, y1, sc, ROLLER)
+            elif mode == "closed":
+                leaves(u0, u1, y0, y1, sc, SHUTTER, 0.06, 0.1)
+            elif mode in ("open", "half"):
+                hw = (u1 - u0) / 2
+                B.box(a, u, n, u0 - hw - 0.14, u0 - 0.14, 0.07, 0.11, y0, y1, sc, SHUTTER)
+                if mode == "open":
+                    B.box(a, u, n, u1 + 0.14, u1 + hw + 0.14, 0.07, 0.11, y0, y1, sc, SHUTTER)
+                else:
+                    B.box(a, u, n, cu, u1, 0.06, 0.1, y0, y1, sc, SHUTTER)
+            if o.get("balcony"):
+                bw = float(o.get("bal_w", w + 0.7))
+                rc = hexc(o["railing"]) if "railing" in o else iron
+                balcony_at(cu - bw / 2, cu + bw / 2, floor_y(f) + 0.05, o["balcony"], rc, depth=float(o.get("depth", 0.7)))
+            elif f > 0:
+                B.box(a, u, n, u0 - 0.1, u1 + 0.1, 0, 0.16, y0 - 0.08, y0, stone, CONCRETE)        # sill
+
+
 def facade(B: Boxes, a, b, ground, eave, wall_rgb, rnd_key, balcony_share, style: dict | None = None):
     """Details for one wall edge from a to b (utm), matching the shader window grid.
     Returns wall lantern positions [(x, y_utm, height, outward unit)]."""
@@ -110,7 +244,7 @@ def facade(B: Boxes, a, b, ground, eave, wall_rgb, rnd_key, balcony_share, style
     g = ground
     gh = float(style.get("ground_height", 3.6))
     band = hexc(style["ground_color"]) if "ground_color" in style else None
-    band_code = RUSTIC if style.get("rustication") else PLASTER
+    band_code = STONEBLOCK if style.get("ground_finish") == "stone" else RUSTIC if style.get("rustication") else PLASTER
     # plinth, string courses, cornice
     B.box(a, u, n, 0, L, -0.05, 0.05, g - 0.3, g + 0.75, (band if band is not None else wall_rgb) * 0.82, PLASTER)
     floors = int(max(1, math.floor((eave - 0.5) / FLOOR + 0.2)))
@@ -135,6 +269,15 @@ def facade(B: Boxes, a, b, ground, eave, wall_rgb, rnd_key, balcony_share, style
         for s0, s1 in spans:
             if s1 - s0 > 0.02:
                 B.box(a, u, n, s0, s1, 0, 0.04, g + 0.75, top - 0.1, band, band_code)
+    front = style.get("front", "N")
+    if style.get("openings") and ((n[1] > 0.6) if front == "N" else (n[1] < -0.6)):
+        if band is not None:
+            top = g + min(gh, eave - 0.5)
+            B.box(a, u, n, -0.04, L + 0.04, 0.0, 0.14, top - 0.1, top + 0.08, trim, PLASTER)
+            B.box(a, u, n, 0, L, 0, 0.03, g + 0.75, top - 0.1, band, band_code)
+        B.box(a, u, n, 0, L, 0.0, 0.016, g - 0.3, g + eave - 0.32, wall_rgb, PLASTER)   # hides the shader windows
+        openings(B, a, b, u, n, L, g, eave, gh, style, stone, trim, iron)
+        return []
     windows3d = "shutter_color" in style
     if windows3d:
         # a thin skin in the wall colour hides the shader-drawn windows of this facade
