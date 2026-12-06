@@ -2,15 +2,51 @@
 
 Copies every valid model.glb to client/public/world/models/<slug>.glb and writes
 models.json with its placement. Invalid models are skipped with the reason.
+
+The ground height under a model comes from the 1 m DTM when the full data is here (data/work/dtm.tif),
+otherwise from the published terrain tiles (client/public/world/terrain): so this step also runs over a
+downloaded world release, as the Pages workflow does on every merge.
 """
 from __future__ import annotations
 
 import json
 import shutil
+from pathlib import Path
 
-from common import ORIGIN, OUT, write_json
+import numpy as np
+
+from common import ORIGIN, OUT, TILE, WORK, tile_bounds, tile_key, write_json
 from overrides import MODELS, load_models, validate_model
-from build_buildings import Rasters
+
+N = 129     # heights per tile side (build_terrain.py)
+
+
+def ground_from_tiles(x: float, z: float, root: Path = OUT) -> float | None:
+    """Ground height at local (x, z) from the terrain tiles (129 x 129 int16 cm, row 0 = north), bilinear.
+    None when the tile is not there."""
+    e, n = ORIGIN[0] + x, ORIGIN[1] - z
+    ix, iy = int(np.floor(x / TILE)), int(np.floor(-z / TILE))
+    path = root / "terrain" / f"{tile_key(ix, iy)}.bin"
+    if not path.exists():
+        return None
+    h = np.frombuffer(path.read_bytes(), dtype="<i2").reshape(N, N).astype(float) / 100.0
+    x0, _, _, y1 = tile_bounds(ix, iy)
+    step = TILE / (N - 1)
+    c, r = (e - x0) / step, (y1 - n) / step
+    c0, r0 = min(int(c), N - 2), min(int(r), N - 2)
+    fc, fr = c - c0, r - r0
+    top = h[r0, c0] * (1 - fc) + h[r0, c0 + 1] * fc
+    bot = h[r0 + 1, c0] * (1 - fc) + h[r0 + 1, c0 + 1] * fc
+    return float(top * (1 - fr) + bot * fr)
+
+
+def ground_fn():
+    """ground height at local (x, z): the 1 m DTM if the full data is here, else the published tiles"""
+    if (WORK / "dtm.tif").exists():
+        from build_buildings import Rasters
+        R = Rasters()
+        return lambda x, z: float(R.ground_at([ORIGIN[0] + x], [ORIGIN[1] - z])[0])
+    return ground_from_tiles
 
 
 def publish_library():
@@ -33,7 +69,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     for f in out.glob("*.glb"):
         f.unlink()
-    R = None
+    ground = None
     placed = []
     for m in load_models():
         glb = MODELS / m["slug"] / "model.glb"
@@ -43,8 +79,11 @@ def main():
             continue
         y = m.get("y")
         if y is None:
-            R = R or Rasters()
-            y = float(R.ground_at([ORIGIN[0] + m["x"]], [ORIGIN[1] - m["z"]])[0])
+            ground = ground or ground_fn()
+            y = ground(m["x"], m["z"])
+            if y is None:
+                print(f"skip {m['slug']}: no terrain under it (x {m['x']}, z {m['z']})")
+                continue
         shutil.copy(glb, out / f"{m['slug']}.glb")
         placed.append({"slug": m["slug"], "name": m["name"], "x": m["x"], "z": m["z"], "y": round(y, 3),
                        "yaw": m.get("yaw", 0.0), "scale": m.get("scale", 1.0), "author": m["author"], "license": m["license"]})
