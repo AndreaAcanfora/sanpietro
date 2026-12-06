@@ -19,5 +19,8 @@
       "photo": "ortho:Regione Sardegna, volo costa 2022",
       "note": "the square: axis about 20 degrees west of north, playground and sculpture behind the monument as in the photo"
     }
+  ],
+  "replaces": [
+    "osmw1527614446"
   ]
 }
