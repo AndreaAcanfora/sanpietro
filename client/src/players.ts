@@ -1,21 +1,23 @@
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
-import type { Character } from './character';
+import { characterById, characterUrl, loadTemplate, type CharacterTemplate } from './characters';
 import type { PlayerInfo, PoseMsg } from './sync';
 
 interface Remote {
   id: string; name: string;
   root: THREE.Group; label: THREE.Sprite;
+  /** the character they picked (characters.ts), its model and template */
+  c?: string; model?: THREE.Object3D; t?: CharacterTemplate;
   mixer?: THREE.AnimationMixer; idle?: THREE.AnimationAction; walk?: THREE.AnimationAction; run?: THREE.AnimationAction;
   cur: { x: number; y: number; z: number; h: number; s: number };
   target?: PoseMsg;
 }
 
-/** The other players: the same character as ours, name above the head, smoothed towards their last pose. */
+/** The other players: the character each one picked (the light model), name above the head, smoothed towards
+ * their last pose. */
 export class RemotePlayers {
   group = new THREE.Group();
   private list = new Map<string, Remote>();
-  constructor(private character: Character) {}
 
   get count() { return this.list.size; }
   /** world position of a player's head (voice chat) */
@@ -39,17 +41,27 @@ export class RemotePlayers {
     const r: Remote = { id: p.id, name: p.name, root, label, cur: { x: 0, y: 0, z: 0, h: 0, s: 0 } };
     this.list.set(p.id, r);
     this.group.add(root);
-    this.dress(r);
+    this.dress(r, p.c);
   }
-  /** add the 3D character when the model is ready (it is loaded by our own Character) */
-  private dress(r: Remote) {
-    const t = this.character.template;
-    if (!t) { setTimeout(() => this.list.get(r.id) === r && this.dress(r), 1000); return; }
+  /** put on the character they picked (again when they change it); players of older clients get the default */
+  private dress(r: Remote, c: string | undefined) {
+    const id = characterById(c).id;
+    if (r.c === id) return;
+    r.c = id;
+    loadTemplate(characterUrl(characterById(id).lite)).then((t) => {
+      if (this.list.get(r.id) !== r || r.c !== id) return;          // left, or changed again meanwhile
+      this.wear(r, t);
+    }).catch((e) => { console.warn('character', id, e); if (r.c === id) r.c = undefined; });
+  }
+  private wear(r: Remote, t: CharacterTemplate) {
+    if (r.model) { r.root.remove(r.model); r.mixer?.stopAllAction(); }
     const model = cloneSkinned(t.scene);
     model.rotation.set(0, 0, 0); model.position.set(0, 0, 0);
-    model.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.castShadow = true; m.frustumCulled = false; } });
+    model.rotation.y = r.cur.h + Math.PI;
     r.root.add(model);
+    r.model = model; r.t = t;
     r.mixer = new THREE.AnimationMixer(model);
+    r.idle = r.walk = r.run = undefined;
     if (t.idle) r.idle = r.mixer.clipAction(t.idle);
     if (t.walk) r.walk = r.mixer.clipAction(t.walk);
     if (t.run) r.run = r.mixer.clipAction(t.run);
@@ -67,12 +79,13 @@ export class RemotePlayers {
     if (!r) return;
     if (!r.target) { r.cur = { x: p.x, y: p.y, z: p.z, h: p.h, s: p.s }; r.root.visible = true; }
     r.target = p;
+    this.dress(r, p.c);
   }
 
   update(dt: number) {
-    const t = this.character.template, k = Math.min(1, dt * 10);
+    const k = Math.min(1, dt * 10);
     for (const r of this.list.values()) {
-      const p = r.target;
+      const p = r.target, t = r.t;
       if (!p) continue;
       r.cur.x += (p.x - r.cur.x) * k; r.cur.y += (p.y - r.cur.y) * k; r.cur.z += (p.z - r.cur.z) * k;
       const dh = Math.atan2(Math.sin(p.h - r.cur.h), Math.cos(p.h - r.cur.h));

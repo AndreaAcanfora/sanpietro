@@ -47,6 +47,9 @@ The first load downloads about 30-60 MB around the start point; the rest streams
   courses and cornices on the 22 facades around the square.
 - **Game**: first-person walk and free fly, sea shader, sky, sun shadows near the player,
   a teleport menu with 159 named places (beaches, coves, capes, peaks, landmarks).
+- **Characters**: six rigged CC0 characters by Grab3D (bather, fisherman, young man, manager,
+  hiker, mechanic), chosen at the first start and remembered by the browser; the other players see
+  the one you picked. Sources: `client/public/characters/SOURCES.md`.
 
 ## Run it
 

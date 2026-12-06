@@ -2,7 +2,7 @@ import type { Edits, Op } from './edits';
 
 /** what a player shows to the others: feet position, heading, speed (animation), flying, carried object */
 export interface Carry { key?: string; asset?: string; x: number; y: number; z: number; yaw: number }
-export interface PoseMsg { x: number; y: number; z: number; h: number; s: number; fly?: boolean; carry?: Carry | null; v?: boolean }
+export interface PoseMsg { x: number; y: number; z: number; h: number; s: number; fly?: boolean; carry?: Carry | null; v?: boolean; c?: string }
 export interface PlayerInfo extends Partial<PoseMsg> { id: string; name: string }
 
 /**

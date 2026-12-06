@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { loadTemplate, type CharacterTemplate } from './characters';
 import type { Ground, Player } from './player';
 
 const EYE = 1.7;
@@ -8,15 +9,18 @@ const EYE = 1.7;
  * Third-person character, as in GTA: the camera orbits behind the character (mouse / right thumb), the joystick
  * moves relative to the camera and the character turns towards where it walks; walk and run blend by speed,
  * an idle pose (walk clip with the feet together) when standing. Key V (or the 👁 button) toggles first person.
- * Model: client/public/characters/player.glb (rigged, clips "walk" and "run"); without it the game stays first-person.
+ * Models: client/public/characters (characters.ts; rigged, clips "walk" and "run"); without one the game stays
+ * first-person. load() again swaps the model (the player picked another character).
  */
 export class Character {
   root = new THREE.Group();
   enabled = false;
   thirdPerson = true;
   private mixer?: THREE.AnimationMixer;
-  /** for the other players (players.ts): the loaded model, its clips and their ground speeds */
-  template?: { scene: THREE.Object3D; idle?: THREE.AnimationClip; walk?: THREE.AnimationClip; run?: THREE.AnimationClip; walkSpeed: number; runSpeed: number };
+  /** the model in use, its clips and their ground speeds */
+  template?: CharacterTemplate;
+  private model?: THREE.Object3D;
+  private loading = 0;
   /** current horizontal speed (m/s), sent to the others */
   get moveSpeed() { return this.speed; }
   private idle?: THREE.AnimationAction;
@@ -36,29 +40,24 @@ export class Character {
   toggleView() { this.thirdPerson = !this.thirdPerson; }
 
   async load(url: string): Promise<boolean> {
+    const n = ++this.loading;
     try {
-      const g = await new GLTFLoader().loadAsync(url);
-      const model = g.scene;
-      model.traverse((o) => {
-        const m = o as THREE.SkinnedMesh;
-        if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; }
-      });
+      const t = await loadTemplate(url);
+      if (n !== this.loading) return false;           // another character was picked meanwhile
+      const model = cloneSkinned(t.scene);
+      if (this.model) { this.root.remove(this.model); this.mixer?.stopAllAction(); }
+      this.model = model;
       this.root.add(model);
       this.mixer = new THREE.AnimationMixer(model);
-      const clip = (n: string) => g.animations.find((a) => a.name.toLowerCase().includes(n));
-      const walk = clip('walk'), run = clip('run');
-      if (walk) {
-        this.walkSpeed = groundSpeed(model, walk, this.mixer) || this.walkSpeed;
-        this.walk = this.mixer.clipAction(walk);
-        this.idle = this.mixer.clipAction(idleClip(model, walk, this.mixer));
-      }
-      if (run) { this.runSpeed = groundSpeed(model, run, this.mixer) || this.runSpeed; this.run = this.mixer.clipAction(run); }
-      this.template = { scene: model, idle: this.idle?.getClip(), walk, run, walkSpeed: this.walkSpeed, runSpeed: this.runSpeed };
+      this.walkSpeed = t.walkSpeed; this.runSpeed = t.runSpeed;
+      this.idle = t.idle && this.mixer.clipAction(t.idle);
+      this.walk = t.walk && this.mixer.clipAction(t.walk);
+      this.run = t.run && this.mixer.clipAction(t.run);
+      this.template = t;
       for (const a of [this.idle, this.walk, this.run]) if (a) { a.play(); a.setEffectiveWeight(0); }
       this.idle?.setEffectiveWeight(1);
+      if (!this.enabled) { this.heading = this.player.yaw; this.last.copy(this.player.pos); }
       this.enabled = true;
-      this.heading = this.player.yaw;
-      this.last.copy(this.player.pos);
       return true;
     } catch (e) {
       console.warn('character', e);
@@ -120,50 +119,4 @@ export class Character {
     this.camera.position.copy(cam);
     this.camera.lookAt(tgt.clone().addScaledVector(right, 0.45));
   }
-}
-
-/** ground speed of an in-place locomotion clip: how fast a planted foot slides back (m/s) */
-function groundSpeed(model: THREE.Object3D, clip: THREE.AnimationClip, mixer: THREE.AnimationMixer): number {
-  const foot = model.getObjectByName('LeftFoot') ?? model.getObjectByName('mixamorigLeftFoot');
-  if (!foot) return 0;
-  const a = mixer.clipAction(clip); a.play();
-  const zs: number[] = [], ys: number[] = [];
-  const n = 40, w = new THREE.Vector3();
-  for (let i = 0; i <= n; i++) {
-    mixer.setTime((clip.duration * i) / n);
-    model.updateMatrixWorld(true);
-    foot.getWorldPosition(w); zs.push(w.z); ys.push(w.y);
-  }
-  a.stop(); mixer.setTime(0);
-  const minY = Math.min(...ys);
-  let best = 0;                                      // fastest backward motion while the foot is near the ground
-  for (let i = 1; i <= n; i++) {
-    if (ys[i] - minY < 0.04) best = Math.max(best, Math.abs(zs[i] - zs[i - 1]) / (clip.duration / n));
-  }
-  return best;
-}
-
-/** one-frame clip from the walk cycle where the feet are closest: a natural standing pose */
-function idleClip(model: THREE.Object3D, walk: THREE.AnimationClip, mixer: THREE.AnimationMixer): THREE.AnimationClip {
-  const l = model.getObjectByName('LeftFoot'), r = model.getObjectByName('RightFoot');
-  let bestT = 0;
-  if (l && r) {
-    const a = mixer.clipAction(walk); a.play();
-    let best = Infinity; const pl = new THREE.Vector3(), pr = new THREE.Vector3();
-    for (let i = 0; i < 40; i++) {
-      const t = (walk.duration * i) / 40;
-      mixer.setTime(t); model.updateMatrixWorld(true);
-      l.getWorldPosition(pl); r.getWorldPosition(pr);
-      const d = Math.abs(pl.z - pr.z);
-      if (d < best) { best = d; bestT = t; }
-    }
-    a.stop(); mixer.setTime(0);
-  }
-  const tracks = walk.tracks.map((tr) => {
-    const v = (tr as unknown as { createInterpolant(): THREE.Interpolant }).createInterpolant();
-    const val = Array.from(v.evaluate(bestT) as ArrayLike<number>);
-    const T = tr.constructor as new (n: string, t: number[], v: number[]) => THREE.KeyframeTrack;
-    return new T(tr.name, [0], val);
-  });
-  return new THREE.AnimationClip('idle', -1, tracks);
 }

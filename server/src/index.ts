@@ -6,7 +6,7 @@
  *                                { t:'players', list }, { t:'join'|'leave', id, name }, { t:'pose', id, … }, { t:'chat', name, text },
  *                                { t:'time', mode, hours }, { t:'admin', ok }, { t:'rtc', from, data }, { t:'error', msg }
  *                                Client also: { t:'time', mode, hours } (admin only), { t:'rtc', to, data } (voice signalling).
- *                                Presence (players, poses, carried objects) and chat are relayed, not stored.
+ *                                Presence (players, poses with the character picked `c`, carried objects) and chat are relayed, not stored.
  * GET  /state                    current edits (JSON)
  * GET  /admin/log?token=&limit=  last operations with who and when
  * POST /admin/revert?token=&name=X | &since=<op id>   drop those operations and rebuild the map for everybody
@@ -34,7 +34,7 @@ export default {
 interface Att { id: string; name: string; dev: string; times: number[]; chat: number[]; joined: boolean; admin?: boolean; pose?: Pose }
 /** time of day for everybody: the real Carloforte time, or a fixed hour set by the admin */
 interface TimeState { mode: 'real' | 'fixed'; hours?: number }
-interface Pose { x: number; y: number; z: number; h: number; s: number; fly?: boolean; carry?: unknown; v?: boolean }
+interface Pose { x: number; y: number; z: number; h: number; s: number; fly?: boolean; carry?: unknown; v?: boolean; c?: string }
 const clip = (v: unknown, n: number) => (typeof v === 'string' ? v : '').replace(/[^\p{L}\p{N} _.,:;!?'"()@#&+\-]/gu, '').trim().slice(0, n);
 
 export class Island extends DurableObject<Env> {
@@ -121,7 +121,7 @@ export class Island extends DurableObject<Env> {
     if (msg.t === 'pose') {
       const p = msg as unknown as Pose;
       if (![p.x, p.y, p.z, p.h, p.s].every((v) => typeof v === 'number' && Number.isFinite(v))) return;
-      att.pose = { x: p.x, y: p.y, z: p.z, h: p.h, s: p.s, fly: !!p.fly, carry: p.carry ?? null, v: !!(p as { v?: boolean }).v };
+      att.pose = { x: p.x, y: p.y, z: p.z, h: p.h, s: p.s, fly: !!p.fly, carry: p.carry ?? null, v: !!p.v, c: clip(p.c, 24) || undefined };
       ws.serializeAttachment(att);
       if (att.joined) this.broadcast({ t: 'pose', id: att.id, ...att.pose }, ws);
       return;
