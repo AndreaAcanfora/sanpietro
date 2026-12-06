@@ -92,7 +92,7 @@ def rise(x, z):
         return plane_y(x, z) - ground(x, z)
     L2 = (_b[0] - _a[0]) ** 2 + (_b[1] - _a[1]) ** 2
     tt = min(1.0, max(0.0, ((x - _a[0]) * (_b[0] - _a[0]) + (z - _a[1]) * (_b[1] - _a[1])) / L2))
-    return tt * max(RISE, FLOOR + RISE - ground(x, z))
+    return tt * (FLOOR + RISE - ground(x, z))          # flat quay (same rule as build_hero and the client)
 
 # land as build_hero sees it: island + quays along the shore
 to_local = [1, 0, 0, -1, -ORIGIN[0], ORIGIN[1]]
@@ -144,16 +144,26 @@ for i, (x, z) in enumerate(PALMS):
     trees.append({"x": x, "z": z, "r": 2.4, "h": 6.8 + (i * 7 % 5) * 0.35, "species": "washingtonia", "dy": 0.48})
 
 # railing on the promenade side of the kerb, 2.4 m segments, open at the two zebra crossings (orthophoto)
+def railing_run(p0, p1, step=2.4):
+    """segments from p0 to p1 end to end; the last one ends exactly at p1 (overlapping the previous one)"""
+    L = math.hypot(p1[0] - p0[0], p1[1] - p0[1])
+    ux, uz = (p1[0] - p0[0]) / L, (p1[1] - p0[1]) / L
+    n = max(1, math.ceil(L / step - 0.05))
+    starts = [k * step for k in range(n - 1)] + [max(0.0, L - step)]
+    yaw = round(math.atan2(-uz, ux), 4)
+    return [{"asset": "railing_segment", "x": round(p0[0] + ux * d, 3), "z": round(p0[1] + uz * d, 3), "yaw": yaw} for d in starts]
+
+
+# railing on the promenade side of the kerb, from the corner of the ramp wall to the north end, end to end, open at
+# the zebra crossings (orthophoto). (South of the ramp the column square has its own.)
 gaps = [(-722.0, -713.0), (-786.0, -776.0), (-880.0, -871.0)]
-line = LineString(lm_line(-KERB_OFF + 0.25, step=1.0))
-d = 0.0
-while d + 2.4 <= line.length:
-    a, b = line.interpolate(d), line.interpolate(d + 2.4)
-    mid_z = (a.y + b.y) / 2
-    if not any(lo <= mid_z <= hi for lo, hi in gaps + [(RAMP_Z[0] - 1.2, RAMP_Z[1] + 1.2)]):
-        props.append({"asset": "railing_segment", "x": round(a.x, 2), "z": round(a.y, 2),
-                      "yaw": round(math.atan2(-(b.y - a.y), b.x - a.x), 3)})
-    d += 2.4
+_runs, _z = [], RAMP_Z[0] - 0.25
+for g0, g1 in sorted(gaps, reverse=True):          # stations go north = more negative
+    _runs.append((_z, g1)); _z = g0
+_runs.append((_z, Z_NORTH))
+for z0, z1 in _runs:
+    if z0 - z1 > 1.0:
+        props += railing_run(lm_point(z0, -KERB_OFF + 0.25), lm_point(z1, -KERB_OFF + 0.25))
 
 # railing on the wall along the north side of the ramp (IMG_4158)
 side = LineString([lm_point(RAMP_Z[0] - 0.25, -KERB_OFF + 0.25), lm_point(RAMP_Z[0] - 0.25, RAMP_TOP - 0.3)])
@@ -255,16 +265,6 @@ props.append({"kind": "wall", "x": 0, "z": 0, "style": "porphyry",
               "pts": side_wall(STATUE_Z[1], -KERB_OFF, STATUE_V, lambda v: min(FLOOR, ground(*lm_point(STATUE_Z[1] + 1.0, v))))})
 for w in props[-3:]:
     w["x"], w["z"] = w["pts"][0][0], w["pts"][0][1]
-
-
-def railing_run(p0, p1, step=2.4):
-    """segments from p0 to p1 end to end; the last one ends exactly at p1 (overlapping the previous one)"""
-    L = math.hypot(p1[0] - p0[0], p1[1] - p0[1])
-    ux, uz = (p1[0] - p0[0]) / L, (p1[1] - p0[1]) / L
-    n = max(1, math.ceil(L / step - 0.05))
-    starts = [k * step for k in range(n - 1)] + [max(0.0, L - step)]
-    yaw = round(math.atan2(-uz, ux), 4)
-    return [{"asset": "railing_segment", "x": round(p0[0] + ux * d, 3), "z": round(p0[1] + uz * d, 3), "yaw": yaw} for d in starts]
 
 
 _rk = -KERB_OFF + 0.25

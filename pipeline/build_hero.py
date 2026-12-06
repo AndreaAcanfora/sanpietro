@@ -278,7 +278,10 @@ def build_surfaces(hero: dict, R: Rasters, path, land=None, quays=None, planes=(
                         L2 = (bx - ax) ** 2 + (bz - az) ** 2
                         tt = np.clip(((ring[:, 0] - ax) * (bx - ax) + (ring[:, 1] - az) * (bz - az)) / L2, 0, 1)
                         # never below the quay floor + h (the DTM step is smoothed over ~1.5 m)
-                        y = y + tt * np.maximum(hh, rise.get("floor", -1e9) + hh + 0.02 + 0.0008 * order - y)   # small lift: layers keep their order
+                        if "floor" in rise:   # a flat quay at floor + h (the DTM has bumps and smooths the step); small lift per layer
+                            y = y + tt * (rise["floor"] + hh + 0.02 + 0.0008 * order - y)
+                        else:
+                            y = y + tt * hh
                     if quays is not None:     # on a quay the DTM has no ground (water, built after 2008): its deck
                         for qpoly, top in quays:  # height; where the DTM has ground (the DBGT outline is off by
                             if qpoly.intersects(part):  # metres on the ferry forecourt) the paving follows it
@@ -286,7 +289,8 @@ def build_surfaces(hero: dict, R: Rasters, path, land=None, quays=None, planes=(
                     # planes last (all heroes': a ramp or the road at the foot of a wall may cross another
                     # hero's paving): they go below the quay deck height and the smoothed DTM
                     for pl, hp in planes:
-                        if pl.get("hard") or not hp.intersects(part):
+                        if pl.get("hard") or (rise and "floor" in rise) or not hp.intersects(part):
+                            # (a flat quay's paving is never pulled down by the road plane at the foot of its wall)
                             continue
                         (pax, paz), (pbx, pbz) = pl["a"], pl["b"]
                         pt = np.clip(((ring[:, 0] - pax) * (pbx - pax) + (ring[:, 1] - paz) * (pbz - paz))
