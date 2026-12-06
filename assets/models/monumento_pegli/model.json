@@ -1,0 +1,23 @@
+{
+  "name": "Monument in Piazza Pegli",
+  "x": 3241.5,
+  "z": -342.5,
+  "yaw": -0.349,
+  "clear_trees": 4.0,
+  "license": "CC BY-SA 4.0",
+  "author": "Francesco",
+  "sources": [
+    {
+      "photo": "own:own-13931688a093",
+      "note": "front view from the north on the square's axis: arch, gate, rusticated piers, frontispiece, attic, tiers, drum, ball and eagle; sizes read off the photo (assets/src/pegli.py) and the photo projected on the model as its texture"
+    },
+    {
+      "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m, sheet 563080_04",
+      "note": "position (top at local 3241.5, -342.5), body about 4.6 m wide, top 12.9 m above the square; scale of the photo fitted to it"
+    },
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "the square: axis about 20 degrees west of north, playground and sculpture behind the monument as in the photo"
+    }
+  ]
+}
