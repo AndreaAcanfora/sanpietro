@@ -81,6 +81,15 @@
   ]
  },
  {
+  "name": "barrier_arm",
+  "triangles": 244,
+  "size_m": [
+   7.01,
+   1.06,
+   0.45
+  ]
+ },
+ {
   "name": "gazebo",
   "triangles": 14744,
   "size_m": [
