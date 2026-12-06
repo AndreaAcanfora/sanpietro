@@ -6,7 +6,7 @@ import { BASE } from './world';
 import type { IslandLamps } from './daynight';
 import type { Ground } from './player';
 import { applyOp, emptyEdits, inverse, type Edits, type Op, type Pose } from './edits';
-import type { Carry, Sync } from './sync';
+import { esc, type Carry, type Sync } from './sync';
 
 /** One movable thing: a library asset (Object3D) or an island street lamp (instance of the lamp InstancedMesh). */
 /** the posts ([u, w]) and walls ([u0, w0, u1, w1]) of open structures, in the model's frame */
@@ -443,10 +443,12 @@ export class Editor {
   }
   private render() {
     if (!this.active) return;
-    const name = this.placing ? `Nuovo: <b>${this.placing.asset}</b>` : this.carried ? `In mano: <b>${this.carried.asset}</b>` : this.target ? `Vicino: <b>${this.target.asset}</b>` : 'Avvicinati a un oggetto';
+    // asset names and the status (who changed what, server errors) come from the network: escaped
+    const name = this.placing ? `Nuovo: <b>${esc(this.placing.asset)}</b>` : this.carried ? `In mano: <b>${esc(this.carried.asset)}</b>`
+      : this.target ? `Vicino: <b>${esc(this.target.asset)}</b>` : 'Avvicinati a un oggetto';
     const n = this.edits.added.length, m = Object.keys(this.edits.moved).length, r = this.edits.removed.length;
     const net = this.sync ? (this.sync.connected ? `🟢 mappa condivisa · ${this.sync.online} online` : '🟠 riconnessione…') : '⚪ solo su questo dispositivo';
-    const st = `<div class="net">${net}${this.status ? ' · ' + this.status : ''}</div>`;
+    const st = `<div class="net">${net}${this.status ? ' · ' + esc(this.status) : ''}</div>`;
     if (this.touch) {
       this.ui.innerHTML = `${st}<div class="state">${name}</div>
         <button data-a="primary">${this.placing ? '＋ Metti' : this.carried ? '✋ Posa' : '✋ Prendi'}</button>

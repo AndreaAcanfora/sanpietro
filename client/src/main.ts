@@ -10,7 +10,7 @@ import { enterLandscape, isTouch, setupTouch } from './touch';
 import { Character } from './character';
 import { Minimap } from './minimap';
 import { Editor, LampLights } from './editor';
-import { Sync } from './sync';
+import { storeAdminKey, Sync } from './sync';
 import { RemotePlayers } from './players';
 import { Chat } from './chat';
 import { Voice } from './voice';
@@ -66,9 +66,13 @@ async function main() {
   const clockStart: Partial<{ year: number; month: number; day: number; hours: number }> = {};
   // everybody shares the real Carloforte time; ?dev unlocks ?time=, ?date= and the time keys for testing
   const devMode = params.has('dev');
-  // the admin opens the game once with ?admin=<key>: the key stays in this browser and the address is cleaned
+  // shared map: server from the build (VITE_SYNC_URL) or ?sync=wss://…; ?sync=off keeps the edits on this device
+  const officialSync = (import.meta.env as Record<string, string | undefined>).VITE_SYNC_URL;
+  const syncUrl = params.get('sync') ?? officialSync;
+  // the admin opens the game once with ?admin=<key>: the key stays in this browser, for that server only, and the
+  // address is cleaned
   if (params.get('admin')) {
-    localStorage.setItem('sanpietro-admin', params.get('admin')!);
+    if (syncUrl && syncUrl !== 'off') storeAdminKey(syncUrl, params.get('admin')!, officialSync);
     params.delete('admin');
     history.replaceState(null, '', location.pathname + (params.toString() ? `?${params}` : ''));
   }
@@ -149,9 +153,8 @@ async function main() {
   editor.setColliders(terrain.colliders);
   buildingStream.colliders = terrain.colliders;
   trees.colliders = terrain.colliders;
-  // shared map: server from the build (VITE_SYNC_URL) or ?sync=wss://…; ?sync=off keeps the edits on this device
-  const syncUrl = params.get('sync') ?? (import.meta.env as Record<string, string | undefined>).VITE_SYNC_URL;
-  const sync = syncUrl && syncUrl !== 'off' ? new Sync(syncUrl, () => localStorage.getItem('sanpietro-name') ?? '', Editor.deviceId) : undefined;
+  const sync = syncUrl && syncUrl !== 'off'
+    ? new Sync(syncUrl, () => localStorage.getItem('sanpietro-name') ?? '', Editor.deviceId, officialSync) : undefined;
   if (sync) editor.connect(sync);
   editor.anchor = () => ({ x: player.pos.x, y: player.pos.y, z: player.pos.z,
     heading: character.enabled && character.thirdPerson && !player.fly ? character.heading : player.yaw });

@@ -8,8 +8,10 @@
  *                                Client also: { t:'time', mode, hours } (admin only), { t:'rtc', to, data } (voice signalling).
  *                                Presence (players, poses, carried objects) and chat are relayed, not stored.
  * GET  /state                    current edits (JSON)
- * GET  /admin/log?token=&limit=  last operations with who and when
- * POST /admin/revert?token=&name=X | &since=<op id>   drop those operations and rebuild the map for everybody
+ * GET  /admin/log?limit=          last operations with who and when
+ * POST /admin/revert?name=X | ?since=<op id>   drop those operations and rebuild the map for everybody
+ *                                Admin routes need the header Authorization: Bearer <ADMIN_TOKEN> (not in the URL, which
+ *                                ends up in logs and browser history).
  *
  * Every operation is stored (table ops) with the player's name: the map is the fold of the log, so vandalism
  * can be reverted by name or from a point in time. Rate limit per connection; at most MAX_ADDED new objects.
@@ -21,7 +23,8 @@ export interface Env { ISLAND: DurableObjectNamespace<Island>; ADMIN_TOKEN?: str
 
 const RATE = 40;          // operations per minute per connection
 const MAX_ADDED = 5000;
-const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET,POST,OPTIONS' };
+const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
+  'Access-Control-Allow-Headers': 'Authorization' };
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
@@ -35,6 +38,15 @@ interface Att { id: string; name: string; dev: string; times: number[]; chat: nu
 /** time of day for everybody: the real Carloforte time, or a fixed hour set by the admin */
 interface TimeState { mode: 'real' | 'fixed'; hours?: number }
 interface Pose { x: number; y: number; z: number; h: number; s: number; fly?: boolean; carry?: unknown; v?: boolean }
+/** constant-time comparison with the admin token (no early exit that would leak how much of a guess is right) */
+function isAdmin(given: unknown, token: string | undefined): boolean {
+  if (!token || typeof given !== 'string' || !given) return false;
+  const a = new TextEncoder().encode(given), b = new TextEncoder().encode(token);
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < b.length; i++) diff |= (a[i] ?? 0) ^ b[i];
+  return diff === 0;
+}
+const bearer = (req: Request) => req.headers.get('Authorization')?.match(/^Bearer\s+(.+)$/)?.[1];
 const clip = (v: unknown, n: number) => (typeof v === 'string' ? v : '').replace(/[^\p{L}\p{N} _.,:;!?'"()@#&+\-]/gu, '').trim().slice(0, n);
 
 export class Island extends DurableObject<Env> {
@@ -82,7 +94,7 @@ export class Island extends DurableObject<Env> {
     }
     if (url.pathname === '/state') return Response.json(this.edits, { headers: cors });
     if (url.pathname.startsWith('/admin/')) {
-      if (!this.env.ADMIN_TOKEN || url.searchParams.get('token') !== this.env.ADMIN_TOKEN) return new Response('forbidden', { status: 403 });
+      if (!isAdmin(bearer(req), this.env.ADMIN_TOKEN)) return new Response('forbidden', { status: 403, headers: cors });
       if (url.pathname === '/admin/log') {
         const limit = Math.min(Number(url.searchParams.get('limit') ?? 200), 5000);
         const rows = [...this.ctx.storage.sql.exec('SELECT id, ts, name, op FROM ops ORDER BY id DESC LIMIT ?', limit)];
@@ -109,7 +121,7 @@ export class Island extends DurableObject<Env> {
     const att = ws.deserializeAttachment() as Att;
     if (msg.t === 'hello') {
       const m = msg as { name?: string; dev?: string; admin?: string };
-      if (m.admin && this.env.ADMIN_TOKEN && m.admin === this.env.ADMIN_TOKEN) { att.admin = true; ws.send(JSON.stringify({ t: 'admin', ok: true })); }
+      if (isAdmin(m.admin, this.env.ADMIN_TOKEN)) { att.admin = true; ws.send(JSON.stringify({ t: 'admin', ok: true })); }
       const first = !att.joined;
       att.name = clip(m.name, 20) || 'ospite';
       att.dev = clip(m.dev, 20);

@@ -5,6 +5,39 @@ export interface Carry { key?: string; asset?: string; x: number; y: number; z: 
 export interface PoseMsg { x: number; y: number; z: number; h: number; s: number; fly?: boolean; carry?: Carry | null; v?: boolean }
 export interface PlayerInfo extends Partial<PoseMsg> { id: string; name: string }
 
+const ADMIN_STORE = 'sanpietro-admin';
+
+/** escape text that came from the network before it goes into HTML */
+export const esc = (t: unknown) => String(t ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/**
+ * The admin key of the server at `url`. Keys are kept per server ({ [url]: key }), so a link that points the game
+ * to another server (?sync=…) never receives the key of the official one. A key stored by an older version
+ * (a bare string) belongs to the official server, the one the game was built for.
+ */
+export function adminKeyFor(stored: string | null, url: string, official: string | undefined): string | undefined {
+  if (!stored) return undefined;
+  let keys: Record<string, string>;
+  try {
+    const v = JSON.parse(stored);
+    keys = v && typeof v === 'object' ? v : official ? { [official]: String(v) } : {};
+  } catch {
+    keys = official ? { [official]: stored } : {};
+  }
+  const k = keys[url];
+  return typeof k === 'string' && k ? k : undefined;
+}
+
+/** remember `key` as the admin key of the server at `url` (the other servers keep theirs) */
+export function storeAdminKey(url: string, key: string, official: string | undefined) {
+  const old = localStorage.getItem(ADMIN_STORE);
+  const keys: Record<string, string> = {};
+  if (official) { const k = adminKeyFor(old, official, official); if (k) keys[official] = k; }
+  try { const v = JSON.parse(old ?? ''); if (v && typeof v === 'object') Object.assign(keys, v); } catch { /* bare key */ }
+  keys[url] = key;
+  localStorage.setItem(ADMIN_STORE, JSON.stringify(keys));
+}
+
 /**
  * Connection to the shared world server (server/, Cloudflare): object edits, other players' positions and the
  * chat. Reconnects with backoff; on every (re)connection the server sends the full map and the players online.
@@ -34,7 +67,7 @@ export class Sync {
   private retry = 1000;
   private queue: string[] = [];
 
-  constructor(private url: string, private name: () => string, private dev: () => string) { this.connect(); }
+  constructor(private url: string, private name: () => string, private dev: () => string, private official?: string) { this.connect(); }
 
   private connect() {
     const ws = new WebSocket(this.url);
@@ -81,7 +114,9 @@ export class Sync {
 
   /** join under the player's name (not before it is known: the others would see a guest come in) */
   hello() {
-    if (this.connected && this.name()) this.ws!.send(JSON.stringify({ t: 'hello', name: this.name(), dev: this.dev(), admin: localStorage.getItem('sanpietro-admin') ?? undefined }));
+    if (!this.connected || !this.name()) return;
+    const admin = adminKeyFor(localStorage.getItem(ADMIN_STORE), this.url, this.official);
+    this.ws!.send(JSON.stringify({ t: 'hello', name: this.name(), dev: this.dev(), admin }));
   }
 
   send(op: Op) {
