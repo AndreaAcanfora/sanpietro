@@ -20,3 +20,15 @@ describe('Colliders', () => {
     expect(c.resolve(0.1, 0, 1.25, 0.3, -0.31, 0)[0]).toBeCloseTo(0.1);
   });
 });
+
+describe('Colliders groups and circles', () => {
+  it('pushes the walker off a trunk and forgets removed groups', () => {
+    const c = new Colliders();
+    c.set('t', [{ x: 0, z: 0, r: 0.2, top: 5 }]);
+    const [x] = c.resolve(0.3, 0, 0, 0.3, 0.6, 0);
+    expect(x).toBeCloseTo(0.5);
+    c.remove('t');
+    expect(c.resolve(0.3, 0, 0, 0.3, 0.6, 0)[0]).toBeCloseTo(0.3);
+    expect(c.count).toBe(0);
+  });
+});

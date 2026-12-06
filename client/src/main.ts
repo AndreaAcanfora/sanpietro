@@ -4,6 +4,7 @@ import { buildingMaterial, Buildings } from './buildings';
 import { Boats, Trees, Walls, setDeckCuts, setWallCuts, wallMaterial, type Boat, type DetailsIndex } from './details';
 import { DayNight, loadLamps } from './daynight';
 import { Heroes } from './hero';
+import type { Circle, Segment } from './colliders';
 import { Models } from './models';
 import { enterLandscape, isTouch, setupTouch } from './touch';
 import { Character } from './character';
@@ -113,14 +114,25 @@ async function main() {
   setWallCuts(planes.filter((p) => p.cut));
   setDeckCuts(heroes.heroes.flatMap((h) => h.deck_cut ?? []));
   for (const h of heroes.heroes) {
+    // the porphyry walls along the road; the quay face to the sea stays open (swimmers climb out). Objects (railings,
+    // lamps, benches...) get their colliders from the editor, which knows where they are now
     for (const p of h.props ?? []) {
-      // the porphyry walls along the road; the quay face to the sea stays open (swimmers climb out)
       if (p.kind === 'wall' && p.pts && p.style === 'porphyry') terrain.colliders.addLine(p.pts.map(([x, z, , t]) => [x, z, t]));
-      else if (p.asset === 'railing_segment') {   // 2.4 m along +x of the model, ~1 m tall: never jumped over
-        const yaw = p.yaw ?? 0;
-        terrain.colliders.add({ x0: p.x, z0: p.z, x1: p.x + Math.cos(yaw) * 2.4, z1: p.z - Math.sin(yaw) * 2.4, top: p.y + 1.6 });
+    }
+    const fixed: (Segment | Circle)[] = [];
+    for (const t of h.trees) {
+      fixed.push({ x: t.x, z: t.z, r: 0.3, top: t.y + 6 });                            // trunk
+      if (h.benches && t.bench !== 0) fixed.push({ x: t.x, z: t.z, r: (t.bench ?? 3.3) + 0.25, top: t.y + 0.5 });   // ring bench
+    }
+    for (const p of h.props ?? []) {
+      if (p.kind !== 'flower_bed') continue;                                         // stone kerb of the bed, 0.45 m
+      const rx = p.rx ?? 4, rz = p.rz ?? 3, n = 20;
+      for (let k = 0; k < n; k++) {
+        const a0 = (k / n) * Math.PI * 2, a1 = ((k + 1) / n) * Math.PI * 2;
+        fixed.push({ x0: p.x + rx * Math.cos(a0), z0: p.z + rz * Math.sin(a0), x1: p.x + rx * Math.cos(a1), z1: p.z + rz * Math.sin(a1), top: p.y + 0.45 });
       }
     }
+    terrain.colliders.set(`hero:${h.id}`, fixed);
   }
   for (const h of heroes.heroes) places.unshift({ name: h.name, x: h.x, z: h.z, y: 0, kind: 'piazza' });
   const community = new Models();
@@ -134,6 +146,9 @@ async function main() {
   // object editor (E / ✎) and the warm lights of the nearest lamps
   const editor = new Editor(scene, terrain, daynight.lamps, islandLamps, coarse);
   heroes.onBuilt = (g) => editor.register(g);
+  editor.setColliders(terrain.colliders);
+  buildingStream.colliders = terrain.colliders;
+  trees.colliders = terrain.colliders;
   // shared map: server from the build (VITE_SYNC_URL) or ?sync=wss://…; ?sync=off keeps the edits on this device
   const syncUrl = params.get('sync') ?? (import.meta.env as Record<string, string | undefined>).VITE_SYNC_URL;
   const sync = syncUrl && syncUrl !== 'off' ? new Sync(syncUrl, () => localStorage.getItem('sanpietro-name') ?? '', Editor.deviceId) : undefined;

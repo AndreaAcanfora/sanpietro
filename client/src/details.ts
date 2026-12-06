@@ -1,3 +1,4 @@
+import type { Circle, Colliders } from './colliders';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -340,9 +341,20 @@ export class Trees {
     }
     this.chunks.set(key, t);
     this.dirty = true;
+    if (this.colliders) {
+      const trunks: Circle[] = [];
+      for (let i = 0; i < n; i++) {
+        if (t.h[i] < 3) continue;
+        if (this.exclusions.some((e) => Math.hypot(t.x[i] - e.x, t.z[i] - e.z) < e.r)) continue;
+        trunks.push({ x: t.x[i], z: t.z[i], r: Math.min(0.35, 0.12 + t.h[i] * 0.015), top: t.y[i] + t.h[i] });
+      }
+      this.colliders.set(`tree:${key}`, trunks);
+    }
   }
 
   setExclusions(ex: { x: number; z: number; r: number }[]) { this.exclusions = ex; this.dirty = true; }
+  /** when set, the trunks of the loaded chunks' trees (3 m and taller; not shrubs) are solid */
+  colliders?: Colliders;
 
   update(cam: THREE.Vector3) {
     const C = this.index.chunk;
@@ -350,7 +362,9 @@ export class Trees {
       const key = `${c.x}_${c.y}`;
       const d = Math.hypot((c.x + 0.5) * C - cam.x, -(c.y + 0.5) * C - cam.z);
       if (d < this.loadRadius + C && !this.chunks.has(key)) this.loadChunk(c).catch(() => this.chunks.delete(key));
-      else if (d > this.loadRadius + 2 * C && this.chunks.get(key) && this.chunks.get(key) !== 'loading') { this.chunks.delete(key); this.dirty = true; }
+      else if (d > this.loadRadius + 2 * C && this.chunks.get(key) && this.chunks.get(key) !== 'loading') {
+        this.chunks.delete(key); this.dirty = true; this.colliders?.remove(`tree:${key}`);
+      }
     }
     if (!this.dirty && Math.hypot(cam.x - this.last.x, cam.z - this.last.z) < 30) return;
     this.dirty = false;

@@ -12,7 +12,7 @@ world: fetch mosaic terrain buildings places details lights library hero models
 fetch:     ; $(P) ../$(PY) fetch.py
 mosaic:    ; $(P) ../$(PY) mosaic.py
 terrain:   ; $(P) ../$(PY) build_terrain.py
-buildings: ; $(P) ../$(PY) build_buildings.py
+buildings: ; $(P) ../$(PY) build_buildings.py && ../$(PY) build_collision.py
 places:    ; $(P) ../$(PY) build_places.py
 details:   ; $(P) ../$(PY) build_details.py
 lights:    ; $(P) ../$(PY) build_lights.py
