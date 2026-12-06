@@ -91,3 +91,11 @@ def test_added_buildings():
     (oid, poly, attrs), = added_footprints({"add_test": good, "osmw1": {"wall_color": "#ffffff"}})
     assert oid == "add_test" and abs(poly.area - 80) < 1e-6
     assert abs(poly.bounds[0] - ORIGIN[0]) < 1e-6 and abs(poly.bounds[3] - (ORIGIN[1] + 8)) < 1e-6
+
+
+def test_model_clear_trees(tmp_path):
+    glb = tmp_path / "model.glb"
+    meta = {"name": "m", "x": 0, "z": 0, "license": "CC0", "author": "a", "sources": GOOD}
+    assert not [e for e in ov.validate_model({**meta, "clear_trees": 4.0}, glb) if "clear_trees" in e]
+    assert any("clear_trees" in e for e in ov.validate_model({**meta, "clear_trees": 0}, glb))
+    assert any("clear_trees" in e for e in ov.validate_model({**meta, "clear_trees": "big"}, glb))

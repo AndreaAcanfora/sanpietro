@@ -62,6 +62,8 @@ MODEL_FIELDS = {
     "name": "what it is", "x": "local x (east) of the model origin, metres", "z": "local z (south), metres",
     "y": "optional height of the origin; default the ground", "yaw": "rotation around up, radians (0 = model -z faces north)",
     "scale": "uniform scale, default 1", "replaces": "building ids hidden by this model",
+    "clear_trees": "optional radius (m) around the origin: trees found in the LiDAR there are not drawn (a monument "
+                   "or a kiosk that the canopy model took for a tree)",
     "license": "licence of the model: CC BY-SA 4.0 or CC BY 4.0 or CC0", "author": "who made it",
     "sources": "list of {photo, note} used as reference",
 }
@@ -199,6 +201,8 @@ def validate_model(m: dict, glb: Path) -> list[str]:
             errors.append(f"{k}: required")
     if m.get("license") not in ("CC BY-SA 4.0", "CC BY 4.0", "CC0"):
         errors.append("license: CC BY-SA 4.0, CC BY 4.0 or CC0")
+    if "clear_trees" in m and not (isinstance(m["clear_trees"], (int, float)) and 0 < m["clear_trees"] <= 30):
+        errors.append("clear_trees: expected metres between 0 and 30")
     errors += check_sources(m.get("sources"))
     if not glb.exists():
         errors.append("model.glb missing")

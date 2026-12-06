@@ -138,6 +138,7 @@ async function main() {
   const community = new Models();
   await community.init();
   scene.add(community.group);
+  if (community.treeExclusions.length) trees.setExclusions([...heroes.exclusions, ...community.treeExclusions]);
   if (community.models.length) {
     $('credits').textContent += ' · Models: ' + community.models.map((m) => `${m.name} (${m.author}, ${m.license})`).join(', ');
   }

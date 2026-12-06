@@ -621,9 +621,10 @@ def export_context(building_id: str | None = None, x: float | None = None, z: fl
 
 @server.tool()
 def add_model(glb_path: str, name: str, anchor_x: float, anchor_z: float, license: str, author: str, sources: list[dict],
-              yaw: float = 0.0, scale: float = 1.0, replaces: list[str] | None = None, y: float | None = None) -> dict:
+              yaw: float = 0.0, scale: float = 1.0, replaces: list[str] | None = None, y: float | None = None,
+              clear_trees: float | None = None) -> dict:
     """Register a hand-made model (GLB, max 6 MB and 150k triangles) at a local position. `replaces` hides
-    generated buildings (their ids). Licence: CC BY-SA 4.0 (required if it was modelled from CC BY-SA photos),
+    generated buildings (their ids); `clear_trees` (m) hides the LiDAR trees around the origin. Licence: CC BY-SA 4.0 (required if it was modelled from CC BY-SA photos),
     CC BY 4.0 or CC0. Copies it to assets/models/<slug>/; call rebuild afterwards."""
     slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:48] or "model"
     folder = ov.MODELS / slug
@@ -635,6 +636,8 @@ def add_model(glb_path: str, name: str, anchor_x: float, anchor_z: float, licens
             "license": license, "author": author, "sources": sources}
     if y is not None:
         meta["y"] = y
+    if clear_trees:
+        meta["clear_trees"] = clear_trees
     errors = ov.validate_model(meta, folder / "model.glb")
     if errors:
         shutil.rmtree(folder)
