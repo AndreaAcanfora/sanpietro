@@ -62,6 +62,10 @@ Controls: click to enter, `W A S D` move, `Shift` run, `Space` jump (up when fly
 `T` fast time.
 URL parameters for testing: `?x=&z=&y=&yaw=&pitch=&fly&hud&nointro&shadows=0&time=21.5&date=2026-07-15&speed=60`.
 
+Checks: `make test` (pytest, vitest, tsc); the built game in a browser, as CI does:
+`cd client && npx vite build && npx vite preview --port 4173 &` then `node scripts/smoke.mjs http://localhost:4173/`.
+Node version: `.nvmrc`.
+
 ## Contribute with Claude
 
 The repository ships an MCP server (`contrib/server.py`, enabled by `.mcp.json`) so that anyone
