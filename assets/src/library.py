@@ -14,11 +14,13 @@ import math
 from pathlib import Path
 
 import numpy as np
+from PIL import Image
 import trimesh
 from trimesh.visual.material import PBRMaterial
 
 OUT = Path(__file__).resolve().parent.parent / "library"
 
+TEX = Path(__file__).resolve().parent.parent / "textures"
 MATERIALS = {
     "cast_iron": PBRMaterial(name="cast_iron", baseColorFactor=[58, 62, 62, 255], metallicFactor=0.55, roughnessFactor=0.5),
     "black_steel": PBRMaterial(name="black_steel", baseColorFactor=[34, 36, 38, 255], metallicFactor=0.5, roughnessFactor=0.45),
@@ -46,6 +48,11 @@ MATERIALS = {
     "grass": PBRMaterial(name="grass", baseColorFactor=[86, 118, 58, 255], metallicFactor=0.0, roughnessFactor=0.95),
     "travertine": PBRMaterial(name="travertine", baseColorFactor=[226, 214, 192, 255], metallicFactor=0.0, roughnessFactor=0.8),
     "dark_iron": PBRMaterial(name="dark_iron", baseColorFactor=[40, 40, 42, 255], metallicFactor=0.5, roughnessFactor=0.55),
+    # textures from the owner's photo IMG_4154 (assets/textures, CC BY-SA 4.0): rusty base plate, iron neck
+    "rust_tex": PBRMaterial(name="rust_tex", baseColorTexture=Image.open(TEX / "bitta_ruggine.jpg"), metallicFactor=0.0,
+                            roughnessFactor=0.85),
+    "iron_tex": PBRMaterial(name="iron_tex", baseColorTexture=Image.open(TEX / "bitta_ferro.jpg"), metallicFactor=0.15,
+                            roughnessFactor=0.45),
     "rust": PBRMaterial(name="rust", baseColorFactor=[112, 58, 34, 255], metallicFactor=0.3, roughnessFactor=0.85),
     "painted_iron": PBRMaterial(name="painted_iron", baseColorFactor=[34, 38, 44, 255], metallicFactor=0.4, roughnessFactor=0.35),
     "rust_wood": PBRMaterial(name="rust_wood", baseColorFactor=[110, 66, 40, 255], metallicFactor=0.1, roughnessFactor=0.7),
@@ -202,7 +209,20 @@ class Model:
         tris = 0
         for mat, meshes in self.parts.items():
             m = trimesh.util.concatenate(meshes)
-            m.visual = trimesh.visual.TextureVisuals(material=MATERIALS[mat])
+            material = MATERIALS[mat]
+            if getattr(material, "baseColorTexture", None) is not None:
+                # textured: planar UVs per face along its main axis, 0.3 m per tile
+                m.unmerge_vertices()
+                n = m.face_normals
+                ax = np.argmax(np.abs(n), axis=1)
+                uv = np.zeros((len(m.vertices), 2))
+                for f, a in enumerate(ax):
+                    i = m.faces[f]
+                    v = m.vertices[i]
+                    uv[i] = v[:, [1, 2]] if a == 0 else (v[:, [0, 2]] if a == 1 else v[:, [0, 1]])
+                m.visual = trimesh.visual.TextureVisuals(uv=uv / 0.3, material=material)
+            else:
+                m.visual = trimesh.visual.TextureVisuals(material=material)
             scene.add_geometry(m, node_name=f"{name}_{mat}", geom_name=f"{name}_{mat}")
             tris += len(m.faces)
         OUT.mkdir(parents=True, exist_ok=True)
@@ -427,16 +447,16 @@ def bitta() -> Model:
     the quay edge, local x). ~0.42 m tall."""
     m = Model()
     # base: a low plate with sloping sides and bolt bosses at the corners
-    m.add("rust", box(0.44, 0.06, 0.40, (0, 0.03, 0)), box(0.40, 0.05, 0.36, (0, 0.085, 0)))
+    m.add("rust_tex", box(0.44, 0.06, 0.40, (0, 0.03, 0)), box(0.40, 0.05, 0.36, (0, 0.085, 0)))
     for sx in (-1, 1):
         for sz in (-1, 1):
             m.add("dark_iron", lathe([(0.025, 0.095), (0.025, 0.11), (0.0, 0.112)], seg=8).apply_translation((sx * 0.14, 0, sz * 0.125)))
     # neck: slightly flared at the foot
-    m.add("painted_iron", lathe([(0.11, 0.10), (0.085, 0.14), (0.08, 0.26), (0.09, 0.28)], seg=24, cap_top=False, cap_bottom=False))
+    m.add("iron_tex", lathe([(0.11, 0.10), (0.085, 0.14), (0.08, 0.26), (0.09, 0.28)], seg=24, cap_top=False, cap_bottom=False))
     # cap: flattened dome, oval
     cap = lathe([(0.09, 0.26), (0.17, 0.275), (0.2, 0.31), (0.195, 0.35), (0.16, 0.39), (0.09, 0.415), (0.0, 0.42)], seg=32)
     cap.apply_scale([1.2, 1.0, 0.9])
-    m.add("painted_iron", cap)
+    m.add("iron_tex", cap)
     return m
 
 

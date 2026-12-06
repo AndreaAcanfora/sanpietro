@@ -232,15 +232,16 @@ def paved(x, z, d):
     return ground(px, pz) + rise(px, pz) + 0.05
 
 
-top_side = lambda x, z: paved(x, z, 0.8)  # noqa: E731
+top_side = lambda x, z: FLOOR + 0.05  # noqa: E731   the quay is flat (its first point is at the ramp corner)
 props.append({"kind": "wall", "x": kerb[0][0], "z": kerb[0][1], "style": "porphyry", "pts": wall_pts(kerb, road_side, top_side)})
 # the side of the ramp: from the kerb (full height) to the top of the ramp (nothing)
-ramp_side = [lm_point(RAMP_Z[0], v) for v in [-KERB_OFF + 0.5 * k for k in range(int((RAMP_TOP + KERB_OFF) / 0.5) + 1)]]
+# (from 0.16 m outside the kerb: its granite cap covers the corner with the kerb wall's)
+ramp_side = [lm_point(RAMP_Z[0], v) for v in [-KERB_OFF - 0.16] + [-KERB_OFF + 0.5 * k for k in range(int((RAMP_TOP + KERB_OFF) / 0.5) + 1)]]
 ramp_pts = []
 for x, z in ramp_side:
     t = lm_frame(z)[1]
-    low = plane_y(x - t[0] * 1.0, z - t[1] * 1.0)                 # the ramp, 1 m south
-    high = ground(x + t[0] * 1.0, z + t[1] * 1.0) + rise(x + t[0] * 1.0, z + t[1] * 1.0) + 0.05
+    low = min(plane_y(x - t[0] * 1.0, z - t[1] * 1.0), road_y(z))  # the ramp, 1 m south (the road at the corner)
+    high = FLOOR + 0.05                                            # the flat quay
     ramp_pts.append([round(x, 2), round(z, 2), round(low, 2), round(max(high, low + 0.02), 2)])
 props.append({"kind": "wall", "x": ramp_pts[0][0], "z": ramp_pts[0][1], "style": "porphyry", "pts": ramp_pts})
 
@@ -258,11 +259,11 @@ def side_wall(z_edge, v0, v1, low_at):
 
 
 props.append({"kind": "wall", "x": 0, "z": 0, "style": "porphyry",
-              "pts": side_wall(STATUE_Z[0], -KERB_OFF, RAMP_TOP, lambda v: plane_y(*lm_point(STATUE_Z[0] - 1.0, v)))})
+              "pts": side_wall(STATUE_Z[0], -KERB_OFF - 0.16, RAMP_TOP, lambda v: plane_y(*lm_point(STATUE_Z[0] - 1.0, v)))})
 props.append({"kind": "wall", "x": 0, "z": 0, "style": "porphyry",
               "pts": wall_pts(lm_line(-KERB_OFF, STATUE_Z[1], STATUE_Z[0], step=1.0), road_side, lambda x, z: FLOOR + 0.05)})
 props.append({"kind": "wall", "x": 0, "z": 0, "style": "porphyry",
-              "pts": side_wall(STATUE_Z[1], -KERB_OFF, STATUE_V, lambda v: min(FLOOR, ground(*lm_point(STATUE_Z[1] + 1.0, v))))})
+              "pts": side_wall(STATUE_Z[1], -KERB_OFF - 0.16, STATUE_V, lambda v: min(FLOOR, ground(*lm_point(STATUE_Z[1] + 1.0, v))))})
 for w in props[-3:]:
     w["x"], w["z"] = w["pts"][0][0], w["pts"][0][1]
 
