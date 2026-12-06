@@ -4,6 +4,8 @@ export interface Ground {
   heightAt(x: number, z: number): number;
   /** walls and railings: corrected (x, z) for a walker with feet at feet, coming from (px, pz) */
   collide?(x: number, z: number, feet: number, px: number, pz: number): [number, number];
+  /** first obstacle on the line (0..1), for the camera */
+  ray?(x0: number, z0: number, y0: number, x1: number, z1: number, y1: number): number;
 }
 
 const EYE = 1.7;
@@ -84,11 +86,16 @@ export class Player {
       const g = Math.max(this.ground.heightAt(this.pos.x, this.pos.z), 0) + 1;
       if (this.pos.y < g) this.pos.y = g;
     } else {
-      const px = this.pos.x, pz = this.pos.z;
-      this.pos.x += mx * speed * dt;
-      this.pos.z += mz * speed * dt;
-      if (this.ground.collide) {
-        [this.pos.x, this.pos.z] = this.ground.collide(this.pos.x, this.pos.z, this.pos.y - EYE, px, pz);
+      // in steps of at most 10 cm: a run (9 m/s) or a slow frame must not jump over a wall line in one go
+      const total = speed * dt * (l > 0 ? 1 : 0);
+      const steps = Math.max(1, Math.ceil(total / 0.1));
+      for (let i = 0; i < steps; i++) {
+        const px = this.pos.x, pz = this.pos.z;
+        this.pos.x += (mx * total) / steps;
+        this.pos.z += (mz * total) / steps;
+        if (this.ground.collide) {
+          [this.pos.x, this.pos.z] = this.ground.collide(this.pos.x, this.pos.z, this.pos.y - EYE, px, pz);
+        }
       }
       const g = this.ground.heightAt(this.pos.x, this.pos.z);
       // swim at the surface when the ground is under the sea
