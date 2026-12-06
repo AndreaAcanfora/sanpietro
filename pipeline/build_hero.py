@@ -223,6 +223,19 @@ def terrain_mesh_height(R: Rasters, e, n):
     return ((h(c0, r0) * (1 - fc) + h(c0 + 1, r0) * fc) * (1 - fr) + (h(c0, r0 + 1) * (1 - fc) + h(c0 + 1, r0 + 1) * fc) * fr)
 
 
+def top_lift(hero: dict, ring) -> float:
+    """how far above a flat or tilted plane its paving is drawn (build_surfaces: 0.02 + 0.0008 * order): of the
+    surface covering most of it, so the walker's feet are on that paving"""
+    from shapely.geometry import Polygon
+    zone = Polygon(ring).buffer(0)
+    best, order = 0.0, 0
+    for i, srf in enumerate(hero.get("surfaces", [])):
+        a = Polygon(srf["polygon"]).buffer(0).intersection(zone).area
+        if a > best:
+            best, order = a, i
+    return round(0.02 + 0.0008 * order, 4)
+
+
 def build_surfaces(hero: dict, R: Rasters, path, land=None, quays=None, planes=()):
     """Paving polygons draped on the 1 m DTM, cut on a 1 m grid so they follow the ground.
     Vertex colour = base colour + pattern code (alpha); TEXCOORD_0 = pattern coordinates in metres
@@ -438,7 +451,7 @@ def main():
             up = up.buffer(0.2).simplify(0.3)
             for part in getattr(up, "geoms", [up]):
                 if part.geom_type == "Polygon" and part.area > 1:
-                    raises.append({**rs[0]["rise"], "ring": [[round(x, 2), round(z, 2)] for x, z in part.exterior.coords[:-1]]})
+                    raises.append({**rs[0]["rise"], "lift": top_lift(hero, list(part.exterior.coords)), "ring": [[round(x, 2), round(z, 2)] for x, z in part.exterior.coords[:-1]]})
         # the flat DBGT quay deck (port details) is not drawn under the paving: the paving follows the DTM there
         deck_cut = []
         if hero.get("surfaces"):
@@ -463,7 +476,8 @@ def main():
                       "exclude": hero["exclude"], "excl": hero.get("exclude_points", []), "glb": glb, "trees": trees,
                       "lanterns": lanterns if hero.get("wall_lanterns", True) else [], "benches": hero.get("benches", True),
                       "ground": ground, "props": props, "raises": raises,
-                      "planes": hero.get("planes", []), "deck_cut": deck_cut})
+                      "planes": [{**pl, "lift": top_lift(hero, pl["ring"])} for pl in hero.get("planes", [])],
+                      "deck_cut": deck_cut})
         print(f"{hero['id']}: {n_fac} facades, {len(idx) // 3 if glb else 0} triangles, {len(trees)} trees, {len(lanterns)} lanterns")
     write_json(OUT / "hero.json", index)
 

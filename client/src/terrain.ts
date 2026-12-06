@@ -248,7 +248,7 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
   private planeAt(x: number, z: number): number | undefined {
     for (const p of this.planes) {
       if (x < p.box[0] || x > p.box[2] || z < p.box[1] || z > p.box[3] || !inRing(p.ring, x, z)) continue;
-      return planeY(p, x, z);
+      return planeY(p, x, z) + (p.lift ?? 0);   // the paving's top, not the plane under it
     }
     return undefined;
   }
@@ -417,7 +417,7 @@ export function raiseAt(rs: (Raise & { box: [number, number, number, number] })[
     const [ax, az] = r.a, [bx, bz] = r.b;
     const L2 = (bx - ax) ** 2 + (bz - az) ** 2;
     const t = Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / L2));
-    return r.floor === undefined ? t * r.h : t * (r.floor + r.h - y);   // a flat quay
+    return r.floor === undefined ? t * r.h : t * (r.floor + r.h + (r.lift ?? 0) - y);   // a flat quay (its paving's top)
   }
   return 0;
 }
