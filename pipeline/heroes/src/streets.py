@@ -82,3 +82,17 @@ def lungomare_area(width=32.0):
     a = lm_line(-KERB_OFF)
     b = lm_line(-KERB_OFF + width)
     return Polygon(a + b[::-1]).buffer(0)
+
+
+# the ferry berth south of the Stella Maris column (owner's photos IMG_4223-4226, LiDAR): the boarding apron climbs
+# from the road at the kerb (0.83 m) to the quay edge (~1.6 m), asphalt, the last stretch a steel plate. In the
+# promenade frame: from the south side of the column square (z -648.8) to the pier road (z -641.5), from the kerb
+# to the water (clipped by the coastline).
+APRON_Z = (-648.8, -641.5)
+APRON_TOP_V = 5.5           # end of the slope; the steel plate from here to the water
+
+
+def ferry_apron(v_far=14.0):
+    from shapely.geometry import Polygon
+    k = -KERB_OFF - 0.05
+    return Polygon([lm_point(APRON_Z[0], k), lm_point(APRON_Z[0], v_far), lm_point(APRON_Z[1], v_far), lm_point(APRON_Z[1], k)])

@@ -15,7 +15,8 @@ from shapely.ops import unary_union
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent.parent))
-from streets import KERB_OFF, PALMS, Z_NORTH, Z_SOUTH, lm_frame, lm_line, lm_point, lungomare_area  # noqa: E402
+from streets import (APRON_TOP_V, APRON_Z, KERB_OFF, PALMS, Z_NORTH, Z_SOUTH, ferry_apron, lm_frame, lm_line,  # noqa: E402
+                     lm_point, lungomare_area)
 from common import ORIGIN, WORK  # noqa: E402
 from build_details import dbgt  # noqa: E402
 from build_buildings import Rasters  # noqa: E402
@@ -78,6 +79,21 @@ for z0, z1 in zip(_zs, _zs[1:]):
 _notch = Polygon(NOTCH)
 
 
+_az = (APRON_Z[0] + APRON_Z[1]) / 2
+_pa, _pb = lm_point(_az, -KERB_OFF), lm_point(_az, APRON_TOP_V)
+APRON_TOP = 1.58
+APRON_PLANE = {"ring": [[round(x, 2), round(z, 2)] for x, z in ferry_apron().exterior.coords[:-1]],
+               "a": [round(_pa[0], 2), round(_pa[1], 2)], "b": [round(_pb[0], 2), round(_pb[1], 2)],
+               "ya": road_y(_az), "yb": APRON_TOP, "hard": True, "cut": True}
+
+
+def apron_y(x, z):
+    (ax, az), (bx, bz) = APRON_PLANE["a"], APRON_PLANE["b"]
+    t = ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2)
+    return APRON_PLANE["ya"] + (APRON_PLANE["yb"] - APRON_PLANE["ya"]) * min(1.0, max(0.0, t))
+
+
+
 def plane_y(x, z):
     (ax, az), (bx, bz) = PLANE["a"], PLANE["b"]
     t = ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2)
@@ -100,7 +116,8 @@ island = shape(json.loads((WORK / "island.geojson").read_text())["geometry"])
 quays = [affine_transform(g, to_local).buffer(0) for g, p in dbgt("02_opera_portuale_plg") if p.get("tipo") == "banchina/pontile"]
 land = unary_union([affine_transform(island, to_local).buffer(0)] + quays)
 
-area = lungomare_area().intersection(land)
+APRON = ferry_apron().intersection(land)
+area = lungomare_area().intersection(land).difference(ferry_apron())
 area = max(getattr(area, "geoms", [area]), key=lambda g: g.area)
 ang = lambda z: math.degrees(math.atan2(lm_frame(z)[1][1], lm_frame(z)[1][0]))   # noqa: E731
 A0 = -ang(-760)
@@ -263,7 +280,7 @@ props.append({"kind": "wall", "x": 0, "z": 0, "style": "porphyry",
 props.append({"kind": "wall", "x": 0, "z": 0, "style": "porphyry",
               "pts": wall_pts(lm_line(-KERB_OFF, STATUE_Z[1], STATUE_Z[0], step=1.0), road_side, lambda x, z: FLOOR + 0.05)})
 props.append({"kind": "wall", "x": 0, "z": 0, "style": "porphyry",
-              "pts": side_wall(STATUE_Z[1], -KERB_OFF - 0.16, STATUE_V, lambda v: min(FLOOR, ground(*lm_point(STATUE_Z[1] + 1.0, v))))})
+              "pts": side_wall(STATUE_Z[1], -KERB_OFF - 0.16, STATUE_V, lambda v: min(FLOOR, apron_y(*lm_point(STATUE_Z[1] + 1.0, v))))})
 for w in props[-3:]:
     w["x"], w["z"] = w["pts"][0][0], w["pts"][0][1]
 
@@ -277,9 +294,14 @@ props += railing_run(lm_point(_zn, -3.45), lm_point(_zn, _rk))           # ramp 
 print("railing runs (m):", [round(math.dist(a, b), 2) for a, b in [(lm_point(_zn, -3.45), lm_point(_zn, _rk)),
       (lm_point(_zn, _rk), lm_point(_zsq, _rk)), (lm_point(_zsq, _rk), lm_point(_zsq, STATUE_V))]])
 props += railing_run(lm_point(_zn, _rk), lm_point(_zsq, _rk))            # along the kerb
-props += railing_run(lm_point(_zsq, _rk), lm_point(_zsq, STATUE_V))      # south side
+# south side, towards the ferry apron: cast-iron posts with chains (IMG_4223)
+_pa0, _pa1 = lm_point(_zsq, _rk), lm_point(_zsq, STATUE_V)
+_n = max(1, round(math.dist(_pa0, _pa1) / 2.4))
+for k in range(_n + 1):
+    q = (_pa0[0] + (_pa1[0] - _pa0[0]) * k / _n, _pa0[1] + (_pa1[1] - _pa0[1]) * k / _n)
+    props.append({"asset": "bollard_quay", "x": round(q[0], 3), "z": round(q[1], 3), "yaw": 0.0, "chain_to_next": k < _n})
 for p in props:   # the railings above were added after the props were raised: on the square they stand at FLOOR
-    if p.get("asset") == "railing_segment" and "dy" not in p:
+    if p.get("asset") in ("railing_segment", "bollard_quay") and "dy" not in p:
         p["dy"] = round(rise(p["x"], p["z"]), 3)
 coast_lines = land.boundary.intersection(area.buffer(0.3))
 for ln in getattr(coast_lines, "geoms", [coast_lines]):
@@ -289,6 +311,33 @@ for ln in getattr(coast_lines, "geoms", [coast_lines]):
     inland = lambda x, z: paved(x, z, -1.0)  # noqa: E731
     props.append({"kind": "wall", "x": pts[0][0], "z": pts[0][1], "style": "granite",
                   "pts": wall_pts(pts, lambda x, z: -0.4, inland)})
+
+# the boarding apron of the ferry berth (streets.ferry_apron): a tilted plane from the road at the kerb to the top
+# of the slope, flat on the steel plate to the water; asphalt, the plate rusty steel (IMG_4224, 4225)
+_plate = Polygon([lm_point(APRON_Z[0], APRON_TOP_V), lm_point(APRON_Z[0], 14), lm_point(APRON_Z[1], 14), lm_point(APRON_Z[1], APRON_TOP_V)])
+for g, mat, col in ((APRON.difference(_plate), "asphalt", "#6f7173"), (APRON.intersection(_plate), "steel_plate", "#7a4a30")):
+    for poly in coords(g):
+        surfaces.append({"material": mat, "color": col, "angle": A0 + 90.0, "polygon": poly})
+# its sides: towards the promenade (north, east of the column square) and the pier road (south), where they differ
+for zz, side in ((APRON_Z[0], -1.0), (APRON_Z[1], 1.0)):
+    pts = []
+    for k in range(0, 50):
+        v = STATUE_V + 0.5 * k if side < 0 else -KERB_OFF + 0.5 * k
+        x, z = lm_point(zz, v)
+        if not land.buffer(-0.3).contains(Point(x, z)):
+            break
+        t = lm_frame(zz)[1]
+        other = ground(x - t[0] * side * 1.0, z - t[1] * side * 1.0)
+        ay = apron_y(x, z) + 0.03
+        pts.append([round(x, 2), round(z, 2), round(min(ay, other), 2), round(max(ay, other) + 0.02, 2)])
+    if len(pts) > 1:
+        props.append({"kind": "wall", "x": pts[0][0], "z": pts[0][1], "style": "granite", "pts": pts})
+# two yellow barriers on the apron (IMG_4226), along the road
+for zz in (-646.6, -643.6):
+    p = lm_point(zz, -4.0)
+    t = lm_frame(zz)[1]
+    props.append({"asset": "barrier_yellow", "x": round(p[0], 2), "z": round(p[1], 2), "yaw": round(math.atan2(-t[1], t[0]), 3),
+                  "dy": round(apron_y(*p) - ground(*p) + 0.03, 3)})
 
 hero = {
     "id": "lungomare",
@@ -304,7 +353,7 @@ hero = {
     "trees": trees,
     "props": props,
     "surfaces": surfaces,
-    "planes": [PLANE, STATUE_PLANE] + ROAD_PLANES,     # tilted/flat planes the paving and the walker follow, terrain lowered under
+    "planes": [PLANE, STATUE_PLANE, APRON_PLANE] + ROAD_PLANES,     # tilted/flat planes the paving and the walker follow, terrain lowered under
     "sources": [
         {"photo": "ortho:Regione Sardegna, volo costa 2022", "note": "palm planters, kerb, zebra crossings, quay edge, granite bands (8 px/m)"},
         {"photo": "survey:photos by the repository owner, Lungomare di Carloforte, December 2026 (IMG_4153-4159)",

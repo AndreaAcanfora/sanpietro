@@ -112,6 +112,15 @@ diffuseColor.a = 1.0;
   } else if (k > 0.35) {     // zebra stripes 50 cm on, 50 cm off
     if (fract(p.x / 1.0) > 0.5) discard;
     tone = 0.95 + 0.05 * pn(p * 6.0);
+  } else if (k > 0.325) {    // steel plate (ferry ramp, IMG_4224/4225): rust, grey worn patches where the wheels run,
+    // anti-slip rows and welded seams every 1.5 m
+    float n1 = pn(p * 0.35), n2 = pn(p * 2.3), n3 = pn(p * 11.0) * fine;
+    vec3 rust = mix(vec3(0.33, 0.16, 0.08), vec3(0.50, 0.27, 0.13), n2) * (0.85 + 0.3 * n3);
+    vec3 worn = vec3(0.17, 0.17, 0.17) * (0.8 + 0.4 * n2);
+    diffuseColor.rgb = mix(rust, worn, smoothstep(0.4, 0.7, n1));
+    vec2 sq = abs(fract(p / 1.5 + 0.5) - 0.5) * 1.5;
+    if (min(sq.x, sq.y) < 0.012) diffuseColor.rgb *= 0.5;
+    tone = 0.92 + 0.08 * step(0.5, fract(p.y * 8.0)) * fine;
   } else if (k > 0.28) {     // grass
     tone = 0.75 + 0.35 * pn(p * 2.5) + 0.2 * ph(floor(p * 40.0)) * fine;
   } else if (k > 0.13) {     // terrazzo slabs 40 x 40: the owner's photo IMG_4125 (3 x 3 slabs = 1.2 m), tinted by the

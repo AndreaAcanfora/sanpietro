@@ -53,6 +53,7 @@ MATERIALS = {
                             roughnessFactor=0.85),
     "iron_tex": PBRMaterial(name="iron_tex", baseColorTexture=Image.open(TEX / "bitta_ferro.jpg"), metallicFactor=0.15,
                             roughnessFactor=0.45),
+    "yellow_paint": PBRMaterial(name="yellow_paint", baseColorFactor=[226, 186, 28, 255], metallicFactor=0.2, roughnessFactor=0.5),
     "rust": PBRMaterial(name="rust", baseColorFactor=[112, 58, 34, 255], metallicFactor=0.3, roughnessFactor=0.85),
     "painted_iron": PBRMaterial(name="painted_iron", baseColorFactor=[34, 38, 44, 255], metallicFactor=0.4, roughnessFactor=0.35),
     "rust_wood": PBRMaterial(name="rust_wood", baseColorFactor=[110, 66, 40, 255], metallicFactor=0.1, roughnessFactor=0.7),
@@ -457,6 +458,18 @@ def bitta() -> Model:
     cap = lathe([(0.09, 0.26), (0.17, 0.275), (0.2, 0.31), (0.195, 0.35), (0.16, 0.39), (0.09, 0.415), (0.0, 0.42)], seg=32)
     cap.apply_scale([1.2, 1.0, 0.9])
     m.add("iron_tex", cap)
+    return m
+
+
+def barrier_yellow() -> Model:
+    """Owner's photos IMG_4225, 4226 (ferry berth): painted yellow steel tube barrier, two legs and two rails,
+    1.6 m long along local x, 1.0 m tall."""
+    m = Model()
+    L, H, r = 1.6, 1.0, 0.03
+    m.add("yellow_paint", tube([(0, 0, 0), (0, H - 0.08, 0), (0.08, H, 0), (L - 0.08, H, 0), (L, H - 0.08, 0), (L, 0, 0)], r, 10),
+          tube([(0, 0.5, 0), (L, 0.5, 0)], r * 0.8, 8))
+    for x in (0, L):
+        m.add("dark_iron", lathe([(0.06, 0), (0.06, 0.012), (0.0, 0.014)], seg=10).apply_translation((x, 0, 0)))
     return m
 
 
@@ -888,6 +901,7 @@ ASSETS = {
     "granite_cube": granite_cube,
     "bollard_quay": bollard_quay,
     "bitta": bitta,
+    "barrier_yellow": barrier_yellow,
     "gazebo": gazebo,
     "cafe_table": cafe_table,
     "cafe_chair": cafe_chair,
