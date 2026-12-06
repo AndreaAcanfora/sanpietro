@@ -1,37 +1,245 @@
 {
-  "id": "osmw1571739707",
-  "trim_color": "#f8f4ea",
-  "balcony": "iron",
-  "railing_color": "#ecebe6",
-  "split_x": [
-    3357.0,
-    3367.0
-  ],
-  "parts": [
+ "id": "osmw1571739707",
+ "trim_color": "#f8f4ea",
+ "balcony": "iron",
+ "railing_color": "#ecebe6",
+ "split_x": [
+  3350.0,
+  3360.5,
+  3367.0
+ ],
+ "parts": [
+  {
+   "wall_color": "#a5c181",
+   "trim_color": "#f1df9e",
+   "shutter_color": "#6b4a33",
+   "openings": [
     {
-      "wall_color": "#ead6a0",
-      "ground_color": "#e4ddcc",
-      "ground_height": 3.4,
-      "shutter_color": "#3f7f86",
-      "shutters": "mixed"
+     "x": 3349.1,
+     "f": 0,
+     "kind": "door",
+     "w": 1.1,
+     "h": 2.7,
+     "color": "#e6dcc2"
     },
     {
-      "wall_color": "#f0a088",
-      "shutter_color": "#93b8a0",
-      "shutters": "closed"
+     "x": 3348.1,
+     "f": 1,
+     "w": 1.1,
+     "h": 2.3,
+     "balcony": "ornate",
+     "bal_w": 2.4,
+     "railing": "#f2f0ea",
+     "shutters": "open"
     },
     {
-      "wall_color": "#ee9b84",
-      "shutter_color": "#f2efe8",
-      "shutters": "mixed"
+     "x": 3348.1,
+     "f": 2,
+     "w": 1.0,
+     "shutters": "open"
     }
-  ],
-  "sources": [
+   ]
+  },
+  {
+   "wall_color": "#ead6a0",
+   "shutter_color": "#c9d1c4",
+   "openings": [
     {
-      "photo": "survey:photos by the repository owner, Via Vittorio Emanuele, November 2026 (IMG_4080-4086)",
-      "note": "4082, 4086: from the square westwards, salmon Liberty house with white shutters, salmon house with green roller shutters, sand-yellow house with travertine ground floor"
+     "x": 3358.7,
+     "f": 0,
+     "kind": "roller",
+     "w": 1.8,
+     "h": 2.6,
+     "color": "#8a5d40"
+    },
+    {
+     "x": 3356.2,
+     "f": 0,
+     "kind": "roller",
+     "w": 1.8,
+     "h": 2.6,
+     "color": "#8f6446"
+    },
+    {
+     "x": 3353.8,
+     "f": 0,
+     "kind": "door",
+     "w": 1.1,
+     "h": 2.6,
+     "color": "#5a3a26"
+    },
+    {
+     "x": 3351.4,
+     "f": 0,
+     "kind": "door",
+     "w": 1.0,
+     "h": 2.6,
+     "color": "#e6dccb",
+     "leaves": 1
+    },
+    {
+     "x": 3357.5,
+     "f": 1,
+     "w": 1.1,
+     "h": 2.3,
+     "balcony": "ornate",
+     "bal_w": 2.6,
+     "railing": "#9a5a3a",
+     "shutters": "closed"
+    },
+    {
+     "x": 3352.8,
+     "f": 1,
+     "w": 1.0,
+     "shutters": "closed"
+    },
+    {
+     "x": 3357.6,
+     "f": 2,
+     "w": 1.0,
+     "h": 2.2,
+     "balcony": "balustrade",
+     "bal_w": 1.5,
+     "shutters": "none",
+     "frame": "#7fa9a0"
+    },
+    {
+     "x": 3353.2,
+     "f": 2,
+     "w": 1.0,
+     "h": 2.2,
+     "balcony": "balustrade",
+     "bal_w": 1.5,
+     "shutters": "none",
+     "frame": "#7fa9a0"
     }
-  ],
-  "note": "south side, three row houses",
-  "author": "AndreaAcanfora"
+   ]
+  },
+  {
+   "wall_color": "#f0a088",
+   "ground_finish": "stone",
+   "ground_color": "#d9cdb4",
+   "ground_height": 3.4,
+   "shutter_color": "#8fae8c",
+   "openings": [
+    {
+     "x": 3366.2,
+     "f": 0,
+     "kind": "door",
+     "w": 1.1,
+     "h": 2.6,
+     "color": "#e9e2d2"
+    },
+    {
+     "x": 3362.0,
+     "f": 0,
+     "kind": "door",
+     "w": 0.95,
+     "h": 2.5,
+     "color": "#6e4a2e",
+     "leaves": 1
+    },
+    {
+     "x": 3363.8,
+     "f": 1,
+     "w": 1.5,
+     "h": 2.3,
+     "balcony": "iron",
+     "bal_w": 3.4,
+     "railing": "#f2f0ea",
+     "shutters": "roller",
+     "depth": 0.9
+    },
+    {
+     "x": 3363.8,
+     "f": 2,
+     "w": 1.5,
+     "h": 2.3,
+     "balcony": "iron",
+     "bal_w": 3.4,
+     "railing": "#f2f0ea",
+     "shutters": "roller",
+     "depth": 0.9
+    }
+   ]
+  },
+  {
+   "wall_color": "#ee9b84",
+   "shutter_color": "#f2efe8",
+   "openings": [
+    {
+     "x": 3375.0,
+     "f": 0,
+     "kind": "door",
+     "w": 1.3,
+     "h": 2.8,
+     "color": "#5a3420"
+    },
+    {
+     "x": 3371.6,
+     "f": 0,
+     "kind": "shop",
+     "w": 1.7,
+     "h": 2.8,
+     "color": "#6b4a2e"
+    },
+    {
+     "x": 3368.6,
+     "f": 0,
+     "kind": "shop",
+     "w": 1.5,
+     "h": 2.4,
+     "color": "#6b4a2e"
+    },
+    {
+     "x": 3370.0,
+     "f": 1,
+     "w": 1.1,
+     "h": 2.3,
+     "balcony": "ornate",
+     "bal_w": 1.8,
+     "railing": "#f4f2ec",
+     "shutters": "half"
+    },
+    {
+     "x": 3374.2,
+     "f": 1,
+     "w": 1.1,
+     "h": 2.3,
+     "balcony": "ornate",
+     "bal_w": 1.8,
+     "railing": "#f4f2ec",
+     "shutters": "half"
+    },
+    {
+     "x": 3370.0,
+     "f": 2,
+     "w": 1.0,
+     "h": 2.2,
+     "balcony": "ornate",
+     "bal_w": 1.6,
+     "railing": "#f4f2ec",
+     "shutters": "open"
+    },
+    {
+     "x": 3374.2,
+     "f": 2,
+     "w": 1.0,
+     "h": 2.2,
+     "balcony": "ornate",
+     "bal_w": 1.6,
+     "railing": "#f4f2ec",
+     "shutters": "open"
+    }
+   ]
+  }
+ ],
+ "sources": [
+  {
+   "photo": "survey:photos by the repository owner, Via Vittorio Emanuele (south side), December 2026 (IMG_4229-4232)",
+   "note": "IMG_4230, 4231: green continuation of Bar Cipollina; yellow n. 16-18 with two roller shutters and a rusty balcony; pink n. 14 with a stone ground floor and green rollers; pink house with white shutters and the umbrella cafe"
+  }
+ ],
+ "note": "south side, three row houses",
+ "author": "AndreaAcanfora"
 }

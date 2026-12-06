@@ -9,6 +9,15 @@ import { applyOp, emptyEdits, inverse, type Edits, type Op, type Pose } from './
 import type { Carry, Sync } from './sync';
 
 /** One movable thing: a library asset (Object3D) or an island street lamp (instance of the lamp InstancedMesh). */
+/** the posts ([u, w]) and walls ([u0, w0, u1, w1]) of open structures, in the model's frame */
+const STRUCTURES: Record<string, { posts: [number, number][]; walls: [number, number, number, number][] }> = {
+  // Bar Cipollina: posts at 0, 6, 9.2, 12.4 m, on the wall and at the front; glass on the two narrow bays and the end
+  canopy_cipollina: {
+    posts: [0, 6, 9.2, 12.4].flatMap((u) => [[u, 0.12], [u, 4.3]] as [number, number][]),
+    walls: [[6, 4.3, 12.4, 4.3], [12.4, 0.2, 12.4, 4.3]],
+  },
+};
+
 interface Item {
   key: string;
   asset: string;
@@ -179,7 +188,14 @@ export class Editor {
     const b = it.local, top = p.y + b.max.y;
     if (p.y + b.min.y - this.ground.heightAt(p.x, p.z) > 1.5) { c.remove(key); return; }   // on a wall, on a cable
     const shapes: (Segment | Circle)[] = [];
-    if (it.asset === 'gazebo') {                     // only its four posts
+    const local = (u: number, w: number) => ({ x: p.x + u * Math.cos(p.yaw) + w * Math.sin(p.yaw), z: p.z - u * Math.sin(p.yaw) + w * Math.cos(p.yaw) });
+    const st = STRUCTURES[it.asset];
+    if (st) {                                        // open structures: their posts and walls, the inside is free
+      for (const [u, w] of st.posts) shapes.push({ ...local(u, w), r: 0.08, top });
+      for (const [u0, w0, u1, w1] of st.walls) { const a = local(u0, w0), b = local(u1, w1); shapes.push({ x0: a.x, z0: a.z, x1: b.x, z1: b.z, top }); }
+    } else if (it.asset.startsWith('pot_')) {
+      shapes.push({ ...local(0, 0), r: 0.36, top });
+    } else if (it.asset === 'gazebo') {                     // only its four posts
       for (const [u, w] of [[b.min.x, b.min.z], [b.max.x, b.min.z], [b.max.x, b.max.z], [b.min.x, b.max.z]]) {
         const cu = u * 0.97, cw = w * 0.97;
         shapes.push({ x: p.x + cu * Math.cos(p.yaw) + cw * Math.sin(p.yaw), z: p.z - cu * Math.sin(p.yaw) + cw * Math.cos(p.yaw), r: 0.08, top });

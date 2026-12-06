@@ -109,7 +109,31 @@ diffuseColor.a = 1.0;
 {
   float dist = length(vWW - cameraPosition);
   vec2 u = vWUv;
-  if (vWKind > 0.99 || (vWKind > 0.97 && vWKind < 0.99)) {
+  if (abs(vWKind - 0.549) < 0.002) {
+    // glass of windows and shop fronts: dark, a cool reflection growing towards the top, faint smudges
+    float refl = 0.25 + 0.5 * smoothstep(0.0, 2.5, fract(u.y / 2.6) * 2.6) + 0.15 * dn(u * vec2(0.6, 0.3));
+    diffuseColor.rgb = mix(vec3(0.035, 0.045, 0.055), vec3(0.32, 0.4, 0.48), refl * 0.55);
+  } else if (abs(vWKind - 0.737) < 0.002) {
+    // wooden door: vertical boards 0.11 m with grooves, grain along the boards
+    float bx = fract(u.x / 0.11);
+    float grain = 0.85 + 0.15 * dn(vec2(u.x * 40.0, u.y * 2.0)) + 0.06 * dn(u * vec2(90.0, 6.0));
+    diffuseColor.rgb *= grain * mix(0.6, 1.0, smoothstep(0.0, 0.06, min(bx, 1.0 - bx)));
+  } else if (abs(vWKind - 0.690) < 0.002) {
+    // roller shutter: horizontal ribs every 6.5 cm, rust streaks running down
+    float r = fract(u.y / 0.065);
+    float rib = 0.72 + 0.28 * smoothstep(0.0, 0.3, r) * smoothstep(1.0, 0.6, r);
+    float streak = dn(vec2(u.x * 7.0, u.y * 0.6));
+    diffuseColor.rgb *= rib * (0.85 + 0.3 * streak);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.24, 0.12), 0.25 * smoothstep(0.55, 0.9, streak));
+  } else if (abs(vWKind - 0.925) < 0.002) {
+    // squared stone blocks (tuff, ground floors): 0.55 x 0.28 m, staggered, thin joints, each block its own tone
+    vec2 q = u / vec2(0.55, 0.28);
+    q.x += 0.5 * mod(floor(q.y), 2.0);
+    vec2 f = fract(q);
+    float joint = smoothstep(0.0, 0.04, min(min(f.x, 1.0 - f.x) * 0.55, min(f.y, 1.0 - f.y) * 0.28) / 0.02);
+    float tone = 0.86 + 0.2 * dh(floor(q)) + 0.08 * dn(u * 9.0);
+    diffuseColor.rgb *= tone * mix(0.7, 1.0, joint);
+  } else if (vWKind > 0.99 || (vWKind > 0.97 && vWKind < 0.99)) {
     // dry stone / rock: irregular stones (Voronoi cells) with dark gaps
     vec2 q = u * vec2(3.2, 4.2);
     vec2 iq = floor(q), fq = fract(q);

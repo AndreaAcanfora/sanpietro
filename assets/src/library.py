@@ -64,6 +64,124 @@ MATERIALS = {
 }
 
 
+# ----------------------------------------------------------------------------- generated textures (bars of Via
+# Vittorio Emanuele, owner's photos IMG_4229-4232)
+from PIL import ImageDraw, ImageFont  # noqa: E402
+
+FONT_DIR = Path("/usr/share/fonts/truetype/liberation")
+
+
+def _font(name, size):
+    try:
+        return ImageFont.truetype(str(FONT_DIR / name), size)
+    except OSError:
+        return ImageFont.load_default()
+
+
+def _woven(rgb, n=128):
+    """resin chair weave: small basket-weave cells, darker gaps"""
+    rnd = np.random.default_rng(3)
+    a = np.zeros((n, n, 3), np.float32)
+    c = 8
+    for y in range(n):
+        for x in range(n):
+            cx, cy = x // c, y // c
+            hor = (cx + cy) % 2 == 0
+            t = ((x % c) / c) if hor else ((y % c) / c)
+            v = 0.72 + 0.28 * math.sin(math.pi * t)
+            gap = (x % c == 0) or (y % c == 0)
+            a[y, x] = np.array(rgb) * (0.55 if gap else v)
+    a += rnd.normal(0, 4, a.shape)
+    return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+
+
+def _mosaic(n=256):
+    """round table top: marble-like mosaic of pale beige, sage and grey tiles (IMG_4230)"""
+    rnd = np.random.default_rng(7)
+    im = Image.new("RGB", (n, n), (120, 112, 100))
+    d = ImageDraw.Draw(im)
+    pal = [(214, 204, 182), (196, 186, 160), (178, 186, 164), (206, 200, 192), (222, 214, 196), (160, 166, 150)]
+    s = 14
+    for y in range(0, n, s):
+        for x in range(0, n, s):
+            col = pal[rnd.integers(len(pal))]
+            j = rnd.integers(-12, 12, 3)
+            d.rectangle([x + 1, y + 1, x + s - 2, y + s - 2], fill=tuple(int(np.clip(c + k, 0, 255)) for c, k in zip(col, j)))
+    d.ellipse([3, 3, n - 4, n - 4], outline=(70, 62, 52), width=6)
+    return im
+
+
+def _fabric_text(text, w=1024, h=256, size=110, color=(46, 36, 30), bg=(217, 198, 162)):
+    """canopy front: beige canvas with the name in dark italics (IMG_4232)"""
+    im = Image.new("RGB", (w, h), bg)
+    d = ImageDraw.Draw(im)
+    rnd = np.random.default_rng(len(text))
+    for _ in range(4000):
+        x, y = rnd.integers(0, w), rnd.integers(0, h)
+        k = int(rnd.integers(-10, 10))
+        d.point((x, y), fill=tuple(int(np.clip(c + k, 0, 255)) for c in bg))
+    f = _font("LiberationSerif-BoldItalic.ttf", size)
+    tw = d.textlength(text, font=f)
+    d.text(((w - tw) / 2, h * 0.32), text, font=f, fill=color)
+    return im
+
+
+def _sign_cipollina(w=256, h=384):
+    """hanging wooden sign: 1835 / BAR CIPOLLINA, cream letters on dark wood (IMG_4232)"""
+    rnd = np.random.default_rng(5)
+    a = np.zeros((h, w, 3), np.float32)
+    for y in range(h):
+        a[y, :] = np.array([92, 62, 40]) * (0.85 + 0.15 * math.sin(y * 0.21 + math.sin(y * 0.05) * 3))
+    a += rnd.normal(0, 5, a.shape)
+    im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+    d = ImageDraw.Draw(im)
+    d.rectangle([6, 6, w - 7, h - 7], outline=(222, 206, 170), width=5)
+    f1, f2 = _font("LiberationSerif-Bold.ttf", 70), _font("LiberationSerif-Bold.ttf", 44)
+    for txt, f, y in (("1835", f1, 40), ("BAR", f2, 150), ("CIPOLLINA", f2, 215)):
+        tw = d.textlength(txt, font=f)
+        d.text(((w - tw) / 2, y), txt, font=f, fill=(232, 218, 186))
+    return im.rotate(0)
+
+
+def _leaves(tint=(1.0, 1.0, 1.0)):
+    im = Image.open(Path(__file__).resolve().parent.parent.parent / "client" / "public" / "textures" / "ficus_foglie.png").convert("RGBA")
+    a = np.asarray(im).astype(np.float32)
+    a[..., :3] *= np.array(tint, np.float32)
+    return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+
+
+MATERIALS.update({
+    "resin_black": PBRMaterial(name="resin_black", baseColorTexture=_woven((52, 52, 54)), metallicFactor=0.0, roughnessFactor=0.6),
+    "resin_beige": PBRMaterial(name="resin_beige", baseColorTexture=_woven((178, 164, 146)), metallicFactor=0.0, roughnessFactor=0.65),
+    "mosaic_top": PBRMaterial(name="mosaic_top", baseColorTexture=_mosaic(), metallicFactor=0.0, roughnessFactor=0.35),
+    "bamboo": PBRMaterial(name="bamboo", baseColorFactor=[196, 166, 112, 255], metallicFactor=0.0, roughnessFactor=0.5),
+    "canvas_beige": PBRMaterial(name="canvas_beige", baseColorFactor=[198, 176, 138, 255], metallicFactor=0.0, roughnessFactor=0.9,
+                                doubleSided=True),
+    "parasol_canvas": PBRMaterial(name="parasol_canvas", baseColorFactor=[226, 218, 198, 255], metallicFactor=0.0,
+                                  roughnessFactor=0.9, doubleSided=True),
+    "frame_grey": PBRMaterial(name="frame_grey", baseColorFactor=[52, 54, 56, 255], metallicFactor=0.5, roughnessFactor=0.5),
+    "glass_clear": PBRMaterial(name="glass_clear", baseColorFactor=[200, 215, 220, 60], metallicFactor=0.1, roughnessFactor=0.05,
+                               alphaMode="BLEND", doubleSided=True),
+    "warm_bulb": PBRMaterial(name="warm_bulb", baseColorFactor=[255, 236, 180, 255], emissiveFactor=[1.0, 0.85, 0.5],
+                             metallicFactor=0.0, roughnessFactor=0.5),
+    "text_caffetteria": PBRMaterial(name="text_caffetteria", baseColorTexture=_fabric_text("Caffetteria"), metallicFactor=0.0,
+                                    roughnessFactor=0.9, doubleSided=True),
+    "text_bar": PBRMaterial(name="text_bar", baseColorTexture=_fabric_text("Bar Cipollina dal 1835", size=76), metallicFactor=0.0,
+                            roughnessFactor=0.9, doubleSided=True),
+    "text_pasticceria": PBRMaterial(name="text_pasticceria", baseColorTexture=_fabric_text("Pasticceria Gelateria", size=80),
+                                    metallicFactor=0.0, roughnessFactor=0.9, doubleSided=True),
+    "sign_cipollina": PBRMaterial(name="sign_cipollina", baseColorTexture=_sign_cipollina(), metallicFactor=0.0, roughnessFactor=0.7,
+                                  doubleSided=True),
+    "leaves": PBRMaterial(name="leaves", baseColorTexture=_leaves(), alphaMode="MASK", alphaCutoff=0.5, doubleSided=True,
+                          metallicFactor=0.0, roughnessFactor=0.8),
+    "leaves_variegated": PBRMaterial(name="leaves_variegated", baseColorTexture=_leaves((1.25, 1.3, 1.0)), alphaMode="MASK",
+                                     alphaCutoff=0.5, doubleSided=True, metallicFactor=0.0, roughnessFactor=0.8),
+    "pot_black": PBRMaterial(name="pot_black", baseColorFactor=[36, 36, 36, 255], metallicFactor=0.0, roughnessFactor=0.7),
+    "wood_pole": PBRMaterial(name="wood_pole", baseColorFactor=[132, 92, 58, 255], metallicFactor=0.0, roughnessFactor=0.6),
+    "trunk": PBRMaterial(name="trunk", baseColorFactor=[150, 136, 112, 255], metallicFactor=0.0, roughnessFactor=0.85),
+})
+
+
 # ----------------------------------------------------------------------------- geometry helpers
 
 # Level of detail: 1.0 for the full model, lower for the light "_lo" copy used beyond 35 m (client props.ts).
@@ -212,20 +330,29 @@ class Model:
         scene = trimesh.Scene()
         tris = 0
         for mat, meshes in self.parts.items():
-            m = trimesh.util.concatenate(meshes)
             material = MATERIALS[mat]
             if getattr(material, "baseColorTexture", None) is not None:
-                # textured: planar UVs per face along its main axis, 0.3 m per tile
-                m.unmerge_vertices()
-                n = m.face_normals
-                ax = np.argmax(np.abs(n), axis=1)
-                uv = np.zeros((len(m.vertices), 2))
-                for f, a in enumerate(ax):
-                    i = m.faces[f]
-                    v = m.vertices[i]
-                    uv[i] = v[:, [1, 2]] if a == 0 else (v[:, [0, 2]] if a == 1 else v[:, [0, 1]])
-                m.visual = trimesh.visual.TextureVisuals(uv=uv / 0.3, material=material)
+                # textured: the mesh's own UVs (metadata "uv": signs, mosaics) or planar UVs per face along its
+                # main axis, 0.3 m per tile
+                vs, fs, uvs, off = [], [], [], 0
+                for mm in meshes:
+                    if "uv" in mm.metadata:
+                        v, f, uv = mm.vertices, mm.faces, np.asarray(mm.metadata["uv"], float)
+                    else:
+                        c = mm.copy()
+                        c.unmerge_vertices()
+                        v, f = c.vertices, c.faces
+                        ax = np.argmax(np.abs(c.face_normals), axis=1)
+                        uv = np.zeros((len(v), 2))
+                        for k, a in enumerate(ax):
+                            i = f[k]
+                            uv[i] = v[i][:, [1, 2]] if a == 0 else (v[i][:, [0, 2]] if a == 1 else v[i][:, [0, 1]])
+                        uv = uv / mm.metadata.get("tile", 0.3)
+                    vs.append(np.asarray(v)); fs.append(np.asarray(f) + off); uvs.append(uv); off += len(v)
+                m = trimesh.Trimesh(np.vstack(vs), np.vstack(fs), process=False)
+                m.visual = trimesh.visual.TextureVisuals(uv=np.vstack(uvs), material=material)
             else:
+                m = trimesh.util.concatenate(meshes)
                 m.visual = trimesh.visual.TextureVisuals(material=material)
             scene.add_geometry(m, node_name=f"{name}_{mat}", geom_name=f"{name}_{mat}")
             tris += len(m.faces)
@@ -491,6 +618,227 @@ def barrier_arm() -> Model:
     m.add("yellow_paint", tube([(L + 0.15, 0, 0.2), (L + 0.15, y - 0.06, 0.2)], 0.035, 10))
     for dz in (-0.06, 0.06):
         m.add("yellow_paint", tube([(L + 0.15, y - 0.06, 0.2), (L + 0.15, y + 0.08, 0.2 + dz)], 0.012, 6))
+    return m
+
+
+
+# ----------------------------------------------------------------------------- bars of Via Vittorio Emanuele
+# (owner's photos IMG_4229-4232, December 2026)
+
+def uv_quad(p0, p1, p2, p3, uv=((0, 0), (1, 0), (1, 1), (0, 1))) -> trimesh.Trimesh:
+    """a quad with its own UVs (p0..p3 counter-clockwise seen from the front)"""
+    m = trimesh.Trimesh(np.array([p0, p1, p2, p3], float), [[0, 1, 2], [0, 2, 3]], process=False)
+    m.metadata["uv"] = np.array(uv, float)
+    return m
+
+
+def _resin_chair(mat) -> Model:
+    m = Model()
+    seat = box(0.46, 0.05, 0.44, (0, 0.45, 0))
+    back = box(0.46, 0.42, 0.04, (0, 0.7, -0.21))
+    back.apply_transform(trimesh.transformations.rotation_matrix(-0.12, [1, 0, 0], [0, 0.48, -0.21]))
+    m.add(mat, seat, back)
+    for sx in (-1, 1):
+        m.add(mat, box(0.05, 0.05, 0.42, (sx * 0.235, 0.66, -0.01)), box(0.04, 0.2, 0.04, (sx * 0.235, 0.56, 0.17)))
+        for sz in (-1, 1):
+            leg = tube([(sx * 0.2, 0.44, sz * 0.18), (sx * 0.23, 0.0, sz * 0.21)], 0.02, 8)
+            m.add(mat, leg)
+    for mm in m.parts[mat]:
+        mm.metadata["tile"] = 0.12
+    return m
+
+
+def chair_resin_black() -> Model:
+    """IMG_4232: black woven-resin armchair of Bar Cipollina (seat 0.45 m)."""
+    return _resin_chair("resin_black")
+
+
+def chair_resin_beige() -> Model:
+    """IMG_4229, 4230: beige woven-resin armchair of the cafe with the umbrellas (Via Vittorio Emanuele 4-8)."""
+    return _resin_chair("resin_beige")
+
+
+def table_mosaic() -> Model:
+    """IMG_4229, 4230: round table 0.7 m with a pale mosaic top on curved bamboo legs, a napkin holder."""
+    m = Model()
+    top = lathe([(0.0, 0.715), (0.35, 0.715), (0.35, 0.745), (0.0, 0.745)], seg=32)
+    m.add("bamboo", top)
+    disc = trimesh.creation.cylinder(radius=0.345, height=0.004, sections=32)
+    disc.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [1, 0, 0]))
+    disc.apply_translation((0, 0.748, 0))
+    v = disc.vertices
+    disc.metadata["uv"] = np.c_[v[:, 0] / 0.7 + 0.5, v[:, 2] / 0.7 + 0.5]
+    m.add("mosaic_top", disc)
+    for k in range(4):
+        a = k * math.pi / 2 + math.pi / 4
+        c, s_ = math.cos(a), math.sin(a)
+        m.add("bamboo", tube([(c * 0.24, 0.71, s_ * 0.24), (c * 0.3, 0.4, s_ * 0.3), (c * 0.26, 0.0, s_ * 0.26)], 0.018, 8))
+        for y in (0.2, 0.5):
+            m.add("bamboo", lathe([(0.022, y - 0.012), (0.026, y), (0.022, y + 0.012)], seg=8, cap_top=False, cap_bottom=False)
+                  .apply_translation((c * (0.29 if y < 0.3 else 0.29), 0, s_ * 0.29)))
+    m.add("bamboo", tube([(0.28, 0.25, 0), (0, 0.25, 0.28), (-0.28, 0.25, 0), (0, 0.25, -0.28), (0.28, 0.25, 0)], 0.012, 6))
+    m.add("dark_iron", box(0.1, 0.11, 0.06, (0.08, 0.8, 0.05)))
+    return m
+
+
+def table_black() -> Model:
+    """IMG_4232: Bar Cipollina's round black table 0.6 m on a pedestal with a cross foot, a napkin holder."""
+    m = Model()
+    m.add("black_steel", lathe([(0.0, 0.72), (0.3, 0.72), (0.3, 0.75), (0.0, 0.75)], seg=28),
+          lathe([(0.04, 0.05), (0.035, 0.72), (0.0, 0.72)], seg=12))
+    for a in (0, math.pi / 2):
+        m.add("black_steel", box(0.6, 0.04, 0.07, (0, 0.03, 0), rot_y=a))
+    m.add("dark_iron", box(0.1, 0.11, 0.06, (0.06, 0.805, 0.04)))
+    return m
+
+
+def parasol_large() -> Model:
+    """IMG_4229, 4230: large square cafe umbrella 3.4 m, beige canvas with a valance, wooden pole on a round base.
+    Origin at the foot of the pole."""
+    m = Model()
+    S, ye, ya = 1.7, 2.35, 2.95
+    c = [(-S, ye, -S), (S, ye, -S), (S, ye, S), (-S, ye, S)]
+    apex = (0, ya, 0)
+    for i in range(4):
+        a, b = c[i], c[(i + 1) % 4]
+        m.add("parasol_canvas", trimesh.Trimesh([a, b, apex], [[0, 1, 2], [0, 2, 1]], process=False))
+        m.add("parasol_canvas", trimesh.Trimesh([a, b, (b[0], ye - 0.24, b[2]), (a[0], ye - 0.24, a[2])],
+                                                [[0, 1, 2], [0, 2, 3], [0, 2, 1], [0, 3, 2]], process=False))
+        m.add("wood_pole", tube([(0, 2.25, 0), (a[0] * 0.98, ye - 0.02, a[2] * 0.98)], 0.015, 6))
+    m.add("wood_pole", tube([(0, 0.0, 0), (0, ya + 0.12, 0)], 0.028, 10),
+          lathe([(0.03, ya + 0.08), (0.06, ya + 0.14), (0.0, ya + 0.2)], seg=10))
+    m.add("dark_iron", lathe([(0.0, 0.0), (0.32, 0.0), (0.3, 0.06), (0.06, 0.09), (0.0, 0.09)], seg=20))
+    return m
+
+
+def bench_black_metal() -> Model:
+    """IMG_4230, 4231: black metal bench, 1.5 m, perforated seat and back in a diamond pattern."""
+    m = Model()
+    L = 1.5
+    m.add("black_steel", box(L, 0.03, 0.42, (0, 0.44, 0)))
+    back = box(L, 0.42, 0.03, (0, 0.72, -0.2))
+    back.apply_transform(trimesh.transformations.rotation_matrix(-0.15, [1, 0, 0], [0, 0.5, -0.2]))
+    m.add("black_steel", back)
+    for x in (-L / 2 + 0.06, L / 2 - 0.06):
+        m.add("black_steel", box(0.05, 0.44, 0.05, (x, 0.22, 0.17)), box(0.05, 0.9, 0.05, (x, 0.45, -0.19)),
+              box(0.05, 0.04, 0.42, (x, 0.64, 0.0)))
+    return m
+
+
+def _leaf_ball(mat, cx, cy, cz, rx, ry, rz, n, size, seed_=1):
+    """foliage: n leaf-textured cards on an ellipsoid"""
+    rnd = np.random.default_rng(seed_)
+    out = []
+    for _ in range(n):
+        d = rnd.normal(size=3)
+        d /= np.linalg.norm(d)
+        p = np.array([cx + d[0] * rx, cy + d[1] * ry, cz + d[2] * rz])
+        q = trimesh.creation.box((size, size, 0.001))
+        R = trimesh.transformations.random_rotation_matrix(rnd.random(3))
+        q.apply_transform(R)
+        q.apply_translation(p)
+        quad = uv_quad(*q.vertices[[0, 4, 6, 2]])     # the -z face of the flat box: a full card
+        out.append(quad)
+    return out
+
+
+def _pot(r_top=0.3, r_bot=0.22, h=0.5):
+    return lathe([(0.0, 0.0), (r_bot, 0.0), (r_top, h), (r_top + 0.02, h), (r_top + 0.02, h - 0.04), (0.0, h - 0.04)], seg=24)
+
+
+def pot_topiary() -> Model:
+    """IMG_4231, 4232: ficus clipped as a ball on a braided trunk, in a round black pot (1.7 m)."""
+    m = Model()
+    m.add("pot_black", _pot(0.26, 0.19, 0.48))
+    for k in range(3):
+        a = k * 2 * math.pi / 3
+        m.add("trunk", tube([(math.cos(a + t * 6) * 0.03, 0.4 + t * 0.95, math.sin(a + t * 6) * 0.03) for t in np.linspace(0, 1, 9)],
+                            0.018, 6))
+    m.add("leaves", *_leaf_ball("leaves", 0, 1.5, 0, 0.36, 0.32, 0.36, 70, 0.32, 3))
+    return m
+
+
+def pot_ficus_variegated() -> Model:
+    """IMG_4232: variegated ficus tree (light green and cream leaves) in a big round black pot at Bar Cipollina, 2.6 m."""
+    m = Model()
+    m.add("pot_black", _pot(0.34, 0.25, 0.58))
+    for k, (dx, dz) in enumerate(((0.04, 0.0), (-0.03, 0.03), (0.0, -0.04))):
+        m.add("trunk", tube([(dx * (1 - t * 0.5) + math.sin(t * 5 + k) * 0.02, 0.5 + t * 1.3, dz + math.cos(t * 5 + k) * 0.02)
+                             for t in np.linspace(0, 1, 8)], 0.03 - k * 0.005, 6))
+    m.add("leaves_variegated", *_leaf_ball("leaves_variegated", 0, 2.1, 0, 0.75, 0.55, 0.7, 170, 0.38, 5))
+    return m
+
+
+def planter_rect_ficus() -> Model:
+    """IMG_4230, 4231: long black planter with a bushy ficus benjamina, 1.6 m."""
+    m = Model()
+    m.add("pot_black", box(1.0, 0.36, 0.42, (0, 0.18, 0)), box(1.06, 0.04, 0.48, (0, 0.36, 0)), box(1.08, 0.04, 0.5, (0, 0.02, 0)))
+    m.add("trunk", tube([(0, 0.34, 0), (0.05, 0.8, 0.02)], 0.03, 6), tube([(0.1, 0.34, 0.05), (-0.1, 0.9, -0.03)], 0.025, 6))
+    m.add("leaves", *_leaf_ball("leaves", 0, 1.05, 0, 0.55, 0.45, 0.4, 120, 0.34, 7))
+    return m
+
+
+def sign_cipollina() -> Model:
+    """IMG_4232: the wooden sign of Bar Cipollina ("1835 BAR CIPOLLINA") hanging from a wrought-iron bracket.
+    Origin on the wall at the bracket's foot, the sign out along +z (local), 0.55 x 0.82 m."""
+    m = Model()
+    zc, y0, y1, w = 0.55, -0.95, -0.13, 0.27
+    for x in (-0.024, 0.024):      # both faces of the board
+        sgn = 1 if x > 0 else -1
+        m.add("sign_cipollina", uv_quad((x, y0, zc - w), (x, y0, zc + w), (x, y1, zc + w), (x, y1, zc - w),
+                                        uv=((1, 0), (0, 0), (0, 1), (1, 1)))
+              if sgn > 0 else uv_quad((x, y0, zc + w), (x, y0, zc - w), (x, y1, zc - w), (x, y1, zc + w),
+                                      uv=((1, 0), (0, 0), (0, 1), (1, 1))))
+    m.add("rust_wood", box(0.035, 0.84, 0.58, (0, (y0 + y1) / 2, zc)))
+    m.add("dark_iron", tube([(0, 0.0, 0.0), (0, 0.0, 0.9)], 0.015, 6), tube([(0, -0.35, 0.0), (0, 0.0, 0.45)], 0.012, 6))
+    for zz in (zc - 0.2, zc + 0.2):
+        m.add("dark_iron", tube([(0, 0.0, zz), (0, y1, zz)], 0.006, 4))
+    m.add("dark_iron", trimesh.creation.torus(0.07, 0.008, major_sections=14, minor_sections=4)
+          .apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [0, 1, 0])).apply_translation((0, -0.15, 0.2)))
+    return m
+
+
+def canopy_cipollina() -> Model:
+    """IMG_4231, 4232: the outdoor room of Bar Cipollina: dark steel posts and beams, three barrel-vaulted beige
+    canopies with their names on the front ("Caffetteria" 6 m, "Bar Cipollina dal 1835" and "Pasticceria
+    Gelateria" 3.2 m each), glass walls on the two narrow bays, fairy lights under the front. Local x along the
+    street (from the east end), z out from the facade (0) to the street (4.3), origin at the east corner on the wall."""
+    m = Model()
+    D, H, R = 4.3, 2.55, 0.62
+    xs = [0.0, 6.0, 9.2, 12.4]
+    for x in xs:
+        for z in (0.12, D):
+            m.add("frame_grey", box(0.09, H, 0.09, (x, H / 2, z)))
+        m.add("frame_grey", box(0.07, 0.12, D, (x, H - 0.06, D / 2)))
+    m.add("frame_grey", box(xs[-1], 0.14, 0.08, (xs[-1] / 2, H - 0.07, D)), box(xs[-1], 0.1, 0.08, (xs[-1] / 2, H - 0.05, 0.12)))
+    texts = ["text_caffetteria", "text_bar", "text_pasticceria"]
+    for k in range(3):
+        x0, x1 = xs[k] + 0.04, xs[k + 1] - 0.04
+        w, cx = x1 - x0, (x0 + x1) / 2
+        prof = [(cx + (w / 2) * math.cos(t), H + R * math.sin(t)) for t in np.linspace(math.pi, 0, 17)]
+        # the vault: the arch swept from the wall to 0.15 m past the front
+        for (ax, ay), (bx, by) in zip(prof[:-1], prof[1:]):
+            m.add("canvas_beige", trimesh.Trimesh([(ax, ay, 0.0), (bx, by, 0.0), (bx, by, D + 0.15), (ax, ay, D + 0.15)],
+                                                  [[0, 2, 1], [0, 3, 2], [0, 1, 2], [0, 2, 3]], process=False))
+        # the front: the name in the arch, a fan of triangles with UVs from position
+        vs = [(cx, H, D + 0.16)] + [(px, py, D + 0.16) for px, py in prof]
+        fs = [[0, i + 1, i] for i in range(1, len(prof))]
+        tm = trimesh.Trimesh(vs, fs + [[0, i, i + 1] for i in range(1, len(prof))], process=False)
+        v = np.array(vs)
+        tm.metadata["uv"] = np.c_[(v[:, 0] - x0) / w, (v[:, 1] - H) / R * 0.95 + 0.02]
+        m.add(texts[k], tm)
+        # valance under the beam
+        m.add("canvas_beige", box(w, 0.22, 0.02, (cx, H - 0.2, D + 0.06)))
+        if k > 0:            # glass walls of the narrow bays (front) with a thin frame
+            m.add("glass_clear", box(w - 0.1, H - 0.35, 0.01, (cx, (H - 0.35) / 2 + 0.08, D)))
+            m.add("frame_grey", box(w, 0.05, 0.05, (cx, 0.08, D)), box(0.04, H - 0.3, 0.04, (cx, (H - 0.3) / 2 + 0.08, D)))
+    m.add("glass_clear", box(0.01, H - 0.35, D - 0.3, (xs[-1], (H - 0.35) / 2 + 0.08, D / 2 + 0.05)))
+    # fairy lights hanging under the front beam of the big bay
+    for i in range(46):
+        x = 0.2 + i * 0.125
+        drop = 0.25 + 0.35 * ((i * 7) % 5) / 4
+        m.add("dark_iron", tube([(x, H - 0.12, D - 0.03), (x, H - 0.12 - drop, D - 0.03)], 0.003, 3))
+        m.add("warm_bulb", trimesh.creation.icosphere(0, 0.018).apply_translation((x, H - 0.12 - drop, D - 0.03)))
     return m
 
 
@@ -924,6 +1272,17 @@ ASSETS = {
     "bitta": bitta,
     "barrier_yellow": barrier_yellow,
     "barrier_arm": barrier_arm,
+    "chair_resin_black": chair_resin_black,
+    "chair_resin_beige": chair_resin_beige,
+    "table_mosaic": table_mosaic,
+    "table_black": table_black,
+    "parasol_large": parasol_large,
+    "bench_black_metal": bench_black_metal,
+    "pot_topiary": pot_topiary,
+    "pot_ficus_variegated": pot_ficus_variegated,
+    "planter_rect_ficus": planter_rect_ficus,
+    "sign_cipollina": sign_cipollina,
+    "canopy_cipollina": canopy_cipollina,
     "gazebo": gazebo,
     "cafe_table": cafe_table,
     "cafe_chair": cafe_chair,

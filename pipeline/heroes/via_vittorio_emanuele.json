@@ -25,7 +25,519 @@
  "wall_lanterns": true,
  "osm_names": [],
  "trees": [],
- "props": [],
+ "props": [
+  {
+   "asset": "canopy_cipollina",
+   "x": 3349.011,
+   "z": -637.799,
+   "yaw": 2.9244
+  },
+  {
+   "asset": "table_black",
+   "x": 3347.923,
+   "z": -639.521,
+   "yaw": 2.9244
+  },
+  {
+   "asset": "chair_resin_black",
+   "x": 3347.782,
+   "z": -638.917,
+   "yaw": 2.9124
+  },
+  {
+   "asset": "chair_resin_black",
+   "x": 3347.471,
+   "z": -639.945,
+   "yaw": 0.818
+  },
+  {
+   "asset": "chair_resin_black",
+   "x": 3348.517,
+   "z": -639.701,
+   "yaw": -1.2764
+  },
+  {
+   "asset": "table_black",
+   "x": 3345.423,
+   "z": -640.035,
+   "yaw": 2.9244
+  },
+  {
+   "asset": "chair_resin_black",
+   "x": 3345.282,
+   "z": -639.431,
+   "yaw": 2.9124
+  },
+  {
+   "asset": "chair_resin_black",
+   "x": 3344.971,
+   "z": -640.459,
+   "yaw": 0.818
+  },
+  {
+   "asset": "chair_resin_black",
+   "x": 3346.017,
+   "z": -640.215,
+   "yaw": -1.2764
+  },
+  {
+   "asset": "table_black",
+   "x": 3347.589,
+   "z": -641.327,
+   "yaw": 2.9244
+  },
+  {
+   "asset": "chair_resin_black",
+   "x": 3347.449,
+   "z": -640.723,
+   "yaw": 2.9124
+  },
+  {
+   "asset": "chair_resin_black",
+   "x": 3347.137,
+   "z": -641.751,
+   "yaw": 0.818
+  },
+  {
+   "asset": "chair_resin_black",
+   "x": 3348.183,
+   "z": -641.507,
+   "yaw": -1.2764
+  },
+  {
+   "asset": "table_black",
+   "x": 3344.989,
+   "z": -641.859,
+   "yaw": 2.9244
+  },
+  {
+   "asset": "chair_resin_black",
+   "x": 3344.849,
+   "z": -641.255,
+   "yaw": 2.9124
+  },
+  {
+   "asset": "chair_resin_black",
+   "x": 3344.537,
+   "z": -642.283,
+   "yaw": 0.818
+  },
+  {
+   "asset": "chair_resin_black",
+   "x": 3345.583,
+   "z": -642.039,
+   "yaw": -1.2764
+  },
+  {
+   "asset": "table_black",
+   "x": 3341.866,
+   "z": -640.992,
+   "yaw": 2.9244
+  },
+  {
+   "asset": "chair_resin_black",
+   "x": 3342.091,
+   "z": -640.414,
+   "yaw": -2.7708
+  },
+  {
+   "asset": "chair_resin_black",
+   "x": 3341.642,
+   "z": -641.57,
+   "yaw": 0.3708
+  },
+  {
+   "asset": "table_black",
+   "x": 3338.766,
+   "z": -641.677,
+   "yaw": 2.9244
+  },
+  {
+   "asset": "chair_resin_black",
+   "x": 3338.991,
+   "z": -641.099,
+   "yaw": -2.7708
+  },
+  {
+   "asset": "chair_resin_black",
+   "x": 3338.542,
+   "z": -642.255,
+   "yaw": 0.3708
+  },
+  {
+   "asset": "table_black",
+   "x": 3341.711,
+   "z": -642.665,
+   "yaw": 2.9244
+  },
+  {
+   "asset": "chair_resin_black",
+   "x": 3341.936,
+   "z": -642.087,
+   "yaw": -2.7708
+  },
+  {
+   "asset": "chair_resin_black",
+   "x": 3341.486,
+   "z": -643.242,
+   "yaw": 0.3708
+  },
+  {
+   "asset": "table_black",
+   "x": 3338.711,
+   "z": -643.328,
+   "yaw": 2.9244
+  },
+  {
+   "asset": "chair_resin_black",
+   "x": 3338.936,
+   "z": -642.75,
+   "yaw": -2.7708
+  },
+  {
+   "asset": "chair_resin_black",
+   "x": 3338.486,
+   "z": -643.906,
+   "yaw": 0.3708
+  },
+  {
+   "asset": "table_black",
+   "x": 3351.16,
+   "z": -639.939,
+   "yaw": 2.9244
+  },
+  {
+   "asset": "chair_resin_black",
+   "x": 3351.495,
+   "z": -639.417,
+   "yaw": -2.5708
+  },
+  {
+   "asset": "chair_resin_black",
+   "x": 3350.541,
+   "z": -639.91,
+   "yaw": 1.618
+  },
+  {
+   "asset": "chair_resin_black",
+   "x": 3351.445,
+   "z": -640.49,
+   "yaw": -0.4764
+  },
+  {
+   "asset": "pot_ficus_variegated",
+   "x": 3347.045,
+   "z": -643.122,
+   "yaw": 2.9244
+  },
+  {
+   "asset": "pot_topiary",
+   "x": 3343.423,
+   "z": -643.771,
+   "yaw": 2.9244
+  },
+  {
+   "asset": "pot_topiary",
+   "x": 3342.323,
+   "z": -644.014,
+   "yaw": 2.9244
+  },
+  {
+   "asset": "pot_topiary",
+   "x": 3341.223,
+   "z": -644.257,
+   "yaw": 2.9244
+  },
+  {
+   "asset": "pot_topiary",
+   "x": 3340.123,
+   "z": -644.501,
+   "yaw": 2.9244
+  },
+  {
+   "asset": "pot_topiary",
+   "x": 3339.023,
+   "z": -644.744,
+   "yaw": 2.9244
+  },
+  {
+   "asset": "pot_topiary",
+   "x": 3336.823,
+   "z": -645.23,
+   "yaw": 2.9244
+  },
+  {
+   "asset": "sign_cipollina",
+   "x": 3349.45,
+   "z": -637.652,
+   "yaw": 2.9244,
+   "dy": 3.45
+  },
+  {
+   "asset": "bench_black_metal",
+   "x": 3357.762,
+   "z": -636.594,
+   "yaw": 2.9244
+  },
+  {
+   "asset": "table_black",
+   "x": 3355.68,
+   "z": -637.619,
+   "yaw": 2.9244
+  },
+  {
+   "asset": "chair_resin_black",
+   "x": 3356.272,
+   "z": -637.436,
+   "yaw": -1.8708
+  },
+  {
+   "asset": "chair_resin_black",
+   "x": 3355.088,
+   "z": -637.803,
+   "yaw": 1.2708
+  },
+  {
+   "asset": "table_black",
+   "x": 3352.666,
+   "z": -638.688,
+   "yaw": 2.9244
+  },
+  {
+   "asset": "chair_resin_black",
+   "x": 3353.052,
+   "z": -638.203,
+   "yaw": -2.4708
+  },
+  {
+   "asset": "chair_resin_black",
+   "x": 3352.053,
+   "z": -638.597,
+   "yaw": 1.718
+  },
+  {
+   "asset": "chair_resin_black",
+   "x": 3352.894,
+   "z": -639.265,
+   "yaw": -0.3764
+  },
+  {
+   "asset": "pot_topiary",
+   "x": 3359.154,
+   "z": -639.096,
+   "yaw": 2.9244
+  },
+  {
+   "asset": "pot_topiary",
+   "x": 3355.954,
+   "z": -639.812,
+   "yaw": 2.9244
+  },
+  {
+   "asset": "pot_topiary",
+   "x": 3352.754,
+   "z": -640.512,
+   "yaw": 2.9244
+  },
+  {
+   "asset": "planter_rect_ficus",
+   "x": 3366.194,
+   "z": -634.809,
+   "yaw": 2.9244
+  },
+  {
+   "asset": "planter_rect_ficus",
+   "x": 3364.494,
+   "z": -635.2,
+   "yaw": 2.9244
+  },
+  {
+   "asset": "planter_rect_ficus",
+   "x": 3362.382,
+   "z": -637.533,
+   "yaw": 2.9244
+  },
+  {
+   "asset": "parasol_large",
+   "x": 3371.996,
+   "z": -634.999,
+   "yaw": 2.9244
+  },
+  {
+   "asset": "parasol_large",
+   "x": 3378.696,
+   "z": -633.561,
+   "yaw": 2.9244
+  },
+  {
+   "asset": "table_mosaic",
+   "x": 3369.302,
+   "z": -634.646,
+   "yaw": 2.9244
+  },
+  {
+   "asset": "chair_resin_beige",
+   "x": 3369.873,
+   "z": -634.405,
+   "yaw": -1.9708
+  },
+  {
+   "asset": "chair_resin_beige",
+   "x": 3368.807,
+   "z": -634.272,
+   "yaw": 2.218
+  },
+  {
+   "asset": "chair_resin_beige",
+   "x": 3369.225,
+   "z": -635.261,
+   "yaw": 0.1236
+  },
+  {
+   "asset": "table_mosaic",
+   "x": 3372.425,
+   "z": -635.521,
+   "yaw": 2.9244
+  },
+  {
+   "asset": "chair_resin_beige",
+   "x": 3372.996,
+   "z": -635.28,
+   "yaw": -1.9708
+  },
+  {
+   "asset": "chair_resin_beige",
+   "x": 3372.183,
+   "z": -634.95,
+   "yaw": 2.7416
+  },
+  {
+   "asset": "chair_resin_beige",
+   "x": 3371.854,
+   "z": -635.763,
+   "yaw": 1.1708
+  },
+  {
+   "asset": "chair_resin_beige",
+   "x": 3372.666,
+   "z": -636.092,
+   "yaw": -0.4
+  },
+  {
+   "asset": "table_mosaic",
+   "x": 3374.702,
+   "z": -633.509,
+   "yaw": 2.9244
+  },
+  {
+   "asset": "chair_resin_beige",
+   "x": 3375.273,
+   "z": -633.268,
+   "yaw": -1.9708
+  },
+  {
+   "asset": "chair_resin_beige",
+   "x": 3374.207,
+   "z": -633.135,
+   "yaw": 2.218
+  },
+  {
+   "asset": "chair_resin_beige",
+   "x": 3374.625,
+   "z": -634.124,
+   "yaw": 0.1236
+  },
+  {
+   "asset": "table_mosaic",
+   "x": 3377.625,
+   "z": -634.419,
+   "yaw": 2.9244
+  },
+  {
+   "asset": "chair_resin_beige",
+   "x": 3378.196,
+   "z": -634.177,
+   "yaw": -1.9708
+  },
+  {
+   "asset": "chair_resin_beige",
+   "x": 3377.383,
+   "z": -633.847,
+   "yaw": 2.7416
+  },
+  {
+   "asset": "chair_resin_beige",
+   "x": 3377.054,
+   "z": -634.66,
+   "yaw": 1.1708
+  },
+  {
+   "asset": "chair_resin_beige",
+   "x": 3377.866,
+   "z": -634.99,
+   "yaw": -0.4
+  },
+  {
+   "asset": "table_mosaic",
+   "x": 3379.902,
+   "z": -632.364,
+   "yaw": 2.9244
+  },
+  {
+   "asset": "chair_resin_beige",
+   "x": 3380.473,
+   "z": -632.123,
+   "yaw": -1.9708
+  },
+  {
+   "asset": "chair_resin_beige",
+   "x": 3379.407,
+   "z": -631.991,
+   "yaw": 2.218
+  },
+  {
+   "asset": "chair_resin_beige",
+   "x": 3379.825,
+   "z": -632.98,
+   "yaw": 0.1236
+  },
+  {
+   "asset": "table_mosaic",
+   "x": 3382.625,
+   "z": -633.285,
+   "yaw": 2.9244
+  },
+  {
+   "asset": "chair_resin_beige",
+   "x": 3383.196,
+   "z": -633.044,
+   "yaw": -1.9708
+  },
+  {
+   "asset": "chair_resin_beige",
+   "x": 3382.383,
+   "z": -632.714,
+   "yaw": 2.7416
+  },
+  {
+   "asset": "chair_resin_beige",
+   "x": 3382.054,
+   "z": -633.527,
+   "yaw": 1.1708
+  },
+  {
+   "asset": "chair_resin_beige",
+   "x": 3382.866,
+   "z": -633.856,
+   "yaw": -0.4
+  },
+  {
+   "asset": "planter_rect_ficus",
+   "x": 3385.615,
+   "z": -630.667,
+   "yaw": 2.9244
+  }
+ ],
  "surfaces": [
   {
    "material": "terrazzo",
@@ -1059,6 +1571,10 @@
   ]
  ],
  "sources": [
+  {
+   "photo": "survey:photos by the repository owner, Via Vittorio Emanuele, December 2026 (IMG_4229-4232)",
+   "note": "south side: Bar Cipollina's outdoor room, tables, chairs, umbrellas, benches, planters, sign"
+  },
   {
    "photo": "survey:photos by the repository owner, Via Vittorio Emanuele, November 2026 (IMG_4080-4086)",
    "note": "facades, terrazzo paving with pink bands, wall lanterns on brackets"
