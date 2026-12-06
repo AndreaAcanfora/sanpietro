@@ -54,6 +54,9 @@ MATERIALS = {
     "iron_tex": PBRMaterial(name="iron_tex", baseColorTexture=Image.open(TEX / "bitta_ferro.jpg"), metallicFactor=0.15,
                             roughnessFactor=0.45),
     "yellow_paint": PBRMaterial(name="yellow_paint", baseColorFactor=[226, 186, 28, 255], metallicFactor=0.2, roughnessFactor=0.5),
+    "arm_white": PBRMaterial(name="arm_white", baseColorFactor=[236, 236, 232, 255], metallicFactor=0.1, roughnessFactor=0.4),
+    "arm_red": PBRMaterial(name="arm_red", baseColorFactor=[196, 34, 30, 255], metallicFactor=0.1, roughnessFactor=0.45),
+    "steel_box": PBRMaterial(name="steel_box", baseColorFactor=[150, 152, 150, 255], metallicFactor=0.5, roughnessFactor=0.45),
     "rust": PBRMaterial(name="rust", baseColorFactor=[112, 58, 34, 255], metallicFactor=0.3, roughnessFactor=0.85),
     "painted_iron": PBRMaterial(name="painted_iron", baseColorFactor=[34, 38, 44, 255], metallicFactor=0.4, roughnessFactor=0.35),
     "rust_wood": PBRMaterial(name="rust_wood", baseColorFactor=[110, 66, 40, 255], metallicFactor=0.1, roughnessFactor=0.7),
@@ -470,6 +473,24 @@ def barrier_yellow() -> Model:
           tube([(0, 0.5, 0), (L, 0.5, 0)], r * 0.8, 8))
     for x in (0, L):
         m.add("dark_iron", lathe([(0.06, 0), (0.06, 0.012), (0.0, 0.014)], seg=10).apply_translation((x, 0, 0)))
+    return m
+
+
+def barrier_arm() -> Model:
+    """Owner's photos IMG_4223, 4225 (ferry berth): road barrier, a steel cabinet with the drive and a white arm with
+    red bands, 6.6 m along local x at 0.95 m, resting on a forked post at the far end."""
+    m = Model()
+    m.add("steel_box", box(0.36, 0.95, 0.30, (0, 0.475, 0)), box(0.42, 0.04, 0.36, (0, 0.97, 0)))
+    m.add("dark_iron", box(0.40, 0.03, 0.34, (0, 0.015, 0)))
+    L, y = 6.6, 0.98
+    m.add("arm_white", box(L, 0.07, 0.05, (L / 2 + 0.2, y, 0.2)))
+    for k in range(int(L / 0.8)):
+        m.add("arm_red", box(0.3, 0.072, 0.052, (0.6 + k * 0.8, y, 0.2)))
+    m.add("dark_iron", box(0.12, 0.12, 0.10, (0.2, y, 0.2)))          # hub on the cabinet's side
+    # forked rest post at the far end
+    m.add("yellow_paint", tube([(L + 0.15, 0, 0.2), (L + 0.15, y - 0.06, 0.2)], 0.035, 10))
+    for dz in (-0.06, 0.06):
+        m.add("yellow_paint", tube([(L + 0.15, y - 0.06, 0.2), (L + 0.15, y + 0.08, 0.2 + dz)], 0.012, 6))
     return m
 
 
@@ -902,6 +923,7 @@ ASSETS = {
     "bollard_quay": bollard_quay,
     "bitta": bitta,
     "barrier_yellow": barrier_yellow,
+    "barrier_arm": barrier_arm,
     "gazebo": gazebo,
     "cafe_table": cafe_table,
     "cafe_chair": cafe_chair,

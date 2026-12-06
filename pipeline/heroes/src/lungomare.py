@@ -332,6 +332,12 @@ for zz, side in ((APRON_Z[0], -1.0), (APRON_Z[1], 1.0)):
         pts.append([round(x, 2), round(z, 2), round(min(ay, other), 2), round(max(ay, other) + 0.02, 2)])
     if len(pts) > 1:
         props.append({"kind": "wall", "x": pts[0][0], "z": pts[0][1], "style": "granite", "pts": pts})
+# the barrier across the apron before the steel plate: cabinet at the column square's side, arm towards the pier
+# (IMG_4223, 4225); appended after the other apron props
+_bp = lm_point(APRON_Z[0] + 0.45, APRON_TOP_V - 0.7)
+_bt = lm_frame(APRON_Z[0])[1]
+props.append({"asset": "barrier_arm", "x": round(_bp[0], 2), "z": round(_bp[1], 2),
+              "yaw": round(math.atan2(_bt[1], -_bt[0]), 3), "dy": round(apron_y(*_bp) - ground(*_bp) + 0.03, 3)})
 # two yellow barriers on the apron (IMG_4226), along the road
 for zz in (-646.6, -643.6):
     p = lm_point(zz, -4.0)

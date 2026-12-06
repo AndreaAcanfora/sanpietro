@@ -184,27 +184,49 @@ export function detailedTree(t: HeroTree, seed: number): THREE.Group {
   return group;
 }
 
-let wallTex: THREE.CanvasTexture | undefined;
-/** porphyry slabs laid in courses (lungomare wall, IMG_4158): 1 m x 0.6 m of texture */
+let wallTex: THREE.CanvasTexture | undefined, graniteTex: THREE.CanvasTexture | undefined;
+/** pink-grey porphyry slabs in courses (lungomare wall, IMG_4158): long low slabs, thin joints. 2 m x 1 m of texture */
 function porphyryCourses(): THREE.CanvasTexture {
   if (wallTex) return wallTex;
-  const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 512;
   const g = c.getContext('2d')!; const r = rng(77);
-  g.fillStyle = '#b9aaa0'; g.fillRect(0, 0, 512, 256);
-  for (let row = 0; row < 4; row++) {
-    let x = -r() * 120;
-    while (x < 512) {
-      const w = 90 + r() * 110, k = 0.75 + r() * 0.35, tint = r();
-      const base = tint < 0.5 ? [150, 108, 104] : tint < 0.8 ? [128, 98, 96] : [168, 132, 118];
+  g.fillStyle = 'rgb(130,108,102)'; g.fillRect(0, 0, 1024, 512);                // joints
+  for (let row = 0; row < 5; row++) {                                            // 0.2 m courses
+    let x = -r() * 300;
+    while (x < 1024) {
+      const w = 300 + r() * 260, k = 0.93 + r() * 0.12, t = r();              // 0.6-1.1 m long, close tones
+      const base = t < 0.6 ? [176, 142, 132] : t < 0.85 ? [168, 138, 132] : [184, 152, 140];
       g.fillStyle = `rgb(${base.map((v) => Math.round(v * k)).join(',')})`;
-      g.fillRect(x + 2, row * 64 + 2, w - 4, 60);
+      g.fillRect(x + 2, row * 102.4 + 2, w - 4, 98.4);
+      for (let i = 0; i < 60; i++) {                                             // grain
+        g.fillStyle = `rgba(${r() < 0.5 ? '90,70,66' : '230,205,195'},${0.12 + r() * 0.15})`;
+        g.fillRect(x + 2 + r() * (w - 6), row * 102.4 + 2 + r() * 96, 2 + r() * 5, 1 + r() * 3);
+      }
       x += w;
     }
   }
   wallTex = new THREE.CanvasTexture(c);
   wallTex.wrapS = wallTex.wrapT = THREE.RepeatWrapping;
   wallTex.colorSpace = THREE.SRGBColorSpace;
+  wallTex.anisotropy = 8;
   return wallTex;
+}
+/** light grey granite, black and white speckles (wall caps, quay face). 0.5 m of texture */
+function graniteSpeckle(): THREE.CanvasTexture {
+  if (graniteTex) return graniteTex;
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d')!; const r = rng(31);
+  g.fillStyle = 'rgb(186,183,176)'; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 5000; i++) {
+    const t = r();
+    g.fillStyle = t < 0.35 ? 'rgba(60,60,62,0.75)' : t < 0.6 ? 'rgba(235,233,228,0.8)' : 'rgba(150,140,132,0.6)';
+    g.fillRect(r() * 256, r() * 256, 1 + r() * 2, 1 + r() * 2);
+  }
+  graniteTex = new THREE.CanvasTexture(c);
+  graniteTex.wrapS = graniteTex.wrapT = THREE.RepeatWrapping;
+  graniteTex.colorSpace = THREE.SRGBColorSpace;
+  graniteTex.anisotropy = 8;
+  return graniteTex;
 }
 
 /** a wall along a polyline: front face from bottom to top (both sides), and a granite cap on the porphyry ones */
@@ -215,7 +237,7 @@ function retainingWall(pts: [number, number, number, number][], style: string): 
   pts.forEach(([x, z, b, t], i) => {
     if (i) along += Math.hypot(x - pts[i - 1][0], z - pts[i - 1][1]);
     pos.push(x, b, z, x, t, z);
-    uv.push(along, b / 0.6, along, t / 0.6);
+    uv.push(along / (style === 'porphyry' ? 2 : 0.5), b / (style === 'porphyry' ? 1 : 0.5), along / (style === 'porphyry' ? 2 : 0.5), t / (style === 'porphyry' ? 1 : 0.5));
     if (i) { const k = i * 2; idx.push(k - 2, k, k - 1, k - 1, k, k + 1); }
   });
   const geo = new THREE.BufferGeometry();
@@ -224,7 +246,7 @@ function retainingWall(pts: [number, number, number, number][], style: string): 
   geo.setIndex(idx); geo.computeVertexNormals();
   const mat = style === 'porphyry'
     ? new THREE.MeshStandardMaterial({ map: porphyryCourses(), roughness: 0.85, side: THREE.DoubleSide })
-    : new THREE.MeshStandardMaterial({ color: 0xb3aea6, roughness: 0.9, side: THREE.DoubleSide });
+    : new THREE.MeshStandardMaterial({ map: graniteSpeckle(), roughness: 0.85, side: THREE.DoubleSide });
   const face = new THREE.Mesh(geo, mat);
   face.castShadow = face.receiveShadow = true;
   g.add(face);
@@ -240,8 +262,15 @@ function retainingWall(pts: [number, number, number, number][], style: string): 
       box.translate((x0 + x1) / 2, (t0 + t1) / 2 + 0.03, (z0 + z1) / 2);
       caps.push(box.toNonIndexed());
     }
-    const cap = new THREE.Mesh(mergeGeometries(caps.map((c) => { c.deleteAttribute('uv'); return c; })),
-      new THREE.MeshStandardMaterial({ color: 0xd2cfc8, roughness: 0.75 }));
+    // speckled granite: UVs from the world position (any non-degenerate plane mapping does for a speckle)
+    for (const c of caps) {
+      const pos = c.getAttribute('position'), uvs = c.getAttribute('uv');
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+        uvs.setXY(i, (x + z) / 0.5, (y + 0.5 * (x - z)) / 0.5);
+      }
+    }
+    const cap = new THREE.Mesh(mergeGeometries(caps), new THREE.MeshStandardMaterial({ map: graniteSpeckle(), roughness: 0.7 }));
     cap.castShadow = cap.receiveShadow = true;
     g.add(cap);
   }
