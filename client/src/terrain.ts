@@ -268,6 +268,17 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
     const n = this.world.n, T = this.world.tile, step = T / (n - 1);
     const x0 = t.info.x * T, zTop = -(t.info.y + 1) * T;
     let changed = false;
+    // under raised flat quays: the terrain no higher than the quay (its bumps showed through the paving)
+    for (const r of this.raises) {
+      if (r.floor === undefined) continue;
+      const top = r.floor + r.h - 0.1;
+      const c0 = Math.max(0, Math.floor((r.box[0] - x0) / step)), c1 = Math.min(n - 1, Math.ceil((r.box[2] - x0) / step));
+      const r0 = Math.max(0, Math.floor((r.box[1] - zTop) / step)), r1 = Math.min(n - 1, Math.ceil((r.box[3] - zTop) / step));
+      for (let row = r0; row <= r1; row++) for (let col = c0; col <= c1; col++) {
+        const x = x0 + col * step, z = zTop + row * step, i = row * n + col;
+        if (t.heights[i] > top && raiseAt([r], x, z, t.heights[i]) !== 0) { t.heights[i] = top; changed = true; }
+      }
+    }
     for (const pl of this.planes) {
       const xs = pl.ring.map((p) => p[0]), zs = pl.ring.map((p) => p[1]);
       const pad = step * 1.5;
@@ -406,7 +417,7 @@ export function raiseAt(rs: (Raise & { box: [number, number, number, number] })[
     const [ax, az] = r.a, [bx, bz] = r.b;
     const L2 = (bx - ax) ** 2 + (bz - az) ** 2;
     const t = Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / L2));
-    return t * Math.max(r.h, (r.floor ?? -1e9) + r.h - y);
+    return r.floor === undefined ? t * r.h : t * (r.floor + r.h - y);   // a flat quay
   }
   return 0;
 }
