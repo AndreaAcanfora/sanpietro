@@ -278,7 +278,7 @@ def build_surfaces(hero: dict, R: Rasters, path, land=None, quays=None, planes=(
                         L2 = (bx - ax) ** 2 + (bz - az) ** 2
                         tt = np.clip(((ring[:, 0] - ax) * (bx - ax) + (ring[:, 1] - az) * (bz - az)) / L2, 0, 1)
                         # never below the quay floor + h (the DTM step is smoothed over ~1.5 m)
-                        y = y + tt * np.maximum(hh, rise.get("floor", -1e9) + hh - y)
+                        y = y + tt * np.maximum(hh, rise.get("floor", -1e9) + hh + 0.02 + 0.0008 * order - y)   # small lift: layers keep their order
                     if quays is not None:     # on a quay the DTM has no ground (water, built after 2008): its deck
                         for qpoly, top in quays:  # height; where the DTM has ground (the DBGT outline is off by
                             if qpoly.intersects(part):  # metres on the ferry forecourt) the paving follows it

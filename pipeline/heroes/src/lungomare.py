@@ -175,22 +175,26 @@ for z in (-668.0, -699.0, -748.0, -797.0, -845.0, -875.0):
     p = lm_point(z, -KERB_OFF + 0.7)
     props.append({"asset": "lamp_lungomare_double", "x": round(p[0], 2), "z": round(p[1], 2), "yaw": round(math.atan2(-lm_frame(z)[1][1], lm_frame(z)[1][0]), 3)})
 
-# mooring bollards on the granite edge, 0.55 m from the water, every palm
-coast = land.boundary
-for (x, z) in PALMS + [(None, m) for m in mids]:
-    z0 = z
-    a, b = lm_point(z0, 0), lm_point(z0, 40)
-    hit = LineString([a, b]).intersection(coast)
-    if hit.is_empty:
+# mushroom mooring bitts on the granite quay edge every 10 m, 0.45 m from the water, the cap's long side along the
+# edge (owner's photo IMG_4154)
+_coast = land.boundary.intersection(area.buffer(0.3))
+for ln in getattr(_coast, "geoms", [_coast]):
+    if ln.geom_type != "LineString" or ln.length < 10:
         continue
-    pts = [hit] if hit.geom_type == "Point" else list(getattr(hit, "geoms", []))
-    q = min(pts, key=lambda p: p.distance(Point(a)))
-    if q.distance(Point(a)) > 30:
-        continue
-    (_, _), t, n = lm_frame(z0)
-    bx, bz = q.x - n[0] * 0.55, q.y - n[1] * 0.55
-    if land.buffer(-0.2).contains(Point(bx, bz)):
-        props.append({"asset": "bollard_quay", "x": round(bx, 2), "z": round(bz, 2), "yaw": round(math.atan2(-n[0], -n[1]), 3)})
+    for k in range(int(ln.length // 10.0) + 1):
+        d = min(5.0 + 10.0 * k, ln.length - 0.5)
+        if k and d <= 5.0 + 10.0 * (k - 1):
+            continue
+        q, q2 = ln.interpolate(d), ln.interpolate(min(d + 0.5, ln.length))
+        tx, tz = q2.x - q.x, q2.y - q.y
+        L = math.hypot(tx, tz) or 1.0
+        tx, tz = tx / L, tz / L
+        for sgn in (1, -1):                       # inland side of the edge
+            bx, bz = q.x - tz * sgn * 0.45, q.y + tx * sgn * 0.45
+            if land.buffer(-0.2).contains(Point(bx, bz)):
+                props.append({"asset": "bitta", "x": round(bx, 2), "z": round(bz, 2), "yaw": round(math.atan2(-tz, tx), 3),
+                              "dy": 0.05})          # on the granite edge strip, the top paving layer
+                break
 
 # no generic island trees or street lamps on the promenade
 excl = [[round(p[0], 1), round(p[1], 1), 9.0] for p in lm_line(5.0, step=8.0)]

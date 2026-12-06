@@ -63,6 +63,15 @@
   ]
  },
  {
+  "name": "bitta",
+  "triangles": 744,
+  "size_m": [
+   0.48,
+   0.42,
+   0.4
+  ]
+ },
+ {
   "name": "gazebo",
   "triangles": 14744,
   "size_m": [
