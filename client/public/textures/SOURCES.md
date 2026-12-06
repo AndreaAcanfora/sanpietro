@@ -12,3 +12,5 @@
   removed and made seamless, greyscale (tinted by each building's colour); one tile is 0.6 m. CC BY-SA 4.0,
   Andrea Acanfora.
 - `asfalto.jpg`: Asphalt031 from ambientCG (https://ambientcg.com/a/Asphalt031), CC0; one tile is 3 m.
+- `lamiera_ruggine.jpg`, `lamiera_grigia.jpg`: rusty and worn steel of the ferry ramp, from the repository owner's
+  photo IMG_4224 (December 2026), made seamless; one tile is 2.4 x 1.2 m. CC BY-SA 4.0, Andrea Acanfora.

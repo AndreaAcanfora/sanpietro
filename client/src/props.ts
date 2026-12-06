@@ -52,13 +52,15 @@ export function pavingMaterial(): THREE.MeshStandardMaterial {
     sh.uniforms.uPorfido = { value: porfido() };
     sh.uniforms.uGraniglia = { value: photoTex('graniglia.jpg') };
     sh.uniforms.uAsfalto = { value: photoTex('asfalto.jpg') };
+    sh.uniforms.uLamieraR = { value: photoTex('lamiera_ruggine.jpg') };
+    sh.uniforms.uLamieraG = { value: photoTex('lamiera_grigia.jpg') };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vPv; varying float vPk; varying vec3 vPw;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPv = uv; vPk = color.a; vPw = (modelMatrix * vec4(position, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
 varying vec2 vPv; varying float vPk; varying vec3 vPw;
-uniform sampler2D uPorfido; uniform sampler2D uGraniglia; uniform sampler2D uAsfalto;
+uniform sampler2D uPorfido; uniform sampler2D uGraniglia; uniform sampler2D uAsfalto; uniform sampler2D uLamieraR; uniform sampler2D uLamieraG;
 float ph(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float pn(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
   return mix(mix(ph(i), ph(i + vec2(1, 0)), u.x), mix(ph(i + vec2(0, 1)), ph(i + vec2(1, 1)), u.x), u.y); }
@@ -112,15 +114,13 @@ diffuseColor.a = 1.0;
   } else if (k > 0.35) {     // zebra stripes 50 cm on, 50 cm off
     if (fract(p.x / 1.0) > 0.5) discard;
     tone = 0.95 + 0.05 * pn(p * 6.0);
-  } else if (k > 0.325) {    // steel plate (ferry ramp, IMG_4224/4225): rust, grey worn patches where the wheels run,
-    // anti-slip rows and welded seams every 1.5 m
-    float n1 = pn(p * 0.35), n2 = pn(p * 2.3), n3 = pn(p * 11.0) * fine;
-    vec3 rust = mix(vec3(0.33, 0.16, 0.08), vec3(0.50, 0.27, 0.13), n2) * (0.85 + 0.3 * n3);
-    vec3 worn = vec3(0.17, 0.17, 0.17) * (0.8 + 0.4 * n2);
-    diffuseColor.rgb = mix(rust, worn, smoothstep(0.4, 0.7, n1));
-    vec2 sq = abs(fract(p / 1.5 + 0.5) - 0.5) * 1.5;
-    if (min(sq.x, sq.y) < 0.012) diffuseColor.rgb *= 0.5;
-    tone = 0.92 + 0.08 * step(0.5, fract(p.y * 8.0)) * fine;
+  } else if (k > 0.325) {    // steel plate of the ferry ramp: the owner's photo IMG_4224, rusty steel with scratches and
+    // worn grey steel where the wheels run (2.4 x 1.2 m tiles, blended by a slow noise), welded seams every 2.4 m
+    vec3 rust = texture2D(uLamieraR, p / vec2(2.4, 1.2)).rgb;
+    vec3 grey = texture2D(uLamieraG, (p + vec2(0.7, 0.3)) / vec2(2.4, 1.2)).rgb;
+    diffuseColor.rgb = mix(rust, grey, smoothstep(0.42, 0.68, pn(p * 0.3)));
+    vec2 sq = abs(fract(p / vec2(2.4, 1.2) + 0.5) - 0.5) * vec2(2.4, 1.2);
+    if (sq.x < 0.012) diffuseColor.rgb *= 0.55;
   } else if (k > 0.28) {     // grass
     tone = 0.75 + 0.35 * pn(p * 2.5) + 0.2 * ph(floor(p * 40.0)) * fine;
   } else if (k > 0.13) {     // terrazzo slabs 40 x 40: the owner's photo IMG_4125 (3 x 3 slabs = 1.2 m), tinted by the
