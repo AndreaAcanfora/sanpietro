@@ -1,6 +1,5 @@
 {
   "id": "osmw136507082",
-  "name": "Stazione Marittima",
   "roof": "flat",
   "eave": 3.9,
   "roof_color": "#a7a39b",
@@ -10,7 +9,9 @@
   "shutters": "open",
   "windows": true,
   "sources": [
-    {"photo": "survey:photos by the repository owner, ferry berth of Carloforte, December 2026 (IMG_4224, IMG_4226)",
-     "note": "single storey, flat roof, peach walls with the STAZIONE MARITTIMA sign and two doors (was 6.5 m by default)"}
+    {
+      "photo": "survey:photos by the repository owner, ferry berth of Carloforte, December 2026 (IMG_4224, IMG_4226)",
+      "note": "Stazione Marittima: single storey, flat roof, peach walls with the STAZIONE MARITTIMA sign and two doors (was 6.5 m by default)"
+    }
   ]
 }
