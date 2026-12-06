@@ -1,3 +1,4 @@
+import type { Colliders, Segment } from './colliders';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { BASE, type BuildingIndex } from './world';
@@ -135,6 +136,24 @@ export class Buildings {
   private loader = new GLTFLoader();
   private chunks = new Map<string, THREE.Object3D | 'loading'>();
   constructor(private index: BuildingIndex, private mat: THREE.Material) {}
+  /** when set, each chunk's building outlines (collide/<chunk>.json) are solid while the chunk is loaded */
+  colliders?: Colliders;
+  private solid(key: string, on: boolean) {
+    const c = this.colliders;
+    if (!c) return;
+    if (!on) { c.remove(`b:${key}`); return; }
+    fetch(`${BASE}collide/${key}.json`).then((r) => (r.ok ? r.json() : [])).then((list: { p: number[]; t: number }[]) => {
+      const segs: Segment[] = [];
+      for (const b of list) {
+        const n = b.p.length / 2;
+        for (let i = 0; i < n; i++) {
+          const j = (i + 1) % n;
+          segs.push({ x0: b.p[i * 2] / 10, z0: b.p[i * 2 + 1] / 10, x1: b.p[j * 2] / 10, z1: b.p[j * 2 + 1] / 10, top: b.t });
+        }
+      }
+      if (this.chunks.has(key)) c.set(`b:${key}`, segs);
+    }).catch(() => { /* no outlines for this chunk */ });
+  }
 
   update(x: number, z: number, height = 0): Promise<unknown> {
     const C = this.index.chunk, R = Buildings.RADIUS + 3 * Math.max(height, 0);
@@ -154,11 +173,13 @@ export class Buildings {
           if (this.chunks.get(key) !== 'loading') return;   // dropped meanwhile
           this.chunks.set(key, gltf.scene);
           this.group.add(gltf.scene);
+          this.solid(key, true);
         }).catch(() => this.chunks.delete(key)));
       } else if (d > R + 900 && have && have !== 'loading') {
         this.group.remove(have);
         have.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
         this.chunks.delete(key);
+        this.solid(key, false);
       }
     }
     return Promise.all(waits);

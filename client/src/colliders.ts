@@ -1,25 +1,35 @@
-/** Vertical obstacles the walker cannot cross: the walls of raised quays and railings (segments with a top height).
- * A wall can be climbed by jumping when the feet get above its top; a railing (top ~1 m over its base) cannot. */
+/** Obstacles the walker cannot cross: walls, railings, buildings (segments with a top height) and posts, trunks,
+ * small objects (circles). An obstacle can be climbed by jumping when the feet get above its top. Shapes come in
+ * groups (a building chunk, an object of the map) that can be replaced or removed. */
 export interface Segment { x0: number; z0: number; x1: number; z1: number; top: number }
+export interface Circle { x: number; z: number; r: number; top: number }
+type Shape = (Segment | Circle) & { cells?: string[] };
 
 const CELL = 8;
+const isCircle = (s: Shape): s is Circle & { cells?: string[] } => 'r' in s;
 
 export class Colliders {
-  private grid = new Map<string, Segment[]>();
+  private grid = new Map<string, Shape[]>();
+  private groups = new Map<string, Shape[]>();
   count = 0;
 
-  add(s: Segment): void {
-    const P = 0.5;   // > walker radius: a segment is listed in every cell a walker touching it can stand in
-    const x0 = Math.floor((Math.min(s.x0, s.x1) - P) / CELL), x1 = Math.floor((Math.max(s.x0, s.x1) + P) / CELL);
-    const z0 = Math.floor((Math.min(s.z0, s.z1) - P) / CELL), z1 = Math.floor((Math.max(s.z0, s.z1) + P) / CELL);
-    for (let i = x0; i <= x1; i++) for (let j = z0; j <= z1; j++) {
-      const k = `${i},${j}`;
-      let l = this.grid.get(k);
-      if (!l) this.grid.set(k, (l = []));
-      l.push(s);
-    }
+  private insert(s: Shape): void {
+    const P = 0.5;   // > walker radius: a shape is listed in every cell a walker touching it can stand in
+    let x0, x1, z0, z1;
+    if (isCircle(s)) { x0 = s.x - s.r; x1 = s.x + s.r; z0 = s.z - s.r; z1 = s.z + s.r; }
+    else { x0 = Math.min(s.x0, s.x1); x1 = Math.max(s.x0, s.x1); z0 = Math.min(s.z0, s.z1); z1 = Math.max(s.z0, s.z1); }
+    s.cells = [];
+    for (let i = Math.floor((x0 - P) / CELL); i <= Math.floor((x1 + P) / CELL); i++)
+      for (let j = Math.floor((z0 - P) / CELL); j <= Math.floor((z1 + P) / CELL); j++) {
+        const k = `${i},${j}`;
+        let l = this.grid.get(k);
+        if (!l) this.grid.set(k, (l = []));
+        l.push(s); s.cells.push(k);
+      }
     this.count++;
   }
+
+  add(s: Segment): void { this.insert({ ...s }); }
 
   /** a polyline of [x, z, top] points */
   addLine(pts: [number, number, number][]): void {
@@ -29,14 +39,44 @@ export class Colliders {
     }
   }
 
+  /** replace the shapes of a group (an object moved, a chunk loaded) */
+  set(key: string, shapes: (Segment | Circle)[]): void {
+    this.remove(key);
+    const own = shapes.map((s) => ({ ...s }) as Shape);
+    for (const s of own) this.insert(s);
+    this.groups.set(key, own);
+  }
+
+  remove(key: string): void {
+    const old = this.groups.get(key);
+    if (!old) return;
+    for (const s of old) for (const k of s.cells ?? []) {
+      const l = this.grid.get(k);
+      if (!l) continue;
+      const i = l.indexOf(s);
+      if (i >= 0) l.splice(i, 1);
+      if (!l.length) this.grid.delete(k);
+    }
+    this.count -= old.length;
+    this.groups.delete(key);
+  }
+
   /** Move (x, z) out of every obstacle closer than r whose top is above the feet; prev is where the walker was
-   * (it decides the side when the step went right onto the line). Returns the corrected position. */
+   * (it decides the side when the step went right onto a line). Returns the corrected position. */
   resolve(x: number, z: number, feet: number, r: number, px: number, pz: number): [number, number] {
-    const l = this.grid.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`);
-    if (!l) return [x, z];
     for (let pass = 0; pass < 2; pass++) {
+      const l = this.grid.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`);
+      if (!l) return [x, z];
       for (const s of l) {
-        if (feet >= s.top - 0.12) continue;          // above it (jumping onto a wall)
+        if (feet >= s.top - 0.12) continue;          // above it (jumping onto a wall, a bench)
+        if (isCircle(s)) {
+          let nx = x - s.x, nz = z - s.z;
+          const d = Math.hypot(nx, nz), min = s.r + r;
+          if (d >= min) continue;
+          if (d < 1e-6) { nx = px - s.x; nz = pz - s.z; const e = Math.hypot(nx, nz) || 1; nx /= e; nz /= e; } else { nx /= d; nz /= d; }
+          x = s.x + nx * min; z = s.z + nz * min;
+          continue;
+        }
         const dx = s.x1 - s.x0, dz = s.z1 - s.z0;
         const L2 = dx * dx + dz * dz || 1e-9;
         const t = Math.min(1, Math.max(0, ((x - s.x0) * dx + (z - s.z0) * dz) / L2));
@@ -56,4 +96,13 @@ export class Colliders {
     }
     return [x, z];
   }
+}
+
+/** the four sides of a box of half sizes (hx, hz) around (cx, cz) in the object's frame, placed at (x, z, yaw) */
+export function boxSegments(x: number, z: number, yaw: number, lo: [number, number], hi: [number, number], top: number): Segment[] {
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  // local (u, w) -> world: x + u cos + w sin, z - u sin + w cos  (three.js rotation about +y)
+  const w2 = (u: number, w: number): [number, number] => [x + u * c + w * s, z - u * s + w * c];
+  const p = [w2(lo[0], lo[1]), w2(hi[0], lo[1]), w2(hi[0], hi[1]), w2(lo[0], hi[1])];
+  return p.map((a, i) => { const b = p[(i + 1) % 4]; return { x0: a[0], z0: a[1], x1: b[0], z1: b[1], top }; });
 }

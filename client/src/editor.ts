@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { LINKS, snapPose } from './snap';
+import { boxSegments, type Circle, type Colliders, type Segment } from './colliders';
 import { libraryAsset } from './props';
 import { BASE } from './world';
 import type { IslandLamps } from './daynight';
@@ -13,6 +14,7 @@ interface Item {
   asset: string;
   obj?: THREE.Object3D;
   lamp?: number;                       // instance index in IslandLamps
+  local?: THREE.Box3;                  // the object's bounds in its own frame (for its collider)
   orig: { x: number; y: number; z: number; yaw: number };
   added?: boolean;
 }
@@ -155,6 +157,43 @@ export class Editor {
     this.shown.delete(it.key);                       // moved by hand: applyItem must redo it next time
     if (it.obj) { it.obj.position.set(p.x, p.y, p.z); it.obj.rotation.y = p.yaw; it.obj.visible = visible; }
     else this.lamps!.set(it.lamp!, p.x, p.y, p.z, p.yaw, visible);
+    this.collide(it, p, visible);
+  }
+
+  /** every object is solid (not the one in hand): its bounds as a box, small ones as a post */
+  colliders?: Colliders;
+  setColliders(c: Colliders) { this.colliders = c; this.shown.clear(); this.applyAll(); }
+  private collide(it: Item, p: Pose, visible: boolean) {
+    const c = this.colliders;
+    if (!c) return;
+    const key = `o:${it.key}`;
+    if (!visible || it === this.carried || (this.edits.removed.includes(it.key) && !it.added)) { c.remove(key); return; }
+    if (!it.obj) { c.set(key, [{ x: p.x, z: p.z, r: 0.2, top: p.y + 4 }]); return; }   // island street lamp
+    if (!it.local) {
+      const o = it.obj, pos = o.position.clone(), yaw = o.rotation.y;
+      o.position.set(0, 0, 0); o.rotation.y = 0; o.updateMatrixWorld(true);
+      it.local = new THREE.Box3().setFromObject(o);
+      o.position.copy(pos); o.rotation.y = yaw; o.updateMatrixWorld(true);
+      if (it.local.isEmpty()) return;
+    }
+    const b = it.local, top = p.y + b.max.y;
+    if (p.y + b.min.y - this.ground.heightAt(p.x, p.z) > 1.5) { c.remove(key); return; }   // on a wall, on a cable
+    const shapes: (Segment | Circle)[] = [];
+    if (it.asset === 'gazebo') {                     // only its four posts
+      for (const [u, w] of [[b.min.x, b.min.z], [b.max.x, b.min.z], [b.max.x, b.max.z], [b.min.x, b.max.z]]) {
+        const cu = u * 0.97, cw = w * 0.97;
+        shapes.push({ x: p.x + cu * Math.cos(p.yaw) + cw * Math.sin(p.yaw), z: p.z - cu * Math.sin(p.yaw) + cw * Math.cos(p.yaw), r: 0.08, top });
+      }
+    } else if (b.max.y - b.min.y > 2.5) {          // lamps and poles: the arms are overhead, only the post at the base
+      shapes.push({ x: p.x, z: p.z, r: 0.22, top });
+    } else if (b.max.x - b.min.x < 0.7 && b.max.z - b.min.z < 0.7) {
+      const cu = (b.min.x + b.max.x) / 2, cw = (b.min.z + b.max.z) / 2;
+      shapes.push({ x: p.x + cu * Math.cos(p.yaw) + cw * Math.sin(p.yaw), z: p.z - cu * Math.sin(p.yaw) + cw * Math.cos(p.yaw),
+        r: Math.max(0.08, Math.max(b.max.x - b.min.x, b.max.z - b.min.z) / 2), top });
+    } else {
+      shapes.push(...boxSegments(p.x, p.z, p.yaw, [b.min.x, b.min.z], [b.max.x, b.max.z], top));
+    }
+    c.set(key, shapes);
   }
   private shown = new Map<string, string>();          // what was last applied to each item: only changes are redone
   private applyItem(it: Item, removed?: Set<string>) {
