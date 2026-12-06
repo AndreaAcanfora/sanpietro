@@ -302,7 +302,7 @@ def build_surfaces(hero: dict, R: Rasters, path, land=None, quays=None, planes=(
                         (pax, paz), (pbx, pbz) = own["a"], own["b"]
                         pt = np.clip(((ring[:, 0] - pax) * (pbx - pax) + (ring[:, 1] - paz) * (pbz - paz))
                                      / ((pbx - pax) ** 2 + (pbz - paz) ** 2), 0, 1)
-                        y = own["ya"] + (own["yb"] - own["ya"]) * pt + lift
+                        y = own["ya"] + (own["yb"] - own["ya"]) * pt + 0.02 + 0.0008 * order   # small lift: no step at the edge
                     for (x, z), yy in zip(ring, y):
                         pos.append((x - cx, yy, z - cz))
                         u = x * math.cos(ang) - z * math.sin(ang)
