@@ -51,8 +51,8 @@ def strip(x_off0, x_off1, z0, z1, step=5.0):
 def _without_lungomare(pts):
     """the promenade north of the ferry pier is the lungomare hero (lungomare.py): not paved twice"""
     from shapely.geometry import Polygon
-    from streets import lungomare_area
-    g = Polygon(pts).buffer(0).difference(lungomare_area(60.0).buffer(0.05))
+    from streets import ferry_apron, lungomare_area
+    g = Polygon(pts).buffer(0).difference(lungomare_area(60.0).buffer(0.05)).difference(ferry_apron().buffer(0.05))
     g = max(getattr(g, "geoms", [g]), key=lambda p: p.area)
     return [(round(x, 2), round(z, 2)) for x, z in g.exterior.coords[:-1]]
 

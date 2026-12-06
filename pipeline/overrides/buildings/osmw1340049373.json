@@ -1,0 +1,16 @@
+{
+  "id": "osmw1340049373",
+  "name": "Stazione Marittima",
+  "roof": "flat",
+  "eave": 3.7,
+  "roof_color": "#a7a39b",
+  "split_x": [3462.0],
+  "parts": [
+    {"wall_color": "#e4b483", "trim_color": "#f1ece2", "shutter_color": "#6b4a33", "shutters": "open", "windows": true},
+    {"wall_color": "#d8d5cd", "windows": false}
+  ],
+  "sources": [
+    {"photo": "survey:photos by the repository owner, ferry berth of Carloforte, December 2026 (IMG_4224, IMG_4226)",
+     "note": "single storey, flat roof: west peach part, white-grey electrical part with steel doors and louvres to the east"}
+  ]
+}
