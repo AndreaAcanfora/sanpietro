@@ -33,7 +33,8 @@ RAMP_TOP = -2.05            # v of the top of the ramp (inner side of the granit
 R = Rasters()
 ground = lambda x, z: float(R.ground_at([ORIGIN[0] + x], [ORIGIN[1] - z])[0])   # noqa: E731
 
-_a, _b = lm_point(RAMP_Z[1], 0), lm_point(RAMP_Z[1] - 0.5, 0)
+# the flat quay runs to the south end of the promenade (by the ferry apron the DTM climbs to 1.6 m: humps)
+_a, _b = lm_point(Z_SOUTH + 1.0, 0), lm_point(Z_SOUTH + 0.5, 0)
 NOTCH = [lm_point(RAMP_Z[1], -KERB_OFF - 0.05), lm_point(RAMP_Z[1], RAMP_TOP), lm_point(RAMP_Z[0], RAMP_TOP),
          lm_point(RAMP_Z[0], -KERB_OFF - 0.05)]
 _zm = (RAMP_Z[0] + RAMP_Z[1]) / 2
@@ -85,6 +86,13 @@ APRON_TOP = 1.58
 APRON_PLANE = {"ring": [[round(x, 2), round(z, 2)] for x, z in ferry_apron().exterior.coords[:-1]],
                "a": [round(_pa[0], 2), round(_pa[1], 2)], "b": [round(_pb[0], 2), round(_pb[1], 2)],
                "ya": road_y(_az), "yb": APRON_TOP, "hard": True, "cut": True}
+
+# the pier road just south of the apron: flat (the DTM has a mound there, the old berth), the quay deck not drawn
+PIER_Y = 1.05
+_pr = [lm_point(APRON_Z[1], -KERB_OFF - 0.05), lm_point(APRON_Z[1], 14), lm_point(APRON_Z[1] + 5.0, 14),
+       lm_point(APRON_Z[1] + 5.0, -KERB_OFF - 0.05)]
+PIER_PLANE = {"ring": [[round(x, 2), round(z, 2)] for x, z in _pr], "a": APRON_PLANE["a"], "b": APRON_PLANE["b"],
+              "ya": PIER_Y, "yb": PIER_Y, "hard": True, "cut": True}
 
 
 def apron_y(x, z):
@@ -327,7 +335,7 @@ for zz, side in ((APRON_Z[0], -1.0), (APRON_Z[1], 1.0)):
         if not land.buffer(-0.3).contains(Point(x, z)):
             break
         t = lm_frame(zz)[1]
-        other = ground(x - t[0] * side * 1.0, z - t[1] * side * 1.0)
+        other = PIER_Y if side > 0 else FLOOR + 0.02          # the flat pier road / the flat quay
         ay = apron_y(x, z) + 0.03
         pts.append([round(x, 2), round(z, 2), round(min(ay, other), 2), round(max(ay, other) + 0.02, 2)])
     if len(pts) > 1:
@@ -359,7 +367,7 @@ hero = {
     "trees": trees,
     "props": props,
     "surfaces": surfaces,
-    "planes": [PLANE, STATUE_PLANE, APRON_PLANE] + ROAD_PLANES,     # tilted/flat planes the paving and the walker follow, terrain lowered under
+    "planes": [PLANE, STATUE_PLANE, APRON_PLANE, PIER_PLANE] + ROAD_PLANES,     # tilted/flat planes the paving and the walker follow, terrain lowered under
     "sources": [
         {"photo": "ortho:Regione Sardegna, volo costa 2022", "note": "palm planters, kerb, zebra crossings, quay edge, granite bands (8 px/m)"},
         {"photo": "survey:photos by the repository owner, Lungomare di Carloforte, December 2026 (IMG_4153-4159)",
