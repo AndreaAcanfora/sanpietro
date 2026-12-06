@@ -1,0 +1,25 @@
+name: Bug
+description: Something does not work in the game, the pipeline or the MCP server
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: What you did, what you expected, what happened instead.
+    validations:
+      required: true
+  - type: input
+    id: url
+    attributes:
+      label: Position
+      description: Press H in the game and copy the link with ?x=&z=&yaw=, or name the place.
+  - type: input
+    id: device
+    attributes:
+      label: Device and browser
+      placeholder: e.g. MacBook Air M1, Safari 19 / Pixel 8, Chrome
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshot or console errors

@@ -1,0 +1,31 @@
+name: A place looks wrong
+description: A building, street, square or object that does not match reality
+labels: [enhancement]
+body:
+  - type: input
+    id: where
+    attributes:
+      label: Where
+      description: Name of the place, and the link with ?x=&z=&yaw= from the H panel if you can.
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What is different from reality
+    validations:
+      required: true
+  - type: textarea
+    id: photos
+    attributes:
+      label: Photos
+      description: >-
+        Your own photos (they will be shared as CC BY-SA 4.0) or links to Wikimedia Commons,
+        Mapillary or Panoramax. Not Google Street View, Apple Maps or Bing: their terms forbid
+        using them to build the model.
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Help
+      options:
+        - label: I would like to fix it myself (see docs/CONTRIBUTING.md)
