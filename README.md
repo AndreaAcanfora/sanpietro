@@ -53,6 +53,7 @@ The first load downloads about 30-60 MB around the start point; the rest streams
 ```bash
 make venv          # Python 3.10+ with uv
 make world         # downloads ~500 MB of open data and builds client/public/world (~15 min, 3 GB RAM)
+                   # or: make world-release, the published world (~210 MB), enough to play and to add models
 make client        # npm ci
 make dev           # http://localhost:5173
 ```

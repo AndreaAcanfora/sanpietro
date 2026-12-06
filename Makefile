@@ -1,13 +1,22 @@
 PY := .venv/bin/python
 P := cd pipeline &&
 
-.PHONY: venv world fetch mosaic terrain buildings places details lights hero library models client dev test
+.PHONY: venv world world-release fetch mosaic terrain buildings places details lights hero library models client dev test
 
 venv:
 	uv venv .venv && uv pip install --python $(PY) -r pipeline/requirements.txt
 
 # Full world rebuild: downloads are cached in data/raw, so reruns are fast.
 world: fetch mosaic terrain buildings places details lights library hero models
+
+# Contributors: the published world (~210 MB) instead of building it, enough for models, photos and screenshots.
+# Building corrections and hero areas still need `make world`.
+WORLD_TAG ?= $(shell sed -n 's/^ *WORLD_TAG: *//p' .github/workflows/pages.yml)
+world-release:
+	mkdir -p data client/public
+	curl -fL -o data/world.tar https://github.com/AndreaAcanfora/sanpietro/releases/download/$(WORLD_TAG)/world.tar
+	tar xf data/world.tar -C client/public
+	$(P) ../$(PY) build_models.py
 
 fetch:     ; $(P) ../$(PY) fetch.py
 mosaic:    ; $(P) ../$(PY) mosaic.py

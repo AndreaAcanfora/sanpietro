@@ -9,7 +9,9 @@ finding photos, measuring, editing, rebuilding and comparing.
 ```bash
 git clone https://github.com/AndreaAcanfora/sanpietro && cd sanpietro
 make venv                      # Python 3.10+, uv
-make world                     # ~500 MB of open data, ~15 min, ~3 GB RAM
+make world-release             # the published world, ~210 MB: enough for models, photos, screenshots
+# or: make world               # ~500 MB of open data, ~15 min, ~3 GB RAM: needed for building corrections
+#                              # and hero areas
 make client                    # npm ci
 cd client && npx playwright install chromium && cd ..   # for screenshots
 claude                         # Claude Code asks once to enable the project's MCP server
