@@ -1,0 +1,941 @@
+{
+ "area": "Via Garibaldi",
+ "houses": [
+  {
+   "id": "GAR-PAL1",
+   "slug": "via_garibaldi_28",
+   "name": "Via Garibaldi 28-30, pink house with balconies",
+   "street": "Via Garibaldi",
+   "civic": [
+    "28",
+    "30"
+   ],
+   "footprint": [
+    [
+     3340.0,
+     -681.6
+    ],
+    [
+     3352.5,
+     -681.6
+    ],
+    [
+     3352.5,
+     -670.1
+    ],
+    [
+     3340.0,
+     -670.1
+    ]
+   ],
+   "walls": "#e2a593",
+   "eave": 8.5,
+   "roof": {
+    "type": "gable",
+    "ridge": 9.9,
+    "color": "#a8603e",
+    "axis": [
+     1,
+     0
+    ]
+   },
+   "fronts": [
+    {
+     "edge": [
+      0,
+      1
+     ],
+     "photo": "archiotto-via-portcile-via-garibaldi/IMG_4290.jpg",
+     "quad": [
+      [
+       579,
+       1352
+      ],
+      [
+       3621,
+       468
+      ],
+      [
+       3850,
+       4235
+      ],
+      [
+       476,
+       3892
+      ]
+     ],
+     "s0": 0.0,
+     "s1": 8.8,
+     "y0": 0.0,
+     "y1": 8.1,
+     "mask": [
+      [
+       4.85,
+       0.0,
+       5.14,
+       1.25
+      ],
+      [
+       5.14,
+       0.0,
+       7.06,
+       1.8,
+       1.0
+      ],
+      [
+       7.06,
+       0.0,
+       8.8,
+       1.8,
+       0.9
+      ]
+     ],
+     "openings": [
+      {
+       "kind": "door",
+       "s": 1.0,
+       "w": 1.04,
+       "y": 0.0,
+       "h": 2.84,
+       "depth": 0.3
+      },
+      {
+       "kind": "door",
+       "s": 4.46,
+       "w": 1.16,
+       "y": 0.0,
+       "h": 2.84,
+       "depth": 0.25
+      },
+      {
+       "kind": "door",
+       "s": 7.88,
+       "w": 1.44,
+       "y": 0.0,
+       "h": 2.8,
+       "depth": 0.25
+      },
+      {
+       "kind": "window",
+       "s": 1.35,
+       "w": 0.88,
+       "y": 4.6,
+       "h": 2.0,
+       "depth": 0.2
+      },
+      {
+       "kind": "window",
+       "s": 4.6,
+       "w": 1.08,
+       "y": 4.64,
+       "h": 1.94,
+       "depth": 0.2
+      },
+      {
+       "kind": "window",
+       "s": 7.62,
+       "w": 1.0,
+       "y": 4.64,
+       "h": 1.98,
+       "depth": 0.2
+      }
+     ],
+     "bands": [
+      {
+       "y": 3.0,
+       "h": 0.12,
+       "d": 0.06,
+       "color": "#e9dcc4"
+      },
+      {
+       "y": 3.88,
+       "h": 0.1,
+       "d": 0.05,
+       "color": "#e9dcc4"
+      },
+      {
+       "y": 7.35,
+       "h": 0.3,
+       "d": 0.22,
+       "color": "#eadfca"
+      }
+     ],
+     "balconies": [
+      {
+       "s0": 0.05,
+       "s1": 1.88,
+       "y": 4.6,
+       "depth": 0.7,
+       "thick": 0.22,
+       "corbels": 3,
+       "corbel_h": 0.4,
+       "rail_h": 0.95,
+       "color": "#e5d9c2",
+       "rail": "#3a3d40"
+      },
+      {
+       "s0": 3.24,
+       "s1": 5.6,
+       "y": 4.6,
+       "depth": 0.7,
+       "thick": 0.22,
+       "corbels": 3,
+       "corbel_h": 0.4,
+       "rail_h": 0.95,
+       "color": "#e5d9c2",
+       "rail": "#3a3d40"
+      },
+      {
+       "s0": 6.4,
+       "s1": 8.8,
+       "y": 4.6,
+       "depth": 0.7,
+       "thick": 0.22,
+       "corbels": 3,
+       "corbel_h": 0.4,
+       "rail_h": 0.95,
+       "color": "#e5d9c2",
+       "rail": "#3a3d40"
+      }
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "photo": "survey:photos by the repository owner, Via Garibaldi, December 2026 (IMG_4290, 4291)",
+     "note": "4290: the east 8.8 m of the front rectified (width from the camera's focal length, 14 mm); the parked car is blurred out"
+    },
+    {
+     "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",
+     "note": "front line, house limits (steps of the roof height along the street), eave and ridge"
+    },
+    {
+     "photo": "ortho:Regione Sardegna, volo costa 2022",
+     "note": "roof"
+    }
+   ],
+   "confidence": {
+    "position": "high across the street (LiDAR front line z -681.6), medium along it (house limits from the roof steps, +-0.5 m)",
+    "height": "high: LiDAR eave 8.5 m, ridge 9.9 m",
+    "front": "medium-high: east 8.8 m from a 14 mm photo, the ground floor behind the car blurred; the west 3.7 m not photographed (plaster)",
+    "sides_back": "low",
+    "roof": "medium: gable along the street, ridge from the LiDAR"
+   }
+  },
+  {
+   "id": "GAR-MUN",
+   "slug": "via_garibaldi_mun_giardin",
+   "name": "Via Garibaldi, the Mun Giardin house",
+   "street": "Via Garibaldi",
+   "civic": [],
+   "footprint": [
+    [
+     3352.5,
+     -681.4
+    ],
+    [
+     3357.7,
+     -681.4
+    ],
+    [
+     3357.7,
+     -669.9
+    ],
+    [
+     3352.5,
+     -669.9
+    ]
+   ],
+   "walls": "#b65a3a",
+   "eave": 8.1,
+   "roof": {
+    "type": "gable",
+    "ridge": 9.6,
+    "axis": [
+     1,
+     0
+    ],
+    "color": "#a8603e"
+   },
+   "fronts": [
+    {
+     "edge": [
+      0,
+      1
+     ],
+     "photo": "archiotto-via-portcile-via-garibaldi/IMG_4292.jpg",
+     "quad": [
+      [
+       1219,
+       1695
+      ],
+      [
+       2837,
+       1238
+      ],
+      [
+       3008,
+       4273
+      ],
+      [
+       1104,
+       4234
+      ]
+     ],
+     "s0": 0.0,
+     "s1": 5.2,
+     "y0": 0.0,
+     "y1": 8.0,
+     "openings": [
+      {
+       "kind": "window",
+       "s": 0.85,
+       "w": 0.77,
+       "y": 1.53,
+       "h": 1.75,
+       "depth": 0.2
+      },
+      {
+       "kind": "door",
+       "s": 2.5,
+       "w": 1.25,
+       "y": 0.0,
+       "h": 3.3,
+       "depth": 0.25
+      },
+      {
+       "kind": "door",
+       "s": 4.43,
+       "w": 1.18,
+       "y": 0.0,
+       "h": 3.3,
+       "depth": 0.25
+      },
+      {
+       "kind": "window",
+       "s": 2.33,
+       "w": 1.3,
+       "y": 4.84,
+       "h": 2.1,
+       "depth": 0.2
+      },
+      {
+       "kind": "window",
+       "s": 4.0,
+       "w": 0.5,
+       "y": 5.89,
+       "h": 0.55,
+       "depth": 0.15
+      }
+     ],
+     "bands": [
+      {
+       "y": 7.62,
+       "h": 0.3,
+       "d": 0.2,
+       "color": "#e3d3b8"
+      }
+     ],
+     "balconies": [
+      {
+       "s0": 0.29,
+       "s1": 3.75,
+       "y": 4.8,
+       "depth": 0.7,
+       "thick": 0.24,
+       "corbels": 3,
+       "corbel_h": 0.4,
+       "rail_h": 1.0,
+       "color": "#e5d9c2",
+       "rail": "#ece6da"
+      }
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "photo": "survey:photos by the repository owner, Via Garibaldi, December 2026 (IMG_4291-4293, 4325)",
+     "note": "4292 front view rectified (width from the 14 mm focal length, 5.2 m, matching the LiDAR roof steps); 4325 the sign"
+    },
+    {
+     "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",
+     "note": "front line, house limits (steps of the roof height along the street), eave and ridge"
+    },
+    {
+     "photo": "ortho:Regione Sardegna, volo costa 2022",
+     "note": "roof"
+    }
+   ],
+   "confidence": {
+    "position": "high across the street, medium along it (+-0.5 m)",
+    "height": "high: LiDAR eave 8.1 m",
+    "front": "medium-high: the ground floor is in the shade of the awning (openings' tops estimated)",
+    "sides_back": "low",
+    "roof": "medium: gable along the street"
+   }
+  },
+  {
+   "id": "GAR-BANK",
+   "slug": "via_garibaldi_palazzo_banca",
+   "name": "Via Garibaldi, the yellow bank palazzo at the harbour corner",
+   "street": "Via Garibaldi",
+   "civic": [
+    "1"
+   ],
+   "footprint": [
+    [
+     3401.0,
+     -685.0
+    ],
+    [
+     3415.8,
+     -685.0
+    ],
+    [
+     3415.8,
+     -701.0
+    ],
+    [
+     3401.0,
+     -701.0
+    ]
+   ],
+   "walls": "#e9b867",
+   "eave": 15.8,
+   "roof": {
+    "type": "gable",
+    "ridge": 17.6,
+    "axis": [
+     1,
+     0
+    ],
+    "color": "#a8603e"
+   },
+   "fronts": [
+    {
+     "edge": [
+      0,
+      1
+     ],
+     "photo": "archiotto-via-portcile-via-garibaldi/IMG_4308.jpg",
+     "quad": [
+      [
+       1759,
+       998
+      ],
+      [
+       3260,
+       998
+      ],
+      [
+       3892,
+       4714
+      ],
+      [
+       1089,
+       4714
+      ]
+     ],
+     "s0": 7.4,
+     "s1": 14.8,
+     "y0": 0.0,
+     "y1": 15.0,
+     "mirror": true,
+     "mask": [
+      [
+       10.0,
+       7.4,
+       13.9,
+       7.95
+      ]
+     ],
+     "openings": [
+      {
+       "kind": "window",
+       "s": 2.74,
+       "w": 1.46,
+       "y": 2.39,
+       "h": 3.2,
+       "depth": 0.3
+      },
+      {
+       "kind": "window",
+       "s": 12.06,
+       "w": 1.46,
+       "y": 2.39,
+       "h": 3.2,
+       "depth": 0.3
+      },
+      {
+       "kind": "door",
+       "s": 7.4,
+       "w": 1.7,
+       "y": 0.0,
+       "h": 4.6,
+       "depth": 0.35
+      },
+      {
+       "kind": "window",
+       "s": 3.16,
+       "w": 1.34,
+       "y": 9.48,
+       "h": 2.0,
+       "depth": 0.22
+      },
+      {
+       "kind": "window",
+       "s": 7.4,
+       "w": 1.3,
+       "y": 9.3,
+       "h": 2.2,
+       "depth": 0.22
+      },
+      {
+       "kind": "window",
+       "s": 11.64,
+       "w": 1.34,
+       "y": 9.48,
+       "h": 2.0,
+       "depth": 0.22
+      },
+      {
+       "kind": "window",
+       "s": 3.2,
+       "w": 1.16,
+       "y": 13.4,
+       "h": 1.2,
+       "depth": 0.22
+      },
+      {
+       "kind": "window",
+       "s": 7.4,
+       "w": 1.16,
+       "y": 13.4,
+       "h": 1.2,
+       "depth": 0.22
+      },
+      {
+       "kind": "window",
+       "s": 11.6,
+       "w": 1.16,
+       "y": 13.4,
+       "h": 1.2,
+       "depth": 0.22
+      }
+     ],
+     "bands": [
+      {
+       "y": 7.4,
+       "h": 0.35,
+       "d": 0.15,
+       "color": "#e2c79c"
+      },
+      {
+       "y": 9.15,
+       "h": 0.12,
+       "d": 0.06,
+       "color": "#f1e3c4"
+      },
+      {
+       "y": 12.3,
+       "h": 0.25,
+       "d": 0.1,
+       "color": "#f1e3c4"
+      },
+      {
+       "y": 15.0,
+       "h": 0.8,
+       "d": 0.6,
+       "color": "#f2e2bf"
+      }
+     ],
+     "balconies": [
+      {
+       "s0": 5.5,
+       "s1": 9.3,
+       "y": 9.28,
+       "depth": 0.8,
+       "thick": 0.25,
+       "corbels": 3,
+       "corbel_h": 0.5,
+       "rail_h": 0.8,
+       "bar_step": 0.16,
+       "color": "#efe2c6",
+       "rail": "#e9dcc0"
+      }
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "photo": "survey:photos by the repository owner, Via Garibaldi and the harbour, December 2026 (IMG_4306-4308)",
+     "note": "4308: the east half of the front, from the central axis to the corner, rectified (14 mm); the west half is its mirror image (symmetric palazzo: three axes, door and balcony on the middle one); the bank's sign is blurred"
+    },
+    {
+     "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",
+     "note": "front line, ends of the front (roof steps), eave 15.8 m, roof"
+    },
+    {
+     "photo": "ortho:Regione Sardegna, volo costa 2022",
+     "note": "roof, depth of the block"
+    }
+   ],
+   "confidence": {
+    "position": "high across the street (LiDAR: the front at z -685.0, the open-data block outline 1.2 m further out), medium along it (ends from the LiDAR roof steps and the symmetry, +-0.7 m)",
+    "height": "high: LiDAR eave 15.8 m",
+    "front": "medium: east half from the photo, west half assumed symmetric (mirrored)",
+    "sides_back": "low: the side on the harbour (IMG_4307) is not textured yet",
+    "roof": "medium: pitched behind the cornice, ridge 17.6 m from the LiDAR"
+   }
+  },
+  {
+   "id": "GAR-BLUE",
+   "slug": "via_garibaldi_38",
+   "name": "Via Garibaldi 38, light blue house",
+   "street": "Via Garibaldi",
+   "civic": [
+    "38"
+   ],
+   "footprint": [
+    [
+     3329.9,
+     -681.5
+    ],
+    [
+     3333.4,
+     -681.5
+    ],
+    [
+     3333.4,
+     -677.5
+    ],
+    [
+     3329.9,
+     -677.5
+    ]
+   ],
+   "walls": "#b9c4c8",
+   "eave": 6.6,
+   "roof": {
+    "type": "flat",
+    "parapet": 0.15
+   },
+   "fronts": [
+    {
+     "edge": [
+      0,
+      1
+     ],
+     "photo": "archiotto-via-portcile-via-garibaldi/IMG_4283.jpg",
+     "quad": [
+      [
+       1820,
+       1592
+      ],
+      [
+       3199,
+       1104
+      ],
+      [
+       3541,
+       4284
+      ],
+      [
+       1759,
+       4158
+      ]
+     ],
+     "s0": 0.0,
+     "s1": 3.5,
+     "y0": 0.0,
+     "y1": 6.5,
+     "mask": [
+      [
+       2.45,
+       0.0,
+       3.5,
+       1.35,
+       0.8
+      ]
+     ],
+     "openings": [
+      {
+       "kind": "door",
+       "s": 0.49,
+       "w": 0.62,
+       "y": 0.12,
+       "h": 2.2,
+       "depth": 0.22
+      },
+      {
+       "kind": "window",
+       "s": 1.37,
+       "w": 0.55,
+       "y": 1.22,
+       "h": 1.08,
+       "depth": 0.2
+      },
+      {
+       "kind": "door",
+       "s": 2.51,
+       "w": 0.96,
+       "y": 0.1,
+       "h": 2.15,
+       "depth": 0.22
+      },
+      {
+       "kind": "window",
+       "s": 0.45,
+       "w": 0.83,
+       "y": 3.76,
+       "h": 1.14,
+       "depth": 0.2
+      },
+      {
+       "kind": "window",
+       "s": 2.77,
+       "w": 1.21,
+       "y": 3.76,
+       "h": 1.14,
+       "depth": 0.2
+      }
+     ],
+     "bands": [
+      {
+       "y": 3.22,
+       "h": 0.09,
+       "d": 0.04,
+       "color": "#d8dcdc"
+      }
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "photo": "survey:photos by the repository owner, Via Garibaldi, December 2026 (IMG_4283)",
+     "note": "front view rectified (width 3.5 m from the 14 mm focal length, matching the LiDAR roof steps); the parked car is covered with the wall above it"
+    },
+    {
+     "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",
+     "note": "front line, house limits (steps of the roof height along the street), height 6.6 m, depth"
+    },
+    {
+     "photo": "ortho:Regione Sardegna, volo costa 2022",
+     "note": "flat roof"
+    }
+   ],
+   "confidence": {
+    "position": "high across the street (LiDAR front z -681.5), medium along it (+-0.4 m)",
+    "height": "high: LiDAR 6.6 m",
+    "front": "high: frontal photo; the bottom right corner behind a parked car filled in",
+    "sides_back": "low: depth 4 m from the LiDAR",
+    "roof": "medium: flat"
+   }
+  },
+  {
+   "id": "GAR-WB2",
+   "slug": "via_garibaldi_47",
+   "name": "Via Garibaldi 47-45, white house",
+   "street": "Via Garibaldi",
+   "civic": [
+    "47",
+    "45"
+   ],
+   "footprint": [
+    [
+     3337.3,
+     -686.8
+    ],
+    [
+     3341.8,
+     -686.8
+    ],
+    [
+     3341.8,
+     -697.0
+    ],
+    [
+     3337.3,
+     -697.0
+    ]
+   ],
+   "walls": "#e4e8e8",
+   "eave": 8.1,
+   "roof": {
+    "type": "flat",
+    "parapet": 0.0
+   },
+   "fronts": [
+    {
+     "edge": [
+      0,
+      1
+     ],
+     "photo": "archiotto-via-portcile-via-garibaldi/IMG_4287.jpg",
+     "quad": [
+      [
+       1450,
+       957
+      ],
+      [
+       3288,
+       1174
+      ],
+      [
+       3686,
+       4969
+      ],
+      [
+       1078,
+       4989
+      ]
+     ],
+     "s0": 0.0,
+     "s1": 4.5,
+     "y0": 0.0,
+     "y1": 8.1,
+     "openings": [
+      {
+       "kind": "door",
+       "s": 0.69,
+       "w": 1.2,
+       "y": 0.1,
+       "h": 3.5,
+       "depth": 0.25
+      },
+      {
+       "kind": "door",
+       "s": 4.08,
+       "w": 0.75,
+       "y": 0.1,
+       "h": 3.5,
+       "depth": 0.25
+      },
+      {
+       "kind": "window",
+       "s": 2.27,
+       "w": 0.83,
+       "y": 4.97,
+       "h": 1.8,
+       "depth": 0.2
+      },
+      {
+       "kind": "window",
+       "s": 3.86,
+       "w": 0.3,
+       "y": 6.26,
+       "h": 0.36,
+       "depth": 0.15
+      }
+     ],
+     "bands": [
+      {
+       "y": 4.6,
+       "h": 0.1,
+       "d": 0.04,
+       "color": "#eceeec"
+      }
+     ],
+     "balconies": [
+      {
+       "s0": 1.08,
+       "s1": 3.69,
+       "y": 4.97,
+       "depth": 0.7,
+       "thick": 0.18,
+       "corbels": 3,
+       "corbel_h": 0.55,
+       "rail_h": 1.0,
+       "color": "#e9e6de",
+       "rail": "#2c2e30"
+      },
+      {
+       "s0": 1.22,
+       "s1": 3.47,
+       "y": 8.06,
+       "depth": 0.7,
+       "thick": 0.18,
+       "corbels": 3,
+       "corbel_h": 0.55,
+       "rail_h": 0.95,
+       "color": "#e9e6de",
+       "rail": "#2c2e30"
+      }
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "photo": "survey:photos by the repository owner, Via Garibaldi, December 2026 (IMG_4286-4288)",
+     "note": "4287 front view of the two lower floors rectified (14 mm); the top floor stands back behind a terrace and is not in the front's plane"
+    },
+    {
+     "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",
+     "note": "front line, house limits (roof steps), front 8.1 m, set-back top floor rising to 11.6 m about 1.5 m behind the front"
+    },
+    {
+     "photo": "ortho:Regione Sardegna, volo costa 2022",
+     "note": "roofs"
+    }
+   ],
+   "confidence": {
+    "position": "high across the street (LiDAR front z -686.8), medium along it (+-0.5 m)",
+    "height": "medium: front 8.1 m from the photo's proportions and the LiDAR",
+    "front": "medium-high: two floors from the photo",
+    "sides_back": "low",
+    "roof": "low: terrace"
+   }
+  },
+  {
+   "id": "GAR-WB2-TOP",
+   "slug": "via_garibaldi_47_top",
+   "name": "Via Garibaldi 47, set-back top floor",
+   "street": "Via Garibaldi",
+   "civic": [
+    "47"
+   ],
+   "footprint": [
+    [
+     3337.3,
+     -688.3
+    ],
+    [
+     3341.8,
+     -688.3
+    ],
+    [
+     3341.8,
+     -697.0
+    ],
+    [
+     3337.3,
+     -697.0
+    ]
+   ],
+   "walls": "#e4e8e8",
+   "eave": 11.6,
+   "roof": {
+    "type": "flat",
+    "parapet": 0.3
+   },
+   "fronts": [],
+   "sources": [
+    {
+     "photo": "survey:photos by the repository owner, Via Garibaldi, December 2026 (IMG_4287)",
+     "note": "the top floor seen behind the terrace railing: white plaster, one door with shutters"
+    },
+    {
+     "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",
+     "note": "front line, house limits (roof steps), front 8.1 m, set-back top floor rising to 11.6 m about 1.5 m behind the front"
+    }
+   ],
+   "confidence": {
+    "position": "medium: set back 1.5 m (LiDAR)",
+    "height": "medium: LiDAR",
+    "front": "low: plaster colour only",
+    "sides_back": "low",
+    "roof": "medium: flat"
+   }
+  }
+ ]
+}

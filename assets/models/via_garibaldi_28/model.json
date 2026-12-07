@@ -1,0 +1,65 @@
+{
+  "name": "Via Garibaldi 28-30, pink house with balconies",
+  "x": 3346.25,
+  "z": -675.85,
+  "yaw": 0.0,
+  "carve": [
+    [
+      [
+        -6.25,
+        -5.75
+      ],
+      [
+        6.25,
+        -5.75
+      ],
+      [
+        6.25,
+        -7.55
+      ],
+      [
+        -6.25,
+        -7.55
+      ]
+    ]
+  ],
+  "collide": [
+    {
+      "poly": [
+        [
+          -6.25,
+          -5.75
+        ],
+        [
+          6.25,
+          -5.75
+        ],
+        [
+          6.25,
+          5.75
+        ],
+        [
+          -6.25,
+          5.75
+        ]
+      ],
+      "top": 8.5
+    }
+  ],
+  "license": "CC BY-SA 4.0",
+  "author": "Francesco",
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Via Garibaldi, December 2026 (IMG_4290, 4291)",
+      "note": "4290: the east 8.8 m of the front rectified (width from the camera's focal length, 14 mm); the parked car is blurred out"
+    },
+    {
+      "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",
+      "note": "front line, house limits (steps of the roof height along the street), eave and ridge"
+    },
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "roof"
+    }
+  ]
+}

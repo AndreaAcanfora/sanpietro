@@ -1,0 +1,65 @@
+{
+  "name": "Via Garibaldi, the Mun Giardin house",
+  "x": 3355.1,
+  "z": -675.65,
+  "yaw": 0.0,
+  "carve": [
+    [
+      [
+        -2.6,
+        -5.75
+      ],
+      [
+        2.6,
+        -5.75
+      ],
+      [
+        2.6,
+        -7.55
+      ],
+      [
+        -2.6,
+        -7.55
+      ]
+    ]
+  ],
+  "collide": [
+    {
+      "poly": [
+        [
+          -2.6,
+          -5.75
+        ],
+        [
+          2.6,
+          -5.75
+        ],
+        [
+          2.6,
+          5.75
+        ],
+        [
+          -2.6,
+          5.75
+        ]
+      ],
+      "top": 8.1
+    }
+  ],
+  "license": "CC BY-SA 4.0",
+  "author": "Francesco",
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Via Garibaldi, December 2026 (IMG_4291-4293, 4325)",
+      "note": "4292 front view rectified (width from the 14 mm focal length, 5.2 m, matching the LiDAR roof steps); 4325 the sign"
+    },
+    {
+      "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",
+      "note": "front line, house limits (steps of the roof height along the street), eave and ridge"
+    },
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "roof"
+    }
+  ]
+}

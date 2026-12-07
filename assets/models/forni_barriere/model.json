@@ -1,0 +1,83 @@
+{
+  "name": "Dietro i Forni, iron barriers at the entrance of the square",
+  "x": 3920.25,
+  "z": 92.65,
+  "yaw": 0.0,
+  "collide": [
+    {
+      "poly": [
+        [
+          -3.24,
+          0.94
+        ],
+        [
+          -1.86,
+          0.52
+        ],
+        [
+          -1.83,
+          0.61
+        ],
+        [
+          -3.21,
+          1.03
+        ]
+      ],
+      "top": 1.0
+    },
+    {
+      "poly": [
+        [
+          -0.71,
+          0.16
+        ],
+        [
+          0.68,
+          -0.26
+        ],
+        [
+          0.71,
+          -0.16
+        ],
+        [
+          -0.68,
+          0.26
+        ]
+      ],
+      "top": 1.0
+    },
+    {
+      "poly": [
+        [
+          1.83,
+          -0.61
+        ],
+        [
+          3.21,
+          -1.03
+        ],
+        [
+          3.24,
+          -0.94
+        ],
+        [
+          1.86,
+          -0.52
+        ]
+      ],
+      "top": 1.0
+    }
+  ],
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Dietro i Forni, December 2026 (IMG_4211 front, IMG_4210)",
+      "note": "three barriers, X pattern, ball finials, sizes from the photo; position from the camera of IMG_4211 (GPS error 6 m): low confidence"
+    },
+    {
+      "photo": "lidar:Regione Sardegna 2008, DTM 1 m",
+      "note": "ground heights"
+    }
+  ],
+  "license": "CC BY-SA 4.0",
+  "author": "Francesco"
+}

@@ -65,16 +65,25 @@ def rectify(photo: Image.Image, quad, w_m: float, h_m: float, px_per_m=TEX_PX_PE
 
 def mask(img: Image.Image, boxes, s0, s1, y0, y1) -> Image.Image:
     """Cover number plates, people and temporary objects: each box [s0, y0, s1, y1] (metres on the front) is filled
-    with a strong blur of what is around it."""
+    with a strong blur of what is around it, or [s0, y0, s1, y1, band] with the band of wall above it, repeated."""
     if not boxes:
         return img
     W, H = img.size
     out = img.copy()
-    for a, b, c, d in boxes:
+    for box in boxes:
+        a, b, c, d = box[:4]
         L = int((a - s0) / (s1 - s0) * W); R = int((c - s0) / (s1 - s0) * W)
         T = int((1 - (d - y0) / (y1 - y0)) * H); B = int((1 - (b - y0) / (y1 - y0)) * H)
         L, R, T, B = max(0, L), min(W, R), max(0, T), min(H, B)
         if R <= L or B <= T:
+            continue
+        if len(box) > 4:
+            # [s0, y0, s1, y1, band]: fill with the band of the wall just above the box (metres), repeated down,
+            # for a car or a bin in front of a plain wall or a door
+            bh = max(1, int(box[4] / (y1 - y0) * H))
+            strip = out.crop((L, max(0, T - bh), R, T))
+            for y in range(T, B, strip.height):
+                out.paste(strip.crop((0, 0, R - L, min(strip.height, B - y))), (L, y))
             continue
         pad = max(8, (R - L) // 3)
         region = out.crop((max(0, L - pad), max(0, T - pad), min(W, R + pad), min(H, B + pad)))
@@ -274,6 +283,21 @@ def build_house(h: dict, out_dir: Path) -> dict:
     # roof height over the ground plane (model frame): flat, or a gable along the long side
     from build_buildings import roof_height_fn, ring_with_ridge
     fn, rdg = roof_height_fn(rpoly, eave, ridge)
+    if ridge is not None and roof.get("axis"):
+        # the ridge along a given direction (e.g. parallel to the street on a narrow, deep house), through the
+        # middle of the footprint across that direction
+        u = np.array(roof["axis"], float) / np.linalg.norm(roof["axis"])
+        w = np.array([-u[1], u[0]])
+        pts = np.array(rpoly.exterior.coords)
+        dmin, dmax = (pts @ w).min(), (pts @ w).max()
+        center = np.array(rpoly.centroid.coords[0])
+        center = center + w * ((dmin + dmax) / 2 - center @ w)
+        half = (dmax - dmin) / 2
+
+        def fn(x, y, center=center, w=w, half=half):
+            d = np.abs((np.asarray(x) - center[0]) * w[0] + (np.asarray(y) - center[1]) * w[1])
+            return eave + (ridge - eave) * np.clip(1 - d / max(half, 0.5), 0, 1)
+        rdg = (center, w, LineString([center - u * 1e4, center + u * 1e4]))
     top_xy = lambda x, z: float(fn(x, z))                                             # noqa: E731
     coords = list(rpoly.exterior.coords)
     if rdg is not None:
@@ -310,6 +334,14 @@ def build_house(h: dict, out_dir: Path) -> dict:
         photo = load_photo(f["photo"])
         img = rectify(photo, f["quad"], f["s1"] - f["s0"], f["y1"] - f["y0"])
         img = mask(img, f.get("mask"), f["s0"], f["s1"], f["y0"], f["y1"])
+        if f.get("mirror"):
+            # a symmetric front photographed by halves: the half seen, flipped about its left edge (the axis), gives
+            # the other half (flagged as an assumption in the inventory)
+            both = Image.new("RGB", (img.width * 2, img.height))
+            both.paste(ImageOps.mirror(img), (0, 0))
+            both.paste(img, (img.width, 0))
+            img = both
+            f = dict(f, s0=2 * f["s0"] - f["s1"])
         textures[tex_name] = img
         B.material(tex_name, mat(tex_name, (255, 255, 255), 0.85, tex=as_jpeg(img)))
         top_at = lambda s, a=a, u=u: top_xy(a[0] + u[0] * s, a[1] + u[1] * s)      # noqa: E731
@@ -342,9 +374,16 @@ def build_house(h: dict, out_dir: Path) -> dict:
             B.box(cap, c, (ln, ph, 0.2), u, n)
     slug = h["slug"]
     tris = B.save(out_dir / slug / "model.glb")
+    # carve: the outline, and a strip 1.8 m deep in front of each photographed front, where the open data's block
+    # outline often runs a little into the street (the photos and the LiDAR place the front behind it)
+    strips = []
+    for f in h.get("fronts", []):
+        a, b = orig[f["edge"][0]], orig[f["edge"][1]]
+        _, n = outward(rpoly, a, b)
+        strips.append([[round(p[0] + n[0] * d, 2), round(p[1] + n[1] * d, 2)] for p, d in ((a, 0), (b, 0), (b, 1.8), (a, 1.8))])
     meta = {
         "name": h["name"], "x": round(ox, 2), "z": round(oz, 2),
-        "yaw": 0.0, "carve": True,
+        "yaw": 0.0, "carve": strips or True,
         "collide": [{"poly": [[round(x, 2), round(z, 2)] for x, z in list(rpoly.exterior.coords)[:-1]], "top": round(eave, 2)}],
         "license": "CC BY-SA 4.0", "author": h.get("author", "Francesco"), "sources": h["sources"],
     }

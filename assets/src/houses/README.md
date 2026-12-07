@@ -56,9 +56,9 @@ survey, single-photo rectification on measured geometry is the more accurate met
 | `anchor` | optional model origin; default the footprint centroid |
 | `walls` | plaster colour of the unphotographed walls (`#rrggbb`) |
 | `eave` | eave height above the street, metres |
-| `roof` | `{"type": "flat", "parapet": 0.3}` or `{"type": "gable", "ridge": 9.5, "color": "#a85a3c"}` |
+| `roof` | `{"type": "flat", "parapet": 0.3}` or `{"type": "gable", "ridge": 9.5, "color": "#a85a3c"}`; `"axis": [1, 0]` puts the ridge along that direction (default: the long side) |
 | `y` | optional height of the model origin, when the street is not the terrain at the anchor |
-| `fronts[]` | photographed walls: `edge` (two footprint vertex indices), `photo`, `quad` (pixels TL TR BR BL), `s0 s1 y0 y1` (what the quad covers in metres), `openings`, `bands`, `balconies`, `mask` |
+| `fronts[]` | photographed walls: `edge` (two footprint vertex indices), `photo`, `quad` (pixels TL TR BR BL), `s0 s1 y0 y1` (what the quad covers in metres), `openings`, `bands`, `balconies`, `mask` (boxes `[s0, y0, s1, y1]` blurred, or `[s0, y0, s1, y1, band]` filled with the band of wall above, repeated), `mirror` (the photo shows the right half of a symmetric front from its axis s0: it is flipped onto the left half) |
 | `openings[]` | `kind` (door, window), `s` (centre), `w`, `y` (sill), `h`, `depth` |
 | `bands[]` | string courses and cornices: `y`, `h`, `d` (how far out), `color` |
 | `balconies[]` | `s0`, `s1` (ends), `y` (top of the slab), `depth`, `thick`, `corbels` (count), `corbel_h`, `rail_h`, `bar_step`, `color` (stone), `rail` (iron colour) |
