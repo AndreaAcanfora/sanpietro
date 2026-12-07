@@ -210,6 +210,19 @@ async function main() {
   const faro = places.find((p) => p.kind === 'faro');
   if (faro) daynight.addLighthouse(faro.x, terrain.heightAt(faro.x, faro.z) + 26, faro.z);
 
+  // ?near=R (tests and screenshots on slow machines): only what is within about R m of the start is loaded and drawn
+  const near = Number(params.get('near')) || 0;
+  if (near > 0) {
+    terrain.radius = Math.max(2 * near, 300);
+    Buildings.RADIUS = 800;                               // building chunks are 1 km: their centre can be 700 m away
+    Heroes.LOAD = near; Heroes.DROP = 1.5 * near;
+    Models.LOAD = near;
+    walls.radius = 2 * near;
+    trees.near = Math.min(trees.near, near); trees.far = trees.loadRadius = 2 * near; trees.shrubFar = near;
+    camera.far = Math.max(4 * near, 1000);
+    sky.scale.setScalar(0.9 * camera.far);               // the sky dome inside the shorter view
+    camera.updateProjectionMatrix();
+  }
   const player = new Player(camera, terrain, canvas);
   player.seaAt = (x, z) => water.heightAt(x, z);       // swimmers ride the swell
   // start: one of the five spawn points in Carloforte (combat.ts), at random among those with nobody near (or
