@@ -194,3 +194,36 @@ button.link { padding: 0; border: 0; background: none; color: #f0c27a; font: inh
 #pause .home { font-size: 12px; opacity: .85; margin: 12px 0 0; }
 body.touch #start .card { padding: 12px 16px; }
 body.touch #start .hint, body.touch #s-keys { display: none; }
+
+/* maps (minimap.ts, bigmap.ts): on a computer the minimap is top left and opens the big map; the chat moves down */
+body:not(.touch) #minimap { top: 14px; left: 14px; bottom: auto; pointer-events: auto; cursor: pointer; z-index: 21; }
+body:not(.touch) #minimap:hover { box-shadow: 0 0 0 3px #f0c27a, 0 2px 10px #0008; }
+body:not(.touch) #hud { top: 200px; }
+body:not(.touch) #chat { bottom: 56px; }
+body:not(.touch) #chat-hint { bottom: 38px; }
+body:not(.touch) #chat-input { bottom: 22px; }
+#bigmap { position: fixed; inset: 0; z-index: 30; display: flex; background: #0b1824; }
+#bigmap[hidden] { display: none; }
+#bigmap .area { position: relative; flex: 1; min-width: 0; }
+#bigmap .area > canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+#bigmap .area > canvas:active { cursor: grabbing; }
+#bigmap button { font: inherit; color: #fff; cursor: pointer; }
+#bigmap .close { position: absolute; left: calc(14px + env(safe-area-inset-left)); top: 14px; width: 40px; height: 40px; border-radius: 50%; border: 1px solid #fff5; background: rgba(10,20,30,.8); font-size: 18px; }
+#bigmap .zoom { position: absolute; right: 14px; bottom: 14px; display: flex; flex-direction: column; gap: 6px; }
+#bigmap .zoom button { width: 42px; height: 42px; border-radius: 10px; border: 1px solid #fff5; background: rgba(10,20,30,.8); font-size: 22px; line-height: 1; }
+#bigmap .legend { position: absolute; left: calc(14px + env(safe-area-inset-left)); bottom: 14px; display: flex; flex-direction: column; gap: 4px; }
+#bigmap .legend button { display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px; border-radius: 22px; border: 0; background: rgba(10,20,30,.78); text-align: left; }
+#bigmap .legend button:hover { background: rgba(40,60,80,.9); }
+#bigmap .legend canvas { width: 22px; height: 22px; }
+#bigmap .legend span { display: flex; flex-direction: column; line-height: 1.2; }
+#bigmap .legend small { opacity: .7; font-size: 11px; }
+#bigmap .scale { position: absolute; left: 50%; top: 18px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 3px 10px; border-radius: 8px; background: rgba(10,20,30,.7); font: 600 12px system-ui; pointer-events: none; }
+#bigmap .scale i { display: block; height: 6px; border: 2px solid #fff; border-top: 0; }
+#bigmap .attr { order: 1; margin: 0; padding: 8px 12px; border-top: 1px solid #fff2; color: #fff9; font: 10px/1.35 system-ui; }
+#bigmap .side { width: 300px; display: flex; flex-direction: column; background: rgba(10,20,30,.95); }
+#bigmap #places, body.touch #bigmap #places { position: static; transform: none; max-height: none; min-width: 0; width: auto; flex: 1; min-height: 0; overflow: auto; border-radius: 0; background: none; }
+body.touch #bigmap .side { width: min(230px, 32vw); }
+/* on a phone the legend is just the icons (the map names them): it would cover too much of it */
+body.touch #bigmap .legend span { display: none; }
+body.touch #bigmap .legend button { padding: 4px; }
+body.touch #bigmap .legend canvas { width: 28px; height: 28px; }
