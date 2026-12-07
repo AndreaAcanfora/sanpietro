@@ -1,10 +1,12 @@
 import type { Edits, Op } from './edits';
 
 /** what a player shows to the others: feet position, heading, speed (animation), flying, carried object, voice on,
- * character picked (c), what they are doing (m: 0 ground, 1 air, 2 swimming, 3 under water) */
+ * character picked (c), what they are doing (m: 0 ground, 1 air, 2 swimming, 3 under water), the pistol aimed
+ * (a: 1) and the aim's pitch (p, radians) */
 export interface Carry { key?: string; asset?: string; x: number; y: number; z: number; yaw: number }
-export interface PoseMsg { x: number; y: number; z: number; h: number; s: number; fly?: boolean; carry?: Carry | null; v?: boolean; c?: string; m?: number }
-export interface PlayerInfo extends Partial<PoseMsg> { id: string; name: string }
+export interface PoseMsg { x: number; y: number; z: number; h: number; s: number; fly?: boolean; carry?: Carry | null; v?: boolean; c?: string; m?: number; a?: number; p?: number }
+export interface PlayerInfo extends Partial<PoseMsg> { id: string; name: string; hp?: number; dead?: boolean }
+type V3 = [number, number, number];
 
 /**
  * Connection to the shared world server (server/, Cloudflare): object edits, other players' positions and the
@@ -30,6 +32,12 @@ export class Sync {
   onTime?: (mode: 'real' | 'fixed', hours?: number) => void;
   onAdmin?: () => void;
   onRtc?: (from: string, data: unknown) => void;
+  // the shoot-out (combat.ts): a shot fired (o muzzle, e where it ended), health, deaths, births, reloads
+  onShot?: (id: string, o: V3, e: V3, hit: boolean) => void;
+  onHp?: (id: string, hp: number, by: string, part: string) => void;
+  onKill?: (id: string, by: string, part: string) => void;
+  onSpawn?: (id: string, spawn: number) => void;
+  onReload?: (id: string) => void;
   admin = false;
   private ws?: WebSocket;
   private retry = 1000;
@@ -69,6 +77,23 @@ export class Sync {
         case 'time': this.time = { mode: m.mode as 'real' | 'fixed', hours: m.hours as number | undefined }; this.onTime?.(this.time.mode, this.time.hours); break;
         case 'admin': this.admin = true; this.onAdmin?.(); break;
         case 'rtc': this.onRtc?.(m.from as string, m.data); break;
+        case 'shot': this.onShot?.(m.id as string, m.o as V3, m.e as V3, !!m.hit); break;
+        case 'hp': {
+          const p = this.players.get(m.id as string);
+          if (p) p.hp = m.hp as number;
+          this.onHp?.(m.id as string, m.hp as number, (m.by as string) ?? '', (m.part as string) ?? ''); break;
+        }
+        case 'kill': {
+          const p = this.players.get(m.id as string);
+          if (p) { p.dead = true; p.hp = 0; }
+          this.onKill?.(m.id as string, (m.by as string) ?? '', (m.part as string) ?? ''); break;
+        }
+        case 'spawn': {
+          const p = this.players.get(m.id as string);
+          if (p) { p.dead = false; p.hp = 100; }
+          this.onSpawn?.(m.id as string, m.i as number); break;
+        }
+        case 'reload': this.onReload?.(m.id as string); break;
       }
     };
     ws.onclose = () => {
@@ -94,4 +119,11 @@ export class Sync {
   setTime(mode: 'real' | 'fixed', hours?: number) { if (this.connected) this.ws!.send(JSON.stringify({ t: 'time', mode, hours })); }
   rtc(to: string, data: unknown) { if (this.connected) this.ws!.send(JSON.stringify({ t: 'rtc', to, data })); }
   chat(text: string) { if (this.connected) this.ws!.send(JSON.stringify({ t: 'chat', text })); }
+  /** a shot from o to e; hit: the player it hit and where */
+  shot(o: V3, e: V3, hit?: { id: string; part: string }) {
+    if (this.connected) this.ws!.send(JSON.stringify({ t: 'shot', o, e, ...(hit ? { hit: hit.id, part: hit.part } : {}) }));
+  }
+  /** dead long enough: be born again (the server picks where) */
+  respawn() { if (this.connected) this.ws!.send(JSON.stringify({ t: 'respawn' })); }
+  reload() { if (this.connected) this.ws!.send(JSON.stringify({ t: 'reload' })); }
 }

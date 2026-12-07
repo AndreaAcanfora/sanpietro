@@ -14,6 +14,9 @@ import { Editor, LampLights } from './editor';
 import { Sync } from './sync';
 import { RemotePlayers } from './players';
 import { Chat } from './chat';
+import { Gunplay } from './gunplay';
+import { GunAudio, ShotFx } from './weapon';
+import { pickSpawn, SPAWNS } from './combat';
 import { Voice } from './voice';
 import { loadingScreen } from './loading';
 import { previewAsset } from './preview';
@@ -173,16 +176,17 @@ async function main() {
 
   const player = new Player(camera, terrain, canvas);
   player.seaAt = (x, z) => water.heightAt(x, z);       // swimmers ride the swell
-  // start: Carloforte waterfront, looking at the town (or ?x=&z=&yaw= for tests)
-  const start = places.find((p) => /Municipio/i.test(p.name)) ?? places[0];
-  const sx = Number(params.get('x') ?? (start ? start.x + 40 : 0));
-  const sz = Number(params.get('z') ?? (start ? start.z + 20 : 0));
+  // start: one of the five spawn points in Carloforte (combat.ts), at random among those with nobody near (or
+  // ?x=&z=&yaw= for tests)
+  const start = SPAWNS[pickSpawn([...(sync?.players.values() ?? [])].filter((p) => p.x !== undefined && !p.dead) as { x: number; z: number }[])];
+  const sx = Number(params.get('x') ?? start.x);
+  const sz = Number(params.get('z') ?? start.z);
   terrain.update(sx, sz);
   walls.update(sx, sz);
   if (params.has('fly')) player.fly = true;
   // ?y= absolute height, ?above= metres above the ground (used by the contribution tools)
   const sy = params.has('y') ? Number(params.get('y')) : params.has('above') ? terrain.heightAt(sx, sz) + Number(params.get('above')) : undefined;
-  player.place(sx, sz, Number(params.get('yaw') ?? 1.9), sy);
+  player.place(sx, sz, Number(params.get('yaw') ?? (params.has('x') ? 1.9 : start.yaw)), sy);
   player.pitch = Number(params.get('pitch') ?? 0);
   // third-person character (GTA-style); ?fp starts in first person
   const character = new Character(player, camera, terrain);
@@ -304,6 +308,22 @@ async function main() {
   // multiplayer: the other players, what they carry, the chat
   const others = new RemotePlayers();
   scene.add(others.group);
+  // the shoot-out: a pistol in everybody's hand, health, shots seen and heard, born again at a spawn point
+  const shotFx = new ShotFx(), gunAudio = new GunAudio();
+  scene.add(shotFx.group);
+  const gunplay = new Gunplay({
+    player, character, camera, world: terrain, fx: shotFx, audio: gunAudio, others, touch,
+    busy: () => editor.active || !menu.hidden || !!editor.carryInfo(),
+    net: sync ? {
+      get id() { return sync.id; },
+      shot: (o, e, hit) => sync.shot(o, e, hit),
+      respawn: () => sync.respawn(),
+      reload: () => sync.reload(),
+      others: () => [...sync.players.values()].filter((p) => p.x !== undefined && !p.dead) as { x: number; z: number }[],
+    } : undefined,
+  });
+  gunplay.onBorn = (where) => { terrain.update(player.pos.x, player.pos.z); walls.update(player.pos.x, player.pos.z); chat?.add(`Sei rinato: ${where}`); };
+  intro.addEventListener('click', () => gunAudio.resume());
   chat = sync ? new Chat(touch) : undefined;
   if (sync && chat) {
     let greeted = false;
@@ -315,6 +335,17 @@ async function main() {
     sync.onLeave = (p) => { others.remove(p.id); editor.remoteCarry(p.id, null); chat.add(`${p.name} è uscito`); };
     sync.onPose = (id, p) => { others.pose(id, p); editor.remoteCarry(id, p.carry); };
     sync.onChat = (name, text) => chat.add(text, name);
+    // the others' shots: recoil, flash and tracer from their gun, the bang (later and duller far away)
+    sync.onShot = (id, o, e, hit) => {
+      const from = others.fired(id) ?? new THREE.Vector3(...o), to = new THREE.Vector3(...e);
+      shotFx.shot(from, to, hit ? 'player' : 'world');
+      const rel = from.clone().sub(camera.position), right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+      gunAudio.bang(rel.length(), rel.normalize().dot(right));
+    };
+    sync.onHp = (id, hp, by) => { others.setHp(id, hp); gunplay.onHp(id, hp, by); };
+    sync.onKill = (id, by, part) => { others.setDead(id, true); gunplay.onKill(id, by, part); };
+    sync.onSpawn = (id, i) => { others.setDead(id, false); gunplay.onSpawn(id, i); };
+    sync.onReload = (id) => others.reloading(id);
     chat.onSend = (t) => sync.chat(t);
     if (sync.connected) sync.onPlayers([...sync.players.values()]);   // already connected while loading
   }
@@ -423,6 +454,7 @@ async function main() {
     timer.update();
     const dt = Math.min(timer.getDelta(), 0.1);
     const t = timer.getElapsed();
+    gunplay.update(dt);
     player.update(dt);
     character.update(dt);
     editor.update();
@@ -435,7 +467,8 @@ async function main() {
       const third = character.enabled && character.thirdPerson && !player.fly;
       const p = { x: +player.pos.x.toFixed(2), y: +(player.pos.y - 1.7).toFixed(2), z: +player.pos.z.toFixed(2),
         h: +(third ? character.heading : player.yaw).toFixed(3), s: +character.moveSpeed.toFixed(2), fly: player.fly, carry: editor.carryInfo(),
-        v: !!voice?.enabled, c: myCharacter, m: player.fly ? undefined : player.mode };
+        v: !!voice?.enabled, c: myCharacter, m: player.fly ? undefined : player.mode,
+        a: gunplay.stance ? 1 : undefined, p: gunplay.stance ? +player.pitch.toFixed(2) : undefined };
       const k = JSON.stringify(p);
       if (k !== lastPose) { lastPose = k; sync.pose(p); }
     }
@@ -482,7 +515,9 @@ async function main() {
     sky.visible = below <= 0;
     underwater.hidden = below <= 0;
     sky.position.copy(camera.position);
+    shotFx.update(dt);
     renderer.render(scene, topCam ?? camera);
+    if (!topCam) gunplay.drawViewModel(renderer, 1 - daynight.night.value);
 
     frames++; acc += dt;
     if (acc > 0.5) { fps = frames / acc; frames = 0; acc = 0; }
@@ -509,7 +544,7 @@ async function main() {
     requestAnimationFrame(frame);
   }
   frame();
-  (window as unknown as { __game: unknown }).__game = { player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry };
+  (window as unknown as { __game: unknown }).__game = { player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx };
 }
 
 main().catch((e) => {

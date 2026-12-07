@@ -112,3 +112,48 @@ body.touch #place { font-size: 14px; top: 10px; max-width: 46vw; white-space: no
 #t-top .tb[hidden] { display: none; }
 #underwater { position: fixed; inset: 0; pointer-events: none; z-index: 1; background: radial-gradient(ellipse at 50% 30%, rgba(40,140,150,.10), rgba(0,40,55,.45)); }
 #underwater[hidden] { display: none; }
+
+/* the shoot-out (gunplay.ts): crosshair, hit marker, health and ammo, the red of a hit, the feed, the death card */
+#gun-hud { position: fixed; inset: 0; pointer-events: none; z-index: 3; font-family: system-ui, sans-serif; }
+#cross, #hitmark { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+#cross[hidden] { display: none; }
+#cross i { position: absolute; background: #fff; box-shadow: 0 0 2px #000c; transition: transform .12s; }
+#cross i:nth-child(1), #cross i:nth-child(2) { width: 2px; height: 8px; left: -1px; }
+#cross i:nth-child(3), #cross i:nth-child(4) { width: 8px; height: 2px; top: -1px; }
+#cross i:nth-child(1) { top: -15px; } #cross i:nth-child(2) { top: 7px; }
+#cross i:nth-child(3) { left: -15px; } #cross i:nth-child(4) { left: 7px; }
+#cross.aim i:nth-child(1) { transform: translateY(5px); } #cross.aim i:nth-child(2) { transform: translateY(-5px); }
+#cross.aim i:nth-child(3) { transform: translateX(5px); } #cross.aim i:nth-child(4) { transform: translateX(-5px); }
+#cross::after { content: ''; position: absolute; left: -1.5px; top: -1.5px; width: 3px; height: 3px; border-radius: 50%; background: #fff; box-shadow: 0 0 2px #000; }
+#hitmark { opacity: 0; }
+#hitmark i { position: absolute; width: 10px; height: 2px; background: #fff; box-shadow: 0 0 2px #000; }
+#hitmark i:nth-child(1) { left: -16px; top: -12px; transform: rotate(45deg); }
+#hitmark i:nth-child(2) { left: 6px; top: -12px; transform: rotate(-45deg); }
+#hitmark i:nth-child(3) { left: -16px; top: 10px; transform: rotate(-45deg); }
+#hitmark i:nth-child(4) { left: 6px; top: 10px; transform: rotate(45deg); }
+#hitmark.head i, #hitmark.kill i { background: #ff3b30; }
+#vitals { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; gap: 14px; align-items: center; }
+#hp { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 10px; background: rgba(10,25,40,.6); color: #fff; font: 700 15px system-ui; text-shadow: 0 1px 2px #000; }
+#hp span { color: #4cd964; font-size: 18px; }
+#hp b { display: block; width: 180px; height: 10px; border-radius: 5px; background: rgba(255,255,255,.15); overflow: hidden; }
+#hp i { display: block; height: 100%; background: #4cd964; transition: width .2s; }
+#hp i.mid { background: #ffcc00; } #hp i.low { background: #ff3b30; }
+#hp em { font-style: normal; min-width: 30px; text-align: right; }
+#ammo { padding: 6px 12px; border-radius: 10px; background: rgba(10,25,40,.6); color: #fff; font: 15px ui-monospace, monospace; text-shadow: 0 1px 2px #000; }
+#ammo b { font-size: 20px; }
+#ammo.empty b { color: #ff3b30; }
+#hurt { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, transparent 45%, rgba(190,0,0,.55) 100%); }
+#shield { position: absolute; left: 50%; bottom: 66px; transform: translateX(-50%); padding: 3px 10px; border-radius: 8px; background: rgba(60,140,255,.5); color: #fff; font: 600 13px system-ui; }
+#shield[hidden], #dead[hidden] { display: none; }
+#feed { position: absolute; right: calc(14px + env(safe-area-inset-right)); top: 40px; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+#feed div { padding: 3px 10px; border-radius: 6px; background: rgba(10,25,40,.6); color: #fff; font: 13px system-ui; text-shadow: 0 1px 2px #000; }
+#feed div.mine { color: #f0c27a; }
+#dead { position: absolute; inset: 0; display: grid; place-content: center; background: radial-gradient(ellipse at center, rgba(80,0,0,.25), rgba(40,0,0,.6)); }
+#dead .card { text-align: center; color: #fff; text-shadow: 0 2px 6px #000; }
+#dead b { font-size: 34px; letter-spacing: .02em; }
+#dead p { margin: 8px 0 0; font-size: 18px; }
+body.touch #vitals { bottom: 12px; transform: translateX(-50%) scale(.85); }
+body.touch #feed { top: 80px; }
+#t-fire { right: calc(118px + env(safe-area-inset-right)); bottom: 92px; width: 76px; height: 76px; font-size: 34px; }
+#t-aim { right: calc(206px + env(safe-area-inset-right)); bottom: 54px; }
+#t-reload { right: calc(200px + env(safe-area-inset-right)); bottom: 140px; }
