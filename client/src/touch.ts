@@ -9,7 +9,7 @@ export function isTouch(): boolean {
  * Mobile controls in landscape, as in third/first-person mobile games:
  * - left half: floating joystick (appears where the thumb lands), push further to run;
  * - right half: drag to look around;
- * - buttons: jump (up while flying), down (flying), fly, places, fullscreen.
+ * - buttons: jump (up while flying or under water), down (flying; dive in the sea), fly, places, fullscreen.
  */
 export function setupTouch(player: Player, canvas: HTMLCanvasElement, toggleMenu: () => void, cycleTime: (() => string) | undefined, toggleView: () => void = () => {}) {
   document.body.classList.add('touch');
@@ -93,7 +93,9 @@ export function setupTouch(player: Player, canvas: HTMLCanvasElement, toggleMenu
   const tap = (id: string, fn: () => void) =>
     ui.querySelector<HTMLButtonElement>(id)!.addEventListener('touchend', (e) => { e.preventDefault(); fn(); });
   const down = ui.querySelector<HTMLButtonElement>('#t-down')!, fly = ui.querySelector<HTMLButtonElement>('#t-fly')!;
-  tap('#t-fly', () => { player.toggleFly(); down.hidden = !player.fly; fly.classList.toggle('active', player.fly); });
+  tap('#t-fly', () => { player.toggleFly(); fly.classList.toggle('active', player.fly); });
+  // ⤓: down while flying, dive in the sea (Mode.Swim / Dive)
+  setInterval(() => { down.hidden = !(player.fly || player.mode >= 2); }, 250);
   tap('#t-menu', toggleMenu);
   tap('#t-view', toggleView);
   const toast = ui.querySelector<HTMLDivElement>('#t-toast')!;

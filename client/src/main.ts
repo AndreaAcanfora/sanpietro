@@ -8,6 +8,7 @@ import type { Circle, Segment } from './colliders';
 import { Models } from './models';
 import { enterLandscape, isTouch, setupTouch } from './touch';
 import { Character } from './character';
+import { CHARACTERS, characterById, characterThumb, characterUrl, storeCharacter, storedCharacter } from './characters';
 import { Minimap } from './minimap';
 import { Editor, LampLights } from './editor';
 import { storeAdminKey, Sync } from './sync';
@@ -93,7 +94,7 @@ async function main() {
   await terrain.init();
   scene.add(terrain.group);
 
-  const water = createWater(daynight.sunDir, daynight.horizon);
+  const water = createWater(daynight.sunDir, daynight.horizon, (x, z) => terrain.heightAt(x, z));
   scene.add(water.mesh);
 
   const status = $('status');
@@ -165,6 +166,7 @@ async function main() {
   if (faro) daynight.addLighthouse(faro.x, terrain.heightAt(faro.x, faro.z) + 26, faro.z);
 
   const player = new Player(camera, terrain, canvas);
+  player.seaAt = (x, z) => water.heightAt(x, z);       // swimmers ride the swell
   // start: Carloforte waterfront, looking at the town (or ?x=&z=&yaw= for tests)
   const start = places.find((p) => /Municipio/i.test(p.name)) ?? places[0];
   const sx = Number(params.get('x') ?? (start ? start.x + 40 : 0));
@@ -180,11 +182,16 @@ async function main() {
   const character = new Character(player, camera, terrain);
   scene.add(character.root);
   if (params.has('fp')) character.thirdPerson = false;
-  // full model (300k triangles) on desktop, the light one (30k, scripts/optimize_glb.py) on phones; ?lite forces it
+  // the character picked on this device (asked at the first start, see the intro below); full model on desktop,
+  // the light one (scripts/optimize_glb.py) on phones; ?lite forces it
   const lite = matchMedia('(pointer: coarse)').matches || params.has('touch') || params.has('lite');
-  const charUrl = (f: string) => `${import.meta.env.BASE_URL}characters/${f}`;
-  character.load(charUrl(lite ? 'player.glb' : 'player_hd.glb')).then((ok) => { if (!ok && !lite) character.load(charUrl('player.glb')); });
-  $('credits').textContent += ' · Character: Woman Base Mesh by Grab3D (CC0)';
+  let myCharacter = characterById(storedCharacter()).id;
+  const wear = (id: string) => {
+    const c = characterById(id);
+    character.load(characterUrl(lite ? c.lite : c.hd)).then((ok) => { if (!ok && !lite) character.load(characterUrl(c.lite)); });
+  };
+  wear(myCharacter);
+  $('credits').textContent += ' · Characters: Grab3D (CC0)';
   // what is visible from the start point first; the rest streams in while playing (frame loop)
   status.textContent = 'Caricamento della zona…';
   loading.step('Edifici, piazze e personaggi intorno a te');
@@ -208,9 +215,24 @@ async function main() {
   nameIn.value = localStorage.getItem('sanpietro-name') ?? '';
   nameIn.addEventListener('click', (e) => e.stopPropagation());
   nameIn.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') intro.click(); });
+  // character: picked at the first start (nothing is preselected), kept in the browser, can be changed here later
+  const picker = $('chars');
+  picker.innerHTML = CHARACTERS.map((c) => `<button type="button" data-id="${c.id}" title="${c.name}"><img src="${characterThumb(c)}" alt=""><span>${c.name}</span></button>`).join('');
+  const showPick = () => picker.querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.classList.toggle('on', !!storedCharacter() && b.dataset.id === myCharacter));
+  showPick();
+  picker.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const b = (e.target as HTMLElement).closest('button');
+    if (!b?.dataset.id) return;
+    storeCharacter(b.dataset.id);
+    picker.classList.remove('need');
+    if (b.dataset.id !== myCharacter) { myCharacter = b.dataset.id; wear(myCharacter); }
+    showPick();
+  });
   intro.addEventListener('click', () => {
     const n = nameIn.value.replace(/\s+/g, ' ').trim().slice(0, 20);
     if (!n) { nameIn.focus(); nameIn.classList.add('need'); return; }
+    if (!storedCharacter()) { picker.classList.add('need'); return; }
     if (n !== localStorage.getItem('sanpietro-name')) { localStorage.setItem('sanpietro-name', n); sync?.hello(); }
     if (touch) { intro.hidden = true; enterLandscape(); } else lock();
   });
@@ -274,7 +296,7 @@ async function main() {
   if (sync) sync.onAdmin = () => { showAdmin(); chat?.add('Sei l’admin: Y (☀ sul telefono) cambia giorno e notte per tutti'); };
 
   // multiplayer: the other players, what they carry, the chat
-  const others = new RemotePlayers(character);
+  const others = new RemotePlayers();
   scene.add(others.group);
   chat = sync ? new Chat(touch) : undefined;
   if (sync && chat) {
@@ -386,6 +408,10 @@ async function main() {
     }, 20000);
   }
 
+  let lastPending = -1;
+  const underwater = document.createElement('div');
+  underwater.id = 'underwater'; underwater.hidden = true;
+  document.body.appendChild(underwater);
   function frame() {
     fit();
     timer.update();
@@ -403,7 +429,7 @@ async function main() {
       const third = character.enabled && character.thirdPerson && !player.fly;
       const p = { x: +player.pos.x.toFixed(2), y: +(player.pos.y - 1.7).toFixed(2), z: +player.pos.z.toFixed(2),
         h: +(third ? character.heading : player.yaw).toFixed(3), s: +character.moveSpeed.toFixed(2), fly: player.fly, carry: editor.carryInfo(),
-        v: !!voice?.enabled };
+        v: !!voice?.enabled, c: myCharacter, m: player.fly ? undefined : player.mode };
       const k = JSON.stringify(p);
       if (k !== lastPose) { lastPose = k; sync.pose(p); }
     }
@@ -419,6 +445,10 @@ async function main() {
       buildingStream.update(player.pos.x, player.pos.z, player.pos.y - terrain.heightAt(player.pos.x, player.pos.z));
       heroes.update(player.pos.x, player.pos.z);
       community.update(player.pos.x, player.pos.z);
+      // depth of the sea around the player (colour, foam, calm shallows): again when the terrain tiles change
+      const pend = terrain.pending;
+      water.depthAround(player.pos.x, player.pos.z, pend !== lastPending && pend === 0);
+      lastPending = pend;
     }
     trees.time.value = t;
     if (Math.floor(t * 30) !== Math.floor((t - dt) * 30)) boats.update(t);
@@ -432,8 +462,19 @@ async function main() {
     sun.castShadow = sun.castShadow && player.pos.y - fy < 400;
 
     daynight.update(dt, t, camera);
-    water.mesh.position.set(player.pos.x, 0, player.pos.z);
+    water.mesh.position.set(Math.round(player.pos.x / 2) * 2, 0, Math.round(player.pos.z / 2) * 2);   // the grid's step
     water.update(t, daynight.lightDir, daynight.horizon, sun.intensity / 2.4, daynight.night.value);
+    // under water: blue-green haze instead of the sky, darker at night and deeper down
+    const view = topCam ?? camera;
+    const below = water.heightAt(view.position.x, view.position.z) - view.position.y;
+    if (below > 0) {
+      const lightK = (1 - daynight.night.value * 0.9) * Math.exp(-below / 25);
+      fog.color.setRGB(0.05 * lightK, 0.27 * lightK, 0.33 * lightK);
+      fog.density = 0.07;
+      scene.background = fog.color;
+    } else scene.background = null;
+    sky.visible = below <= 0;
+    underwater.hidden = below <= 0;
     sky.position.copy(camera.position);
     renderer.render(scene, topCam ?? camera);
 
@@ -462,7 +503,7 @@ async function main() {
     requestAnimationFrame(frame);
   }
   frame();
-  (window as unknown as { __game: unknown }).__game = { player, terrain, renderer, camera, trees, walls, boats, scene, THREE };
+  (window as unknown as { __game: unknown }).__game = { player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE };
 }
 
 main().catch((e) => {

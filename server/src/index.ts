@@ -6,7 +6,7 @@
  *                                { t:'players', list }, { t:'join'|'leave', id, name }, { t:'pose', id, … }, { t:'chat', name, text },
  *                                { t:'time', mode, hours }, { t:'admin', ok }, { t:'rtc', from, data }, { t:'error', msg }
  *                                Client also: { t:'time', mode, hours } (admin only), { t:'rtc', to, data } (voice signalling).
- *                                Presence (players, poses, carried objects) and chat are relayed, not stored.
+ *                                Presence (players, poses with the character picked `c`, carried objects) and chat are relayed, not stored.
  * GET  /state                    current edits (JSON)
  * GET  /admin/log?limit=          last operations with who and when
  * POST /admin/revert?name=X | ?since=<op id>   drop those operations and rebuild the map for everybody
@@ -49,7 +49,7 @@ interface Att {
 }
 /** time of day for everybody: the real Carloforte time, or a fixed hour set by the admin */
 interface TimeState { mode: 'real' | 'fixed'; hours?: number }
-interface Pose { x: number; y: number; z: number; h: number; s: number; fly?: boolean; carry?: unknown; v?: boolean }
+interface Pose { x: number; y: number; z: number; h: number; s: number; fly?: boolean; carry?: unknown; v?: boolean; c?: string; m?: number }
 /** constant-time comparison with the admin token (no early exit that would leak how much of a guess is right) */
 function isAdmin(given: unknown, token: string | undefined): boolean {
   if (!token || typeof given !== 'string' || !given) return false;
@@ -200,7 +200,8 @@ export class Island extends DurableObject<Env> {
       const now = Date.now();
       if (att.poseAt && now - att.poseAt < POSE_MS) return;   // too fast: the next one will do
       att.poseAt = now;
-      att.pose = { x: p.x, y: p.y, z: p.z, h: p.h, s: p.s, fly: !!p.fly, carry: cleanCarry(p.carry), v: !!(p as { v?: boolean }).v };
+      att.pose = { x: p.x, y: p.y, z: p.z, h: p.h, s: p.s, fly: !!p.fly, carry: cleanCarry(p.carry), v: !!p.v,
+        c: clip(p.c, 24) || undefined, m: Number.isInteger(p.m) && p.m! >= 0 && p.m! <= 3 ? p.m : undefined };
       ws.serializeAttachment(att);
       if (att.joined) this.broadcast({ t: 'pose', id: att.id, ...att.pose }, ws);
       return;
