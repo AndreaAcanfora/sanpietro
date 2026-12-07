@@ -1,0 +1,96 @@
+{
+  "name": "Corner of Via Porcile and the Archiotto steps: pink and cream striped palazzo",
+  "x": 3317.98,
+  "z": -717.66,
+  "yaw": 0.0,
+  "carve": [
+    [
+      [
+        -2.08,
+        3.66
+      ],
+      [
+        4.02,
+        3.66
+      ],
+      [
+        4.02,
+        5.46
+      ],
+      [
+        -2.08,
+        5.46
+      ]
+    ],
+    [
+      [
+        4.02,
+        3.66
+      ],
+      [
+        4.23,
+        1.56
+      ],
+      [
+        6.02,
+        1.74
+      ],
+      [
+        5.81,
+        3.84
+      ]
+    ]
+  ],
+  "collide": [
+    {
+      "poly": [
+        [
+          -2.08,
+          3.66
+        ],
+        [
+          -2.08,
+          -5.24
+        ],
+        [
+          0.62,
+          -5.24
+        ],
+        [
+          0.62,
+          1.56
+        ],
+        [
+          4.23,
+          1.56
+        ],
+        [
+          4.02,
+          3.66
+        ]
+      ],
+      "top": 13.5
+    }
+  ],
+  "license": "CC BY-SA 4.0",
+  "author": "Francesco",
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, the Archiotto, December 2026 (IMG_4247, 4246, 4248)",
+      "note": "4247 shows the corner from Via Porcile: the street front (6.1 m, ground floor and the striped first floor up to 5.1 m) and 1.5 m of the front on the steps; rectified on the 24 mm focal length; the parked scooter (number plate) replaced by the wall above it, the signs and their pole covered with the wall beside them (the signs are modelled apart); upper floors in plaster"
+    },
+    {
+      "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",
+      "note": "heights, ground of the lanes"
+    },
+    {
+      "photo": "dbgt:DBGT 10k Regione Sardegna, edifici e area di circolazione pedonale",
+      "note": "front lines of the lane"
+    },
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "roofs, split between the houses"
+    }
+  ],
+  "y": 5.1
+}

@@ -1,0 +1,133 @@
+{
+  "name": "The Archiotto: the steps up from Via Porcile",
+  "x": 3324.5,
+  "z": -714.2,
+  "y": 5.1,
+  "yaw": -0.0855,
+  "collide": [
+    {
+      "floor": [
+        -2.3,
+        -0.34,
+        2.3,
+        0.0
+      ],
+      "h": 0.19
+    },
+    {
+      "floor": [
+        -2.3,
+        -0.68,
+        2.3,
+        -0.34
+      ],
+      "h": 0.38
+    },
+    {
+      "floor": [
+        -2.3,
+        -1.02,
+        2.3,
+        -0.68
+      ],
+      "h": 0.57
+    },
+    {
+      "floor": [
+        -2.3,
+        -1.36,
+        2.3,
+        -1.02
+      ],
+      "h": 0.76
+    },
+    {
+      "floor": [
+        -2.3,
+        -1.7,
+        2.3,
+        -1.36
+      ],
+      "h": 0.95
+    },
+    {
+      "floor": [
+        -2.3,
+        -2.04,
+        2.3,
+        -1.7
+      ],
+      "h": 1.14
+    },
+    {
+      "floor": [
+        -2.3,
+        -2.38,
+        2.3,
+        -2.04
+      ],
+      "h": 1.33
+    },
+    {
+      "floor": [
+        -2.3,
+        -2.72,
+        2.3,
+        -2.38
+      ],
+      "h": 1.52
+    },
+    {
+      "floor": [
+        -2.3,
+        -3.32,
+        2.3,
+        -2.72
+      ],
+      "h": 1.71
+    },
+    {
+      "floor": [
+        -2.3,
+        -9.0,
+        2.3,
+        -8.6
+      ],
+      "h": 2.65
+    },
+    {
+      "floor": [
+        -2.3,
+        -9.4,
+        2.3,
+        -9.0
+      ],
+      "h": 2.8
+    },
+    {
+      "floor": [
+        -2.3,
+        -9.9,
+        2.3,
+        -9.4
+      ],
+      "h": 2.95
+    }
+  ],
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, the Archiotto, 7 December 2026 (IMG_4246, 4245, 4239)",
+      "note": "9 steps between iron railings, then the landing and 3 low steps in front of no. 16; risers 19 and 15 cm from the DTM's rise over the counted steps"
+    },
+    {
+      "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",
+      "note": "ground along the lanes (heights of the flights)"
+    },
+    {
+      "photo": "dbgt:DBGT 10k Regione Sardegna, area di circolazione pedonale AC_PED_3448",
+      "note": "edges of the lanes, the arch between the two corners"
+    }
+  ],
+  "license": "CC BY-SA 4.0",
+  "author": "Francesco"
+}

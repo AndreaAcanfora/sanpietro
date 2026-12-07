@@ -1,0 +1,402 @@
+{
+  "name": "The Archiotto: the arch and the stepped lane up to Localita' Desogus",
+  "x": 3325.1,
+  "z": -727.6,
+  "y": 8.35,
+  "yaw": -5.9516,
+  "collide": [
+    {
+      "floor": [
+        -1.4,
+        -0.1,
+        1.4,
+        0.3
+      ],
+      "h": 0.17
+    },
+    {
+      "floor": [
+        -1.4,
+        -0.5,
+        1.4,
+        -0.1
+      ],
+      "h": 0.34
+    },
+    {
+      "floor": [
+        -1.4,
+        -0.9,
+        1.4,
+        -0.5
+      ],
+      "h": 0.51
+    },
+    {
+      "floor": [
+        -1.4,
+        -1.3,
+        1.4,
+        -0.9
+      ],
+      "h": 0.68
+    },
+    {
+      "floor": [
+        -1.4,
+        -1.7,
+        1.4,
+        -1.3
+      ],
+      "h": 0.85
+    },
+    {
+      "floor": [
+        -1.4,
+        -2.1,
+        1.4,
+        -1.7
+      ],
+      "h": 1.02
+    },
+    {
+      "floor": [
+        -1.4,
+        -3.7,
+        1.4,
+        -2.1
+      ],
+      "h": 1.19
+    },
+    {
+      "floor": [
+        -1.5,
+        -4.25,
+        1.5,
+        -3.7
+      ],
+      "h": 1.355
+    },
+    {
+      "floor": [
+        -1.5,
+        -4.8,
+        1.5,
+        -4.25
+      ],
+      "h": 1.52
+    },
+    {
+      "floor": [
+        -1.5,
+        -5.35,
+        1.5,
+        -4.8
+      ],
+      "h": 1.685
+    },
+    {
+      "floor": [
+        -1.5,
+        -5.9,
+        1.5,
+        -5.35
+      ],
+      "h": 1.85
+    },
+    {
+      "floor": [
+        -1.5,
+        -6.45,
+        1.5,
+        -5.9
+      ],
+      "h": 2.015
+    },
+    {
+      "floor": [
+        -1.5,
+        -7.0,
+        1.5,
+        -6.45
+      ],
+      "h": 2.18
+    },
+    {
+      "floor": [
+        -1.5,
+        -7.55,
+        1.5,
+        -7.0
+      ],
+      "h": 2.345
+    },
+    {
+      "floor": [
+        -1.5,
+        -8.1,
+        1.5,
+        -7.55
+      ],
+      "h": 2.51
+    },
+    {
+      "floor": [
+        -1.5,
+        -8.65,
+        1.5,
+        -8.1
+      ],
+      "h": 2.675
+    },
+    {
+      "floor": [
+        -1.5,
+        -9.2,
+        1.5,
+        -8.65
+      ],
+      "h": 2.84
+    },
+    {
+      "floor": [
+        -1.5,
+        -9.75,
+        1.5,
+        -9.2
+      ],
+      "h": 3.005
+    },
+    {
+      "floor": [
+        -1.5,
+        -10.3,
+        1.5,
+        -9.75
+      ],
+      "h": 3.17
+    },
+    {
+      "floor": [
+        -1.5,
+        -10.85,
+        1.5,
+        -10.3
+      ],
+      "h": 3.335
+    },
+    {
+      "floor": [
+        -1.5,
+        -11.4,
+        1.5,
+        -10.85
+      ],
+      "h": 3.5
+    },
+    {
+      "floor": [
+        -1.5,
+        -11.95,
+        1.5,
+        -11.4
+      ],
+      "h": 3.665
+    },
+    {
+      "floor": [
+        -1.5,
+        -12.5,
+        1.5,
+        -11.95
+      ],
+      "h": 3.83
+    },
+    {
+      "floor": [
+        -1.5,
+        -13.05,
+        1.5,
+        -12.5
+      ],
+      "h": 3.995
+    },
+    {
+      "floor": [
+        -1.5,
+        -13.6,
+        1.5,
+        -13.05
+      ],
+      "h": 4.16
+    },
+    {
+      "floor": [
+        -1.5,
+        -14.15,
+        1.5,
+        -13.6
+      ],
+      "h": 4.325
+    },
+    {
+      "floor": [
+        -1.5,
+        -14.7,
+        1.5,
+        -14.15
+      ],
+      "h": 4.49
+    },
+    {
+      "floor": [
+        -1.5,
+        -15.25,
+        1.5,
+        -14.7
+      ],
+      "h": 4.655
+    },
+    {
+      "floor": [
+        -1.5,
+        -15.8,
+        1.5,
+        -15.25
+      ],
+      "h": 4.82
+    },
+    {
+      "floor": [
+        -1.5,
+        -16.35,
+        1.5,
+        -15.8
+      ],
+      "h": 4.985
+    },
+    {
+      "floor": [
+        -1.5,
+        -16.9,
+        1.5,
+        -16.35
+      ],
+      "h": 5.15
+    },
+    {
+      "floor": [
+        -1.5,
+        -17.45,
+        1.5,
+        -16.9
+      ],
+      "h": 5.315
+    },
+    {
+      "floor": [
+        -1.5,
+        -18.0,
+        1.5,
+        -17.45
+      ],
+      "h": 5.48
+    },
+    {
+      "floor": [
+        -1.5,
+        -18.55,
+        1.5,
+        -18.0
+      ],
+      "h": 5.645
+    },
+    {
+      "floor": [
+        -1.5,
+        -19.1,
+        1.5,
+        -18.55
+      ],
+      "h": 5.81
+    },
+    {
+      "floor": [
+        -1.5,
+        -19.65,
+        1.5,
+        -19.1
+      ],
+      "h": 5.975
+    },
+    {
+      "floor": [
+        -1.5,
+        -20.2,
+        1.5,
+        -19.65
+      ],
+      "h": 6.14
+    },
+    {
+      "floor": [
+        -1.5,
+        -21.2,
+        1.5,
+        -20.2
+      ],
+      "h": 6.305
+    },
+    {
+      "box": [
+        -1.85,
+        -0.3,
+        -1.4,
+        0.3
+      ],
+      "top": 4.35
+    },
+    {
+      "box": [
+        1.4,
+        -0.3,
+        1.85,
+        0.3
+      ],
+      "top": 4.35
+    },
+    {
+      "box": [
+        -1.6,
+        -3.7,
+        -0.95,
+        -0.4
+      ],
+      "top": 1.1
+    }
+  ],
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, the Archiotto, 7 December 2026 (IMG_4236, 4238, 4246)",
+      "note": "arch: span 2.8 m, springing 2.6 m, crown 4.0 m, crest 4.85 m, measured on 4236 against the door of no. 18 (scale about 170 px/m at the arch); 21 tuff voussoirs as photographed"
+    },
+    {
+      "photo": "survey:photos by the repository owner, the Archiotto, 7 December 2026 (IMG_4237)",
+      "note": "upper flight: limewashed risers, grey stone treads, the terrace on the left; 7 steps through the arch, a short landing, 31 steps (counted on the photo)"
+    },
+    {
+      "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",
+      "note": "ground along the lanes (heights of the flights)"
+    },
+    {
+      "photo": "dbgt:DBGT 10k Regione Sardegna, area di circolazione pedonale AC_PED_3448",
+      "note": "edges of the lanes, the arch between the two corners"
+    },
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022 (10 cm)",
+      "note": "lanes and roofs"
+    }
+  ],
+  "license": "CC BY-SA 4.0",
+  "author": "Francesco"
+}

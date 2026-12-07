@@ -1,0 +1,70 @@
+{
+  "name": "The Archiotto lane 16-18, peach house beside the arch",
+  "x": 3319.04,
+  "z": -725.12,
+  "yaw": 0.0,
+  "carve": [
+    [
+      [
+        4.26,
+        -2.18
+      ],
+      [
+        3.83,
+        2.22
+      ],
+      [
+        5.62,
+        2.4
+      ],
+      [
+        6.05,
+        -2.0
+      ]
+    ]
+  ],
+  "collide": [
+    {
+      "poly": [
+        [
+          4.26,
+          -2.18
+        ],
+        [
+          3.83,
+          2.22
+        ],
+        [
+          -4.04,
+          2.22
+        ],
+        [
+          -4.04,
+          -2.18
+        ]
+      ],
+      "top": 8.0
+    }
+  ],
+  "license": "CC BY-SA 4.0",
+  "author": "Francesco",
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, the Archiotto, December 2026 (IMG_4238, 4236)",
+      "note": "4238 front view rectified: 4.4 m wide (the doors' sizes), 8.0 m to the parapet (LiDAR 7.7-8 m, and the 24 mm focal length); the arch springs from its north corner (4236)"
+    },
+    {
+      "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",
+      "note": "heights, ground of the lanes"
+    },
+    {
+      "photo": "dbgt:DBGT 10k Regione Sardegna, edifici e area di circolazione pedonale",
+      "note": "front lines of the lane"
+    },
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "roofs, split between the houses"
+    }
+  ],
+  "y": 8.05
+}

@@ -1,25 +1,25 @@
 {
   "name": "The Archiotto lane 12-14, pink striped house",
-  "x": 3318.6,
-  "z": -727.4,
+  "x": 3320.57,
+  "z": -719.59,
   "yaw": 0.0,
   "carve": [
     [
       [
-        4.0,
-        -3.4
+        2.3,
+        -3.31
       ],
       [
-        4.0,
-        3.4
+        1.64,
+        3.49
       ],
       [
-        5.8,
-        3.4
+        3.43,
+        3.66
       ],
       [
-        5.8,
-        -3.4
+        4.09,
+        -3.14
       ]
     ]
   ],
@@ -27,20 +27,20 @@
     {
       "poly": [
         [
-          4.0,
-          -3.4
+          2.3,
+          -3.31
         ],
         [
-          4.0,
-          3.4
+          1.64,
+          3.49
         ],
         [
-          -4.0,
-          3.4
+          -1.97,
+          3.49
         ],
         [
-          -4.0,
-          -3.4
+          -1.97,
+          -3.31
         ]
       ],
       "top": 9.0
@@ -51,15 +51,16 @@
   "sources": [
     {
       "photo": "survey:photos by the repository owner, the Archiotto, December 2026 (IMG_4239, 4238)",
-      "note": "4239 front view rectified (width 6.8 m from the 14 mm focal length); south of the beige house next to the arch (4238)"
+      "note": "4239 front view rectified (width 6.8 m from the 14 mm focal length); between the striped corner house (top of the steps, IMG_4245) and no. 16 (IMG_4238)"
     },
     {
       "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",
-      "note": "front line of the lane (x 3322.6), eave about 9 m"
+      "note": "front line of the lane (x 3322.2-3322.9); eave about 9 m above the lower landing"
     },
     {
       "photo": "ortho:Regione Sardegna, volo costa 2022",
       "note": "roof"
     }
-  ]
+  ],
+  "y": 7.0
 }

@@ -1,0 +1,70 @@
+{
+  "name": "The Archiotto: palazzo of the Enosim shop, corner of Via Duca San Pietro feudatario",
+  "x": 3328.35,
+  "z": -733.05,
+  "yaw": 0.0,
+  "carve": [
+    [
+      [
+        -1.5,
+        4.85
+      ],
+      [
+        4.1,
+        2.7
+      ],
+      [
+        4.75,
+        4.38
+      ],
+      [
+        -0.85,
+        6.53
+      ]
+    ]
+  ],
+  "collide": [
+    {
+      "poly": [
+        [
+          -4.1,
+          -2.71
+        ],
+        [
+          1.5,
+          -4.86
+        ],
+        [
+          4.1,
+          2.7
+        ],
+        [
+          -1.5,
+          4.85
+        ]
+      ],
+      "top": 12.5
+    }
+  ],
+  "license": "CC BY-SA 4.0",
+  "author": "Francesco",
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, the Archiotto, December 2026 (IMG_4236, 4242, 4246)",
+      "note": "south front pieced from two photos: ground floor from 4236 (2.05 m from the arch, 3.9 m high; aspect checked on the 24 mm focal length), the three floors above from 4246 (3.0 m of the front, 4.3-12.5 m); the rest of the front, not photographed, plaster"
+    },
+    {
+      "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",
+      "note": "heights, ground of the lanes"
+    },
+    {
+      "photo": "dbgt:DBGT 10k Regione Sardegna, edifici e area di circolazione pedonale",
+      "note": "front lines of the lane"
+    },
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "roofs, split between the houses"
+    }
+  ],
+  "y": 8.05
+}

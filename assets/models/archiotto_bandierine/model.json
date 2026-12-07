@@ -1,0 +1,15 @@
+{
+  "name": "Vico II Eleonora d'Arborea: strings of flags across the lane (decoration, may change)",
+  "x": 3336.0,
+  "z": -730.0,
+  "y": 8.16,
+  "yaw": 0.0,
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, the Archiotto, 7 December 2026 (IMG_4241, 4244)",
+      "note": "64 flags on 7 strings at 4.5-5 m, colours as photographed; a decoration that may be taken down (low confidence)"
+    }
+  ],
+  "license": "CC BY-SA 4.0",
+  "author": "Francesco"
+}
