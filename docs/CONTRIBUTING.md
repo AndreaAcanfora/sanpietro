@@ -86,6 +86,14 @@ environment as `MAPILLARY_TOKEN`, or in `~/.config/sanpietro/mapillary.env` as
 - Models made from CC BY-SA photos are shared as CC BY-SA 4.0.
 - Photos: avoid recognisable faces and number plates; don't photograph private interiors.
 
+## When it goes online
+
+The site is rebuilt on every merge with the world data of the last release (`WORLD_TAG` in
+`.github/workflows/pages.yml`). Models (`assets/models`) and the asset library are published from the
+merged commit, so they are online a few minutes after the merge. Building corrections, hero areas and
+photos of buildings change the generated world: they go online with the next world release
+(`make world`, then a new `world-YYYYMMDD` release with `world.tar`).
+
 ## Files you change
 
 ```
