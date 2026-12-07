@@ -57,6 +57,13 @@ The first load downloads about 30-60 MB around the start point; the rest streams
   It can be walked: up the ramp onto the car deck, through the stair casings to the two lounges (bar,
   rows of seats, tables), the sun deck and the bridge. Decks stacked above each other are walkable
   surfaces of their own (`client/src/decks.ts`); teleport menu: *Traghetto GB Conte*.
+- **Shoot-out (online)**: every player has a pistol (12 rounds, `R` to reload) and 100 health; right mouse
+  button aims over the shoulder (or in first person), left button fires. Head, body and legs take different
+  damage; the server keeps everybody's health and checks every hit (`client/src/combat.ts`, shared with it).
+  Players are born at random in one of five places (Piazza San Carlo, Piazza della Repubblica, Via Vittorio
+  Emanuele, Piazza Carlo Emanuele III, the Lungomare), away from the others, at the start and 4 s after dying,
+  protected for 2 s. Aim, ready, recoil, reload, hit, walking sideways and backwards while aiming, and falling
+  dead are animated in code; the pistol and its sounds are made in code too (`client/src/weapon.ts`).
 - **Characters**: six rigged CC0 characters by Grab3D (bather, fisherman, young man, manager,
   hiker, mechanic), chosen at the first start and remembered by the browser; the other players see
   the one you picked. Sources: `client/public/characters/SOURCES.md`.
