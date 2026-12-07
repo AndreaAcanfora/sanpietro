@@ -1,0 +1,70 @@
+{
+  "name": "Via Porcile 45, the lavender house",
+  "x": 3309.4,
+  "z": -718.04,
+  "yaw": 0.0,
+  "carve": [
+    [
+      [
+        -2.3,
+        3.94
+      ],
+      [
+        2.3,
+        3.99
+      ],
+      [
+        2.28,
+        5.79
+      ],
+      [
+        -2.32,
+        5.74
+      ]
+    ]
+  ],
+  "collide": [
+    {
+      "poly": [
+        [
+          -2.3,
+          -3.96
+        ],
+        [
+          2.3,
+          -3.96
+        ],
+        [
+          2.3,
+          3.99
+        ],
+        [
+          -2.3,
+          3.94
+        ]
+      ],
+      "top": 8.5
+    }
+  ],
+  "license": "CC BY-SA 4.0",
+  "author": "Francesco",
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Via Porcile and Via Solferino, 7 December 2026 (IMG_4250, 4249)",
+      "note": "4250 front view rectified from its vanishing points (14 mm focal length): 4.6 m wide (LiDAR roof steps), 8.7 m to the cornice (LiDAR 8.2-8.5 m); the parked car and its number plate covered with the garage door above it, the street lantern on the corner modelled apart"
+    },
+    {
+      "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",
+      "note": "heights of the roofs, ground of the streets, limits between the houses (roof steps)"
+    },
+    {
+      "photo": "dbgt:DBGT 10k Regione Sardegna, edifici",
+      "note": "front lines of the blocks"
+    },
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "roofs"
+    }
+  ],
+  "y": 5.75
+}

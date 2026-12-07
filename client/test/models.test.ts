@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { modelShapes, type PlacedModel } from '../src/models';
+import { modelLights, modelShapes, type PlacedModel } from '../src/models';
 import { raiseAt } from '../src/terrain';
 
 const base: PlacedModel = { slug: 't', name: 't', x: 100, z: 200, y: 10, yaw: 0, scale: 1, author: 'a', license: 'CC0' };
@@ -37,5 +37,15 @@ describe('modelShapes', () => {
     expect(9.8 + raiseAt(rs, 102.5, 200, 9.8)).toBeCloseTo(10.2);
     expect(raiseAt(rs, 104, 200, 9.8)).toBe(0);
     expect(9.9 + raiseAt(rs, 97.1, 197.1, 9.9)).toBeCloseTo(10.2);   // the far corner too
+  });
+});
+
+describe('modelLights', () => {
+  it('places the lamps of a model like its collide shapes, heights above the origin', () => {
+    expect(modelLights(base)).toEqual([]);
+    const [a] = modelLights({ ...base, yaw: Math.PI / 2, lights: [[2, 3.5, 0]] });
+    expect(a.x).toBeCloseTo(100);
+    expect(a.z).toBeCloseTo(198);
+    expect(a.y).toBeCloseTo(13.5);
   });
 });

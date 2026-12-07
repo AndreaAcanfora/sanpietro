@@ -69,6 +69,10 @@ MODEL_FIELDS = {
     "collide": "optional walker collision in the model's frame (metres): obstacles {box: [x0, z0, x1, z1], top} or "
                "{poly: [[x, z], ...], top}, top above the origin; walkable platforms {floor: [x0, z0, x1, z1], h} "
                "(steps: one floor per step)",
+    "lights": "optional lamps of the model: [[x, y, z], ...] in the model's frame (metres, y above the origin), "
+              "where a warm light is placed at night; the lamp glass is the material named lamp_light, which glows",
+    "clear_lamps": "optional radius (m) around the origin: the generic street lamps (a pole every ~28 m) are not "
+                   "drawn there, because the model has the real ones",
     "carve": "optional true: the generated buildings are cut along the model's collide boxes and polygons (a house "
              "modelled inside a block mapped as one building: the rest of the block stays); or a list of extra "
              "polygons [[x, z], ...] in the model's frame cut as well, e.g. a strip in front of a house whose "
@@ -278,6 +282,12 @@ def validate_model(m: dict, glb: Path) -> list[str]:
         errors.append("license: CC BY-SA 4.0, CC BY 4.0 or CC0")
     if "clear_trees" in m and not (isinstance(m["clear_trees"], (int, float)) and 0 < m["clear_trees"] <= 30):
         errors.append("clear_trees: expected metres between 0 and 30")
+    if "clear_lamps" in m and not (isinstance(m["clear_lamps"], (int, float)) and 0 < m["clear_lamps"] <= 200):
+        errors.append("clear_lamps: expected metres between 0 and 200")
+    lights = m.get("lights")
+    if lights is not None and not (isinstance(lights, list) and len(lights) <= 64 and all(
+            isinstance(p, list) and len(p) == 3 and all(isinstance(v, (int, float)) for v in p) for p in lights)):
+        errors.append("lights: a list (at most 64) of [x, y, z] points in metres")
     errors += check_collide(m.get("collide"))
     if m.get("carve") and not any("box" in sh or "poly" in sh for sh in m.get("collide") or []):
         errors.append("carve: needs collide boxes or polygons (the outline to cut)")

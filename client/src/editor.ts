@@ -245,8 +245,12 @@ export class Editor {
 
   // ------------------------------------------------------------------ lights: every lamp, island or library
   /** world positions of the lit lamps near (x, z), nearest first */
-  lampLights(x: number, z: number, maxDist: number, out: THREE.Vector3[]): number {
+  lampLights(x: number, z: number, maxDist: number, out: THREE.Vector3[], extra: THREE.Vector3[] = []): number {
     const cand: [number, THREE.Vector3][] = [];
+    for (const v of extra) {                       // lamps of the community models (fixed)
+      const d = Math.hypot(v.x - x, v.z - z);
+      if (d <= maxDist) cand.push([d, v]);
+    }
     for (const it of this.items.values()) {
       const p = this.pose(it);
       const d = Math.hypot(p.x - x, p.z - z);
@@ -495,12 +499,12 @@ export class LampLights {
     }
     this.pts = this.lights.map(() => new THREE.Vector3());
   }
-  update(dt: number, editor: Editor, x: number, z: number) {
+  update(dt: number, editor: Editor, x: number, z: number, extra: THREE.Vector3[] = []) {
     const on = this.lamps.value;
     this.t -= dt;
     if (this.t <= 0 && on > 0) {
       this.t = 0.3;
-      const n = editor.lampLights(x, z, 90, this.pts);
+      const n = editor.lampLights(x, z, 90, this.pts, extra);
       this.lights.forEach((l, i) => { l.visible = i < n; if (i < n) l.position.copy(this.pts[i]); });
     }
     for (const l of this.lights) l.intensity = 38 * on;

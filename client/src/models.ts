@@ -14,6 +14,34 @@ export interface PlacedModel {
   collide?: CollideShape[];
   /** radius (m) around the origin where the trees found in the LiDAR are not drawn */
   clear_trees?: number;
+  /** lamps of the model: where their light is, [x, y, z] in the model's frame (glass of material `lamp_light`) */
+  lights?: [number, number, number][];
+  /** radius (m) around the origin where the generic street lamps are not drawn (the model has the real ones) */
+  clear_lamps?: number;
+}
+
+/** The model's lamp lights in world coordinates (same transform as the collide shapes). */
+export function modelLights(m: PlacedModel): THREE.Vector3[] {
+  const c = Math.cos(m.yaw), s = Math.sin(m.yaw), k = m.scale || 1;
+  return (m.lights ?? []).map(([x, y, z]) => new THREE.Vector3(m.x + k * (x * c + z * s), m.y + k * y, m.z + k * (-x * s + z * c)));
+}
+
+/** Lamp glass (material `lamp_light`) glows with the lamps uniform, as the library lamps do. */
+export function glowLampGlass(root: THREE.Object3D, lamps: { value: number }) {
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    for (const mat of (Array.isArray(mesh.material) ? mesh.material : [mesh.material]) as THREE.MeshStandardMaterial[]) {
+      if (mat.name !== 'lamp_light') continue;
+      mat.emissive = new THREE.Color(0xffc27a);
+      mat.onBeforeCompile = (sh) => {
+        sh.uniforms.uNight = lamps;
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;')
+          .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance = vec3(1.0, 0.72, 0.42) * 2.4 * uNight;');
+      };
+      mat.needsUpdate = true;
+    }
+  });
 }
 
 /** The model's collide shapes in world coordinates: wall segments (the outline of every box and polygon) and
@@ -45,6 +73,10 @@ export class Models {
   static LOAD = 500;
   private loader = new GLTFLoader();
   private loaded = new Map<string, Promise<THREE.Object3D | undefined>>();
+  /** world positions of the lamps of the models that are loaded */
+  lights: THREE.Vector3[] = [];
+
+  constructor(private lamps: { value: number } = { value: 0 }) {}
 
   async init() {
     try {
@@ -58,6 +90,11 @@ export class Models {
     return this.models.filter((m) => m.clear_trees).map((m) => ({ x: m.x, z: m.z, r: m.clear_trees as number }));
   }
 
+  /** places where the generic street lamps must give way to a model's own */
+  get lampExclusions(): { x: number; z: number; r: number }[] {
+    return this.models.filter((m) => m.clear_lamps).map((m) => ({ x: m.x, z: m.z, r: m.clear_lamps as number }));
+  }
+
   update(x: number, z: number): Promise<unknown> {
     const waits: Promise<unknown>[] = [];
     for (const m of this.models) {
@@ -67,6 +104,8 @@ export class Models {
         g.scene.rotation.y = m.yaw;
         g.scene.scale.setScalar(m.scale);
         g.scene.traverse((o) => { const mesh = o as THREE.Mesh; if (mesh.isMesh) { mesh.castShadow = true; mesh.receiveShadow = true; } });
+        glowLampGlass(g.scene, this.lamps);
+        this.lights.push(...modelLights(m));
         this.group.add(g.scene);
         return g.scene;
       }).catch((e) => { console.warn('model', m.slug, e); return undefined; });
