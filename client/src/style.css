@@ -61,6 +61,14 @@ body.touch #editor button { pointer-events: auto; margin: 2px; min-width: 44px; 
 #editor .net { font-size: 12px; opacity: .85; }
 #name { width: 220px; padding: 8px 10px; border-radius: 8px; border: 1px solid #fff6; background: #0007; color: #fff; font: 600 16px system-ui; }
 #name.need { border-color: #f0c27a; box-shadow: 0 0 0 2px #f0c27a88; }
+.card .pick { margin: 10px 0 4px; font-size: 13px; opacity: .85; }
+#chars { display: flex; gap: 6px; margin-bottom: 8px; border-radius: 10px; }
+#chars.need { box-shadow: 0 0 0 2px #f0c27a88; }
+#chars button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 3px; border-radius: 8px; border: 2px solid transparent; background: #0006; color: #fff; font: 600 11px system-ui; cursor: pointer; }
+#chars button:hover { border-color: #fff6; }
+#chars button.on { border-color: #f0c27a; background: #f0c27a33; }
+#chars img { width: 56px; height: 84px; object-fit: cover; border-radius: 5px; }
+body.touch #chars img { width: 44px; height: 66px; }
 #chat { position: fixed; left: calc(14px + env(safe-area-inset-left)); bottom: 230px; width: min(360px, 40vw); font: 13px/1.45 system-ui; pointer-events: none; z-index: 4; }
 body.touch #chat { bottom: 150px; width: min(300px, 38vw); font-size: 12px; }
 #chat div { margin-top: 3px; padding: 3px 8px; border-radius: 6px; background: rgba(10,25,40,.55); text-shadow: 0 1px 2px #000; transition: opacity 1.5s; overflow-wrap: anywhere; }
@@ -102,3 +110,5 @@ body.touch #place { font-size: 14px; top: 10px; max-width: 46vw; white-space: no
 #t-top { position: fixed; top: 16px; right: calc(24px + env(safe-area-inset-right)); display: flex; gap: 10px; flex-direction: row; }
 #t-top .tb { position: static; }
 #t-top .tb[hidden] { display: none; }
+#underwater { position: fixed; inset: 0; pointer-events: none; z-index: 1; background: radial-gradient(ellipse at 50% 30%, rgba(40,140,150,.10), rgba(0,40,55,.45)); }
+#underwater[hidden] { display: none; }
