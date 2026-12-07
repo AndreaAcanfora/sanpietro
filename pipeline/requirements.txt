@@ -9,3 +9,4 @@ mapbox-earcut>=1.0
 pytest>=8.0
 mcp>=2.3
 exifread>=3.0
+trimesh>=4.0     # assets/src: the asset library and hand-made models

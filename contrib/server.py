@@ -110,7 +110,8 @@ _catalog: dict = {"mtime": 0, "items": {}}
 
 def catalog() -> dict[str, dict]:
     if not CATALOG.exists():
-        raise RuntimeError("the world data is not built yet: run `make venv world` in the repository (about 15 min)")
+        raise RuntimeError("the buildings need the full world data: run `make venv world` in the repository (about 15 min); "
+                           "`make world-release` is enough for models, photos and screenshots")
     m = CATALOG.stat().st_mtime
     if m != _catalog["mtime"]:
         _catalog["items"] = {b["id"]: b for b in json.loads(CATALOG.read_text())}
@@ -327,9 +328,15 @@ def attribution(m: dict) -> str:
 def world_status() -> dict:
     """Is the world data built, how many community corrections and models exist, which photo sources are available."""
     built = CATALOG.exists() and (OUT / "world.json").exists()
+    downloaded = not built and (OUT / "world.json").exists()
     return {
         "world_built": built,
-        "how_to_build": None if built else "make venv && make world   (downloads ~500 MB of open data, ~15 min, ~3 GB RAM)",
+        "world_downloaded": downloaded,
+        "how_to_build": None if built else (
+            "the published world is here: models, photos, places and screenshots work; building corrections and hero "
+            "areas need `make world` (~500 MB of open data, ~15 min, ~3 GB RAM)" if downloaded else
+            "quick: make venv && make world-release (~210 MB, enough for models, photos and screenshots); "
+            "full: make venv && make world (~500 MB of open data, ~15 min, ~3 GB RAM; needed for buildings and hero areas)"),
         "buildings": len(catalog()) if built else 0,
         "building_overrides": len(list(ov.BUILDING_OVERRIDES.glob("*.json"))),
         "models": len(ov.load_models()),
@@ -662,6 +669,13 @@ def rebuild(building_ids: list[str] | None = None, hero: bool = True, models: bo
     """Regenerate what corrections touch: the 1 km chunks of the given buildings (default: every building with
     an override or replaced by a model), the hero areas and the models. Takes about 1-3 minutes."""
     py = sys.executable
+    if not CATALOG.exists():                 # only the published world (make world-release): models only
+        if building_ids:
+            raise ValueError("building corrections need the full world data: make world")
+        log = {"models": _run([py, "build_models.py"], 600)} if models else {}
+        _build_client()
+        return {"chunks": [], "note": "published world only: models rebuilt; hero areas and buildings need make world",
+                "log": {k: v[-400:] for k, v in log.items()}}
     ids = set(building_ids or [])
     if not building_ids:
         ids |= {p.stem for p in ov.BUILDING_OVERRIDES.glob("*.json")} | ov.replaced_buildings()
