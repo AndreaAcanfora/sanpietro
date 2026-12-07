@@ -5,8 +5,12 @@ island and relays them to every connected player over WebSocket. Later it will c
 
 - `GET /ws` WebSocket (`hello`, `op` → `state`, `op`, `online`, `error`)
 - `GET /state` current edits
-- `GET /admin/log?token=…` history (who, when, what) · `POST /admin/revert?token=…&name=X` or `&since=<id>`
-  drops those operations and rebuilds the map for everybody (anti-vandalism)
+- `GET /admin/log` history (who, when, what) · `POST /admin/revert?name=X` or `?since=<id>`
+  drops those operations and rebuilds the map for everybody (anti-vandalism). Both need the header
+  `Authorization: Bearer <ADMIN_TOKEN>`, e.g. `curl -H "Authorization: Bearer $ADMIN_TOKEN" https://…/admin/log`.
+
+The game sends the admin key only to the server it was given for: open it once with `?admin=<key>` (with
+`?sync=…` too for a server other than the built-in one).
 
 The operations and their validation are shared with the game: `client/src/edits.ts`.
 
