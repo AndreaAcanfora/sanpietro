@@ -1,0 +1,38 @@
+{
+  "name": "Dietro i Forni, stone stele B",
+  "x": 3929.3,
+  "z": 119.4,
+  "yaw": 0.0,
+  "collide": [
+    {
+      "box": [
+        -1.3,
+        -1.0,
+        1.3,
+        1.0
+      ],
+      "top": 0.35
+    },
+    {
+      "box": [
+        -0.3,
+        -0.25,
+        0.3,
+        0.25
+      ],
+      "top": 4.25
+    }
+  ],
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Dietro i Forni, December 2026 (IMG_4211, IMG_4212 (far))",
+      "note": "shape, proportions, joints, floodlights; position medium-low (shadow on the orthophoto, bearing from IMG_4212); size low (far)"
+    },
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "positions on the 10 cm orthophoto"
+    }
+  ],
+  "license": "CC BY-SA 4.0",
+  "author": "Francesco"
+}

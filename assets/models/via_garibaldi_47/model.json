@@ -1,0 +1,65 @@
+{
+  "name": "Via Garibaldi 47-45, white house",
+  "x": 3339.55,
+  "z": -691.9,
+  "yaw": 0.0,
+  "carve": [
+    [
+      [
+        -2.25,
+        5.1
+      ],
+      [
+        2.25,
+        5.1
+      ],
+      [
+        2.25,
+        6.9
+      ],
+      [
+        -2.25,
+        6.9
+      ]
+    ]
+  ],
+  "collide": [
+    {
+      "poly": [
+        [
+          -2.25,
+          -5.1
+        ],
+        [
+          2.25,
+          -5.1
+        ],
+        [
+          2.25,
+          5.1
+        ],
+        [
+          -2.25,
+          5.1
+        ]
+      ],
+      "top": 8.1
+    }
+  ],
+  "license": "CC BY-SA 4.0",
+  "author": "Francesco",
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Via Garibaldi, December 2026 (IMG_4286-4288)",
+      "note": "4287 front view of the two lower floors rectified (14 mm); the top floor stands back behind a terrace and is not in the front's plane"
+    },
+    {
+      "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",
+      "note": "front line, house limits (roof steps), front 8.1 m, set-back top floor rising to 11.6 m about 1.5 m behind the front"
+    },
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "roofs"
+    }
+  ]
+}

@@ -68,7 +68,9 @@ MODEL_FIELDS = {
                "{poly: [[x, z], ...], top}, top above the origin; walkable platforms {floor: [x0, z0, x1, z1], h} "
                "(steps: one floor per step)",
     "carve": "optional true: the generated buildings are cut along the model's collide boxes and polygons (a house "
-             "modelled inside a block mapped as one building: the rest of the block stays)",
+             "modelled inside a block mapped as one building: the rest of the block stays); or a list of extra "
+             "polygons [[x, z], ...] in the model's frame cut as well, e.g. a strip in front of a house whose "
+             "photographed front stands behind the block's outline",
     "license": "licence of the model: CC BY-SA 4.0 or CC BY 4.0 or CC0", "author": "who made it",
     "sources": "list of {photo, note} used as reference",
 }
@@ -199,11 +201,23 @@ def model_outlines(m: dict) -> list[list[tuple[float, float]]]:
     return rings
 
 
+def carve_rings(m: dict) -> list[list[tuple[float, float]]]:
+    """What a model with carve cuts out of the generated buildings: its collide outlines, plus the extra polygons
+    when carve is a list (same transform)."""
+    import math
+    if not m.get("carve"):
+        return []
+    extra = m["carve"] if isinstance(m["carve"], list) else []
+    c, s, k = math.cos(m.get("yaw", 0.0)), math.sin(m.get("yaw", 0.0)), m.get("scale", 1.0)
+    return model_outlines(m) + [[(m["x"] + k * (x * c + z * s), m["z"] + k * (-x * s + z * c)) for x, z in ring]
+                                for ring in extra]
+
+
 def carved_area(models: list[dict] | None = None):
-    """Union (shapely, local x/z) of the outlines of the models with carve: true, or None."""
+    """Union (shapely, local x/z) of what the models with carve cut (carve_rings), or None."""
     from shapely.geometry import Polygon
     from shapely.ops import unary_union
-    rings = [r for m in (load_models() if models is None else models) if m.get("carve") for r in model_outlines(m)]
+    rings = [r for m in (load_models() if models is None else models) for r in carve_rings(m)]
     return unary_union([Polygon(r).buffer(0) for r in rings]) if rings else None
 
 
@@ -264,6 +278,11 @@ def validate_model(m: dict, glb: Path) -> list[str]:
     errors += check_collide(m.get("collide"))
     if m.get("carve") and not any("box" in sh or "poly" in sh for sh in m.get("collide") or []):
         errors.append("carve: needs collide boxes or polygons (the outline to cut)")
+    if isinstance(m.get("carve"), list) and not all(
+            isinstance(r, list) and len(r) >= 3 and all(isinstance(p, list) and len(p) == 2 for p in r) for r in m["carve"]):
+        errors.append("carve: true, or a list of polygons [[x, z], ...] (at least 3 points each)")
+    elif "carve" in m and not isinstance(m["carve"], (bool, list)):
+        errors.append("carve: true, or a list of polygons")
     errors += check_sources(m.get("sources"))
     if not glb.exists():
         errors.append("model.glb missing")

@@ -1,0 +1,53 @@
+{
+  "name": "Parked cars along Via Garibaldi (generic, blank plates)",
+  "x": 3345.0,
+  "z": -682.7,
+  "yaw": 0.0,
+  "y": 0.0,
+  "collide": [
+    {
+      "box": [
+        -18.0,
+        -0.86,
+        -14.0,
+        0.86
+      ],
+      "top": 3.62
+    },
+    {
+      "box": [
+        -10.35,
+        -0.83,
+        -6.65,
+        0.83
+      ],
+      "top": 3.47
+    },
+    {
+      "box": [
+        -1.5,
+        -0.86,
+        2.5,
+        0.86
+      ],
+      "top": 3.26
+    },
+    {
+      "box": [
+        13.88,
+        -0.9,
+        18.12,
+        0.9
+      ],
+      "top": 3.17
+    }
+  ],
+  "license": "CC BY-SA 4.0",
+  "author": "Francesco",
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Via Garibaldi, December 2026 (IMG_4283 (silver, in front of no. 38); IMG_4284 (white); IMG_4290 (dark red, in front of nos. 28-30); IMG_4293 (white small SUV))",
+      "note": "where cars park and their class and colour; generic shapes, no make, no real number plate"
+    }
+  ]
+}

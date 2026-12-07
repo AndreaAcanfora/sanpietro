@@ -1,0 +1,65 @@
+{
+  "name": "Via Garibaldi 38, light blue house",
+  "x": 3331.65,
+  "z": -679.5,
+  "yaw": 0.0,
+  "carve": [
+    [
+      [
+        -1.75,
+        -2.0
+      ],
+      [
+        1.75,
+        -2.0
+      ],
+      [
+        1.75,
+        -3.8
+      ],
+      [
+        -1.75,
+        -3.8
+      ]
+    ]
+  ],
+  "collide": [
+    {
+      "poly": [
+        [
+          -1.75,
+          -2.0
+        ],
+        [
+          1.75,
+          -2.0
+        ],
+        [
+          1.75,
+          2.0
+        ],
+        [
+          -1.75,
+          2.0
+        ]
+      ],
+      "top": 6.6
+    }
+  ],
+  "license": "CC BY-SA 4.0",
+  "author": "Francesco",
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Via Garibaldi, December 2026 (IMG_4283)",
+      "note": "front view rectified (width 3.5 m from the 14 mm focal length, matching the LiDAR roof steps); the parked car is covered with the wall above it"
+    },
+    {
+      "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",
+      "note": "front line, house limits (steps of the roof height along the street), height 6.6 m, depth"
+    },
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "flat roof"
+    }
+  ]
+}
