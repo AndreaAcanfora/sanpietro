@@ -5,6 +5,7 @@ Shared by the pipeline and the MCP server.
 - pipeline/overrides/buildings/<building id>.json   corrections to one generated building
 - assets/models/<slug>/model.json + model.glb      hand-made models placed in the world
 - reference/photos/<id>.jpg + .json                 contributors' own photos (CC BY-SA 4.0)
+- pipeline/overrides/roads.json                     road surfaces: asphalt carriageways, zebra crossings
 
 Every correction or model must cite its sources. Allowed sources are open-licence photos
 (Wikimedia Commons, Mapillary, Panoramax), contributors' own photos, an on-site survey, and
@@ -22,8 +23,9 @@ BUILDING_OVERRIDES = ROOT / "pipeline" / "overrides" / "buildings"
 MODELS = ROOT / "assets" / "models"
 OWN_PHOTOS = ROOT / "reference" / "photos"
 HEROES = ROOT / "pipeline" / "heroes"
+ROADS = ROOT / "pipeline" / "overrides" / "roads.json"
 
-SOURCE_PREFIXES = ("commons:", "mapillary:", "panoramax:", "own:", "survey:", "osm:", "lidar:", "ortho:")
+SOURCE_PREFIXES = ("commons:", "mapillary:", "panoramax:", "own:", "survey:", "osm:", "lidar:", "ortho:", "dbgt:")
 FORBIDDEN = re.compile(r"google|goo\.gl|gstatic|streetview|street view|apple\.com/maps|bing\.com/maps|yandex", re.I)
 HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 OK_LICENCES = {"CC0", "CC0 1.0", "PUBLIC DOMAIN", "CC BY 2.0", "CC BY 3.0", "CC BY 4.0", "CC BY-SA 2.0", "CC BY-SA 2.5",
@@ -299,8 +301,37 @@ def validate_model(m: dict, glb: Path) -> list[str]:
     return errors
 
 
+def validate_roads(o: dict) -> list[str]:
+    """pipeline/overrides/roads.json: {sources, license, author, asphalt: [{street, rings}], crossings: [...]}"""
+    errors = [f"unknown field {k!r}" for k in o if k not in ("about", "sources", "license", "author", "asphalt", "crossings")]
+    errors += check_sources(o.get("sources"))
+    if str(o.get("license", "")).upper() not in OK_LICENCES:
+        errors.append("license: an open licence is required (CC BY-SA 4.0 for your own work)")
+    for i, a in enumerate(o.get("asphalt", [])):
+        rings = a.get("rings") if isinstance(a, dict) else None
+        if not isinstance(rings, list) or not all(
+                isinstance(r, list) and len(r) >= 4 and all(isinstance(p, list) and len(p) == 2 for p in r) for r in rings):
+            errors.append(f"asphalt[{i}]: rings must be lists of at least 4 [x, z] points")
+    for i, c in enumerate(o.get("crossings", [])):
+        if not isinstance(c, dict):
+            errors.append(f"crossings[{i}]: an object"); continue
+        missing = [k for k in ("x", "z", "heading", "across", "depth") if not isinstance(c.get(k), (int, float))]
+        if missing:
+            errors.append(f"crossings[{i}]: numbers required: {', '.join(missing)}"); continue
+        if not 1.0 <= c["across"] <= 30 or not 1.0 <= c["depth"] <= 8:
+            errors.append(f"crossings[{i}]: across 1-30 m, depth 1-8 m")
+        if abs(c.get("skew", 0)) > 45:
+            errors.append(f"crossings[{i}]: skew at most 45 degrees")
+    return errors
+
+
 def validate_all() -> dict[str, list[str]]:
     report = {}
+    if ROADS.exists():
+        try:
+            report[str(ROADS.relative_to(ROOT))] = validate_roads(json.loads(ROADS.read_text()))
+        except json.JSONDecodeError as e:
+            report[str(ROADS.relative_to(ROOT))] = [f"invalid JSON: {e}"]
     for p in sorted(BUILDING_OVERRIDES.glob("*.json")):
         try:
             report[str(p.relative_to(ROOT))] = validate_building(json.loads(p.read_text()))
