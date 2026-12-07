@@ -146,14 +146,15 @@ def validate_building(o: dict) -> list[str]:
 
 
 def override_for(oid: str, overrides: dict) -> dict | None:
-    """Override of a building or of one part of a split building ('<id>#<k>', k from 1, west to east)."""
+    """Override of a building or of one part of a split building ('<id>#<k>', k from 1, west to east).
+    A piece left over by a carve ('<id>#<k>~<n>') keeps its part's override."""
     if "#" not in oid:
         return overrides.get(oid)
     base, k = oid.split("#")
     o = dict(overrides.get(base) or {})
     parts = o.pop("parts", []) or []
     o.pop("split_x", None)
-    k = int(k) - 1
+    k = int(k.split("~")[0]) - 1
     if k < len(parts):
         o.update(parts[k])
     return o

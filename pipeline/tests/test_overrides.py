@@ -76,6 +76,7 @@ def test_split_parts_get_their_own_overrides():
     assert abs(out[0][1].area - 80) < 1e-6
     assert override_for("b#1", ov)["wall_color"] == "#ff0000"
     assert override_for("b#2", ov)["wall_color"] == "#ffffff"
+    assert override_for("b#2~2", ov)["wall_color"] == "#ffffff"   # a piece left over by a carve
     assert "split_x" not in override_for("b#2", ov) and "parts" not in override_for("b#1", ov)
     assert override_for("c", ov) is None
 
