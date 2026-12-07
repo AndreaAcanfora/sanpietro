@@ -18,7 +18,8 @@ const GRAVITY = 9.81;
 export const SWIM_DEPTH = 1.35;
 const FLOAT = 0.25;        // eyes above the surface while swimming
 const CLIMB = 1.6;         // a swimmer climbs out where the shore is at most this high above the water
-const STEP_DOWN = 0.45;    // walking down stairs and slopes the feet stay on the ground (no hops) for drops up to this
+const STEP_DOWN = 0.45;
+const NO_KEYS: ReadonlySet<string> = new Set();    // walking down stairs and slopes the feet stay on the ground (no hops) for drops up to this
 
 /** what the walker is doing, for the animations (and the other players) */
 export const Mode = { Ground: 0, Air: 1, Swim: 2, Dive: 3 } as const;
@@ -43,6 +44,10 @@ export class Player {
   locked = false;
   /** touch joystick: x right, y down, each -1..1 (touch.ts) */
   stick = { x: 0, y: 0 };
+  /** dead: no walking, jumping or looking with the arrows (gravity still pulls) */
+  frozen = false;
+  /** aiming: walks at this fraction of the speed and does not run */
+  aimSlow = 1;
 
   /** virtual key from the touch buttons */
   press(code: string, on: boolean) { if (on) this.keys.add(code); else this.keys.delete(code); }
@@ -138,7 +143,8 @@ export class Player {
   }
 
   update(dt: number) {
-    const k = this.keys;
+    const k = this.frozen ? NO_KEYS : this.keys;
+    const stick = this.frozen ? { x: 0, y: 0 } : this.stick;
     if (!Number.isFinite(this.pos.y)) this.pos.y = Math.max(this.ground.topAt?.(this.pos.x, this.pos.z) ?? this.ground.heightAt(this.pos.x, this.pos.z), 0) + EYE;
     // arrow keys look around as well (no mouse needed)
     if (k.has('ArrowLeft')) this.yaw += dt * 1.6;
@@ -146,15 +152,15 @@ export class Player {
     if (k.has('ArrowUp')) this.pitch = Math.min(this.pitch + dt * 1.2, 1.5);
     if (k.has('ArrowDown')) this.pitch = Math.max(this.pitch - dt * 1.2, -1.5);
 
-    const amount = Math.min(Math.hypot(this.stick.x, this.stick.y), 1);
-    const fwd = (k.has('KeyW') ? 1 : 0) - (k.has('KeyS') ? 1 : 0) - this.stick.y;
-    const side = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0) + this.stick.x;
-    // joystick: speed grows with how far it is pushed, running at the rim
-    const run = k.has('ShiftLeft') || k.has('ShiftRight') || amount > 0.92;
+    const amount = Math.min(Math.hypot(stick.x, stick.y), 1);
+    const fwd = (k.has('KeyW') ? 1 : 0) - (k.has('KeyS') ? 1 : 0) - stick.y;
+    const side = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0) + stick.x;
+    // joystick: speed grows with how far it is pushed, running at the rim; no running while aiming
+    const run = (k.has('ShiftLeft') || k.has('ShiftRight') || amount > 0.92) && this.aimSlow === 1;
     const scale = amount > 0 && !k.has('KeyW') && !k.has('KeyS') && !k.has('KeyA') && !k.has('KeyD') ? Math.max(amount, 0.3) : 1;
     const inWater = !this.fly && (this.mode === Mode.Swim || this.mode === Mode.Dive);
     const wading = !this.fly && !inWater && this.sea(this.pos.x, this.pos.z) - this.floor(this.pos.x, this.pos.z) > 0.6;
-    const speed = (this.fly ? (run ? 180 : 40) : inWater ? (run ? 2.4 : 1.4) : wading ? (run ? 3 : 1.8) : (run ? 9 : 3.2)) * scale;
+    const speed = (this.fly ? (run ? 180 : 40) : inWater ? (run ? 2.4 : 1.4) : wading ? (run ? 3 : 1.8) : (run ? 9 : 3.2) * this.aimSlow) * scale;
     const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
     // forward = (-sin(yaw), -cos(yaw)) in x/z, right = (cos(yaw), -sin(yaw))
     let mx = -sy * fwd + cy * side;

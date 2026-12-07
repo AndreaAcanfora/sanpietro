@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
-import { Animator } from './anims';
+import { Animator, legTurn } from './anims';
+import { MUZZLE, pistol } from './weapon';
+import { Mode } from './player';
 import { loadTemplate, type CharacterTemplate } from './characters';
 import type { Ground, Player } from './player';
 
@@ -28,8 +30,22 @@ export class Character {
   private last = new THREE.Vector3();
   private speed = 0;
   private camDist = 3.4;
+  private shoulder = 0.45;
+  private baseFov: number;
+  /** the pistol in the right hand */
+  gun = pistol();
+  /** set by gunplay.ts every frame: aimed (the camera over the shoulder), seconds left of facing the aim after a
+   * shot (shooting from the hip turns the body too), dead, the gun out (not carrying an object) */
+  aiming = false;
+  alert = 0;
+  dead = false;
+  armed = true;
+  /** the animator (gunplay.ts: recoil, reload, hit) */
+  get animator(): Animator | undefined { return this.anim; }
 
   constructor(private player: Player, private camera: THREE.PerspectiveCamera, private ground: Ground) {
+    this.baseFov = camera.fov;
+    this.gun.matrixAutoUpdate = false;
     addEventListener('keydown', (e) => { if (e.code === 'KeyV' && !(e.target instanceof HTMLInputElement)) this.toggleView(); });
   }
 
@@ -44,6 +60,8 @@ export class Character {
       if (this.model) { this.root.remove(this.model); this.anim?.mixer.stopAllAction(); }
       this.model = model;
       this.root.add(model);
+      const hand = model.getObjectByName('RightHand');
+      if (hand && t.grip) { this.gun.matrix.copy(t.grip); hand.add(this.gun); }
       this.anim = new Animator(new THREE.AnimationMixer(model), t);
       this.template = t;
       if (!this.enabled) { this.heading = this.player.yaw; this.last.copy(this.player.pos); }
@@ -66,28 +84,46 @@ export class Character {
     this.last.copy(p.pos);
     const v = dt > 0 ? Math.hypot(dx, dz) / dt : 0;
     this.speed += (Math.min(v, 12) - this.speed) * Math.min(1, dt * 8);
-    if (v > 0.3) {                                   // turn towards the direction of travel
+    const onFeet = !p.fly && (p.mode === Mode.Ground || p.mode === Mode.Air);
+    const armed = this.armed && onFeet;
+    // with the gun up (aimed, or just fired) the body faces the aim and the legs walk any way under it
+    const stance = armed && !this.dead && (this.aiming || this.alert > 0);
+    let turn = { legYaw: 0, back: false };
+    if (stance) {
+      const d = Math.atan2(Math.sin(p.yaw - this.heading), Math.cos(p.yaw - this.heading));
+      this.heading += d * Math.min(1, dt * 16);
+      if (v > 0.3) turn = legTurn(this.heading, Math.atan2(-dx, -dz));
+    } else if (v > 0.3 && !this.dead) {             // turn towards the direction of travel
       const target = Math.atan2(-dx, -dz);
       let d = target - this.heading;
       d = Math.atan2(Math.sin(d), Math.cos(d));
       this.heading += d * Math.min(1, dt * 10);
     }
-    // walk, run, jump, swim...: blended by what the player does (anims.ts)
+    // walk, run, jump, swim...: blended by what the player does (anims.ts), the pistol over it
     const a = this.anim!;
+    Object.assign(a.combat, { gun: armed, aim: stance ? 1 : 0, pitch: p.pitch, dead: this.dead, ...turn });
+    this.gun.visible = armed || this.dead;
     a.update(dt, this.speed, p.mode, p.vy);
 
     const feet = p.pos.y - EYE;
     this.root.position.set(p.pos.x, feet + a.lift, p.pos.z);
     this.root.rotation.set(a.pitch, this.heading + Math.PI, 0, 'YXZ');   // glTF models face +z; tilted when diving
 
+    // aimed: the camera comes in over the right shoulder and zooms (in first person too); dead: it backs off
+    const aimed = stance && this.aiming;
+    const kz = Math.min(1, dt * 10);
+    const fov = aimed ? this.baseFov * 0.72 : this.baseFov;
+    if (Math.abs(this.camera.fov - fov) > 0.01) { this.camera.fov += (fov - this.camera.fov) * kz; this.camera.updateProjectionMatrix(); }
     if (!show) return;
+    this.camDist += ((this.dead ? 4.6 : aimed ? 2.2 : 3.4) - this.camDist) * kz;
+    this.shoulder += ((aimed ? 0.72 : 0.45) - this.shoulder) * kz;
     // camera: orbit behind the shoulders, a little to the right, never under the ground
-    const pitch = THREE.MathUtils.clamp(p.pitch, -1.1, 0.55);
+    const pitch = THREE.MathUtils.clamp(p.pitch, -1.1, aimed ? 0.9 : 0.55);
     const yaw = p.yaw;
-    const tgt = new THREE.Vector3(p.pos.x, feet + 1.55, p.pos.z);
+    const tgt = new THREE.Vector3(p.pos.x, feet + (this.dead ? 0.5 : 1.55), p.pos.z);
     const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
     const back = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
-    const cam = tgt.clone().addScaledVector(back, this.camDist).addScaledVector(right, 0.45);
+    const cam = tgt.clone().addScaledVector(back, this.camDist).addScaledVector(right, this.shoulder);
     // a wall between the head and the camera: the camera comes forward, 30 cm short of it
     if (this.ground.ray) {
       const t = this.ground.ray(tgt.x, tgt.z, tgt.y, cam.x, cam.z, cam.y);
@@ -100,6 +136,14 @@ export class Character {
     const gmin = this.ground.heightAt(cam.x, cam.z) + 0.35;
     if (cam.y < gmin) cam.y = gmin;
     this.camera.position.copy(cam);
-    this.camera.lookAt(tgt.clone().addScaledVector(right, 0.45));
+    this.camera.lookAt(tgt.clone().addScaledVector(right, this.shoulder));
+  }
+
+  /** where the pistol's muzzle is in the world now (false if the character is not shown) */
+  muzzle(out: THREE.Vector3): boolean {
+    if (!this.enabled || !this.root.visible || !this.gun.parent) return false;
+    this.root.updateMatrixWorld(true);
+    out.copy(MUZZLE).applyMatrix4(this.gun.matrixWorld);
+    return true;
   }
 }

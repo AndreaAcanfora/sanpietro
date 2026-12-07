@@ -1,0 +1,323 @@
+import * as THREE from 'three';
+import { hitPlayer, MAX_HP, MAG, Pistol, pickSpawn, PROTECT, RANGE, RELOAD, RESPAWN_DELAY, SPAWNS, type Part, type Target } from './combat';
+import { Mode, type Player } from './player';
+import type { Character } from './character';
+import { pistol, type GunAudio, type ShotFx } from './weapon';
+
+/** what a shot can run into besides the players: walls, decks (terrain.ray) and the ground */
+export interface ShotWorld {
+  heightAt(x: number, z: number): number;
+  ray?(x0: number, z0: number, y0: number, x1: number, z1: number, y1: number): number;
+}
+
+/**
+ * Where a shot from o along d (unit) stops in the world within maxT metres: a wall or a deck, the ground, or the
+ * sea's surface. Returns the distance and what it is.
+ */
+export function worldHit(w: ShotWorld, o: THREE.Vector3, d: THREE.Vector3, maxT: number): { t: number; what: 'wall' | 'ground' | 'water' | null } {
+  let t = maxT, what: 'wall' | 'ground' | 'water' | null = null;
+  if (w.ray) {
+    const f = w.ray(o.x, o.z, o.y, o.x + d.x * maxT, o.z + d.z * maxT, o.y + d.y * maxT);
+    if (f < 1) { t = f * maxT; what = 'wall'; }
+  }
+  // the ground (and the sea at 0): march in 0.5 m steps, then refine
+  const above = (s: number) => o.y + d.y * s - Math.max(w.heightAt(o.x + d.x * s, o.z + d.z * s), 0);
+  let prev = 0;
+  for (let s = 0.5; s <= t; s += 0.5) {
+    if (above(s) < 0) {
+      let a = prev, b = s;
+      for (let i = 0; i < 12; i++) { const m = (a + b) / 2; if (above(m) < 0) b = m; else a = m; }
+      const x = o.x + d.x * b, z = o.z + d.z * b;
+      return { t: b, what: w.heightAt(x, z) < 0 ? 'water' : 'ground' };
+    }
+    prev = s;
+  }
+  return { t, what };
+}
+
+export interface GunplayDeps {
+  player: Player;
+  character: Character;
+  camera: THREE.PerspectiveCamera;
+  world: ShotWorld;
+  fx: ShotFx;
+  audio: GunAudio;
+  /** the other players (players.ts) */
+  others: { targets(): (Target & { id: string })[]; name(id: string): string | undefined };
+  /** the server, when there is one */
+  net?: {
+    id: string;
+    shot(o: [number, number, number], e: [number, number, number], hit?: { id: string; part: string }): void;
+    respawn(): void;
+    reload(): void;
+    others(): { x: number; z: number }[];
+  };
+  /** the gun cannot be used now (object editor open, menu, carrying something) */
+  busy: () => boolean;
+  touch: boolean;
+}
+
+/**
+ * Our side of the shoot-out: everybody is born with a pistol in the hand (12 rounds, R reloads) and 100 health.
+ * Right button aims (the camera over the shoulder, slower walk, a tighter shot), left button fires; on phones the
+ * buttons 🎯 ◎ ⟳. The shot goes where the crosshair is: the first wall, ground or player on the camera's line; a
+ * player hit is told to the server, which keeps the health (gunplay without a server: no one else to hit).
+ * Dead: the fall, who did it, and after 4 s born again at one of the five spawn points (combat.ts SPAWNS), at random
+ * among those with nobody near.
+ */
+export class Gunplay {
+  hp = MAX_HP;
+  dead = false;
+  kills = 0;
+  deaths = 0;
+  gun = new Pistol();
+  /** right button / 🎯 */
+  aimHeld = false;
+  private pull = false;
+  private alert = 0;
+  private deadT = 0;
+  private askedT = 0;
+  private bornT = 99;
+  private ui: Record<string, HTMLElement> = {};
+  private hitT = 0;
+  private hurtT = 0;
+  private wasReloading = false;
+  // first person: the pistol drawn over the view
+  private vmScene = new THREE.Scene();
+  private vmCam = new THREE.PerspectiveCamera(60, 1, 0.01, 10);
+  private vm = pistol();
+  private vmLight = new THREE.HemisphereLight(0xffffff, 0x556677, 2.2);
+  private vmKick = 0;
+
+  constructor(private d: GunplayDeps) {
+    this.vmScene.add(this.vmLight, this.vm);
+    const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(1, 2, 1); this.vmScene.add(sun);
+    this.vm.traverse((o) => { o.castShadow = false; });
+    this.makeUi();
+    addEventListener('mousedown', (e) => {
+      if (!document.pointerLockElement) return;
+      d.audio.resume();
+      if (e.button === 0) this.pull = true;
+      if (e.button === 2) this.aimHeld = true;
+    });
+    addEventListener('mouseup', (e) => { if (e.button === 2) this.aimHeld = false; });
+    addEventListener('contextmenu', (e) => { if (document.pointerLockElement) e.preventDefault(); });
+    addEventListener('keydown', (e) => {
+      if (e.target instanceof HTMLInputElement) return;
+      d.audio.resume();
+      if (e.code === 'KeyR') this.reload();
+    });
+    addEventListener('blur', () => { this.aimHeld = false; });
+  }
+
+  /** the gun is out and usable: on our feet, not flying, not busy, alive */
+  get armed(): boolean {
+    const p = this.d.player;
+    return !this.dead && !p.fly && (p.mode === Mode.Ground || p.mode === Mode.Air) && !this.d.busy();
+  }
+  get protectedLeft(): number { return Math.max(0, PROTECT - this.bornT); }
+  /** the gun up (aimed, or just fired): told to the others */
+  get stance(): boolean { return this.armed && (this.aimHeld || this.alert > 0); }
+
+  /** fire (left button, ◎) */
+  trigger() { this.pull = true; }
+  reload() {
+    if (!this.armed || !this.gun.reload()) return;
+    this.d.character.animator?.reload(RELOAD);
+    this.d.audio.click('out', 0.15); this.d.audio.click('in', RELOAD * 0.66); this.d.audio.click('slide', RELOAD * 0.84);
+    this.d.net?.reload();
+  }
+
+  update(dt: number) {
+    const { player, character } = this.d;
+    this.gun.update(dt);
+    this.alert = Math.max(0, this.alert - dt);
+    this.bornT += dt;
+    this.hitT = Math.max(0, this.hitT - dt);
+    this.hurtT = Math.max(0, this.hurtT - dt);
+    this.vmKick *= Math.exp(-dt * 14);
+    const armed = this.armed;
+    const aiming = armed && this.aimHeld;
+    character.aiming = aiming;
+    character.alert = this.alert;
+    character.dead = this.dead;
+    character.armed = !this.d.busy();
+    player.aimSlow = aiming ? 0.5 : 1;
+    if (this.pull) { this.pull = false; if (armed) this.fire(); }
+    if (this.wasReloading && this.gun.reloading === 0) this.wasReloading = false;
+    if (this.dead) {
+      this.deadT += dt;
+      const left = Math.ceil(RESPAWN_DELAY - this.deadT);
+      this.ui.deadT.textContent = left > 0 ? `Rinasci tra ${left}…` : 'Rinasci…';
+      if (this.deadT >= RESPAWN_DELAY) {
+        if (!this.d.net) this.bornAt(pickSpawn([]));
+        else if (this.deadT - this.askedT >= 2 || this.askedT === 0) { this.askedT = this.deadT; this.d.net.respawn(); }
+      }
+    }
+    this.hud();
+  }
+
+  private fire() {
+    const { camera, character, audio, fx } = this.d;
+    if (this.gun.ammo === 0 && this.gun.reloading === 0) { audio.click('empty'); this.reload(); return; }
+    if (!this.gun.fire()) return;
+    this.alert = 2.5;
+    this.vmKick = 1;
+    character.animator?.fire();
+    audio.bang(0);
+    // the line from the camera through the crosshair; a little spread from the hip and on the move
+    const o = camera.getWorldPosition(new THREE.Vector3());
+    const dir = camera.getWorldDirection(new THREE.Vector3());
+    const moving = character.moveSpeed > 0.5 ? 1 : 0;
+    const spread = ((this.aimHeld ? 0.25 : 1.6) + moving * (this.aimHeld ? 0.5 : 1.2)) * (Math.PI / 180);
+    if (spread > 0) {
+      const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * spread;
+      const u = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0)).normalize(), v = new THREE.Vector3().crossVectors(u, dir);
+      dir.addScaledVector(u, Math.cos(a) * r).addScaledVector(v, Math.sin(a) * r).normalize();
+    }
+    // in third person nothing between the camera and the character counts (the camera is behind it)
+    const p = this.d.player.pos;
+    const skip = character.thirdPerson && character.enabled && !this.d.player.fly ? Math.max(0, new THREE.Vector3(p.x, p.y - 0.2, p.z).sub(o).dot(dir)) : 0;
+    const start = o.clone().addScaledVector(dir, skip);
+    const w = worldHit(this.d.world, start, dir, RANGE);
+    let t = w.t, hit: { id: string; part: Part } | undefined;
+    for (const tg of this.d.others.targets()) {
+      const h = hitPlayer([start.x, start.y, start.z], [dir.x, dir.y, dir.z], t, tg);
+      if (h && h.t <= t) { t = h.t; hit = { id: tg.id, part: h.part }; }
+    }
+    const end = start.clone().addScaledVector(dir, t);
+    const muzzle = new THREE.Vector3();
+    if (!character.muzzle(muzzle)) muzzle.copy(o).add(new THREE.Vector3(0.12, -0.12, 0).applyQuaternion(camera.quaternion)).addScaledVector(dir, 0.4);
+    fx.shot(muzzle, end, hit ? 'player' : w.what && w.what !== 'water' ? 'world' : null, true);
+    if (w.what === 'water' && !hit) fx.puff(end, 0xe8f4ff, 0.6);
+    const r3 = (v: THREE.Vector3): [number, number, number] => [+v.x.toFixed(2), +v.y.toFixed(2), +v.z.toFixed(2)];
+    this.d.net?.shot(r3(muzzle), r3(end), hit);
+    if (hit) { this.hitT = 0.25; this.ui.hit.classList.toggle('head', hit.part === 'head'); audio.click('hit', Math.min(0.2, t / 343)); }
+  }
+
+  // ---------------------------------------------------------------------------------------------- from the server
+  /** someone's health changed (ours, or one we hit: the server confirms) */
+  onHp(id: string, hp: number, by: string) {
+    if (id !== this.d.net?.id) { if (by === this.d.net?.id) { this.hitT = 0.3; this.ui.hit.classList.add('ok'); } return; }
+    if (hp < this.hp) { this.hurtT = 0.6; this.d.character.animator?.hit(); }
+    this.hp = hp;
+  }
+  /** someone was shot dead: the line in the feed; if it is us, we fall */
+  onKill(id: string, by: string, part: string) {
+    const me = this.d.net?.id;
+    const name = (x: string) => (x === me ? 'tu' : this.d.others.name(x) ?? '?');
+    this.feed(`${by === me ? 'Hai' : name(by) + ' ha'} eliminato ${id === me ? 'te' : name(id)}${part === 'head' ? ' · alla testa' : ''}`, by === me || id === me);
+    if (by === me) { this.kills++; this.hitT = 0.5; this.ui.hit.classList.add('kill'); }
+    if (id === me) this.die(name(by));
+  }
+  onSpawn(id: string, i: number) { if (id === this.d.net?.id) this.bornAt(i); }
+
+  private die(by: string) {
+    if (this.dead) return;
+    this.dead = true; this.hp = 0; this.deadT = 0; this.askedT = 0; this.deaths++;
+    this.aimHeld = false;
+    this.d.player.frozen = true;
+    this.ui.dead.hidden = false;
+    this.ui.deadBy.textContent = `Ti ha colpito ${by}`;
+  }
+
+  /** born (again) at SPAWNS[i], a metre or two from the point so two players do not stand in each other */
+  bornAt(i: number) {
+    const s = SPAWNS[((i % SPAWNS.length) + SPAWNS.length) % SPAWNS.length];
+    const a = Math.random() * Math.PI * 2, r = Math.random() * 1.5;
+    this.d.player.place(s.x + Math.cos(a) * r, s.z + Math.sin(a) * r, s.yaw);
+    this.d.player.pitch = 0;
+    this.d.player.fly = false;
+    this.d.player.frozen = false;
+    this.dead = false; this.hp = MAX_HP; this.bornT = 0;
+    this.gun.reset();
+    this.ui.dead.hidden = true;
+    this.onBorn?.(s.name);
+  }
+  /** a hook for the game (stream the terrain there, say where) */
+  onBorn?: (where: string) => void;
+
+  // ---------------------------------------------------------------------------------------------- HUD
+  private makeUi() {
+    const el = (id: string, html = '', parent: HTMLElement = document.body) => {
+      const e = document.createElement('div'); e.id = id; e.innerHTML = html; parent.appendChild(e); this.ui[id] = e; return e;
+    };
+    const hud = el('gun-hud');
+    this.ui.cross = el('cross', '<i></i><i></i><i></i><i></i>', hud);
+    this.ui.hit = el('hitmark', '<i></i><i></i><i></i><i></i>', hud);
+    const bars = el('vitals', '', hud);
+    this.ui.hpBox = el('hp', '<span>+</span><b><i></i></b><em></em>', bars);
+    this.ui.ammo = el('ammo', '', bars);
+    this.ui.hurt = el('hurt', '', hud);
+    this.ui.shield = el('shield', 'Protetto', hud);
+    this.ui.feed = el('feed', '', hud);
+    this.ui.dead = el('dead', '<div class="card"><b>Sei stato eliminato</b><p id="dead-by"></p><p id="dead-t"></p></div>', hud);
+    this.ui.dead.hidden = true;
+    this.ui.deadBy = this.ui.dead.querySelector('#dead-by')!;
+    this.ui.deadT = this.ui.dead.querySelector('#dead-t')!;
+    if (this.d.touch) {
+      const b = (id: string, label: string, on: () => void, off?: () => void) => {
+        const x = document.createElement('button'); x.id = id; x.className = 'tb'; x.textContent = label;
+        x.addEventListener('touchstart', (e) => { e.preventDefault(); this.d.audio.resume(); on(); x.classList.add('down'); }, { passive: false });
+        x.addEventListener('touchend', (e) => { e.preventDefault(); off?.(); x.classList.remove('down'); });
+        document.body.appendChild(x);
+        return x;
+      };
+      b('t-fire', '◎', () => this.trigger());
+      const aim = b('t-aim', '🎯', () => { this.aimHeld = !this.aimHeld; aim.classList.toggle('active', this.aimHeld); });
+      b('t-reload', '⟳', () => this.reload());
+    }
+  }
+
+  private feedLines: { el: HTMLElement; t: number }[] = [];
+  private feed(text: string, mine: boolean) {
+    const line = document.createElement('div');
+    line.textContent = text;
+    if (mine) line.className = 'mine';
+    this.ui.feed.prepend(line);
+    this.feedLines.unshift({ el: line, t: performance.now() });
+    for (const l of this.feedLines.splice(5)) l.el.remove();
+  }
+
+  private hud() {
+    const u = this.ui, armed = this.armed;
+    u.cross.hidden = !armed;
+    u.cross.classList.toggle('aim', this.aimHeld);
+    u.hit.style.opacity = String(Math.min(1, this.hitT / 0.15));
+    if (this.hitT === 0) u.hit.className = '';
+    u.hurt.style.opacity = String(Math.min(1, this.hurtT / 0.3) * 0.9 + (this.hp < 35 && !this.dead ? 0.25 : 0));
+    const f = this.hp / MAX_HP;
+    const bar = u.hpBox.querySelector('i') as HTMLElement;
+    bar.style.width = `${(f * 100).toFixed(1)}%`;
+    bar.className = f > 0.6 ? '' : f > 0.3 ? 'mid' : 'low';
+    u.hpBox.querySelector('em')!.textContent = String(Math.max(0, Math.round(this.hp)));
+    const ammo = this.gun.reloading > 0 ? `<b>Ricarica…</b>` : `<b>${this.gun.ammo}</b> / ${MAG}`;
+    if (u.ammo.innerHTML !== ammo) u.ammo.innerHTML = ammo;
+    u.ammo.classList.toggle('empty', this.gun.ammo === 0);
+    u.shield.hidden = this.protectedLeft === 0 || this.dead;
+    const now = performance.now();
+    for (const l of this.feedLines) l.el.style.opacity = String(Math.max(0, Math.min(1, (9000 - (now - l.t)) / 1500)));
+  }
+
+  // ---------------------------------------------------------------------------------------------- first person
+  /** draw the pistol over the first-person view (after the scene) */
+  drawViewModel(renderer: THREE.WebGLRenderer, daylight: number) {
+    const { character, camera, player } = this.d;
+    if (!this.armed || (character.enabled && character.thirdPerson && !player.fly)) return;
+    const vc = this.vmCam;
+    vc.fov = camera.fov; vc.aspect = camera.aspect; vc.updateProjectionMatrix();
+    // the sights on the crosshair when aiming, low on the right from the hip; the kick, the reload's dip, the walk
+    const aim = this.aimHeld ? 1 : 0;
+    const bob = Math.sin(performance.now() / 160) * Math.min(1, character.moveSpeed / 3) * 0.006;
+    const rl = this.gun.reloading > 0 ? Math.sin((1 - this.gun.reloading / RELOAD) * Math.PI) : 0;
+    this.vm.position.set(0.16 * (1 - aim), -0.105 - 0.07 * (1 - aim) + bob - rl * 0.1, -0.46 - aim * 0.06 + this.vmKick * 0.04);
+    this.vm.rotation.set(this.vmKick * 0.18 - rl * 0.5, Math.PI + 0.05 * (1 - aim), -rl * 0.6);   // the barrel along -z, away from us
+    this.vmLight.intensity = 0.4 + 1.8 * daylight;
+    const auto = renderer.autoClear;
+    renderer.autoClear = false;
+    renderer.clearDepth();
+    renderer.render(this.vmScene, vc);
+    renderer.autoClear = auto;
+  }
+}
+
