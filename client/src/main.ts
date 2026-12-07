@@ -90,7 +90,7 @@ async function main() {
   await terrain.init();
   scene.add(terrain.group);
 
-  const water = createWater(daynight.sunDir, daynight.horizon);
+  const water = createWater(daynight.sunDir, daynight.horizon, (x, z) => terrain.heightAt(x, z));
   scene.add(water.mesh);
 
   const status = $('status');
@@ -162,6 +162,7 @@ async function main() {
   if (faro) daynight.addLighthouse(faro.x, terrain.heightAt(faro.x, faro.z) + 26, faro.z);
 
   const player = new Player(camera, terrain, canvas);
+  player.seaAt = (x, z) => water.heightAt(x, z);       // swimmers ride the swell
   // start: Carloforte waterfront, looking at the town (or ?x=&z=&yaw= for tests)
   const start = places.find((p) => /Municipio/i.test(p.name)) ?? places[0];
   const sx = Number(params.get('x') ?? (start ? start.x + 40 : 0));
@@ -403,6 +404,10 @@ async function main() {
     }, 20000);
   }
 
+  let lastPending = -1;
+  const underwater = document.createElement('div');
+  underwater.id = 'underwater'; underwater.hidden = true;
+  document.body.appendChild(underwater);
   function frame() {
     fit();
     timer.update();
@@ -420,7 +425,7 @@ async function main() {
       const third = character.enabled && character.thirdPerson && !player.fly;
       const p = { x: +player.pos.x.toFixed(2), y: +(player.pos.y - 1.7).toFixed(2), z: +player.pos.z.toFixed(2),
         h: +(third ? character.heading : player.yaw).toFixed(3), s: +character.moveSpeed.toFixed(2), fly: player.fly, carry: editor.carryInfo(),
-        v: !!voice?.enabled, c: myCharacter };
+        v: !!voice?.enabled, c: myCharacter, m: player.fly ? undefined : player.mode };
       const k = JSON.stringify(p);
       if (k !== lastPose) { lastPose = k; sync.pose(p); }
     }
@@ -436,6 +441,10 @@ async function main() {
       buildingStream.update(player.pos.x, player.pos.z, player.pos.y - terrain.heightAt(player.pos.x, player.pos.z));
       heroes.update(player.pos.x, player.pos.z);
       community.update(player.pos.x, player.pos.z);
+      // depth of the sea around the player (colour, foam, calm shallows): again when the terrain tiles change
+      const pend = terrain.pending;
+      water.depthAround(player.pos.x, player.pos.z, pend !== lastPending && pend === 0);
+      lastPending = pend;
     }
     trees.time.value = t;
     if (Math.floor(t * 30) !== Math.floor((t - dt) * 30)) boats.update(t);
@@ -449,8 +458,19 @@ async function main() {
     sun.castShadow = sun.castShadow && player.pos.y - fy < 400;
 
     daynight.update(dt, t, camera);
-    water.mesh.position.set(player.pos.x, 0, player.pos.z);
+    water.mesh.position.set(Math.round(player.pos.x / 2) * 2, 0, Math.round(player.pos.z / 2) * 2);   // the grid's step
     water.update(t, daynight.lightDir, daynight.horizon, sun.intensity / 2.4, daynight.night.value);
+    // under water: blue-green haze instead of the sky, darker at night and deeper down
+    const view = topCam ?? camera;
+    const below = water.heightAt(view.position.x, view.position.z) - view.position.y;
+    if (below > 0) {
+      const lightK = (1 - daynight.night.value * 0.9) * Math.exp(-below / 25);
+      fog.color.setRGB(0.05 * lightK, 0.27 * lightK, 0.33 * lightK);
+      fog.density = 0.07;
+      scene.background = fog.color;
+    } else scene.background = null;
+    sky.visible = below <= 0;
+    underwater.hidden = below <= 0;
     sky.position.copy(camera.position);
     renderer.render(scene, topCam ?? camera);
 
@@ -479,7 +499,7 @@ async function main() {
     requestAnimationFrame(frame);
   }
   frame();
-  (window as unknown as { __game: unknown }).__game = { player, terrain, renderer, camera, trees, walls, boats, scene, THREE };
+  (window as unknown as { __game: unknown }).__game = { player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE };
 }
 
 main().catch((e) => {

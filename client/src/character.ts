@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { Animator } from './anims';
 import { loadTemplate, type CharacterTemplate } from './characters';
 import type { Ground, Player } from './player';
 
@@ -7,8 +8,8 @@ const EYE = 1.7;
 
 /**
  * Third-person character, as in GTA: the camera orbits behind the character (mouse / right thumb), the joystick
- * moves relative to the camera and the character turns towards where it walks; walk and run blend by speed,
- * an idle pose (walk clip with the feet together) when standing. Key V (or the 👁 button) toggles first person.
+ * moves relative to the camera and the character turns towards where it walks; its clips (walk, run, jump, swim,
+ * anims.ts) blend by what the player does. Key V (or the 👁 button) toggles first person.
  * Models: client/public/characters (characters.ts; rigged, clips "walk" and "run"); without one the game stays
  * first-person. load() again swaps the model (the player picked another character).
  */
@@ -16,18 +17,13 @@ export class Character {
   root = new THREE.Group();
   enabled = false;
   thirdPerson = true;
-  private mixer?: THREE.AnimationMixer;
+  private anim?: Animator;
   /** the model in use, its clips and their ground speeds */
   template?: CharacterTemplate;
   private model?: THREE.Object3D;
   private loading = 0;
   /** current horizontal speed (m/s), sent to the others */
   get moveSpeed() { return this.speed; }
-  private idle?: THREE.AnimationAction;
-  private walk?: THREE.AnimationAction;
-  private run?: THREE.AnimationAction;
-  private walkSpeed = 1.4;   // ground speed of the clips (m/s), measured at load
-  private runSpeed = 4.5;
   heading = 0;
   private last = new THREE.Vector3();
   private speed = 0;
@@ -45,17 +41,11 @@ export class Character {
       const t = await loadTemplate(url);
       if (n !== this.loading) return false;           // another character was picked meanwhile
       const model = cloneSkinned(t.scene);
-      if (this.model) { this.root.remove(this.model); this.mixer?.stopAllAction(); }
+      if (this.model) { this.root.remove(this.model); this.anim?.mixer.stopAllAction(); }
       this.model = model;
       this.root.add(model);
-      this.mixer = new THREE.AnimationMixer(model);
-      this.walkSpeed = t.walkSpeed; this.runSpeed = t.runSpeed;
-      this.idle = t.idle && this.mixer.clipAction(t.idle);
-      this.walk = t.walk && this.mixer.clipAction(t.walk);
-      this.run = t.run && this.mixer.clipAction(t.run);
+      this.anim = new Animator(new THREE.AnimationMixer(model), t);
       this.template = t;
-      for (const a of [this.idle, this.walk, this.run]) if (a) { a.play(); a.setEffectiveWeight(0); }
-      this.idle?.setEffectiveWeight(1);
       if (!this.enabled) { this.heading = this.player.yaw; this.last.copy(this.player.pos); }
       this.enabled = true;
       return true;
@@ -82,20 +72,13 @@ export class Character {
       d = Math.atan2(Math.sin(d), Math.cos(d));
       this.heading += d * Math.min(1, dt * 10);
     }
-    // blend idle / walk / run, play the clips at the speed of the feet
-    const s = this.speed;
-    const wRun = THREE.MathUtils.smoothstep(s, this.walkSpeed * 1.3, this.runSpeed * 0.9);
-    const wMove = THREE.MathUtils.smoothstep(s, 0.15, Math.min(0.9, this.walkSpeed * 0.6));
-    this.idle?.setEffectiveWeight(1 - wMove);
-    this.walk?.setEffectiveWeight(wMove * (1 - wRun));
-    this.run?.setEffectiveWeight(wMove * wRun);
-    if (this.walk) this.walk.timeScale = THREE.MathUtils.clamp(s / this.walkSpeed, 0.6, 2.2);
-    if (this.run) this.run.timeScale = THREE.MathUtils.clamp(s / this.runSpeed, 0.7, 1.6);
-    this.mixer?.update(dt);
+    // walk, run, jump, swim...: blended by what the player does (anims.ts)
+    const a = this.anim!;
+    a.update(dt, this.speed, p.mode, p.vy);
 
     const feet = p.pos.y - EYE;
-    this.root.position.set(p.pos.x, feet, p.pos.z);
-    this.root.rotation.y = this.heading + Math.PI;   // glTF models face +z
+    this.root.position.set(p.pos.x, feet + a.lift, p.pos.z);
+    this.root.rotation.set(a.pitch, this.heading + Math.PI, 0, 'YXZ');   // glTF models face +z; tilted when diving
 
     if (!show) return;
     // camera: orbit behind the shoulders, a little to the right, never under the ground

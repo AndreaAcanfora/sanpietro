@@ -47,6 +47,11 @@ The first load downloads about 30-60 MB around the start point; the rest streams
   courses and cornices on the 22 facades around the square.
 - **Game**: first-person walk and free fly, sea shader, sky, sun shadows near the player,
   a teleport menu with 159 named places (beaches, coves, capes, peaks, landmarks).
+- **Swimming and the sea**: the swell really moves the surface (calm in the shallows), turquoise over sandy
+  bottoms, foam on the shore, from a depth map of the sea floor around the player. Deeper than 1.35 m the
+  player swims (front crawl, treading water), dives with `C` and swims under water where it looks
+  (breaststroke), floats up by itself and climbs out onto low quays and rocks; jumping off a quay goes under.
+  Jump, fall and landing animations too: all made in code for the shared rig (`client/src/anims.ts`).
 - **Characters**: six rigged CC0 characters by Grab3D (bather, fisherman, young man, manager,
   hiker, mechanic), chosen at the first start and remembered by the browser; the other players see
   the one you picked. Sources: `client/public/characters/SOURCES.md`.
@@ -60,8 +65,8 @@ make client        # npm ci
 make dev           # http://localhost:5173
 ```
 
-Controls: click to enter, `W A S D` move, `Shift` run, `Space` jump (up when flying),
-`C` down when flying, `F` free fly, `M` places, `H` technical panel, `[` `]` one hour back/forward,
+Controls: click to enter, `W A S D` move, `Shift` run, `Space` jump (up when flying or under water),
+`C` down when flying, dive in the sea, `F` free fly, `M` places, `H` technical panel, `[` `]` one hour back/forward,
 `T` fast time.
 URL parameters for testing: `?x=&z=&y=&yaw=&pitch=&fly&hud&nointro&shadows=0&time=21.5&date=2026-07-15&speed=60`.
 

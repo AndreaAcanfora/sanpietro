@@ -34,7 +34,7 @@ export default {
 interface Att { id: string; name: string; dev: string; times: number[]; chat: number[]; joined: boolean; admin?: boolean; pose?: Pose }
 /** time of day for everybody: the real Carloforte time, or a fixed hour set by the admin */
 interface TimeState { mode: 'real' | 'fixed'; hours?: number }
-interface Pose { x: number; y: number; z: number; h: number; s: number; fly?: boolean; carry?: unknown; v?: boolean; c?: string }
+interface Pose { x: number; y: number; z: number; h: number; s: number; fly?: boolean; carry?: unknown; v?: boolean; c?: string; m?: number }
 const clip = (v: unknown, n: number) => (typeof v === 'string' ? v : '').replace(/[^\p{L}\p{N} _.,:;!?'"()@#&+\-]/gu, '').trim().slice(0, n);
 
 export class Island extends DurableObject<Env> {
@@ -121,7 +121,8 @@ export class Island extends DurableObject<Env> {
     if (msg.t === 'pose') {
       const p = msg as unknown as Pose;
       if (![p.x, p.y, p.z, p.h, p.s].every((v) => typeof v === 'number' && Number.isFinite(v))) return;
-      att.pose = { x: p.x, y: p.y, z: p.z, h: p.h, s: p.s, fly: !!p.fly, carry: p.carry ?? null, v: !!p.v, c: clip(p.c, 24) || undefined };
+      att.pose = { x: p.x, y: p.y, z: p.z, h: p.h, s: p.s, fly: !!p.fly, carry: p.carry ?? null, v: !!p.v, c: clip(p.c, 24) || undefined,
+        m: Number.isInteger(p.m) && p.m! >= 0 && p.m! <= 3 ? p.m : undefined };
       ws.serializeAttachment(att);
       if (att.joined) this.broadcast({ t: 'pose', id: att.id, ...att.pose }, ws);
       return;

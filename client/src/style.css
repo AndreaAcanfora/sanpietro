@@ -110,3 +110,5 @@ body.touch #place { font-size: 14px; top: 10px; max-width: 46vw; white-space: no
 #t-top { position: fixed; top: 16px; right: calc(24px + env(safe-area-inset-right)); display: flex; gap: 10px; flex-direction: row; }
 #t-top .tb { position: static; }
 #t-top .tb[hidden] { display: none; }
+#underwater { position: fixed; inset: 0; pointer-events: none; z-index: 1; background: radial-gradient(ellipse at 50% 30%, rgba(40,140,150,.10), rgba(0,40,55,.45)); }
+#underwater[hidden] { display: none; }

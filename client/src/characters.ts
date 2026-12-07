@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { extraClips, type Moves } from './anims';
 
 /**
  * The characters a player can be (client/public/characters, sources in SOURCES.md): chosen at the first start,
@@ -33,11 +34,9 @@ export function storeCharacter(id: string, storage: Pick<Storage, 'setItem'> = l
 export const characterUrl = (file: string) => `${import.meta.env.BASE_URL}characters/${file}`;
 export const characterThumb = (c: CharacterDef) => characterUrl(`${c.id}.jpg`);
 
-/** a loaded character: the model (clone it to use it), its clips and the ground speed of walk and run (m/s) */
-export interface CharacterTemplate {
-  scene: THREE.Object3D; idle?: THREE.AnimationClip; walk?: THREE.AnimationClip; run?: THREE.AnimationClip;
-  walkSpeed: number; runSpeed: number;
-}
+/** a loaded character: the model (clone it to use it), its clips by name (walk and run of the model, idle from
+ * the walk, the others made in anims.ts) and the ground speed of walk and run (m/s) */
+export interface CharacterTemplate extends Moves { scene: THREE.Object3D }
 const cache = new Map<string, Promise<CharacterTemplate>>();
 /** load a character model once (ours and the other players' share it) */
 export function loadTemplate(url: string): Promise<CharacterTemplate> {
@@ -46,12 +45,14 @@ export function loadTemplate(url: string): Promise<CharacterTemplate> {
     p = new GLTFLoader().loadAsync(url).then((g) => {
       const model = g.scene;
       model.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; } });
+      const clips: Record<string, THREE.AnimationClip> = {};
+      for (const c of extraClips(model)) clips[c.name] = c;          // from the rest pose: before any clip plays
       const mixer = new THREE.AnimationMixer(model);
       const clip = (n: string) => g.animations.find((a) => a.name.toLowerCase().includes(n));
       const walk = clip('walk'), run = clip('run');
-      const t: CharacterTemplate = { scene: model, walk, run, walkSpeed: 1.4, runSpeed: 4.5 };
-      if (walk) { t.walkSpeed = groundSpeed(model, walk, mixer) || t.walkSpeed; t.idle = idleClip(model, walk, mixer); }
-      if (run) t.runSpeed = groundSpeed(model, run, mixer) || t.runSpeed;
+      const t: CharacterTemplate = { scene: model, clips, walkSpeed: 1.4, runSpeed: 4.5 };
+      if (walk) { t.walkSpeed = groundSpeed(model, walk, mixer) || t.walkSpeed; clips.walk = walk; clips.idle = idleClip(model, walk, mixer); }
+      if (run) { t.runSpeed = groundSpeed(model, run, mixer) || t.runSpeed; clips.run = run; }
       mixer.stopAllAction();
       return t;
     });
