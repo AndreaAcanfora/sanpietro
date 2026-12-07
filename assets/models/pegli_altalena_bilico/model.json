@@ -1,0 +1,25 @@
+{
+  "name": "Piazza Pegli, seesaw",
+  "x": 3234.0,
+  "z": -321.5,
+  "yaw": 0.6109,
+  "collide": [
+    {
+      "box": [
+        -0.2,
+        -0.15,
+        0.2,
+        0.15
+      ],
+      "top": 0.5
+    }
+  ],
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Piazza Pegli, December 2026 (IMG_4203)",
+      "note": "shape and colour; position low confidence: placed beside the olive tree from the photo, not visible on the orthophoto"
+    }
+  ],
+  "license": "CC BY-SA 4.0",
+  "author": "Francesco"
+}

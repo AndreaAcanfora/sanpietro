@@ -1,0 +1,65 @@
+{
+  "name": "The Archiotto lane 12-14, pink striped house",
+  "x": 3318.6,
+  "z": -727.4,
+  "yaw": 0.0,
+  "carve": [
+    [
+      [
+        4.0,
+        -3.4
+      ],
+      [
+        4.0,
+        3.4
+      ],
+      [
+        5.8,
+        3.4
+      ],
+      [
+        5.8,
+        -3.4
+      ]
+    ]
+  ],
+  "collide": [
+    {
+      "poly": [
+        [
+          4.0,
+          -3.4
+        ],
+        [
+          4.0,
+          3.4
+        ],
+        [
+          -4.0,
+          3.4
+        ],
+        [
+          -4.0,
+          -3.4
+        ]
+      ],
+      "top": 9.0
+    }
+  ],
+  "license": "CC BY-SA 4.0",
+  "author": "Francesco",
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, the Archiotto, December 2026 (IMG_4239, 4238)",
+      "note": "4239 front view rectified (width 6.8 m from the 14 mm focal length); south of the beige house next to the arch (4238)"
+    },
+    {
+      "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",
+      "note": "front line of the lane (x 3322.6), eave about 9 m"
+    },
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "roof"
+    }
+  ]
+}
