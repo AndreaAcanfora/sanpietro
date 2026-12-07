@@ -1,0 +1,65 @@
+{
+  "name": "Via Garibaldi, the yellow bank palazzo at the harbour corner",
+  "x": 3408.4,
+  "z": -693.0,
+  "yaw": 0.0,
+  "carve": [
+    [
+      [
+        -7.4,
+        8.0
+      ],
+      [
+        7.4,
+        8.0
+      ],
+      [
+        7.4,
+        9.8
+      ],
+      [
+        -7.4,
+        9.8
+      ]
+    ]
+  ],
+  "collide": [
+    {
+      "poly": [
+        [
+          -7.4,
+          -8.0
+        ],
+        [
+          7.4,
+          -8.0
+        ],
+        [
+          7.4,
+          8.0
+        ],
+        [
+          -7.4,
+          8.0
+        ]
+      ],
+      "top": 15.8
+    }
+  ],
+  "license": "CC BY-SA 4.0",
+  "author": "Francesco",
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Via Garibaldi and the harbour, December 2026 (IMG_4306-4308)",
+      "note": "4308: the east half of the front, from the central axis to the corner, rectified (14 mm); the west half is its mirror image (symmetric palazzo: three axes, door and balcony on the middle one); the bank's sign is blurred"
+    },
+    {
+      "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",
+      "note": "front line, ends of the front (roof steps), eave 15.8 m, roof"
+    },
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "roof, depth of the block"
+    }
+  ]
+}

@@ -76,6 +76,7 @@ def test_split_parts_get_their_own_overrides():
     assert abs(out[0][1].area - 80) < 1e-6
     assert override_for("b#1", ov)["wall_color"] == "#ff0000"
     assert override_for("b#2", ov)["wall_color"] == "#ffffff"
+    assert override_for("b#2~2", ov)["wall_color"] == "#ffffff"   # a piece left over by a carve
     assert "split_x" not in override_for("b#2", ov) and "parts" not in override_for("b#1", ov)
     assert override_for("c", ov) is None
 
@@ -145,3 +146,10 @@ def test_carving_a_house_out_of_a_block():
     out = apply_carves([block], Polygon([(-0.3, -0.3), (30.2, -0.3), (30.2, 10.3), (-0.3, 10.3)]))
     assert out == []
     assert apply_carves([block], None) == [block]
+    # a house whose front stands 1.2 m behind the block's outline cuts a strip in front of it too
+    from overrides import carved_area
+    house = {"x": 15, "z": 5.6, "yaw": 0.0, "collide": [{"box": [-5, -4.4, 5, 4.4], "top": 8}],
+             "carve": [[[-5, -4.4], [5, -4.4], [5, -6.2], [-5, -6.2]]]}
+    out = apply_carves([block], carved_area([house]))
+    assert [o[0] for o in out] == ["osmw7", "osmw7~2"]
+    assert all(abs(o[1].area - 99.5) < 0.01 for o in out)

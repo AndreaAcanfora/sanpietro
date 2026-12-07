@@ -1,0 +1,42 @@
+{
+  "name": "Via Garibaldi 47, set-back top floor",
+  "x": 3339.55,
+  "z": -692.65,
+  "yaw": 0.0,
+  "carve": true,
+  "collide": [
+    {
+      "poly": [
+        [
+          -2.25,
+          -4.35
+        ],
+        [
+          2.25,
+          -4.35
+        ],
+        [
+          2.25,
+          4.35
+        ],
+        [
+          -2.25,
+          4.35
+        ]
+      ],
+      "top": 11.6
+    }
+  ],
+  "license": "CC BY-SA 4.0",
+  "author": "Francesco",
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Via Garibaldi, December 2026 (IMG_4287)",
+      "note": "the top floor seen behind the terrace railing: white plaster, one door with shutters"
+    },
+    {
+      "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",
+      "note": "front line, house limits (roof steps), front 8.1 m, set-back top floor rising to 11.6 m about 1.5 m behind the front"
+    }
+  ]
+}

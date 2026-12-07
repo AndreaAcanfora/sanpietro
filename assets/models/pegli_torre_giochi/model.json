@@ -1,0 +1,38 @@
+{
+  "name": "Piazza Pegli, play tower with slides",
+  "x": 3227.0,
+  "z": -324.0,
+  "yaw": -0.2618,
+  "collide": [
+    {
+      "box": [
+        -0.65,
+        -0.65,
+        1.85,
+        0.65
+      ],
+      "top": 2.9
+    },
+    {
+      "floor": [
+        -0.6,
+        -0.6,
+        0.6,
+        0.6
+      ],
+      "h": 1.23
+    }
+  ],
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Piazza Pegli, December 2026 (IMG_4204)",
+      "note": "tower with a red roof, panels, two yellow slides; generic shape and sizes estimated (no measurements)"
+    },
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "the red roof on the rubber floor, the floor's direction"
+    }
+  ],
+  "license": "CC BY-SA 4.0",
+  "author": "Francesco"
+}
