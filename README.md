@@ -52,6 +52,11 @@ The first load downloads about 30-60 MB around the start point; the rest streams
   player swims (front crawl, treading water), dives with `C` and swims under water where it looks
   (breaststroke), floats up by itself and climbs out onto low quays and rocks; jumping off a quay goes under.
   Jump, fall and landing animations too: all made in code for the shared rig (`client/src/anims.ts`).
+- **The ferry GB Conte**: the Delcomar ferry (ex *St Catherine*, 77 m, 142 cars) moored at the pier of
+  Carloforte, its bow ramp on the quay, modelled from open photos and data (`assets/ferry/SOURCES.md`).
+  It can be walked: up the ramp onto the car deck, through the stair casings to the two lounges (bar,
+  rows of seats, tables), the sun deck and the bridge. Decks stacked above each other are walkable
+  surfaces of their own (`client/src/decks.ts`); teleport menu: *Traghetto GB Conte*.
 - **Characters**: six rigged CC0 characters by Grab3D (bather, fisherman, young man, manager,
   hiker, mechanic), chosen at the first start and remembered by the browser; the other players see
   the one you picked. Sources: `client/public/characters/SOURCES.md`.

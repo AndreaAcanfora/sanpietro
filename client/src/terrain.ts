@@ -1,5 +1,6 @@
 import type { Raise, RampPlane } from './hero';
 import { Colliders } from './colliders';
+import { Decks } from './decks';
 import * as THREE from 'three';
 import { BASE, loadHeights, sampleGrid, type TileInfo, type World } from './world';
 
@@ -230,11 +231,44 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
 
   /** walls of raised quays and railings (filled from hero.json) */
   colliders = new Colliders();
+  /** floors above each other (the decks and stairs of the ferry) */
+  decks = new Decks();
   collide(x: number, z: number, feet: number, px: number, pz: number): [number, number] {
     return this.colliders.resolve(x, z, feet, 0.3, px, pz);
   }
   ray(x0: number, z0: number, y0: number, x1: number, z1: number, y1: number): number {
-    return this.colliders.ray(x0, z0, y0, x1, z1, y1);
+    return Math.min(this.colliders.ray(x0, z0, y0, x1, z1, y1), this.decks.ray(x0, z0, y0, x1, z1, y1));
+  }
+  /** what a walker with feet at feet stands on: the ground, or a deck it can step onto */
+  floorAt(x: number, z: number, feet: number): number {
+    return Math.max(this.heightAt(x, z), this.decks.floorAt(x, z, feet));
+  }
+  /** the highest thing to stand on at (x, z) */
+  topAt(x: number, z: number): number {
+    return Math.max(this.heightAt(x, z), this.decks.topAt(x, z));
+  }
+
+  private basins: { ring: [number, number][]; floor: number; margin: number; upTo: number; box: [number, number, number, number] }[] = [];
+  /** A dredged berth: the sea floor (where the terrain is below `upTo`) at least `floor` deep inside the ring, rising
+   * back to the terrain over `margin` metres outside it. The DTM has no bathymetry: the sea floor it gives along the
+   * quays is about a metre down, where the ferry needs its 2.4 m draught and more. */
+  addBasin(ring: [number, number][], floor: number, margin: number, upTo = 0.9): void {
+    const xs = ring.map((p) => p[0]), zs = ring.map((p) => p[1]);
+    this.basins.push({ ring, floor, margin, upTo, box: [Math.min(...xs) - margin, Math.min(...zs) - margin, Math.max(...xs) + margin, Math.max(...zs) + margin] });
+    for (const t of this.tiles.values()) if (t.state === 'ready' && this.carve(t)) this.rebuild(t, t.stride);
+  }
+  /** the basin's floor at (x, z) for a terrain height y (y itself where there is no basin) */
+  private basinAt(x: number, z: number, y: number): number {
+    for (const b of this.basins) {
+      if (x < b.box[0] || x > b.box[2] || z < b.box[1] || z > b.box[3]) continue;
+      const inside = inRing(b.ring, x, z);
+      if (inside ? y >= b.upTo : y >= 0) continue;             // land and quays stay as they are
+      const d = inside ? 0 : ringDistance(b.ring, x, z);
+      if (d >= b.margin) continue;
+      const s = d / b.margin, k = s * s * (3 - 2 * s);
+      y = Math.min(y, b.floor + (Math.min(y, 0) - b.floor) * k);
+    }
+    return y;
   }
 
   private raises: (Raise & { box: [number, number, number, number] })[] = [];
@@ -271,6 +305,12 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
     const n = this.world.n, T = this.world.tile, step = T / (n - 1);
     const x0 = t.info.x * T, zTop = -(t.info.y + 1) * T;
     let changed = false;
+    if (this.basins.length) {
+      for (let row = 0; row < n; row++) for (let col = 0; col < n; col++) {
+        const i = row * n + col, y = this.basinAt(x0 + col * step, zTop + row * step, t.heights[i]);
+        if (y < t.heights[i]) { t.heights[i] = y; changed = true; }
+      }
+    }
     // under raised flat quays: the terrain no higher than the quay (its bumps showed through the paving)
     for (const r of this.raises) {
       if (r.floor === undefined) continue;
@@ -317,7 +357,7 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
     }
     const f = this.world.far;
     const north = f.miny + (f.h - 1) * f.step;
-    return sampleGrid(this.farHeights, f.w, f.h, (x - f.minx) / f.step, (north + z) / f.step);
+    return this.basinAt(x, z, sampleGrid(this.farHeights, f.w, f.h, (x - f.minx) / f.step, (north + z) / f.step));
   }
 
   /** Stream tiles around (x, z). Call a few times per second. */

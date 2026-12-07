@@ -1,8 +1,12 @@
 /** Obstacles the walker cannot cross: walls, railings, buildings (segments with a top height) and posts, trunks,
  * small objects (circles). An obstacle can be climbed by jumping when the feet get above its top. Shapes come in
- * groups (a building chunk, an object of the map) that can be replaced or removed. */
-export interface Segment { x0: number; z0: number; x1: number; z1: number; top: number }
-export interface Circle { x: number; z: number; r: number; top: number }
+ * groups (a building chunk, an object of the map) that can be replaced or removed. An optional bottom makes the
+ * obstacle hang above the ground (the walls of a ship's upper deck): a walker whose head stays below it goes under. */
+export interface Segment { x0: number; z0: number; x1: number; z1: number; top: number; bottom?: number }
+export interface Circle { x: number; z: number; r: number; top: number; bottom?: number }
+
+/** a walker passes under an obstacle whose bottom is more than this above the feet */
+export const HEADROOM = 1.5;
 type Shape = (Segment | Circle) & { cells?: string[] };
 
 const CELL = 8;
@@ -80,7 +84,8 @@ export class Colliders {
         const t1 = ((s.x0 - x0) * ez - (s.z0 - z0) * ex) / den;     // along the line
         const t2 = ((s.x0 - x0) * dz - (s.z0 - z0) * dx) / den;     // along the wall
         if (t1 < 0 || t1 > best || t2 < 0 || t2 > 1) continue;
-        if (s.top <= y0 + (y1 - y0) * t1) continue;                  // the line passes over it
+        const y = y0 + (y1 - y0) * t1;
+        if (s.top <= y || (s.bottom !== undefined && s.bottom >= y)) continue;   // the line passes over or under it
         best = t1;
       }
     }
@@ -95,6 +100,7 @@ export class Colliders {
       if (!l) return [x, z];
       for (const s of l) {
         if (feet >= s.top - 0.12) continue;          // above it (jumping onto a wall, a bench)
+        if (s.bottom !== undefined && feet + HEADROOM <= s.bottom) continue;   // below it (an upper deck's wall)
         if (isCircle(s)) {
           let nx = x - s.x, nz = z - s.z;
           const d = Math.hypot(nx, nz), min = s.r + r;
@@ -125,10 +131,10 @@ export class Colliders {
 }
 
 /** the four sides of a box of half sizes (hx, hz) around (cx, cz) in the object's frame, placed at (x, z, yaw) */
-export function boxSegments(x: number, z: number, yaw: number, lo: [number, number], hi: [number, number], top: number): Segment[] {
+export function boxSegments(x: number, z: number, yaw: number, lo: [number, number], hi: [number, number], top: number, bottom?: number): Segment[] {
   const c = Math.cos(yaw), s = Math.sin(yaw);
   // local (u, w) -> world: x + u cos + w sin, z - u sin + w cos  (three.js rotation about +y)
   const w2 = (u: number, w: number): [number, number] => [x + u * c + w * s, z - u * s + w * c];
   const p = [w2(lo[0], lo[1]), w2(hi[0], lo[1]), w2(hi[0], hi[1]), w2(lo[0], hi[1])];
-  return p.map((a, i) => { const b = p[(i + 1) % 4]; return { x0: a[0], z0: a[1], x1: b[0], z1: b[1], top }; });
+  return p.map((a, i) => { const b = p[(i + 1) % 4]; return { x0: a[0], z0: a[1], x1: b[0], z1: b[1], top, ...(bottom === undefined ? {} : { bottom }) }; });
 }

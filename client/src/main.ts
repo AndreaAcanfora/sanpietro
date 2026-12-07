@@ -20,6 +20,8 @@ import { previewAsset } from './preview';
 import { Player } from './player';
 import { Terrain } from './terrain';
 import { createWater } from './water';
+import { Ferry } from './ferry';
+import { shipMesh } from './ferry/model';
 import { loadJSON, toUTM, type BuildingIndex, type Place, type World } from './world';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -107,7 +109,14 @@ async function main() {
   const wallMat = wallMaterial();
   const walls = new Walls(details, wallMat);
   const trees = new Trees(details);
-  const boats = new Boats(await loadJSON<Boat[]>('boats.json'));
+  // the ferry GB Conte at its berth by Piazza Carlo Emanuele III: decks and stairs to walk, its berth dredged, and
+  // no small boats moored where it lies
+  const ferry = new Ferry();
+  scene.add(ferry.mesh(shipMesh));
+  terrain.decks.set('ferry', ferry.floors);
+  terrain.colliders.set('ferry', [...ferry.walls, ...ferry.circles]);
+  terrain.addBasin(ferry.basin(), -5.5, 10);
+  const boats = new Boats((await loadJSON<Boat[]>('boats.json')).filter((b) => !ferry.covers(b.x, b.z, 4)));
   scene.add(walls.group, trees.group, boats.group);
   const heroes = new Heroes(wallMat, daynight.lamps);
   await heroes.init();
@@ -140,6 +149,7 @@ async function main() {
     terrain.colliders.set(`hero:${h.id}`, fixed);
   }
   for (const h of heroes.heroes) places.unshift({ name: h.name, x: h.x, z: h.z, y: 0, kind: 'piazza' });
+  { const [x, , z] = ferry.spot('quay'); places.unshift({ name: 'Traghetto GB Conte', x, z, y: 0, kind: 'traghetto', yaw: ferry.at.yaw }); }
   const community = new Models();
   await community.init();
   scene.add(community.group);
@@ -257,7 +267,7 @@ async function main() {
     // buildings: stand 30 m south of them, looking north; other places: on the spot
     const dz = p.kind === 'edificio' ? 30 : 0;
     terrain.update(p.x, p.z + dz);
-    player.place(p.x, p.z + dz, 0);
+    player.place(p.x, p.z + dz, p.yaw ?? 0);
   };
   menu.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest('button');
@@ -508,7 +518,7 @@ async function main() {
     requestAnimationFrame(frame);
   }
   frame();
-  (window as unknown as { __game: unknown }).__game = { player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE };
+  (window as unknown as { __game: unknown }).__game = { player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry };
 }
 
 main().catch((e) => {
