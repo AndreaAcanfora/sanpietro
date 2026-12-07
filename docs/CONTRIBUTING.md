@@ -128,3 +128,19 @@ With `"carve": true` the model's `box` and `poly` outlines are cut out of the ge
 world build: the rest of the block stays, and nothing is drawn twice. No ids are needed. As with every change to
 the generated world, it shows online after the next world release; until then the block is still drawn around
 the model. `assets/src/houses.py` builds street houses this way from photos (`assets/src/houses/README.md`).
+
+### Road surfaces and zebra crossings
+
+`pipeline/overrides/roads.json` corrects the ground the world is generated with:
+
+- `asphalt`: carriageways drawn as asphalt even where the generated masks say stone paving (the pavements stay
+  paved). `pipeline/survey_roads.py` writes them for the streets in its `STREETS` list from the DBGT road areas
+  and axes (it needs `make fetch`).
+- `crossings`: zebra crossings, one record each, measured on the regional 10 cm orthophoto: centre `x`, `z`,
+  `heading` (compass direction of the road, that is of the stripes), `across` (length of the band across the
+  road), `depth` (length of the stripes), optional `skew` (degrees the band leans off the perpendicular). Stripes
+  are 0.5 m wide every 1 m, as painted in Italy.
+
+`build_models.py` applies the file (through `build_roads.py`) over the published world, so a merged correction is
+online without a world rebuild: the masks are repainted where needed and the crossings are drawn by the terrain
+shader, exactly on the ground.

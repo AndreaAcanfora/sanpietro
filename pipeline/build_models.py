@@ -93,6 +93,8 @@ def main():
             placed[-1]["collide"] = m["collide"]
     write_json(OUT / "models.json", placed)
     print(f"{len(placed)} models")
+    import build_roads   # road surfaces and crossings: published with the models, no world rebuild needed
+    build_roads.main()
 
 
 if __name__ == "__main__":

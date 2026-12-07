@@ -84,12 +84,53 @@ float tn(vec2 p) {
 }`;
 
 /**
+ * Worn road asphalt at (x, z) metres, linear colour: grey bitumen with light aggregate, darker resurfaced patches
+ * with crisp edges, sealed cracks and faint stains. Fine detail fades with distance so it does not shimmer.
+ */
+/** a zebra crossing from roads.json: centre, unit vector along the road, half across, half depth, skew (tan) */
+export interface Crossing { x: number; z: number; ux: number; uz: number; a: number; d: number; sk: number }
+/** crossings drawn per terrain tile (a 250 m tile holds at most a handful) */
+export const MAX_CROSSINGS = 8;
+
+export const ASPHALT = /* glsl */ `
+vec3 asphalt(vec2 p, float dist) {
+  float near = 1.0 - smoothstep(6.0, 30.0, dist), mid = 1.0 - smoothstep(30.0, 160.0, dist);
+  float base = 0.115 * (0.9 + 0.2 * tn(p * 0.21)) * (0.95 + 0.1 * tn(p * 1.7));
+  // resurfaced patches: blobs of newer, darker asphalt with a sharp seam
+  float pf = tn(p * 0.11 + 7.3) * 0.65 + tn(p * 0.47) * 0.35;
+  float patchv = smoothstep(0.715, 0.725, pf);
+  base *= mix(1.0, 0.84, patchv);
+  float seam = 1.0 - smoothstep(0.0, 0.01, abs(pf - 0.72));
+  // sealed cracks: thin dark lines where a ridged noise is near its crest, only in some stretches
+  float cn = tn(p * 0.9 + 3.1) * 0.7 + tn(p * 3.7) * 0.3;
+  float cw = max(fwidth(cn) * 0.8, 0.004);
+  float crack = (1.0 - smoothstep(0.0, cw, abs(cn - 0.5))) * smoothstep(0.68, 0.8, tn(p * 0.05 + 11.0)) * (1.0 - patchv);
+  // stains: oil and water marks, soft and rare
+  float stain = smoothstep(0.78, 0.92, tn(p * 0.6 + 19.0) * 0.6 + tn(p * 2.3) * 0.4);
+  float v = base * (1.0 - 0.15 * stain) * (1.0 - 0.35 * crack * mid) * (1.0 - 0.3 * seam * mid);
+  // aggregate: round light and dark grains (one per 2.5 cm cell, jittered), fine bitumen grain; close up only
+  vec2 gp = p * 40.0, gi = floor(gp);
+  float gh = th(gi), gr = 0.18 + 0.22 * th(gi + 17.0);
+  float dot1 = 1.0 - smoothstep(gr * 0.6, gr, length(fract(gp) - 0.5 - 0.25 * (vec2(gh, th(gi + 5.0)) - 0.5)));
+  float grain = dot1 * (step(0.55, gh) * 0.55 - step(gh, 0.2) * 0.3);
+  v *= 1.0 + near * (grain + 0.16 * (tn(p * 23.0) - 0.5)) + mid * 0.1 * (tn(p * 7.0) - 0.5);
+  return vec3(v * 1.03, v, v * 0.95);
+}`;
+
+/**
  * Ground detail on top of the orthophoto. The mask (R asphalt, G stone paving, B cover class)
  * says what the ground is; the shader keeps the photo colour and adds close-range texture.
  */
-export function detailTerrainMaterial(map: THREE.Texture, mask: THREE.Texture, lights: THREE.Texture, night: { value: number }): THREE.MeshStandardMaterial {
+export function detailTerrainMaterial(map: THREE.Texture, mask: THREE.Texture, lights: THREE.Texture, night: { value: number },
+  crossings: Crossing[] = []): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ map, roughness: 1, metalness: 0 });
+  const xs = crossings.slice(0, MAX_CROSSINGS);
+  const uXA = Array.from({ length: MAX_CROSSINGS }, (_, i) => xs[i] ? new THREE.Vector4(xs[i].x, xs[i].z, xs[i].ux, xs[i].uz) : new THREE.Vector4());
+  const uXB = Array.from({ length: MAX_CROSSINGS }, (_, i) => xs[i] ? new THREE.Vector4(xs[i].a, xs[i].d, xs[i].sk, 0) : new THREE.Vector4());
   mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uXN = { value: xs.length };
+    sh.uniforms.uXA = { value: uXA };
+    sh.uniforms.uXB = { value: uXB };
     sh.uniforms.uMask = { value: mask };
     sh.uniforms.uLights = { value: lights };
     sh.uniforms.uNight = night;
@@ -99,7 +140,9 @@ export function detailTerrainMaterial(map: THREE.Texture, mask: THREE.Texture, l
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
 varying vec3 vTW; uniform sampler2D uMask; uniform sampler2D uLights; uniform float uNight;
-${NOISE}`)
+uniform int uXN; uniform vec4 uXA[${MAX_CROSSINGS}]; uniform vec4 uXB[${MAX_CROSSINGS}];
+${NOISE}
+${ASPHALT}`)
       .replace('#include <map_fragment>', `#include <map_fragment>
 {
   vec3 m = texture2D(uMask, vMapUv).rgb;
@@ -124,10 +167,8 @@ ${NOISE}`)
   } else {                   // bare rock and urban ground
     c *= 1.0 + k * (0.16 * (n2 - 0.5) + 0.1 * (n3 - 0.5));
   }
-  // asphalt: replace the photo, keep a little of its tone (patches, stains)
-  float lum = dot(c, vec3(0.3, 0.59, 0.11));
-  vec3 asph = vec3(0.055, 0.056, 0.06) * (0.75 + 0.5 * lum / 0.15) * (0.9 + 0.2 * n2 + k * 0.15 * (n3 - 0.5));
-  c = mix(c, clamp(asph, 0.0, 0.25), m.r * 0.85);
+  // asphalt: its own texture, not the photo (the orthophoto's shadows and parked cars would show as stains)
+  c = mix(c, asphalt(p, dist), smoothstep(0.25, 0.75, m.r));
   // stone paving: large smooth slabs, warm beige-pink (as in Carloforte's pedestrian streets)
   vec2 q = p * vec2(1.15, 1.75);
   q.x += th(vec2(floor(q.y), 5.0)) * 0.8;
@@ -136,6 +177,21 @@ ${NOISE}`)
   float slab = th(floor(q));
   vec3 stone = vec3(0.50, 0.38, 0.31) * (0.9 + 0.16 * slab) * (0.96 + 0.08 * tn(p * 3.0)) * (1.0 - 0.3 * joint * k);
   c = mix(c, stone, m.g * 0.85);
+  // zebra crossings (roads.json): white stripes 0.5 m wide every 1 m along the road, centred on the band, worn
+  for (int i = 0; i < ${MAX_CROSSINGS}; i++) {
+    if (i >= uXN) break;
+    vec2 d = p - uXA[i].xy, u = uXA[i].zw, nn = vec2(-u.y, u.x);
+    float ac = dot(d, nn), al = dot(d, u) - ac * uXB[i].z;
+    float k = floor(2.0 * uXB[i].x + 1.0);                 // number of stripes
+    float ha = (k - 1.0) * 0.5 + 0.25, hd = uXB[i].y;
+    float aw = max(fwidth(ac), 1e-4), lw = max(fwidth(al), 1e-4);
+    float inside = (1.0 - smoothstep(ha - aw, ha + aw, abs(ac))) * (1.0 - smoothstep(hd - lw, hd + lw, abs(al)));
+    float f = abs(fract(ac + (k - 1.0) * 0.5 + 0.5) - 0.5);   // distance to the nearest stripe centre
+    float stripe = mix(1.0 - smoothstep(0.25 - aw, 0.25 + aw, f), 0.5, smoothstep(0.15, 0.45, aw));
+    float wear = smoothstep(0.5, 0.85, tn(p * 1.9 + float(i) * 7.0) * 0.6 + tn(p * 8.0) * 0.4);
+    float paint = inside * stripe * (0.92 - 0.55 * wear) * (0.9 + 0.1 * n3);
+    c = mix(c, vec3(0.62, 0.62, 0.6), paint);
+  }
   diffuseColor.rgb = c;
   // street lamps: warm pools of light at night
   float pool = texture2D(uLights, vMapUv).r;
@@ -158,6 +214,7 @@ export class Terrain {
   private texLoader = new THREE.TextureLoader();
   private inflight = 0;
   private lit = new Set<string>();
+  private crossings: Crossing[] = [];
   private black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
   night = { value: 0 };
   private anisotropy: number;
@@ -185,6 +242,9 @@ export class Terrain {
       const l = await (await fetch(BASE + 'lights.json')).json() as { tiles: string[] };
       this.lit = new Set(l.tiles);
     } catch { /* no light maps: fine */ }
+    try {
+      this.crossings = (await (await fetch(BASE + 'roads.json')).json() as { crossings: Crossing[] }).crossings ?? [];
+    } catch { /* no road corrections: fine */ }
     const farLights = await this.texLoader.loadAsync(BASE + 'far_lights.png').catch(() => this.black);
     const f = this.world.far;
     this.farHeights = await loadHeights('far.bin');
@@ -221,6 +281,15 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
     this.far.position.set(f.minx, -0.4, -(f.miny + (f.h - 1) * f.step));
     this.far.receiveShadow = true;
     this.group.add(this.far);
+  }
+
+  /** crossings that reach into tile t (bounding circle against the tile's square) */
+  private crossingsIn(t: TileInfo): Crossing[] {
+    const T = this.world.tile, x0 = t.x * T, z0 = -(t.y + 1) * T;
+    return this.crossings.filter((c) => {
+      const r = Math.hypot(c.a * (1 + Math.abs(c.sk)), c.d) + 1;
+      return c.x > x0 - r && c.x < x0 + T + r && c.z > z0 - r && c.z < z0 + T + r;
+    });
   }
 
   private setMask(t: TileInfo, on: boolean) {
@@ -406,7 +475,7 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
       this.carve(entry);
       entry.tex = tex;
       if (this.tiles.get(key) !== entry) { tex.dispose(); mask.dispose(); entry.lights?.dispose(); return; }
-      const mat = detailTerrainMaterial(tex, mask, lights, this.night);
+      const mat = detailTerrainMaterial(tex, mask, lights, this.night, this.crossingsIn(info));
       entry.mesh = new THREE.Mesh(gridGeometry(h, this.world.n, this.world.n, this.world.tile / (this.world.n - 1), stride), mat);
       entry.mesh.position.set(info.x * this.world.tile, 0, -(info.y + 1) * this.world.tile);
       entry.mesh.receiveShadow = true;
