@@ -66,6 +66,10 @@ The first load downloads about 30-60 MB around the start point; the rest streams
   dead are animated in code; the pistol and its sounds are made in code too (`client/src/weapon.ts`).
 - **Characters**: six rigged CC0 characters by Grab3D (bather, fisherman, young man, manager,
   hiker, mechanic); the other players see the one you picked. Sources: `client/public/characters/SOURCES.md`.
+- **Maps**: the round minimap (top left on a computer, bottom left on phones) and the big map, north up, zoomable
+  (wheel, pinch, double click, + −) and draggable, with the places list beside it (`client/src/minimap.ts`,
+  `client/src/bigmap.ts`). Both show the points of interest with their icons (`client/src/poi.ts`): Piazza Pegli,
+  the piazza of the 4 trees (Piazza della Repubblica) and the statue of Carlo Emanuele III.
 - **Start screen** (`client/src/start.ts`): name and character are chosen and confirmed while the island loads
   behind it, and nobody enters the game without both; later visits show them with *Impostazioni* to change them.
   They cannot change during a game. With **Google sign-in** they are kept in the player's account on the game
@@ -82,7 +86,8 @@ make dev           # http://localhost:5173
 ```
 
 Controls: click to enter, `W A S D` move, `Shift` run, `Space` jump (up when flying or under water),
-`C` down when flying, dive in the sea, `F` free fly, `M` places, `H` technical panel, `[` `]` one hour back/forward,
+`C` down when flying, dive in the sea, `F` free fly, `M` map and places (or a click on the minimap; 🗺 on phones),
+`H` technical panel, `[` `]` one hour back/forward,
 `T` fast time.
 URL parameters for testing: `?x=&z=&y=&yaw=&pitch=&fly&hud&nointro&shadows=0&time=21.5&date=2026-07-15&speed=60`.
 

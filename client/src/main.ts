@@ -12,7 +12,8 @@ import { characterById, characterThumb, characterUrl, loadTemplate } from './cha
 import { Account } from './account';
 import { httpBase } from './profile';
 import { StartScreen } from './start';
-import { Minimap } from './minimap';
+import { Minimap, OrthoTiles } from './minimap';
+import { BigMap } from './bigmap';
 import { Editor, LampLights } from './editor';
 import { storeAdminKey, Sync } from './sync';
 import { RemotePlayers } from './players';
@@ -251,9 +252,15 @@ async function main() {
   const clockEl = $('clock');
   const pause = $('pause');
   const menu = $('places');
+  // the big map (M, a click on the minimap, 🗺 on phones), with the places list beside it
+  const orthoTiles = new OrthoTiles(world);
+  const bigmap = new BigMap(orthoTiles);
+  bigmap.panel.appendChild(menu);
+  const heading = () => (character.enabled && character.thirdPerson && !player.fly ? character.heading : player.yaw);
   hud.hidden = !params.has('hud');
   const touch = isTouch();
-  const lock = () => { if (!touch) canvas.requestPointerLock(); };
+  // (refused without a click or a key, e.g. after Esc: the pause card stays, a click locks)
+  const lock = () => { if (!touch) void Promise.resolve(canvas.requestPointerLock()).catch(() => undefined); };
   loading.done();
   islandReady = true;
   readyToEnter();
@@ -301,14 +308,26 @@ async function main() {
     const b = (e.target as HTMLElement).closest('button');
     if (!b) return;
     teleport(places[Number(b.dataset.i)]);
-    menu.hidden = true;
-    lock();
+    closeMap();
   });
-  const toggleMenu = () => {
-    menu.hidden = !menu.hidden;
-    if (!menu.hidden) { if (!touch) document.exitPointerLock(); pause.hidden = true; q.value = ''; q.dispatchEvent(new Event('input')); if (!touch) q.focus(); }
-    else lock();
+  // open: the cursor is freed to move and zoom the map; closed: back in the game (the pause card if the pointer
+  // cannot be locked at once, as after Esc)
+  const openMap = () => {
+    if (!entered || bigmap.isOpen) return;
+    bigmap.open(player.pos.x, player.pos.z, heading());
+    menu.hidden = false;
+    if (!touch) document.exitPointerLock();
+    pause.hidden = true; q.value = ''; q.dispatchEvent(new Event('input'));
   };
+  const closeMap = () => {
+    if (!bigmap.isOpen) return;
+    bigmap.close();
+    menu.hidden = true;
+    if (!touch) pause.hidden = false;
+    lock();
+  };
+  bigmap.onClose = closeMap;
+  const toggleMenu = () => (bigmap.isOpen ? closeMap() : openMap());
   let chat: Chat | undefined;
   // time of day: real Carloforte time, or fixed day / sunset / night (button ☀ on phones, key Y on desktop)
   const modes: [string, number | null][] = [['Giorno (11:00)', 11], ['Tramonto (17:00)', 17], ['Notte (22:00)', 22], ['Ora reale', null]];
@@ -395,7 +414,7 @@ async function main() {
     document.body.appendChild(micBtn);
   }
   let poseT = 0, lastPose = '';
-  const minimap = params.has('top') || params.has('nomap') ? undefined : new Minimap(world, touch);
+  const minimap = params.has('top') || params.has('nomap') ? undefined : new Minimap(orthoTiles, touch, openMap);
   addEventListener('keydown', (e) => {
     if (e.code === 'KeyH') hud.hidden = !hud.hidden;
     if (devMode && e.code === 'BracketRight') daynight.setHours(daynight.clock.hours + 1);
@@ -503,9 +522,8 @@ async function main() {
       const k = JSON.stringify(p);
       if (k !== lastPose) { lastPose = k; sync.pose(p); }
     }
-    minimap?.draw(player.pos.x, player.pos.z, player.yaw,
-      character.enabled && character.thirdPerson && !player.fly ? character.heading : player.yaw,
-      player.pos.y - terrain.heightAt(player.pos.x, player.pos.z));
+    minimap?.draw(player.pos.x, player.pos.z, player.yaw, heading(), player.pos.y - terrain.heightAt(player.pos.x, player.pos.z));
+    bigmap.update(player.pos.x, player.pos.z, heading());
     streamT += dt;
     if (streamT > 0.25) {
       streamT = 0;
