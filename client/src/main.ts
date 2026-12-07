@@ -8,7 +8,10 @@ import type { Circle, Segment } from './colliders';
 import { Models, modelShapes } from './models';
 import { enterLandscape, isTouch, setupTouch } from './touch';
 import { Character } from './character';
-import { CHARACTERS, characterById, characterThumb, characterUrl, storeCharacter, storedCharacter } from './characters';
+import { characterById, characterThumb, characterUrl, loadTemplate } from './characters';
+import { Account } from './account';
+import { httpBase } from './profile';
+import { StartScreen } from './start';
 import { Minimap } from './minimap';
 import { Editor, LampLights } from './editor';
 import { storeAdminKey, Sync } from './sync';
@@ -30,11 +33,35 @@ import { loadJSON, toUTM, type BuildingIndex, type Place, type World } from './w
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const params = new URLSearchParams(location.search);
 
+// the full character model on desktop, the light one (scripts/optimize_glb.py) on phones; ?lite forces it
+const lite = matchMedia('(pointer: coarse)').matches || params.has('touch') || params.has('lite');
+const modelOf = (id: string) => { const c = characterById(id); return characterUrl(lite ? c.lite : c.hd); };
+
 async function main() {
   const loading = loadingScreen();
   loading.step('Preparo il motore grafico');
   const canvas = $<HTMLCanvasElement>('view');
   if (params.has('asset')) { await previewAsset(canvas, params.get('asset')!, params); return; }
+  // the start screen first: name and character are chosen (and confirmed) while the island loads behind it.
+  // Signing in with Google needs the game server (VITE_SYNC_URL or ?sync=) and VITE_GOOGLE_CLIENT_ID
+  const officialSync = (import.meta.env as Record<string, string | undefined>).VITE_SYNC_URL;
+  const syncUrl = params.get('sync') ?? officialSync;
+  const googleId = (import.meta.env as Record<string, string | undefined>).VITE_GOOGLE_CLIENT_ID;
+  const account = new Account(syncUrl && syncUrl !== 'off' ? httpBase(syncUrl) : undefined, googleId || undefined);
+  if (isTouch()) document.body.classList.add('touch');
+  const startScreen = new StartScreen(account);
+  // keys move the player and open menus only in the game, not while the start screen is up
+  addEventListener('keydown', (e) => { if (startScreen.visible && !startScreen.contains(e.target)) e.stopImmediatePropagation(); }, true);
+  // the character picked is loaded at once (models are cached), before the island is ready; the one confirmed is
+  // worn as soon as the player's character exists (`wear` below). Entra waits for the island and that model
+  startScreen.onPick = (id) => { void loadTemplate(modelOf(id)).catch(() => undefined); };
+  let wanted = startScreen.profile?.character ?? (params.has('nointro') ? characterById(null).id : undefined);
+  if (wanted) startScreen.onPick(wanted);
+  let wear = () => {};
+  let islandReady = false, wearing: Promise<unknown> | undefined, worn = false;
+  const readyToEnter = () => startScreen.setLoading(!islandReady ? 'Caricamento dell’isola…' : wearing && !worn ? 'Carico il personaggio…' : null);
+  readyToEnter();
+  startScreen.onProfile = (p) => { wanted = p.character; startScreen.onPick?.(p.character); wear(); };
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', logarithmicDepthBuffer: true });
   const coarse = matchMedia('(pointer: coarse)').matches || params.has('touch');
   renderer.setPixelRatio(Math.min(devicePixelRatio, coarse ? 1.5 : 2));
@@ -73,8 +100,6 @@ async function main() {
   // everybody shares the real Carloforte time; ?dev unlocks ?time=, ?date= and the time keys for testing
   const devMode = params.has('dev');
   // shared map: server from the build (VITE_SYNC_URL) or ?sync=wss://…; ?sync=off keeps the edits on this device
-  const officialSync = (import.meta.env as Record<string, string | undefined>).VITE_SYNC_URL;
-  const syncUrl = params.get('sync') ?? officialSync;
   // the admin opens the game once with ?admin=<key>: the key stays in this browser, for that server only, and the
   // address is cleaned
   if (params.get('admin')) {
@@ -102,7 +127,6 @@ async function main() {
   const water = createWater(daynight.sunDir, daynight.horizon, (x, z) => terrain.heightAt(x, z));
   scene.add(water.mesh);
 
-  const status = $('status');
   const buildingStream = new Buildings(bindex, buildingMaterial(daynight.night));
   const buildings = buildingStream.group;
   scene.add(buildings);
@@ -173,8 +197,10 @@ async function main() {
   editor.setColliders(terrain.colliders);
   buildingStream.colliders = terrain.colliders;
   trees.colliders = terrain.colliders;
+  // the others see the player once in the game (Entra), under the name confirmed on the start screen
+  let entered = params.has('nointro');
   const sync = syncUrl && syncUrl !== 'off'
-    ? new Sync(syncUrl, () => localStorage.getItem('sanpietro-name') ?? '', Editor.deviceId, officialSync) : undefined;
+    ? new Sync(syncUrl, () => (entered ? startScreen.profile?.name ?? '' : ''), Editor.deviceId, officialSync) : undefined;
   if (sync) editor.connect(sync);
   editor.anchor = () => ({ x: player.pos.x, y: player.pos.y, z: player.pos.z,
     heading: character.enabled && character.thirdPerson && !player.fly ? character.heading : player.yaw });
@@ -201,18 +227,19 @@ async function main() {
   const character = new Character(player, camera, terrain);
   scene.add(character.root);
   if (params.has('fp')) character.thirdPerson = false;
-  // the character picked on this device (asked at the first start, see the intro below); full model on desktop,
-  // the light one (scripts/optimize_glb.py) on phones; ?lite forces it
-  const lite = matchMedia('(pointer: coarse)').matches || params.has('touch') || params.has('lite');
-  let myCharacter = characterById(storedCharacter()).id;
-  const wear = (id: string) => {
-    const c = characterById(id);
-    character.load(characterUrl(lite ? c.lite : c.hd)).then((ok) => { if (!ok && !lite) character.load(characterUrl(c.lite)); });
+  // the character confirmed on the start screen (with ?nointro, the one of this device, or the first)
+  let wornId: string | undefined;
+  wear = () => {
+    if (!wanted || wanted === wornId) return;
+    const c = characterById(wornId = wanted);
+    const w: Promise<unknown> = wearing = character.load(modelOf(c.id)).then((ok) => (!ok && !lite ? character.load(characterUrl(c.lite)) : ok));
+    worn = false;
+    readyToEnter();
+    void w.then(() => { if (w === wearing) { worn = true; readyToEnter(); } });
   };
-  wear(myCharacter);
+  wear();
   $('credits').textContent += ' · Characters: Grab3D (CC0)';
   // what is visible from the start point first; the rest streams in while playing (frame loop)
-  status.textContent = 'Caricamento della zona…';
   loading.step('Edifici, piazze e personaggi intorno a te');
   const groundAt = () => player.pos.y - terrain.heightAt(player.pos.x, player.pos.z);
   await Promise.all([buildingStream.update(player.pos.x, player.pos.z, groundAt()),
@@ -222,41 +249,38 @@ async function main() {
   const hud = $('hud');
   const placeEl = $('place');
   const clockEl = $('clock');
-  const intro = $('intro');
+  const pause = $('pause');
   const menu = $('places');
   hud.hidden = !params.has('hud');
   const touch = isTouch();
   const lock = () => { if (!touch) canvas.requestPointerLock(); };
-  status.textContent = touch ? 'Tocca per entrare' : 'Clicca per entrare';
   loading.done();
-  // name: asked at the first start, kept in the browser, shown above the character and in the chat
-  const nameIn = $('name') as HTMLInputElement;
-  nameIn.value = localStorage.getItem('sanpietro-name') ?? '';
-  nameIn.addEventListener('click', (e) => e.stopPropagation());
-  nameIn.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') intro.click(); });
-  // character: picked at the first start (nothing is preselected), kept in the browser, can be changed here later
-  const picker = $('chars');
-  picker.innerHTML = CHARACTERS.map((c) => `<button type="button" data-id="${c.id}" title="${c.name}"><img src="${characterThumb(c)}" alt=""><span>${c.name}</span></button>`).join('');
-  const showPick = () => picker.querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.classList.toggle('on', !!storedCharacter() && b.dataset.id === myCharacter));
-  showPick();
-  picker.addEventListener('click', (e) => {
-    e.stopPropagation();
-    const b = (e.target as HTMLElement).closest('button');
-    if (!b?.dataset.id) return;
-    storeCharacter(b.dataset.id);
-    picker.classList.remove('need');
-    if (b.dataset.id !== myCharacter) { myCharacter = b.dataset.id; wear(myCharacter); }
-    showPick();
-  });
-  intro.addEventListener('click', () => {
-    const n = nameIn.value.replace(/\s+/g, ' ').trim().slice(0, 20);
-    if (!n) { nameIn.focus(); nameIn.classList.add('need'); return; }
-    if (!storedCharacter()) { picker.classList.add('need'); return; }
-    if (n !== localStorage.getItem('sanpietro-name')) { localStorage.setItem('sanpietro-name', n); sync?.hello(); }
-    if (touch) { intro.hidden = true; enterLandscape(); } else lock();
-  });
+  islandReady = true;
+  readyToEnter();
+  startScreen.onEnter = () => {
+    if (entered) return;
+    entered = true;
+    startScreen.enter();
+    sync?.hello();                                          // now the others see the player come in
+    showMe();
+    gunAudio.resume();
+    if (touch) enterLandscape(); else lock();
+  };
+  if (params.has('nointro')) startScreen.hide();
+  // the pause card (Esc on desktop): the player's name and character, the keys; to change them, leave the game
+  const showMe = () => {
+    const p = startScreen.profile;
+    if (!p) return;
+    const c = characterById(p.character);
+    $('p-me').innerHTML = `<img src="${characterThumb(c)}" alt=""> <b></b> <small>${c.name}</small>`;
+    $('p-me').querySelector('b')!.textContent = p.name;
+  };
+  const keys = document.getElementById('keys') as HTMLTemplateElement | null;
+  if (keys) $('p-keys').appendChild(keys.content.cloneNode(true));
+  pause.addEventListener('click', (e) => { if ((e.target as HTMLElement).id !== 'p-home') lock(); });
+  $('p-home').addEventListener('click', () => location.reload());
   document.addEventListener('pointerlockchange', () => {
-    intro.hidden = !!document.pointerLockElement || !menu.hidden;
+    pause.hidden = !entered || !!document.pointerLockElement || !menu.hidden;
   });
   const esc = (t: string) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
   menu.innerHTML = '<h2>Luoghi</h2><input id="q" placeholder="Cerca…" autocomplete="off">' +
@@ -282,7 +306,7 @@ async function main() {
   });
   const toggleMenu = () => {
     menu.hidden = !menu.hidden;
-    if (!menu.hidden) { if (!touch) document.exitPointerLock(); intro.hidden = true; q.value = ''; q.dispatchEvent(new Event('input')); if (!touch) q.focus(); }
+    if (!menu.hidden) { if (!touch) document.exitPointerLock(); pause.hidden = true; q.value = ''; q.dispatchEvent(new Event('input')); if (!touch) q.focus(); }
     else lock();
   };
   let chat: Chat | undefined;
@@ -332,7 +356,6 @@ async function main() {
     } : undefined,
   });
   gunplay.onBorn = (where) => { terrain.update(player.pos.x, player.pos.z); walls.update(player.pos.x, player.pos.z); chat?.add(`Sei rinato: ${where}`); };
-  intro.addEventListener('click', () => gunAudio.resume());
   chat = sync ? new Chat(touch) : undefined;
   if (sync && chat) {
     let greeted = false;
@@ -381,7 +404,6 @@ async function main() {
     if (e.target instanceof HTMLInputElement) return;
     if (e.code === 'KeyM') toggleMenu();
   });
-  if (params.has('nointro')) intro.hidden = true;
   const goto = params.get('place');
   if (goto) { const p = places.find((pl) => pl.name.toLowerCase().includes(goto.toLowerCase())); if (p) teleport(p); }
 
@@ -476,7 +498,7 @@ async function main() {
       const third = character.enabled && character.thirdPerson && !player.fly;
       const p = { x: +player.pos.x.toFixed(2), y: +(player.pos.y - 1.7).toFixed(2), z: +player.pos.z.toFixed(2),
         h: +(third ? character.heading : player.yaw).toFixed(3), s: +character.moveSpeed.toFixed(2), fly: player.fly, carry: editor.carryInfo(),
-        v: !!voice?.enabled, c: myCharacter, m: player.fly ? undefined : player.mode,
+        v: !!voice?.enabled, c: wornId, m: player.fly ? undefined : player.mode,
         a: gunplay.stance ? 1 : undefined, p: gunplay.stance ? +player.pitch.toFixed(2) : undefined };
       const k = JSON.stringify(p);
       if (k !== lastPose) { lastPose = k; sync.pose(p); }
@@ -560,4 +582,5 @@ main().catch((e) => {
   console.error(e);
   const s = document.getElementById('status');
   if (s) s.textContent = `Errore: ${e.message ?? e}`;
+  document.getElementById('start')?.removeAttribute('hidden');
 });

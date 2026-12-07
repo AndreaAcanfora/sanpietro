@@ -9,6 +9,7 @@ shoot-out (it keeps everybody's health).
   the server checks the shot (rate of fire, both alive, protection after birth, range), sends `shot`, `hp`, `kill`
   and `spawn` (one of the five birth places, away from the living players). Rules: `client/src/combat.ts`.
 - `GET /state` current edits
+- `POST /auth/google`, `GET` / `PUT /profile`, `POST /auth/logout`: Google sign-in and the player's profile (below)
 - `GET /admin/log` history (who, when, what) · `POST /admin/revert?name=X` or `?since=<id>`
   drops those operations and rebuilds the map for everybody (anti-vandalism). Both need the header
   `Authorization: Bearer <ADMIN_TOKEN>`, e.g. `curl -H "Authorization: Bearer $ADMIN_TOKEN" https://…/admin/log`.
@@ -33,3 +34,29 @@ The operations and their validation are shared with the game: `client/src/edits.
 
 The game connects to `VITE_SYNC_URL` (set at build time, `vars.SYNC_URL` in the Pages workflow) or `?sync=wss://…`;
 without it, edits stay on the device.
+
+## Google sign-in (optional)
+
+Players can sign in with Google on the start screen: their name and character are kept in their account and come
+back on every device. The game gets an ID token from Google Identity Services; `POST /auth/google` checks it
+(`src/google.ts`: Google's signature, audience = our client id, issuer, expiry) and answers with a session token for
+that device. `GET` / `PUT /profile` read and save `{ name, character }`; `POST /auth/logout` ends the session.
+The server keeps only the account's stable id (`g:<sub>`), the name and the character (table `accounts`), and a
+hash of each session token (table `sessions`, ended after 180 days unused, 20 devices per account). No e-mail, no
+real name, no Google access token. Limits: 20 sign-ins an hour per network address, 60 profile changes an hour per
+account.
+
+To turn it on:
+
+1. In the Google Cloud console create an OAuth client ID of type *Web application* (the console first asks for the
+   app's name and consent screen, audience *External*). *Authorized JavaScript origins*: the game's address
+   (e.g. `https://<user>.github.io`) and, for development, `http://localhost:5173`.
+2. The client id (`….apps.googleusercontent.com`; it is not a secret, but keep it out of the repository with the
+   rest of the deployment settings):
+   - server: `npx wrangler secret put GOOGLE_CLIENT_ID` (several ids, comma separated, are accepted);
+   - game: repository variable `GOOGLE_CLIENT_ID` (Settings → Secrets and variables → Actions → Variables), passed
+     to the build as `VITE_GOOGLE_CLIENT_ID` by the Pages workflow; locally `VITE_GOOGLE_CLIENT_ID=… npx vite`.
+
+Without the client id (or without a game server) the start screen has no Google button and the profile stays in
+the browser. Local tests without Google: `GOOGLE_CERTS_URL` (in `.dev.vars` or `--var`) points the server to test
+keys instead of Google's.

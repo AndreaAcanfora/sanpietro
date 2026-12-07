@@ -11,6 +11,10 @@
  *                                { t:'spawn', id, i } (born again at SPAWNS[i]), { t:'reload', id }. The server keeps everybody's health.
  *                                Presence (players, poses with the character picked `c`, carried objects) and chat are relayed, not stored.
  * GET  /state                    current edits (JSON)
+ * POST /auth/google              { credential } (a Google ID token, client/src/account.ts) → { token, profile }: a session
+ *                                for this device and the account's profile (null if it has none yet). Needs GOOGLE_CLIENT_ID.
+ * GET  /profile, PUT /profile    { name, character } of the signed-in account (header Authorization: Bearer <token>)
+ * POST /auth/logout              ends the session
  * GET  /admin/log?limit=          last operations with who and when
  * POST /admin/revert?name=X | ?since=<op id>   drop those operations and rebuild the map for everybody
  *                                Admin routes need the header Authorization: Bearer <ADMIN_TOKEN> (not in the URL, which
@@ -24,8 +28,11 @@
 import { DurableObject } from 'cloudflare:workers';
 import { applyOp, emptyEdits, invalid, type Edits, type Op } from '../../client/src/edits';
 import { applyHit, canRespawn, canShoot, newFighter, pickSpawn, respawn, type Fighter } from '../../client/src/combat';
+import { cleanProfile, GOOGLE_CERTS, googleKeys, newSession, sessionHash, verifyIdToken, type KeyLookup, type Profile } from './google';
 
-export interface Env { ISLAND: DurableObjectNamespace<Island>; ADMIN_TOKEN?: string; IP_SALT?: string }
+/** GOOGLE_CLIENT_ID: the OAuth client id of the game (the same as the game's VITE_GOOGLE_CLIENT_ID; several, comma
+ * separated, are accepted). GOOGLE_CERTS_URL: where Google's keys are, for local tests only. */
+export interface Env { ISLAND: DurableObjectNamespace<Island>; ADMIN_TOKEN?: string; IP_SALT?: string; GOOGLE_CLIENT_ID?: string; GOOGLE_CERTS_URL?: string }
 
 const RATE = 40;          // operations per minute per connection
 const IP_RATE = 60;       // operations per minute per network address (all its connections together)
@@ -35,8 +42,13 @@ const IP_CONNS = 6;       // open connections per network address
 const POSE_MS = 45;       // at most ~20 poses a second per connection; extra ones are dropped
 const MAX_MSG = 32_000;   // bytes; larger messages are ignored
 const MAX_ADDED = 5000;
-const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
-  'Access-Control-Allow-Headers': 'Authorization' };
+const SIGN_INS = 20;      // Google sign-ins per hour per network address
+const PROFILE_SAVES = 60; // profile changes per hour per account
+const SESSION_DAYS = 180; // a session not used for this long ends
+const SESSIONS = 20;      // devices signed in at once per account (the oldest session ends)
+const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET,POST,PUT,OPTIONS',
+  'Access-Control-Allow-Headers': 'Authorization, Content-Type' };
+const reply = (body: unknown, status = 200) => Response.json(body, { status, headers: cors });
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
@@ -90,6 +102,12 @@ function take(list: Map<string, number[]>, key: string, ms: number, max: number,
   return true;
 }
 const bearer = (req: Request) => req.headers.get('Authorization')?.match(/^Bearer\s+(.+)$/)?.[1];
+/** the JSON body of a small request (null if it is not JSON or too long) */
+async function body(req: Request): Promise<unknown> {
+  const t = await req.text().catch(() => '');
+  if (t.length > 8000) return null;
+  try { return JSON.parse(t); } catch { return null; }
+}
 const isV3 = (v: unknown): v is [number, number, number] => Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e5);
 const clip = (v: unknown, n: number) => (typeof v === 'string' ? v : '').replace(/[^\p{L}\p{N} _.,:;!?'"()@#&+\-]/gu, '').trim().slice(0, n);
 
@@ -100,12 +118,19 @@ export class Island extends DurableObject<Env> {
   private ipOps = new Map<string, number[]>();
   private ipRemoves = new Map<string, number[]>();
   private ipAdds = new Map<string, number[]>();
+  private ipSignIns = new Map<string, number[]>();
+  private profileSaves = new Map<string, number[]>();
+  private keys?: KeyLookup;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => {
       ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS ops (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, name TEXT, op TEXT)`);
       ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)`);
+      // Google accounts: the stable account id (g:<sub>) with the player's name and character, nothing else;
+      // sessions by the hash of their token (a copy of the database cannot be used to sign in)
+      ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS accounts (uid TEXT PRIMARY KEY, name TEXT, character TEXT, updated INTEGER)`);
+      ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, uid TEXT, created INTEGER, seen INTEGER)`);
       const cols = [...ctx.storage.sql.exec<{ name: string }>(`PRAGMA table_info(ops)`)].map((c) => c.name);
       if (!cols.includes('ip')) ctx.storage.sql.exec(`ALTER TABLE ops ADD COLUMN ip TEXT`);
       for (const r of ctx.storage.sql.exec<{ v: string }>(`SELECT v FROM kv WHERE k = 'time'`)) this.time = JSON.parse(r.v);
@@ -147,6 +172,22 @@ export class Island extends DurableObject<Env> {
       return new Response(null, { status: 101, webSocket: client });
     }
     if (url.pathname === '/state') return Response.json(this.edits, { headers: cors });
+    if (url.pathname === '/auth/google' && req.method === 'POST') return this.signIn(req);
+    if (url.pathname === '/auth/logout' && req.method === 'POST') {
+      const s = await this.session(req);
+      if (s) this.ctx.storage.sql.exec('DELETE FROM sessions WHERE hash = ?', s.hash);
+      return reply({ ok: true });
+    }
+    if (url.pathname === '/profile' && (req.method === 'GET' || req.method === 'PUT')) {
+      const s = await this.session(req);
+      if (!s) return reply({ error: 'session' }, 401);
+      if (req.method === 'GET') return reply({ profile: this.profileOf(s.uid) });
+      const p = cleanProfile(await body(req));
+      if (!p) return reply({ error: 'profile' }, 400);
+      if (!take(this.profileSaves, s.uid, 3600000, PROFILE_SAVES, Date.now())) return reply({ error: 'rate' }, 429);
+      this.ctx.storage.sql.exec('INSERT OR REPLACE INTO accounts (uid, name, character, updated) VALUES (?, ?, ?, ?)', s.uid, p.name, p.character, Date.now());
+      return reply({ profile: p });
+    }
     if (url.pathname.startsWith('/admin/')) {
       if (!isAdmin(bearer(req), this.env.ADMIN_TOKEN)) return new Response('forbidden', { status: 403, headers: cors });
       if (url.pathname === '/admin/log') {
@@ -183,6 +224,38 @@ export class Island extends DurableObject<Env> {
       }
     }
     return new Response('San Pietro 1:1 server', { headers: cors });
+  }
+
+  /** POST /auth/google: a Google ID token in, a session for this device and the account's profile out */
+  private async signIn(req: Request): Promise<Response> {
+    const ids = (this.env.GOOGLE_CLIENT_ID ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+    if (!ids.length) return reply({ error: 'not configured' }, 501);
+    const now = Date.now();
+    if (!take(this.ipSignIns, await ipHash(req, this.env.IP_SALT ?? 'sanpietro'), 3600000, SIGN_INS, now)) return reply({ error: 'rate' }, 429);
+    this.keys ??= googleKeys(this.env.GOOGLE_CERTS_URL || GOOGLE_CERTS);
+    const r = await verifyIdToken((await body(req) as { credential?: unknown } | null)?.credential, ids, this.keys);
+    if (!r.ok) return reply({ error: r.why }, 401);
+    const uid = `g:${r.claims.sub}`;
+    const sql = this.ctx.storage.sql;
+    sql.exec('DELETE FROM sessions WHERE seen < ?', now - SESSION_DAYS * 86400000);
+    sql.exec('DELETE FROM sessions WHERE uid = ? AND hash NOT IN (SELECT hash FROM sessions WHERE uid = ? ORDER BY seen DESC LIMIT ?)', uid, uid, SESSIONS - 1);
+    const { token, hash } = await newSession();
+    sql.exec('INSERT INTO sessions (hash, uid, created, seen) VALUES (?, ?, ?, ?)', hash, uid, now, now);
+    return reply({ token, profile: this.profileOf(uid) });
+  }
+  /** the account of the request's session (header Authorization: Bearer <token>), marked as just used */
+  private async session(req: Request): Promise<{ uid: string; hash: string } | undefined> {
+    const token = bearer(req);
+    if (!token || !/^[0-9a-f]{64}$/.test(token)) return undefined;
+    const hash = await sessionHash(token), now = Date.now();
+    const row = [...this.ctx.storage.sql.exec<{ uid: string; seen: number }>('SELECT uid, seen FROM sessions WHERE hash = ?', hash)][0];
+    if (!row || row.seen < now - SESSION_DAYS * 86400000) return undefined;
+    if (now - row.seen > 3600000) this.ctx.storage.sql.exec('UPDATE sessions SET seen = ? WHERE hash = ?', now, hash);
+    return { uid: row.uid, hash };
+  }
+  private profileOf(uid: string): Profile | null {
+    const row = [...this.ctx.storage.sql.exec<{ name: string; character: string }>('SELECT name, character FROM accounts WHERE uid = ?', uid)][0];
+    return row ? { name: row.name, character: row.character } : null;
   }
 
   async webSocketMessage(ws: WebSocket, data: string | ArrayBuffer) {

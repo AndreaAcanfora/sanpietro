@@ -43,5 +43,5 @@ export async function previewAsset(canvas: HTMLCanvasElement, name: string, para
   if (night) { scene.background = new THREE.Color(0x0b1020); sun.intensity = 0.2; }
   const loop = () => { renderer.render(scene, camera); requestAnimationFrame(loop); };
   loop();
-  document.getElementById('intro')?.setAttribute('hidden', '');
+  document.getElementById('start')?.setAttribute('hidden', '');
 }
