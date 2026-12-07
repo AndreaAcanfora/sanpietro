@@ -1,0 +1,74 @@
+{
+  "name": "Via San Martino, the yellow corner house with the grey base",
+  "x": 3312.01,
+  "z": -690.81,
+  "yaw": 0.0,
+  "carve": [
+    [
+      [
+        3.99,
+        -0.89
+      ],
+      [
+        0.49,
+        -4.89
+      ],
+      [
+        1.84,
+        -6.08
+      ],
+      [
+        5.34,
+        -2.08
+      ]
+    ]
+  ],
+  "collide": [
+    {
+      "poly": [
+        [
+          3.69,
+          3.21
+        ],
+        [
+          -4.01,
+          3.11
+        ],
+        [
+          -4.01,
+          -0.94
+        ],
+        [
+          0.49,
+          -4.89
+        ],
+        [
+          3.99,
+          -0.89
+        ]
+      ],
+      "top": 11.0
+    }
+  ],
+  "license": "CC BY-SA 4.0",
+  "author": "Francesco",
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Via Porcile and Via Solferino, 7 December 2026 (IMG_4267, 4269, 4266)",
+      "note": "4267 rectified from its vanishing points, the side along Via San Martino from the corner (5.3 m of it); 11 m (LiDAR 11.6 m); the other sides in plaster"
+    },
+    {
+      "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",
+      "note": "heights of the roofs, ground of the streets, limits between the houses (roof steps)"
+    },
+    {
+      "photo": "dbgt:DBGT 10k Regione Sardegna, edifici",
+      "note": "front lines of the blocks"
+    },
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "roofs"
+    }
+  ],
+  "y": 2.6
+}

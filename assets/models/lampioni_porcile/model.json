@@ -1,0 +1,67 @@
+{
+  "name": "Street lanterns of Via Porcile, Via Solferino and the Archiotto (lit at night)",
+  "x": 3326.0,
+  "z": -716.0,
+  "y": 6.24,
+  "yaw": 0.0,
+  "lights": [
+    [
+      -14.4,
+      4.58,
+      2.67
+    ],
+    [
+      -4.7,
+      2.59,
+      12.34
+    ],
+    [
+      -5.48,
+      2.1,
+      18.8
+    ],
+    [
+      -0.14,
+      3.67,
+      6.76
+    ],
+    [
+      6.1,
+      3.47,
+      5.78
+    ],
+    [
+      -10.25,
+      1.68,
+      22.92
+    ],
+    [
+      22.6,
+      1.68,
+      1.42
+    ],
+    [
+      1.69,
+      5.22,
+      -8.4
+    ],
+    [
+      -1.0,
+      7.37,
+      -14.74
+    ]
+  ],
+  "clear_lamps": 33,
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Via Porcile, Via Solferino and the Archiotto, 7 December 2026 (IMG_4237, 4240, 4249-4252, 4258-4262, 4266, 4268)",
+      "note": "nine wall lanterns: the black lantern (glass box widening upwards, flared hat, finial) standing on a scrolled arm about 0.7 m from the wall, as photographed; positions on the house fronts from the photos (about 0.5 m), heights against the floors (about 0.3 m). between Via Porcile 45 and the yellow house, IMG_4249, 4250; pink palazzo, Via Solferino, IMG_4259, 4261, 4262; south end of the pink palazzo, IMG_4266, 4268; corner of Via Porcile and Via Solferino, IMG_4260; orange house on Via Porcile, by no. 54, IMG_4251, 4252; yellow corner of Via San Martino, IMG_4266; pink house with the stone ground floor, Via Porcile, IMG_4258; the Archiotto, corner of the grey-green house, IMG_4240, 4241; the Archiotto, upper flight, IMG_4237"
+    },
+    {
+      "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",
+      "note": "ground of the streets"
+    }
+  ],
+  "license": "CC BY-SA 4.0",
+  "author": "Francesco"
+}

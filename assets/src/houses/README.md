@@ -27,6 +27,11 @@ assumptions, temporary elements left out).
    rectangle in metres: width from the footprint, height from the LiDAR. Openings, string courses and balconies
    are then measured on the rectified image with a metric grid (s = metres from the left of the front seen from
    the street, y = metres above the street).
+   When the photo sees the wall at an angle and no four corners are clear, `assets/src/vprect.py` finds the
+   wall's two vanishing points from its lines and the focal length, and gives a true front view on which the
+   rectangle is read; its corners go back to the photo as the `quad` (Via Porcile, Via Solferino). Where the
+   rectangle runs out of the photo the texture takes the plaster colour (`walls`), and in a front pieced from
+   several photos (`parts`) the photos below show through.
 4. **Depth.** The openings are holes in the wall with a back 0.18-0.25 m in, textured with the same photo, and
    plaster reveals; bands stand out 5-7 cm; balconies are a slab on corbels with an iron railing (bars every
    12 cm). Nothing is added that the photo does not show.

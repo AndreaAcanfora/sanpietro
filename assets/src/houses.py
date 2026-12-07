@@ -54,13 +54,14 @@ def load_photo(rel: str) -> Image.Image:
     return ImageOps.exif_transpose(Image.open(PHOTOS / rel)).convert("RGB")
 
 
-def rectify(photo: Image.Image, quad, w_m: float, h_m: float, px_per_m=TEX_PX_PER_M) -> Image.Image:
-    """The quadrilateral TL TR BR BL (photo pixels) of a w_m x h_m rectangle on a wall, as a front view."""
+def rectify(photo: Image.Image, quad, w_m: float, h_m: float, px_per_m=TEX_PX_PER_M, fill=(0, 0, 0)) -> Image.Image:
+    """The quadrilateral TL TR BR BL (photo pixels) of a w_m x h_m rectangle on a wall, as a front view; where the
+    rectangle runs out of the photo, `fill` (the plaster colour)."""
     w = int(min(MAX_TEX, round(w_m * px_per_m)))
     h = int(min(MAX_TEX, round(h_m * px_per_m)))
     (x0, y0), (x1, y1), (x2, y2), (x3, y3) = quad
     # PIL QUAD: upper-left, lower-left, lower-right, upper-right
-    return photo.transform((w, h), Image.QUAD, (x0, y0, x3, y3, x2, y2, x1, y1), Image.BICUBIC)
+    return photo.transform((w, h), Image.QUAD, (x0, y0, x3, y3, x2, y2, x1, y1), Image.BICUBIC, fillcolor=fill)
 
 
 def mask(img: Image.Image, boxes, s0, s1, y0, y1) -> Image.Image:
@@ -105,7 +106,7 @@ def front_texture(f: dict, walls: str) -> Image.Image:
     rectangle, later parts on top), over a plaster ground (walls, or fills: [s0, y0, s1, y1, colour] boxes) where
     no photo shows the wall"""
     if "parts" not in f:
-        return rectify(load_photo(f["photo"]), f["quad"], f["s1"] - f["s0"], f["y1"] - f["y0"])
+        return rectify(load_photo(f["photo"]), f["quad"], f["s1"] - f["s0"], f["y1"] - f["y0"], fill=hexrgb(walls))
     w, h = f["s1"] - f["s0"], f["y1"] - f["y0"]
     k = min(TEX_PX_PER_M, MAX_TEX / max(w, h))
     img = Image.new("RGB", (int(round(w * k)), int(round(h * k))), hexrgb(walls))
@@ -114,9 +115,11 @@ def front_texture(f: dict, walls: str) -> Image.Image:
     for s0, y0, s1, y1, colour in f.get("fills", []):
         img.paste(Image.new("RGB", (X(s1) - X(s0), Y(y0) - Y(y1)), hexrgb(colour)), (X(s0), Y(y1)))
     for p in f["parts"]:
-        part = rectify(load_photo(p["photo"]), p["quad"], p["s1"] - p["s0"], p["y1"] - p["y0"], px_per_m=k)
+        # where a part runs out of its photo it is transparent: the parts below (or the plaster) show through
+        part = rectify(load_photo(p["photo"]).convert("RGBA"), p["quad"], p["s1"] - p["s0"], p["y1"] - p["y0"], px_per_m=k,
+                       fill=(0, 0, 0, 0))
         part = part.resize((X(p["s1"]) - X(p["s0"]), Y(p["y0"]) - Y(p["y1"])), Image.BICUBIC)
-        img.paste(part, (X(p["s0"]), Y(p["y1"])))
+        img.paste(part.convert("RGB"), (X(p["s0"]), Y(p["y1"])), part.getchannel("A").point(lambda a: 255 if a > 250 else 0))
     return img
 
 

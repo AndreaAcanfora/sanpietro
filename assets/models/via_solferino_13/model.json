@@ -1,0 +1,70 @@
+{
+  "name": "Via Solferino 13, the white house with the balcony",
+  "x": 3328.81,
+  "z": -701.14,
+  "yaw": 0.0,
+  "carve": [
+    [
+      [
+        -3.36,
+        1.54
+      ],
+      [
+        -3.01,
+        -1.56
+      ],
+      [
+        -4.8,
+        -1.76
+      ],
+      [
+        -5.15,
+        1.34
+      ]
+    ]
+  ],
+  "collide": [
+    {
+      "poly": [
+        [
+          -3.01,
+          -1.56
+        ],
+        [
+          3.19,
+          -1.56
+        ],
+        [
+          3.19,
+          1.54
+        ],
+        [
+          -3.36,
+          1.54
+        ]
+      ],
+      "top": 7.6
+    }
+  ],
+  "license": "CC BY-SA 4.0",
+  "author": "Francesco",
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Via Porcile and Via Solferino, 7 December 2026 (IMG_4263, 4264)",
+      "note": "4263 front view rectified from its vanishing points: 7.6 m (LiDAR 7.4-7.5 m), so 3.1 m wide; the potted ficus and bougainvillea, in front of the wall, stay in the photo"
+    },
+    {
+      "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",
+      "note": "heights of the roofs, ground of the streets, limits between the houses (roof steps)"
+    },
+    {
+      "photo": "dbgt:DBGT 10k Regione Sardegna, edifici",
+      "note": "front lines of the blocks"
+    },
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "roofs"
+    }
+  ],
+  "y": 3.7
+}

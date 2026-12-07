@@ -121,6 +121,18 @@ the model's own frame (metres, before `yaw` and `scale`, heights above the model
 `box` and `poly` are walls the player cannot cross (they can jump on them if lower than a jump); `floor`
 is a flat platform the player stands on: give one per step of a flight of stairs or a pedestal.
 
+### Lamps that light up at night
+
+A lamp in a model glows at night when its glass uses a material named `lamp_light`. `lights` lists where its
+light is, in the model's frame: the nearest lamps then get a warm point light that lights the walls and the
+street. `clear_lamps` (m) removes the generic street lamps (a pole every ~28 m along the roads) around the
+model's origin, where the model has the real ones:
+
+```json
+"lights": [[0.0, 3.4, 0.55], [12.5, 3.6, 0.55]],
+"clear_lamps": 40
+```
+
 ### Replacing part of a block
 
 `replaces` hides whole generated buildings by id, but the open data often has a whole block as one building.
