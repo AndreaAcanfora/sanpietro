@@ -120,3 +120,11 @@ the model's own frame (metres, before `yaw` and `scale`, heights above the model
 
 `box` and `poly` are walls the player cannot cross (they can jump on them if lower than a jump); `floor`
 is a flat platform the player stands on: give one per step of a flight of stairs or a pedestal.
+
+### Replacing part of a block
+
+`replaces` hides whole generated buildings by id, but the open data often has a whole block as one building.
+With `"carve": true` the model's `box` and `poly` outlines are cut out of the generated footprints at the next
+world build: the rest of the block stays, and nothing is drawn twice. No ids are needed. As with every change to
+the generated world, it shows online after the next world release; until then the block is still drawn around
+the model. `assets/src/houses.py` builds street houses this way from photos (`assets/src/houses/README.md`).

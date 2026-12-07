@@ -67,6 +67,8 @@ MODEL_FIELDS = {
     "collide": "optional walker collision in the model's frame (metres): obstacles {box: [x0, z0, x1, z1], top} or "
                "{poly: [[x, z], ...], top}, top above the origin; walkable platforms {floor: [x0, z0, x1, z1], h} "
                "(steps: one floor per step)",
+    "carve": "optional true: the generated buildings are cut along the model's collide boxes and polygons (a house "
+             "modelled inside a block mapped as one building: the rest of the block stays)",
     "license": "licence of the model: CC BY-SA 4.0 or CC BY 4.0 or CC0", "author": "who made it",
     "sources": "list of {photo, note} used as reference",
 }
@@ -179,6 +181,32 @@ def replaced_buildings() -> set[str]:
     return ids
 
 
+def model_outlines(m: dict) -> list[list[tuple[float, float]]]:
+    """The model's collide boxes and polygons as rings in local world metres (x east, z south): rotated by yaw
+    (as three.js rotation.y), scaled, moved to the model's x, z; the same transform as client/src/models.ts."""
+    import math
+    c, s, k = math.cos(m.get("yaw", 0.0)), math.sin(m.get("yaw", 0.0)), m.get("scale", 1.0)
+    rings = []
+    for sh in m.get("collide") or []:
+        if "box" in sh:
+            x0, z0, x1, z1 = sh["box"]
+            ring = [(x0, z0), (x1, z0), (x1, z1), (x0, z1)]
+        elif "poly" in sh:
+            ring = [tuple(p) for p in sh["poly"]]
+        else:
+            continue
+        rings.append([(m["x"] + k * (x * c + z * s), m["z"] + k * (-x * s + z * c)) for x, z in ring])
+    return rings
+
+
+def carved_area(models: list[dict] | None = None):
+    """Union (shapely, local x/z) of the outlines of the models with carve: true, or None."""
+    from shapely.geometry import Polygon
+    from shapely.ops import unary_union
+    rings = [r for m in (load_models() if models is None else models) if m.get("carve") for r in model_outlines(m)]
+    return unary_union([Polygon(r).buffer(0) for r in rings]) if rings else None
+
+
 def glb_triangles(path: Path) -> int:
     """Triangle count of a GLB (indexed or not), reading only its JSON chunk."""
     import struct
@@ -234,6 +262,8 @@ def validate_model(m: dict, glb: Path) -> list[str]:
     if "clear_trees" in m and not (isinstance(m["clear_trees"], (int, float)) and 0 < m["clear_trees"] <= 30):
         errors.append("clear_trees: expected metres between 0 and 30")
     errors += check_collide(m.get("collide"))
+    if m.get("carve") and not any("box" in sh or "poly" in sh for sh in m.get("collide") or []):
+        errors.append("carve: needs collide boxes or polygons (the outline to cut)")
     errors += check_sources(m.get("sources"))
     if not glb.exists():
         errors.append("model.glb missing")

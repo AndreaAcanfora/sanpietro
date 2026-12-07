@@ -1,0 +1,138 @@
+{
+  "area": "Via Porcile",
+  "houses": [
+    {
+      "id": "POR-054",
+      "slug": "via_porcile_54",
+      "name": "Via Porcile 54, the green house",
+      "street": "Via Porcile",
+      "civic": [
+        "54"
+      ],
+      "footprint": [
+        [
+          3332.4,
+          -710.0
+        ],
+        [
+          3336.4,
+          -710.0
+        ],
+        [
+          3336.4,
+          -702.0
+        ],
+        [
+          3332.4,
+          -702.0
+        ]
+      ],
+      "walls": "#a9d3a0",
+      "eave": 7.3,
+      "roof": {
+        "type": "flat",
+        "parapet": 0.3
+      },
+      "fronts": [
+        {
+          "edge": [
+            0,
+            1
+          ],
+          "photo": "archiotto-via-portcile-via-garibaldi/IMG_4255.jpg",
+          "quad": [
+            [
+              1142,
+              609
+            ],
+            [
+              3191,
+              362
+            ],
+            [
+              3770,
+              4806
+            ],
+            [
+              487,
+              4829
+            ]
+          ],
+          "s0": 0.0,
+          "s1": 4.0,
+          "y0": 0.0,
+          "y1": 7.3,
+          "openings": [
+            {
+              "kind": "door",
+              "s": 2.815,
+              "w": 0.97,
+              "y": 0.15,
+              "h": 3.33,
+              "depth": 0.25
+            },
+            {
+              "kind": "window",
+              "s": 1.035,
+              "w": 0.87,
+              "y": 2.12,
+              "h": 1.46,
+              "depth": 0.2
+            },
+            {
+              "kind": "window",
+              "s": 1.12,
+              "w": 0.88,
+              "y": 5.09,
+              "h": 1.23,
+              "depth": 0.2
+            },
+            {
+              "kind": "window",
+              "s": 3.015,
+              "w": 0.45,
+              "y": 5.33,
+              "h": 0.43,
+              "depth": 0.18
+            }
+          ],
+          "bands": [
+            {
+              "y": 4.02,
+              "h": 0.1,
+              "d": 0.05,
+              "color": "#ebe7d6"
+            },
+            {
+              "y": 7.12,
+              "h": 0.18,
+              "d": 0.07,
+              "color": "#a9d3a0"
+            }
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "photo": "survey:photos by the repository owner, Via Porcile, December 2026 (IMG_4253-4256)",
+          "note": "4255 front view: facade texture, openings"
+        },
+        {
+          "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",
+          "note": "front line and height (7.3 m)"
+        },
+        {
+          "photo": "ortho:Regione Sardegna, volo costa 2022",
+          "note": "roof"
+        }
+      ],
+      "confidence": {
+        "position": "medium: GPS and compass of IMG_4255 on the LiDAR front line, +-1.5 m along the street",
+        "height": "high: LiDAR",
+        "front": "high: frontal photo",
+        "sides_back": "low: not photographed, plaster colour of the front",
+        "roof": "medium: flat with parapet, as the photo's skyline"
+      }
+    }
+  ]
+}
