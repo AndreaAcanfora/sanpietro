@@ -9,7 +9,7 @@ export function isTouch(): boolean {
  * Mobile controls in landscape, as in third/first-person mobile games:
  * - left half: floating joystick (appears where the thumb lands), push further to run;
  * - right half: drag to look around;
- * - buttons: jump (up while flying or under water), down (flying; dive in the sea), fly, places, fullscreen.
+ * - buttons: jump (up while flying or under water), down (flying; dive in the sea), fly, map and places, fullscreen.
  */
 export function setupTouch(player: Player, canvas: HTMLCanvasElement, toggleMenu: () => void, cycleTime: (() => string) | undefined, toggleView: () => void = () => {}) {
   document.body.classList.add('touch');
@@ -20,7 +20,7 @@ export function setupTouch(player: Player, canvas: HTMLCanvasElement, toggleMenu
     <button id="t-jump" class="tb big">⤒</button>
     <button id="t-down" class="tb" hidden>⤓</button>
     <button id="t-fly" class="tb">✈</button>
-    <button id="t-menu" class="tb">☰</button>
+    <button id="t-menu" class="tb" title="Mappa e luoghi">🗺</button>
     <button id="t-time" class="tb">☀</button>
     <button id="t-view" class="tb">👁</button>
     <button id="t-full" class="tb">⛶</button>
