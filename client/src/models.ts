@@ -44,6 +44,61 @@ export function glowLampGlass(root: THREE.Object3D, lamps: { value: number }) {
   });
 }
 
+let carEnv: THREE.CubeTexture | undefined;
+
+/** What car paint and glass reflect, since the scene has no environment map: sky above, a bright horizon,
+ * the street below. Built once from small canvases. */
+function carEnvironment(): THREE.CubeTexture {
+  if (carEnv) return carEnv;
+  const canvas = (paint: (g: CanvasRenderingContext2D) => void) => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    paint(c.getContext('2d') as CanvasRenderingContext2D);
+    return c;
+  };
+  const flat = (colour: string) => canvas((g) => { g.fillStyle = colour; g.fillRect(0, 0, 64, 64); });
+  const side = canvas((g) => {
+    const v = g.createLinearGradient(0, 0, 0, 64);
+    v.addColorStop(0, '#6f97c4'); v.addColorStop(0.46, '#c4d2de'); v.addColorStop(0.5, '#8a8075'); v.addColorStop(1, '#3f3a35');
+    g.fillStyle = v; g.fillRect(0, 0, 64, 64);
+  });
+  carEnv = new THREE.CubeTexture([side, side, flat('#6f9ccc'), flat('#48433d'), side, side]);
+  carEnv.colorSpace = THREE.SRGBColorSpace;
+  carEnv.needsUpdate = true;
+  return carEnv;
+}
+
+/** Cars (materials `car_*`, assets/src/cars.py): clear-coated paint and glass that reflect the sky, less at
+ * night (the reflection is of a daylight sky). */
+export function carFinish(root: THREE.Object3D, lamps: { value: number }) {
+  const done = new Map<THREE.Material, THREE.Material>();
+  const reflect = (m: THREE.MeshStandardMaterial, k: number) => {
+    m.envMap = carEnvironment();
+    Object.defineProperty(m, 'envMapIntensity', { get: () => k * (1 - 0.85 * lamps.value), set: () => {}, configurable: true });
+  };
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const swap = (mat: THREE.Material): THREE.Material => {
+      const old = mat as THREE.MeshStandardMaterial;
+      if (!old.name?.startsWith('car_')) return mat;
+      if (done.has(mat)) return done.get(mat) as THREE.Material;
+      let out: THREE.MeshStandardMaterial = old;
+      if (old.name.startsWith('car_paint')) {
+        out = new THREE.MeshPhysicalMaterial({ name: old.name, color: old.color, roughness: 0.42, metalness: 0.05,
+          clearcoat: 0.7, clearcoatRoughness: 0.08 });
+        reflect(out, 0.4);
+      } else if (['car_glass', 'car_headlight', 'car_headlight_inner', 'car_rim', 'car_trim_black'].includes(old.name)) {
+        reflect(out, { car_glass: 0.6, car_trim_black: 0.15 }[old.name] ?? 0.5);
+        out.needsUpdate = true;
+      }
+      done.set(mat, out);
+      return out;
+    };
+    mesh.material = Array.isArray(mesh.material) ? mesh.material.map(swap) : swap(mesh.material);
+  });
+}
+
 /** The model's collide shapes in world coordinates: wall segments (the outline of every box and polygon) and
  * flat platforms for the terrain (highest first: raiseAt takes the first ring that contains the point). */
 export function modelShapes(m: PlacedModel): { segments: Segment[]; raises: Raise[] } {
@@ -105,6 +160,7 @@ export class Models {
         g.scene.scale.setScalar(m.scale);
         g.scene.traverse((o) => { const mesh = o as THREE.Mesh; if (mesh.isMesh) { mesh.castShadow = true; mesh.receiveShadow = true; } });
         glowLampGlass(g.scene, this.lamps);
+        carFinish(g.scene, this.lamps);
         this.lights.push(...modelLights(m));
         this.group.add(g.scene);
         return g.scene;

@@ -248,7 +248,7 @@ const palmFrond = () => canvasTexture('palm-frond', (g) => {
     const len = 118 * Math.sin(Math.PI * (0.15 + 0.85 * x / 256)) ** 0.6;
     for (const s of [-1, 1]) {
       const k = 0.75 + 0.25 * Math.sin(x * 1.7 + s);
-      g.strokeStyle = `rgb(${Math.round(62 * k)},${Math.round(98 * k)},${Math.round(40 * k)})`;
+      g.strokeStyle = `rgb(${Math.round(78 * k)},${Math.round(108 * k)},${Math.round(52 * k)})`;
       g.lineWidth = 2.6;
       g.beginPath(); g.moveTo(x, 128); g.lineTo(x + len * 0.45, 128 + s * len); g.stroke();
     }
@@ -384,9 +384,9 @@ function palmCrown(g: THREE.Group, top: THREE.Vector3, fronds: number, len: numb
     const side = new THREE.Vector3(-dir.z, 0, dir.x);
     for (let s = 0; s <= segs; s++) {
       const t = s / segs;
-      const a = el - t * t * 1.2;                     // arching
+      const a = el - t * t * 0.75;                    // arching: the stiff fronds of a Phoenix bend only near the tip
       const d = L * t;
-      const p = top.clone().add(dir.clone().multiplyScalar(Math.cos(el) * d * (1 - 0.15 * t))).add(new THREE.Vector3(0, Math.sin(a) * d * 0.9 - t * t * L * 0.25, 0));
+      const p = top.clone().add(dir.clone().multiplyScalar(Math.cos(el) * d * (1 - 0.15 * t))).add(new THREE.Vector3(0, Math.sin(a) * d * 0.9 - t * t * L * 0.12, 0));
       const w = 0.55 * Math.sin(Math.PI * (0.15 + 0.85 * t)) ** 0.6 + 0.05;
       const tilt = new THREE.Vector3(0, 0.35, 0);
       const pa = p.clone().add(side.clone().multiplyScalar(w)).add(tilt.clone().multiplyScalar(w));
@@ -430,7 +430,7 @@ diffuseColor.rgb *= 0.7 + 0.35 * smoothstep(0.0, 0.25, min(min(f.x, 1.0 - f.x), 
   head.translate(0, trunkH + 0.25, 0);
   const hm = new THREE.Mesh(head, new THREE.MeshStandardMaterial({ color: 0x9a8360, roughness: 1 }));
   g.add(hm);
-  palmCrown(g, new THREE.Vector3(0, trunkH + 0.5, 0), 46, t.r * 1.25, seed);
+  palmCrown(g, new THREE.Vector3(0, trunkH + 0.5, 0), 64, t.r * 1.25, seed);   // a full round head (IMG_4198, 4204)
   if (ivy) {
     const r = rng(seed + 3);
     g.add(cards(1400, 0.55, ivyLeaves(), (_i, o, n) => {

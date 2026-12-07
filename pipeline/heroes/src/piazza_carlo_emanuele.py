@@ -154,8 +154,10 @@ for k in range(9):
 # litter bins (photo 8)
 for x, zz in ((3407.2, -636.5), (3406.0, -600.5), (3408.6, -668.0)):
     props.append({"asset": "bin_cast_iron", "x": x, "z": zz, "yaw": 0.0})
-# café gazebos (photos 7, 13-16); tables and chairs only under the pair beside the statue
-for x, zz in ((3397.9, -618.2), (3402.3, -618.2), (3391.6, -591.6), (3396.1, -591.6), (3412.2, -671.0), (3407.4, -675.0)):
+# café gazebos (photos 7, 13-16); tables and chairs only under the pair beside the statue. The two at the corner of
+# Via Garibaldi (3412.2, -671.0 and 3407.4, -675.0) are dark louvered pergolas in the photos of December 2026
+# (IMG_4310-4315): they are the model assets/models/pergole_porto (assets/src/porto.py)
+for x, zz in ((3397.9, -618.2), (3402.3, -618.2), (3391.6, -591.6), (3396.1, -591.6)):
     props.append({"asset": "gazebo", "x": x, "z": zz, "yaw": 0.08})
 for gx in (3397.9, 3402.3):
     for dx, dz in ((-0.9, -0.9), (0.9, -0.9), (-0.9, 0.9), (0.9, 0.9)):
