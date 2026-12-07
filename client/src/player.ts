@@ -2,6 +2,10 @@ import * as THREE from 'three';
 
 export interface Ground {
   heightAt(x: number, z: number): number;
+  /** what a walker with feet at feet stands on, when there are floors above each other (decks.ts); heightAt if absent */
+  floorAt?(x: number, z: number, feet: number): number;
+  /** the highest floor at (x, z), where place() puts the walker */
+  topAt?(x: number, z: number): number;
   /** walls and railings: corrected (x, z) for a walker with feet at feet, coming from (px, pz) */
   collide?(x: number, z: number, feet: number, px: number, pz: number): [number, number];
   /** first obstacle on the line (0..1), for the camera */
@@ -14,6 +18,7 @@ const GRAVITY = 9.81;
 export const SWIM_DEPTH = 1.35;
 const FLOAT = 0.25;        // eyes above the surface while swimming
 const CLIMB = 1.6;         // a swimmer climbs out where the shore is at most this high above the water
+const STEP_DOWN = 0.45;    // walking down stairs and slopes the feet stay on the ground (no hops) for drops up to this
 
 /** what the walker is doing, for the animations (and the other players) */
 export const Mode = { Ground: 0, Air: 1, Swim: 2, Dive: 3 } as const;
@@ -65,20 +70,32 @@ export class Player {
   }
 
   place(x: number, z: number, yaw = this.yaw, y?: number) {
-    this.pos.set(x, y ?? this.ground.heightAt(x, z) + EYE, z);
+    const top = this.ground.topAt?.(x, z) ?? this.ground.heightAt(x, z);
+    this.pos.set(x, y ?? top + EYE, z);
     if (this.pos.y < EYE) this.pos.y = EYE;
-    if (y === undefined && this.sea(x, z) - this.ground.heightAt(x, z) >= SWIM_DEPTH) { this.pos.y = this.sea(x, z) + FLOAT; this.mode = Mode.Swim; }
+    if (y === undefined && this.sea(x, z) - top >= SWIM_DEPTH) { this.pos.y = this.sea(x, z) + FLOAT; this.mode = Mode.Swim; }
     else this.mode = Mode.Ground;
     this.yaw = yaw;
     this.vy = 0;
   }
 
   private sea(x: number, z: number) { return this.seaAt?.(x, z) ?? 0; }
+  /** what the walker stands on at (x, z): the ground, or a deck under its feet */
+  private floor(x: number, z: number) {
+    return this.ground.floorAt ? this.ground.floorAt(x, z, this.pos.y - EYE) : this.ground.heightAt(x, z);
+  }
 
   /** on the ground (or in water shallow enough to stand): gravity, jumps */
   private walk(g: number, jump: boolean, dt: number) {
     const floor = g + EYE;
     if (jump && this.onGround) { this.vy = 4.2; this.onGround = false; }
+    else if (this.onGround && this.pos.y > floor && this.pos.y - floor <= STEP_DOWN) {
+      // down a stair or a slope: stay on it
+      this.pos.y = floor;
+      this.vy = 0;
+      this.mode = Mode.Ground;
+      return;
+    }
     this.vy -= GRAVITY * dt;
     this.pos.y += this.vy * dt;
     if (this.pos.y <= floor) {
@@ -122,7 +139,7 @@ export class Player {
 
   update(dt: number) {
     const k = this.keys;
-    if (!Number.isFinite(this.pos.y)) this.pos.y = Math.max(this.ground.heightAt(this.pos.x, this.pos.z), 0) + EYE;
+    if (!Number.isFinite(this.pos.y)) this.pos.y = Math.max(this.ground.topAt?.(this.pos.x, this.pos.z) ?? this.ground.heightAt(this.pos.x, this.pos.z), 0) + EYE;
     // arrow keys look around as well (no mouse needed)
     if (k.has('ArrowLeft')) this.yaw += dt * 1.6;
     if (k.has('ArrowRight')) this.yaw -= dt * 1.6;
@@ -136,7 +153,7 @@ export class Player {
     const run = k.has('ShiftLeft') || k.has('ShiftRight') || amount > 0.92;
     const scale = amount > 0 && !k.has('KeyW') && !k.has('KeyS') && !k.has('KeyA') && !k.has('KeyD') ? Math.max(amount, 0.3) : 1;
     const inWater = !this.fly && (this.mode === Mode.Swim || this.mode === Mode.Dive);
-    const wading = !this.fly && !inWater && this.sea(this.pos.x, this.pos.z) - this.ground.heightAt(this.pos.x, this.pos.z) > 0.6;
+    const wading = !this.fly && !inWater && this.sea(this.pos.x, this.pos.z) - this.floor(this.pos.x, this.pos.z) > 0.6;
     const speed = (this.fly ? (run ? 180 : 40) : inWater ? (run ? 2.4 : 1.4) : wading ? (run ? 3 : 1.8) : (run ? 9 : 3.2)) * scale;
     const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
     // forward = (-sin(yaw), -cos(yaw)) in x/z, right = (cos(yaw), -sin(yaw))
@@ -167,9 +184,9 @@ export class Player {
           [this.pos.x, this.pos.z] = this.ground.collide(this.pos.x, this.pos.z, this.pos.y - EYE, px, pz);
         }
         // a swimmer cannot climb a cliff or a high quay
-        if (inWater && this.ground.heightAt(this.pos.x, this.pos.z) > this.sea(this.pos.x, this.pos.z) + CLIMB) { this.pos.x = px; this.pos.z = pz; break; }
+        if (inWater && this.floor(this.pos.x, this.pos.z) > this.sea(this.pos.x, this.pos.z) + CLIMB) { this.pos.x = px; this.pos.z = pz; break; }
       }
-      const g = this.ground.heightAt(this.pos.x, this.pos.z);
+      const g = this.floor(this.pos.x, this.pos.z);
       const sea = this.sea(this.pos.x, this.pos.z);
       if (sea - g < SWIM_DEPTH) this.walk(g, k.has('Space'), dt);
       else this.swim(g, sea, dt, k.has('Space'), k.has('KeyC') || k.has('ControlLeft'), under && fwd !== 0 ? fwd * Math.sin(this.pitch) * speed : 0);
