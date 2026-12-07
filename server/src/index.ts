@@ -14,14 +14,22 @@
  *                                ends up in logs and browser history).
  *
  * Every operation is stored (table ops) with the player's name: the map is the fold of the log, so vandalism
- * can be reverted by name or from a point in time. Rate limit per connection; at most MAX_ADDED new objects.
+ * can be reverted by name, by device, by network address (hashed) or from a point in time. Limits: per connection
+ * and per network address (operations, removals, additions, connections), pose rate and size, message size; at most
+ * MAX_ADDED new objects. POST /admin/compact?days=N folds the operations older than N days into a base snapshot.
  */
 import { DurableObject } from 'cloudflare:workers';
 import { applyOp, emptyEdits, invalid, type Edits, type Op } from '../../client/src/edits';
 
-export interface Env { ISLAND: DurableObjectNamespace<Island>; ADMIN_TOKEN?: string }
+export interface Env { ISLAND: DurableObjectNamespace<Island>; ADMIN_TOKEN?: string; IP_SALT?: string }
 
 const RATE = 40;          // operations per minute per connection
+const IP_RATE = 60;       // operations per minute per network address (all its connections together)
+const IP_REMOVES = 40;    // removals of island objects per hour per network address
+const IP_ADDS = 120;      // new objects per hour per network address
+const IP_CONNS = 6;       // open connections per network address
+const POSE_MS = 45;       // at most ~20 poses a second per connection; extra ones are dropped
+const MAX_MSG = 32_000;   // bytes; larger messages are ignored
 const MAX_ADDED = 5000;
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
   'Access-Control-Allow-Headers': 'Authorization' };
@@ -34,7 +42,11 @@ export default {
   },
 };
 
-interface Att { id: string; name: string; dev: string; times: number[]; chat: number[]; joined: boolean; admin?: boolean; pose?: Pose }
+interface Att {
+  id: string; name: string; dev: string; times: number[]; chat: number[]; joined: boolean; admin?: boolean; pose?: Pose;
+  /** hash of the network address (never stored in clear) */
+  ip: string; poseAt?: number;
+}
 /** time of day for everybody: the real Carloforte time, or a fixed hour set by the admin */
 interface TimeState { mode: 'real' | 'fixed'; hours?: number }
 interface Pose { x: number; y: number; z: number; h: number; s: number; fly?: boolean; carry?: unknown; v?: boolean }
@@ -46,25 +58,57 @@ function isAdmin(given: unknown, token: string | undefined): boolean {
   for (let i = 0; i < b.length; i++) diff |= (a[i] ?? 0) ^ b[i];
   return diff === 0;
 }
+/** a short, salted hash of the client address: enough to group and revert one source, not to recover it */
+async function ipHash(req: Request, salt: string): Promise<string> {
+  const ip = req.headers.get('CF-Connecting-IP') ?? 'local';
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${salt}|${ip}`));
+  return [...new Uint8Array(d).slice(0, 6)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+const fin = (v: unknown, lim: number): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= lim;
+const KEYISH = /^[\w:.,\-]{1,80}$/;
+/** the object a player carries, as other players draw it: only known fields, checked */
+function cleanCarry(c: unknown): Pose['carry'] {
+  if (!c || typeof c !== 'object') return null;
+  const o = c as Record<string, unknown>;
+  if (![o.x, o.y, o.z].every((v) => fin(v, 30000)) || !fin(o.yaw, 1000)) return null;
+  const out: Record<string, unknown> = { x: o.x, y: o.y, z: o.z, yaw: o.yaw };
+  if (typeof o.key === 'string' && KEYISH.test(o.key)) out.key = o.key;
+  if (typeof o.asset === 'string' && /^[a-z0-9_]{1,40}$/.test(o.asset)) out.asset = o.asset;
+  return out;
+}
+/** keep the timestamps of the last `ms` and tell whether one more fits under `max` (and record it if so) */
+function take(list: Map<string, number[]>, key: string, ms: number, max: number, now: number): boolean {
+  const t = (list.get(key) ?? []).filter((x) => now - x < ms);
+  if (t.length >= max) { list.set(key, t); return false; }
+  t.push(now); list.set(key, t);
+  return true;
+}
 const bearer = (req: Request) => req.headers.get('Authorization')?.match(/^Bearer\s+(.+)$/)?.[1];
 const clip = (v: unknown, n: number) => (typeof v === 'string' ? v : '').replace(/[^\p{L}\p{N} _.,:;!?'"()@#&+\-]/gu, '').trim().slice(0, n);
 
 export class Island extends DurableObject<Env> {
   private edits: Edits = emptyEdits();
   private time: TimeState = { mode: 'real' };
+  // per network address, in memory (reset when the object is evicted: these are rate limits, not records)
+  private ipOps = new Map<string, number[]>();
+  private ipRemoves = new Map<string, number[]>();
+  private ipAdds = new Map<string, number[]>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => {
       ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS ops (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, name TEXT, op TEXT)`);
       ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)`);
+      const cols = [...ctx.storage.sql.exec<{ name: string }>(`PRAGMA table_info(ops)`)].map((c) => c.name);
+      if (!cols.includes('ip')) ctx.storage.sql.exec(`ALTER TABLE ops ADD COLUMN ip TEXT`);
       for (const r of ctx.storage.sql.exec<{ v: string }>(`SELECT v FROM kv WHERE k = 'time'`)) this.time = JSON.parse(r.v);
       this.rebuild();
     });
   }
 
   private rebuild() {
-    const e = emptyEdits();
+    let e = emptyEdits();
+    for (const r of this.ctx.storage.sql.exec<{ v: string }>(`SELECT v FROM kv WHERE k = 'base'`)) e = { ...e, ...JSON.parse(r.v) };
     for (const r of this.ctx.storage.sql.exec<{ op: string }>('SELECT op FROM ops ORDER BY id')) applyOp(e, JSON.parse(r.op));
     this.edits = e;
   }
@@ -79,10 +123,13 @@ export class Island extends DurableObject<Env> {
     const url = new URL(req.url);
     if (url.pathname === '/ws') {
       if (req.headers.get('Upgrade') !== 'websocket') return new Response('expected websocket', { status: 426 });
+      const ip = await ipHash(req, this.env.IP_SALT ?? 'sanpietro');
+      const same = this.ctx.getWebSockets().filter((w) => (w.deserializeAttachment() as Att | null)?.ip === ip).length;
+      if (same >= IP_CONNS) return new Response('too many connections', { status: 429 });
       const [client, server] = Object.values(new WebSocketPair());
       this.ctx.acceptWebSocket(server);
       const id = crypto.randomUUID().slice(0, 8);
-      server.serializeAttachment({ id, name: 'ospite', dev: '', times: [], chat: [], joined: false } satisfies Att);
+      server.serializeAttachment({ id, name: 'ospite', dev: '', times: [], chat: [], joined: false, ip } satisfies Att);
       server.send(JSON.stringify({ t: 'welcome', id }));
       server.send(JSON.stringify({ t: 'state', edits: this.edits }));
       server.send(JSON.stringify({ t: 'time', ...this.time }));
@@ -97,25 +144,42 @@ export class Island extends DurableObject<Env> {
       if (!isAdmin(bearer(req), this.env.ADMIN_TOKEN)) return new Response('forbidden', { status: 403, headers: cors });
       if (url.pathname === '/admin/log') {
         const limit = Math.min(Number(url.searchParams.get('limit') ?? 200), 5000);
-        const rows = [...this.ctx.storage.sql.exec('SELECT id, ts, name, op FROM ops ORDER BY id DESC LIMIT ?', limit)];
+        const rows = [...this.ctx.storage.sql.exec('SELECT id, ts, name, ip, op FROM ops ORDER BY id DESC LIMIT ?', limit)];
         return Response.json(rows, { headers: cors });
       }
       if (url.pathname === '/admin/revert' && req.method === 'POST') {
         const name = url.searchParams.get('name'), since = url.searchParams.get('since');
-        const dev = url.searchParams.get('dev');
+        const dev = url.searchParams.get('dev'), ip = url.searchParams.get('ip');
         if (name) this.ctx.storage.sql.exec('DELETE FROM ops WHERE name = ?', name);
-        else if (dev) this.ctx.storage.sql.exec('DELETE FROM ops WHERE name LIKE ?', `%(${dev})`);
+        else if (dev) this.ctx.storage.sql.exec('DELETE FROM ops WHERE substr(name, -length(?) - 2) = ?', dev, `(${dev})`);
+        else if (ip) this.ctx.storage.sql.exec('DELETE FROM ops WHERE ip = ?', ip);
         else if (since) this.ctx.storage.sql.exec('DELETE FROM ops WHERE id >= ?', Number(since));
-        else return new Response('name, dev or since required', { status: 400 });
+        else return new Response('name, dev, ip or since required', { status: 400, headers: cors });
         this.rebuild();
         this.broadcast({ t: 'state', edits: this.edits });
         return Response.json({ ok: true, added: this.edits.added.length, moved: Object.keys(this.edits.moved).length, removed: this.edits.removed.length }, { headers: cors });
+      }
+      if (url.pathname === '/admin/compact' && req.method === 'POST') {
+        // fold the operations older than N days into the base snapshot: the log stays short, but those operations
+        // can no longer be reverted one by one
+        const days = Number(url.searchParams.get('days'));
+        if (!Number.isFinite(days) || days < 1) return new Response('days >= 1 required', { status: 400, headers: cors });
+        const cut = Date.now() - days * 86400000;
+        let base = emptyEdits();
+        for (const r of this.ctx.storage.sql.exec<{ v: string }>(`SELECT v FROM kv WHERE k = 'base'`)) base = { ...base, ...JSON.parse(r.v) };
+        let n = 0;
+        for (const r of this.ctx.storage.sql.exec<{ op: string }>('SELECT op FROM ops WHERE ts < ? ORDER BY id', cut)) { applyOp(base, JSON.parse(r.op)); n++; }
+        this.ctx.storage.sql.exec(`INSERT OR REPLACE INTO kv (k, v) VALUES ('base', ?)`, JSON.stringify(base));
+        this.ctx.storage.sql.exec('DELETE FROM ops WHERE ts < ?', cut);
+        this.rebuild();
+        return Response.json({ ok: true, folded: n }, { headers: cors });
       }
     }
     return new Response('San Pietro 1:1 server', { headers: cors });
   }
 
   async webSocketMessage(ws: WebSocket, data: string | ArrayBuffer) {
+    if ((typeof data === 'string' ? data.length : data.byteLength) > MAX_MSG) return;
     let msg: { t?: string; name?: string; op?: Op };
     try { msg = JSON.parse(typeof data === 'string' ? data : new TextDecoder().decode(data)); } catch { return; }
     const att = ws.deserializeAttachment() as Att;
@@ -132,8 +196,11 @@ export class Island extends DurableObject<Env> {
     }
     if (msg.t === 'pose') {
       const p = msg as unknown as Pose;
-      if (![p.x, p.y, p.z, p.h, p.s].every((v) => typeof v === 'number' && Number.isFinite(v))) return;
-      att.pose = { x: p.x, y: p.y, z: p.z, h: p.h, s: p.s, fly: !!p.fly, carry: p.carry ?? null, v: !!(p as { v?: boolean }).v };
+      if (!fin(p.x, 30000) || !fin(p.y, 2000) || !fin(p.z, 30000) || !fin(p.h, 1000) || !fin(p.s, 1000)) return;
+      const now = Date.now();
+      if (att.poseAt && now - att.poseAt < POSE_MS) return;   // too fast: the next one will do
+      att.poseAt = now;
+      att.pose = { x: p.x, y: p.y, z: p.z, h: p.h, s: p.s, fly: !!p.fly, carry: cleanCarry(p.carry), v: !!(p as { v?: boolean }).v };
       ws.serializeAttachment(att);
       if (att.joined) this.broadcast({ t: 'pose', id: att.id, ...att.pose }, ws);
       return;
@@ -171,9 +238,20 @@ export class Island extends DurableObject<Env> {
     att.times = att.times.filter((t) => now - t < 60000);
     if (att.times.length >= RATE) { ws.send(JSON.stringify({ t: 'error', msg: 'Troppe modifiche: aspetta un minuto' })); ws.send(JSON.stringify({ t: 'state', edits: this.edits })); return; }
     if (msg.op!.k === 'add' && this.edits.added.length >= MAX_ADDED) { ws.send(JSON.stringify({ t: 'error', msg: 'Troppi oggetti sulla mappa' })); return; }
+    const refuse = (text: string) => { ws.send(JSON.stringify({ t: 'error', msg: text })); ws.send(JSON.stringify({ t: 'state', edits: this.edits })); };
+    if (!att.admin) {
+      const ip = att.ip ?? att.id;
+      if (!take(this.ipOps, ip, 60000, IP_RATE, now)) { refuse('Troppe modifiche da questa rete: aspetta un minuto'); return; }
+      const op = msg.op!;
+      if (op.k === 'remove' && !op.key.startsWith('new:') && !take(this.ipRemoves, ip, 3600000, IP_REMOVES, now)) {
+        refuse('Hai eliminato molti oggetti dell’isola: riprova più tardi'); return;
+      }
+      if (op.k === 'add' && !take(this.ipAdds, ip, 3600000, IP_ADDS, now)) { refuse('Hai aggiunto molti oggetti: riprova più tardi'); return; }
+    }
     att.times.push(now);
     ws.serializeAttachment(att);
-    this.ctx.storage.sql.exec('INSERT INTO ops (ts, name, op) VALUES (?, ?, ?)', now, `${att.name} (${att.dev || att.id})`, JSON.stringify(msg.op));
+    this.ctx.storage.sql.exec('INSERT INTO ops (ts, name, ip, op) VALUES (?, ?, ?, ?)', now, `${att.name} (${att.dev || att.id})`, att.ip ?? null,
+      JSON.stringify(msg.op));
     applyOp(this.edits, msg.op!);
     this.broadcast({ t: 'op', op: msg.op, by: att.name, id: att.id }, ws);
   }

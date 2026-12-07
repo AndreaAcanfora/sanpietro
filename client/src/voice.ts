@@ -40,6 +40,8 @@ export class Voice {
     await this.ctx.resume();
     this.enabled = true;
     this.onMessage?.(`Microfono acceso: senti e ti sentono i giocatori entro ${HEAR} m`);
+    // the audio goes player to player (WebRTC, no relay): the other player's browser sees our network address
+    this.onMessage?.('La voce passa direttamente tra i giocatori: chi ti sente può vedere il tuo indirizzo IP');
   }
 
   /** links and their state (debugging, tests) */
