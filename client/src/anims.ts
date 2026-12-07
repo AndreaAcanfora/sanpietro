@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Holding } from './hold';
 import { Mode } from './player';
 
 /**
@@ -313,7 +314,11 @@ export function legTurn(faceYaw: number, walkYaw: number): { legYaw: number; bac
 }
 
 /** clips a character can play, by name (characters.ts): idle, walk, run and the ones above */
-export interface Moves { clips: Record<string, THREE.AnimationClip>; walkSpeed: number; runSpeed: number; rest?: Map<string, Rest> }
+export interface Moves {
+  clips: Record<string, THREE.AnimationClip>; walkSpeed: number; runSpeed: number; rest?: Map<string, Rest>;
+  /** the hands holding the pistol: finger poses, the wrist, the left hand on the right one (hold.ts) */
+  hold?: Holding;
+}
 /** lift of the body when it lies flat in the water (m), so the back is at the surface */
 export const SWIM_LIFT = 0.38;
 const ONCE = new Set(['land', 'die']);
@@ -355,6 +360,10 @@ export class Animator {
    * changes, so a still pose (idle) would keep the layer's last frame and the layer would add up on itself */
   private clean = new Map<THREE.Object3D, THREE.Quaternion>();
   private written = new Map<THREE.Object3D, THREE.Quaternion>();
+  /** finger bones of each hand, in the order of the Holding's poses */
+  private fingersR: (THREE.Object3D | undefined)[] = [];
+  private fingersL: (THREE.Object3D | undefined)[] = [];
+  private wRel = 0;
 
   constructor(readonly mixer: THREE.AnimationMixer, private moves: Moves) {
     for (const [name, clip] of Object.entries(moves.clips)) {
@@ -365,6 +374,9 @@ export class Animator {
     }
     const root = mixer.getRoot() as THREE.Object3D;
     for (const b of BONES) { const o = root.getObjectByName?.(b); if (o) this.bones.set(b, o); }
+    const h = moves.hold;
+    if (h?.right) this.fingersR = h.right.relaxed.map(([n]) => root.getObjectByName?.(n));
+    if (h?.left) this.fingersL = h.left.relaxed.map(([n]) => root.getObjectByName?.(n));
     if (moves.rest && this.bones.size === BONES.length) {
       const poses = gunPoses(armAngleFromRest(moves.rest));
       this.qAim = poseQuats(moves.rest, poses.aim);
@@ -446,6 +458,7 @@ export class Animator {
       else if (c0) c0.copy(b.quaternion); else this.clean.set(b, b.quaternion.clone());
     }
     this.apply(dt, mode);
+    this.fingers();
     for (const b of this.bones.values()) { const w = this.written.get(b); if (w) w.copy(b.quaternion); else this.written.set(b, b.quaternion.clone()); }
   }
 
@@ -463,6 +476,7 @@ export class Animator {
       wRel = THREE.MathUtils.smoothstep(u, 0, 0.14) * (1 - THREE.MathUtils.smoothstep(u, 0.88, 1));
       qRel = this.reloadPose(u);
     }
+    this.wRel = wRel;
     if (this.wAim < 1e-3 && this.wReady < 1e-3 && Math.abs(this.legYaw) < 1e-3 && this.kick < 1e-3 && this.flinch < 1e-3) return;
     for (const [name, b] of this.bones) {
       const qr = this.qReady.get(name), qa = this.qAim.get(name), ql = qRel?.get(name);
@@ -470,6 +484,10 @@ export class Animator {
       if (qa && this.wAim > 1e-3) b.quaternion.slerp(qa, this.wAim);
       if (ql && wRel > 1e-3) b.quaternion.slerp(ql, wRel);
     }
+    // the hand's turn for the fingers' grip: the pistol keeps pointing where the poses aim it
+    const hold = this.moves.hold, wGun = Math.min(1, this.wAim + this.wReady);
+    const rh = this.bones.get('RightHand');
+    if (hold && rh && wGun > 1e-3) rh.quaternion.multiply(new THREE.Quaternion().slerp(hold.wrist, wGun));
     const root = this.mixer.getRoot() as THREE.Object3D;
     root.updateMatrixWorld(true);
     const up = new THREE.Vector3(0, 1, 0);
@@ -487,6 +505,34 @@ export class Animator {
     turn('LeftArm', left, -kk * 0.12 * this.wAim); turn('Head', left, -kk * 0.06);
     // hit: jolted back
     turn('Spine01', left, -this.flinch * 0.3); turn('Head', left, -this.flinch * 0.35);
+    // aiming, the left hand holds the right one, wherever the right one went (bends, recoil)
+    const wSup = this.wAim * (1 - wRel);
+    if (hold?.support && wSup > 1e-3 && rh) {
+      root.updateMatrixWorld(true);
+      const target = rh.matrixWorld.clone().multiply(hold.support);
+      reach(this.bones.get('LeftArm')!, this.bones.get('LeftForeArm')!, this.bones.get('LeftHand')!, target, wSup);
+    }
+  }
+
+  /** the fingers: relaxed; holding the pistol (the index along the frame, or on the trigger when aiming, squeezing it
+   * at a shot); the left hand around the right one when aiming, or taking a magazine from the belt while reloading */
+  private fingers() {
+    const h = this.moves.hold;
+    if (!h) return;
+    const wGun = Math.min(1, this.wAim + this.wReady), wAimed = this.wAim * (1 - this.wRel);
+    const set = (bones: (THREE.Object3D | undefined)[], layers: [[string, THREE.Quaternion][], number][]) => {
+      bones.forEach((b, i) => {
+        if (!b) return;
+        b.quaternion.copy(layers[0][0][i][1]);
+        for (let k = 1; k < layers.length; k++) if (layers[k][1] > 1e-3) b.quaternion.slerp(layers[k][0][i][1], Math.min(1, layers[k][1]));
+      });
+    };
+    if (h.right) set(this.fingersR, [[h.right.relaxed, 1], [h.right.straight, wGun], [h.right.trigger, wAimed], [h.right.squeeze, Math.min(1, this.kick * 1.5) * wAimed]]);
+    if (h.left) {
+      const u = this.reloadT >= 0 ? this.reloadT / this.reloadDur : 0;
+      const grab = this.wRel * THREE.MathUtils.smoothstep(u, 0.3, 0.42) * (1 - THREE.MathUtils.smoothstep(u, 0.7, 0.8));
+      set(this.fingersL, [[h.left.relaxed, 1], [h.left.support, wAimed], [h.left.grab, grab]]);
+    }
   }
 
   /** the reload pose at u (0..1 of the reload time), between its keys */
@@ -503,6 +549,34 @@ export class Animator {
     }
     return ks[ks.length - 1][1];
   }
+}
+
+/**
+ * Two-bone reach: bend the elbow and turn the upper arm so the hand gets to the target's place (the elbow stays on
+ * the side it bends to now), and turn the hand to the target's; w of the way from where they are.
+ */
+function reach(arm: THREE.Object3D, fore: THREE.Object3D, hand: THREE.Object3D, target: THREE.Matrix4, w: number) {
+  const P = new THREE.Vector3(), qT = new THREE.Quaternion(), sc = new THREE.Vector3();
+  target.decompose(P, qT, sc);
+  const S = arm.getWorldPosition(new THREE.Vector3()), E = fore.getWorldPosition(new THREE.Vector3());
+  const W = hand.getWorldPosition(new THREE.Vector3());
+  const goal = W.clone().lerp(P, w);
+  const l1 = S.distanceTo(E), l2 = E.distanceTo(W);
+  const d = THREE.MathUtils.clamp(S.distanceTo(goal), Math.abs(l1 - l2) + 1e-4, l1 + l2 - 1e-4);
+  const u = W.clone().sub(E), v = S.clone().sub(E);
+  const axis = u.clone().cross(v);
+  if (axis.lengthSq() > 1e-12) {
+    const want = Math.acos(THREE.MathUtils.clamp((l1 * l1 + l2 * l2 - d * d) / (2 * l1 * l2), -1, 1));
+    rotateWorld(fore, axis.normalize(), u.angleTo(v) - want);
+    fore.updateMatrixWorld(true);
+  }
+  const W2 = hand.getWorldPosition(new THREE.Vector3()).sub(S), G = goal.clone().sub(S);
+  const ax2 = W2.clone().cross(G);
+  if (ax2.lengthSq() > 1e-12) { rotateWorld(arm, ax2.normalize(), W2.angleTo(G)); arm.updateMatrixWorld(true); }
+  const qh = hand.getWorldQuaternion(new THREE.Quaternion()).slerp(qT, w);
+  const qp = hand.parent!.getWorldQuaternion(new THREE.Quaternion());
+  hand.quaternion.copy(qp.invert().multiply(qh));
+  hand.updateMatrixWorld(true);
 }
 
 /** turn a bone about an axis of the world (as the bones above it are now) */
