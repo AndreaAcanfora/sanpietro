@@ -11,7 +11,7 @@ export interface World {
   tiles: TileInfo[];
   attribution: string[];
 }
-export interface Place { name: string; x: number; z: number; y: number; kind?: string }
+export interface Place { name: string; x: number; z: number; y: number; kind?: string; /** looking this way on arrival */ yaw?: number }
 export interface BuildingIndex { chunk: number; chunks: { x: number; y: number; tris: number }[] }
 
 export const BASE = './world/';
