@@ -5,7 +5,7 @@ import { Boats, Trees, Walls, setDeckCuts, setWallCuts, wallMaterial, type Boat,
 import { DayNight, loadLamps } from './daynight';
 import { Heroes } from './hero';
 import type { Circle, Segment } from './colliders';
-import { Models } from './models';
+import { Models, modelShapes } from './models';
 import { enterLandscape, isTouch, setupTouch } from './touch';
 import { Character } from './character';
 import { CHARACTERS, characterById, characterThumb, characterUrl, storeCharacter, storedCharacter } from './characters';
@@ -144,6 +144,11 @@ async function main() {
   await community.init();
   scene.add(community.group);
   if (community.treeExclusions.length) trees.setExclusions([...heroes.exclusions, ...community.treeExclusions]);
+  for (const m of community.models) {                                                // walls and steps of the models
+    const { segments, raises } = modelShapes(m);
+    if (segments.length) terrain.colliders.set(`model:${m.slug}`, segments);
+    if (raises.length) terrain.addRaises(raises);
+  }
   if (community.models.length) {
     $('credits').textContent += ' · Models: ' + community.models.map((m) => `${m.name} (${m.author}, ${m.license})`).join(', ');
   }

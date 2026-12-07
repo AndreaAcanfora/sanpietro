@@ -104,3 +104,19 @@ pipeline/heroes/<id>.json                detailed areas (trees, sources)
 assets/models/<slug>/model.{glb,json}    models
 reference/photos/own-*.{jpg,json}        your photos
 ```
+
+### Walking into models
+
+A model is only a picture unless its `model.json` says where it is solid. `collide` is a list of shapes in
+the model's own frame (metres, before `yaw` and `scale`, heights above the model's origin):
+
+```json
+"collide": [
+  {"box": [-5.7, -0.45, 5.7, 0.8], "top": 16.5},
+  {"poly": [[0, 0], [17.4, 0], [17.6, 13.1], [0.6, 16.1]], "top": 8.25},
+  {"floor": [-3, -3, 3, 3], "h": 0.2}
+]
+```
+
+`box` and `poly` are walls the player cannot cross (they can jump on them if lower than a jump); `floor`
+is a flat platform the player stands on: give one per step of a flight of stairs or a pedestal.

@@ -89,6 +89,8 @@ def main():
                        "yaw": m.get("yaw", 0.0), "scale": m.get("scale", 1.0), "author": m["author"], "license": m["license"]})
         if m.get("clear_trees"):
             placed[-1]["clear_trees"] = m["clear_trees"]
+        if m.get("collide"):
+            placed[-1]["collide"] = m["collide"]
     write_json(OUT / "models.json", placed)
     print(f"{len(placed)} models")
 
