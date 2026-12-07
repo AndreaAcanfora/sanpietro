@@ -1,0 +1,46 @@
+{
+  "name": "Via Porcile 54, the green house",
+  "x": 3334.4,
+  "z": -706.0,
+  "yaw": 0.0,
+  "carve": true,
+  "collide": [
+    {
+      "poly": [
+        [
+          -2.0,
+          -4.0
+        ],
+        [
+          2.0,
+          -4.0
+        ],
+        [
+          2.0,
+          4.0
+        ],
+        [
+          -2.0,
+          4.0
+        ]
+      ],
+      "top": 7.3
+    }
+  ],
+  "license": "CC BY-SA 4.0",
+  "author": "Francesco",
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Via Porcile, December 2026 (IMG_4253-4256)",
+      "note": "4255 front view: facade texture, openings"
+    },
+    {
+      "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",
+      "note": "front line and height (7.3 m)"
+    },
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "roof"
+    }
+  ]
+}

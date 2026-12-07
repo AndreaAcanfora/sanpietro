@@ -1,0 +1,65 @@
+# Houses rebuilt from the photo survey
+
+Source photos: `reference/to-generate-3d-models/` (the owner's survey of 7 December 2026, iPhone 17 Pro, EXIF with
+GPS and compass, CC BY-SA 4.0). One JSON file per area lists the houses; `assets/src/houses.py` turns each into
+`assets/models/<slug>/model.{glb,json}`, which `pipeline/build_models.py` publishes like any other model.
+
+```
+.venv/bin/python assets/src/houses.py            # every area
+.venv/bin/python assets/src/houses.py porcile    # one area
+```
+
+Inventories: `inventory/photos.csv` (every photo: position, heading, GPS error, what it shows, the ids of the
+buildings and objects in it) and `inventory/buildings.md` (every building and object: status, photos, confidence,
+assumptions, temporary elements left out).
+
+## Method
+
+1. **Where.** The camera position comes from the photo's GPS (4-13 m error, in `photos.csv`) and its compass
+   heading; the house is then placed on the front line measured on the 2008 LiDAR (a street profile across the
+   front: where the DSM jumps from the street to the roof) and on the 2022 10 cm orthophoto. The orthophoto is
+   not a true ortho: roofs lean about 3 m north of their foot, so fronts are taken from the LiDAR, not from roof
+   edges. The DBGT outlines agree with the LiDAR but cover whole blocks; the split between houses comes from the
+   photos (pilasters, colour changes, downpipes) and the roof lines of the orthophoto.
+2. **How tall.** Eave and ridge from the LiDAR (DSM minus DTM at the front), checked against the floor count.
+3. **The front.** Four photo points that are the corners of a rectangle on the wall (plaster edges, string
+   courses, the foot of the wall) are mapped to a front view with a homography (`rectify`). The size of that
+   rectangle in metres: width from the footprint, height from the LiDAR. Openings, string courses and balconies
+   are then measured on the rectified image with a metric grid (s = metres from the left of the front seen from
+   the street, y = metres above the street).
+4. **Depth.** The openings are holes in the wall with a back 0.18-0.25 m in, textured with the same photo, and
+   plaster reveals; bands stand out 5-7 cm; balconies are a slab on corbels with an iron railing (bars every
+   12 cm). Nothing is added that the photo does not show.
+5. **What was not photographed** (sides, backs, roofs seen only from above) gets the plaster colour of the front
+   and the roof type of the orthophoto, and is marked low confidence.
+6. **Privacy.** `mask` blurs areas of the rectified front (boxes in metres): number plates, people. Faces and
+   plates are never in a texture.
+7. **In the game.** The model's collide outline (up to the eave) is solid for the walker, and `"carve": true`
+   cuts that outline out of the generated block footprints at the next world build (`apply_carves` in
+   `pipeline/build_buildings.py`), so the rest of the block stays and nothing is doubled. Until the world is
+   rebuilt the generated block is still drawn around the model.
+
+### Photogrammetry
+
+Tried first: `pycolmap` 4.2.1 on the 42 Via Garibaldi photos registered only 11 images (746 points). The survey
+is one or two photos per front, walking along narrow streets with wide baselines and three different lenses
+(14, 24 and 48 mm): not enough overlap for SfM/MVS (COLMAP, OpenMVS, Meshroom). For a photogrammetric model a
+house needs 20-40 photos with 60-80 % overlap, from the opposite side of the street, one lens. With this
+survey, single-photo rectification on measured geometry is the more accurate method.
+
+## Fields of a house
+
+| Field | Meaning |
+| --- | --- |
+| `id`, `slug`, `name`, `street`, `civic` | inventory id, model folder, name, street and civic numbers seen in the photos |
+| `footprint` | outline in local metres (x east, z south) |
+| `anchor` | optional model origin; default the footprint centroid |
+| `walls` | plaster colour of the unphotographed walls (`#rrggbb`) |
+| `eave` | eave height above the street, metres |
+| `roof` | `{"type": "flat", "parapet": 0.3}` or `{"type": "gable", "ridge": 9.5, "color": "#a85a3c"}` |
+| `y` | optional height of the model origin, when the street is not the terrain at the anchor |
+| `fronts[]` | photographed walls: `edge` (two footprint vertex indices), `photo`, `quad` (pixels TL TR BR BL), `s0 s1 y0 y1` (what the quad covers in metres), `openings`, `bands`, `balconies`, `mask` |
+| `openings[]` | `kind` (door, window), `s` (centre), `w`, `y` (sill), `h`, `depth` |
+| `bands[]` | string courses and cornices: `y`, `h`, `d` (how far out), `color` |
+| `balconies[]` | `s0`, `s1` (ends), `y` (top of the slab), `depth`, `thick`, `corbels` (count), `corbel_h`, `rail_h`, `bar_step`, `color` (stone), `rail` (iron colour) |
+| `sources`, `confidence` | copied to the model / the inventory |

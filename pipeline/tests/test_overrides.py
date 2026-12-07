@@ -111,3 +111,37 @@ def test_model_collide():
     assert ov.check_collide([{"poly": [[0, 0], [1, 1]], "top": 1}])      # two points
     assert ov.check_collide([{"floor": [0, 0, 1, 1], "h": 50}])          # not a step
     assert ov.check_collide([{"box": [0, 0, 1, 1], "floor": [0, 0, 1, 1], "top": 1, "h": 1}])
+
+
+def test_model_outlines_follow_the_client_transform():
+    import math
+    m = {"x": 100, "z": -50, "yaw": math.pi / 2, "collide": [{"box": [0, 0, 2, 1], "top": 3}, {"floor": [0, 0, 1, 1], "h": 0.2}]}
+    (ring,) = ov.model_outlines(m)                      # floors are not walls: not an outline
+    # three.js rotation.y = +90 degrees turns +x to -z: the box corner (2, 0) lands 2 m north of the origin
+    assert [round(v, 6) for v in ring[1]] == [100, -52]
+    assert ov.carved_area([m]) is None                  # carve not asked
+    assert abs(ov.carved_area([{**m, "carve": True}]).area - 2) < 1e-9
+
+
+def test_carve_needs_an_outline(tmp_path):
+    meta = {"name": "m", "x": 0, "z": 0, "license": "CC0", "author": "a", "sources": GOOD, "carve": True}
+    assert any("carve" in e for e in ov.validate_model(meta, tmp_path / "model.glb"))
+    ok = {**meta, "collide": [{"box": [0, 0, 1, 1], "top": 3}]}
+    assert not [e for e in ov.validate_model(ok, tmp_path / "model.glb") if "carve" in e]
+
+
+def test_carving_a_house_out_of_a_block():
+    from shapely.geometry import Polygon, box
+    from build_buildings import apply_carves
+    from common import ORIGIN
+    utm = lambda x0, z0, x1, z1: box(ORIGIN[0] + x0, ORIGIN[1] - z1, ORIGIN[0] + x1, ORIGIN[1] - z0)  # noqa: E731
+    block = ("osmw7", utm(0, 0, 30, 10), {})                      # a row of three houses mapped as one building
+    other = ("osmw8", utm(100, 0, 110, 10), {})
+    # the middle house modelled by hand: the block splits in two, the far building is untouched
+    out = apply_carves([block, other], Polygon([(10, 0), (20, 0), (20, 10), (10, 10)]))
+    assert [o[0] for o in out] == ["osmw7", "osmw7~2", "osmw8"]
+    assert all(abs(o[1].area - 99.5) < 0.01 for o in out[:2])     # 10 x 10 each, less the 5 cm margin
+    # a model covering the whole block hides it; slivers along its edge are dropped
+    out = apply_carves([block], Polygon([(-0.3, -0.3), (30.2, -0.3), (30.2, 10.3), (-0.3, 10.3)]))
+    assert out == []
+    assert apply_carves([block], None) == [block]

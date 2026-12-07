@@ -524,7 +524,7 @@ def main():
         for oid, poly, attrs in fps:
             if poly.distance(area if street else centre) > (2.0 if street else hero["radius"]):
                 continue
-            if oid in hidden or oid.split("#")[0] in hidden:
+            if oid in hidden or oid.split("~")[0] in hidden or oid.split("#")[0] in hidden:
                 continue
             d = describe(oid, poly, attrs, R, town, override_for(oid, overrides))
             ground, eave, ridge, kind, wall = d["ground"], d["eave"], d["ridge"], d["kind"], d["wall"]

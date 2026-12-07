@@ -6,3 +6,4 @@ client/dist/
 client/public/world/
 *.log
 .DS_Store
+assets/src/houses/rectified/
