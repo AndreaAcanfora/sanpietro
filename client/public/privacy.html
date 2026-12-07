@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>San Pietro 1:1 – Privacy</title>
+<style>
+  body { font: 16px/1.55 system-ui, sans-serif; max-width: 42rem; margin: 2rem auto; padding: 0 1rem; color: #222; }
+  h1 { font-size: 1.6rem; } h2 { font-size: 1.15rem; margin-top: 1.8rem; }
+  a { color: #0a5bbd; }
+</style>
+</head>
+<body>
+<h1>San Pietro 1:1 – Privacy</h1>
+<p><a href="./">Torna al gioco</a> · <a href="#en">English</a></p>
+
+<p>San Pietro 1:1 è un gioco gratuito e open source (<a href="https://github.com/AndreaAcanfora/sanpietro">codice su GitHub</a>).
+Non ci sono pubblicità, profilazione né cookie di terze parti. Questa pagina dice quali dati usa il gioco e perché.</p>
+
+<h2>Nel tuo browser</h2>
+<p>Nome, personaggio scelto e impostazioni restano nella memoria locale del browser (localStorage). Puoi cancellarli
+cancellando i dati del sito.</p>
+
+<h2>Accesso con Google (facoltativo)</h2>
+<p>Se accedi con Google, il server del gioco riceve da Google un token firmato, lo verifica e conserva solo
+l'identificativo stabile del tuo account Google, il nome che hai scelto nel gioco e il personaggio, per ritrovarli
+su altri dispositivi. Non conserva la tua email, il tuo nome reale, la foto o token di accesso a Google. Per ogni
+dispositivo collegato tiene un'impronta (hash) del codice di sessione, cancellata dopo 180 giorni di inutilizzo o
+quando esci.</p>
+
+<h2>Partita condivisa</h2>
+<p>Le modifiche alla mappa (oggetti aggiunti, spostati o tolti) vengono salvate con il nome scelto nel gioco, l'ora
+e un'impronta cifrata (hash con sale) dell'indirizzo di rete, che serve solo contro il vandalismo e non permette di
+risalire all'indirizzo. Posizione dei giocatori e chat scritta vengono inoltrate agli altri giocatori collegati e
+non vengono salvate. La chat vocale passa direttamente tra i giocatori (WebRTC): il server inoltra solo i messaggi
+per stabilire il collegamento.</p>
+
+<h2>Servizi usati</h2>
+<p>Il sito è ospitato da GitHub Pages; il server del gioco gira su Cloudflare; l'accesso facoltativo usa Google
+Identity Services. Questi servizi trattano dati tecnici (come l'indirizzo IP) secondo le proprie norme.</p>
+
+<h2>Cancellazione e contatti</h2>
+<p>Per chiedere la cancellazione dei tuoi dati o per qualsiasi domanda apri una segnalazione su
+<a href="https://github.com/AndreaAcanfora/sanpietro/issues">GitHub</a>.</p>
+
+<h2 id="en">English</h2>
+<p>San Pietro 1:1 is a free, open-source game with no ads, profiling or third-party cookies. Your name, character and
+settings stay in your browser. If you sign in with Google, the game server verifies Google's token and keeps only your
+Google account's stable id, the in-game name and the character (no e-mail, real name, picture or Google access token),
+plus a hash of each device's session, removed after 180 days unused or when you sign out. Map edits are stored with the
+in-game name, the time and a salted hash of the network address, used only against vandalism. Positions and text chat
+are relayed, not stored; voice chat goes directly between players (WebRTC). The site is hosted on GitHub Pages and the
+game server on Cloudflare. To have your data deleted, open an issue on
+<a href="https://github.com/AndreaAcanfora/sanpietro/issues">GitHub</a>.</p>
+<p><small>Ultimo aggiornamento: 7 dicembre 2026</small></p>
+</body>
+</html>
