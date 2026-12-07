@@ -77,6 +77,13 @@ def mask(img: Image.Image, boxes, s0, s1, y0, y1) -> Image.Image:
         L, R, T, B = max(0, L), min(W, R), max(0, T), min(H, B)
         if R <= L or B <= T:
             continue
+        if len(box) > 4 and box[4] == "left":
+            # [s0, y0, s1, y1, "left"]: cover with the stretch of wall just left of the box (a pole, a sign in front
+            # of a plain wall)
+            src = out.crop((max(0, 2 * L - R), T, L, B))
+            for x in range(L, R, max(1, src.width)):
+                out.paste(src.crop((0, 0, min(src.width, R - x), B - T)), (x, T))
+            continue
         if len(box) > 4:
             # [s0, y0, s1, y1, band]: fill with the band of the wall just above the box (metres), repeated down,
             # for a car or a bin in front of a plain wall or a door
@@ -90,6 +97,27 @@ def mask(img: Image.Image, boxes, s0, s1, y0, y1) -> Image.Image:
         region = region.filter(ImageFilter.GaussianBlur(max(R - L, B - T) / 2))
         out.paste(region.crop((L - max(0, L - pad), T - max(0, T - pad), R - max(0, L - pad), B - max(0, T - pad))), (L, T))
     return out
+
+
+def front_texture(f: dict, walls: str) -> Image.Image:
+    """The front view of a surveyed front: one photo rectified over the whole rectangle (photo, quad), or a front
+    pieced together from several photos (parts: each its own photo, quad and s0 s1 y0 y1 inside the front's
+    rectangle, later parts on top), over a plaster ground (walls, or fills: [s0, y0, s1, y1, colour] boxes) where
+    no photo shows the wall"""
+    if "parts" not in f:
+        return rectify(load_photo(f["photo"]), f["quad"], f["s1"] - f["s0"], f["y1"] - f["y0"])
+    w, h = f["s1"] - f["s0"], f["y1"] - f["y0"]
+    k = min(TEX_PX_PER_M, MAX_TEX / max(w, h))
+    img = Image.new("RGB", (int(round(w * k)), int(round(h * k))), hexrgb(walls))
+    X = lambda s: int(round((s - f["s0"]) * k))      # noqa: E731
+    Y = lambda y: int(round((f["y1"] - y) * k))      # noqa: E731
+    for s0, y0, s1, y1, colour in f.get("fills", []):
+        img.paste(Image.new("RGB", (X(s1) - X(s0), Y(y0) - Y(y1)), hexrgb(colour)), (X(s0), Y(y1)))
+    for p in f["parts"]:
+        part = rectify(load_photo(p["photo"]), p["quad"], p["s1"] - p["s0"], p["y1"] - p["y0"], px_per_m=k)
+        part = part.resize((X(p["s1"]) - X(p["s0"]), Y(p["y0"]) - Y(p["y1"])), Image.BICUBIC)
+        img.paste(part, (X(p["s0"]), Y(p["y1"])))
+    return img
 
 
 def as_jpeg(img: Image.Image, quality=84) -> Image.Image:
@@ -331,8 +359,7 @@ def build_house(h: dict, out_dir: Path) -> dict:
             u, n = outward(rpoly, a, b)
         L = float(np.hypot(b[0] - a[0], b[1] - a[1]))
         tex_name = f"facade_{len(textures)}"
-        photo = load_photo(f["photo"])
-        img = rectify(photo, f["quad"], f["s1"] - f["s0"], f["y1"] - f["y0"])
+        img = front_texture(f, h["walls"])
         img = mask(img, f.get("mask"), f["s0"], f["s1"], f["y0"], f["y1"])
         if f.get("mirror"):
             # a symmetric front photographed by halves: the half seen, flipped about its left edge (the axis), gives

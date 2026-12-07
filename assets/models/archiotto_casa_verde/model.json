@@ -1,0 +1,92 @@
+{
+  "name": "The Archiotto: grey-green corner house at the top of the steps",
+  "x": 3331.46,
+  "z": -719.92,
+  "yaw": 0.0,
+  "carve": [
+    [
+      [
+        -4.46,
+        5.42
+      ],
+      [
+        -3.91,
+        -2.08
+      ],
+      [
+        -5.71,
+        -2.21
+      ],
+      [
+        -6.26,
+        5.29
+      ]
+    ],
+    [
+      [
+        -3.91,
+        -2.08
+      ],
+      [
+        -2.15,
+        -4.51
+      ],
+      [
+        -3.61,
+        -5.57
+      ],
+      [
+        -5.37,
+        -3.14
+      ]
+    ]
+  ],
+  "collide": [
+    {
+      "poly": [
+        [
+          -4.46,
+          5.42
+        ],
+        [
+          -3.91,
+          -2.08
+        ],
+        [
+          -2.15,
+          -4.51
+        ],
+        [
+          3.38,
+          -7.29
+        ],
+        [
+          3.84,
+          5.02
+        ]
+      ],
+      "top": 9.75
+    }
+  ],
+  "license": "CC BY-SA 4.0",
+  "author": "Francesco",
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, the Archiotto, December 2026 (IMG_4240, 4245, 4246)",
+      "note": "4240 shows the corner from the landing: the face towards the landing (3.0 m, the white double door) and the face on the steps (3.0 m of it, door no. 19); both rectified on the 14 mm focal length, 6.5 m from the landing to the cornice; the dark grey base along the steps as in 4245 and 4246"
+    },
+    {
+      "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",
+      "note": "heights, ground of the lanes"
+    },
+    {
+      "photo": "dbgt:DBGT 10k Regione Sardegna, edifici e area di circolazione pedonale",
+      "note": "front lines of the lane"
+    },
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "roofs, split between the houses"
+    }
+  ],
+  "y": 5.1
+}
