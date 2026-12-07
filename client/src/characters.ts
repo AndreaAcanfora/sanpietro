@@ -3,8 +3,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { extraClips, gripMatrix, restOf, type Moves } from './anims';
 
 /**
- * The characters a player can be (client/public/characters, sources in SOURCES.md): chosen at the first start,
- * kept in the browser (localStorage), shown to the other players. Every model has the same 24-bone rig and the
+ * The characters a player can be (client/public/characters, sources in SOURCES.md): chosen on the start screen
+ * (start.ts, kept with the name in profile.ts), shown to the other players. Every model has the same 24-bone rig and the
  * clips "walk" and "run"; `lite` is the phone version (scripts/optimize_glb.py), `hd` the desktop one.
  */
 export interface CharacterDef { id: string; name: string; lite: string; hd: string; source: string }
@@ -17,19 +17,10 @@ export const CHARACTERS: CharacterDef[] = [
   { id: 'meccanica', name: 'Meccanica', lite: 'meccanica.glb', hd: 'meccanica_hd.glb', source: 'Female Mechanic' },
 ];
 export const DEFAULT_CHARACTER = CHARACTERS[0].id;
-const KEY = 'sanpietro-character';
 
 /** the character with this id; unknown ids (an old or tampered value, another player's newer client) get the default */
 export function characterById(id: string | null | undefined): CharacterDef {
   return CHARACTERS.find((c) => c.id === id) ?? CHARACTERS[0];
-}
-/** the id chosen on this device, or null if the player has not chosen yet */
-export function storedCharacter(storage: Pick<Storage, 'getItem'> = localStorage): string | null {
-  const id = storage.getItem(KEY);
-  return CHARACTERS.some((c) => c.id === id) ? id : null;
-}
-export function storeCharacter(id: string, storage: Pick<Storage, 'setItem'> = localStorage): void {
-  storage.setItem(KEY, characterById(id).id);
 }
 export const characterUrl = (file: string) => `${import.meta.env.BASE_URL}characters/${file}`;
 export const characterThumb = (c: CharacterDef) => characterUrl(`${c.id}.jpg`);

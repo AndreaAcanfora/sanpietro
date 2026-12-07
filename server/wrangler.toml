@@ -12,3 +12,4 @@ tag = "v1"
 new_sqlite_classes = ["Island"]
 
 # secret (wrangler secret put ADMIN_TOKEN): needed for /admin/* (history and bulk revert)
+# optional (wrangler secret put GOOGLE_CLIENT_ID): Google sign-in, see README.md
