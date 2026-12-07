@@ -387,9 +387,35 @@ def added_footprints(overrides):
     return out
 
 
-def all_footprints(island, overrides):
-    """OSM + DBGT footprints, the buildings added by contributors, split row houses."""
-    return apply_splits(merged_footprints(island) + added_footprints(overrides), overrides)
+def all_footprints(island, overrides, carve="models"):
+    """OSM + DBGT footprints, the buildings added by contributors, split row houses, minus the outlines of the
+    models that carve (carve: a shapely area in local x/z, or "models" to read them from assets/models)."""
+    if carve == "models":
+        from overrides import carved_area
+        carve = carved_area()
+    return apply_carves(apply_splits(merged_footprints(island) + added_footprints(overrides), overrides), carve)
+
+
+def apply_carves(fps, carve):
+    """Cut the footprints by `carve` (local x/z): a house modelled by hand inside a block mapped as one building
+    takes its place, the rest of the block stays. Pieces under 3 m2 or narrower than 0.8 m are dropped; the largest
+    piece keeps the id, the others get '<id>~2'.."""
+    if carve is None or carve.is_empty:
+        return fps
+    from shapely.affinity import affine_transform
+    cut = affine_transform(carve.buffer(0.05), [1, 0, 0, -1, ORIGIN[0], ORIGIN[1]])   # local x/z -> UTM
+    out = []
+    for oid, poly, attrs in fps:
+        if not poly.intersects(cut):
+            out.append((oid, poly, attrs))
+            continue
+        rest = poly.difference(cut)
+        pieces = sorted((g for g in getattr(rest, "geoms", [rest])
+                         if g.geom_type == "Polygon" and g.area >= 3 and not g.buffer(-0.4).is_empty),
+                        key=lambda g: -g.area)
+        for k, g in enumerate(pieces):
+            out.append((oid if k == 0 else f"{oid}~{k + 1}", g, attrs))
+    return out
 
 
 def apply_splits(fps, overrides):
@@ -480,7 +506,7 @@ def main(only_chunks: set[tuple[int, int]] | None = None):
         if only_chunks is not None and ck not in only_chunks:
             continue
         chunks[ck]  # a chunk whose buildings are all hidden still gets rewritten
-        if oid in hidden or oid.split("#")[0] in hidden:
+        if oid in hidden or oid.split("~")[0] in hidden or oid.split("#")[0] in hidden:
             stats["hidden"] += 1
             continue
         d = describe(oid, poly, attrs, R, town, override_for(oid, overrides))

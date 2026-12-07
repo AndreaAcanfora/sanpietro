@@ -1,0 +1,121 @@
+{
+  "name": "Oval flower bed at the harbour, with its seating wall (finished state)",
+  "x": 3408.0,
+  "z": -658.5,
+  "yaw": -0.192,
+  "collide": [
+    {
+      "poly": [
+        [
+          4.63,
+          0.0
+        ],
+        [
+          4.47,
+          1.87
+        ],
+        [
+          4.01,
+          3.61
+        ],
+        [
+          3.27,
+          5.11
+        ],
+        [
+          2.32,
+          6.26
+        ],
+        [
+          1.2,
+          6.98
+        ],
+        [
+          0.0,
+          7.23
+        ],
+        [
+          -1.2,
+          6.98
+        ],
+        [
+          -2.31,
+          6.26
+        ],
+        [
+          -3.27,
+          5.11
+        ],
+        [
+          -4.01,
+          3.62
+        ],
+        [
+          -4.47,
+          1.87
+        ],
+        [
+          -4.63,
+          0.0
+        ],
+        [
+          -4.47,
+          -1.87
+        ],
+        [
+          -4.01,
+          -3.61
+        ],
+        [
+          -3.27,
+          -5.11
+        ],
+        [
+          -2.32,
+          -6.26
+        ],
+        [
+          -1.2,
+          -6.98
+        ],
+        [
+          -0.0,
+          -7.23
+        ],
+        [
+          1.2,
+          -6.98
+        ],
+        [
+          2.31,
+          -6.26
+        ],
+        [
+          3.27,
+          -5.11
+        ],
+        [
+          4.01,
+          -3.62
+        ],
+        [
+          4.47,
+          -1.87
+        ]
+      ],
+      "top": 0.51
+    }
+  ],
+  "license": "CC BY-SA 4.0",
+  "author": "Francesco",
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Via Garibaldi and the harbour, December 2026 (IMG_4316)",
+      "note": "the bed during the works (fences, cabin, dug-out curb: not modelled); palms and trees inside"
+    },
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "outline and position of the bed, axis of the waterfront"
+    }
+  ]
+}
