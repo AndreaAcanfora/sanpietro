@@ -1,0 +1,70 @@
+{
+  "name": "Via Porcile 56, the white house",
+  "x": 3339.51,
+  "z": -705.58,
+  "yaw": 0.0,
+  "carve": [
+    [
+      [
+        -3.11,
+        -4.02
+      ],
+      [
+        3.09,
+        -4.12
+      ],
+      [
+        3.06,
+        -5.92
+      ],
+      [
+        -3.14,
+        -5.82
+      ]
+    ]
+  ],
+  "collide": [
+    {
+      "poly": [
+        [
+          -3.11,
+          -4.02
+        ],
+        [
+          3.09,
+          -4.12
+        ],
+        [
+          3.09,
+          4.08
+        ],
+        [
+          -3.11,
+          4.08
+        ]
+      ],
+      "top": 8.7
+    }
+  ],
+  "license": "CC BY-SA 4.0",
+  "author": "Francesco",
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Via Porcile and Via Solferino, 7 December 2026 (IMG_4257, 4256)",
+      "note": "4257 front view rectified from its vanishing points: 8.7 m (LiDAR), so 6.2 m wide (LiDAR roof step at x 3342.5); the parked scooter and its number plate covered with the wall above, laundry blurred"
+    },
+    {
+      "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",
+      "note": "heights of the roofs, ground of the streets, limits between the houses (roof steps)"
+    },
+    {
+      "photo": "dbgt:DBGT 10k Regione Sardegna, edifici",
+      "note": "front lines of the blocks"
+    },
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "roofs"
+    }
+  ],
+  "y": 3.55
+}

@@ -1,0 +1,70 @@
+{
+  "name": "Via Solferino 17, the orange corner house with the red awning",
+  "x": 3329.3,
+  "z": -706.0,
+  "yaw": 0.0,
+  "carve": [
+    [
+      [
+        -3.5,
+        3.3
+      ],
+      [
+        -2.7,
+        -3.4
+      ],
+      [
+        -4.49,
+        -3.61
+      ],
+      [
+        -5.29,
+        3.09
+      ]
+    ]
+  ],
+  "collide": [
+    {
+      "poly": [
+        [
+          -2.7,
+          -3.4
+        ],
+        [
+          3.1,
+          -3.5
+        ],
+        [
+          3.1,
+          3.3
+        ],
+        [
+          -3.5,
+          3.3
+        ]
+      ],
+      "top": 7.4
+    }
+  ],
+  "license": "CC BY-SA 4.0",
+  "author": "Francesco",
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Via Porcile and Via Solferino, 7 December 2026 (IMG_4260, 4259, 4263, 4251, 4252)",
+      "note": "4260 front view of the Via Solferino side rectified from its vanishing points: 7.4 m to the parapet (LiDAR 7.3-7.7 m), so 6.7 m long; the red awning and the lantern modelled apart; the side on Via Porcile, only seen at a grazing angle (4251, 4252), in plaster"
+    },
+    {
+      "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",
+      "note": "heights of the roofs, ground of the streets, limits between the houses (roof steps)"
+    },
+    {
+      "photo": "dbgt:DBGT 10k Regione Sardegna, edifici",
+      "note": "front lines of the blocks"
+    },
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "roofs"
+    }
+  ],
+  "y": 4.3
+}

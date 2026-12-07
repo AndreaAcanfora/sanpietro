@@ -1,0 +1,70 @@
+{
+  "name": "Via Solferino, the pink palazzo of the triangular block (corner of Via Porcile)",
+  "x": 3316.24,
+  "z": -704.74,
+  "yaw": 0.0,
+  "carve": [
+    [
+      [
+        5.06,
+        -4.86
+      ],
+      [
+        3.46,
+        8.34
+      ],
+      [
+        5.25,
+        8.56
+      ],
+      [
+        6.85,
+        -4.64
+      ]
+    ]
+  ],
+  "collide": [
+    {
+      "poly": [
+        [
+          3.46,
+          8.34
+        ],
+        [
+          2.46,
+          8.34
+        ],
+        [
+          -8.34,
+          -4.36
+        ],
+        [
+          5.06,
+          -4.86
+        ]
+      ],
+      "top": 11.6
+    }
+  ],
+  "license": "CC BY-SA 4.0",
+  "author": "Francesco",
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Via Porcile and Via Solferino, 7 December 2026 (IMG_4261, 4266, 4262, 4268, 4259)",
+      "note": "the Via Solferino front pieced from two photos rectified from their vanishing points: the northern 10.9 m from 4261 (11.5 m to the cornice, LiDAR 11.7-12.3 m), the southern end from 4266; the street falls 1.3 m along it (DTM), the grey stone base as photographed; the lantern modelled apart; the sides on Via Porcile and Via San Martino in plaster"
+    },
+    {
+      "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",
+      "note": "heights of the roofs, ground of the streets, limits between the houses (roof steps)"
+    },
+    {
+      "photo": "dbgt:DBGT 10k Regione Sardegna, edifici",
+      "note": "front lines of the blocks"
+    },
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "roofs"
+    }
+  ],
+  "y": 4.6
+}

@@ -153,3 +153,13 @@ def test_carving_a_house_out_of_a_block():
     out = apply_carves([block], carved_area([house]))
     assert [o[0] for o in out] == ["osmw7", "osmw7~2"]
     assert all(abs(o[1].area - 99.5) < 0.01 for o in out)
+
+
+def test_model_lights(tmp_path):
+    glb = tmp_path / "model.glb"
+    meta = {"name": "m", "x": 0, "z": 0, "license": "CC0", "author": "a", "sources": GOOD}
+    bad = lambda m: [e for e in ov.validate_model(m, glb) if "lights" in e or "lamps" in e]  # noqa: E731
+    assert not bad({**meta, "lights": [[0, 3.4, 0.5], [12, 3.6, 0.5]], "clear_lamps": 40})
+    assert bad({**meta, "lights": [[0, 3.4]]})
+    assert bad({**meta, "lights": "on"})
+    assert bad({**meta, "clear_lamps": 0})

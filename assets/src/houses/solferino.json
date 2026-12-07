@@ -1,0 +1,597 @@
+{
+  "area": "Via Solferino and Via San Martino",
+  "houses": [
+    {
+      "id": "POR-ORA",
+      "slug": "via_solferino_17",
+      "name": "Via Solferino 17, the orange corner house with the red awning",
+      "street": "Via Solferino",
+      "civic": [
+        "17"
+      ],
+      "footprint": [
+        [
+          3326.6,
+          -709.4
+        ],
+        [
+          3332.4,
+          -709.5
+        ],
+        [
+          3332.4,
+          -702.7
+        ],
+        [
+          3325.8,
+          -702.7
+        ]
+      ],
+      "y": 4.3,
+      "walls": "#e2a06f",
+      "eave": 7.4,
+      "roof": {
+        "type": "flat",
+        "parapet": 0.3
+      },
+      "fronts": [
+        {
+          "edge": [
+            3,
+            0
+          ],
+          "photo": "archiotto-via-portcile-via-garibaldi/IMG_4260.jpg",
+          "quad": [
+            [
+              1555,
+              937
+            ],
+            [
+              3440,
+              1730
+            ],
+            [
+              3558,
+              3874
+            ],
+            [
+              1452,
+              4401
+            ]
+          ],
+          "s0": 0,
+          "s1": 6.7,
+          "y0": 0,
+          "y1": 7.4,
+          "openings": [
+            {
+              "kind": "door",
+              "s": 0.44,
+              "w": 0.88,
+              "y": 0.37,
+              "h": 2.29,
+              "depth": 0.25
+            },
+            {
+              "kind": "window",
+              "s": 5.56,
+              "w": 1.15,
+              "y": 1.1,
+              "h": 1.25,
+              "depth": 0.2
+            },
+            {
+              "kind": "door",
+              "s": 2.75,
+              "w": 1.15,
+              "y": 4.12,
+              "h": 2.19,
+              "depth": 0.25
+            }
+          ],
+          "balconies": [
+            {
+              "s0": 0.05,
+              "s1": 6.65,
+              "y": 4.07,
+              "depth": 0.75,
+              "thick": 0.13,
+              "corbels": 6,
+              "corbel_h": 0.4,
+              "rail_h": 1.0,
+              "color": "#d3b07e",
+              "rail": "#2a2522"
+            }
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "photo": "survey:photos by the repository owner, Via Porcile and Via Solferino, 7 December 2026 (IMG_4260, 4259, 4263, 4251, 4252)",
+          "note": "4260 front view of the Via Solferino side rectified from its vanishing points: 7.4 m to the parapet (LiDAR 7.3-7.7 m), so 6.7 m long; the red awning and the lantern modelled apart; the side on Via Porcile, only seen at a grazing angle (4251, 4252), in plaster"
+        },
+        {
+          "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",
+          "note": "heights of the roofs, ground of the streets, limits between the houses (roof steps)"
+        },
+        {
+          "photo": "dbgt:DBGT 10k Regione Sardegna, edifici",
+          "note": "front lines of the blocks"
+        },
+        {
+          "photo": "ortho:Regione Sardegna, volo costa 2022",
+          "note": "roofs"
+        }
+      ],
+      "confidence": {
+        "position": "high at the corner (DBGT), medium for the length (±0.5 m)",
+        "height": "high",
+        "front": "high for the Via Solferino side; low for the Via Porcile side (plaster)",
+        "sides_back": "low: plaster colour",
+        "roof": "low: flat, as the photos' skylines and the orthophoto"
+      }
+    },
+    {
+      "id": "POR-WHITE2",
+      "slug": "via_solferino_13",
+      "name": "Via Solferino 13, the white house with the balcony",
+      "street": "Via Solferino",
+      "civic": [
+        "13"
+      ],
+      "footprint": [
+        [
+          3325.8,
+          -702.7
+        ],
+        [
+          3332.0,
+          -702.7
+        ],
+        [
+          3332.0,
+          -699.6
+        ],
+        [
+          3325.45,
+          -699.6
+        ]
+      ],
+      "y": 3.7,
+      "walls": "#e9e7e2",
+      "eave": 7.6,
+      "roof": {
+        "type": "flat",
+        "parapet": 0.3
+      },
+      "fronts": [
+        {
+          "edge": [
+            3,
+            0
+          ],
+          "photo": "archiotto-via-portcile-via-garibaldi/IMG_4263.jpg",
+          "quad": [
+            [
+              2106,
+              962
+            ],
+            [
+              3372,
+              1025
+            ],
+            [
+              4125,
+              4756
+            ],
+            [
+              2006,
+              4759
+            ]
+          ],
+          "s0": 0,
+          "s1": 3.1,
+          "y0": 0,
+          "y1": 7.6,
+          "openings": [
+            {
+              "kind": "door",
+              "s": 2.12,
+              "w": 0.89,
+              "y": 0.05,
+              "h": 2.01,
+              "depth": 0.25
+            },
+            {
+              "kind": "window",
+              "s": 1.01,
+              "w": 0.82,
+              "y": 3.69,
+              "h": 1.9,
+              "depth": 0.2
+            }
+          ],
+          "bands": [
+            {
+              "y": 7.4,
+              "h": 0.2,
+              "d": 0.12,
+              "color": "#eeece7"
+            }
+          ],
+          "balconies": [
+            {
+              "s0": 0.49,
+              "s1": 3.05,
+              "y": 3.66,
+              "depth": 0.5,
+              "thick": 0.13,
+              "corbels": 0,
+              "corbel_h": 0.4,
+              "rail_h": 1.0,
+              "color": "#d9d4ca",
+              "rail": "#2a2725"
+            }
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "photo": "survey:photos by the repository owner, Via Porcile and Via Solferino, 7 December 2026 (IMG_4263, 4264)",
+          "note": "4263 front view rectified from its vanishing points: 7.6 m (LiDAR 7.4-7.5 m), so 3.1 m wide; the potted ficus and bougainvillea, in front of the wall, stay in the photo"
+        },
+        {
+          "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",
+          "note": "heights of the roofs, ground of the streets, limits between the houses (roof steps)"
+        },
+        {
+          "photo": "dbgt:DBGT 10k Regione Sardegna, edifici",
+          "note": "front lines of the blocks"
+        },
+        {
+          "photo": "ortho:Regione Sardegna, volo costa 2022",
+          "note": "roofs"
+        }
+      ],
+      "confidence": {
+        "position": "medium along the street (±0.8 m: no LiDAR step between the houses)",
+        "height": "high",
+        "front": "high: frontal photo",
+        "sides_back": "low: plaster colour",
+        "roof": "low: flat, as the photos' skylines and the orthophoto"
+      }
+    },
+    {
+      "id": "POR-PINK2",
+      "slug": "via_solferino_palazzo_rosa",
+      "name": "Via Solferino, the pink palazzo of the triangular block (corner of Via Porcile)",
+      "street": "Via Solferino",
+      "civic": [],
+      "footprint": [
+        [
+          3321.3,
+          -709.6
+        ],
+        [
+          3307.9,
+          -709.1
+        ],
+        [
+          3318.7,
+          -696.4
+        ],
+        [
+          3319.7,
+          -696.4
+        ]
+      ],
+      "y": 4.6,
+      "walls": "#e9b7a8",
+      "eave": 11.6,
+      "roof": {
+        "type": "flat",
+        "parapet": 0.3,
+        "color": "#b0603f"
+      },
+      "fronts": [
+        {
+          "edge": [
+            0,
+            3
+          ],
+          "s0": 0.0,
+          "s1": 13.3,
+          "y0": -1.3,
+          "y1": 11.5,
+          "fills": [
+            [
+              0.0,
+              -1.3,
+              13.3,
+              2.0,
+              "#a29d93"
+            ]
+          ],
+          "parts": [
+            {
+              "photo": "archiotto-via-portcile-via-garibaldi/IMG_4266.jpg",
+              "quad": [
+                [
+                  1974,
+                  351
+                ],
+                [
+                  3368,
+                  1159
+                ],
+                [
+                  4306,
+                  4695
+                ],
+                [
+                  1692,
+                  5389
+                ]
+              ],
+              "s0": 0,
+              "s1": 6.5,
+              "y0": -1.3,
+              "y1": 11.5
+            },
+            {
+              "photo": "archiotto-via-portcile-via-garibaldi/IMG_4261.jpg",
+              "quad": [
+                [
+                  43,
+                  502
+                ],
+                [
+                  3294,
+                  244
+                ],
+                [
+                  4505,
+                  4888
+                ],
+                [
+                  -2395,
+                  4366
+                ]
+              ],
+              "s0": 2.4216931216931226,
+              "s1": 13.3,
+              "y0": 0,
+              "y1": 11.5
+            }
+          ],
+          "openings": [
+            {
+              "kind": "door",
+              "s": 9.71,
+              "w": 1.03,
+              "y": 0.08,
+              "h": 2.13,
+              "depth": 0.25
+            },
+            {
+              "kind": "window",
+              "s": 6.05,
+              "w": 0.93,
+              "y": 4.25,
+              "h": 1.54,
+              "depth": 0.2
+            },
+            {
+              "kind": "window",
+              "s": 9.72,
+              "w": 0.94,
+              "y": 4.25,
+              "h": 1.54,
+              "depth": 0.2
+            },
+            {
+              "kind": "window",
+              "s": 6.05,
+              "w": 1.1,
+              "y": 7.75,
+              "h": 1.71,
+              "depth": 0.2
+            },
+            {
+              "kind": "window",
+              "s": 9.71,
+              "w": 1.11,
+              "y": 7.75,
+              "h": 1.71,
+              "depth": 0.2
+            }
+          ],
+          "bands": [
+            {
+              "y": 6.47,
+              "h": 0.15,
+              "d": 0.08,
+              "color": "#f1ece4"
+            },
+            {
+              "y": 10.9,
+              "h": 0.6,
+              "d": 0.3,
+              "color": "#f1ece4"
+            }
+          ],
+          "balconies": [
+            {
+              "s0": 5.07,
+              "s1": 7.12,
+              "y": 4.25,
+              "depth": 0.6,
+              "thick": 0.13,
+              "corbels": 2,
+              "corbel_h": 0.4,
+              "rail_h": 1.0,
+              "color": "#ecebe5",
+              "rail": "#f2f0ea"
+            },
+            {
+              "s0": 4.22,
+              "s1": 7.12,
+              "y": 7.66,
+              "depth": 0.6,
+              "thick": 0.13,
+              "corbels": 2,
+              "corbel_h": 0.4,
+              "rail_h": 1.0,
+              "color": "#ecebe5",
+              "rail": "#f2f0ea"
+            }
+          ],
+          "mask": [
+            [
+              6.52,
+              3.4,
+              7.71,
+              5.3,
+              "left"
+            ]
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "photo": "survey:photos by the repository owner, Via Porcile and Via Solferino, 7 December 2026 (IMG_4261, 4266, 4262, 4268, 4259)",
+          "note": "the Via Solferino front pieced from two photos rectified from their vanishing points: the northern 10.9 m from 4261 (11.5 m to the cornice, LiDAR 11.7-12.3 m), the southern end from 4266; the street falls 1.3 m along it (DTM), the grey stone base as photographed; the lantern modelled apart; the sides on Via Porcile and Via San Martino in plaster"
+        },
+        {
+          "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",
+          "note": "heights of the roofs, ground of the streets, limits between the houses (roof steps)"
+        },
+        {
+          "photo": "dbgt:DBGT 10k Regione Sardegna, edifici",
+          "note": "front lines of the blocks"
+        },
+        {
+          "photo": "ortho:Regione Sardegna, volo costa 2022",
+          "note": "roofs"
+        }
+      ],
+      "confidence": {
+        "position": "high (the DBGT block outline)",
+        "height": "high",
+        "front": "high for the northern part (frontal photo), medium for the southern end (smaller in 4266)",
+        "sides_back": "low: plaster colour",
+        "roof": "low: flat, as the photos' skylines and the orthophoto"
+      }
+    },
+    {
+      "id": "POR-YEL",
+      "slug": "via_san_martino_angolo",
+      "name": "Via San Martino, the yellow corner house with the grey base",
+      "street": "Via San Martino",
+      "civic": [],
+      "footprint": [
+        [
+          3316.0,
+          -691.7
+        ],
+        [
+          3312.5,
+          -695.7
+        ],
+        [
+          3308.0,
+          -691.75
+        ],
+        [
+          3308.0,
+          -687.7
+        ],
+        [
+          3315.7,
+          -687.6
+        ]
+      ],
+      "y": 2.6,
+      "walls": "#eab765",
+      "eave": 11.0,
+      "roof": {
+        "type": "flat",
+        "parapet": 0.3
+      },
+      "fronts": [
+        {
+          "edge": [
+            0,
+            1
+          ],
+          "photo": "archiotto-via-portcile-via-garibaldi/IMG_4267.jpg",
+          "quad": [
+            [
+              1985,
+              3
+            ],
+            [
+              3759,
+              510
+            ],
+            [
+              4932,
+              4635
+            ],
+            [
+              1799,
+              4981
+            ]
+          ],
+          "s0": 0,
+          "s1": 5.3,
+          "y0": 0,
+          "y1": 10.5,
+          "openings": [
+            {
+              "kind": "door",
+              "s": 2.69,
+              "w": 0.89,
+              "y": 0.64,
+              "h": 2.22,
+              "depth": 0.25
+            }
+          ],
+          "bands": [
+            {
+              "y": 10.81,
+              "h": 0.3,
+              "d": 0.2,
+              "color": "#f0e3c4"
+            }
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "photo": "survey:photos by the repository owner, Via Porcile and Via Solferino, 7 December 2026 (IMG_4267, 4269, 4266)",
+          "note": "4267 rectified from its vanishing points, the side along Via San Martino from the corner (5.3 m of it); 11 m (LiDAR 11.6 m); the other sides in plaster"
+        },
+        {
+          "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",
+          "note": "heights of the roofs, ground of the streets, limits between the houses (roof steps)"
+        },
+        {
+          "photo": "dbgt:DBGT 10k Regione Sardegna, edifici",
+          "note": "front lines of the blocks"
+        },
+        {
+          "photo": "ortho:Regione Sardegna, volo costa 2022",
+          "note": "roofs"
+        }
+      ],
+      "confidence": {
+        "position": "high at the corner (DBGT)",
+        "height": "medium",
+        "front": "medium: one oblique photo, the side towards Via Garibaldi in plaster",
+        "sides_back": "low: plaster colour",
+        "roof": "low: flat, as the photos' skylines and the orthophoto"
+      }
+    }
+  ]
+}

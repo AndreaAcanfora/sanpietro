@@ -178,7 +178,7 @@ async function main() {
   }
   for (const h of heroes.heroes) places.unshift({ name: h.name, x: h.x, z: h.z, y: 0, kind: 'piazza' });
   { const [x, , z] = ferry.spot('quay'); places.unshift({ name: 'Traghetto GB Conte', x, z, y: 0, kind: 'traghetto', yaw: ferry.at.yaw }); }
-  const community = new Models();
+  const community = new Models(daynight.lamps);
   await community.init();
   scene.add(community.group);
   if (community.treeExclusions.length) trees.setExclusions([...heroes.exclusions, ...community.treeExclusions]);
@@ -190,7 +190,7 @@ async function main() {
   if (community.models.length) {
     $('credits').textContent += ' · Models: ' + community.models.map((m) => `${m.name} (${m.author}, ${m.license})`).join(', ');
   }
-  const islandLamps = await loadLamps(daynight.lamps, heroes.exclusions);
+  const islandLamps = await loadLamps(daynight.lamps, [...heroes.exclusions, ...community.lampExclusions]);
   scene.add(islandLamps.group);
   // object editor (E / ✎) and the warm lights of the nearest lamps
   const editor = new Editor(scene, terrain, daynight.lamps, islandLamps, coarse);
@@ -508,7 +508,7 @@ async function main() {
     player.update(dt);
     character.update(dt);
     editor.update();
-    lampLights.update(dt, editor, player.pos.x, player.pos.z);
+    lampLights.update(dt, editor, player.pos.x, player.pos.z, community.lights);
     others.update(dt);
     voice?.update(dt);
     poseT += dt;

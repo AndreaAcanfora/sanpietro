@@ -1,0 +1,70 @@
+{
+  "name": "Via Porcile 41, the mint house with the white stair",
+  "x": 3337.79,
+  "z": -719.46,
+  "yaw": 0.0,
+  "carve": [
+    [
+      [
+        -2.49,
+        4.61
+      ],
+      [
+        2.51,
+        4.46
+      ],
+      [
+        2.56,
+        6.26
+      ],
+      [
+        -2.44,
+        6.41
+      ]
+    ]
+  ],
+  "collide": [
+    {
+      "poly": [
+        [
+          -2.49,
+          -4.54
+        ],
+        [
+          2.51,
+          -4.54
+        ],
+        [
+          2.51,
+          4.46
+        ],
+        [
+          -2.49,
+          4.61
+        ]
+      ],
+      "top": 10.5
+    }
+  ],
+  "license": "CC BY-SA 4.0",
+  "author": "Francesco",
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Via Porcile and Via Solferino, 7 December 2026 (IMG_4254, 4252)",
+      "note": "4254 front view rectified from its vanishing points: 10.5 m to the cornice (LiDAR 10.9 m), so 5.0 m wide; its left edge, hidden in the photo, from the windows' symmetry; the white stair and railing modelled apart"
+    },
+    {
+      "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",
+      "note": "heights of the roofs, ground of the streets, limits between the houses (roof steps)"
+    },
+    {
+      "photo": "dbgt:DBGT 10k Regione Sardegna, edifici",
+      "note": "front lines of the blocks"
+    },
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "roofs"
+    }
+  ],
+  "y": 3.75
+}

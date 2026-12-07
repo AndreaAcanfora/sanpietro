@@ -1,0 +1,70 @@
+{
+  "name": "Via Porcile, the pink house with the stone ground floor",
+  "x": 3344.72,
+  "z": -719.57,
+  "yaw": 0.0,
+  "carve": [
+    [
+      [
+        -4.42,
+        4.57
+      ],
+      [
+        4.48,
+        4.27
+      ],
+      [
+        4.54,
+        6.07
+      ],
+      [
+        -4.36,
+        6.37
+      ]
+    ]
+  ],
+  "collide": [
+    {
+      "poly": [
+        [
+          -4.42,
+          -4.43
+        ],
+        [
+          4.48,
+          -4.43
+        ],
+        [
+          4.48,
+          4.27
+        ],
+        [
+          -4.42,
+          4.57
+        ]
+      ],
+      "top": 8.0
+    }
+  ],
+  "license": "CC BY-SA 4.0",
+  "author": "Francesco",
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Via Porcile and Via Solferino, 7 December 2026 (IMG_4258, 4254)",
+      "note": "4258 front view rectified from its vanishing points: 8.0 m to the cornice (4254: 2.7 m lower than the mint house), 9.2 m wide (LiDAR roof steps); its first 0.6 m, out of the photo, plaster"
+    },
+    {
+      "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",
+      "note": "heights of the roofs, ground of the streets, limits between the houses (roof steps)"
+    },
+    {
+      "photo": "dbgt:DBGT 10k Regione Sardegna, edifici",
+      "note": "front lines of the blocks"
+    },
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "roofs"
+    }
+  ],
+  "y": 3.2
+}

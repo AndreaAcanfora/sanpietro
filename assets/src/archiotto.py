@@ -356,7 +356,7 @@ def furniture():
     B = Builder()
     blue, terra, leaf = M(B, "blue", BLUE, 0.6), M(B, "terracotta", TERRACOTTA, 0.9), M(B, "leaf", LEAF, 0.9)
     iron, white, grey = M(B, "iron", IRON, 0.6, 0.4), M(B, "limewash", WHITE, 0.9), M(B, "cast_iron", "#5b6064", 0.55, 0.5)
-    trunk, glass = M(B, "trunk", "#6e5a43", 0.95), M(B, "lamp_glass", "#efe6c8", 0.3)
+    trunk = M(B, "trunk", "#6e5a43", 0.95)
     tread = M(B, "tread", TREAD, 0.8)
     collide = []
 
@@ -460,19 +460,7 @@ def furniture():
             B.add(leaf, place(B, head, X, Z, F, y0))
         solid(X, Z, 0.35, 1.0 + ground(X, Z) - y0)
 
-    # wall lanterns: black iron, on a scrolled arm 55 cm from the wall, at the grey-green house's corner (IMG_4240,
-    # 4241) and on the east wall of the upper lane (IMG_4237)
-    def lantern():
-        parts = [trimesh.creation.box((0.03, 0.03, 0.6)).apply_translation((0, 0.0, 0.3)),
-                 trimesh.creation.box((0.02, 0.02, 0.45)).apply_transform(trimesh.transformations.rotation_matrix(0.75, (1, 0, 0))).apply_translation((0, -0.17, 0.17)),
-                 trimesh.creation.cylinder(radius=0.012, height=0.12, sections=5).apply_translation((0, -0.06, 0.55)),
-                 trimesh.creation.cone(radius=0.17, height=0.14, sections=6).apply_translation((0, -0.14, 0.55)),
-                 trimesh.creation.cylinder(radius=0.09, height=0.06, sections=6).apply_translation((0, -0.52, 0.55))]
-        return trimesh.util.concatenate(parts), trimesh.creation.cylinder(radius=0.12, height=0.3, sections=6).apply_translation((0, -0.32, 0.55))
-    for (X, Z), rot, hgt in ((G(0.35, 0.0), rot_g, 3.5), (UP.world(UP_W / 2 + 0.15, -3.0), UP.yaw - math.pi / 2, 3.9)):
-        frame_m, glass_m = lantern()
-        B.add(iron, place(B, frame_m, X, Z, F, y0, rot, lift=hgt))
-        B.add(glass, place(B, glass_m, X, Z, F, y0, rot, lift=hgt))
+    # the two wall lanterns of the lane are in lampioni_porcile (assets/src/porcile.py): they light up at night
 
     # the low white railing in front of the door of no. 16 (IMG_4238): 1.75 m along the front, 0.65 m out, 1 m high
     H1a, H1b = (3322.92, -723.4), (3323.3, -727.3)
@@ -503,7 +491,7 @@ def furniture():
     B.add(M(B, "sign_brown", "#3b3a2e", 0.6), place(B, brown, SX, SZ, F, y0, rot_s))
 
     write("archiotto_arredi", B, {
-        "name": "The Archiotto: chairs, fountain, planters, yuccas, lanterns and signs",
+        "name": "The Archiotto: chairs, fountain, planters, yuccas and signs",
         "x": F.x, "z": F.z, "y": y0, "yaw": 0.0, "collide": collide,
         "sources": [
             {"photo": SRC + " (IMG_4236, 4237, 4239, 4241-4243, 4247)", "note": "objects as photographed; positions from the "

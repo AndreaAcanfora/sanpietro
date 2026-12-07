@@ -91,6 +91,9 @@ def main():
             placed[-1]["clear_trees"] = m["clear_trees"]
         if m.get("collide"):
             placed[-1]["collide"] = m["collide"]
+        for k in ("lights", "clear_lamps"):
+            if m.get(k):
+                placed[-1][k] = m[k]
     write_json(OUT / "models.json", placed)
     print(f"{len(placed)} models")
 
