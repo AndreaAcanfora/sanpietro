@@ -65,8 +65,11 @@ The first load downloads about 30-60 MB around the start point; the rest streams
   protected for 2 s. Aim, ready, recoil, reload, hit, walking sideways and backwards while aiming, and falling
   dead are animated in code; the pistol and its sounds are made in code too (`client/src/weapon.ts`).
 - **Characters**: six rigged CC0 characters by Grab3D (bather, fisherman, young man, manager,
-  hiker, mechanic), chosen at the first start and remembered by the browser; the other players see
-  the one you picked. Sources: `client/public/characters/SOURCES.md`.
+  hiker, mechanic); the other players see the one you picked. Sources: `client/public/characters/SOURCES.md`.
+- **Start screen** (`client/src/start.ts`): name and character are chosen and confirmed while the island loads
+  behind it, and nobody enters the game without both; later visits show them with *Impostazioni* to change them.
+  They cannot change during a game. With **Google sign-in** they are kept in the player's account on the game
+  server and follow them to other devices (setup: `server/README.md`).
 
 ## Run it
 

@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync } from 'fs';
-import { CHARACTERS, DEFAULT_CHARACTER, characterById, storeCharacter, storedCharacter } from '../src/characters';
+import { CHARACTERS, DEFAULT_CHARACTER, characterById } from '../src/characters';
 
 const DIR = new URL('../public/characters/', import.meta.url);
-const memory = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) }; };
 /** the JSON chunk of a GLB */
 const gltf = (f: string) => { const b = readFileSync(new URL(f, DIR)); return JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString()); };
 
@@ -12,15 +11,6 @@ describe('characters', () => {
     expect(characterById(undefined).id).toBe(DEFAULT_CHARACTER);
     expect(characterById('<img onerror=x>').id).toBe(DEFAULT_CHARACTER);
     expect(characterById('pescatore').name).toBe('Pescatore');
-  });
-
-  it('the choice is remembered; nothing chosen yet reads as null', () => {
-    const s = memory();
-    expect(storedCharacter(s)).toBeNull();
-    storeCharacter('escursionista', s);
-    expect(storedCharacter(s)).toBe('escursionista');
-    s.setItem('sanpietro-character', 'removed-one');
-    expect(storedCharacter(s)).toBeNull();
   });
 
   it('ids are unique and safe in HTML and URLs', () => {

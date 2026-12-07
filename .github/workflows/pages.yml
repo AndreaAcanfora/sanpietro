@@ -47,6 +47,7 @@ jobs:
         working-directory: client
         env:
           VITE_SYNC_URL: ${{ vars.SYNC_URL }}
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: client/dist
