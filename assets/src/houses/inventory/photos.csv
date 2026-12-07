@@ -11,9 +11,9 @@ archiotto-via-portcile-via-garibaldi/IMG_4244.jpg,2026:12:07 13:03:43,24,39.1461
 archiotto-via-portcile-via-garibaldi/IMG_4245.jpg,2026:12:07 13:04:02,24,39.146172,8.306572,3328.3,-726.6,97,10.5,Grey-green house and lane towards Via Porcile,ARC-H3 ARC-STEPS,"base colour of ARC-H3, railings"
 archiotto-via-portcile-via-garibaldi/IMG_4246.jpg,2026:12:07 13:04:14,24,39.146031,8.306567,3327.7,-710.9,95,11.8,Stairs up to the arch from below,ARC-STEPS ARC-ARCH ARC-ENO POR-S1,stairs; ARC-ENO upper-floor texture; EXIF heading wrong (the view looks about north)
 archiotto-via-portcile-via-garibaldi/IMG_4247.jpg,2026:12:07 13:04:22,24,39.146014,8.306594,3330.1,-709.0,313,12.3,"Via Porcile corner: pink striped house, signs, scooter (plate not used)",POR-S1 ARC-FURN,POR-S1 texture (scooter and its plate masked); signs
-archiotto-via-portcile-via-garibaldi/IMG_4248.jpg,2026:12:07 13:04:28,24,39.146014,8.306533,3324.8,-709.0,305,12.1,"Via Porcile: striped house with external stair, parked car",POR-S1 POR-S2 POR-FURN,"POR-S2 stair (parked car, plate not used)"
+archiotto-via-portcile-via-garibaldi/IMG_4248.jpg,2026:12:07 13:04:28,24,39.146014,8.306533,3324.8,-709.0,305,12.1,"Via Porcile: striped house with external stair, parked car",POR-S1 POR-S2 POR-FURN VEH-POR,"POR-S2 stair (parked car, plate not used)"
 archiotto-via-portcile-via-garibaldi/IMG_4249.jpg,2026:12:07 13:04:34,14,39.14605,8.306475,3319.8,-713.1,325,11.8,Via Porcile: same houses from the west,POR-S2 POR-LAV POR-LAMP,POR-S2 texture (front view from its vanishing points); lantern
-archiotto-via-portcile-via-garibaldi/IMG_4250.jpg,2026:12:07 13:04:40,14,39.146072,8.306425,3315.5,-715.6,331,12.4,"Via Porcile: lavender house, garage door and red door, parked car (plate to mask)",POR-LAV POR-LAMP,POR-LAV texture (car and plate masked); lantern
+archiotto-via-portcile-via-garibaldi/IMG_4250.jpg,2026:12:07 13:04:40,14,39.146072,8.306425,3315.5,-715.6,331,12.4,"Via Porcile: lavender house, garage door and red door, parked car (plate to mask)",POR-LAV POR-LAMP VEH-POR,POR-LAV texture (car and plate masked); lantern
 archiotto-via-portcile-via-garibaldi/IMG_4251.jpg,2026:12:07 13:04:53,14,39.146019,8.306522,3323.9,-709.7,350,12.2,"Via Porcile: white stairs, green house",POR-ORA ARC-STEPS POR-LAMP,context; lantern; EXIF heading wrong (the view looks east)
 archiotto-via-portcile-via-garibaldi/IMG_4252.jpg,2026:12:07 13:05:00,24,39.146022,8.306561,3327.2,-710.0,86,12.0,Via Porcile looking east,POR-ORA POR-MINT POR-LAMP,lantern bracket; EXIF heading as photographed
 archiotto-via-portcile-via-garibaldi/IMG_4253.jpg,2026:12:07 13:05:05,24,39.146039,8.306628,3333.0,-711.8,197,11.4,Via Porcile 54 (green) and the street east,POR-054 POR-ORA,context; EXIF heading wrong (the view looks east)
@@ -38,7 +38,7 @@ archiotto-via-portcile-via-garibaldi/IMG_4271.jpg,2026:12:07 13:07:23,24,39.1457
 archiotto-via-portcile-via-garibaldi/IMG_4272.jpg,2026:12:07 13:07:27,14,39.145783,8.306525,3323.9,-683.5,234,9.0,"Pink four-storey house with garage, mirror, parking sign",GAR-W1,"facade, oblique"
 archiotto-via-portcile-via-garibaldi/IMG_4273.jpg,2026:12:07 13:07:32,14,39.145733,8.306531,3324.3,-677.9,264,9.5,"Same house, front",GAR-W1,"facade, frontal"
 archiotto-via-portcile-via-garibaldi/IMG_4274.jpg,2026:12:07 13:07:34,14,39.145736,8.306528,3324.1,-678.2,241,9.7,"Same house, oblique",GAR-W1,facade
-archiotto-via-portcile-via-garibaldi/IMG_4275.jpg,2026:12:07 13:07:39,14,39.145694,8.306525,3323.8,-673.6,140,10.1,"Red house and cream house, green doors",GAR-RED GAR-CREAM,facade
+archiotto-via-portcile-via-garibaldi/IMG_4275.jpg,2026:12:07 13:07:39,14,39.145694,8.306525,3323.8,-673.6,140,10.1,"Red house and cream house, green doors",GAR-RED GAR-CREAM GAR-LAMP,facade
 archiotto-via-portcile-via-garibaldi/IMG_4276.jpg,2026:12:07 13:07:41,14,39.145706,8.306525,3323.8,-674.8,77,10.5,Red house with white balconies,GAR-RED,"facade, frontal"
 archiotto-via-portcile-via-garibaldi/IMG_4277.jpg,2026:12:07 13:07:53,24,39.145803,8.306486,3320.6,-685.7,251,10.4,Lane with bins and a dehors,GAR-*,context
 archiotto-via-portcile-via-garibaldi/IMG_4278.jpg,2026:12:07 13:07:58,14,39.145808,8.306472,3319.4,-686.3,334,9.3,Yellow house with balconies,GAR-YEL,"facade, oblique"
@@ -46,26 +46,26 @@ archiotto-via-portcile-via-garibaldi/IMG_4279.jpg,2026:12:07 13:08:04,24,39.1457
 archiotto-via-portcile-via-garibaldi/IMG_4280.jpg,2026:12:07 13:08:30,14,39.145817,8.306519,3323.5,-687.2,158,9.4,"Via Garibaldi west: orange house, car and scooter",GAR-ORA,facade
 archiotto-via-portcile-via-garibaldi/IMG_4281.jpg,2026:12:07 13:08:37,14,39.145794,8.306544,3325.6,-684.7,18,9.5,"White house tower, pink house",GAR-WHITE,facade
 archiotto-via-portcile-via-garibaldi/IMG_4282.jpg,2026:12:07 13:08:41,14,39.145806,8.306572,3328.0,-685.9,44,9.5,"Pink and white houses, balconies",GAR-PINK,"facade, oblique"
-archiotto-via-portcile-via-garibaldi/IMG_4283.jpg,2026:12:07 13:08:49,14,39.145817,8.306594,3329.9,-687.1,156,10.1,"Light blue house between pink and orange, cars",GAR-BLUE,"facade, frontal"
-archiotto-via-portcile-via-garibaldi/IMG_4284.jpg,2026:12:07 13:08:55,14,39.145817,8.306658,3335.5,-687.1,146,10.3,"Salmon house with yellow trims, cars",GAR-SAL,facade
-archiotto-via-portcile-via-garibaldi/IMG_4285.jpg,2026:12:07 13:08:58,14,39.145808,8.306672,3336.6,-686.1,122,9.5,"Via Garibaldi looking east, cars",GAR-*,context
+archiotto-via-portcile-via-garibaldi/IMG_4283.jpg,2026:12:07 13:08:49,14,39.145817,8.306594,3329.9,-687.1,156,10.1,"Light blue house between pink and orange, cars",GAR-BLUE VEH-GAR GAR-LAMP,"facade, frontal"
+archiotto-via-portcile-via-garibaldi/IMG_4284.jpg,2026:12:07 13:08:55,14,39.145817,8.306658,3335.5,-687.1,146,10.3,"Salmon house with yellow trims, cars",GAR-SAL VEH-GAR,facade
+archiotto-via-portcile-via-garibaldi/IMG_4285.jpg,2026:12:07 13:08:58,14,39.145808,8.306672,3336.6,-686.1,122,9.5,"Via Garibaldi looking east, cars",GAR-* VEH-GAR,context
 archiotto-via-portcile-via-garibaldi/IMG_4286.jpg,2026:12:07 13:09:03,14,39.145806,8.306714,3340.2,-685.8,325,8.2,White houses with blue and brown doors,GAR-WB1 GAR-WB2,"facade, oblique"
 archiotto-via-portcile-via-garibaldi/IMG_4287.jpg,2026:12:07 13:09:05,14,39.145806,8.306719,3340.7,-685.8,6,7.9,"White house, balconies, brown door",GAR-WB2,"facade, frontal"
 archiotto-via-portcile-via-garibaldi/IMG_4288.jpg,2026:12:07 13:09:10,14,39.145814,8.30675,3343.4,-686.7,15,8.5,White house with blue garage door,GAR-WB3,"facade, frontal"
 archiotto-via-portcile-via-garibaldi/IMG_4289.jpg,2026:12:07 13:09:12,14,39.145797,8.306764,3344.6,-684.9,56,8.9,Lane door and street east,GAR-*,context
-archiotto-via-portcile-via-garibaldi/IMG_4290.jpg,2026:12:07 13:09:17,14,39.145803,8.306794,3347.2,-685.4,163,9.1,"Pink palazzo above red ground floor, car",GAR-PAL1,"facade, frontal"
+archiotto-via-portcile-via-garibaldi/IMG_4290.jpg,2026:12:07 13:09:17,14,39.145803,8.306794,3347.2,-685.4,163,9.1,"Pink palazzo above red ground floor, car",GAR-PAL1 VEH-GAR,"facade, frontal"
 archiotto-via-portcile-via-garibaldi/IMG_4291.jpg,2026:12:07 13:09:20,14,39.145775,8.306817,3349.1,-682.4,157,9.4,Mun Giardin and pink palazzo,GAR-MUN GAR-PAL1,facade
 archiotto-via-portcile-via-garibaldi/IMG_4292.jpg,2026:12:07 13:09:23,14,39.145783,8.306864,3353.2,-683.2,165,9.9,"Mun Giardin bar, red facade",GAR-MUN,"facade, frontal"
-archiotto-via-portcile-via-garibaldi/IMG_4293.jpg,2026:12:07 13:09:26,14,39.145783,8.306903,3356.5,-683.2,152,10.0,"Red palazzo and Mun Giardin, car (plate not used)",GAR-MUN GAR-RED2,facade
-archiotto-via-portcile-via-garibaldi/IMG_4294.jpg,2026:12:07 13:09:39,14,39.145786,8.306872,3353.9,-683.5,316,10.3,White houses and orange house with green net,GAR-ORA2,"facade, oblique"
-archiotto-via-portcile-via-garibaldi/IMG_4295.jpg,2026:12:07 13:09:40,14,39.145794,8.306853,3352.2,-684.5,345,10.7,"Orange house with green net (temporary, excluded)",GAR-ORA2,facade
-archiotto-via-portcile-via-garibaldi/IMG_4296.jpg,2026:12:07 13:09:42,14,39.145803,8.306858,3352.7,-685.4,27,10.6,"Orange house, grey stone base, doors",GAR-ORA2,facade
+archiotto-via-portcile-via-garibaldi/IMG_4293.jpg,2026:12:07 13:09:26,14,39.145783,8.306903,3356.5,-683.2,152,10.0,"Red palazzo and Mun Giardin, car (plate not used)",GAR-MUN GAR-RED2 VEH-GAR,facade
+archiotto-via-portcile-via-garibaldi/IMG_4294.jpg,2026:12:07 13:09:39,14,39.145786,8.306872,3353.9,-683.5,316,10.3,White houses and orange house with green net,GAR-ORA2 GAR-LAMP,"facade, oblique"
+archiotto-via-portcile-via-garibaldi/IMG_4295.jpg,2026:12:07 13:09:40,14,39.145794,8.306853,3352.2,-684.5,345,10.7,"Orange house with green net (temporary, excluded)",GAR-ORA2 GAR-LAMP,facade
+archiotto-via-portcile-via-garibaldi/IMG_4296.jpg,2026:12:07 13:09:42,14,39.145803,8.306858,3352.7,-685.4,27,10.6,"Orange house, grey stone base, doors",GAR-ORA2 GAR-LAMP,facade
 archiotto-via-portcile-via-garibaldi/IMG_4297.jpg,2026:12:07 13:09:46,14,39.145797,8.306919,3358.0,-684.7,19,10.3,"Orange house and yellow house, garage",GAR-ORA2 GAR-YEL2,facade
 archiotto-via-portcile-via-garibaldi/IMG_4298.jpg,2026:12:07 13:09:48,14,39.145789,8.306933,3359.2,-683.8,39,10.6,Yellow house and street towards Toglo,GAR-YEL2,"facade, oblique"
 archiotto-via-portcile-via-garibaldi/IMG_4299.jpg,2026:12:07 13:09:57,14,39.145775,8.307033,3367.8,-682.2,35,11.3,Building with stone cladding and red door (Toglo),GAR-TOG,facade
 archiotto-via-portcile-via-garibaldi/IMG_4300.jpg,2026:12:07 13:10:12,14,39.145797,8.307119,3375.3,-684.6,6,9.3,"Yellow house with green balconies, bloom shop",GAR-BLO,"facade, frontal"
-archiotto-via-portcile-via-garibaldi/IMG_4301.jpg,2026:12:07 13:10:19,14,39.145794,8.307181,3380.6,-684.3,23,8.0,Yellow house and start of the pink palazzo,GAR-BLO GAR-PINK13,facade
-archiotto-via-portcile-via-garibaldi/IMG_4302.jpg,2026:12:07 13:10:26,14,39.145803,8.307244,3386.1,-685.2,23,7.1,"Pink palazzo, civic 13 and 11 (car at right: plate to mask)",GAR-PINK13,"facade, oblique"
+archiotto-via-portcile-via-garibaldi/IMG_4301.jpg,2026:12:07 13:10:19,14,39.145794,8.307181,3380.6,-684.3,23,8.0,Yellow house and start of the pink palazzo,GAR-BLO GAR-PINK13 GAR-LAMP,facade
+archiotto-via-portcile-via-garibaldi/IMG_4302.jpg,2026:12:07 13:10:26,14,39.145803,8.307244,3386.1,-685.2,23,7.1,"Pink palazzo, civic 13 and 11 (car at right: plate to mask)",GAR-PINK13 GAR-LAMP,"facade, oblique"
 archiotto-via-portcile-via-garibaldi/IMG_4303.jpg,2026:12:07 13:10:29,14,39.145803,8.30725,3386.6,-685.1,31,6.9,"Pink palazzo, west part",GAR-PINK13,"facade, oblique"
 archiotto-via-portcile-via-garibaldi/IMG_4304.jpg,2026:12:07 13:10:34,14,39.145803,8.307372,3397.1,-685.1,7,6.5,"Pink palazzo, nichotel (7) and Farmacia d'Atri (5)",GAR-PINK7,facade
 archiotto-via-portcile-via-garibaldi/IMG_4305.jpg,2026:12:07 13:10:36,14,39.145814,8.307356,3395.7,-686.3,20,6.5,"Pink palazzo, nichotel and pharmacy",GAR-PINK7,"facade, oblique"
@@ -76,29 +76,29 @@ archiotto-via-portcile-via-garibaldi/IMG_4309.jpg,2026:12:07 13:11:01,24,39.1457
 archiotto-via-portcile-via-garibaldi/IMG_4310.jpg,2026:12:07 13:11:10,24,39.145789,8.3076,3416.8,-683.4,113,7.3,"Harbour: dehors pergola, parking sign",HAR-PERG,furniture
 archiotto-via-portcile-via-garibaldi/IMG_4311.jpg,2026:12:07 13:11:13,24,39.145794,8.307594,3416.3,-684.0,238,7.6,"Harbour: pergola and buildings on the piazza, car (plate not used)",HAR-PERG HAR-BLUE HAR-PINK,facade
 archiotto-via-portcile-via-garibaldi/IMG_4312.jpg,2026:12:07 13:11:21,14,39.145747,8.307553,3412.7,-678.8,272,8.0,"Harbour: pergola, barrels, pink building",HAR-PERG HAR-PINK,furniture
-archiotto-via-portcile-via-garibaldi/IMG_4313.jpg,2026:12:07 13:11:26,14,39.145706,8.307556,3412.9,-674.2,253,8.4,"Harbour: light-blue and pink buildings, tactile paving",HAR-BLUE HAR-PINK,facade
-archiotto-via-portcile-via-garibaldi/IMG_4314.jpg,2026:12:07 13:11:28,14,39.145711,8.30755,3412.4,-674.8,230,8.9,"Harbour: same buildings, palm",HAR-BLUE HAR-PINK,facade
+archiotto-via-portcile-via-garibaldi/IMG_4313.jpg,2026:12:07 13:11:26,14,39.145706,8.307556,3412.9,-674.2,253,8.4,"Harbour: light-blue and pink buildings, tactile paving",HAR-BLUE HAR-PINK HAR-PERG,facade
+archiotto-via-portcile-via-garibaldi/IMG_4314.jpg,2026:12:07 13:11:28,14,39.145711,8.30755,3412.4,-674.8,230,8.9,"Harbour: same buildings, palm",HAR-BLUE HAR-PINK HAR-PERG,facade
 archiotto-via-portcile-via-garibaldi/IMG_4315.jpg,2026:12:07 13:11:33,14,39.145703,8.307519,3409.8,-673.9,98,9.4,"Harbour: pergola, lamp with five lights",HAR-PERG HAR-LAMP,furniture
 archiotto-via-portcile-via-garibaldi/IMG_4316.jpg,2026:12:07 13:11:38,14,39.145667,8.307533,3410.9,-669.9,158,9.3,"Harbour: the oval flower bed during the works (fences, cabin)",HAR-AIUOLA,"flower bed (used, finished state)"
-archiotto-via-portcile-via-garibaldi/IMG_4317.jpg,2026:12:07 13:11:53,14,39.145789,8.307483,3406.7,-683.5,301,10.1,"South of Via Garibaldi: orange building, car (plate not used)",GAR-S1,facade
+archiotto-via-portcile-via-garibaldi/IMG_4317.jpg,2026:12:07 13:11:53,14,39.145789,8.307483,3406.7,-683.5,301,10.1,"South of Via Garibaldi: orange building, car (plate not used)",GAR-S1 GAR-LAMP,facade
 archiotto-via-portcile-via-garibaldi/IMG_4318.jpg,2026:12:07 13:11:59,14,39.145786,8.307378,3397.6,-683.2,214,9.0,"Orange building with balconies, bins, bicycle",GAR-S1,"facade, oblique"
 archiotto-via-portcile-via-garibaldi/IMG_4319.jpg,2026:12:07 13:12:03,14,39.145797,8.307303,3391.1,-684.5,221,9.5,"Lane with tables, orange buildings",GAR-S2,context
 archiotto-via-portcile-via-garibaldi/IMG_4320.jpg,2026:12:07 13:12:08,24,39.145797,8.307283,3389.4,-684.5,238,8.4,Pizzeria Lo Scugnizzo entrance,GAR-S2,facade
 archiotto-via-portcile-via-garibaldi/IMG_4321.jpg,2026:12:07 13:12:14,14,39.145808,8.307219,3383.9,-685.8,200,7.7,"Red palazzo with pilasters, tables",GAR-S3,facade
 archiotto-via-portcile-via-garibaldi/IMG_4322.jpg,2026:12:07 13:12:17,14,39.145775,8.307206,3382.7,-682.1,209,7.2,Red palazzo with pilasters,GAR-S3,"facade, oblique"
-archiotto-via-portcile-via-garibaldi/IMG_4323.jpg,2026:12:07 13:12:21,14,39.145756,8.307158,3378.6,-680.0,205,7.0,"Red palazzo, central door",GAR-S3,facade
-archiotto-via-portcile-via-garibaldi/IMG_4324.jpg,2026:12:07 13:12:26,14,39.145733,8.307092,3372.8,-677.5,210,6.2,"Red palazzo, east end, car (plate not used)",GAR-S3,facade
+archiotto-via-portcile-via-garibaldi/IMG_4323.jpg,2026:12:07 13:12:21,14,39.145756,8.307158,3378.6,-680.0,205,7.0,"Red palazzo, central door",GAR-S3 GAR-LAMP,facade
+archiotto-via-portcile-via-garibaldi/IMG_4324.jpg,2026:12:07 13:12:26,14,39.145733,8.307092,3372.8,-677.5,210,6.2,"Red palazzo, east end, car (plate not used)",GAR-S3 GAR-LAMP,facade
 archiotto-via-portcile-via-garibaldi/IMG_4325.jpg,2026:12:07 13:12:38,48,39.145758,8.306939,3359.6,-680.4,103,5.6,Mun Giardin sign and balcony (48 mm),GAR-MUN,detail
 dietro-i-forni/IMG_4210.jpg,2026:12:05 16:22:07,24,39.1389,8.313531,3923.5,85.0,268,,"Dietro i Forni: promenade, red building, X barriers, fan palms, lamp",FOR-RED FOR-BAR FOR-PROM,geometry of barriers and promenade
 dietro-i-forni/IMG_4211.jpg,2026:12:05 16:22:18,24,39.138878,8.313489,3919.9,87.5,163,,"Dietro i Forni: X barriers, the steles, railing on the sea",FOR-BAR FOR-STELE FOR-RAIL,"barriers, steles in context"
 dietro-i-forni/IMG_4212.jpg,2026:12:05 16:22:37,24,39.138747,8.313492,3920.0,101.9,155,,"Dietro i Forni: white stele on its plinth, railing, lamps",FOR-STELE FOR-RAIL,stele geometry
 dietro-i-forni/IMG_4213.jpg,2026:12:05 16:23:26,24,39.138439,8.313461,3917.1,136.1,100,8.3,"Dietro i Forni: second stele, pine, white house wall (person, not used for textures)",FOR-STELE,stele geometry
 dietro-i-forni/IMG_4214.jpg,2026:12:05 16:23:47,24,39.138169,8.313497,3920.0,166.1,106,7.2,"Dietro i Forni: the shore and the path south, white walls",FOR-PROM,context
-piazza-pegli/IMG_4198.jpg,2026:12:05 15:49:52,24,39.142914,8.305578,3239.6,-365.7,277,7.3,"Piazza Pegli: the monument under its canopy, palms",PEG-MON PEG-PARK,context (monument already modelled)
-piazza-pegli/IMG_4199.jpg,2026:12:05 15:49:56,24,39.142883,8.305606,3242.0,-362.2,294,5.3,"Piazza Pegli, west side: row of houses behind the park, bench, lamp",PEG-W,"facade reference, far"
-piazza-pegli/IMG_4200.jpg,2026:12:05 15:49:59,24,39.142872,8.305656,3246.3,-361.0,327,5.0,"Piazza Pegli, north-west houses (yellow, beige, pink), path, benches",PEG-NW,"facade reference, far"
-piazza-pegli/IMG_4201.jpg,2026:12:05 15:50:03,24,39.142872,8.305672,3247.7,-361.0,46,4.6,"Piazza Pegli, north houses behind two trees, central path",PEG-N,"facade reference, far"
-piazza-pegli/IMG_4202.jpg,2026:12:05 15:50:09,24,39.142861,8.305719,3251.8,-359.7,43,4.5,"Piazza Pegli, north-east: yellow block, lamp, benches, palm",PEG-NE PEG-PARK,"facade reference, far"
-piazza-pegli/IMG_4203.jpg,2026:12:05 15:50:51,24,39.142631,8.305525,3234.8,-334.2,77,19.5,"Piazza Pegli park: climbing dome, seesaw, olive tree, palms",PEG-PARK,street furniture
-piazza-pegli/IMG_4204.jpg,2026:12:05 15:50:55,24,39.142617,8.305506,3233.1,-332.7,233,6.4,"Piazza Pegli park: playground slide, palms, benches; houses east",PEG-PARK PEG-E,street furniture
-piazza-pegli/IMG_4205.jpg,2026:12:05 15:51:17,24,39.142456,8.305456,3228.7,-314.9,148,4.7,"Piazza Pegli park: swings, slide, palms",PEG-PARK,street furniture
+piazza-pegli/IMG_4198.jpg,2026:12:05 15:49:52,24,39.142914,8.305578,3239.6,-365.7,277,7.3,"Piazza Pegli: the monument under its canopy, palms",PEG-MON PEG-PARK PEG-GREEN,context (monument already modelled)
+piazza-pegli/IMG_4199.jpg,2026:12:05 15:49:56,24,39.142883,8.305606,3242.0,-362.2,294,5.3,"Piazza Pegli, west side: row of houses behind the park, bench, lamp",PEG-W PEG-GREEN,"facade reference, far"
+piazza-pegli/IMG_4200.jpg,2026:12:05 15:49:59,24,39.142872,8.305656,3246.3,-361.0,327,5.0,"Piazza Pegli, north-west houses (yellow, beige, pink), path, benches",PEG-NW PEG-GREEN,"facade reference, far"
+piazza-pegli/IMG_4201.jpg,2026:12:05 15:50:03,24,39.142872,8.305672,3247.7,-361.0,46,4.6,"Piazza Pegli, north houses behind two trees, central path",PEG-N PEG-GREEN,"facade reference, far"
+piazza-pegli/IMG_4202.jpg,2026:12:05 15:50:09,24,39.142861,8.305719,3251.8,-359.7,43,4.5,"Piazza Pegli, north-east: yellow block, lamp, benches, palm",PEG-NE PEG-PARK PEG-GREEN,"facade reference, far"
+piazza-pegli/IMG_4203.jpg,2026:12:05 15:50:51,24,39.142631,8.305525,3234.8,-334.2,77,19.5,"Piazza Pegli park: climbing dome, seesaw, olive tree, palms",PEG-PARK PEG-GREEN,street furniture
+piazza-pegli/IMG_4204.jpg,2026:12:05 15:50:55,24,39.142617,8.305506,3233.1,-332.7,233,6.4,"Piazza Pegli park: playground slide, palms, benches; houses east",PEG-PARK PEG-E PEG-GREEN,street furniture
+piazza-pegli/IMG_4205.jpg,2026:12:05 15:51:17,24,39.142456,8.305456,3228.7,-314.9,148,4.7,"Piazza Pegli park: swings, slide, palms",PEG-PARK PEG-GREEN,street furniture

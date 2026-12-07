@@ -47,7 +47,12 @@ error that shows (GPS along the street, a roof only seen from above), *low* = as
 | PEG-PARK (dome) | Geodesic climbing dome, bars in four colours | 4203 | 3243.4, −317.2 | `assets/models/pegli_cupola_giochi` (1940 triangles) | position high (the coloured dome on the orthophoto); size medium (from the photo, 2.6 m across) |
 | PEG-PARK (tower) | Play tower with red roof and two yellow slides on a rubber floor | 4204 | 3227.0, −324.0, turned 15° | `assets/models/pegli_torre_giochi` (264 triangles) | position high (red roof and rubber floor on the orthophoto); shape medium-low (generic tower of the same layout and colours, no measurements) |
 | PEG-PARK (seesaw) | Red seesaw beside the olive tree | 4203 | 3234.0, −321.5 | `assets/models/pegli_altalena_bilico` (48 triangles) | position **low** (not visible on the orthophoto, placed from the photo); shape medium |
-| VEH-GAR | Four parked cars on the south side of Via Garibaldi, generic, blank plates | 4283, 4284, 4290, 4293 | x 3329.0, 3336.5, 3345.5, 3361.0 at z −682.7 | `assets/models/auto_via_garibaldi` (1328 triangles) | **low**: parked cars change every day; class and colour from the photos, no make, no real plate |
+| VEH-GAR | Five parked cars on the south side of Via Garibaldi, facing west, blank plates | 4283-4285, 4290, 4293 | x 3329.0, 3336.5, 3340.6, 3345.5, 3361.0 at z −682.7 | `assets/models/auto_via_garibaldi` (49166 triangles, from `assets/src/cars.py`) | **low** for what is parked (it changes every day); class, colour and body shape from the photos (supermini, small hatchback, micro car, small crossover ×2), no make, no real plate |
+| VEH-POR | Grey three-door hatchback parked in Via Porcile, facing west | 4248, 4250 | 3308.6, −713.0 | `assets/models/auto_via_porcile` (8896 triangles) | as VEH-GAR |
+| GAR-LAMP | Six wall lanterns along Via Garibaldi, lit at night | 4275, 4283, 4294-4296, 4301, 4302, 4317, 4323, 4324 | see `LANTERNS_GARIBALDI` in `assets/src/porcile.py` | `assets/models/lampioni_garibaldi` (4644 triangles) | as POR-LAMP: positions on the fronts medium (±1 m along the street, GPS), heights ±0.3 m; the generic street lamps removed within 72 m of the model origin (none stand in the street in the photos) |
+| HAR-PERG | The two bar pergolas on the harbour square: dark frame, cream louvres, a screen on the north side, Corten planters, two barrels | 4310-4315 | A 3407.4, −675.0; B 3412.2, −671.0, turned 4.6° | `assets/models/pergole_porto` (3528 triangles) | outline and position medium (2022 orthophoto and photos); clear height and louvre pitch estimated; **seasonal**: bar dehors may change. They replace the two generic gazebos of `piazza_carlo_emanuele` |
+| CEN-PAV | Porphyry cubetti in fan arcs in the old-town streets: Via Porcile, Via Solferino, Via San Martino, Via Garibaldi and the lanes | 4236-4325 | hero area `pipeline/heroes/centro_lastricato.json` (1797 m², from `pipeline/heroes/src/centro_lastricato.py`) | ground only | outline high (DBGT street area grown 3 m to the house fronts, minus the DBGT footprints and the other hero areas); colour medium; laying pattern as photographed |
+| PEG-GREEN | Piazza Pegli gardens: 19 Phoenix palms, 5 round broadleaf trees, small trees and shrubs, 7 lawn beds, walks of pale beaten earth, box hedges on the beds' outer sides | 4198-4205 | hero area `pipeline/heroes/piazza_pegli.json` (`pipeline/heroes/src/piazza_pegli.py`); hedges `assets/models/pegli_siepi` (2856 triangles, `assets/src/pegli_siepi.py`) | palms high (each lit crown on the 2022 orthophoto; the dark copies 8 m to the north-west are their shadows); heights medium (photos); bed outlines medium (orthophoto, on the garden's grid turned 21°); hedges medium (0.8 m, estimated). The 27 generic island trees in the garden are cleared |
 
 ## Planned and partial data
 
@@ -56,7 +61,7 @@ error that shows (GPS along the street, a roof only seen from above), *low* = as
 | Id | What | Photos | Status | Notes |
 | --- | --- | --- | --- | --- |
 | PEG-MON | Monument under the canopy | 4198 | already in the game (`assets/models/monumento_pegli`) | not redone |
-| PEG-PARK | Park: palms, olive, benches, lamps, playground, hedges | 4198-4205 | dome, tower, seesaw **done** (above); swings and the small ladder slide (4205) partial data | the swings and the small slide stand on a green rubber floor that the 2022 orthophoto does not show (installed later): their position cannot be measured; benches and lamps: the palms hide them on the orthophoto |
+| PEG-PARK | Park: palms, olive, benches, lamps, playground, hedges | 4198-4205 | dome, tower, seesaw, palms, trees, lawns and hedges **done** (above, PEG-GREEN); swings and the small ladder slide (4205) partial data | the swings and the small slide stand on a green rubber floor that the 2022 orthophoto does not show (installed later): their position cannot be measured; benches and lamps: the palms hide them on the orthophoto |
 | PEG-W, PEG-NW, PEG-N, PEG-NE, PEG-E | Houses around the square | 4199-4202, 4204 | partial data | seen across the park at 30-60 m: enough for colours, floor count and opening rhythm, not for textures |
 
 ### Dietro i Forni (`dietro-i-forni/`, 5 photos)
@@ -91,16 +96,34 @@ error that shows (GPS along the street, a roof only seen from above), *low* = as
 | GAR-S1 … S3 | South side of Via Garibaldi: orange buildings, Pizzeria, red palazzo with pilasters | 4317-4324 | GAR-S3 partial data (4323 is at 50° to the front: rectified, the upper floors stretch beyond use) |
 | HAR-BLUE, HAR-PINK | Buildings on the harbour square | 4311-4314 | planned |
 | HAR-FICUS, HAR-LAMP | Ficus row, lamps with five lights | 4309, 4315 | trees already in the hero area `piazza_carlo_emanuele` |
-| HAR-PERG | Bar pergolas (dehors) | 4310-4315 | planned as low-confidence furniture: seasonal licences, may change |
+| HAR-PERG | Bar pergolas (dehors) | 4310-4315 | **done** (above); seasonal licences, may change |
 
 ## Vehicles
 
 Parked cars are in 4248-4250, 4268, 4269, 4279-4285, 4290, 4293, 4302, 4311, 4317, 4324; scooters in 4247,
-4256, 4257, 4280, 4324. Four cars of the south side of Via Garibaldi are modelled (`VEH-GAR` above, from
-`assets/src/auto.py`): generic bodies of the class and colour seen (compact, small hatchback, small SUV), **blank
-number plates**, no make. The others are not modelled: parked cars change every day. No texture of this round
-contains a plate or a face (`mask` in `houses.py` covers them where a front shows one, with the wall band above
-it where a car hides the ground floor).
+4256, 4257, 4280, 4324. Six are modelled (`VEH-GAR`, `VEH-POR` above, from `assets/src/auto.py`), where the
+photos show them clearly; the others are not: parked cars change every day.
+
+The bodies come from `assets/src/cars.py`, a generator of common European car shapes (no make, no logo):
+- **Body.** The body is lofted from four side-view curves (roof line, belt line, sill with the wheel arches, and
+  the plan width). These are tuned per class: supermini, small hatchback, three-door, micro car, small crossover.
+- **Details.** Windows, lights, grille, plates, door gaps and handles are projected onto the body. The mirrors,
+  wipers, wheels (tyre, five-spoke rim) and wheel wells are separate parts.
+- **Materials.** These are named `car_*`. The client (`carFinish` in `client/src/models.ts`) gives paint a
+  clear coat, and gives paint, glass and chrome a soft sky reflection that dims at night.
+- **Plates.** **Number plates are blank** (white with the blue EU band, no characters).
+
+No texture of this round contains a plate or a face. Where a front shows one, `mask` in `houses.py` covers it,
+and where a car hides the ground floor the wall band above it is used instead.
+
+## Known differences not fixed here
+
+- **Generic houses of Via Garibaldi.** Their colours come from the generic pass and do not match the photos:
+  - the pink nichotel / Farmacia d'Atri palazzo (4301-4306) is white and yellow;
+  - the orange pizzeria and the red palazzo with pilasters (4317-4324) are ochre.
+
+  A colour override needs the release build's building ids (OSM ways). These could not be read in this round,
+  so this is left for a building override in `pipeline/overrides/buildings/`.
 
 ## Assumptions
 

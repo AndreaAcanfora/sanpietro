@@ -105,14 +105,40 @@ LANTERNS = [
 ]
 
 
-def lanterns():
+# Via Garibaldi (and the east end of Via Porcile): wall lanterns where the photos show them, on the house fronts
+# of the DBGT/LiDAR outlines (south side z -681.5 at x 3323 to -679.5 at x 3401.5; north side -687.2 at x 3341.8
+# to -685.5 at x 3400.9). The street has no lamp posts: the generic ones (every 28 m down the middle of Via
+# Garibaldi and Via Porcile east) are cleared within 72 m of the model's origin.
+def _south(x):
+    return round(-681.5 + (x - 3323.0) * 2.0 / 78.5, 2)
+
+
+def _north(x):
+    return round(-687.2 + (x - 3341.8) * 1.7 / 59.1, 2)
+
+
+LANTERNS_GARIBALDI = [
+    ((3332.8, _south(3332.8)), (0.025, -1.0), 4.0, "blue house, Via Garibaldi 38, IMG_4283"),
+    ((3371.0, _south(3371.0)), (0.025, -1.0), 4.6, "red palazzo with pilasters, IMG_4323, 4324"),
+    ((3398.0, _south(3398.0)), (0.025, -1.0), 4.8, "orange building by the harbour, IMG_4317"),
+    ((3353.0, _north(3353.0)), (0.029, 1.0), 4.6, "orange house with the grey stone ground floor, IMG_4294-4296"),
+    ((3383.5, _north(3383.5)), (0.029, 1.0), 4.4, "pink palazzo, civic 13, IMG_4301, 4302"),
+    ((3321.25, -678.0), (-1.0, 0.0), 4.6, "red house at the corner of the lane south of Via Garibaldi, IMG_4275"),
+]
+
+
+def lanterns(slug="lampioni_porcile", origin=(3326.0, -716.0), items=LANTERNS, clear=33,
+             name="Street lanterns of Via Porcile, Via Solferino and the Archiotto (lit at night)",
+             photos="IMG_4237, 4240, 4249-4252, 4258-4262, 4266, 4268", src=SRC):
     B = Builder()
     iron = M(B, "iron", IRON, 0.5, 0.5)
     glass = B.material("lamp_light", mat("lamp_light", hexrgb("#d8d4c4"), 0.25, 0.0))
-    OX, OZ = 3326.0, -716.0
+    OX, OZ = origin
     y0 = ground(OX, OZ)
     lights = []
-    for (X, Z), (dx, dz), h, _ in LANTERNS:
+    for (X, Z), (dx, dz), h, _ in items:
+        k = math.hypot(dx, dz)
+        dx, dz = dx / k, dz / k
         a = math.atan2(dx, dz)
         y = ground(X, Z) + h - y0
         it, gl = lantern()
@@ -121,14 +147,15 @@ def lanterns():
         for m in gl:
             B.add(glass, rot_y(m, a).apply_translation((X - OX, y, Z - OZ)))
         lights.append([round(X - OX + dx * GLASS_C[2], 2), round(y + GLASS_C[1], 2), round(Z - OZ + dz * GLASS_C[2], 2)])
-    write("lampioni_porcile", B, {
-        "name": "Street lanterns of Via Porcile, Via Solferino and the Archiotto (lit at night)",
-        "x": OX, "z": OZ, "y": round(y0, 3), "yaw": 0.0, "lights": lights, "clear_lamps": 33,
+    write(slug, B, {
+        "name": name,
+        "x": OX, "z": OZ, "y": round(y0, 3), "yaw": 0.0, "lights": lights, "clear_lamps": clear,
         "sources": [
-            {"photo": SRC + " (IMG_4237, 4240, 4249-4252, 4258-4262, 4266, 4268)", "note": "nine wall lanterns: the "
+            {"photo": src + f" ({photos})", "note": f"{len(items)} wall lanterns: the "
              "black lantern (glass box widening upwards, flared hat, finial) standing on a scrolled arm about 0.7 m "
-             "from the wall, as photographed; positions on the house fronts from the photos (about 0.5 m), heights "
-             "against the floors (about 0.3 m). " + "; ".join(n for *_, n in LANTERNS)},
+             "from the wall, as photographed; positions on the house fronts from the photos (about 0.5 m on Via "
+             "Porcile, 2 m on Via Garibaldi, where the photos are wider), heights against the floors (about 0.3 m). "
+             + "; ".join(n for *_, n in items)},
             DTM],
     })
 
@@ -314,4 +341,8 @@ def furniture():
 
 if __name__ == "__main__":
     lanterns()
+    lanterns("lampioni_garibaldi", (3350.0, -695.0), LANTERNS_GARIBALDI, 72,
+             "Street lanterns of Via Garibaldi (lit at night; no lamp posts down the street)",
+             "IMG_4275, 4283, 4294-4296, 4301, 4302, 4317, 4323, 4324",
+             "survey:photos by the repository owner, Via Garibaldi, 7 December 2026")
     furniture()
