@@ -23,12 +23,14 @@ def main():
             top = (b.get("ground") or 0) + max(b.get("eave") or 0, b.get("ridge") or 0)
             chunks[f"{b['chunk'][0]}_{b['chunk'][1]}"].append({"p": pts, "t": round(top, 1)})
     # the buildings replaced by contributed models (the Bunker, the church of San Carlo) are not in the catalog:
-    # their own outlines, 12 m tall (only the top matters, for jumping)
+    # their own outlines, 12 m tall (only the top matters, for jumping), unless the model describes its collisions
     from shapely.affinity import affine_transform
     from shapely.geometry import shape
     from build_buildings import Rasters, merged_footprints
-    from overrides import replaced_buildings
-    gone = replaced_buildings()
+    from overrides import load_models, replaced_buildings
+    # (models with their own "collide" shapes need no outline: theirs are exact, steps and passages included)
+    own = {r for m in load_models() if m.get("collide") for r in (m.get("replaces") or [])}
+    gone = replaced_buildings() - own
     if gone:
         island = shape(json.loads((WORK / "island.geojson").read_text())["geometry"])
         R = Rasters()

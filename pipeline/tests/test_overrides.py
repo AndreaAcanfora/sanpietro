@@ -99,3 +99,15 @@ def test_model_clear_trees(tmp_path):
     assert not [e for e in ov.validate_model({**meta, "clear_trees": 4.0}, glb) if "clear_trees" in e]
     assert any("clear_trees" in e for e in ov.validate_model({**meta, "clear_trees": 0}, glb))
     assert any("clear_trees" in e for e in ov.validate_model({**meta, "clear_trees": "big"}, glb))
+
+
+def test_model_collide():
+    assert ov.check_collide(None) == []
+    good = [{"box": [-1, -1, 1, 1], "top": 3}, {"poly": [[0, 0], [2, 0], [1, 2]], "top": 2.5}, {"floor": [-2, -2, 2, 2], "h": 0.2}]
+    assert ov.check_collide(good) == []
+    assert ov.check_collide({"box": [0, 0, 1, 1]})
+    assert ov.check_collide([{"box": [1, 0, 0, 1], "top": 3}])          # x0 > x1
+    assert ov.check_collide([{"box": [0, 0, 1, 1]}])                     # no top
+    assert ov.check_collide([{"poly": [[0, 0], [1, 1]], "top": 1}])      # two points
+    assert ov.check_collide([{"floor": [0, 0, 1, 1], "h": 50}])          # not a step
+    assert ov.check_collide([{"box": [0, 0, 1, 1], "floor": [0, 0, 1, 1], "top": 1, "h": 1}])
