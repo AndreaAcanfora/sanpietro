@@ -1,0 +1,111 @@
+{
+  "name": "Café pergolas at the corner of Via Garibaldi and the harbour",
+  "x": 3410.0,
+  "z": -673.0,
+  "y": 1.105,
+  "yaw": 0.0,
+  "collide": [
+    {
+      "box": [
+        -5.05,
+        -3.92,
+        -4.85,
+        -3.72
+      ],
+      "top": 2.85
+    },
+    {
+      "box": [
+        -4.73,
+        0.07,
+        -4.53,
+        0.27
+      ],
+      "top": 2.85
+    },
+    {
+      "box": [
+        -0.67,
+        -4.27,
+        -0.47,
+        -4.07
+      ],
+      "top": 2.85
+    },
+    {
+      "box": [
+        -0.35,
+        -0.28,
+        -0.15,
+        -0.08
+      ],
+      "top": 2.85
+    },
+    {
+      "box": [
+        -1.45,
+        0.18,
+        -1.25,
+        0.38
+      ],
+      "top": 2.83
+    },
+    {
+      "box": [
+        -1.13,
+        4.17,
+        -0.93,
+        4.37
+      ],
+      "top": 2.83
+    },
+    {
+      "box": [
+        1.94,
+        -0.09,
+        2.14,
+        0.11
+      ],
+      "top": 2.83
+    },
+    {
+      "box": [
+        2.26,
+        3.89,
+        2.46,
+        4.09
+      ],
+      "top": 2.83
+    },
+    {
+      "box": [
+        5.33,
+        -0.37,
+        5.53,
+        -0.17
+      ],
+      "top": 2.83
+    },
+    {
+      "box": [
+        5.65,
+        3.62,
+        5.85,
+        3.82
+      ],
+      "top": 2.83
+    }
+  ],
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, harbour square, 7 December 2026 (IMG_4310-4315)",
+      "note": "frame, louvred roof, screen, planters and barrels; one bay (4312) and two bays (4315)"
+    },
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "positions and turn (the gazebos there before)"
+    }
+  ],
+  "license": "CC BY-SA 4.0",
+  "author": "Francesco"
+}
