@@ -1,16 +1,16 @@
 photo,taken,f35mm,lat,lon,x,z,heading,gps_error_m,subject,ids,use
-archiotto-via-portcile-via-garibaldi/IMG_4236.jpg,2026:12:07 13:01:24,24,39.146125,8.306572,3328.3,-721.4,257,5.1,"Archiotto: the arch over the stepped street, Enosim shop, fountain",ARC-ARCH ARC-ENO,arch geometry
-archiotto-via-portcile-via-garibaldi/IMG_4237.jpg,2026:12:07 13:01:35,24,39.146175,8.306578,3328.8,-726.9,344,4.7,Archiotto: the stepped street up through the arch,ARC-STEPS,stairs
-archiotto-via-portcile-via-garibaldi/IMG_4238.jpg,2026:12:07 13:02:34,24,39.146167,8.306592,3330.0,-726.0,267,4.0,Archiotto: beige house with balcony beside the arch,ARC-H1 ARC-ARCH,facade
-archiotto-via-portcile-via-garibaldi/IMG_4239.jpg,2026:12:07 13:02:55,14,39.146133,8.306567,3327.8,-722.3,244,13.5,"Archiotto: pink striped house, two brown doors",ARC-H2,facade
-archiotto-via-portcile-via-garibaldi/IMG_4240.jpg,2026:12:07 13:03:03,14,39.146142,8.306567,3327.8,-723.2,126,11.2,Archiotto: grey-green corner house,ARC-H3,"facade, oblique"
-archiotto-via-portcile-via-garibaldi/IMG_4241.jpg,2026:12:07 13:03:10,24,39.146142,8.306567,3327.8,-723.2,67,11.2,"Lane south of the arch, plants, flags (people, not used)",ARC-LANE,context
-archiotto-via-portcile-via-garibaldi/IMG_4242.jpg,2026:12:07 13:03:18,24,39.14615,8.306581,3329.0,-724.1,17,11.4,"Archiotto: Enosim shop, blue door, fountain, arch pier",ARC-ENO ARC-ARCH,"facade, arch pier"
-archiotto-via-portcile-via-garibaldi/IMG_4243.jpg,2026:12:07 13:03:30,14,39.146181,8.306592,3330.0,-727.5,62,10.9,Archiotto: green wall with yuccas and chairs,ARC-H4,facade
-archiotto-via-portcile-via-garibaldi/IMG_4244.jpg,2026:12:07 13:03:43,24,39.146172,8.306589,3329.8,-726.6,159,10.8,"Lane with pots and flags (person, not used)",ARC-LANE,context
-archiotto-via-portcile-via-garibaldi/IMG_4245.jpg,2026:12:07 13:04:02,24,39.146172,8.306572,3328.3,-726.6,97,10.5,Grey-green house and lane towards Via Porcile,ARC-H3,"facade, oblique"
-archiotto-via-portcile-via-garibaldi/IMG_4246.jpg,2026:12:07 13:04:14,24,39.146031,8.306567,3327.7,-710.9,95,11.8,Stairs up to the arch from below,ARC-STEPS ARC-ARCH,stairs
-archiotto-via-portcile-via-garibaldi/IMG_4247.jpg,2026:12:07 13:04:22,24,39.146014,8.306594,3330.1,-709.0,313,12.3,"Via Porcile corner: pink striped house, signs, scooter (plate not used)",POR-S1,"facade, oblique"
+archiotto-via-portcile-via-garibaldi/IMG_4236.jpg,2026:12:07 13:01:24,24,39.146125,8.306572,3328.3,-721.4,257,5.1,"Archiotto: the arch over the stepped street, Enosim shop, fountain",ARC-ARCH ARC-ENO ARC-H1 ARC-FURN,arch geometry; ARC-ENO ground-floor texture; EXIF heading wrong (the view looks about 335°)
+archiotto-via-portcile-via-garibaldi/IMG_4237.jpg,2026:12:07 13:01:35,24,39.146175,8.306578,3328.8,-726.9,344,4.7,Archiotto: the stepped street up through the arch,ARC-STEPS ARC-ARCH ARC-FURN,"upper flight: step count, terrace, chairs"
+archiotto-via-portcile-via-garibaldi/IMG_4238.jpg,2026:12:07 13:02:34,24,39.146167,8.306592,3330.0,-726.0,267,4.0,Archiotto: peach house no. 16-18 with balcony beside the arch,ARC-H1 ARC-ARCH,ARC-H1 texture
+archiotto-via-portcile-via-garibaldi/IMG_4239.jpg,2026:12:07 13:02:55,14,39.146133,8.306567,3327.8,-722.3,244,13.5,"Archiotto: pink striped house, two brown doors",ARC-H2 ARC-FURN,ARC-H2 texture
+archiotto-via-portcile-via-garibaldi/IMG_4240.jpg,2026:12:07 13:03:03,14,39.146142,8.306567,3327.8,-723.2,126,11.2,Archiotto: grey-green corner house,ARC-H3,ARC-H3 texture (corner and face on the steps)
+archiotto-via-portcile-via-garibaldi/IMG_4241.jpg,2026:12:07 13:03:10,24,39.146142,8.306567,3327.8,-723.2,67,11.2,"Lane south of the arch, plants, flags (people, not used)",ARC-LANE ARC-FURN ARC-FLAGS,"context: furniture, flags"
+archiotto-via-portcile-via-garibaldi/IMG_4242.jpg,2026:12:07 13:03:18,24,39.14615,8.306581,3329.0,-724.1,17,11.4,"Archiotto: Enosim shop, blue door, fountain, arch pier",ARC-ENO ARC-ARCH ARC-FURN,"facade check, fountain, arch pier"
+archiotto-via-portcile-via-garibaldi/IMG_4243.jpg,2026:12:07 13:03:30,14,39.146181,8.306592,3330.0,-727.5,62,10.9,Archiotto: green wall with yuccas and chairs,ARC-H4 ARC-FURN,furniture of Vico II Eleonora d'Arborea; front too oblique for a texture; EXIF heading unreliable
+archiotto-via-portcile-via-garibaldi/IMG_4244.jpg,2026:12:07 13:03:43,24,39.146172,8.306589,3329.8,-726.6,159,10.8,"Lane with pots and flags (person, not used)",ARC-LANE ARC-FLAGS,context: flags
+archiotto-via-portcile-via-garibaldi/IMG_4245.jpg,2026:12:07 13:04:02,24,39.146172,8.306572,3328.3,-726.6,97,10.5,Grey-green house and lane towards Via Porcile,ARC-H3 ARC-STEPS,"base colour of ARC-H3, railings"
+archiotto-via-portcile-via-garibaldi/IMG_4246.jpg,2026:12:07 13:04:14,24,39.146031,8.306567,3327.7,-710.9,95,11.8,Stairs up to the arch from below,ARC-STEPS ARC-ARCH ARC-ENO POR-S1,stairs; ARC-ENO upper-floor texture; EXIF heading wrong (the view looks about north)
+archiotto-via-portcile-via-garibaldi/IMG_4247.jpg,2026:12:07 13:04:22,24,39.146014,8.306594,3330.1,-709.0,313,12.3,"Via Porcile corner: pink striped house, signs, scooter (plate not used)",POR-S1 ARC-FURN,POR-S1 texture (scooter and its plate masked); signs
 archiotto-via-portcile-via-garibaldi/IMG_4248.jpg,2026:12:07 13:04:28,24,39.146014,8.306533,3324.8,-709.0,305,12.1,"Via Porcile: striped house with external stair, parked car",POR-S1 POR-S2,"facade, oblique"
 archiotto-via-portcile-via-garibaldi/IMG_4249.jpg,2026:12:07 13:04:34,14,39.14605,8.306475,3319.8,-713.1,325,11.8,Via Porcile: same houses from the west,POR-S1 POR-S2,"facade, oblique"
 archiotto-via-portcile-via-garibaldi/IMG_4250.jpg,2026:12:07 13:04:40,14,39.146072,8.306425,3315.5,-715.6,331,12.4,"Via Porcile: lavender house, garage door and red door, parked car (plate to mask)",POR-LAV,"facade, frontal"

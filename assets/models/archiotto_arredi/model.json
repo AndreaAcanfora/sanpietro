@@ -1,0 +1,75 @@
+{
+  "name": "The Archiotto: chairs, fountain, planters, yuccas, lanterns and signs",
+  "x": 3325.0,
+  "z": -722.0,
+  "y": 7.14,
+  "yaw": 0.0,
+  "collide": [
+    {
+      "box": [
+        3.26,
+        -6.54,
+        3.66,
+        -6.14
+      ],
+      "top": 2.2
+    },
+    {
+      "box": [
+        3.81,
+        -6.82,
+        4.31,
+        -6.32
+      ],
+      "top": 2.2
+    },
+    {
+      "box": [
+        -0.24,
+        -9.44,
+        0.46,
+        -8.74
+      ],
+      "top": 3.4
+    },
+    {
+      "box": [
+        7.03,
+        -4.88,
+        7.73,
+        -4.18
+      ],
+      "top": 1.78
+    },
+    {
+      "box": [
+        8.08,
+        -5.46,
+        8.78,
+        -4.76
+      ],
+      "top": 1.78
+    },
+    {
+      "box": [
+        8.86,
+        -5.91,
+        9.56,
+        -5.21
+      ],
+      "top": 1.82
+    }
+  ],
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, the Archiotto, 7 December 2026 (IMG_4236, 4237, 4239, 4241-4243, 4247)",
+      "note": "objects as photographed; positions from the photos against the house fronts (medium, about 0.5 m); sizes estimated (chairs, pots, fountain about 1.2 m)"
+    },
+    {
+      "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",
+      "note": "ground along the lanes (heights of the flights)"
+    }
+  ],
+  "license": "CC BY-SA 4.0",
+  "author": "Francesco"
+}

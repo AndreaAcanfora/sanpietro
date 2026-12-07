@@ -12,20 +12,20 @@
    ],
    "footprint": [
     [
-     3322.6,
-     -730.8
+     3322.87,
+     -722.9
     ],
     [
-     3322.6,
-     -724.0
+     3322.21,
+     -716.1
     ],
     [
-     3314.6,
-     -724.0
+     3318.6,
+     -716.1
     ],
     [
-     3314.6,
-     -730.8
+     3318.6,
+     -722.9
     ]
    ],
    "walls": "#d99a86",
@@ -196,11 +196,11 @@
    "sources": [
     {
      "photo": "survey:photos by the repository owner, the Archiotto, December 2026 (IMG_4239, 4238)",
-     "note": "4239 front view rectified (width 6.8 m from the 14 mm focal length); south of the beige house next to the arch (4238)"
+     "note": "4239 front view rectified (width 6.8 m from the 14 mm focal length); between the striped corner house (top of the steps, IMG_4245) and no. 16 (IMG_4238)"
     },
     {
      "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",
-     "note": "front line of the lane (x 3322.6), eave about 9 m"
+     "note": "front line of the lane (x 3322.2-3322.9); eave about 9 m above the lower landing"
     },
     {
      "photo": "ortho:Regione Sardegna, volo costa 2022",
@@ -208,9 +208,752 @@
     }
    ],
    "confidence": {
-    "position": "low along the lane (GPS 5 m, placed on the 8-9 m high stretch of the LiDAR south of the beige house), high across it (LiDAR front)",
+    "position": "medium along the lane (order of the houses from the photos 4238, 4239, 4245, 4246; the arch at the DBGT kink z -727.3 and no. 16 4.4 m wide), high across it",
     "height": "medium: LiDAR about 9 m",
     "front": "medium: frontal photo; the two top balconies come out 0.45 m apart in height",
+    "sides_back": "low: depth 4.3 m (the striped corner house's tall block is behind it on the LiDAR)",
+    "roof": "low: flat"
+   },
+   "y": 7.0
+  },
+  {
+   "id": "ARC-H1",
+   "slug": "archiotto_16_18",
+   "name": "The Archiotto lane 16-18, peach house beside the arch",
+   "street": "lane of the Archiotto",
+   "civic": [
+    "16",
+    "18"
+   ],
+   "footprint": [
+    [
+     3323.3,
+     -727.3
+    ],
+    [
+     3322.87,
+     -722.9
+    ],
+    [
+     3315.0,
+     -722.9
+    ],
+    [
+     3315.0,
+     -727.3
+    ]
+   ],
+   "y": 8.05,
+   "walls": "#e4ad8c",
+   "eave": 8.0,
+   "roof": {
+    "type": "flat",
+    "parapet": 0.0
+   },
+   "fronts": [
+    {
+     "edge": [
+      0,
+      1
+     ],
+     "photo": "archiotto-via-portcile-via-garibaldi/IMG_4238.jpg",
+     "quad": [
+      [
+       708,
+       335
+      ],
+      [
+       3237,
+       297
+      ],
+      [
+       3191,
+       5160
+      ],
+      [
+       411,
+       5160
+      ]
+     ],
+     "s0": 0.0,
+     "s1": 4.4,
+     "y0": 0.0,
+     "y1": 8.0,
+     "openings": [
+      {
+       "kind": "door",
+       "s": 0.79,
+       "w": 1.16,
+       "y": 0.08,
+       "h": 2.95,
+       "depth": 0.25
+      },
+      {
+       "kind": "window",
+       "s": 2.33,
+       "w": 0.83,
+       "y": 1.42,
+       "h": 1.62,
+       "depth": 0.2
+      },
+      {
+       "kind": "door",
+       "s": 3.62,
+       "w": 0.95,
+       "y": 0.08,
+       "h": 2.97,
+       "depth": 0.25
+      },
+      {
+       "kind": "window",
+       "s": 2.06,
+       "w": 1.08,
+       "y": 4.35,
+       "h": 2.2,
+       "depth": 0.2
+      },
+      {
+       "kind": "window",
+       "s": 3.41,
+       "w": 0.38,
+       "y": 5.33,
+       "h": 0.38,
+       "depth": 0.15
+      }
+     ],
+     "bands": [
+      {
+       "y": 3.92,
+       "h": 0.1,
+       "d": 0.05,
+       "color": "#eadfb0"
+      },
+      {
+       "y": 7.4,
+       "h": 0.4,
+       "d": 0.22,
+       "color": "#ecdfb4"
+      }
+     ],
+     "balconies": [
+      {
+       "s0": 0.68,
+       "s1": 3.2,
+       "y": 4.35,
+       "depth": 0.6,
+       "thick": 0.12,
+       "corbels": 3,
+       "corbel_h": 0.45,
+       "rail_h": 1.05,
+       "color": "#e7e3da",
+       "rail": "#eceae3"
+      }
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "photo": "survey:photos by the repository owner, the Archiotto, December 2026 (IMG_4238, 4236)",
+     "note": "4238 front view rectified: 4.4 m wide (the doors' sizes), 8.0 m to the parapet (LiDAR 7.7-8 m, and the 24 mm focal length); the arch springs from its north corner (4236)"
+    },
+    {
+     "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",
+     "note": "heights, ground of the lanes"
+    },
+    {
+     "photo": "dbgt:DBGT 10k Regione Sardegna, edifici e area di circolazione pedonale",
+     "note": "front lines of the lane"
+    },
+    {
+     "photo": "ortho:Regione Sardegna, volo costa 2022",
+     "note": "roofs, split between the houses"
+    }
+   ],
+   "confidence": {
+    "position": "medium along the lane (the arch at the DBGT kink), high across it",
+    "height": "high: LiDAR and photo agree",
+    "front": "high: frontal photo",
+    "sides_back": "low",
+    "roof": "low: flat"
+   }
+  },
+  {
+   "id": "ARC-ENO",
+   "slug": "archiotto_enosim",
+   "name": "The Archiotto: palazzo of the Enosim shop, corner of Via Duca San Pietro feudatario",
+   "street": "Via Duca San Pietro feudatario / Vico II Eleonora d'Arborea",
+   "civic": [
+    "2"
+   ],
+   "footprint": [
+    [
+     3326.85,
+     -728.2
+    ],
+    [
+     3332.45,
+     -730.35
+    ],
+    [
+     3329.85,
+     -737.91
+    ],
+    [
+     3324.25,
+     -735.76
+    ]
+   ],
+   "y": 8.05,
+   "walls": "#e2b66e",
+   "eave": 12.5,
+   "roof": {
+    "type": "flat",
+    "parapet": 0.0
+   },
+   "fronts": [
+    {
+     "edge": [
+      0,
+      1
+     ],
+     "s0": 0.0,
+     "s1": 6.0,
+     "y0": 0.0,
+     "y1": 12.5,
+     "fills": [
+      [
+       0.0,
+       0.0,
+       6.0,
+       4.1,
+       "#e9e7e0"
+      ],
+      [
+       0.0,
+       4.1,
+       6.0,
+       4.3,
+       "#b5523c"
+      ]
+     ],
+     "parts": [
+      {
+       "photo": "archiotto-via-portcile-via-garibaldi/IMG_4236.jpg",
+       "quad": [
+        [
+         3941,
+         762
+        ],
+        [
+         5533,
+         724
+        ],
+        [
+         5636,
+         3827
+        ],
+        [
+         3991,
+         3808
+        ]
+       ],
+       "s0": 0.0,
+       "s1": 2.05,
+       "y0": 0.2,
+       "y1": 4.1
+      },
+      {
+       "photo": "archiotto-via-portcile-via-garibaldi/IMG_4246.jpg",
+       "quad": [
+        [
+         2413,
+         325
+        ],
+        [
+         2892,
+         450
+        ],
+        [
+         2892,
+         2000
+        ],
+        [
+         2413,
+         1992
+        ]
+       ],
+       "s0": 0.0,
+       "s1": 3.0,
+       "y0": 4.3,
+       "y1": 12.5
+      }
+     ],
+     "openings": [
+      {
+       "kind": "door",
+       "s": 1.52,
+       "w": 0.95,
+       "y": 0.45,
+       "h": 2.3,
+       "depth": 0.25
+      },
+      {
+       "kind": "window",
+       "s": 2.25,
+       "w": 1.25,
+       "y": 4.3,
+       "h": 2.4,
+       "depth": 0.2
+      },
+      {
+       "kind": "window",
+       "s": 2.07,
+       "w": 1.25,
+       "y": 8.21,
+       "h": 2.05,
+       "depth": 0.2
+      }
+     ],
+     "bands": [
+      {
+       "y": 11.2,
+       "h": 0.35,
+       "d": 0.12,
+       "color": "#b5523c"
+      },
+      {
+       "y": 12.3,
+       "h": 0.2,
+       "d": 0.08,
+       "color": "#b5523c"
+      }
+     ],
+     "balconies": [
+      {
+       "s0": 0.15,
+       "s1": 3.0,
+       "y": 4.3,
+       "depth": 0.75,
+       "thick": 0.22,
+       "corbels": 3,
+       "corbel_h": 0.5,
+       "rail_h": 1.0,
+       "color": "#b5523c",
+       "rail": "#2d3a30"
+      },
+      {
+       "s0": 0.05,
+       "s1": 2.95,
+       "y": 8.21,
+       "depth": 0.7,
+       "thick": 0.25,
+       "corbels": 0,
+       "rail_h": 1.04,
+       "color": "#b5523c",
+       "rail": "#2d3a30"
+      }
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "photo": "survey:photos by the repository owner, the Archiotto, December 2026 (IMG_4236, 4242, 4246)",
+     "note": "south front pieced from two photos: ground floor from 4236 (2.05 m from the arch, 3.9 m high; aspect checked on the 24 mm focal length), the three floors above from 4246 (3.0 m of the front, 4.3-12.5 m); the rest of the front, not photographed, plaster"
+    },
+    {
+     "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",
+     "note": "heights, ground of the lanes"
+    },
+    {
+     "photo": "dbgt:DBGT 10k Regione Sardegna, edifici e area di circolazione pedonale",
+     "note": "front lines of the lane"
+    },
+    {
+     "photo": "ortho:Regione Sardegna, volo costa 2022",
+     "note": "roofs, split between the houses"
+    }
+   ],
+   "confidence": {
+    "position": "medium: the arch's east pier at the DBGT corner (3326.9, -727.9), the front along the lane (bearing 69)",
+    "height": "high: LiDAR 12-13 m, four floors",
+    "front": "high for the 3 m nearest the arch, low beyond (plaster)",
+    "sides_back": "low: the west face on the upper lane in plaster",
+    "roof": "low: flat"
+   }
+  },
+  {
+   "id": "ARC-H3",
+   "slug": "archiotto_casa_verde",
+   "name": "The Archiotto: grey-green corner house at the top of the steps",
+   "street": "lane of the Archiotto / Vico II Eleonora d'Arborea",
+   "civic": [
+    "19"
+   ],
+   "footprint": [
+    [
+     3327.0,
+     -714.5
+    ],
+    [
+     3327.55,
+     -722.0
+    ],
+    [
+     3329.31,
+     -724.43
+    ],
+    [
+     3334.84,
+     -727.21
+    ],
+    [
+     3335.3,
+     -714.9
+    ]
+   ],
+   "y": 5.1,
+   "walls": "#aab6a2",
+   "eave": 9.75,
+   "roof": {
+    "type": "flat",
+    "parapet": 0.0
+   },
+   "fronts": [
+    {
+     "edge": [
+      0,
+      1
+     ],
+     "s0": 0.0,
+     "s1": 7.52,
+     "y0": 0.0,
+     "y1": 9.45,
+     "fills": [
+      [
+       0.0,
+       0.0,
+       7.52,
+       3.7,
+       "#4d4c49"
+      ]
+     ],
+     "parts": [
+      {
+       "photo": "archiotto-via-portcile-via-garibaldi/IMG_4240.jpg",
+       "quad": [
+        [
+         2494,
+         1276
+        ],
+        [
+         3599,
+         1580
+        ],
+        [
+         3751,
+         4474
+        ],
+        [
+         2475,
+         4893
+        ]
+       ],
+       "s0": 0.0,
+       "s1": 3.0,
+       "y0": 2.95,
+       "y1": 9.45
+      }
+     ],
+     "openings": [
+      {
+       "kind": "door",
+       "s": 1.18,
+       "w": 0.62,
+       "y": 3.05,
+       "h": 2.15,
+       "depth": 0.25
+      },
+      {
+       "kind": "window",
+       "s": 2.15,
+       "w": 0.6,
+       "y": 5.75,
+       "h": 1.4,
+       "depth": 0.2
+      },
+      {
+       "kind": "window",
+       "s": 1.95,
+       "w": 0.7,
+       "y": 7.95,
+       "h": 1.3,
+       "depth": 0.2
+      }
+     ],
+     "bands": [
+      {
+       "y": 9.3,
+       "h": 0.25,
+       "d": 0.2,
+       "color": "#dfe3d8"
+      }
+     ],
+     "balconies": [
+      {
+       "s0": 1.45,
+       "s1": 2.95,
+       "y": 7.95,
+       "depth": 0.55,
+       "thick": 0.12,
+       "corbels": 2,
+       "corbel_h": 0.4,
+       "rail_h": 1.0,
+       "color": "#e8e4da",
+       "rail": "#eeeae2"
+      }
+     ]
+    },
+    {
+     "edge": [
+      1,
+      2
+     ],
+     "photo": "archiotto-via-portcile-via-garibaldi/IMG_4240.jpg",
+     "quad": [
+      [
+       906,
+       1135
+      ],
+      [
+       2494,
+       1276
+      ],
+      [
+       2475,
+       4893
+      ],
+      [
+       411,
+       5065
+      ]
+     ],
+     "s0": 0.0,
+     "s1": 3.0,
+     "y0": 2.95,
+     "y1": 9.45,
+     "openings": [
+      {
+       "kind": "door",
+       "s": 2.1,
+       "w": 1.3,
+       "y": 3.05,
+       "h": 3.05,
+       "depth": 0.25
+      },
+      {
+       "kind": "window",
+       "s": 2.05,
+       "w": 0.9,
+       "y": 7.1,
+       "h": 2.2,
+       "depth": 0.2
+      }
+     ],
+     "bands": [
+      {
+       "y": 9.3,
+       "h": 0.25,
+       "d": 0.2,
+       "color": "#dfe3d8"
+      }
+     ],
+     "balconies": [
+      {
+       "s0": 1.2,
+       "s1": 2.98,
+       "y": 7.0,
+       "depth": 0.6,
+       "thick": 0.15,
+       "corbels": 0,
+       "rail_h": 1.0,
+       "color": "#d9d6cc",
+       "rail": "#e9e6dd"
+      }
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "photo": "survey:photos by the repository owner, the Archiotto, December 2026 (IMG_4240, 4245, 4246)",
+     "note": "4240 shows the corner from the landing: the face towards the landing (3.0 m, the white double door) and the face on the steps (3.0 m of it, door no. 19); both rectified on the 14 mm focal length, 6.5 m from the landing to the cornice; the dark grey base along the steps as in 4245 and 4246"
+    },
+    {
+     "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",
+     "note": "heights, ground of the lanes"
+    },
+    {
+     "photo": "dbgt:DBGT 10k Regione Sardegna, edifici e area di circolazione pedonale",
+     "note": "front lines of the lane"
+    },
+    {
+     "photo": "ortho:Regione Sardegna, volo costa 2022",
+     "note": "roofs, split between the houses"
+    }
+   ],
+   "confidence": {
+    "position": "medium: front on the steps at the DBGT line, the cut corner from the photo",
+    "height": "medium: 6.8 m above the landing (photo), LiDAR 8-11 m over the block",
+    "front": "high near the corner, low further down the steps (plaster and the dark base)",
+    "sides_back": "low",
+    "roof": "low: flat (the corner's raking cornice in 4240 is not modelled)"
+   }
+  },
+  {
+   "id": "POR-S1",
+   "slug": "archiotto_palazzo_strisce",
+   "name": "Corner of Via Porcile and the Archiotto steps: pink and cream striped palazzo",
+   "street": "Via Porcile / lane of the Archiotto",
+   "civic": [],
+   "footprint": [
+    [
+     3322.0,
+     -714.0
+    ],
+    [
+     3322.21,
+     -716.1
+    ],
+    [
+     3318.6,
+     -716.1
+    ],
+    [
+     3318.6,
+     -722.9
+    ],
+    [
+     3315.9,
+     -722.9
+    ],
+    [
+     3315.9,
+     -714.0
+    ]
+   ],
+   "y": 5.1,
+   "walls": "#d99088",
+   "eave": 13.5,
+   "roof": {
+    "type": "flat",
+    "parapet": 0.3
+   },
+   "fronts": [
+    {
+     "edge": [
+      5,
+      0
+     ],
+     "photo": "archiotto-via-portcile-via-garibaldi/IMG_4247.jpg",
+     "quad": [
+      [
+       1021,
+       2270
+      ],
+      [
+       3104,
+       876
+      ],
+      [
+       3267,
+       4912
+      ],
+      [
+       1009,
+       4417
+      ]
+     ],
+     "s0": 0.0,
+     "s1": 6.1,
+     "y0": 0.0,
+     "y1": 5.1,
+     "mask": [
+      [
+       0.4,
+       0.0,
+       4.15,
+       1.75,
+       0.6
+      ],
+      [
+       4.15,
+       0.9,
+       6.1,
+       4.2,
+       "left"
+      ]
+     ]
+    },
+    {
+     "edge": [
+      0,
+      1
+     ],
+     "photo": "archiotto-via-portcile-via-garibaldi/IMG_4247.jpg",
+     "quad": [
+      [
+       3104,
+       876
+      ],
+      [
+       4284,
+       1142
+      ],
+      [
+       4284,
+       4950
+      ],
+      [
+       3267,
+       4912
+      ]
+     ],
+     "s0": 0.0,
+     "s1": 1.54,
+     "y0": 0.0,
+     "y1": 5.1,
+     "mask": [
+      [
+       0.45,
+       0.0,
+       1.54,
+       1.45,
+       0.5
+      ]
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "photo": "survey:photos by the repository owner, the Archiotto, December 2026 (IMG_4247, 4246, 4248)",
+     "note": "4247 shows the corner from Via Porcile: the street front (6.1 m, ground floor and the striped first floor up to 5.1 m) and 1.5 m of the front on the steps; rectified on the 24 mm focal length; the parked scooter (number plate) replaced by the wall above it, the signs and their pole covered with the wall beside them (the signs are modelled apart); upper floors in plaster"
+    },
+    {
+     "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",
+     "note": "heights, ground of the lanes"
+    },
+    {
+     "photo": "dbgt:DBGT 10k Regione Sardegna, edifici e area di circolazione pedonale",
+     "note": "front lines of the lane"
+    },
+    {
+     "photo": "ortho:Regione Sardegna, volo costa 2022",
+     "note": "roofs, split between the houses"
+    }
+   ],
+   "confidence": {
+    "position": "high at the corner (DBGT and LiDAR), low for the depth (an L behind nos. 12-14, from the LiDAR's 13 m roof)",
+    "height": "high: LiDAR 13-14 m",
+    "front": "medium up to 5 m, low above (plaster)",
     "sides_back": "low",
     "roof": "low: flat"
    }
