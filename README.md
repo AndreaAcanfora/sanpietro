@@ -62,7 +62,10 @@ Controls: click to enter, `W A S D` move, `Shift` run, `Space` jump (up when fly
 `T` fast time.
 URL parameters for testing: `?x=&z=&y=&yaw=&pitch=&fly&hud&nointro&shadows=0&time=21.5&date=2026-07-15&speed=60`.
 
-## Contribute with Claude
+## Contribute
+
+Pull requests are welcome, from anyone: see [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) for the
+workflow and the open issues.
 
 The repository ships an MCP server (`contrib/server.py`, enabled by `.mcp.json`) so that anyone
 using Claude Code can improve the island from open photos: find Commons/Mapillary/Panoramax or own
@@ -97,3 +100,8 @@ Coordinates: UTM 32N metres; the client uses x = east, y = up, z = south, relati
 
 Not used on purpose: the 2022 AGEA orthophoto (watermarked, all rights reserved) and any Google
 Maps, Street View or 3D Tiles content (their terms forbid deriving 3D models).
+
+## Licence
+
+Code: [MIT](LICENSE). Data keep the licences above; photos, textures and models contributed to
+the repository are CC BY-SA 4.0 (see each source file).

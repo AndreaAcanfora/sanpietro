@@ -1,8 +1,43 @@
-# Contributing with Claude
+# Contributing
 
-The island is generated from open data; people improve it place by place, with photos.
+Everyone is welcome: code, fixes to a building, a new model, photos of a street, or just an issue
+saying that a place looks wrong. The island is generated from open data and people improve it
+place by place, with photos.
+
+## How a contribution gets in
+
+1. Fork the repository and create a branch (`git switch -c via-xx-settembre`).
+2. Make the change, run `make test` (and `check_contribution` for island changes).
+3. Open a pull request against `main`; the template asks for screenshots and sources.
+4. CI (TypeScript, vitest, Vite build, pytest) must be green; the maintainer reviews and
+   squash-merges. The site on GitHub Pages updates by itself after the merge.
+
+Not sure where to start? Look at the issues labelled
+[`good first issue`](https://github.com/AndreaAcanfora/sanpietro/labels/good%20first%20issue)
+or [`help wanted`](https://github.com/AndreaAcanfora/sanpietro/labels/help%20wanted), or open an
+issue with the "A place looks wrong" template. Writing in English or Italian is fine.
+
+By contributing you agree that code is released under the MIT licence (`LICENSE`) and photos,
+textures and models under CC BY-SA 4.0.
+
+## Code changes (no Claude needed)
+
+```bash
+make venv && make client       # Python 3.10+ with uv, Node 22+
+make world                     # only for game/pipeline work: ~500 MB of open data, ~15 min, ~3 GB RAM
+make dev                       # http://localhost:5173
+make test                      # pytest + vitest + tsc, the same checks as CI
+```
+
+`client/` is the Three.js + Vite game (TypeScript), `pipeline/` the Python build of the world.
+Coordinates and conventions are in the README ("Layout") and in `CLAUDE.md`. Keep pull requests
+focused on one thing and add a test when you fix a bug in logic that can be tested.
+
+# Improving the island with Claude
+
 The repository ships an MCP server, `sanpietro`, so that Claude Code can do the tedious parts:
-finding photos, measuring, editing, rebuilding and comparing.
+finding photos, measuring, editing, rebuilding and comparing. You can do the same by hand by
+editing the files listed at the end of this page.
 
 ## Setup (once)
 
