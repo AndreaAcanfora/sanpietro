@@ -45,6 +45,13 @@ IRON = "#26282a"
 
 # ----------------------------------------------------------------------------------------------- frames
 
+
+def ycyl(**kw):
+    """trimesh's cylinder stands on the z axis: this one stands upright (y up, as in the game)"""
+    c = trimesh.creation.cylinder(**kw)
+    c.apply_transform(trimesh.transformations.rotation_matrix(-math.pi / 2, (1, 0, 0)))
+    return c
+
 class Frame:
     """a model frame: origin (x, z) in local world metres, yaw as in the client (three.js rotation.y)"""
 
@@ -386,7 +393,7 @@ def furniture():
     B.add(blue, place(B, blue_chair(B), *E(0.75, 0.55), F, y0, rot_e, lift=0.2))
     fountain = revolve([(0, 0), (0.24, 0), (0.24, 0.06), (0.18, 0.08), (0.17, 0.16), (0.12, 0.2), (0.11, 0.85), (0.15, 0.88),
                         (0.15, 0.95), (0.09, 0.98), (0.07, 1.05), (0.085, 1.1), (0.07, 1.16), (0, 1.18)], 12)
-    spout = trimesh.creation.cylinder(radius=0.015, height=0.12, sections=6)
+    spout = ycyl(radius=0.015, height=0.12, sections=6)
     spout.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, (1, 0, 0)))
     spout.apply_translation((0, 0.62, 0.16))
     B.add(grey, place(B, trimesh.util.concatenate([fountain, spout]), *E(1.55, 0.45), F, y0, rot_e, lift=0.2))
@@ -412,7 +419,7 @@ def furniture():
         X, Z = UP.world(x, z)
         B.add(terra, place(B, pot(d, h), X, Z, F, y0))
         for k, (ht, L) in enumerate(crowns):
-            stem = trimesh.creation.cylinder(radius=0.05, height=ht, sections=6); stem.apply_translation((0.06 * k, ht / 2 + h * 0.8, 0))
+            stem = ycyl(radius=0.05, height=ht, sections=6); stem.apply_translation((0.06 * k, ht / 2 + h * 0.8, 0))
             B.add(trunk, place(B, stem, X, Z, F, y0))
             B.add(leaf, place(B, yucca_head(34, L, seed + k).apply_translation((0.06 * k, ht + h * 0.8, 0)), X, Z, F, y0))
         solid(X, Z, 0.35, 1.0 + ground(X, Z) - y0)
@@ -452,7 +459,7 @@ def furniture():
         for k, (ht, L) in enumerate(crowns):
             off = (0.08 * math.cos(k * 2.1), 0, 0.08 * math.sin(k * 2.1))
             lean = trimesh.transformations.rotation_matrix(0.12 * (k - 1), (0, 0, 1))
-            stem = trimesh.creation.cylinder(radius=0.055, height=ht, sections=6)
+            stem = ycyl(radius=0.055, height=ht, sections=6)
             stem.apply_translation((0, ht / 2, 0)); stem.apply_transform(lean); stem.apply_translation((off[0], 0.45, off[2]))
             head = yucca_head(36, L, seed * 10 + k).apply_translation((0, ht, 0)).apply_transform(lean)
             head.apply_translation((off[0], 0.45, off[2]))
@@ -474,12 +481,12 @@ def furniture():
     # sign, on a grey pole 30 cm out from the striped house's corner, facing south-east
     SX, SZ = 3322.35, -713.65
     rot_s = math.radians(45)
-    sign = [trimesh.creation.cylinder(radius=0.03, height=3.0, sections=8).apply_translation((0, 1.5, 0))]
-    disc = trimesh.creation.cylinder(radius=0.3, height=0.02, sections=24)
+    sign = [ycyl(radius=0.03, height=3.0, sections=8).apply_translation((0, 1.5, 0))]
+    disc = ycyl(radius=0.3, height=0.02, sections=24)
     disc.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, (1, 0, 0))); disc.apply_translation((0, 2.7, 0.05))
     B.add(grey, place(B, trimesh.util.concatenate(sign), SX, SZ, F, y0, rot_s))
     B.add(M(B, "sign_red", "#c8202a", 0.5), place(B, disc, SX, SZ, F, y0, rot_s))
-    inner = trimesh.creation.cylinder(radius=0.24, height=0.022, sections=24)
+    inner = ycyl(radius=0.24, height=0.022, sections=24)
     inner.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, (1, 0, 0))); inner.apply_translation((0, 2.7, 0.052))
     B.add(M(B, "sign_blue", "#1f4fa0", 0.5), place(B, inner, SX, SZ, F, y0, rot_s))
     bar = trimesh.creation.box((0.07, 0.48, 0.024)); bar.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 4, (0, 0, 1)))
