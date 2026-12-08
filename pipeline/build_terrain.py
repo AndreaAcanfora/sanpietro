@@ -55,15 +55,22 @@ class Heights:
             a = r.read(1)
             self.t = r.transform
         # LiDAR returns about 0 m on water: low pixels outside the island outline are sea.
-        # Islets (Isola Piana, scogli) stand above 0.5 m and are kept.
-        on_island = ~geometry_mask([island.buffer(10).__geo_interface__], out_shape=a.shape, transform=self.t)
+        # Islets (Isola Piana, scogli), quays and moles stand above 0.5 m and are kept. The outline is taken as it is
+        # (no margin): a margin kept a strip of water at about 0 m along the quays, which the bilinear terrain turned
+        # into banks rising out of the sea in front of them.
+        on_island = ~geometry_mask([island.buffer(0.5).__geo_interface__], out_shape=a.shape, transform=self.t)
         land = (a != NODATA) & ((a > 0.5) | on_island)
-        # drop specks above 0.5 m in the sea (waves, boats): keep islets of at least 2000 m2
-        lab, n = ndimage.label(land & ~on_island)
+        # drop specks above 0.5 m in the sea (waves, boats): keep what lies within 10 m of the outline (cliffs,
+        # quays and rocks it cuts off) and islets of at least 2000 m2
+        lab, n = ndimage.label(land)
         sizes = ndimage.sum_labels(np.ones_like(lab, np.uint8), lab, index=np.arange(1, n + 1))
         keep = np.zeros(n + 1, bool)
         keep[1:] = sizes >= 2000
-        land = (land & on_island) | keep[lab]
+        near = ~geometry_mask([island.buffer(10).__geo_interface__], out_shape=a.shape, transform=self.t)
+        keep[np.unique(lab[near])] = True               # rocks just off the outline
+        del near
+        keep[0] = False
+        land = keep[lab]
         del on_island, lab
         # distance to land, computed at 4 m and upsampled (memory)
         small = land[::4, ::4]
