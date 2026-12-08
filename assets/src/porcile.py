@@ -7,9 +7,9 @@ house fronts of assets/src/houses/{porcile,solferino,archiotto}.json.
   Archiotto, IMG_4237, 4240). Their glass is the material `lamp_light`: the client makes it glow at night and puts
   a warm point light at each `lights` point; `clear_lamps` removes the generic street lamps (5 m poles in the
   middle of these 4-5 m lanes, not real) around the area.
-- via_porcile_arredi: the masonry stair of the yellow house (IMG_4248, 4249), the white stair of the mint house
-  (IMG_4254), the red awning of the orange corner house (IMG_4259, 4260, 4263), signs and bollards (IMG_4259,
-  4265, 4267). Stairs are walkable (one platform per step).
+- via_porcile_arredi: the white stair of the mint house (IMG_4254), the red awning of the orange corner house
+  (IMG_4259, 4260, 4263), signs and bollards (IMG_4259, 4265, 4267). The stair is walkable (one platform per step).
+  The yellow house's masonry stair, with its gate, is in assets/src/porcile43.py (via_porcile_43_dettagli).
 
 Run: .venv/bin/python assets/src/porcile.py -> assets/models/{lampioni_porcile,via_porcile_arredi}/model.{glb,json}
 """
@@ -203,42 +203,6 @@ def furniture():
         x0, z0, x1, z1 = min(X0, X1) - OX, min(Z0, Z1) - OZ, max(X0, X1) - OX, max(Z0, Z1) - OZ
         collide.append({"box": [round(x0, 2), round(z0, 2), round(x1, 2), round(z1, 2)], "top": round(top, 2)})
 
-    # -- the masonry stair of the yellow house (IMG_4248, 4249): along its front (z -714.05), 1.2 m out; a landing
-    # 2.2 m up in front of the door (x 3311.7-3314.0), 11 risers of 0.2 m down to the east, a parapet on the street
-    # side 1 m above the steps, beige plaster over a dark grey base
-    FZ, D, PW = -714.05, 1.2, 0.22
-    Xs, Xland, top = 3311.7, 3314.0, 2.2
-    gL = ground(3313.0, FZ + D / 2)
-    n_r, tread = 11, 0.2
-    yb = lambda X: ground(X, FZ + D / 2) - L.y0                                                     # noqa: E731
-    # landing block
-    x, y, z = L.p((Xs + Xland) / 2, FZ + D / 2)
-    B.box(plaster, (x, gL - L.y0 + top / 2 + 0.5, z), (Xland - Xs, top - 1.0, D), (1, 0), (0, 1))
-    B.box(base, (x, gL - L.y0 + 0.5 - 1.0, z), (Xland - Xs, 3.0, D), (1, 0), (0, 1))
-    floor(Xs, FZ, Xland, FZ + D - PW, gL + top - L.y0)
-    for i in range(n_r):
-        X0, X1 = Xland + i * tread, Xland + (i + 1) * tread
-        h = top - (i + 1) * 0.2
-        if h <= 0:
-            break
-        Xc = (X0 + X1) / 2
-        B.box(plaster, (Xc - OX, gL - L.y0 + (h - 0.6) / 2, FZ + D / 2 - OZ), (tread, h + 0.6, D), (1, 0), (0, 1))
-        floor(X0, FZ, X1, FZ + D - PW, gL + h - L.y0)
-    # parapet along the street side: flat over the landing, sloping with the steps, dark base to 1 m
-    Xe = Xland + n_r * tread
-    for X0, X1, h0, h1 in ((Xs, Xland, top + 1.0, top + 1.0), (Xland, Xe, top + 1.0, 1.0)):
-        pts = [(X0, h0), (X1, h1)]
-        for (Xa, ha), (Xb, hb) in zip(pts, pts[1:]):
-            k = 6 if h0 != h1 else 1
-            for j in range(k):
-                xa, xb = Xa + (Xb - Xa) * j / k, Xa + (Xb - Xa) * (j + 1) / k
-                hh = ha + (hb - ha) * (j + 0.5) / k
-                xc = (xa + xb) / 2
-                B.box(plaster, (xc - OX, yb(xc) + (hh + 1.0) / 2, FZ + D - PW / 2 - OZ), (xb - xa, hh - 1.0, PW), (1, 0), (0, 1))
-                B.box(base, (xc - OX, yb(xc) + 0.5 - 0.5, FZ + D - PW / 2 - OZ), (xb - xa, 2.0, PW), (1, 0), (0, 1))
-    solid(Xs, FZ + D - PW, Xe, FZ + D, 1.6)
-    solid(Xe - 0.05, FZ, Xe, FZ + D, 0.9)
-
     # -- the white stair of the mint house (IMG_4254): front z -714.85 .. -715.0; 10 risers of 0.2 m going up east
     # from x 3335.6 to a landing 2.0 m up (x 3337.7-3341.8, 1.0 m deep) on two posts; white railings
     FZ2 = lambda X: -714.85 - (X - 3335.3) * 0.03                                                     # noqa: E731
@@ -331,12 +295,9 @@ def furniture():
         solid(X - 0.07, Z - 0.07, X + 0.07, Z + 0.07, ground(X, Z) - L.y0 + 0.95)
 
     write("via_porcile_arredi", B, {
-        "name": "Via Porcile and Via Solferino: the external stairs, the red awning, signs and bollards",
+        "name": "Via Porcile and Via Solferino: the mint house's stair, the red awning, signs and bollards",
         "x": OX, "z": OZ, "y": round(L.y0, 3), "yaw": 0.0, "collide": collide,
         "sources": [
-            {"photo": SRC + " (IMG_4248, 4249)", "note": "the yellow house's masonry stair: a landing 2.2 m up in front "
-             "of the door, the flight down to the east behind a parapet 1 m high, dark grey base; risers 0.2 m "
-             "(estimated, the steps are hidden by the parapet)"},
             {"photo": SRC + " (IMG_4254)", "note": "the mint house's white stair: 10 risers up to a landing 2.0 m up on "
              "two posts, white railings, from the front view rectified on its vanishing points"},
             {"photo": SRC + " (IMG_4259, 4260, 4263)", "note": "the red awning over the orange house's balcony (may be "

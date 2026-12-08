@@ -1,127 +1,10 @@
 {
-  "name": "Via Porcile and Via Solferino: the external stairs, the red awning, signs and bollards",
+  "name": "Via Porcile and Via Solferino: the mint house's stair, the red awning, signs and bollards",
   "x": 3326.0,
   "z": -708.0,
   "y": 2.0,
   "yaw": 0.0,
   "collide": [
-    {
-      "floor": [
-        -14.3,
-        -6.05,
-        -12.0,
-        -5.07
-      ],
-      "h": 5.94
-    },
-    {
-      "floor": [
-        -12.0,
-        -6.05,
-        -11.8,
-        -5.07
-      ],
-      "h": 5.74
-    },
-    {
-      "floor": [
-        -11.8,
-        -6.05,
-        -11.6,
-        -5.07
-      ],
-      "h": 5.54
-    },
-    {
-      "floor": [
-        -11.6,
-        -6.05,
-        -11.4,
-        -5.07
-      ],
-      "h": 5.34
-    },
-    {
-      "floor": [
-        -11.4,
-        -6.05,
-        -11.2,
-        -5.07
-      ],
-      "h": 5.14
-    },
-    {
-      "floor": [
-        -11.2,
-        -6.05,
-        -11.0,
-        -5.07
-      ],
-      "h": 4.94
-    },
-    {
-      "floor": [
-        -11.0,
-        -6.05,
-        -10.8,
-        -5.07
-      ],
-      "h": 4.74
-    },
-    {
-      "floor": [
-        -10.8,
-        -6.05,
-        -10.6,
-        -5.07
-      ],
-      "h": 4.54
-    },
-    {
-      "floor": [
-        -10.6,
-        -6.05,
-        -10.4,
-        -5.07
-      ],
-      "h": 4.34
-    },
-    {
-      "floor": [
-        -10.4,
-        -6.05,
-        -10.2,
-        -5.07
-      ],
-      "h": 4.14
-    },
-    {
-      "floor": [
-        -10.2,
-        -6.05,
-        -10.0,
-        -5.07
-      ],
-      "h": 3.94
-    },
-    {
-      "box": [
-        -14.3,
-        -5.07,
-        -9.8,
-        -4.85
-      ],
-      "top": 1.6
-    },
-    {
-      "box": [
-        -9.85,
-        -6.05,
-        -9.8,
-        -4.85
-      ],
-      "top": 0.9
-    },
     {
       "floor": [
         9.6,
@@ -286,10 +169,6 @@
     }
   ],
   "sources": [
-    {
-      "photo": "survey:photos by the repository owner, Via Porcile, Via Solferino and the Archiotto, 7 December 2026 (IMG_4248, 4249)",
-      "note": "the yellow house's masonry stair: a landing 2.2 m up in front of the door, the flight down to the east behind a parapet 1 m high, dark grey base; risers 0.2 m (estimated, the steps are hidden by the parapet)"
-    },
     {
       "photo": "survey:photos by the repository owner, Via Porcile, Via Solferino and the Archiotto, 7 December 2026 (IMG_4254)",
       "note": "the mint house's white stair: 10 risers up to a landing 2.0 m up on two posts, white railings, from the front view rectified on its vanishing points"

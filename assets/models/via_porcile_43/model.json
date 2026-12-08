@@ -1,0 +1,74 @@
+{
+  "name": "Via Porcile 43, the yellow house with the external stair",
+  "x": 3313.8,
+  "z": -718.03,
+  "yaw": 0.0,
+  "carve": [
+    [
+      [
+        -2.1,
+        3.98
+      ],
+      [
+        2.1,
+        3.98
+      ],
+      [
+        2.1,
+        5.78
+      ],
+      [
+        -2.1,
+        5.78
+      ]
+    ]
+  ],
+  "collide": [
+    {
+      "poly": [
+        [
+          -2.1,
+          -3.97
+        ],
+        [
+          2.1,
+          -3.97
+        ],
+        [
+          2.1,
+          3.98
+        ],
+        [
+          -2.1,
+          3.98
+        ]
+      ],
+      "top": 10.3
+    }
+  ],
+  "license": "CC BY-SA 4.0",
+  "author": "Francesco",
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Via Porcile, 7 December 2026 (IMG_4249, 4248)",
+      "note": "4249 rectified with its camera (vanishing points, 14 mm; 4.2 m between the LiDAR roof steps, the street at the neighbour's garage door), a true perspective mapping; door, windows, string course and cornice measured on it, the balcony triangulated with IMG_4248's camera. Parapet, awning, awning frame, balcony, downpipe, tiles and bell painted out of the texture (modelled in via_porcile_43_dettagli; the holes filled with a smooth membrane and the photo's own plaster grain); the sun on the top of the front evened to the shade below"
+    },
+    {
+      "photo": "survey:video of Via Porcile 43 by the repository owner, December 2026 (frames in video_43/)",
+      "note": "the ground floor behind the parapet: plaster, dark roughcast dado 0.5 m above the landing, the landing window; the colours of the wall (filmed in the shade, close): the photo's warm cast taken off, the upper floor soft yellow, the ground floor pale grey-beige"
+    },
+    {
+      "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",
+      "note": "height of the roof (9.6-9.9 m over the street), limits between the houses (roof steps)"
+    },
+    {
+      "photo": "dbgt:DBGT 10k Regione Sardegna, edifici",
+      "note": "front line of the block"
+    },
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "roof"
+    }
+  ],
+  "y": 5.55
+}
