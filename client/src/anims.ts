@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Holding } from './hold';
+import type { HandRig } from './fingers';
 import { Mode } from './player';
 
 /**
@@ -218,7 +219,94 @@ export function extraClips(model: THREE.Object3D): THREE.AnimationClip[] {
     { t: 0, pose: {} }, { t: 0.12, pose: jolt, hips: [0, 0, -0.05] }, { t: 0.45, pose: knees, hips: [0, -0.42, 0.05] },
     { t: 0.75, pose: tip, hips: [0, -0.62, 0.25] }, { t: 1.0, pose: down, hips: [0, -0.84, 0.3] }, { t: 1.4, pose: down, hips: [0, -0.84, 0.3] },
   ], 1.4));
+  clips.push(...carClips(rest, A));
   return clips;
+}
+
+// ------------------------------------------------------------------------------------------------ cars
+/** the car clips and their lengths (s); the game sets their time (car/drive.ts), they do not play by themselves */
+export const CAR_CLIPS = { car_smash: 1.1, car_open: 0.9, car_enter: 1.3, car_sit: 1, car_close: 0.7, car_hotwire: 2.4 } as const;
+export type CarClip = keyof typeof CAR_CLIPS;
+/** the strike of the elbow on the window, s into car_smash */
+export const SMASH_AT = 0.45;
+
+/** sitting at the wheel: the pelvis tipped back in the seat, thighs a little up, shins down to the pedals, the arms
+ * forward to the rim (the Animator's reach puts the hands on it) */
+export function sitPose(A: number): Pose {
+  return {
+    Hips: [['x', -16]], Spine01: [['x', 6]], Spine02: [['x', 4]], neck: [['x', 4]], Head: [['x', 6]],
+    LeftUpLeg: [['x', -76], ['z', 6]], RightUpLeg: [['x', -78], ['z', -4]], LeftLeg: [['x', 78]], RightLeg: [['x', 70]],
+    LeftFoot: [['x', -8]], RightFoot: [['x', -14]],
+    LeftArm: [['z', -A + 14], ['x', -52]], RightArm: [['z', A - 14], ['x', -52]], LeftForeArm: [['x', -38]], RightForeArm: [['x', -38]],
+  };
+}
+
+/**
+ * Stealing a car and driving it, for the shared rig (axes as above), by the driver's door on the car's left:
+ * - car_smash: facing the window, the right elbow drawn back with the body turned, then driven through the glass (at
+ *   SMASH_AT), the left forearm up to cover the face;
+ * - car_open: the right hand to the handle and the door pulled open, a step back (the game puts the hand on the
+ *   handle and moves the feet);
+ * - car_enter: from standing beside the seat, facing forward: the head ducked under the roof, the right leg in, down
+ *   into the seat, the left leg swung in after (played backwards to get out);
+ * - car_sit: at the wheel;
+ * - car_close: the left arm out to the open door and pulling it shut, the body turned to it;
+ * - car_hotwire: bent under the steering column, the hands at the wires, working them.
+ */
+export function carClips(rest: Map<string, Rest>, A: number): THREE.AnimationClip[] {
+  const sit = sitPose(A);
+  const out: THREE.AnimationClip[] = [];
+  const guard: Pose = { LeftArm: [['z', -A + 12], ['x', -62]], LeftForeArm: [['x', -118]], LeftHand: [['x', -10]] };
+  const stance: Pose = { LeftUpLeg: [['x', -14]], LeftLeg: [['x', 18]], RightUpLeg: [['x', 8]], RightLeg: [['x', 10]], LeftFoot: [['x', -4]] };
+  out.push(buildClip(rest, 'car_smash', [
+    { t: 0, pose: {} },
+    { t: 0.3, pose: { ...stance, ...guard, Hips: [['y', -12]], Spine01: [['y', -22]], Spine02: [['y', -12]], Head: [['y', 26]],
+      RightShoulder: [['y', -8]], RightArm: [['z', A - 50], ['x', -55], ['y', -40]], RightForeArm: [['x', -128]], RightHand: [['x', -15]] } },
+    { t: SMASH_AT, pose: { ...stance, ...guard, Hips: [['y', 8]], Spine01: [['y', 18], ['x', 8]], Spine02: [['y', 8], ['x', 6]], Head: [['y', -16]],
+      RightShoulder: [['y', 10]], RightArm: [['z', A - 30], ['x', -88], ['y', 26]], RightForeArm: [['x', -140]], RightHand: [['x', -15]] } },
+    { t: 0.62, pose: { ...stance, ...guard, Hips: [['y', 4]], Spine01: [['y', 10]], Spine02: [['y', 4]], Head: [['y', -6]],
+      RightArm: [['z', A - 30], ['x', -76], ['y', 12]], RightForeArm: [['x', -120]] } },
+    { t: 1.1, pose: {} },
+  ], CAR_CLIPS.car_smash));
+  out.push(buildClip(rest, 'car_open', [
+    { t: 0, pose: {} },
+    { t: 0.3, pose: { Spine02: [['x', 8]], Spine01: [['y', 6]], RightArm: [['z', A - 16], ['x', -48], ['y', 8]], RightForeArm: [['x', -28]],
+      RightHand: [['z', -10]] } },
+    { t: 0.6, pose: { Spine02: [['x', 2]], Spine01: [['y', -12]], Hips: [['y', -8]], RightArm: [['z', A - 40], ['x', -46], ['y', -26]],
+      RightForeArm: [['x', -22]], LeftUpLeg: [['x', 10]], LeftLeg: [['x', 14]], RightUpLeg: [['x', -12]], RightLeg: [['x', 16]] } },
+    { t: 0.9, pose: { Spine01: [['y', -6]], RightArm: [['z', A - 26], ['x', -30], ['y', -14]], RightForeArm: [['x', -30]] } },
+  ], CAR_CLIPS.car_open));
+  const duck: Pose = {
+    Spine02: [['x', 30]], Spine01: [['x', 12], ['y', 10]], neck: [['x', 12]], Head: [['x', 8]],
+    RightUpLeg: [['x', -62], ['z', -6]], RightLeg: [['x', 74]], RightFoot: [['x', -10]], LeftUpLeg: [['x', -8]], LeftLeg: [['x', 22]],
+    LeftArm: [['z', -A + 62], ['x', -70]], LeftForeArm: [['x', -40]], RightArm: [['z', A - 24], ['x', -40]], RightForeArm: [['x', -40]],
+  };
+  const down: Pose = {
+    Hips: [['x', -8]], Spine02: [['x', 18]], Spine01: [['x', 8]], neck: [['x', 6]], Head: [['x', 4], ['y', 18]],
+    RightUpLeg: [['x', -80], ['z', -4]], RightLeg: [['x', 76]], LeftUpLeg: [['x', -62], ['z', 34]], LeftLeg: [['x', 58]], LeftFoot: [['x', -6]],
+    LeftArm: [['z', -A + 30], ['x', -40]], LeftForeArm: [['x', -60]], RightArm: [['z', A - 18], ['x', -46]], RightForeArm: [['x', -40]],
+  };
+  out.push(buildClip(rest, 'car_enter', [
+    { t: 0, pose: {} }, { t: 0.4, pose: duck }, { t: 0.85, pose: down }, { t: 1.3, pose: sit },
+  ], CAR_CLIPS.car_enter));
+  out.push(buildClip(rest, 'car_sit', [{ t: 0, pose: sit }, { t: 1, pose: sit }], CAR_CLIPS.car_sit));
+  const reachOut: Pose = { ...sit, Spine01: [['x', 6], ['y', 16]], Spine02: [['z', -10]], Head: [['y', 30]],
+    LeftArm: [['z', -A + 70], ['x', -36], ['y', 24]], LeftForeArm: [['x', -16]] };
+  const pull: Pose = { ...sit, Spine01: [['x', 6], ['y', 6]], Head: [['y', 14]], LeftArm: [['z', -A + 34], ['x', -40], ['y', 6]], LeftForeArm: [['x', -76]] };
+  out.push(buildClip(rest, 'car_close', [
+    { t: 0, pose: sit }, { t: 0.25, pose: reachOut }, { t: 0.48, pose: pull }, { t: 0.7, pose: sit },
+  ], CAR_CLIPS.car_close));
+  // under the column: bent forward and down, the hands working the wires in turn
+  const under = (u: number): Pose => ({
+    ...sit, Spine02: [['x', 26], ['y', -6]], Spine01: [['x', 16]], neck: [['x', 10]], Head: [['x', 14], ['y', -8]],
+    LeftArm: [['z', -A + 10], ['x', -34 + 6 * u], ['y', 12]], LeftForeArm: [['x', -74 - 10 * u]], LeftHand: [['z', 14 * u], ['x', 10]],
+    RightArm: [['z', A - 8], ['x', -36 - 6 * u], ['y', -14]], RightForeArm: [['x', -70 + 10 * u]], RightHand: [['z', -16 * u], ['x', 12]],
+  });
+  const hk: Key[] = [{ t: 0, pose: sit }, { t: 0.3, pose: under(0) }];
+  for (let i = 1; i <= 6; i++) hk.push({ t: 0.3 + i * 0.27, pose: under(i % 2 ? 1 : -1) });
+  hk.push({ t: CAR_CLIPS.car_hotwire, pose: sit });
+  out.push(buildClip(rest, 'car_hotwire', hk, CAR_CLIPS.car_hotwire));
+  return out;
 }
 
 // ------------------------------------------------------------------------------------------------ the pistol
@@ -318,10 +406,17 @@ export interface Moves {
   clips: Record<string, THREE.AnimationClip>; walkSpeed: number; runSpeed: number; rest?: Map<string, Rest>;
   /** the hands holding the pistol: finger poses, the wrist, the left hand on the right one (hold.ts) */
   hold?: Holding;
+  /** the hands' frames (fingers.ts): to close a palm on a steering wheel's rim */
+  hands?: Partial<Record<'Left' | 'Right', HandRig>>;
 }
 /** lift of the body when it lies flat in the water (m), so the back is at the surface */
 export const SWIM_LIFT = 0.38;
 const ONCE = new Set(['land', 'die']);
+/** where a hand goes on a car's control (world): the wrist; or, holding a bar (the steering wheel's rim), the bar's
+ * middle, the way the palm faces it and the way the thumb lies along it (the wrist then follows from the hand's shape) */
+export interface HandTarget { wrist: THREE.Vector3; bar?: { at: THREE.Vector3; palm: THREE.Vector3; thumb: THREE.Vector3; radius: number } }
+/** hands on a car's controls, set by the car's owner every frame */
+export interface CarHands { left?: HandTarget; right?: HandTarget; wl: number; wr: number }
 
 /**
  * Blends a character's clips from what it is doing: idle / walk / run by speed on the ground, rise or fall in
@@ -338,6 +433,11 @@ export class Animator {
   lift = 0;
   pitch = 0;
   combat: Combat = { gun: false, aim: 0, pitch: 0, dead: false, legYaw: 0, back: false };
+  /** in or at a car: the car clip and its time (s) instead of the clips of walking; the hands put on the steering wheel,
+   * the handle or the door (reach), the fingers closed round it (grip 0..1 each hand) */
+  car: { clip: string; t: number } | null = null;
+  hands: CarHands | null = null;
+  grip = { l: 0, r: 0 };
   private acts = new Map<string, THREE.AnimationAction>();
   private w = new Map<string, number>();
   private landT = 0;
@@ -369,6 +469,7 @@ export class Animator {
     for (const [name, clip] of Object.entries(moves.clips)) {
       const a = mixer.clipAction(clip);
       if (ONCE.has(name)) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; }
+      if (name in CAR_CLIPS) a.timeScale = 0;                 // their time is set from outside
       a.play(); a.setEffectiveWeight(name === 'idle' ? 1 : 0);
       this.acts.set(name, a); this.w.set(name, name === 'idle' ? 1 : 0);
     }
@@ -405,7 +506,12 @@ export class Animator {
     if (c.dead && !this.wasDead) { this.acts.get('die')?.reset().play(); this.reloadT = -1; }
     this.wasDead = c.dead;
     let lift = 0, pitch = 0;
-    if (c.dead) {
+    const car = this.car && this.acts.has(this.car.clip) ? this.car : null;
+    if (car) {
+      target[car.clip] = 1;
+      const a = this.acts.get(car.clip)!;
+      a.time = THREE.MathUtils.clamp(car.t, 0, a.getClip().duration - 1e-3);
+    } else if (c.dead) {
       target.die = 1;
     } else if (mode === Mode.Ground) {
       const wRun = THREE.MathUtils.smoothstep(speed, m.walkSpeed * 1.3, m.runSpeed * 0.9);
@@ -429,7 +535,7 @@ export class Animator {
     let missing = 0;
     for (const [k, v] of Object.entries(target)) if (!this.acts.has(k)) missing += v;
     target.idle = (target.idle ?? 0) + missing;
-    const k = Math.min(1, dt * 9);
+    const k = Math.min(1, dt * (car ? 14 : 9));
     for (const [name, a] of this.acts) {
       const cur = this.w.get(name)! + ((target[name] ?? 0) - this.w.get(name)!) * (name === 'land' || name === 'die' ? 1 : k);
       this.w.set(name, cur);
@@ -458,6 +564,7 @@ export class Animator {
       else if (c0) c0.copy(b.quaternion); else this.clean.set(b, b.quaternion.clone());
     }
     this.apply(dt, mode);
+    this.reachCar();
     this.fingers();
     for (const b of this.bones.values()) { const w = this.written.get(b); if (w) w.copy(b.quaternion); else this.written.set(b, b.quaternion.clone()); }
   }
@@ -514,6 +621,30 @@ export class Animator {
     }
   }
 
+  /** the hands on the car's controls: each wrist to its point (two-bone reach), w of the way; on a bar, the hand turned
+   * so its palm closes on it, thumb along it */
+  private reachCar() {
+    const h = this.hands;
+    if (!h) return;
+    const root = this.mixer.getRoot() as THREE.Object3D;
+    root.updateMatrixWorld(true);
+    const go = (side: 'Left' | 'Right', t: HandTarget | undefined, w: number) => {
+      const arm = this.bones.get(`${side}Arm`), fore = this.bones.get(`${side}ForeArm`), hand = this.bones.get(`${side}Hand`);
+      if (!t || w < 1e-3 || !arm || !fore || !hand) return;
+      const rig = this.moves.hands?.[side];
+      let q = hand.getWorldQuaternion(new THREE.Quaternion()), p = t.wrist;
+      if (t.bar && rig) {
+        // the hand's own frame (palm out, thumb) onto the bar's
+        q = frame(t.bar.palm, t.bar.thumb).multiply(frame(rig.palm, rig.thumbSide).invert());
+        const s = hand.getWorldScale(new THREE.Vector3()).x;
+        p = t.bar.at.clone().addScaledVector(t.bar.palm, -t.bar.radius).sub(rig.palmCenter.clone().multiplyScalar(s).applyQuaternion(q));
+      }
+      reach(arm, fore, hand, new THREE.Matrix4().compose(p, q, new THREE.Vector3(1, 1, 1)), Math.min(1, w));
+    };
+    go('Left', h.left, h.wl);
+    go('Right', h.right, h.wr);
+  }
+
   /** the fingers: relaxed; holding the pistol (the index along the frame, or on the trigger when aiming, squeezing it
    * at a shot); the left hand around the right one when aiming, or taking a magazine from the belt while reloading */
   private fingers() {
@@ -527,11 +658,13 @@ export class Animator {
         for (let k = 1; k < layers.length; k++) if (layers[k][1] > 1e-3) b.quaternion.slerp(layers[k][0][i][1], Math.min(1, layers[k][1]));
       });
     };
-    if (h.right) set(this.fingersR, [[h.right.relaxed, 1], [h.right.straight, wGun], [h.right.trigger, wAimed], [h.right.squeeze, Math.min(1, this.kick * 1.5) * wAimed]]);
+    const g = this.car ? this.grip : { l: 0, r: 0 };
+    if (h.right) set(this.fingersR, [[h.right.relaxed, 1], [h.right.straight, wGun], [h.right.trigger, wAimed],
+      [h.right.squeeze, Math.max(Math.min(1, this.kick * 1.5) * wAimed, g.r)]]);
     if (h.left) {
       const u = this.reloadT >= 0 ? this.reloadT / this.reloadDur : 0;
       const grab = this.wRel * THREE.MathUtils.smoothstep(u, 0.3, 0.42) * (1 - THREE.MathUtils.smoothstep(u, 0.7, 0.8));
-      set(this.fingersL, [[h.left.relaxed, 1], [h.left.support, wAimed], [h.left.grab, grab]]);
+      set(this.fingersL, [[h.left.relaxed, 1], [h.left.support, wAimed], [h.left.grab, Math.max(grab, g.l)]]);
     }
   }
 
@@ -577,6 +710,12 @@ function reach(arm: THREE.Object3D, fore: THREE.Object3D, hand: THREE.Object3D, 
   const qp = hand.parent!.getWorldQuaternion(new THREE.Quaternion());
   hand.quaternion.copy(qp.invert().multiply(qh));
   hand.updateMatrixWorld(true);
+}
+
+/** the turn that takes x, y, z to a, b (made square to a), a × b */
+function frame(a: THREE.Vector3, b: THREE.Vector3): THREE.Quaternion {
+  const x = a.clone().normalize(), y = b.clone().addScaledVector(x, -x.dot(b)).normalize(), z = x.clone().cross(y);
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
 }
 
 /** turn a bone about an axis of the world (as the bones above it are now) */

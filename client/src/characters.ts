@@ -30,7 +30,11 @@ export const characterThumb = (c: CharacterDef) => characterUrl(`${c.id}.jpg`);
 /** a loaded character: the model (clone it to use it), its clips by name (walk and run of the model, idle from
  * the walk, the others made in anims.ts), the ground speed of walk and run (m/s), its rest pose and where the
  * pistol sits in its right hand */
-export interface CharacterTemplate extends Moves { scene: THREE.Object3D; grip?: THREE.Matrix4; hands?: Partial<Record<'Left' | 'Right', HandRig>> }
+export interface CharacterTemplate extends Moves {
+  scene: THREE.Object3D; grip?: THREE.Matrix4; hands?: Partial<Record<'Left' | 'Right', HandRig>>;
+  /** where the hips are standing at rest (m; x left, y up from the feet, z forward): seating the body in a car */
+  hips: [number, number, number];
+}
 const cache = new Map<string, Promise<CharacterTemplate>>();
 /** load a character model once (ours and the other players' share it) */
 export function loadTemplate(url: string): Promise<CharacterTemplate> {
@@ -45,6 +49,7 @@ export function loadTemplate(url: string): Promise<CharacterTemplate> {
       const rh = model.getObjectByName('RightHand');
       const solved = hands.Right && rh ? solveGrip(hands.Right, hands.Left, 1 / rh.getWorldScale(new THREE.Vector3()).x) : undefined;
       const rest = restOf(model);                                     // before any clip plays
+      const hp = model.getObjectByName('Hips')?.getWorldPosition(new THREE.Vector3()) ?? new THREE.Vector3(0, 0.95, 0);
       for (const c of extraClips(model)) clips[c.name] = c;
       const fixed = rh ? gripMatrix(model, rest) : undefined;          // the pistol fixed in the hand, as the arm poses aim it
       const hold = solved && fixed ? holding(hands, solved, fixed) : undefined;
@@ -52,7 +57,7 @@ export function loadTemplate(url: string): Promise<CharacterTemplate> {
       const mixer = new THREE.AnimationMixer(model);
       const clip = (n: string) => g.animations.find((a) => a.name.toLowerCase().includes(n));
       const walk = clip('walk'), run = clip('run');
-      const t: CharacterTemplate = { scene: model, clips, walkSpeed: 1.4, runSpeed: 4.5, rest, grip, hands, hold };
+      const t: CharacterTemplate = { scene: model, clips, walkSpeed: 1.4, runSpeed: 4.5, rest, grip, hands, hold, hips: [hp.x, hp.y, hp.z] };
       if (walk) { t.walkSpeed = groundSpeed(model, walk, mixer) || t.walkSpeed; clips.walk = walk; clips.idle = idleClip(model, walk, mixer); }
       if (run) { t.runSpeed = groundSpeed(model, run, mixer) || t.runSpeed; clips.run = run; }
       mixer.stopAllAction();

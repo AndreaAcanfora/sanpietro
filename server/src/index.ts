@@ -9,6 +9,9 @@
  *                                Shoot-out (client/src/combat.ts): client { t:'shot', o, e, hit?, part? }, { t:'respawn' }, { t:'reload' };
  *                                server { t:'shot', id, o, e, hit }, { t:'hp', id, hp, by, part }, { t:'kill', id, by, part },
  *                                { t:'spawn', id, i } (born again at SPAWNS[i]), { t:'reload', id }. The server keeps everybody's health.
+ *                                Cars (client/src/car/steal.ts): a pose carries `car` while its player steals, drives or leaves one;
+ *                                client { t:'car', id, x, y, z, yaw } (a car left there), server { t:'car', id, x, y, z, yaw } and on
+ *                                connecting { t:'cars', list }. The server keeps where the cars were left (kv 'cars').
  *                                Presence (players, poses with the character picked `c`, carried objects) and chat are relayed, not stored.
  * GET  /state                    current edits (JSON)
  * POST /auth/google              { credential } (a Google ID token, client/src/account.ts) → { token, profile }: a session
@@ -28,6 +31,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { applyOp, emptyEdits, invalid, type Edits, type Op } from '../../client/src/edits';
 import { applyHit, canRespawn, canShoot, newFighter, pickSpawn, respawn, type Fighter } from '../../client/src/combat';
+import { cleanCar, cleanLeft, type CarPose, type LeftCar } from '../../client/src/car/steal';
 import { cleanProfile, GOOGLE_CERTS, googleKeys, newSession, sessionHash, verifyIdToken, type KeyLookup, type Profile } from './google';
 
 /** GOOGLE_CLIENT_ID: the OAuth client id of the game (the same as the game's VITE_GOOGLE_CLIENT_ID; several, comma
@@ -42,6 +46,8 @@ const IP_CONNS = 6;       // open connections per network address
 const POSE_MS = 45;       // at most ~20 poses a second per connection; extra ones are dropped
 const MAX_MSG = 32_000;   // bytes; larger messages are ignored
 const MAX_ADDED = 5000;
+const MAX_CARS = 400;     // cars left by the players that are remembered (the oldest is forgotten: back where it was parked)
+const CAR_MS = 1500;      // a car left at most this often per connection
 const SIGN_INS = 20;      // Google sign-ins per hour per network address
 const PROFILE_SAVES = 60; // profile changes per hour per account
 const SESSION_DAYS = 180; // a session not used for this long ends
@@ -61,13 +67,13 @@ export default {
 interface Att {
   id: string; name: string; dev: string; times: number[]; chat: number[]; joined: boolean; admin?: boolean; pose?: Pose;
   /** hash of the network address (never stored in clear) */
-  ip: string; poseAt?: number;
+  ip: string; poseAt?: number; carAt?: number;
   /** the shoot-out: health, deaths, birth (client/src/combat.ts) */
   f: Fighter;
 }
 /** time of day for everybody: the real Carloforte time, or a fixed hour set by the admin */
 interface TimeState { mode: 'real' | 'fixed'; hours?: number }
-interface Pose { x: number; y: number; z: number; h: number; s: number; fly?: boolean; carry?: unknown; v?: boolean; c?: string; m?: number; a?: number; p?: number }
+interface Pose { x: number; y: number; z: number; h: number; s: number; fly?: boolean; carry?: unknown; v?: boolean; c?: string; m?: number; a?: number; p?: number; car?: CarPose }
 /** constant-time comparison with the admin token (no early exit that would leak how much of a guess is right) */
 function isAdmin(given: unknown, token: string | undefined): boolean {
   if (!token || typeof given !== 'string' || !given) return false;
@@ -114,6 +120,8 @@ const clip = (v: unknown, n: number) => (typeof v === 'string' ? v : '').replace
 export class Island extends DurableObject<Env> {
   private edits: Edits = emptyEdits();
   private time: TimeState = { mode: 'real' };
+  /** cars left by the players, by id, oldest first */
+  private cars = new Map<string, LeftCar>();
   // per network address, in memory (reset when the object is evicted: these are rate limits, not records)
   private ipOps = new Map<string, number[]>();
   private ipRemoves = new Map<string, number[]>();
@@ -134,6 +142,9 @@ export class Island extends DurableObject<Env> {
       const cols = [...ctx.storage.sql.exec<{ name: string }>(`PRAGMA table_info(ops)`)].map((c) => c.name);
       if (!cols.includes('ip')) ctx.storage.sql.exec(`ALTER TABLE ops ADD COLUMN ip TEXT`);
       for (const r of ctx.storage.sql.exec<{ v: string }>(`SELECT v FROM kv WHERE k = 'time'`)) this.time = JSON.parse(r.v);
+      for (const r of ctx.storage.sql.exec<{ v: string }>(`SELECT v FROM kv WHERE k = 'cars'`)) {
+        for (const c of JSON.parse(r.v) as unknown[]) { const k = cleanLeft(c); if (k) this.cars.set(k.id, k); }
+      }
       this.rebuild();
     });
   }
@@ -168,6 +179,7 @@ export class Island extends DurableObject<Env> {
       const list = this.ctx.getWebSockets().map((w) => w.deserializeAttachment() as Att).filter((a) => a.joined && a.id !== id && a.f)
         .map((a) => ({ id: a.id, name: a.name, ...a.pose, hp: a.f.hp, dead: a.f.deadAt > 0 }));
       server.send(JSON.stringify({ t: 'players', list }));
+      if (this.cars.size) server.send(JSON.stringify({ t: 'cars', list: [...this.cars.values()] }));
       this.online();
       return new Response(null, { status: 101, webSocket: client });
     }
@@ -283,7 +295,8 @@ export class Island extends DurableObject<Env> {
       att.poseAt = now;
       att.pose = { x: p.x, y: p.y, z: p.z, h: p.h, s: p.s, fly: !!p.fly, carry: cleanCarry(p.carry), v: !!p.v,
         c: clip(p.c, 24) || undefined, m: Number.isInteger(p.m) && p.m! >= 0 && p.m! <= 3 ? p.m : undefined,
-        a: p.a === 1 ? 1 : undefined, p: typeof p.p === 'number' && Number.isFinite(p.p) ? Math.max(-1.6, Math.min(1.6, p.p)) : undefined };
+        a: p.a === 1 ? 1 : undefined, p: typeof p.p === 'number' && Number.isFinite(p.p) ? Math.max(-1.6, Math.min(1.6, p.p)) : undefined,
+        car: cleanCar(p.car) };
       att.f.pose = { x: p.x, y: p.y, z: p.z };
       ws.serializeAttachment(att);
       if (att.joined) this.broadcast({ t: 'pose', id: att.id, ...att.pose }, ws);
@@ -334,6 +347,14 @@ export class Island extends DurableObject<Env> {
       this.broadcast({ t: 'spawn', id: att.id, i });
       return;
     }
+    if (msg.t === 'car') {                          // a car left somewhere: kept there for everybody
+      const now = Date.now();
+      const c = cleanLeft(msg);
+      if (!att.joined || !c || (att.carAt && now - att.carAt < CAR_MS)) return;
+      att.carAt = now; ws.serializeAttachment(att);
+      this.leaveCar(c, ws);
+      return;
+    }
     if (msg.t === 'reload') {
       if (att.joined && !att.f.deadAt) this.broadcast({ t: 'reload', id: att.id }, ws);
       return;
@@ -380,6 +401,17 @@ export class Island extends DurableObject<Env> {
   private left(ws: WebSocket) {
     const att = ws.deserializeAttachment() as Att | null;
     if (att?.joined) this.broadcast({ t: 'leave', id: att.id, name: att.name }, ws);
+    // gone in a car: it stays where it was
+    const c = att?.pose?.car;
+    if (att?.joined && c) this.leaveCar({ id: c.id, x: c.x, y: c.y, z: c.z, yaw: c.yaw }, ws);
+  }
+  /** remember where a car was left (the oldest forgotten past MAX_CARS) and tell the others */
+  private leaveCar(c: LeftCar, from?: WebSocket) {
+    this.cars.delete(c.id);
+    this.cars.set(c.id, c);
+    while (this.cars.size > MAX_CARS) this.cars.delete(this.cars.keys().next().value!);
+    this.ctx.storage.sql.exec(`INSERT OR REPLACE INTO kv (k, v) VALUES ('cars', ?)`, JSON.stringify([...this.cars.values()]));
+    this.broadcast({ t: 'car', ...c }, from);
   }
   async webSocketClose(ws: WebSocket) { this.left(ws); try { ws.close(); } catch { /* already closed */ } this.online(); }
   async webSocketError(ws: WebSocket) { this.left(ws); this.online(); }

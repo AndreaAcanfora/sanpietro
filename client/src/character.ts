@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
-import { Animator, legTurn } from './anims';
+import { Animator, legTurn, type CarHands } from './anims';
 import { MUZZLE, pistol } from './weapon';
 import { Mode } from './player';
 import { loadTemplate, type CharacterTemplate } from './characters';
@@ -40,6 +40,10 @@ export class Character {
   alert = 0;
   dead = false;
   armed = true;
+  /** at or in a car (car/drive.ts): where the model is (its root's world matrix), the car clip and its time, the hands
+   * on the controls; the camera is the car's. head: false hides the head (the view from the driver's eyes) */
+  ride: { matrix: THREE.Matrix4; clip: string; t: number; hands?: CarHands; grip?: { l: number; r: number }; head?: boolean } | null = null;
+  private headBone?: THREE.Object3D;
   /** the animator (gunplay.ts: recoil, reload, hit) */
   get animator(): Animator | undefined { return this.anim; }
 
@@ -63,6 +67,7 @@ export class Character {
       const hand = model.getObjectByName('RightHand');
       if (hand && t.grip) { this.gun.matrix.copy(t.grip); hand.add(this.gun); }
       this.anim = new Animator(new THREE.AnimationMixer(model), t);
+      this.headBone = model.getObjectByName('Head') ?? undefined;
       this.template = t;
       if (!this.enabled) { this.heading = this.player.yaw; this.last.copy(this.player.pos); }
       this.enabled = true;
@@ -76,6 +81,9 @@ export class Character {
   /** after player.update: animate, place the model and the camera */
   update(dt: number) {
     const p = this.player;
+    if (this.ride) { this.riding(dt); return; }
+    if (this.anim?.car) { this.anim.car = null; this.anim.hands = null; }
+    this.headBone?.scale.setScalar(1);
     const show = this.enabled && this.thirdPerson && !p.fly;
     this.root.visible = show;
     if (!this.enabled) return;
@@ -137,6 +145,28 @@ export class Character {
     if (cam.y < gmin) cam.y = gmin;
     this.camera.position.copy(cam);
     this.camera.lookAt(tgt.clone().addScaledVector(right, this.shoulder));
+  }
+
+  /** at or in a car: the model where the car puts it, the car's clip, no gun; the camera is left to the car */
+  private riding(dt: number) {
+    const r = this.ride!, p = this.player;
+    this.root.visible = this.enabled;
+    if (!this.enabled || !this.anim) return;
+    r.matrix.decompose(this.root.position, this.root.quaternion, this.root.scale);
+    this.root.updateMatrixWorld(true);
+    this.speed = 0;
+    this.last.copy(p.pos);
+    const a = this.anim;
+    Object.assign(a.combat, { gun: false, aim: 0, pitch: 0, dead: this.dead, legYaw: 0, back: false });
+    this.gun.visible = false;
+    a.car = { clip: r.clip, t: r.t };
+    a.hands = r.hands ?? null;
+    a.grip = r.grip ?? { l: 0, r: 0 };
+    a.update(dt, 0, Mode.Ground, 0);
+    this.headBone?.scale.setScalar(r.head === false ? 0.001 : 1);
+    // the heading the walk starts from when getting out: where the model faces
+    const f = new THREE.Vector3(0, 0, 1).applyQuaternion(this.root.quaternion);
+    this.heading = Math.atan2(-f.x, -f.z);
   }
 
   /** where the pistol's muzzle is in the world now (false if the character is not shown) */

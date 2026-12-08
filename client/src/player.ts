@@ -48,9 +48,13 @@ export class Player {
   frozen = false;
   /** aiming: walks at this fraction of the speed and does not run */
   aimSlow = 1;
+  /** at or in a car (car/drive.ts): the car moves pos and the camera, nothing here */
+  riding = false;
 
   /** virtual key from the touch buttons */
   press(code: string, on: boolean) { if (on) this.keys.add(code); else this.keys.delete(code); }
+  /** a key held now (the car reads the pedals from here) */
+  held(code: string): boolean { return this.keys.has(code); }
 
   constructor(private camera: THREE.PerspectiveCamera, private ground: Ground, private dom: HTMLElement) {
     addEventListener('keydown', (e) => {
@@ -143,6 +147,7 @@ export class Player {
   }
 
   update(dt: number) {
+    if (this.riding) { this.vy = 0; this.onGround = true; this.mode = Mode.Ground; return; }
     const k = this.frozen ? NO_KEYS : this.keys;
     const stick = this.frozen ? { x: 0, y: 0 } : this.stick;
     if (!Number.isFinite(this.pos.y)) this.pos.y = Math.max(this.ground.topAt?.(this.pos.x, this.pos.z) ?? this.ground.heightAt(this.pos.x, this.pos.z), 0) + EYE;

@@ -227,3 +227,22 @@ body.touch #bigmap .side { width: min(230px, 32vw); }
 body.touch #bigmap .legend span { display: none; }
 body.touch #bigmap .legend button { padding: 4px; }
 body.touch #bigmap .legend canvas { width: 28px; height: 28px; }
+
+/* ---- cars (car/*.ts): the speedometer, the hints, the buttons on phones ---- */
+#car-hud { position: fixed; right: calc(18px + env(safe-area-inset-right)); bottom: 16px; z-index: 4; pointer-events: none; filter: drop-shadow(0 4px 10px #0008); }
+body.touch #car-hud { right: auto; left: 50%; transform: translateX(-50%); bottom: 6px; }
+#car-hint { position: fixed; left: 50%; bottom: 74px; transform: translateX(-50%); z-index: 4; pointer-events: none; padding: 7px 14px; border-radius: 10px;
+  background: rgba(10,25,40,.72); color: #fff; font: 14px/1.6 system-ui, sans-serif; text-align: center; max-width: min(860px, 92vw); text-shadow: 0 1px 2px #000; }
+#car-hint kbd { display: inline-block; min-width: 1.4em; padding: 0 5px; margin: 0 2px; border-radius: 5px; border: 1px solid #fff8; background: #ffffff1c; font: 600 12px/1.5 system-ui; }
+body.driving #car-hint { bottom: 240px; }
+body.touch.driving #car-hint { bottom: 170px; font-size: 12px; }
+body.driving #vitals, body.driving #cross, body.driving #hitmark { display: none; }
+#t-car { right: calc(118px + env(safe-area-inset-right)); bottom: 196px; width: 70px; height: 70px; font-size: 32px; }
+#t-exit, #t-hb, #t-horn, #t-lights, #t-ign { display: none; }
+body.touch.driving #t-exit { display: block; right: calc(24px + env(safe-area-inset-right)); bottom: 196px; }
+body.touch.driving #t-hb { display: block; right: calc(24px + env(safe-area-inset-right)); bottom: 28px; width: 84px; height: 84px; font-size: 34px; }
+body.touch.driving #t-horn { display: block; right: calc(124px + env(safe-area-inset-right)); bottom: 36px; }
+body.touch.driving #t-lights { display: block; right: calc(124px + env(safe-area-inset-right)); bottom: 108px; }
+body.touch.driving #t-ign { display: block; right: calc(24px + env(safe-area-inset-right)); bottom: 124px; }
+body.touch.driving #t-jump, body.touch.driving #t-down, body.touch.driving #t-fly, body.touch.driving #t-fire, body.touch.driving #t-aim,
+body.touch.driving #t-reload, body.touch.driving #t-car { display: none; }
