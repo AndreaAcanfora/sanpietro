@@ -313,21 +313,6 @@ async function main() {
     pause.hidden = !entered || !!document.pointerLockElement || !menu.hidden;
     if (document.pointerLockElement) pauseTitle.textContent = 'Pausa';
   });
-  // straight into the game (a returning player): with no click yet the browser refuses the pointer lock, the sound
-  // and the full screen, so on desktop the pause card waits for one ("Bentornato"), on phones the first touch
-  if (straightIn) {
-    autoEnter = () => {
-      autoEnter = () => {};
-      startScreen.onEnter?.();
-      if (touch) {
-        addEventListener('pointerup', () => { gunAudio.resume(); enterLandscape(); }, { once: true });
-      } else if (!document.pointerLockElement) {
-        pauseTitle.textContent = 'Bentornato';
-        pause.hidden = !menu.hidden;
-      }
-    };
-    readyToEnter();
-  }
   const esc = (t: string) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
   menu.innerHTML = '<h2>Luoghi</h2><input id="q" placeholder="Cerca…" autocomplete="off">' +
     places.map((p, i) => `<button data-i="${i}">${esc(p.name)} <small>${esc(p.kind ?? '')}</small></button>`).join('') +
@@ -630,6 +615,22 @@ async function main() {
     const lbl = daynight.label + (daynight.speed > 1 ? ' ▸▸' : '');
     if (clockEl.textContent !== lbl) clockEl.textContent = lbl;
     requestAnimationFrame(frame);
+  }
+  // straight into the game (a returning player), once all of the game above exists. With no click yet the browser
+  // refuses the pointer lock, the sound and the full screen: on desktop the pause card waits for one ("Bentornato"),
+  // on phones the first touch turns them on
+  if (straightIn) {
+    autoEnter = () => {
+      autoEnter = () => {};
+      startScreen.onEnter?.();
+      if (touch) {
+        addEventListener('pointerup', () => { gunAudio.resume(); enterLandscape(); }, { once: true });
+      } else if (!document.pointerLockElement) {
+        pauseTitle.textContent = 'Bentornato';
+        pause.hidden = !menu.hidden;
+      }
+    };
+    readyToEnter();
   }
   frame();
   (window as unknown as { __game: unknown }).__game = { player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx };
