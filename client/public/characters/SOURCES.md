@@ -16,7 +16,8 @@ allowed), downloaded in their rigged version (24-bone rig, clips "walk" and "run
 Processing with `scripts/optimize_glb.py`:
 - phones: `<id>.glb`, default options (300k → ~36k triangles, 1024 px textures)
 - desktop: `<id>_hd.glb`, `--ratio 0.35 --error 0.005 --max 2048` (~105k triangles, 2048 px)
-- `player_hd.glb` is the original download (300k triangles)
+- `player_hd.glb` in the repository is the original download (300k triangles); the Pages workflow
+  publishes it through the desktop command above, so the game serves the 105k version
 
 `<id>.jpg` are portraits for the character picker, rendered from the desktop models (CC0).
 

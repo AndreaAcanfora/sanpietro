@@ -262,10 +262,10 @@ export class Terrain {
   night = { value: 0 };
   private anisotropy: number;
   near = 380;       // full detail within this distance (m)
-  radius = 1100;    // tiles loaded within this distance (m)
+  radius = 900;     // tiles loaded within this distance (m); the far terrain covers the rest
 
   constructor(private world: World, renderer: THREE.WebGLRenderer) {
-    this.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    this.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
     for (const t of world.tiles) this.infos.set(`${t.x}_${t.y}`, t);
     const xs = world.tiles.map((t) => t.x), ys = world.tiles.map((t) => t.y);
     this.maskOrigin = [Math.min(...xs), Math.min(...ys)];
@@ -332,6 +332,7 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
     // a little below the detailed tiles, so the two never fight where both are drawn
     this.far.position.set(f.minx, -0.4, -(f.miny + (f.h - 1) * f.step));
     this.far.receiveShadow = true;
+    this.far.matrixAutoUpdate = false; this.far.updateMatrix();
     this.group.add(this.far);
   }
 
@@ -394,17 +395,32 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
 
   private raises: (Raise & { box: [number, number, number, number] })[] = [];
   private planes: (RampPlane & { box: [number, number, number, number] })[] = [];
+  // 64 m grid over the raises/planes, so heightAt (called tens of thousands of times for the
+  // water depth map, and every frame for the walker) only tests the ones that can contain it
+  private raiseGrid = new Map<string, number[]>();
+  private planeGrid = new Map<string, number[]>();
+  private static gridAdd(grid: Map<string, number[]>, box: [number, number, number, number], i: number) {
+    for (let cx = Math.floor(box[0] / 64); cx <= Math.floor(box[2] / 64); cx++)
+      for (let cz = Math.floor(box[1] / 64); cz <= Math.floor(box[3] / 64); cz++) {
+        const k = `${cx},${cz}`;
+        const l = grid.get(k);
+        if (l) l.push(i); else grid.set(k, [i]);
+      }
+  }
   /** ramps and flat road strips (hero planes): the ground is the plane, the terrain is lowered under it */
   addPlanes(ps: RampPlane[]): void {
     for (const p of ps) {
       const xs = p.ring.map((q) => q[0]), zs = p.ring.map((q) => q[1]);
-      this.planes.push({ ...p, box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)] });
+      const box: [number, number, number, number] = [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];
+      Terrain.gridAdd(this.planeGrid, box, this.planes.length);
+      this.planes.push({ ...p, box });
     }
     for (const t of this.tiles.values()) if (t.state === 'ready' && this.carve(t)) this.rebuild(t, t.stride);
   }
 
   private planeAt(x: number, z: number): number | undefined {
-    for (const p of this.planes) {
+    for (const i of this.planeGrid.get(`${Math.floor(x / 64)},${Math.floor(z / 64)}`) ?? []) {
+      const p = this.planes[i];
       if (x < p.box[0] || x > p.box[2] || z < p.box[1] || z > p.box[3] || !inRing(p.ring, x, z)) continue;
       return planeY(p, x, z) + (p.lift ?? 0);   // the paving's top, not the plane under it
     }
@@ -415,7 +431,9 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
   addRaises(rs: Raise[]): void {
     for (const r of rs) {
       const xs = r.ring.map((p) => p[0]), zs = r.ring.map((p) => p[1]);
-      this.raises.push({ ...r, box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)] });
+      const box: [number, number, number, number] = [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];
+      Terrain.gridAdd(this.raiseGrid, box, this.raises.length);
+      this.raises.push({ ...r, box });
     }
     for (const t of this.tiles.values()) if (t.state === 'ready' && this.carve(t)) this.rebuild(t, t.stride);
   }
@@ -464,7 +482,8 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
     const p = this.planeAt(x, z);
     if (p !== undefined) return p;
     const y = this.terrainAt(x, z);
-    return y + raiseAt(this.raises, x, z, y);
+    const near = this.raiseGrid.get(`${Math.floor(x / 64)},${Math.floor(z / 64)}`);
+    return near ? y + raiseAt(near.map((i) => this.raises[i]), x, z, y) : y;
   }
 
   private terrainAt(x: number, z: number): number {
@@ -494,13 +513,17 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
     for (const [key, t] of this.tiles) {
       if (!wanted.has(key) && t.state === 'ready') this.drop(key, t);
     }
+    let rebuilds = 0;
     for (const { key, d } of want) {
-      // four levels of detail (tile centre distance): 2 m, 4 m, 8 m, 16 m between vertices
+      // four levels of detail (tile centre distance): 2 m, 4 m, 8 m, 16 m between vertices.
+      // Rebuilding a tile's geometry is main-thread work: at most two per call, nearest first,
+      // so crossing a LOD ring never hitches a frame (the rest follow a quarter second later).
       const stride = d < 200 ? 1 : d < 450 ? 2 : d < 800 ? 4 : 8;
       const t = this.tiles.get(key);
       if (!t) {
-        if (this.inflight < 6) this.load(key, stride);
-      } else if (t.state === 'ready' && t.stride !== stride) {
+        if (this.inflight < 4) this.load(key, stride);
+      } else if (t.state === 'ready' && t.stride !== stride && rebuilds < 2) {
+        rebuilds++;
         this.rebuild(t, stride);
       }
     }
@@ -531,6 +554,7 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
       entry.mesh = new THREE.Mesh(gridGeometry(h, this.world.n, this.world.n, this.world.tile / (this.world.n - 1), stride), mat);
       entry.mesh.position.set(info.x * this.world.tile, 0, -(info.y + 1) * this.world.tile);
       entry.mesh.receiveShadow = true;
+      entry.mesh.matrixAutoUpdate = false; entry.mesh.updateMatrix();
       this.group.add(entry.mesh);
       entry.state = 'ready';
       this.setMask(info, true);

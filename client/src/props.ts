@@ -244,7 +244,7 @@ export function libraryAsset(name: string, night: { value: number }): Promise<TH
         l.traverse((o) => { o.castShadow = false; });
         lod.addLevel(l, 35);
       }
-      lod.autoUpdate = true;
+      lod.autoUpdate = false;   // heroes.ts updates the LODs a few times a second, not every frame
       return lod as unknown as THREE.Group;
     });
     library.set(name, p);
@@ -254,7 +254,11 @@ export function libraryAsset(name: string, night: { value: number }): Promise<TH
 
 // ----------------------------------------------------------------------------- bark and leaves
 
+const barkCache = new Map<string, THREE.MeshStandardMaterial>();
 function barkMaterial(color: number, smooth = false): THREE.MeshStandardMaterial {
+  const key = `${color}:${smooth}`;
+  const cached = barkCache.get(key);
+  if (cached) return cached;
   const bark = new THREE.MeshStandardMaterial({ color, roughness: smooth ? 0.75 : 0.95 });
   bark.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBP;')
@@ -266,10 +270,21 @@ float bh(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 437
 ${smooth ? 'diffuseColor.rgb *= 0.9 + 0.12 * bh(floor(vBP * vec3(4.0, 1.5, 4.0))) - 0.08 * step(0.93, bh(floor(vBP * 9.0)));'
     : 'float st = sin(atan(vBP.z, vBP.x) * 23.0 + vBP.y * 1.3) * 0.5 + 0.5; diffuseColor.rgb *= 0.82 + 0.16 * st + 0.08 * bh(floor(vBP * 7.0));'}`);
   };
+  barkCache.set(key, bark);
   return bark;
 }
 
 const textures = new Map<string, THREE.Texture>();
+const leafCardCache = new Map<string, THREE.MeshStandardMaterial>();
+function leafCardMaterial(tex: THREE.Texture, roughness: number): THREE.MeshStandardMaterial {
+  const key = `${tex.uuid}:${roughness}`;
+  let m = leafCardCache.get(key);
+  if (!m) {
+    m = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.45, side: THREE.DoubleSide, vertexColors: true, roughness });
+    leafCardCache.set(key, m);
+  }
+  return m;
+}
 function canvasTexture(key: string, draw: (g: CanvasRenderingContext2D, r: () => number) => void): THREE.Texture {
   let t = textures.get(key);
   if (!t) {
@@ -358,8 +373,7 @@ function cards(count: number, size: number, tex: THREE.Texture, place: (i: numbe
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   g.setIndex(idx);
-  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.45, side: THREE.DoubleSide, vertexColors: true,
-    roughness: opts.roughness ?? 0.8 }));
+  const m = new THREE.Mesh(g, leafCardMaterial(tex, opts.roughness ?? 0.8));
   m.castShadow = m.receiveShadow = true;
   return m;
 }
@@ -401,7 +415,7 @@ export function ficusMicrocarpa(t: PlantSpec, seed: number): THREE.Group {
   // dense, slightly flattened dome from about 2.9 m to the top
   const crownC = new THREE.Vector3(0, (crownBottom + t.h) / 2, 0);
   const H = (t.h - crownBottom) / 2;
-  g.add(cards(1200, 1.75, photoLeaves(), (i, o, n) => {
+  g.add(cards(900, 2.0, photoLeaves(), (i, o, n) => {
     if (i % 5 === 0) {
       const tip = tips[Math.floor(r() * tips.length)];
       o.set((r() - 0.5) * 2.0, (r() - 0.3) * 1.0, (r() - 0.5) * 2.0).add(tip);
@@ -478,7 +492,7 @@ diffuseColor.rgb *= 0.7 + 0.35 * smoothstep(0.0, 0.25, min(min(f.x, 1.0 - f.x), 
   palmCrown(g, new THREE.Vector3(0, trunkH + 0.5, 0), 64, t.r * 1.25, seed);   // a full round head (IMG_4198, 4204)
   if (ivy) {
     const r = rng(seed + 3);
-    g.add(cards(1400, 0.55, ivyLeaves(), (_i, o, n) => {
+    g.add(cards(900, 0.65, ivyLeaves(), (_i, o, n) => {
       const a = r() * Math.PI * 2, y = Math.pow(r(), 0.85) * (trunkH - 0.6) + 0.2;
       const bulge = 0.5 + 0.22 * Math.sin(y * 1.7 + a * 2) + 0.12 * r();
       o.set(Math.cos(a) * bulge, y, Math.sin(a) * bulge);

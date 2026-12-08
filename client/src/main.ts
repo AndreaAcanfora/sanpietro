@@ -25,11 +25,10 @@ import { Voice } from './voice';
 import { loadingScreen } from './loading';
 import { previewAsset } from './preview';
 import { Player } from './player';
+import { DynamicResolution } from './perf';
 import { Terrain } from './terrain';
 import { createWater } from './water';
 import { Ferry } from './ferry';
-import { Fleet } from './car/fleet';
-import { Driving } from './car/drive';
 import { shipMesh } from './ferry/model';
 import { loadJSON, toUTM, type BuildingIndex, type Place, type World } from './world';
 
@@ -74,21 +73,38 @@ async function main() {
   };
   readyToEnter();
   startScreen.onProfile = (p) => { wanted = p.character; startScreen.onPick?.(p.character); wear(); };
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', logarithmicDepthBuffer: true });
+  // Reversed depth (EXT_clip_control where the browser offers it) keeps the whole island's depth
+  // range precise without the logarithmic buffer, whose gl_FragDepth disables early-z and made
+  // every overlapping fragment shade: the single biggest frame cost. Without the extension the
+  // ordinary buffer is used, with a near plane and far plane tight enough for the island.
+  // ?logdepth forces the old logarithmic buffer back, for comparison.
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance',
+    reversedDepthBuffer: !params.has('logdepth'), logarithmicDepthBuffer: params.has('logdepth') });
   const coarse = matchMedia('(pointer: coarse)').matches || params.has('touch');
-  renderer.setPixelRatio(Math.min(devicePixelRatio, coarse ? 1.5 : 2));
+  const basePixelRatio = Math.min(devicePixelRatio, coarse ? 1.5 : 1.75);
+  renderer.setPixelRatio(basePixelRatio);
   renderer.setSize(innerWidth, innerHeight, false);   // the canvas is sized by CSS (always the whole screen)
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = params.get('shadows') !== '0';
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  // the shadow map is refreshed every second frame (frame loop): moving shadows lag 16 ms,
+  // which nobody sees, and the shadow pass is a second render of everything near the player
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.3, 40000);
+  const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.3, 16000);
 
   // sky; sun position, light colours and fog are driven by DayNight below
   const sky = new Sky();
-  sky.scale.setScalar(35000);
+  sky.scale.setScalar(8000);
+  sky.renderOrder = 10;   // after the opaque scene: depth rejects the covered sky instead of shading it all
+  // Sky pins its depth to the far plane with gl_Position.z = gl_Position.w, which is the near
+  // plane under reversed depth (far is 0 there): pin it to 0 instead, or the sky covers the world
+  if (renderer.capabilities.reversedDepthBuffer) {
+    sky.material.vertexShader = sky.material.vertexShader.replace('gl_Position.z = gl_Position.w;', 'gl_Position.z = 0.0;');
+  }
   const su = sky.material.uniforms;
   su.mieCoefficient.value = 0.004;
   su.mieDirectionalG.value = 0.82;
@@ -100,8 +116,8 @@ async function main() {
   scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff1dc, 2.4);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(coarse ? 1024 : 2048, coarse ? 1024 : 2048);
-  const S = 160;
+  sun.shadow.mapSize.set(coarse ? 1024 : 1536, coarse ? 1024 : 1536);
+  const S = 120;
   Object.assign(sun.shadow.camera, { left: -S, right: S, top: S, bottom: -S, near: 1, far: 1200 });
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.6;
@@ -151,7 +167,8 @@ async function main() {
   // the ferry GB Conte at its berth by Piazza Carlo Emanuele III: decks and stairs to walk, its berth dredged, and
   // no small boats moored where it lies
   const ferry = new Ferry();
-  scene.add(ferry.mesh(shipMesh));
+  const ferryMesh = ferry.mesh(shipMesh);
+  scene.add(ferryMesh);
   terrain.decks.set('ferry', ferry.floors);
   terrain.colliders.set('ferry', [...ferry.walls, ...ferry.circles]);
   terrain.addBasin(ferry.basin(), -5.5, 10);
@@ -203,11 +220,6 @@ async function main() {
   }
   const islandLamps = await loadLamps(daynight.lamps, [...heroes.exclusions, ...community.lampExclusions]);
   scene.add(islandLamps.group);
-  // the parked cars (world/cars): loaded in the background, they appear when ready
-  const fleet = new Fleet(terrain.colliders, daynight.lamps, coarse);
-  fleet.ground = (x, z, y) => terrain.floorAt(x, z, y);
-  scene.add(fleet.group);
-  void fleet.init().catch((e) => console.warn('cars', e));
   // object editor (E / ✎) and the warm lights of the nearest lamps
   const editor = new Editor(scene, terrain, daynight.lamps, islandLamps, coarse);
   heroes.onBuilt = (g) => editor.register(g);
@@ -221,7 +233,7 @@ async function main() {
   if (sync) editor.connect(sync);
   editor.anchor = () => ({ x: player.pos.x, y: player.pos.y, z: player.pos.z,
     heading: character.enabled && character.thirdPerson && !player.fly ? character.heading : player.yaw });
-  const lampLights = new LampLights(coarse ? 4 : 8, daynight.lamps);
+  const lampLights = new LampLights(coarse ? 4 : 6, daynight.lamps);
   scene.add(lampLights.group);
   const faro = places.find((p) => p.kind === 'faro');
   if (faro) daynight.addLighthouse(faro.x, terrain.heightAt(faro.x, faro.z) + 26, faro.z);
@@ -273,7 +285,7 @@ async function main() {
   loading.step('Edifici, piazze e personaggi intorno a te');
   const groundAt = () => player.pos.y - terrain.heightAt(player.pos.x, player.pos.z);
   await Promise.all([buildingStream.update(player.pos.x, player.pos.z, groundAt()),
-    heroes.update(player.pos.x, player.pos.z), community.update(player.pos.x, player.pos.z)]);
+    heroes.update(player.pos.x, player.pos.z, camera), community.update(player.pos.x, player.pos.z)]);
 
   // HUD, places menu
   const hud = $('hud');
@@ -300,7 +312,6 @@ async function main() {
     sync?.hello();                                          // now the others see the player come in
     showMe();
     gunAudio.resume();
-    drive?.audio.resume();
     if (touch) enterLandscape(); else lock();
   };
   if (params.has('nointro')) startScreen.hide();
@@ -314,7 +325,7 @@ async function main() {
   };
   const keys = document.getElementById('keys') as HTMLTemplateElement | null;
   if (keys) $('p-keys').appendChild(keys.content.cloneNode(true));
-  pause.addEventListener('click', (e) => { if ((e.target as HTMLElement).id !== 'p-home') { gunAudio.resume(); drive?.audio.resume(); lock(); } });
+  pause.addEventListener('click', (e) => { if ((e.target as HTMLElement).id !== 'p-home') { gunAudio.resume(); lock(); } });
   $('p-home').addEventListener('click', () => { askStartScreen(); location.reload(); });
   const pauseTitle = pause.querySelector('h1')!;
   document.addEventListener('pointerlockchange', () => {
@@ -391,15 +402,13 @@ async function main() {
 
   // multiplayer: the other players, what they carry, the chat
   const others = new RemotePlayers();
-  others.useCars(fleet, daynight.lamps);
   scene.add(others.group);
   // the shoot-out: a pistol in everybody's hand, health, shots seen and heard, born again at a spawn point
   const shotFx = new ShotFx(), gunAudio = new GunAudio();
   scene.add(shotFx.group);
-  let drive: Driving | undefined;
   const gunplay = new Gunplay({
     player, character, camera, world: terrain, fx: shotFx, audio: gunAudio, others, touch,
-    busy: () => editor.active || !menu.hidden || !!editor.carryInfo() || !!drive?.busy,
+    busy: () => editor.active || !menu.hidden || !!editor.carryInfo(),
     net: sync ? {
       get id() { return sync.id; },
       shot: (o, e, hit) => sync.shot(o, e, hit),
@@ -408,17 +417,6 @@ async function main() {
       others: () => [...sync.players.values()].filter((p) => p.x !== undefined && !p.dead) as { x: number; z: number }[],
     } : undefined,
   });
-  // cars: steal one (F by its driver's door), drive it, leave it (car/drive.ts)
-  drive = new Driving({
-    player, character, camera, scene, fleet, touch, lamps: daynight.lamps,
-    world: { ground: (x, z, y) => terrain.floorAt(x, z, y), push: (x, z, y, r) => terrain.colliders.push(x, z, y, r), sea: (x, z) => water.heightAt(x, z) },
-    ray: (x0, z0, y0, x1, z1, y1) => terrain.ray(x0, z0, y0, x1, z1, y1),
-    heightAt: (x, z) => terrain.heightAt(x, z),
-    blocked: () => editor.active || !menu.hidden || !!editor.carryInfo() || bigmap.isOpen,
-    dead: () => gunplay.dead,
-    left: sync ? (c) => sync.leftCar(c) : undefined,
-  });
-  const driving = drive;
   gunplay.onBorn = (where) => { terrain.update(player.pos.x, player.pos.z); walls.update(player.pos.x, player.pos.z); chat?.add(`Sei rinato: ${where}`); };
   chat = sync ? new Chat(touch) : undefined;
   if (sync && chat) {
@@ -442,8 +440,6 @@ async function main() {
     sync.onKill = (id, by, part) => { others.setDead(id, true); gunplay.onKill(id, by, part); };
     sync.onSpawn = (id, i) => { others.setDead(id, false); gunplay.onSpawn(id, i); };
     sync.onReload = (id) => others.reloading(id);
-    // cars the players left about the island (all of them on connecting): there, with their window broken
-    sync.onCars = (list) => fleet.placeLeft(list.filter((c) => c.id !== driving.parked?.id));
     chat.onSend = (t) => sync.chat(t);
     if (sync.connected) sync.onPlayers([...sync.players.values()]);   // already connected while loading
   }
@@ -475,20 +471,27 @@ async function main() {
 
   // fit the drawing buffer to the canvas' real size, checked every frame: after a rotation iPhone (above all
   // as a Home screen app) reports the new size late, and an old portrait width left half the screen empty
-  const fit = () => {
+  let fitW = 0, fitH = 0;
+  const fit = (force = false) => {
     const w = canvas.clientWidth, h = canvas.clientHeight;
-    const cur = renderer.getSize(new THREE.Vector2());
-    if (w > 0 && h > 0 && (w !== cur.x || h !== cur.y)) {
+    if (w > 0 && h > 0 && (force || w !== fitW || h !== fitH)) {
+      fitW = w; fitH = h;
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
     }
   };
-  addEventListener('resize', fit);
+  addEventListener('resize', () => fit());
   addEventListener('orientationchange', () => setTimeout(fit, 300));
 
   const timer = new THREE.Timer();
   let acc = 0, frames = 0, fps = 0, streamT = 0;
+  // dynamic resolution: the render scale follows the frame time (the way console games hold
+  // their frame rate), down fast when frames run long, back up slowly with headroom. The HUD
+  // and menus are DOM, so they stay sharp; only the 3D view softens, briefly.
+  const drs = new DynamicResolution();
+  const drsOn = !params.has('nodrs') && !params.has('near') && !params.has('top');
+  let frameNo = 0, mapT = 1, placeT = 1;
   const texel = (2 * S) / sun.shadow.mapSize.x;
   // ?top=x0,z0,x1,z1: orthographic view straight down on that box, north up, nothing but the scene
   // (scripts/compare_ortho.py puts it side by side with the orthophoto of the same box)
@@ -553,25 +556,24 @@ async function main() {
     const t = timer.getElapsed();
     gunplay.update(dt);
     player.update(dt);
-    driving.update(dt);
     character.update(dt);
-    fleet.update(dt, player.pos.x, player.pos.z);
     editor.update();
     lampLights.update(dt, editor, player.pos.x, player.pos.z, community.lights);
-    others.update(dt);
+    others.update(dt, player.pos.x, player.pos.z);
     voice?.update(dt);
     poseT += dt;
-    if (sync && poseT > 0.1) {                // 10 times a second, only when something changed
+    if (sync && poseT > 0.066) {              // 15 times a second, only when something changed (server allows ~20)
       poseT = 0;
       const third = character.enabled && character.thirdPerson && !player.fly;
       const p = { x: +player.pos.x.toFixed(2), y: +(player.pos.y - 1.7).toFixed(2), z: +player.pos.z.toFixed(2),
         h: +(third ? character.heading : player.yaw).toFixed(3), s: +character.moveSpeed.toFixed(2), fly: player.fly, carry: editor.carryInfo(),
         v: !!voice?.enabled, c: wornId, m: player.fly ? undefined : player.mode,
-        a: gunplay.stance ? 1 : undefined, p: gunplay.stance ? +player.pitch.toFixed(2) : undefined, car: driving.pose() };
+        a: gunplay.stance ? 1 : undefined, p: gunplay.stance ? +player.pitch.toFixed(2) : undefined };
       const k = JSON.stringify(p);
       if (k !== lastPose) { lastPose = k; sync.pose(p); }
     }
-    minimap?.draw(player.pos.x, player.pos.z, player.yaw, heading(), player.pos.y - terrain.heightAt(player.pos.x, player.pos.z));
+    mapT += dt;
+    if (mapT > 0.05) { mapT = 0; minimap?.draw(player.pos.x, player.pos.z, player.yaw, heading(), player.pos.y - terrain.heightAt(player.pos.x, player.pos.z)); }
     bigmap.update(player.pos.x, player.pos.z, heading());
     streamT += dt;
     if (streamT > 0.25) {
@@ -580,15 +582,16 @@ async function main() {
       walls.update(player.pos.x, player.pos.z);
       trees.update(player.pos);
       buildingStream.update(player.pos.x, player.pos.z, player.pos.y - terrain.heightAt(player.pos.x, player.pos.z));
-      heroes.update(player.pos.x, player.pos.z);
+      heroes.update(player.pos.x, player.pos.z, camera);
       community.update(player.pos.x, player.pos.z);
+      ferryMesh.visible = Math.hypot(player.pos.x - ferry.at.x, player.pos.z - ferry.at.z) < 1800;
       // depth of the sea around the player (colour, foam, calm shallows): again when the terrain tiles change
       const pend = terrain.pending;
       water.depthAround(player.pos.x, player.pos.z, pend !== lastPending && pend === 0);
       lastPending = pend;
     }
     trees.time.value = t;
-    if (Math.floor(t * 30) !== Math.floor((t - dt) * 30)) boats.update(t);
+    if (Math.floor(t * 20) !== Math.floor((t - dt) * 20)) boats.update(t, player.pos.x, player.pos.z);
 
     // shadow box follows the player, snapped to shadow texels to avoid shimmering
     const fx = Math.round(player.pos.x / texel) * texel, fz = Math.round(player.pos.z / texel) * texel;
@@ -614,7 +617,13 @@ async function main() {
     underwater.hidden = below <= 0;
     sky.position.copy(camera.position);
     shotFx.update(dt);
+    frameNo++;
+    if (renderer.shadowMap.enabled && sun.castShadow && frameNo % 2 === 0) renderer.shadowMap.needsUpdate = true;
     renderer.render(scene, topCam ?? camera);
+    if (drsOn && entered) {
+      const scale = drs.frame(dt);
+      if (scale !== undefined) { renderer.setPixelRatio(basePixelRatio * scale); fit(true); }
+    }
     if (!topCam) gunplay.drawViewModel(renderer, 1 - daynight.night.value);
 
     frames++; acc += dt;
@@ -623,20 +632,24 @@ async function main() {
       const [e, n] = toUTM(world, player.pos.x, player.pos.z);
       const info = renderer.info;
       hud.textContent = [
-        `${fps.toFixed(0)} fps   ${(1000 / Math.max(fps, 1)).toFixed(1)} ms`,
+        `${fps.toFixed(0)} fps   ${(1000 / Math.max(fps, 1)).toFixed(1)} ms   scala ${(drs.scale * 100).toFixed(0)}%`,
         `draw ${info.render.calls}   tris ${(info.render.triangles / 1e3).toFixed(0)}k`,
         `tiles ${terrain.loadedCount} (+${terrain.pending})   tex ${info.memory.textures}   alberi ${trees.drawn}`,
         `UTM ${e.toFixed(0)} E ${n.toFixed(0)} N   h ${player.pos.y.toFixed(1)} m`,
-        player.fly ? 'volo libero' : driving.busy ? `in auto ${driving.car ? driving.car.kmh.toFixed(0) + ' km/h' : ''}` : 'a piedi',
+        player.fly ? 'volo libero' : 'a piedi',
       ].join('\n');
     }
-    // nearest named place within 120 m
-    let best: Place | undefined, bd = 120;
-    for (const p of places) {
-      const d = Math.hypot(p.x - player.pos.x, p.z - player.pos.z);
-      if (d < bd) { bd = d; best = p; }
+    // nearest named place within 120 m, a few times a second
+    placeT += dt;
+    if (placeT > 0.25) {
+      placeT = 0;
+      let best: Place | undefined, bd = 120 * 120;
+      for (const p of places) {
+        const dx = p.x - player.pos.x, dz = p.z - player.pos.z, d = dx * dx + dz * dz;
+        if (d < bd) { bd = d; best = p; }
+      }
+      placeEl.textContent = best ? best.name : '';
     }
-    placeEl.textContent = best ? best.name : '';
     const lbl = daynight.label + (daynight.speed > 1 ? ' ▸▸' : '');
     if (clockEl.textContent !== lbl) clockEl.textContent = lbl;
     requestAnimationFrame(frame);
@@ -658,7 +671,7 @@ async function main() {
     readyToEnter();
   }
   frame();
-  (window as unknown as { __game: unknown }).__game = { player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, fleet, drive: driving };
+  (window as unknown as { __game: unknown }).__game = { player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx };
 }
 
 main().catch((e) => {

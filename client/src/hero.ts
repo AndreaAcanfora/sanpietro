@@ -49,7 +49,10 @@ export function ficusLeaves(): THREE.Texture {
 const toNonIndexed = (gs: THREE.BufferGeometry[]) =>
   mergeGeometries(gs.map((g) => { if (g.getAttribute('uv')) g.deleteAttribute('uv'); return g.index ? g.toNonIndexed() : g; }));
 
+const barkCache = new Map<number, THREE.MeshStandardMaterial>();
 function barkMaterial(color: number): THREE.MeshStandardMaterial {
+  const cached = barkCache.get(color);
+  if (cached) return cached;
   const bark = new THREE.MeshStandardMaterial({ color, roughness: 0.9 });
   bark.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBP;')
@@ -61,8 +64,11 @@ float bh(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 437
 float streak = sin(atan(vBP.z, vBP.x) * 23.0 + vBP.y * 1.3) * 0.5 + 0.5;
 diffuseColor.rgb *= 0.82 + 0.16 * streak + 0.08 * bh(floor(vBP * 7.0));`);
   };
+  barkCache.set(color, bark);
   return bark;
 }
+
+let ficusLeafMat: THREE.MeshStandardMaterial | undefined;
 
 /**
  * Ficus elastica as in the piazza: several stems fused at a flared base, dozens of aerial roots
@@ -136,11 +142,11 @@ export function detailedTree(t: HeroTree, seed: number): THREE.Group {
   // crown: leaf rosette cards on a broad dome, clustered at the branch tips
   const centre = new THREE.Vector3(0, crownBottom + 0.5, 0);
   const H = t.h - centre.y;
-  const cards = 2200;
+  const cards = 1500;
   const pos = new Float32Array(cards * 12), nrm = new Float32Array(cards * 12), uv = new Float32Array(cards * 8), col = new Float32Array(cards * 12);
   const idx: number[] = [];
   const q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), o = new THREE.Vector3(), nn = new THREE.Vector3();
-  const size = 1.9 * Math.max(k, 0.85);   // one card = a cluster of real leaves (photo)
+  const size = 2.2 * Math.max(k, 0.85);   // one card = a cluster of real leaves (photo)
   for (let i = 0; i < cards; i++) {
     if (i % 3 === 0) {
       const tip = tips[Math.floor(r() * tips.length)];
@@ -175,8 +181,9 @@ export function detailedTree(t: HeroTree, seed: number): THREE.Group {
   leafGeo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   leafGeo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   leafGeo.setIndex(idx);
-  const leafMat = new THREE.MeshStandardMaterial({ map: ficusLeaves(), alphaTest: 0.5, side: THREE.DoubleSide, vertexColors: true,
+  ficusLeafMat ??= new THREE.MeshStandardMaterial({ map: ficusLeaves(), alphaTest: 0.5, side: THREE.DoubleSide, vertexColors: true,
     roughness: 0.42, metalness: 0.05 });
+  const leafMat = ficusLeafMat;
   const leafMesh = new THREE.Mesh(leafGeo, leafMat);
   leafMesh.castShadow = leafMesh.receiveShadow = true;
   group.add(leafMesh);
@@ -378,6 +385,7 @@ async function buildHero(h: Hero, wallMat: THREE.Material, night: { value: numbe
       obj.position.set(p.x, p.y, p.z);
       obj.rotation.y = p.yaw ?? 0;
       obj.userData.edit = { key: `${h.id}:p${i}`, asset: p.asset };
+      obj.userData.cullR = /^(lamp|monument|gazebo|pergola|canopy)/.test(p.asset) ? 300 : 170;
       group.add(obj);
       const next = props[i + 1];
       if (p.chain_to_next && next) {
@@ -400,6 +408,7 @@ async function buildHero(h: Hero, wallMat: THREE.Material, night: { value: numbe
     } else if (p.kind === 'flower_bed') {
       const bed = flowerBed(p.rx ?? 4, p.rz ?? 3, p.seat_from ?? 0, p.seat_to ?? 120, i + 7);
       bed.position.set(p.x, p.y, p.z);
+      bed.userData.cullR = 240;
       group.add(bed);
     }
   }));
@@ -408,20 +417,24 @@ async function buildHero(h: Hero, wallMat: THREE.Material, night: { value: numbe
       const b = ringBench(t.bench ?? 3.3);
       b.position.set(t.x, t.y - 0.02, t.z);
       b.rotation.y = i * 0.4;
+      b.userData.cullR = 260;
       group.add(b);
     }
     const sp = (t.species ?? '').toLowerCase();
-    if (sp === 'ficus_microcarpa') { group.add(ficusMicrocarpa(t, 3000 + i * 31)); return; }
-    if (sp === 'phoenix' || sp === 'phoenix_ivy') { group.add(phoenixPalm(t, 4000 + i * 17, sp === 'phoenix_ivy')); return; }
-    if (sp === 'chamaerops') { group.add(chamaeropsClump(t, 5000 + i * 13)); return; }
-    if (sp === 'washingtonia') { group.add(washingtonia(t, 6000 + i * 19)); return; }
-    group.add(detailedTree(t, 1000 + i * 77));
+    const tree = sp === 'ficus_microcarpa' ? ficusMicrocarpa(t, 3000 + i * 31)
+      : sp === 'phoenix' || sp === 'phoenix_ivy' ? phoenixPalm(t, 4000 + i * 17, sp === 'phoenix_ivy')
+      : sp === 'chamaerops' ? chamaeropsClump(t, 5000 + i * 13)
+      : sp === 'washingtonia' ? washingtonia(t, 6000 + i * 19)
+      : detailedTree(t, 1000 + i * 77);
+    tree.userData.cullR = 320;   // a detailed crown is thousands of leaf cards
+    group.add(tree);
   });
   for (const [j, l] of (h.lanterns ?? []).entries()) {
     const lamp = await libraryAsset('lamp_wall_bracket', night);
     lamp.position.set(l.x, l.y, l.z);
     lamp.rotation.y = l.yaw;
     lamp.userData.edit = { key: `${h.id}:l${j}`, asset: 'lamp_wall_bracket' };
+    lamp.userData.cullR = 300;
     group.add(lamp);
   }
   return group;
@@ -439,6 +452,7 @@ export class Heroes {
   static LOAD = 420;
   static DROP = 650;
   private built = new Map<string, Promise<THREE.Group>>();
+  private groups = new Map<string, THREE.Group>();
   /** called once for every area when it is built (the editor registers its objects) */
   onBuilt?: (g: THREE.Group) => void;
   constructor(private wallMat: THREE.Material, private night: { value: number }) {}
@@ -448,15 +462,28 @@ export class Heroes {
     this.exclusions = this.heroes.flatMap((h) => [{ x: h.x, z: h.z, r: h.exclude }, ...(h.excl ?? []).map(([x, z, r]) => ({ x, z, r }))]);
   }
 
-  /** Load what is near (x, z); resolves when the areas within LOAD m are in the scene. */
-  update(x: number, z: number): Promise<unknown> {
+  /** Load what is near (x, z); resolves when the areas within LOAD m are in the scene. Also the
+   * per-area detail culling: small props and detailed trees are only drawn within their cullR
+   * (hundreds of library objects, each a few draw calls, in the town heroes), and their LODs
+   * are refreshed here, a few times a second, instead of every frame. */
+  update(x: number, z: number, camera?: THREE.Camera): Promise<unknown> {
+    for (const g of this.groups.values()) {
+      if (!g.parent) continue;
+      for (const child of g.children) {
+        const r = child.userData.cullR as number | undefined;
+        if (r === undefined) continue;
+        const dx = child.position.x - x, dz = child.position.z - z;
+        child.visible = dx * dx + dz * dz < r * r;
+        if (child.visible && camera && (child as THREE.LOD).isLOD) (child as THREE.LOD).update(camera);
+      }
+    }
     const waits: Promise<unknown>[] = [];
     for (const h of this.heroes) {
       const d = Math.hypot(h.x - x, h.z - z);
       if (d < Heroes.LOAD) {
         let p = this.built.get(h.id);
         if (!p) {
-          p = buildHero(h, this.wallMat, this.night).then((g) => { this.onBuilt?.(g); return g; });
+          p = buildHero(h, this.wallMat, this.night).then((g) => { this.groups.set(h.id, g); this.onBuilt?.(g); return g; });
           this.built.set(h.id, p);
         }
         waits.push(p.then((g) => { if (!g.parent) this.group.add(g); }));

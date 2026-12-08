@@ -48,7 +48,7 @@ let carEnv: THREE.CubeTexture | undefined;
 
 /** What car paint and glass reflect, since the scene has no environment map: sky above, a bright horizon,
  * the street below. Built once from small canvases. */
-export function carEnvironment(): THREE.CubeTexture {
+function carEnvironment(): THREE.CubeTexture {
   if (carEnv) return carEnv;
   const canvas = (paint: (g: CanvasRenderingContext2D) => void) => {
     const c = document.createElement('canvas');
@@ -125,9 +125,10 @@ export function modelShapes(m: PlacedModel): { segments: Segment[]; raises: Rais
 export class Models {
   group = new THREE.Group();
   models: PlacedModel[] = [];
-  static LOAD = 500;
+  static LOAD = 450;
+  static DROP = 800;   // beyond this the model is unloaded and freed (it reloads on return)
   private loader = new GLTFLoader();
-  private loaded = new Map<string, Promise<THREE.Object3D | undefined>>();
+  private loaded = new Map<string, { obj?: THREE.Object3D; lights: THREE.Vector3[]; view: number }>();
   /** world positions of the lamps of the models that are loaded */
   lights: THREE.Vector3[] = [];
 
@@ -153,19 +154,43 @@ export class Models {
   update(x: number, z: number): Promise<unknown> {
     const waits: Promise<unknown>[] = [];
     for (const m of this.models) {
-      if (this.loaded.has(m.slug) || Math.hypot(m.x - x, m.z - z) > Models.LOAD) continue;
+      const d = Math.hypot(m.x - x, m.z - z);
+      const have = this.loaded.get(m.slug);
+      // small models (cars, furniture) stop being drawn a few hundred metres away; big ones
+      // (the lighthouse, whole buildings) stay visible across the bay
+      if (have?.obj) have.obj.visible = d < have.view;
+      if (have && d > Models.DROP) {
+        this.loaded.delete(m.slug);
+        if (have.obj) {
+          this.group.remove(have.obj);
+          have.obj.traverse((o) => {
+            const mesh = o as THREE.Mesh;
+            if (mesh.isMesh) { mesh.geometry.dispose(); (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach((mt) => mt.dispose()); }
+          });
+          this.lights = this.lights.filter((l) => !have.lights.includes(l));
+        }
+        continue;
+      }
+      if (have || d > Models.LOAD) continue;
+      const entry: { obj?: THREE.Object3D; lights: THREE.Vector3[]; view: number } = { lights: [], view: 450 };
+      this.loaded.set(m.slug, entry);
       const p = this.loader.loadAsync(`${BASE}models/${m.slug}.glb`).then((g) => {
+        if (this.loaded.get(m.slug) !== entry) return undefined;   // dropped while loading
         g.scene.position.set(m.x, m.y, m.z);
         g.scene.rotation.y = m.yaw;
         g.scene.scale.setScalar(m.scale);
         g.scene.traverse((o) => { const mesh = o as THREE.Mesh; if (mesh.isMesh) { mesh.castShadow = true; mesh.receiveShadow = true; } });
         glowLampGlass(g.scene, this.lamps);
         carFinish(g.scene, this.lamps);
-        this.lights.push(...modelLights(m));
+        entry.lights = modelLights(m);
+        this.lights.push(...entry.lights);
+        entry.obj = g.scene;
+        const sphere = new THREE.Box3().setFromObject(g.scene).getBoundingSphere(new THREE.Sphere());
+        entry.view = THREE.MathUtils.clamp(sphere.radius * 45, 200, 2500);
+        g.scene.traverse((o) => { o.matrixAutoUpdate = false; o.updateMatrix(); });
         this.group.add(g.scene);
         return g.scene;
-      }).catch((e) => { console.warn('model', m.slug, e); return undefined; });
-      this.loaded.set(m.slug, p);
+      }).catch((e) => { console.warn('model', m.slug, e); this.loaded.delete(m.slug); return undefined; });
       waits.push(p);
     }
     return Promise.all(waits);

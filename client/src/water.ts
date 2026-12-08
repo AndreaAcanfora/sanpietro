@@ -27,7 +27,7 @@ export function swell(x: number, z: number, t: number, depth: number): number {
   return h * smooth(CALM[0], CALM[1], depth);
 }
 
-const MAP = 256;          // depth map: texels per side
+const MAP = 160;          // depth map: texels per side (4 m a texel over the span)
 const SPAN = 640;         // metres covered, centred on the player
 const MAXD = 10;          // depths stored up to this (m)
 
@@ -214,7 +214,9 @@ export function createWater(sunDir: THREE.Vector3, skyColor: THREE.Color, ground
     mesh,
     heightAt: (x, z) => swell(x, z, time, -ground(x, z)),
     depthAround(x, z, force = false) {
-      if (!force && Math.hypot(x - cx, z - cz) < SPAN / 4) return;
+      // rebuilding samples the ground MAP x MAP times: only when the player really moved,
+      // even when forced by a terrain tile arriving (the depth under the player barely changes)
+      if (Math.hypot(x - cx, z - cz) < (force ? 40 : SPAN / 4)) return;
       cx = Math.round(x / 8) * 8; cz = Math.round(z / 8) * 8;
       const x0 = cx - SPAN / 2, z0 = cz - SPAN / 2, step = SPAN / MAP;
       for (let j = 0; j < MAP; j++) for (let i = 0; i < MAP; i++) {

@@ -69,7 +69,7 @@ export class Minimap {
     c.fillStyle = '#123'; c.fillRect(0, 0, S, S);           // sea / unloaded
     c.translate(R, R);
     c.rotate(yaw);
-    c.filter = 'saturate(0.75) brightness(0.8) contrast(1.1)';
+    // (no canvas filter here: it is one of the slowest 2D operations on phones; a tint does it)
     const span = metres * 1.5;
     for (let ix = Math.floor((x - span) / T); ix <= Math.floor((x + span) / T); ix++) {
       for (let iy = Math.floor(-(z + span) / T); iy <= Math.floor(-(z - span) / T); iy++) {
@@ -78,7 +78,8 @@ export class Minimap {
         c.drawImage(im, (ix * T - x) * k, (-(iy + 1) * T - z) * k, T * k + 0.5, T * k + 0.5);
       }
     }
-    c.filter = 'none';
+    c.fillStyle = 'rgba(18,28,38,0.28)';
+    c.fillRect(-R, -R, S, S);
     c.restore();
     // points of interest: where they are, or on the rim towards them; the icons stay upright
     for (const p of POIS) {

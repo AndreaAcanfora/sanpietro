@@ -6,17 +6,6 @@ import { MAX_HP, RELOAD, type Target } from './combat';
 import { MUZZLE, pistol } from './weapon';
 import { characterById, characterUrl, loadTemplate, type CharacterTemplate } from './characters';
 import type { PlayerInfo, PoseMsg } from './sync';
-import { carClass, CarModel } from './car/model';
-import { rider, STEP, type CarPose, type Step } from './car/steal';
-import type { Fleet } from './car/fleet';
-
-/** another player's car while they steal it, drive it or get out: its model, smoothed towards the last pose */
-interface RemoteCar {
-  id: string; kind: string; model?: CarModel; loading?: boolean;
-  cur: { x: number; y: number; z: number; yaw: number };
-  /** the step's time, run on between poses */
-  t: number; last: CarPose; spinF: number; spinR: number;
-}
 
 interface Remote {
   id: string; name: string;
@@ -34,7 +23,6 @@ interface Remote {
   gun: THREE.Group;
   hp: number; dead: boolean;
   bar: THREE.Sprite; barDrawn: number;
-  car?: RemoteCar;
 }
 
 /** The other players: the character each one picked (the light model), name and health above the head, the
@@ -43,10 +31,6 @@ interface Remote {
 export class RemotePlayers {
   group = new THREE.Group();
   private list = new Map<string, Remote>();
-  /** the parked cars (one taken by a player is hidden there, given back where they leave it) and the night */
-  private fleet?: Fleet;
-  private lamps = { value: 0 };
-  useCars(fleet: Fleet, lamps: { value: number }) { this.fleet = fleet; this.lamps = lamps; }
 
   get count() { return this.list.size; }
   /** world position of a player's head (voice chat) */
@@ -109,7 +93,6 @@ export class RemotePlayers {
   remove(id: string) {
     const r = this.list.get(id);
     if (!r) return;
-    if (r.car) this.park(r);
     this.group.remove(r.root);
     r.label.material.map?.dispose(); r.label.material.dispose();
     r.bar.material.map?.dispose(); r.bar.material.dispose();
@@ -123,83 +106,12 @@ export class RemotePlayers {
     this.dress(r, p.c);
   }
 
-  // ---------------------------------------------------------------------------------------------- cars
-  /**
-   * They are at or in a car: the parked one hidden, theirs drawn where they say (smoothed), the door, the steering
-   * wheel, the wheels and the lights as they are, the body in the seat with its hands on the controls. False while the
-   * car's model is loading (the body is drawn as usual meanwhile).
-   */
-  private drive(r: Remote, cp: CarPose, dt: number): boolean {
-    const fleet = this.fleet!;
-    if (r.car && r.car.id !== cp.id) this.park(r);
-    if (!r.car) {
-      const own = fleet.take(cp.id);
-      r.car = { id: cp.id, kind: cp.k, model: own, cur: { x: cp.x, y: cp.y, z: cp.z, yaw: cp.yaw }, t: cp.t, last: cp, spinF: 0, spinR: 0 };
-      if (own) this.group.add(own.root);
-    }
-    const c = r.car;
-    if (!c.model && !c.loading) {
-      c.loading = true;
-      carClass(cp.k).then((cls) => {
-        if (r.car !== c || this.list.get(r.id) !== r) return;
-        c.model = new CarModel(cls, cp.col, this.lamps);
-        this.group.add(c.model.root);
-      }).catch((e) => console.warn('car', cp.k, e));
-    }
-    if (c.last !== cp) { c.last = cp; c.t = cp.t; } else c.t += dt;
-    const k = Math.min(1, dt * 10);
-    const big = Math.hypot(cp.x - c.cur.x, cp.z - c.cur.z) > 15;
-    c.cur.x += (cp.x - c.cur.x) * (big ? 1 : k); c.cur.y += (cp.y - c.cur.y) * (big ? 1 : k); c.cur.z += (cp.z - c.cur.z) * (big ? 1 : k);
-    c.cur.yaw += Math.atan2(Math.sin(cp.yaw - c.cur.yaw), Math.cos(cp.yaw - c.cur.yaw)) * (big ? 1 : k);
-    fleet.obstacle(`rcar:${r.id}`, c.cur, c.kind);
-    const m = c.model;
-    if (!m) return false;
-    const s = m.spec;
-    c.spinF += (cp.v / s.wheel_radius) * dt; c.spinR += (cp.v / s.wheel_radius) * dt;
-    m.place(c.cur.x, c.cur.y, c.cur.z, c.cur.yaw, cp.pi, cp.ro);
-    m.broken = !!cp.br;
-    const step = cp.st as Step;
-    const hips = r.t?.hips ?? [0, 0.95, 0];
-    const rr = rider(s, hips, step, step === STEP.drive || step === STEP.crank ? Math.min(c.t, 2) : c.t);
-    const wheel = cp.sw * 2.1;
-    m.look({ lights: !!(cp.l & 1), brake: !!(cp.l & 2), reverse: !!(cp.l & 4), hazard: !!(cp.l & 8) && blink(), door: rr.door,
-      steer: cp.w, spinF: c.spinF, spinR: c.spinR, wheel });
-    m.root.updateMatrixWorld(true);
-    if (!r.model || !r.anim) return true;
-    const mat = new THREE.Matrix4().compose(new THREE.Vector3(...rr.pos), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rr.yaw),
-      new THREE.Vector3(1, 1, 1)).premultiply(m.inner.matrixWorld);
-    const pos = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
-    mat.decompose(pos, q, sc);
-    r.root.position.copy(pos);
-    r.model.position.set(0, 0, 0);
-    r.model.quaternion.copy(q);
-    r.root.updateMatrixWorld(true);
-    r.anim.combat.gun = false;
-    r.gun.visible = false;
-    r.anim.car = { clip: rr.clip, t: rr.t };
-    r.anim.hands = { left: rr.left ? m.hold(rr.left, 'l', wheel) : undefined, right: rr.right ? m.hold(rr.right, 'r', wheel) : undefined, wl: rr.wl, wr: rr.wr };
-    r.anim.grip = { l: Math.min(1, rr.wl * 1.4), r: Math.min(1, rr.wr * 1.4) };
-    r.anim.update(dt, 0, Mode.Ground, 0);
-    return true;
-  }
-
-  /** they left their car (or the game): it stays where it is, given back to the parked ones */
-  private park(r: Remote) {
-    const c = r.car!;
-    r.car = undefined;
-    this.fleet?.obstacle(`rcar:${r.id}`, null);
-    c.model?.root.removeFromParent();
-    this.fleet?.leave(c.id, { ...c.cur, broken: true, hot: true }, c.model);
-    if (r.anim) { r.anim.car = null; r.anim.hands = null; }
-    r.model?.position.set(0, 0, 0);
-  }
-
   // ---------------------------------------------------------------------------------------------- shoot-out
   /** the players that can be hit, where they are drawn (feet), with what they are doing */
   targets(): (Target & { id: string })[] {
     const out: (Target & { id: string })[] = [];
     for (const r of this.list.values()) {
-      if (!r.target || r.dead || !r.root.visible || r.target.fly || r.target.car) continue;
+      if (!r.target || r.dead || !r.root.visible || r.target.fly) continue;
       out.push({ id: r.id, x: r.cur.x, y: r.cur.y, z: r.cur.z, m: r.target.m });
     }
     return out;
@@ -230,8 +142,11 @@ export class RemotePlayers {
     if (!dead) { r.hp = MAX_HP; r.snap = true; }
   }
 
-  update(dt: number) {
-    const k = Math.min(1, dt * 10);
+  private animT = 0;
+  /** dt, and where the local player is: far players animate at 10 Hz, near ones every frame */
+  update(dt: number, px = 0, pz = 0) {
+    this.animT += dt;
+    const k = 1 - Math.exp(-dt * 14);   // frame-rate independent smoothing towards the last pose
     for (const r of this.list.values()) {
       const p = r.target;
       if (!p) continue;
@@ -243,12 +158,6 @@ export class RemotePlayers {
       if (dt > 0) r.vy += ((r.cur.y - y0) / dt - r.vy) * Math.min(1, dt * 6);
       const dh = Math.atan2(Math.sin(p.h - r.cur.h), Math.cos(p.h - r.cur.h));
       r.cur.h += dh * k; r.cur.s += (p.s - r.cur.s) * k;
-      if (r.barDrawn !== r.hp) { drawBar(r.bar, r.hp); r.barDrawn = r.hp; }
-      r.bar.visible = !r.dead;
-      // in a car: the car drawn where it is, the body in it (car/steal.ts)
-      if (p.car && this.fleet) { if (this.drive(r, p.car, dt)) continue; } else if (r.car) this.park(r);
-      if (r.model && r.model.position.lengthSq() > 0) r.model.position.set(0, 0, 0);
-      if (r.anim?.car) { r.anim.car = null; r.anim.hands = null; }
       // older clients send no mode: on the ground, or in the air when flying
       const mode = (p.m ?? (p.fly ? Mode.Air : Mode.Ground)) as Mode;
       if (r.anim) {
@@ -260,15 +169,16 @@ export class RemotePlayers {
         Object.assign(r.anim.combat, { gun: armed, aim: stance ? 1 : 0, pitch: p.p ?? 0, dead: r.dead, ...turn });
         r.gun.visible = armed || r.dead;
       }
-      r.anim?.update(dt, r.cur.s, mode, r.vy);
+      const far = Math.hypot(r.cur.x - px, r.cur.z - pz) > 160;
+      if (!far || this.animT > 0.1) r.anim?.update(far ? this.animT : dt, r.cur.s, mode, r.vy);
+      if (r.barDrawn !== r.hp) { drawBar(r.bar, r.hp); r.barDrawn = r.hp; }
+      r.bar.visible = !r.dead;
       r.root.position.set(r.cur.x, r.cur.y + (r.anim?.lift ?? 0), r.cur.z);
       if (r.model) r.model.rotation.set(r.anim?.pitch ?? 0, r.cur.h + Math.PI, 0, 'YXZ');
     }
+    if (this.animT > 0.1) this.animT = 0;
   }
 }
-
-/** a remote player's car (see RemotePlayers.drive) */
-function blink() { return Math.floor(performance.now() / 420) % 2 === 0; }
 
 function nameSprite(name: string): THREE.Sprite {
   const c = document.createElement('canvas');

@@ -501,8 +501,12 @@ export class LampLights {
   }
   update(dt: number, editor: Editor, x: number, z: number, extra: THREE.Vector3[] = []) {
     const on = this.lamps.value;
+    // hidden by day, not just dimmed: a visible point light is paid for by every fragment of
+    // every standard material, even at intensity 0
+    this.group.visible = on > 0.02;
+    if (!this.group.visible) return;
     this.t -= dt;
-    if (this.t <= 0 && on > 0) {
+    if (this.t <= 0) {
       this.t = 0.3;
       const n = editor.lampLights(x, z, 90, this.pts, extra);
       this.lights.forEach((l, i) => { l.visible = i < n; if (i < n) l.position.copy(this.pts[i]); });

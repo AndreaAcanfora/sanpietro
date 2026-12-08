@@ -201,7 +201,7 @@ export class Walls {
   readonly group = new THREE.Group();
   private loaded = new Map<string, THREE.Object3D | 'loading'>();
   private loader = new GLTFLoader();
-  radius = 1500;
+  radius = 1100;
 
   constructor(private index: DetailsIndex, private mat: THREE.Material) {}
 
@@ -223,6 +223,7 @@ export class Walls {
             if (m.isMesh) { m.material = this.mat; m.castShadow = true; m.receiveShadow = true; }
           });
           g.scene.position.set(c.x * C, 0, -c.y * C);
+          g.scene.traverse((o) => { o.matrixAutoUpdate = false; o.updateMatrix(); });
           this.group.add(g.scene);
           this.loaded.set(key, g.scene);
         }).catch(() => this.loaded.delete(key));
@@ -308,7 +309,7 @@ vColor = vec4(color.rgb, 1.0);
 // shrub (lentisk), broadleaf (olive), pine: sRGB 0-255
 const TREE_RGB = [[92, 104, 58], [104, 116, 68], [70, 96, 52]];
 
-interface TreeChunk { key: string; n: number; x: Float32Array; z: Float32Array; y: Float32Array; h: Float32Array; r: Float32Array; col: Uint8Array; cls: Uint8Array }
+interface TreeChunk { key: string; n: number; x: Float32Array; z: Float32Array; y: Float32Array; h: Float32Array; r: Float32Array; col: Uint8Array; cls: Uint8Array; rgb: Float32Array; seed: Float32Array }
 
 /**
  * All loaded trees, drawn with one InstancedMesh per class and level of detail; the instance
@@ -321,11 +322,11 @@ export class Trees {
   private meshes: THREE.InstancedMesh[][] = [];  // [class][lod]
   private last = new THREE.Vector3(1e9, 0, 1e9);
   private dirty = true;
-  near = 200;      // detailed trees within (m)
-  far = 1500;      // trees drawn within (m)
-  shrubFar = 650;  // shrubs drawn within (m)
+  near = 170;      // detailed trees within (m)
+  far = 1150;      // trees drawn within (m)
+  shrubFar = 500;  // shrubs drawn within (m)
   exclusions: { x: number; z: number; r: number }[] = [];
-  loadRadius = 2000;
+  loadRadius = 1500;
 
   constructor(private index: DetailsIndex) {
     const mat = treeMaterial(this.time);
@@ -353,7 +354,7 @@ export class Trees {
     const u8 = new Uint8Array(buf, 4 + n * 10, n * 4);
     const C = this.index.chunk;
     const t: TreeChunk = { key, n, x: new Float32Array(n), z: new Float32Array(n), y: new Float32Array(n), h: new Float32Array(n),
-      r: new Float32Array(n), col: new Uint8Array(n * 3), cls: new Uint8Array(n) };
+      r: new Float32Array(n), col: new Uint8Array(n * 3), cls: new Uint8Array(n), rgb: new Float32Array(n * 3), seed: new Float32Array(n) };
     for (let i = 0; i < n; i++) {
       t.x[i] = c.x * C + i16[i * 5] / 10;
       t.z[i] = -c.y * C + i16[i * 5 + 1] / 10;
@@ -362,6 +363,17 @@ export class Trees {
       t.r[i] = i16[i * 5 + 4] / 10;
       t.col.set([u8[i * 4], u8[i * 4 + 1], u8[i * 4 + 2]], i * 3);
       t.cls[i] = u8[i * 4 + 3];
+      // crown colour and rotation, worked out once here instead of on every rebuild around the
+      // camera: half orthophoto colour (brightened, the photo includes their shadow), half a
+      // natural colour for the species, so the blurry interior imagery does not turn them teal
+      const seed = (t.x[i] * 12.9898 + t.z[i] * 78.233) % 6.283;
+      t.seed[i] = seed;
+      const base = TREE_RGB[t.cls[i]];
+      const v = 0.9 + 0.2 * (((seed * 1000) % 1) + 1) % 1;
+      const col = new THREE.Color().setRGB(Math.min(0.5 * t.col[i * 3] * 1.3 + 0.5 * base[0] * v, 255) / 255,
+        Math.min(0.5 * t.col[i * 3 + 1] * 1.3 + 0.5 * base[1] * v, 255) / 255,
+        Math.min(0.5 * t.col[i * 3 + 2] * 1.1 + 0.5 * base[2] * v, 255) / 255, THREE.SRGBColorSpace);
+      t.rgb.set([col.r, col.g, col.b], i * 3);
     }
     this.chunks.set(key, t);
     this.dirty = true;
@@ -390,46 +402,56 @@ export class Trees {
         this.chunks.delete(key); this.dirty = true; this.colliders?.remove(`tree:${key}`);
       }
     }
-    if (!this.dirty && Math.hypot(cam.x - this.last.x, cam.z - this.last.z) < 30) return;
+    if (!this.dirty && Math.hypot(cam.x - this.last.x, cam.z - this.last.z) < 45) return;
     this.dirty = false;
     this.last.copy(cam);
     const counts = [[0, 0], [0, 0], [0, 0]];
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
-    const col = new THREE.Color();
-    const up = new THREE.Vector3(0, 1, 0);
+    const far2 = this.far * this.far, shrub2 = this.shrubFar * this.shrubFar, near2 = this.near * this.near;
+    // only exclusions that can reach a drawn tree
+    const excl = this.exclusions.filter((e) => Math.hypot(e.x - cam.x, e.z - cam.z) < this.far + e.r);
     for (const t of this.chunks.values()) {
       if (t === 'loading') continue;
+      // whole chunk beyond the drawn radius (centre further than far + half the diagonal)
+      const [cx, cy] = t.key.split('_').map(Number);
+      if (Math.hypot((cx + 0.5) * C - cam.x, -(cy + 0.5) * C - cam.z) > this.far + C * 0.71) continue;
       for (let i = 0; i < t.n; i++) {
         const k = t.cls[i];
-        const d = Math.hypot(t.x[i] - cam.x, t.z[i] - cam.z);
-        if (d > (k === 0 ? this.shrubFar : this.far)) continue;
-        if (this.exclusions.some((e) => Math.hypot(t.x[i] - e.x, t.z[i] - e.z) < e.r)) continue;
-        const lod = d < this.near ? 0 : 1;
+        const dx = t.x[i] - cam.x, dz = t.z[i] - cam.z, d2 = dx * dx + dz * dz;
+        if (d2 > (k === 0 ? shrub2 : far2)) continue;
+        let excluded = false;
+        for (const e of excl) {
+          const ex = t.x[i] - e.x, ez = t.z[i] - e.z;
+          if (ex * ex + ez * ez < e.r * e.r) { excluded = true; break; }
+        }
+        if (excluded) continue;
+        const lod = d2 < near2 ? 0 : 1;
         const mesh = this.meshes[k][lod];
         const j = counts[k][lod];
         if (j >= mesh.instanceMatrix.count) continue;
         counts[k][lod]++;
-        const seed = (t.x[i] * 12.9898 + t.z[i] * 78.233) % 6.283;
-        q.setFromAxisAngle(up, seed);
-        s.set(t.r[i], t.h[i], t.r[i]);
-        p.set(t.x[i], t.y[i] - 0.15, t.z[i]);
-        m4.compose(p, q, s);
-        mesh.setMatrixAt(j, m4);
-        // crowns: half orthophoto colour (brightened, the photo includes their shadow), half a
-        // natural colour for the species, so the blurry interior imagery does not turn them teal
-        const base = TREE_RGB[k];
-        const v = 0.9 + 0.2 * (((seed * 1000) % 1) + 1) % 1;
-        col.setRGB(Math.min(0.5 * t.col[i * 3] * 1.3 + 0.5 * base[0] * v, 255) / 255,
-          Math.min(0.5 * t.col[i * 3 + 1] * 1.3 + 0.5 * base[1] * v, 255) / 255,
-          Math.min(0.5 * t.col[i * 3 + 2] * 1.1 + 0.5 * base[2] * v, 255) / 255, THREE.SRGBColorSpace);
-        mesh.setColorAt(j, col);
+        // rotation about Y and scale, written straight into the instance buffer
+        const seed = t.seed[i], c = Math.cos(seed) * t.r[i], sn = Math.sin(seed) * t.r[i];
+        const a = mesh.instanceMatrix.array as Float32Array, o = j * 16;
+        a[o] = c; a[o + 1] = 0; a[o + 2] = -sn; a[o + 3] = 0;
+        a[o + 4] = 0; a[o + 5] = t.h[i]; a[o + 6] = 0; a[o + 7] = 0;
+        a[o + 8] = sn; a[o + 9] = 0; a[o + 10] = c; a[o + 11] = 0;
+        a[o + 12] = t.x[i]; a[o + 13] = t.y[i] - 0.15; a[o + 14] = t.z[i]; a[o + 15] = 1;
+        const ca = mesh.instanceColor!.array as Float32Array;
+        ca[j * 3] = t.rgb[i * 3]; ca[j * 3 + 1] = t.rgb[i * 3 + 1]; ca[j * 3 + 2] = t.rgb[i * 3 + 2];
       }
     }
     for (let k = 0; k < 3; k++) for (let lod = 0; lod < 2; lod++) {
       const m = this.meshes[k][lod];
       m.count = counts[k][lod];
+      // upload only the instances in use, not the whole capacity buffer (tens of MB a rebuild)
+      m.instanceMatrix.clearUpdateRanges();
+      m.instanceMatrix.addUpdateRange(0, Math.max(m.count, 1) * 16);
       m.instanceMatrix.needsUpdate = true;
-      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+      if (m.instanceColor) {
+        m.instanceColor.clearUpdateRanges();
+        m.instanceColor.addUpdateRange(0, Math.max(m.count, 1) * 3);
+        m.instanceColor.needsUpdate = true;
+      }
     }
   }
 
@@ -502,14 +524,17 @@ export class Boats {
     mastGeo.translate(0, 0.5, 0);
     this.masts = new THREE.InstancedMesh(mastGeo, new THREE.MeshStandardMaterial({ color: 0xd8d8d8, roughness: 0.4, metalness: 0.6 }), Math.max(sails.length, 1));
     this.masts.count = sails.length;
-    for (const m of [this.hulls, this.masts]) { m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; this.group.add(m); }
+    for (const m of [this.hulls, this.masts]) { m.castShadow = false; m.receiveShadow = true; m.frustumCulled = false; this.group.add(m); }
     this.update(0);
   }
 
-  update(t: number) {
-    let j = 0;
+  /** Bobbing boats within 650 m of (x, z); the rest are not drawn at all (there are a thousand
+   * moored around the island, and the instanced mesh has no frustum culling of its own). */
+  update(t: number, x = 0, z = 0) {
+    let j = 0, i = 0;
     const s = new THREE.Vector3(), p = new THREE.Vector3();
-    this.boats.forEach((b, i) => {
+    for (const b of this.boats) {
+      if (Math.hypot(b.x - x, b.z - z) > 650) continue;
       const ph = b.x * 0.37 + b.z * 0.21;
       const heave = Math.sin(t * 1.1 + ph) * 0.06;
       this.e.set(Math.sin(t * 0.9 + ph) * 0.015, b.yaw, Math.sin(t * 1.3 + ph * 1.7) * 0.03, 'YXZ');
@@ -517,15 +542,20 @@ export class Boats {
       p.set(b.x, heave, b.z);
       s.setScalar(b.len);
       this.m4.compose(p, this.q, s);
-      this.hulls.setMatrixAt(i, this.m4);
+      this.hulls.setMatrixAt(i++, this.m4);
       if (b.sail) {
         p.set(b.x, heave + 0.1 * b.len, b.z);
         s.set(1, b.len * 1.25, 1);
         this.m4.compose(p, this.q, s);
         this.masts.setMatrixAt(j++, this.m4);
       }
-    });
-    this.hulls.instanceMatrix.needsUpdate = true;
-    this.masts.instanceMatrix.needsUpdate = true;
+    }
+    this.hulls.count = i;
+    this.masts.count = j;
+    for (const m of [this.hulls, this.masts]) {
+      m.instanceMatrix.clearUpdateRanges();
+      m.instanceMatrix.addUpdateRange(0, Math.max(m.count, 1) * 16);
+      m.instanceMatrix.needsUpdate = true;
+    }
   }
 }

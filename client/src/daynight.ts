@@ -17,6 +17,9 @@ function keyed<T>(el: number, keys: [number, T][], mix: (a: T, b: T, t: number) 
   return keys[keys.length - 1][1];
 }
 const mixColor = (a: THREE.Color, b: THREE.Color, t: number) => a.clone().lerp(b, t);
+const MOON_DIR = new THREE.Vector3(0.45, 0.62, 0.64).normalize();
+const SUN_LOW = new THREE.Color(0xff9550), SUN_HIGH = new THREE.Color(0xfff1dc);
+const HEMI_GROUND_NIGHT = new THREE.Color(0x1b1a22), HEMI_GROUND_DAY = new THREE.Color(0x9a8a6f);
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
 const C = (h: number) => new THREE.Color(h);
 
@@ -54,7 +57,7 @@ export class DayNight {
     const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
     for (let i = 0; i < n; i++) {
       const u = rnd() * 2 - 1, a = rnd() * Math.PI * 2, r = Math.sqrt(1 - u * u);
-      pos.set([r * Math.cos(a) * 30000, Math.abs(u) * 30000 - 1500, r * Math.sin(a) * 30000], i * 3);
+      pos.set([r * Math.cos(a) * 12000, Math.abs(u) * 12000 - 600, r * Math.sin(a) * 12000], i * 3);
       const b = 0.35 + 0.65 * Math.pow(rnd(), 3);
       col.set([b, b, b * (0.9 + 0.2 * rnd())], i * 3);
     }
@@ -119,27 +122,28 @@ export class DayNight {
     this.fog.density = THREE.MathUtils.lerp(0.00011, 0.000085, light);
 
     // the directional light is the sun by day, the moon (cool, dim, from the south-east) by night
-    const moonDir = new THREE.Vector3(0.45, 0.62, 0.64).normalize();
     const sunI = 2.4 * smooth(-1, 8, el);
     const moonI = 0.32 * night;
     if (sunI >= moonI) {
       this.lightDir.copy(this.sunDir);
-      this.sun.color.copy(C(0xff9550).lerp(C(0xfff1dc), smooth(0, 25, el)));
+      this.sun.color.copy(SUN_LOW).lerp(SUN_HIGH, smooth(0, 25, el));
       this.sun.intensity = sunI;
     } else {
-      this.lightDir.copy(moonDir);
+      this.lightDir.copy(MOON_DIR);
       this.sun.color.set(0x9fb4e8);
       this.sun.intensity = moonI;
     }
     this.sun.castShadow = this.sun.intensity > 0.25;
     this.hemi.color.copy(keyed(el, HEMI_SKY, mixColor));
-    this.hemi.groundColor.copy(C(0x1b1a22).lerp(C(0x9a8a6f), light));
+    this.hemi.groundColor.copy(HEMI_GROUND_NIGHT).lerp(HEMI_GROUND_DAY, light);
     this.hemi.intensity = THREE.MathUtils.lerp(0.28, 2.1, smooth(-8, 12, el));
     this.renderer.toneMappingExposure = THREE.MathUtils.lerp(1.0, 1.7, night);
 
     // stars follow the camera and fade in after dusk
     this.stars.position.copy(camera.position);
-    (this.stars.material as THREE.PointsMaterial).opacity = smooth(4, 11, -el) * 0.95;
+    const starOpacity = smooth(4, 11, -el) * 0.95;
+    (this.stars.material as THREE.PointsMaterial).opacity = starOpacity;
+    this.stars.visible = starOpacity > 0.01;
     this.sky.visible = true;
 
     if (this.lighthouse) {
@@ -200,6 +204,7 @@ export async function loadLamps(lamps: { value: number }, exclusions: { x: numbe
   for (let i = 0; i < n; i++) set(i, f[i * 3], f[i * 3 + 2], f[i * 3 + 1], (f[i * 3] * 0.37 + f[i * 3 + 1] * 0.11) % 6.283, true);
   // the lamps cover the whole island and move with the editor: no per-mesh culling (recomputing the bounding
   // sphere of 2300 instances on every move made each edit take seconds)
-  for (const mesh of [pole, head]) { mesh.castShadow = true; mesh.frustumCulled = false; group.add(mesh); }
+  // thin poles: no shadow (the whole island's lamps would be drawn into every shadow map)
+  for (const mesh of [pole, head]) { mesh.castShadow = false; mesh.frustumCulled = false; group.add(mesh); }
   return { group, pos: f, pole, head, yaw, set };
 }

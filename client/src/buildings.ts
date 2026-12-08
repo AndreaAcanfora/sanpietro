@@ -132,7 +132,7 @@ roughnessFactor = clamp(roughnessFactor + wallRough, 0.15, 1.0);`);
  */
 export class Buildings {
   group = new THREE.Group();
-  static RADIUS = 2300;
+  static RADIUS = 1700;   // chunk centres: the town chunk and its neighbours, not half the island
   private loader = new GLTFLoader();
   private chunks = new Map<string, THREE.Object3D | 'loading'>();
   constructor(private index: BuildingIndex, private mat: THREE.Material) {}
@@ -170,6 +170,7 @@ export class Buildings {
             if (m.isMesh) { m.material = this.mat; m.castShadow = true; m.receiveShadow = true; }
           });
           gltf.scene.position.set(c.x * C, 0, -c.y * C);
+          gltf.scene.traverse((o) => { o.matrixAutoUpdate = false; o.updateMatrix(); });   // static: no per-frame matrix work
           if (this.chunks.get(key) !== 'loading') return;   // dropped meanwhile
           this.chunks.set(key, gltf.scene);
           this.group.add(gltf.scene);
