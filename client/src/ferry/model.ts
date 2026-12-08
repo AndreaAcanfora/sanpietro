@@ -64,7 +64,6 @@ function materials(): Record<string, THREE.Material> {
     interior: lit(0xe9e4da, 0.22, { roughness: 0.8 }),
     stairWall: lit(0xeeeee8, 0.2, { roughness: 0.8 }),
     glass: new THREE.MeshStandardMaterial({ color: 0x24323f, roughness: 0.05, metalness: 0.7, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false }),
-    carGlass: std(0x1b2430, { roughness: 0.1, metalness: 0.6, side: THREE.DoubleSide }),
     frame: std(0x55585c, { roughness: 0.5, metalness: 0.3 }),
     stairs: lit(0x2c58b5, 0.15, { roughness: 0.5 }),
     tread: lit(0x355fb0, 0.15, { roughness: 0.8 }),
@@ -95,15 +94,7 @@ function materials(): Record<string, THREE.Material> {
     ramp: std(0x2a52a8, { roughness: 0.6 }),
     rampBar: std(0x23468f, { roughness: 0.7 }),
     rampStripe: std(0xe2b21c, { roughness: 0.6 }),
-    boxBody: std(0xe8e8e2, { roughness: 0.6 }),
-    tyre: std(0x1a1a1a, { roughness: 0.9 }),
     flagG: std(0x169b46), flagW: std(0xf4f4f4), flagR: std(0xcd212a),
-    paint0: std(0xb8bcc2, { roughness: 0.3, metalness: 0.5 }),
-    paint1: std(0x1c1e24, { roughness: 0.3, metalness: 0.4 }),
-    paint2: std(0x9c1b1b, { roughness: 0.3, metalness: 0.4 }),
-    paint3: std(0xf0f0ee, { roughness: 0.3, metalness: 0.2 }),
-    paint4: std(0x2a5aa8, { roughness: 0.3, metalness: 0.4 }),
-    paint5: std(0x5c6066, { roughness: 0.3, metalness: 0.5 }),
   };
   return m;
 }
