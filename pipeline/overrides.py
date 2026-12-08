@@ -335,7 +335,24 @@ def validate_roads(o: dict) -> list[str]:
     return errors
 
 
+GENERATED_MODELS = {"fontana_piazza", "faro_capo_sandalo"}   # built from code, GLB not committed
+
+
+def build_generated_models() -> None:
+    """Regenerate the GLB files of the models built from code (assets/src/fontana_faro.py)."""
+    import importlib.util
+    import sys
+    src = MODELS.parent / "src" / "fontana_faro.py"
+    sys.path.insert(0, str(src.parent))
+    spec = importlib.util.spec_from_file_location("fontana_faro", src)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.build_glbs()
+
+
 def validate_all() -> dict[str, list[str]]:
+    if any(not (MODELS / slug / "model.glb").exists() for slug in GENERATED_MODELS):
+        build_generated_models()
     report = {}
     if ROADS.exists():
         try:

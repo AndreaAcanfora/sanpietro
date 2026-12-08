@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy as np
 
 from common import ORIGIN, OUT, TILE, WORK, tile_bounds, tile_key, write_json
-from overrides import MODELS, load_models, validate_model
+from overrides import MODELS, build_generated_models, load_models, validate_model
 
 N = 129     # heights per tile side (build_terrain.py)
 
@@ -47,19 +47,6 @@ def ground_fn():
         R = Rasters()
         return lambda x, z: float(R.ground_at([ORIGIN[0] + x], [ORIGIN[1] - z])[0])
     return ground_from_tiles
-
-
-def build_generated_models():
-    """Models built from code (assets/src/fontana_faro.py: the piazza fountain and the Capo Sandalo
-    lighthouse) are regenerated here, so publishing the models always publishes their current GLB."""
-    import importlib.util
-    import sys
-    src = MODELS.parent / "src" / "fontana_faro.py"
-    sys.path.insert(0, str(src.parent))
-    spec = importlib.util.spec_from_file_location("fontana_faro", src)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    module.build_glbs()
 
 
 def publish_library():
