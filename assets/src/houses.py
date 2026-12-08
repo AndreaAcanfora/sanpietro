@@ -54,12 +54,27 @@ def load_photo(rel: str) -> Image.Image:
     return ImageOps.exif_transpose(Image.open(PHOTOS / rel)).convert("RGB")
 
 
-def rectify(photo: Image.Image, quad, w_m: float, h_m: float, px_per_m=TEX_PX_PER_M, fill=(0, 0, 0)) -> Image.Image:
+def homography(src, dst) -> np.ndarray:
+    """3x3 H with H @ (x, y, 1) ~ dst for the four point pairs src -> dst"""
+    A, b = [], []
+    for (x, y), (u, v) in zip(src, dst):
+        A += [[x, y, 1, 0, 0, 0, -u * x, -u * y], [0, 0, 0, x, y, 1, -v * x, -v * y]]
+        b += [u, v]
+    return np.append(np.linalg.solve(np.array(A, float), np.array(b, float)), 1.0).reshape(3, 3)
+
+
+def rectify(photo: Image.Image, quad, w_m: float, h_m: float, px_per_m=TEX_PX_PER_M, fill=(0, 0, 0),
+            perspective=False) -> Image.Image:
     """The quadrilateral TL TR BR BL (photo pixels) of a w_m x h_m rectangle on a wall, as a front view; where the
-    rectangle runs out of the photo, `fill` (the plaster colour)."""
+    rectangle runs out of the photo, `fill` (the plaster colour). perspective: the true projective mapping of the
+    plane (a wall seen at an angle: lines stay straight and the far half is not squeezed), else the older bilinear
+    one, kept for the fronts traced with it."""
     w = int(min(MAX_TEX, round(w_m * px_per_m)))
     h = int(min(MAX_TEX, round(h_m * px_per_m)))
     (x0, y0), (x1, y1), (x2, y2), (x3, y3) = quad
+    if perspective:
+        H = homography([(0, 0), (w, 0), (w, h), (0, h)], quad)
+        return photo.transform((w, h), Image.PERSPECTIVE, tuple((H / H[2, 2]).ravel()[:8]), Image.BICUBIC, fillcolor=fill)
     # PIL QUAD: upper-left, lower-left, lower-right, upper-right
     return photo.transform((w, h), Image.QUAD, (x0, y0, x3, y3, x2, y2, x1, y1), Image.BICUBIC, fillcolor=fill)
 
@@ -104,9 +119,13 @@ def front_texture(f: dict, walls: str) -> Image.Image:
     """The front view of a surveyed front: one photo rectified over the whole rectangle (photo, quad), or a front
     pieced together from several photos (parts: each its own photo, quad and s0 s1 y0 y1 inside the front's
     rectangle, later parts on top), over a plaster ground (walls, or fills: [s0, y0, s1, y1, colour] boxes) where
-    no photo shows the wall"""
+    no photo shows the wall. A front whose texture a script has made (image: a PIL image of the whole rectangle)
+    is used as it is."""
+    if "image" in f:
+        return f["image"]
     if "parts" not in f:
-        return rectify(load_photo(f["photo"]), f["quad"], f["s1"] - f["s0"], f["y1"] - f["y0"], fill=hexrgb(walls))
+        return rectify(load_photo(f["photo"]), f["quad"], f["s1"] - f["s0"], f["y1"] - f["y0"], fill=hexrgb(walls),
+                       perspective=f.get("perspective", False))
     w, h = f["s1"] - f["s0"], f["y1"] - f["y0"]
     k = min(TEX_PX_PER_M, MAX_TEX / max(w, h))
     img = Image.new("RGB", (int(round(w * k)), int(round(h * k))), hexrgb(walls))
@@ -117,7 +136,7 @@ def front_texture(f: dict, walls: str) -> Image.Image:
     for p in f["parts"]:
         # where a part runs out of its photo it is transparent: the parts below (or the plaster) show through
         part = rectify(load_photo(p["photo"]).convert("RGBA"), p["quad"], p["s1"] - p["s0"], p["y1"] - p["y0"], px_per_m=k,
-                       fill=(0, 0, 0, 0))
+                       fill=(0, 0, 0, 0), perspective=p.get("perspective", False))
         part = part.resize((X(p["s1"]) - X(p["s0"]), Y(p["y0"]) - Y(p["y1"])), Image.BICUBIC)
         img.paste(part.convert("RGB"), (X(p["s0"]), Y(p["y1"])), part.getchannel("A").point(lambda a: 255 if a > 250 else 0))
     return img
