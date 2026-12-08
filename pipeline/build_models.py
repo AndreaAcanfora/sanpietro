@@ -49,6 +49,19 @@ def ground_fn():
     return ground_from_tiles
 
 
+def build_generated_models():
+    """Models built from code (assets/src/fontana_faro.py: the piazza fountain and the Capo Sandalo
+    lighthouse) are regenerated here, so publishing the models always publishes their current GLB."""
+    import importlib.util
+    import sys
+    src = MODELS.parent / "src" / "fontana_faro.py"
+    sys.path.insert(0, str(src.parent))
+    spec = importlib.util.spec_from_file_location("fontana_faro", src)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.build_glbs()
+
+
 def publish_library():
     """Copy the reusable asset library (assets/library/*.glb, built by assets/src/library.py)."""
     src = MODELS.parent / "library"
@@ -64,6 +77,7 @@ def publish_library():
 
 
 def main():
+    build_generated_models()
     publish_library()
     out = OUT / "models"
     out.mkdir(parents=True, exist_ok=True)

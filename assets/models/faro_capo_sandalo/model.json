@@ -1,0 +1,81 @@
+{
+  "name": "Faro di Capo Sandalo (lighthouse and keeper's house)",
+  "x": -3837.5,
+  "z": -925.2,
+  "yaw": 0.0,
+  "clear_trees": 18.0,
+  "replaces": [
+    "osmw135793439"
+  ],
+  "collide": [
+    {
+      "box": [
+        -10.2,
+        -12.7,
+        9.6,
+        12.7
+      ],
+      "top": 8.9
+    },
+    {
+      "box": [
+        9.4,
+        -2.4,
+        11.9,
+        2.4
+      ],
+      "top": 6.0
+    },
+    {
+      "box": [
+        -2.9,
+        -2.9,
+        2.9,
+        2.9
+      ],
+      "top": 30.4
+    },
+    {
+      "box": [
+        11.5,
+        -24.5,
+        16.5,
+        -19.5
+      ],
+      "top": 9.3
+    },
+    {
+      "floor": [
+        9.5,
+        -12.6,
+        18.2,
+        12.6
+      ],
+      "h": 0.25
+    }
+  ],
+  "sources": [
+    {
+      "photo": "commons:File:Capo Sandalo faro, Isola di San Pietro, Carloforte CI, Sardinia, Italy - panoramio.jpg",
+      "note": "trolvag, CC BY-SA 3.0, July 2012, from the south-east: stone tower and keeper's house, white gallery, grey lantern dome, cream auxiliary tower with solar panels"
+    },
+    {
+      "photo": "commons:File:Faro capo sandalo aug2017.jpg",
+      "note": "Juan Gutierrez Andres, CC BY-SA 4.0: east face, entrance annex, windows, slit windows up the tower"
+    },
+    {
+      "photo": "commons:File:Capo Sandalo (Carloforte).jpg",
+      "note": "Roberto1974, CC BY-SA 3.0: the lighthouse on the headland from the north"
+    },
+    {
+      "photo": "osm:way 135793439 and node 1490705152 (man_made=lighthouse)",
+      "note": "house outline about 19 x 25 m, tower position, light height 134 m, Fl(4) W 20s"
+    },
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "flat roof with parapet and stair bulkheads, terrace east of the house, auxiliary building north-east"
+    }
+  ],
+  "license": "CC BY-SA 4.0",
+  "author": "AndreaAcanfora"
+}

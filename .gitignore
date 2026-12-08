@@ -7,3 +7,6 @@ client/public/world/
 *.log
 .DS_Store
 assets/src/houses/rectified/
+# generated from code by build_models.py (assets/src/fontana_faro.py)
+assets/models/fontana_piazza/model.glb
+assets/models/faro_capo_sandalo/model.glb

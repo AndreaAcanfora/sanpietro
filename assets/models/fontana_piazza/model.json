@@ -1,0 +1,74 @@
+{
+  "name": "Fountain in Piazza Carlo Emanuele III, with cafe tables, chairs and umbrellas",
+  "x": 3389.8,
+  "z": -568.6,
+  "yaw": 0.0,
+  "clear_trees": 4.0,
+  "collide": [
+    {
+      "box": [
+        -2.1,
+        -2.1,
+        2.1,
+        2.1
+      ],
+      "top": 1.15
+    },
+    {
+      "box": [
+        2.47,
+        -4.63,
+        2.71,
+        -4.39
+      ],
+      "top": 2.3
+    },
+    {
+      "box": [
+        4.75,
+        -1.95,
+        4.99,
+        -1.71
+      ],
+      "top": 2.3
+    },
+    {
+      "box": [
+        4.75,
+        1.71,
+        4.99,
+        1.95
+      ],
+      "top": 2.3
+    },
+    {
+      "box": [
+        2.47,
+        4.39,
+        2.71,
+        4.63
+      ],
+      "top": 2.3
+    }
+  ],
+  "sources": [
+    {
+      "photo": "commons:File:Caffe alla fontana, Carloforte CI, Isola di San Pietro, Sardinia, Italy - panoramio.jpg",
+      "note": "trolvag, CC BY-SA 3.0, July 2012: two stone bowls on a pedestal in a round basin, black wrought-iron railing, cafe tables and rattan chairs around it; heights estimated against the chairs"
+    },
+    {
+      "photo": "survey:repository owner, December 2026",
+      "note": "the cafe umbrellas around the fountain are square and burgundy, tables and chairs on its east and south sides"
+    },
+    {
+      "photo": "osm:way 559965582 (amenity=fountain)",
+      "note": "position and basin outline, about 3.8 m across, south end of the square"
+    },
+    {
+      "photo": "ortho:Regione Sardegna, volo costa 2022",
+      "note": "the fountain in front of the houses, cafe tables east of it"
+    }
+  ],
+  "license": "CC BY-SA 4.0",
+  "author": "AndreaAcanfora"
+}
