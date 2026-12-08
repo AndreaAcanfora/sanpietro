@@ -33,6 +33,13 @@ DTM = {"photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m", "note": "ground 
 IRON = "#232426"
 
 
+
+def ycyl(**kw):
+    """trimesh's cylinder stands on the z axis: this one stands upright (y up, as in the game)"""
+    c = trimesh.creation.cylinder(**kw)
+    c.apply_transform(trimesh.transformations.rotation_matrix(-math.pi / 2, (1, 0, 0)))
+    return c
+
 def ground(X, Z):
     """the street, or the Archiotto's steps where they are"""
     return archiotto.ground(X, Z)
@@ -287,12 +294,12 @@ def furniture():
     # Via San Martino (IMG_4267); black bollards at the bottom of Via Solferino (IMG_4265)
     def pole(X, Z, h=3.0, r=0.03):
         x, y, z = L.p(X, Z)
-        B.add(grey, trimesh.creation.cylinder(radius=r, height=h, sections=8).apply_translation((x, y + h / 2, z)))
+        B.add(grey, ycyl(radius=r, height=h, sections=8).apply_translation((x, y + h / 2, z)))
         solid(X - 0.06, Z - 0.06, X + 0.06, Z + 0.06, ground(X, Z) - L.y0 + h)
 
     def disc(X, Z, h, face, r, col, off=0.05):
         x, y, z = L.p(X, Z)
-        d = trimesh.creation.cylinder(radius=r, height=0.02, sections=24)
+        d = ycyl(radius=r, height=0.02, sections=24)
         d.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, (1, 0, 0)))
         rot_y(d, face).apply_translation((x + off * math.sin(face), y + h, z + off * math.cos(face)))
         B.add(col, d)
@@ -319,7 +326,7 @@ def furniture():
     for Z in (-695.6, -693.9):
         X = 3324.35 + (Z + 696) * 0.0
         x, y, z = L.p(X, Z)
-        B.add(iron, trimesh.creation.cylinder(radius=0.06, height=0.9, sections=10).apply_translation((x, y + 0.45, z)))
+        B.add(iron, ycyl(radius=0.06, height=0.9, sections=10).apply_translation((x, y + 0.45, z)))
         B.add(iron, trimesh.creation.icosphere(1, 0.07).apply_translation((x, y + 0.92, z)))
         solid(X - 0.07, Z - 0.07, X + 0.07, Z + 0.07, ground(X, Z) - L.y0 + 0.95)
 
