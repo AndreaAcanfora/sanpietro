@@ -345,7 +345,10 @@ def facade(B: Boxes, a, b, ground, eave, wall_rgb, rnd_key, balcony_share, style
 
 
 SURFACE_CODES = {"granite_slabs": 255, "porphyry_setts": 230, "cubetti": 200, "gravel": 170, "concrete": 140, "basalt": 120,
-                 "zebra": 100, "grass": 80, "terrazzo": 60, "terrazzo_pink": 40, "cubetti_arc": 20, "cobbles": 8, "asphalt": 150, "steel_plate": 86}
+                 "zebra": 100, "grass": 80, "terrazzo": 60, "terrazzo_pink": 40, "cubetti_arc": 20, "cobbles": 8, "asphalt": 150, "steel_plate": 86,
+                 # old-town streets (pipeline/heroes/src/centro_storico.py): 1 m pavement of rectangular porphyry setts,
+                 # granite kerb strip, cubetti in fan arcs; the first two are photo textures laid from the house front
+                 "porfido_marciapiede": 66, "cordolo_granito": 70, "sanpietrini": 26}
 
 
 TILE_N = 129
@@ -366,6 +369,12 @@ def terrain_mesh_height(R: Rasters, e, n):
     return ((h(c0, r0) * (1 - fc) + h(c0 + 1, r0) * fc) * (1 - fr) + (h(c0, r0 + 1) * (1 - fc) + h(c0 + 1, r0 + 1) * fc) * fr)
 
 
+def layer_of(hero: dict, i: int) -> int:
+    """the drawing order of a hero's surface i: later surfaces are drawn a little higher, over the earlier ones;
+    a hero with "one_layer" (surfaces side by side that never overlap, thousands of them) draws all at one height"""
+    return 0 if hero.get("one_layer") else i
+
+
 def top_lift(hero: dict, ring) -> float:
     """how far above a flat or tilted plane its paving is drawn (build_surfaces: 0.02 + 0.0008 * order): of the
     surface covering most of it, so the walker's feet are on that paving"""
@@ -375,7 +384,7 @@ def top_lift(hero: dict, ring) -> float:
     for i, srf in enumerate(hero.get("surfaces", [])):
         a = Polygon(srf["polygon"]).buffer(0).intersection(zone).area
         if a > best:
-            best, order = a, i
+            best, order = a, layer_of(hero, i)
     return round(0.02 + 0.0008 * order, 4)
 
 
@@ -388,7 +397,8 @@ def build_surfaces(hero: dict, R: Rasters, path, land=None, quays=None, planes=(
     pos, col, uv, idx = [], [], [], []
     n = 0
     cx, cz = hero["centre"]
-    for order, srf in enumerate(hero.get("surfaces", [])):
+    for i_srf, srf in enumerate(hero.get("surfaces", [])):
+        order = layer_of(hero, i_srf)
         poly = Polygon(srf["polygon"]).buffer(0)
         if land is not None:          # never pave the sea: clip to the coastline (quays included)
             poly = poly.intersection(land)
@@ -397,13 +407,15 @@ def build_surfaces(hero: dict, R: Rasters, path, land=None, quays=None, planes=(
         code = SURFACE_CODES[srf["material"]]
         rgb = hexc(srf.get("color", "#a0a0a0"))
         ang = math.radians(srf.get("angle", 0.0))
+        ou, ov = srf.get("offset", (0.0, 0.0))     # added to the pattern coordinates (e.g. v = 0 on a house front)
         lift = 0.04 + 0.004 * order
         rise = srf.get("rise")      # raised platform: + h, growing from 0 at a to h at b (a ramp), h beyond b
         minx, minz, maxx, maxz = poly.bounds
         hard = [(pl, Polygon(pl["ring"])) for pl, _ in planes if pl.get("hard")]
-        for gx in range(int(math.floor(minx)), int(math.ceil(maxx))):
-            for gz in range(int(math.floor(minz)), int(math.ceil(maxz))):
-                cell = poly.intersection(sbox(gx, gz, gx + 1, gz + 1))
+        g = float(hero.get("grid", 1.0))   # cell size: 1 m, or coarser for large areas of gentle ground
+        for gx in np.arange(math.floor(minx / g) * g, maxx, g):
+            for gz in np.arange(math.floor(minz / g) * g, maxz, g):
+                cell = poly.intersection(sbox(gx, gz, gx + g, gz + g))
                 if cell.is_empty or cell.area < 1e-4:
                     continue
                 # hard-edged planes (ramps, raised platforms): the cell is split on their outline and each piece
@@ -463,7 +475,7 @@ def build_surfaces(hero: dict, R: Rasters, path, land=None, quays=None, planes=(
                         pos.append((x - cx, yy, z - cz))
                         u = x * math.cos(ang) - z * math.sin(ang)
                         v = x * math.sin(ang) + z * math.cos(ang)
-                        uv.append((u, v))
+                        uv.append((u + ou, v + ov))
                         col.append(list(rgb.astype(int)) + [code])
                     # earcut on (x, z): make triangles face up (+y)
                     for t in tri:
@@ -474,9 +486,15 @@ def build_surfaces(hero: dict, R: Rasters, path, land=None, quays=None, planes=(
     if not pos:
         return False
     P = np.array(pos, np.float32)
+    C = np.array(col, np.uint8)
+    T = np.array(uv, np.float32)
+    # one vertex for each (position, colour, pattern coordinates): neighbouring cells share their cut lines
+    key = np.hstack([np.round(P * 1000).astype(np.int64), C.astype(np.int64), np.round(T * 10000).astype(np.int64)])
+    _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
+    P, C, T = P[first], C[first], T[first]
+    I = inv.ravel()[np.array(idx, np.int64).ravel()].astype(np.uint32)
     write_glb(path, {"POSITION": P, "NORMAL": np.tile(np.array([0, 1, 0], np.float32), (len(P), 1)),
-                     "COLOR_0": np.array(col, np.uint8), "TEXCOORD_0": np.array(uv, np.float32)},
-              np.array(idx, np.uint32).ravel(), normalized=("COLOR_0",))
+                     "COLOR_0": C, "TEXCOORD_0": T}, I, normalized=("COLOR_0",))
     return True
 
 
