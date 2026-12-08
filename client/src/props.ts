@@ -54,6 +54,8 @@ export function pavingMaterial(): THREE.MeshStandardMaterial {
     sh.uniforms.uAsfalto = { value: photoTex('asfalto.jpg') };
     sh.uniforms.uLamieraR = { value: photoTex('lamiera_ruggine.jpg') };
     sh.uniforms.uLamieraG = { value: photoTex('lamiera_grigia.jpg') };
+    sh.uniforms.uMarciapiede = { value: photoTex('marciapiede.jpg') };
+    sh.uniforms.uCordolo = { value: photoTex('cordolo.jpg') };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vPv; varying float vPk; varying vec3 vPw;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPv = uv; vPk = color.a; vPw = (modelMatrix * vec4(position, 1.0)).xyz;');
@@ -61,6 +63,7 @@ export function pavingMaterial(): THREE.MeshStandardMaterial {
       .replace('#include <common>', `#include <common>
 varying vec2 vPv; varying float vPk; varying vec3 vPw;
 uniform sampler2D uPorfido; uniform sampler2D uGraniglia; uniform sampler2D uAsfalto; uniform sampler2D uLamieraR; uniform sampler2D uLamieraG;
+uniform sampler2D uMarciapiede; uniform sampler2D uCordolo;
 float ph(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float pn(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
   return mix(mix(ph(i), ph(i + vec2(1, 0)), u.x), mix(ph(i + vec2(0, 1)), ph(i + vec2(1, 1)), u.x), u.y); }
@@ -81,7 +84,32 @@ diffuseColor.a = 1.0;
   float fine = 1.0 - smoothstep(30.0, 120.0, dist);
   float tone = 1.0, j = 1.0;
   vec3 mortar = vec3(0.0);   // > 0: light mortar colour shown in the joints instead of darkening
-  if (k > 0.95) {            // granite: 50 cm squares (laid at the surface angle), speckled, thin dark joints
+  if (abs(k - 0.2588) < 0.002) {         // old-town pavement (66): rectangular porphyry setts, the contributor's photo
+    // (December 2026), one tile 1.1 m along the street x 1.0 m across; v = 0 on the house front, so the courses
+    // run from the wall to the kerb; tinted by the surface colour relative to #8f8b86 (the photo as it is). Where a
+    // house front is not parallel to the street, v leaves 0..1: mirrored, not clamped (clamping smears the edge row)
+    vec2 t = vec2(p.x / 1.1, 1.0 - clamp(1.0 - abs(mod(p.y, 2.0) - 1.0), 0.002, 0.998));
+    diffuseColor.rgb = texture2D(uMarciapiede, t).rgb * (diffuseColor.rgb / vec3(0.2801, 0.2632, 0.2428));
+  } else if (abs(k - 0.2745) < 0.002) {  // granite kerb strip (70) between the pavement and the cubetti, same photo;
+    // one tile 1.8 m along x 0.15 m across, v = 0 on the pavement side
+    vec2 t = vec2(p.x / 1.8, 1.0 - clamp(1.0 - abs(mod(p.y / 0.15, 2.0) - 1.0), 0.01, 0.99));
+    diffuseColor.rgb = texture2D(uCordolo, t).rgb * (diffuseColor.rgb / vec3(0.2801, 0.2632, 0.2428));
+  } else if (abs(k - 0.102) < 0.002) {   // sanpietrini (26): porphyry cubes of about 10 cm in fan arcs, as in the same
+    // photo: rounded and slightly uneven stones, some redder, in a wide light-grey mortar
+    vec2 c = p / 1.6; vec2 ci = floor(c); vec2 cf = (fract(c) - vec2(0.5, 0.0)) * 1.6;
+    float r = length(cf + vec2(0.0, 0.3));
+    float ring = r / 0.1;
+    vec2 q = vec2(atan(cf.x, cf.y + 0.3) * r / 0.1 + 0.5 * mod(floor(ring), 2.0), ring);
+    vec2 id = floor(q) + ci * 17.0;
+    vec2 jit = vec2(ph(id + 1.7), ph(id + 5.3)) - 0.5;
+    float hs = 0.43 - 0.06 * ph(id + 9.1);                    // half the stone, in stone units (joint ~1.5 cm)
+    vec2 dd = abs(fract(q) - 0.5 - jit * 0.08) - (hs - 0.14);
+    float sd = (length(max(dd, 0.0)) + min(max(dd.x, dd.y), 0.0) - 0.14) * 0.1;   // metres from the stone's edge
+    j = smoothstep(0.0, 0.003 + gAA, -sd);
+    tone = 0.7 + 0.45 * ph(id) + 0.08 * (ph(floor(p * 120.0)) - 0.5) * fine;
+    diffuseColor.rgb *= mix(vec3(1.0), vec3(1.1, 0.95, 0.9), step(0.65, ph(id + 2.2)));
+    mortar = vec3(0.64, 0.62, 0.57);
+  } else if (k > 0.95) {            // granite: 50 cm squares (laid at the surface angle), speckled, thin dark joints
     vec2 q = p / 0.5;
     j = joints(fract(q), vec2(0.5), 0.008);
     float speck = ph(floor(p * 140.0)) * fine;

@@ -141,6 +141,20 @@ world build: the rest of the block stays, and nothing is drawn twice. No ids are
 the generated world, it shows online after the next world release; until then the block is still drawn around
 the model. `assets/src/houses.py` builds street houses this way from photos (`assets/src/houses/README.md`).
 
+### Old-town streets
+
+The streets inside the old town (the perimeter of the regional landscape plan, PPR "centri di antica e prima
+formazione") are paved as in Carloforte: about 1 m of porphyry-sett pavement along each house front (not raised),
+a granite kerb strip, and porphyry cubetti in fan arcs in the middle; lanes narrower than 3.2 m are cubetti
+only. The squares, the waterfront, the asphalt streets and the other hero areas are left as they are.
+`pipeline/heroes/src/centro_storico.py` writes them as three hero areas (`centro_storico_nord`, `_centro`, `_sud`,
+so each loads near the player) from the DBGT street areas and axes and the game's building outlines; run it
+again after changing the street data, the asphalt list or a hero area it must leave out.
+
+Hero surfaces take, besides `material`, `color` and `angle` (the direction the pattern runs along), an optional
+`offset` `[u, v]` added to the pattern coordinates (the pavement starts at the house front with `v = 0`); a
+hero's `grid` (metres, default 1) is the cell its surfaces are cut and draped in, coarser for large areas.
+
 ### Road surfaces and zebra crossings
 
 `pipeline/overrides/roads.json` corrects the ground the world is generated with:
