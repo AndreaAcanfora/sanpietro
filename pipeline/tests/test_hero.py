@@ -40,3 +40,27 @@ def test_surfaces_side_by_side_stay_on_the_ground():
     hero["one_layer"] = True
     assert layer_of(hero, 4999) == 0
     assert top_lift(hero, sq(4999)) == 0.02
+
+
+def test_via_solferino_strips_side_by_side():
+    """the first stretch of Via Solferino: slabs, band, cobbles, band, slabs and the grate, side by side with no
+    overlap, cobbles 2.27 m wide, the grate right across between the two house corners"""
+    import json
+    from shapely.geometry import Polygon
+    hero = json.loads((Path(__file__).resolve().parent.parent / "heroes" / "piazza_repubblica.json").read_text())
+    sol = [(s["material"], Polygon(s["polygon"])) for s in hero["surfaces"]
+           if s["material"] in ("ciottoli", "lastre_solferino", "fascia_granito", "grata")]
+    assert sorted(m for m, _ in sol) == ["ciottoli", "fascia_granito", "fascia_granito", "grata", "lastre_solferino", "lastre_solferino"]
+    for i, (_, a) in enumerate(sol):
+        for _, b in sol[i + 1:]:
+            assert a.intersection(b).area < 0.01
+    cob = next(p for m, p in sol if m == "ciottoli")
+    import math
+    r = list(cob.minimum_rotated_rectangle.exterior.coords)
+    length = max(math.dist(r[0], r[1]), math.dist(r[1], r[2]))
+    assert abs(cob.area / length - 2.27) < 0.1      # (the ends are cut square to Via Garibaldi, not to the lane)
+    grate = next(p for m, p in sol if m == "grata")
+    assert grate.bounds[0] < 3317.7 and grate.bounds[2] > 3323.0
+    # the square's slabs stop where the lane starts
+    square = Polygon(hero["surfaces"][0]["polygon"])
+    assert square.intersection(cob).area < 0.01

@@ -348,7 +348,9 @@ SURFACE_CODES = {"granite_slabs": 255, "porphyry_setts": 230, "cubetti": 200, "g
                  "zebra": 100, "grass": 80, "terrazzo": 60, "terrazzo_pink": 40, "cubetti_arc": 20, "cobbles": 8, "asphalt": 150, "steel_plate": 86,
                  # old-town streets (pipeline/heroes/src/centro_storico.py): 1 m pavement of rectangular porphyry setts,
                  # granite kerb strip, cubetti in fan arcs; the first two are photo textures laid from the house front
-                 "porfido_marciapiede": 66, "cordolo_granito": 70, "sanpietrini": 26}
+                 "porfido_marciapiede": 66, "cordolo_granito": 70, "sanpietrini": 26,
+                 # first stretch of Via Solferino (piazza_repubblica.py): photo textures of assets/src/tex_solferino.py
+                 "ciottoli": 34, "lastre_solferino": 46, "fascia_granito": 50, "grata": 92}
 
 
 TILE_N = 129
