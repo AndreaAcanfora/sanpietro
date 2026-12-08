@@ -41,7 +41,7 @@ export interface Spawn { name: string; x: number; z: number; yaw: number }
 export const SPAWNS: Spawn[] = [
   { name: 'Piazza San Carlo', x: 3263.0, z: -658.0, yaw: -1.75 },
   { name: 'Piazza della Repubblica', x: 3314.0, z: -646.0, yaw: -1.6 },
-  { name: 'Via Vittorio Emanuele', x: 3355.0, z: -632.0, yaw: 3.1 },
+  { name: 'Piazza Pegli', x: 3241.5, z: -332.0, yaw: 0 },              // in front of the monument (was Via Vittorio Emanuele, inside a building)
   { name: 'Piazza Carlo Emanuele III', x: 3411.0, z: -622.0, yaw: 1.6 },
   { name: 'Lungomare', x: 3497.0, z: -748.0, yaw: 0.4 },
 ];
