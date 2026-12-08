@@ -24,9 +24,9 @@ The first load downloads about 30-60 MB around the start point; the rest streams
 - **Terrain**: the whole island (50.9 km²) from the regional LiDAR 2008 DTM at 1 m, streamed in
   250 m tiles around the player (full detail within ~380 m, 4x coarser up to ~1.1 km) over an
   always-loaded far terrain at 32 m. The sea floor is a simple slope away from the coast.
-- **Imagery**: the 2022 coastal orthophoto of Regione Sardegna (~20 cm, resampled to ~0.5 m);
+- **Imagery**: the 2022 coastal orthophoto of Regione Sardegna (~20 cm, resampled to ~0.5 m) on land;
   the patch in the middle of the island the flight does not cover is filled with
-  Sentinel-2 cloudless 2016 (10 m), colour-matched.
+  Sentinel-2 cloudless 2016 (10 m), colour-matched. Under the sea the photo is not drawn at all.
 - **Buildings**: 4,642 footprints (OpenStreetMap, joined with the regional DBGT 10k for use,
   state and names). Heights come from the LiDAR building DSM; pitched roofs are detected from
   the spread of roof heights. Roof colours are read from the orthophoto, facades use a
@@ -47,8 +47,11 @@ The first load downloads about 30-60 MB around the start point; the rest streams
   courses and cornices on the 22 facades around the square.
 - **Game**: first-person walk and free fly, sea shader, sky, sun shadows near the player,
   a teleport menu with 159 named places (beaches, coves, capes, peaks, landmarks).
-- **Swimming and the sea**: the swell really moves the surface (calm in the shallows), turquoise over sandy
-  bottoms, foam on the shore, from a depth map of the sea floor around the player. Deeper than 1.35 m the
+- **Swimming and the sea**: the swell really moves the surface (calm in the shallows), azure over a shallow
+  floor and deep blue offshore, foam on the shore, from a depth map of the sea floor around the player.
+  There is no orthophoto under the sea — it showed the boats moored on it, drawn on the floor: the floor
+  is drawn by the shader (sand, posidonia and rock where the real floor is each of those, read from a
+  blurred copy of the photo) and the water over it is the game's. Deeper than 1.35 m the
   player swims (front crawl, treading water), dives with `C` and swims under water where it looks
   (breaststroke), floats up by itself and climbs out onto low quays and rocks; jumping off a quay goes under.
   Jump, fall and landing animations too: all made in code for the shared rig (`client/src/anims.ts`).

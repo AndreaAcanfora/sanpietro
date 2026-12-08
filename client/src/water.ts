@@ -55,9 +55,11 @@ export function createWater(sunDir: THREE.Vector3, skyColor: THREE.Color, ground
       uSky: { value: skyColor.clone() },
       uSpec: { value: 1 },
       uNight: { value: 0 },
-      uDeep: { value: new THREE.Color(0x0e4f74) },
-      uShallow: { value: new THREE.Color(0x2f8f9d) },
-      uLagoon: { value: new THREE.Color(0x3fb3ae) },
+      uDeep: { value: new THREE.Color(0x0b4a73) },
+      uShallow: { value: new THREE.Color(0x1d7fae) },
+      // the azure of a shallow sandy bottom in Sardinia: this is the colour the sea is seen in
+      // over the first metre or so, where the floor still shows through it
+      uLagoon: { value: new THREE.Color(0x2fb4d6) },
       uDepth: { value: depthTex },
       uDepthBox: { value: new THREE.Vector4(0, 0, 1 / SPAN, 1 / SPAN) },
       uSwell: { value: swellU },
@@ -157,16 +159,18 @@ export function createWater(sunDir: THREE.Vector3, skyColor: THREE.Color, ground
         float fres = 0.02 + 0.98 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
         vec3 h = normalize(v + uSun);
         float spec = pow(max(dot(n, h), 0.0), 380.0) * 6.0 * uSpec;
-        // deep blue offshore, turquoise over the sand of the shallows
-        vec3 body = mix(uShallow, uDeep, 0.65);
-        body = mix(uLagoon, body, smoothstep(0.4, 7.0, depth)) * dark;
+        // azure over the shallow floor, through blue to deep blue offshore: the shallower the
+        // floor, the more azure the water over it, and the floor itself (terrain.ts seabed) is
+        // still seen through the first metres
+        vec3 body = mix(uLagoon, uShallow, smoothstep(0.35, 2.2, depth));
+        body = mix(body, uDeep, smoothstep(2.2, 8.0, depth)) * dark;
         vec3 col = mix(body, uSky, fres * 0.7) + vec3(1.0, 0.95, 0.85) * spec;
-        // see-through near the camera (more in the shallows), opaque further away so the edge of the far terrain
-        // never shows through
-        float alpha = clamp(0.42 + fres * 0.9 + spec, 0.0, 0.97);
-        alpha *= mix(0.6, 1.0, smoothstep(0.2, 3.0, depth));
-        // deeper water hides the floor: the floor is the orthophoto, with the boats moored over it in the harbours
-        alpha = mix(alpha, 0.93, smoothstep(2.0, 6.0, depth));
+        // see-through near the camera (more in the shallows, but never so clear that the sea
+        // loses its azure), opaque further away so the edge of the far terrain never shows through
+        float alpha = clamp(0.48 + fres * 0.9 + spec, 0.0, 0.97);
+        alpha *= mix(0.82, 1.0, smoothstep(0.2, 3.0, depth));
+        // and deeper water hides the floor, as the real sea does
+        alpha = mix(alpha, 0.94, smoothstep(2.5, 7.0, depth));
         alpha = mix(alpha, 1.0, smoothstep(250.0, 1400.0, dist));
         // foam where the water meets the shore, breaking with the swell, and a little on the crests
         float shore = 1.0 - smoothstep(0.05, 0.55, depth);

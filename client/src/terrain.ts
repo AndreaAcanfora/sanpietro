@@ -118,8 +118,42 @@ vec3 asphalt(vec2 p, float dist) {
 }`;
 
 /**
+ * The sea floor, drawn in the shader and never from the orthophoto: the photo of the sea shows the
+ * sunlit surface and every boat that was moored on it in 2022, drawn on the floor. Only a heavily
+ * blurred copy of the photo is read, and only to say what the real floor is there — pale sand,
+ * posidonia meadow or rock, in the places the photo shows them — while the detail (sand ripples,
+ * weed clumps, mottled rock) and the blue-green darkening with depth are the game's own.
+ * `photo` is that blurred colour (linear), `y` the floor height, `detail` 1 close up, 0 far away.
+ */
+export const SEABED = /* glsl */ `
+vec3 seabed(vec2 p, float y, vec3 photo, float detail) {
+  float depth = max(-y, 0.0);
+  float lum = dot(photo, vec3(0.2126, 0.7152, 0.0722));
+  float mosaic = tn(p * 0.045) * 0.6 + tn(p * 0.17 + 13.1) * 0.4;
+  // bright turquoise in the photo is pale sand seen through shallow water, dark green is posidonia
+  // (or deep, murky water over it), warm grey is rock; a moored boat, blurred to a patch of one of
+  // those, disappears into the floor it was floating over
+  float sandW = smoothstep(0.10, 0.30, lum + (photo.g - photo.r) * 0.30 + (mosaic - 0.5) * 0.07);
+  float weedW = (1.0 - sandW) * smoothstep(-0.015, 0.045, photo.g - photo.r + (mosaic - 0.5) * 0.035);
+  float ripple = sin(dot(p, vec2(0.82, 0.57)) * 2.3 + tn(p * 0.32) * 5.0);
+  vec3 sand = vec3(0.47, 0.42, 0.30)
+    * (0.90 + 0.12 * tn(p * 0.9) + detail * (0.10 * (tn(p * 6.0) - 0.5) + 0.08 * (tn(p * 21.0) - 0.5)))
+    * (1.0 + 0.045 * ripple * (1.0 - smoothstep(1.5, 5.0, depth)));
+  float clump = tn(p * 0.75) * 0.55 + tn(p * 2.6 + 4.7) * 0.45;
+  vec3 weed = vec3(0.030, 0.085, 0.045) * (0.65 + 0.75 * clump)
+    * (1.0 + detail * 0.25 * (tn(p * vec2(7.0, 1.6)) - 0.5));
+  vec3 rock = vec3(0.145, 0.130, 0.110)
+    * (0.72 + 0.55 * tn(p * 1.35 + 8.2) + detail * 0.22 * (tn(p * 8.0) - 0.5));
+  vec3 col = mix(mix(rock, weed, weedW), sand, sandW);
+  // water absorbs red first, then green: the same floor turns blue-green and dark with depth
+  col *= exp(-depth * vec3(0.30, 0.11, 0.055));
+  return mix(col, vec3(0.012, 0.065, 0.085), smoothstep(4.0, 12.0, depth) * 0.65);
+}`;
+
+/**
  * Ground detail on top of the orthophoto. The mask (R asphalt, G stone paving, B cover class)
  * says what the ground is; the shader keeps the photo colour and adds close-range texture.
+ * Under the sea there is no photo at all: the floor is seabed() and the water over it is water.ts.
  */
 export function detailTerrainMaterial(map: THREE.Texture, mask: THREE.Texture, lights: THREE.Texture, night: { value: number },
   crossings: Crossing[] = []): THREE.MeshStandardMaterial {
@@ -142,7 +176,8 @@ export function detailTerrainMaterial(map: THREE.Texture, mask: THREE.Texture, l
 varying vec3 vTW; uniform sampler2D uMask; uniform sampler2D uLights; uniform float uNight;
 uniform int uXN; uniform vec4 uXA[${MAX_CROSSINGS}]; uniform vec4 uXB[${MAX_CROSSINGS}];
 ${NOISE}
-${ASPHALT}`)
+${ASPHALT}
+${SEABED}`)
       .replace('#include <map_fragment>', `#include <map_fragment>
 {
   vec3 m = texture2D(uMask, vMapUv).rgb;
@@ -192,8 +227,14 @@ ${ASPHALT}`)
     float paint = inside * stripe * (0.92 - 0.55 * wear) * (0.9 + 0.1 * n3);
     c = mix(c, vec3(0.62, 0.62, 0.6), paint);
   }
-  // under the sea a sandy floor, not the photo: the orthophoto shows the boats moored over it and the sunlit surface
-  c = mix(c, vec3(0.40, 0.38, 0.31) * (0.85 + 0.25 * n2 + 0.1 * n4), smoothstep(-0.4, -1.8, vTW.y));
+  // No orthophoto under the sea, at any depth: it shows the sunlit surface and the boats moored on
+  // it, drawn on the floor. The floor is the game's seabed (sand, posidonia, rock where the real
+  // one is, read from a copy of the photo blurred past any boat: +4 mip levels is about 8 m a pixel
+  // on a tile), and what is seen over it is the game's water. The change is complete just below the
+  // waterline, so even a harbour floor a metre down in the world data shows no photo at all; the
+  // wet strip above it blends into the beach and the foot of the quays.
+  float sea = 1.0 - smoothstep(-0.12, 0.18, vTW.y);
+  if (sea > 0.0) c = mix(c, seabed(p, vTW.y, texture2D(map, vMapUv, 4.0).rgb, k), sea);
   diffuseColor.rgb = c;
   // street lamps: warm pools of light at night
   float pool = texture2D(uLights, vMapUv).r;
@@ -269,9 +310,17 @@ export class Terrain {
         .replace('#include <common>', `#include <common>
 varying vec3 vWPos;
 uniform sampler2D uMask; uniform vec2 uMaskOrigin; uniform vec2 uMaskSize;
-uniform sampler2D uFarLights; uniform float uNight;`)
+uniform sampler2D uFarLights; uniform float uNight;
+${NOISE}
+${SEABED}`)
         .replace('#include <map_fragment>', `#include <map_fragment>
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.38, 0.36, 0.30), smoothstep(-0.8, -2.2, vWPos.y));   // sandy sea floor
+{
+  // as on the detailed tiles: no orthophoto under the sea (the far mesh sits 0.4 m low, hence +0.4)
+  float floorY = vWPos.y + 0.4;
+  float sea = 1.0 - smoothstep(-0.12, 0.18, floorY);
+  if (sea > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb,
+    seabed(vWPos.xz, floorY, texture2D(map, vMapUv, 2.0).rgb, 0.0), sea);
+}
 totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv).r, 1.5) * 0.3 * uNight;`)
         .replace('void main() {', `void main() {
   vec2 ti = floor(vec2(vWPos.x, -vWPos.z) / ${tileSize.toFixed(1)}) - uMaskOrigin;
