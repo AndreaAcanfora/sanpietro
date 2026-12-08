@@ -4,7 +4,7 @@
  * z along (+z = bow), the bow at z = +L/2.
  *
  * Dimensions from Wikipedia (it/en: GB Conte, MV St Catherine, Anna Mur): 77.05 m long, 17.2 m beam, 2.4 m draught,
- * 142 cars, two passenger decks above the car deck, bridge forward. Heights, window bays, funnel, masts and lettering
+ * 142 cars (the car deck is drawn empty), two passenger decks above the car deck, bridge forward. Heights, window bays, funnel, masts and lettering
  * measured on the Wikimedia Commons photos of GB Conte at Carloforte (Juan Gutierrez Andres, CC BY-SA 4.0); the
  * stairs and lounges after the photos of the sisters' interiors (St Helen lounge, St Faith car deck, CC BY 2.0) and
  * the usual layout of these drive-through ferries. See assets/ferry/SOURCES.md.
@@ -766,45 +766,7 @@ export function buildShip(visual = true, rampTipY = 1.3): Ship {
     seg(s * 0.97, LZ, s * 0.97, BZ0, SUN, BR + 1.0);
   });
 
-  // ------------------------------------------------------------------ cars on the car deck
-  const paints = ['paint0', 'paint1', 'paint2', 'paint3', 'paint4', 'paint5'];
-  let pi = 0;
-  const car = (x: number, z: number, kind: 'car' | 'van' | 'truck' = 'car') => {
-    const len = kind === 'truck' ? 7.6 : kind === 'van' ? 5.0 : 4.3, wid = kind === 'truck' ? 2.4 : 1.8, h = kind === 'truck' ? 3.4 : kind === 'van' ? 2.0 : 1.45;
-    const z0 = z - len / 2, z1 = z + len / 2, y = CD, paint = paints[pi++ % paints.length];
-    seg(x - wid / 2, z0, x + wid / 2, z0, y, y + h); seg(x + wid / 2, z0, x + wid / 2, z1, y, y + h);
-    seg(x + wid / 2, z1, x - wid / 2, z1, y, y + h); seg(x - wid / 2, z1, x - wid / 2, z0, y, y + h);
-    if (!g) return;
-    for (const [wz, wx] of [[z0 + 0.75, -1], [z0 + 0.75, 1], [z1 - 0.8, -1], [z1 - 0.8, 1]]) g.tube('tyre', [x + wx * (wid / 2 - 0.12), y + 0.32, wz], [x + wx * (wid / 2 + 0.02), y + 0.32, wz], 0.32, 10, true);
-    if (kind === 'truck') {
-      g.box(paint, x - wid / 2, x + wid / 2, y + 0.5, y + 2.6, z1 - 2.1, z1);
-      g.box('carGlass', x - wid / 2 + 0.1, x + wid / 2 - 0.1, y + 1.7, y + 2.4, z1 - 0.02, z1 + 0.01);
-      g.box('boxBody', x - wid / 2, x + wid / 2, y + 0.9, y + h, z0, z1 - 2.2);
-      g.box('black', x - 0.4, x + 0.4, y + 0.3, y + 0.9, z0 + 0.5, z1 - 2.1);
-      return;
-    }
-    if (kind === 'van') {
-      g.box(paint, x - wid / 2, x + wid / 2, y + 0.35, y + h, z0, z1 - 0.9);
-      g.box(paint, x - wid / 2, x + wid / 2, y + 0.35, y + 1.1, z1 - 0.9, z1);
-      g.quadFacing('carGlass', [x - wid / 2 + 0.08, y + 1.1, z1 - 0.2], [x + wid / 2 - 0.08, y + 1.1, z1 - 0.2], [x + wid / 2 - 0.08, y + h - 0.1, z1 - 0.92], [x - wid / 2 + 0.08, y + h - 0.1, z1 - 0.92], [0, 0.6, 1]);
-      return;
-    }
-    g.box(paint, x - wid / 2, x + wid / 2, y + 0.3, y + 0.85, z0, z1);
-    const c0 = z0 + 1.0, c1 = z1 - 1.3;
-    g.quadFacing('carGlass', [x - wid / 2 + 0.12, y + 0.85, c1 + 0.55], [x + wid / 2 - 0.12, y + 0.85, c1 + 0.55], [x + wid / 2 - 0.18, y + h, c1], [x - wid / 2 + 0.18, y + h, c1], [0, 0.6, 1]);
-    g.quadFacing('carGlass', [x - wid / 2 + 0.12, y + 0.85, c0 - 0.35], [x + wid / 2 - 0.12, y + 0.85, c0 - 0.35], [x + wid / 2 - 0.18, y + h, c0], [x - wid / 2 + 0.18, y + h, c0], [0, 0.6, -1]);
-    g.box(paint, x - wid / 2 + 0.18, x + wid / 2 - 0.18, y + h - 0.04, y + h, c0, c1);
-    both((s) => g.quadFacing('carGlass', [x + s * (wid / 2 - 0.12), y + 0.85, c0 - 0.35], [x + s * (wid / 2 - 0.12), y + 0.85, c1 + 0.55], [x + s * (wid / 2 - 0.18), y + h - 0.04, c1], [x + s * (wid / 2 - 0.18), y + h - 0.04, c0], [s, 0.3, 0]));
-    g.box('lampWhite', x - wid / 2 + 0.1, x - wid / 2 + 0.4, y + 0.6, y + 0.75, z1, z1 + 0.02);
-    g.box('lampWhite', x + wid / 2 - 0.4, x + wid / 2 - 0.1, y + 0.6, y + 0.75, z1, z1 + 0.02);
-    g.box('red', x - wid / 2 + 0.1, x - wid / 2 + 0.4, y + 0.65, y + 0.8, z0 - 0.02, z0);
-    g.box('red', x + wid / 2 - 0.4, x + wid / 2 - 0.1, y + 0.65, y + 0.8, z0 - 0.02, z0);
-  };
-  // the centre-right lane (x = +1.45) is kept free: the way in from the ramp to the stairs
-  for (const z of [33.5, 28.3, 23.1, 4.2, -1.0, -12.0, -17.2, -29.5]) car(-4.35, z);
-  for (const z of [29.0, 23.8, -5.5, -10.7]) car(-1.45, z);
-  car(-1.45, 14.0, 'van'); car(-1.45, -22.0, 'truck');
-  for (const z of [31.0, 25.8, 20.6, 3.0, -2.2, -7.4, -12.6, -27.8]) car(4.35, z, pi % 5 === 3 ? 'van' : 'car');
+  // the car deck is left empty: no parked vehicles
   spots.carDeck = [1.45, CD, 0];
 
   // waterline outline (the berth, boats kept away)
