@@ -25,7 +25,7 @@ OWN_PHOTOS = ROOT / "reference" / "photos"
 HEROES = ROOT / "pipeline" / "heroes"
 ROADS = ROOT / "pipeline" / "overrides" / "roads.json"
 
-SOURCE_PREFIXES = ("commons:", "mapillary:", "panoramax:", "own:", "survey:", "osm:", "lidar:", "ortho:", "dbgt:")
+SOURCE_PREFIXES = ("commons:", "mapillary:", "panoramax:", "own:", "survey:", "osm:", "lidar:", "ortho:", "dbgt:", "ppr:")
 FORBIDDEN = re.compile(r"google|goo\.gl|gstatic|streetview|street view|apple\.com/maps|bing\.com/maps|yandex", re.I)
 HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 OK_LICENCES = {"CC0", "CC0 1.0", "PUBLIC DOMAIN", "CC BY 2.0", "CC BY 3.0", "CC BY 4.0", "CC BY-SA 2.0", "CC BY-SA 2.5",

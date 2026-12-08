@@ -10,7 +10,7 @@ import { enterLandscape, isTouch, setupTouch } from './touch';
 import { Character } from './character';
 import { characterById, characterThumb, characterUrl, loadTemplate } from './characters';
 import { Account } from './account';
-import { httpBase } from './profile';
+import { askStartScreen, goStraightIn, httpBase, takeStartRequest } from './profile';
 import { StartScreen } from './start';
 import { Minimap, OrthoTiles } from './minimap';
 import { BigMap } from './bigmap';
@@ -51,6 +51,10 @@ async function main() {
   const account = new Account(syncUrl && syncUrl !== 'off' ? httpBase(syncUrl) : undefined, googleId || undefined);
   if (isTouch()) document.body.classList.add('touch');
   const startScreen = new StartScreen(account);
+  // a returning player (name and character already confirmed on this device) skips the start screen: the loading
+  // screen, then straight into the game. "Esci dalla partita" brings the start screen back once, to change them there
+  const straightIn = goStraightIn(startScreen.profile, takeStartRequest(), params.has('nointro'));
+  if (straightIn) startScreen.hide();
   // keys move the player and open menus only in the game, not while the start screen is up
   addEventListener('keydown', (e) => { if (startScreen.visible && !startScreen.contains(e.target)) e.stopImmediatePropagation(); }, true);
   // the character picked is loaded at once (models are cached), before the island is ready; the one confirmed is
@@ -60,7 +64,12 @@ async function main() {
   if (wanted) startScreen.onPick(wanted);
   let wear = () => {};
   let islandReady = false, wearing: Promise<unknown> | undefined, worn = false;
-  const readyToEnter = () => startScreen.setLoading(!islandReady ? 'Caricamento dell’isola…' : wearing && !worn ? 'Carico il personaggio…' : null);
+  // (autoEnter: set once the game below is ready to be entered without Entra)
+  let autoEnter = () => {};
+  const readyToEnter = () => {
+    startScreen.setLoading(!islandReady ? 'Caricamento dell’isola…' : wearing && !worn ? 'Carico il personaggio…' : null);
+    if (islandReady && (!wearing || worn)) autoEnter();
+  };
   readyToEnter();
   startScreen.onProfile = (p) => { wanted = p.character; startScreen.onPick?.(p.character); wear(); };
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', logarithmicDepthBuffer: true });
@@ -297,10 +306,12 @@ async function main() {
   };
   const keys = document.getElementById('keys') as HTMLTemplateElement | null;
   if (keys) $('p-keys').appendChild(keys.content.cloneNode(true));
-  pause.addEventListener('click', (e) => { if ((e.target as HTMLElement).id !== 'p-home') lock(); });
-  $('p-home').addEventListener('click', () => location.reload());
+  pause.addEventListener('click', (e) => { if ((e.target as HTMLElement).id !== 'p-home') { gunAudio.resume(); lock(); } });
+  $('p-home').addEventListener('click', () => { askStartScreen(); location.reload(); });
+  const pauseTitle = pause.querySelector('h1')!;
   document.addEventListener('pointerlockchange', () => {
     pause.hidden = !entered || !!document.pointerLockElement || !menu.hidden;
+    if (document.pointerLockElement) pauseTitle.textContent = 'Pausa';
   });
   const esc = (t: string) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
   menu.innerHTML = '<h2>Luoghi</h2><input id="q" placeholder="Cerca…" autocomplete="off">' +
@@ -604,6 +615,22 @@ async function main() {
     const lbl = daynight.label + (daynight.speed > 1 ? ' ▸▸' : '');
     if (clockEl.textContent !== lbl) clockEl.textContent = lbl;
     requestAnimationFrame(frame);
+  }
+  // straight into the game (a returning player), once all of the game above exists. With no click yet the browser
+  // refuses the pointer lock, the sound and the full screen: on desktop the pause card waits for one ("Bentornato"),
+  // on phones the first touch turns them on
+  if (straightIn) {
+    autoEnter = () => {
+      autoEnter = () => {};
+      startScreen.onEnter?.();
+      if (touch) {
+        addEventListener('pointerup', () => { gunAudio.resume(); enterLandscape(); }, { once: true });
+      } else if (!document.pointerLockElement) {
+        pauseTitle.textContent = 'Bentornato';
+        pause.hidden = !menu.hidden;
+      }
+    };
+    readyToEnter();
   }
   frame();
   (window as unknown as { __game: unknown }).__game = { player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx };
