@@ -86,12 +86,13 @@ diffuseColor.a = 1.0;
   vec3 mortar = vec3(0.0);   // > 0: light mortar colour shown in the joints instead of darkening
   if (abs(k - 0.2588) < 0.002) {         // old-town pavement (66): rectangular porphyry setts, the contributor's photo
     // (December 2026), one tile 1.1 m along the street x 1.0 m across; v = 0 on the house front, so the courses
-    // run from the wall to the kerb; tinted by the surface colour relative to #8f8b86 (the photo as it is)
-    vec2 t = vec2(p.x / 1.1, 1.0 - clamp(p.y, 0.002, 0.998));
+    // run from the wall to the kerb; tinted by the surface colour relative to #8f8b86 (the photo as it is). Where a
+    // house front is not parallel to the street, v leaves 0..1: mirrored, not clamped (clamping smears the edge row)
+    vec2 t = vec2(p.x / 1.1, 1.0 - clamp(1.0 - abs(mod(p.y, 2.0) - 1.0), 0.002, 0.998));
     diffuseColor.rgb = texture2D(uMarciapiede, t).rgb * (diffuseColor.rgb / vec3(0.2801, 0.2632, 0.2428));
   } else if (abs(k - 0.2745) < 0.002) {  // granite kerb strip (70) between the pavement and the cubetti, same photo;
     // one tile 1.8 m along x 0.15 m across, v = 0 on the pavement side
-    vec2 t = vec2(p.x / 1.8, 1.0 - clamp(p.y / 0.15, 0.01, 0.99));
+    vec2 t = vec2(p.x / 1.8, 1.0 - clamp(1.0 - abs(mod(p.y / 0.15, 2.0) - 1.0), 0.01, 0.99));
     diffuseColor.rgb = texture2D(uCordolo, t).rgb * (diffuseColor.rgb / vec3(0.2801, 0.2632, 0.2428));
   } else if (abs(k - 0.102) < 0.002) {   // sanpietrini (26): porphyry cubes of about 10 cm in fan arcs, as in the same
     // photo: rounded and slightly uneven stones, some redder, in a wide light-grey mortar
