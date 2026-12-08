@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { asProfile, cleanName, httpBase, storedDraft, storedProfile, storeProfile } from '../src/profile';
+import { askStartScreen, asProfile, cleanName, goStraightIn, httpBase, storedDraft, storedProfile, storeProfile, takeStartRequest } from '../src/profile';
 import { firstName } from '../src/account';
 import { cleanProfile, googleKeys, newSession, sessionHash, verifyIdToken, type KeyLookup } from '../../server/src/google';
 
 const memory = (init: Record<string, string> = {}) => {
   const m = new Map(Object.entries(init));
-  return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), m };
+  return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k), m };
 };
 
 describe('the profile on this device', () => {
@@ -15,6 +15,19 @@ describe('the profile on this device', () => {
     expect(cleanName('Zoë Àlvarez-Núñez')).toBe('Zoë Àlvarez-Núñez');
     expect(cleanName('x'.repeat(40))).toHaveLength(20);
     expect(cleanName(42)).toBe('');
+  });
+
+  it('a returning player goes straight into the game; Esci dalla partita brings the start screen back once', () => {
+    const anna = { name: 'Anna', character: 'pescatore' };
+    expect(goStraightIn(anna, false, false)).toBe(true);
+    expect(goStraightIn(null, false, false)).toBe(false);          // the first time: the start screen
+    expect(goStraightIn(anna, true, false)).toBe(false);           // asked from the pause card
+    expect(goStraightIn(anna, false, true)).toBe(false);           // ?nointro skips the start screen its own way
+    const tab = memory();
+    expect(takeStartRequest(tab)).toBe(false);
+    askStartScreen(tab);
+    expect(takeStartRequest(tab)).toBe(true);
+    expect(takeStartRequest(tab)).toBe(false);                     // used up: the next reload goes straight in again
   });
 
   it('a profile needs a name and a known character', () => {
