@@ -44,6 +44,21 @@ export function storeProfile(p: Profile, s: Set = localStorage) {
   s.setItem(CONFIRMED, '1');
 }
 
+/**
+ * A returning player (a profile confirmed on this device) goes straight into the game, with no start screen.
+ * "Esci dalla partita" on the pause card asks for the start screen once, to change name or character there:
+ * the request lives in sessionStorage (this tab) and is used up by the next load.
+ */
+const SHOW_START = 'sanpietro-show-start';
+export function askStartScreen(s: Set = sessionStorage) { s.setItem(SHOW_START, '1'); }
+export function takeStartRequest(s: Pick<Storage, 'getItem' | 'removeItem'> = sessionStorage): boolean {
+  const asked = s.getItem(SHOW_START) === '1';
+  s.removeItem(SHOW_START);
+  return asked;
+}
+/** straight into the game: a confirmed profile, no request for the start screen, not ?nointro (which skips it anyway) */
+export const goStraightIn = (profile: Profile | null, startAsked: boolean, nointro: boolean) => !!profile && !startAsked && !nointro;
+
 /** the HTTP address of the game server from its WebSocket one (wss://host/ws → https://host) */
 export function httpBase(ws: string): string {
   return ws.replace(/^ws(s?):\/\//, 'http$1://').replace(/\/ws\/?$/, '').replace(/\/$/, '');
