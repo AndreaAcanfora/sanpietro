@@ -15,6 +15,7 @@ proprietary imagery are refused: their terms forbid deriving models from them.
 from __future__ import annotations
 
 import json
+import math
 import re
 from pathlib import Path
 
@@ -24,6 +25,8 @@ MODELS = ROOT / "assets" / "models"
 OWN_PHOTOS = ROOT / "reference" / "photos"
 HEROES = ROOT / "pipeline" / "heroes"
 ROADS = ROOT / "pipeline" / "overrides" / "roads.json"
+PARKING = ROOT / "pipeline" / "overrides" / "parking.json"
+CAR_CLASSES = ("tonda", "squadrata", "utilitaria", "tre_porte", "micro", "crossover")
 
 SOURCE_PREFIXES = ("commons:", "mapillary:", "panoramax:", "own:", "survey:", "osm:", "lidar:", "ortho:", "dbgt:", "ppr:")
 FORBIDDEN = re.compile(r"google|goo\.gl|gstatic|streetview|street view|apple\.com/maps|bing\.com/maps|yandex", re.I)
@@ -350,10 +353,42 @@ def build_generated_models() -> None:
     module.build_glbs()
 
 
+def validate_parking(o: dict) -> list[str]:
+    """pipeline/overrides/parking.json: {sources, license, author, cars: [{id, kind, colour, x, z, yaw, source}]}"""
+    errors = [f"unknown field {k!r}" for k in o if k not in ("about", "sources", "license", "author", "cars")]
+    errors += check_sources(o.get("sources"))
+    if str(o.get("license", "")).upper() not in OK_LICENCES:
+        errors.append("license: an open licence is required (CC BY-SA 4.0 for your own work)")
+    cars = o.get("cars")
+    if not isinstance(cars, list):
+        return errors + ["cars: a list"]
+    seen = set()
+    for i, c in enumerate(cars):
+        if not isinstance(c, dict):
+            errors.append(f"cars[{i}]: an object"); continue
+        if not re.fullmatch(r"[0-9a-z_]{1,16}", str(c.get("id", ""))) or c["id"] in seen:
+            errors.append(f"cars[{i}]: id: 1-16 lowercase letters, digits or _, unique")
+        seen.add(c.get("id"))
+        if c.get("kind") not in CAR_CLASSES:
+            errors.append(f"cars[{i}]: kind: one of {', '.join(CAR_CLASSES)}")
+        if not HEX.match(str(c.get("colour", ""))):
+            errors.append(f"cars[{i}]: colour: #rrggbb")
+        if not all(isinstance(c.get(k), (int, float)) and math.isfinite(c[k]) and abs(c[k]) < 30000 for k in ("x", "z", "yaw")):
+            errors.append(f"cars[{i}]: x, z, yaw: numbers")
+        if c.get("source") not in ("photo", "dbgt", "survey"):
+            errors.append(f"cars[{i}]: source: photo, dbgt or survey")
+    return errors
+
+
 def validate_all() -> dict[str, list[str]]:
     if any(not (MODELS / slug / "model.glb").exists() for slug in GENERATED_MODELS):
         build_generated_models()
     report = {}
+    if PARKING.exists():
+        try:
+            report[str(PARKING.relative_to(ROOT))] = validate_parking(json.loads(PARKING.read_text()))
+        except json.JSONDecodeError as e:
+            report[str(PARKING.relative_to(ROOT))] = [f"invalid JSON: {e}"]
     if ROADS.exists():
         try:
             report[str(ROADS.relative_to(ROOT))] = validate_roads(json.loads(ROADS.read_text()))

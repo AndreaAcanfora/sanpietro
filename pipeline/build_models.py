@@ -99,6 +99,8 @@ def main():
     print(f"{len(placed)} models")
     import build_roads   # road surfaces and crossings: published with the models, no world rebuild needed
     build_roads.main()
+    import build_cars    # the cars to steal and drive, and where they are parked
+    print(f"{build_cars.publish(ground)} parked cars")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,314 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { boxSegments, type Colliders } from '../colliders';
+import { carEnvironment } from '../models';
+import { carClass, CarModel, STILL, type CarClass } from './model';
+import type { LeftCar } from './steal';
+
+/** a parked car (world/cars/parked.json: pipeline/survey_parking.py and the photographed ones) */
+export interface Parked { id: string; kind: string; colour: string; x: number; y: number; z: number; yaw: number }
+/** a car moved from where it was parked: its place now, the window smashed, the wires joined (starts without a key) */
+export interface Moved { x: number; y: number; z: number; yaw: number; broken: boolean; hot: boolean }
+
+/** materials left out of the instanced cars: the cabin cannot be seen through their dark glass, nor the underbody */
+const HIDDEN = new Set(['car_interior', 'car_seat', 'car_dash', 'car_gauges', 'car_steer', 'car_seal', 'car_underbody']);
+type Part = 'paint' | 'glass' | 'rest';
+const PARTS: Part[] = ['paint', 'glass', 'rest'];
+
+/** point (u, w) of a car's frame at (x, z, yaw) in the world (three.js turn about +y) */
+export function carToWorld(x: number, z: number, yaw: number, u: number, w: number): [number, number] {
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  return [x + u * c + w * s, z - u * s + w * c];
+}
+
+/**
+ * The town's parked cars, many hundreds: drawn instanced per class (paint with each car's colour, dark glass, the
+ * rest with its colours in the vertices), in full near the player and as a coarse copy (vertex clustering) further
+ * out, nothing past `far`. Each is an obstacle (a box, colliders `car:<id>`).
+ *
+ * A car that has been taken (stolen: drive.ts; or by another player) is no longer drawn here; once left somewhere it
+ * comes back as a full model (CarModel) where it was left, with its window broken, until too many are about and the
+ * oldest goes back to the instanced ones (at its new place).
+ */
+export class Fleet {
+  group = new THREE.Group();
+  cars: Parked[] = [];
+  private byId = new Map<string, Parked>();
+  private cls = new Map<string, CarClass>();
+  private inst = new Map<string, Record<'near' | 'far', Record<Part, THREE.InstancedMesh>>>();
+  /** taken: drawn by whoever drives it */
+  private taken = new Set<string>();
+  /** left somewhere: a full model */
+  private loose = new Map<string, { model: CarModel; moved: Moved; at: number }>();
+  private lastX = Infinity; private lastZ = Infinity; private dirty = true; private t = 0;
+  /** draw radius in full and coarse (m) */
+  near = 60; far = 260;
+  ready = false;
+  /** ground under a point (the slope under a car near the player) */
+  ground?: (x: number, z: number, y: number) => number;
+  static LOOSE = 12;
+
+  constructor(private colliders: Colliders, private lamps: { value: number }, coarse = false) {
+    if (coarse) { this.near = 35; this.far = 140; }
+    this.group.name = 'cars';
+  }
+
+  async init(): Promise<void> {
+    const r = await fetch(`${import.meta.env.BASE_URL}world/cars/parked.json`);
+    if (!r.ok) return;
+    this.cars = await r.json();
+    for (const c of this.cars) this.byId.set(c.id, c);
+    const kinds = [...new Set(this.cars.map((c) => c.kind))];
+    await Promise.all(kinds.map(async (k) => {
+      try { const c = await carClass(k); this.cls.set(k, c); this.build(k, c); } catch (e) { console.warn('car class', k, e); }
+    }));
+    for (const c of this.cars) this.collide(c.id, c);
+    this.ready = true; this.dirty = true;
+    this.placeLeft(this.pending.splice(0));
+  }
+
+  get(id: string): Parked | undefined { return this.byId.get(id); }
+  classOf(kind: string): CarClass | undefined { return this.cls.get(kind); }
+  /** where a car is now (moved, or parked) */
+  where(id: string): Moved | undefined {
+    const l = this.loose.get(id);
+    if (l) return l.moved;
+    const p = this.byId.get(id);
+    return p && { x: p.x, y: p.y, z: p.z, yaw: p.yaw, broken: false, hot: false };
+  }
+
+  /** the car to steal or get into: the nearest whose driver's door is within r of (x, z), not taken */
+  nearest(x: number, z: number, r: number): { car: Parked; at: Moved } | undefined {
+    let best: { car: Parked; at: Moved } | undefined, bd = r;
+    for (const c of this.cars) {
+      if (this.taken.has(c.id)) continue;
+      const at = this.where(c.id)!;
+      if (Math.abs(at.x - x) > r + 4 || Math.abs(at.z - z) > r + 4) continue;
+      const s = this.cls.get(c.kind)?.spec;
+      if (!s) continue;
+      const [sx, sz] = carToWorld(at.x, at.z, at.yaw, s.stand[0], s.stand[2]);
+      const d = Math.hypot(sx - x, sz - z);
+      if (d < bd) { bd = d; best = { car: c, at }; }
+    }
+    return best;
+  }
+
+  /** a car is taken (by us or another player): not drawn here, no obstacle; its full model if it was loose */
+  take(id: string): CarModel | undefined {
+    this.taken.add(id);
+    this.colliders.remove(`car:${id}`);
+    const l = this.loose.get(id);
+    this.loose.delete(id);
+    this.dirty = true;
+    if (l) { l.model.root.removeFromParent(); return l.model; }
+    return undefined;
+  }
+
+  /** a car left at m (by us: give its model; by another player: one is made). It stays drawn in full there */
+  leave(id: string, m: Moved, model?: CarModel) {
+    const c = this.byId.get(id);
+    this.taken.delete(id);
+    if (!c) { model?.dispose(); return; }
+    const old = this.loose.get(id);
+    if (old && model && old.model !== model) old.model.dispose();
+    const cls = this.cls.get(c.kind);
+    const mdl = model ?? old?.model ?? (cls ? new CarModel(cls, c.colour, this.lamps) : undefined);
+    if (!mdl) return;
+    mdl.broken = m.broken;
+    mdl.look({ ...STILL });
+    this.placeLoose(mdl, m);
+    this.group.add(mdl.root);
+    this.loose.set(id, { model: mdl, moved: { ...m }, at: performance.now() });
+    this.collide(id, m, c.kind);
+    // too many full models about: the oldest goes back to the instanced ones, where it was left
+    if (this.loose.size > Fleet.LOOSE) {
+      const [oid, o] = [...this.loose].sort((a, b) => a[1].at - b[1].at)[0];
+      this.loose.delete(oid);
+      o.model.dispose();
+      const p = this.byId.get(oid)!;
+      Object.assign(p, { x: o.moved.x, y: o.moved.y, z: o.moved.z, yaw: o.moved.yaw });
+    }
+    this.dirty = true;
+  }
+
+  /** cars left by the players (from the server): each where it was left, its window broken, started without a key.
+   * Before the fleet is ready they wait */
+  placeLeft(list: LeftCar[]) {
+    if (!this.ready) { this.pending.push(...list); return; }
+    for (const c of list) if (this.byId.has(c.id) && !this.taken.has(c.id)) this.leave(c.id, { ...c, broken: true, hot: true });
+  }
+  private pending: LeftCar[] = [];
+
+  /** an obstacle that moves (another player's car): its box where it is now, or none */
+  obstacle(key: string, at: { x: number; y: number; z: number; yaw: number } | null, kind?: string) {
+    if (!at) { this.colliders.remove(key); return; }
+    const s = this.cls.get(kind ?? '')?.spec;
+    if (s) this.colliders.set(key, boxSegments(at.x, at.z, at.yaw, [-s.W / 2 + 0.04, -s.L / 2 + 0.06], [s.W / 2 - 0.04, s.L / 2 - 0.06], at.y + s.H - 0.1));
+  }
+
+  /** a taken car given back where it was (another player left the game in it) */
+  release(id: string) {
+    if (!this.taken.delete(id)) return;
+    const c = this.byId.get(id);
+    if (c) this.collide(id, c);
+    this.dirty = true;
+  }
+
+  private placeLoose(mdl: CarModel, m: Moved) {
+    const s = mdl.spec;
+    const [pitch, roll] = this.slopeAt(m.x, m.z, m.yaw, s.wheelbase, s.track, s.L / 2 - s.front_overhang, m.y);
+    mdl.place(m.x, m.y, m.z, m.yaw, pitch, roll);
+  }
+
+  private collide(id: string, at: { x: number; y: number; z: number; yaw: number }, kind?: string) {
+    const s = this.cls.get(kind ?? this.byId.get(id)?.kind ?? '')?.spec;
+    if (!s) return;
+    this.colliders.set(`car:${id}`, boxSegments(at.x, at.z, at.yaw, [-s.W / 2 + 0.04, -s.L / 2 + 0.06], [s.W / 2 - 0.04, s.L / 2 - 0.06], at.y + s.H - 0.1));
+  }
+
+  /** the slope under a car (rad: nose up, left side up) from the ground under its wheels */
+  private slopeAt(x: number, z: number, yaw: number, wb: number, track: number, front: number, y: number): [number, number] {
+    if (!this.ground) return [0, 0];
+    const h = (u: number, w: number) => { const [px, pz] = carToWorld(x, z, yaw, u, w); return this.ground!(px, pz, y + 0.6); };
+    const fl = h(-track / 2, -front), fr = h(track / 2, -front), rl = h(-track / 2, wb - front), rr = h(track / 2, wb - front);
+    return [Math.atan2((fl + fr) / 2 - (rl + rr) / 2, wb), Math.atan2((fl + rl) / 2 - (fr + rr) / 2, track)];
+  }
+
+  // ---------------------------------------------------------------------------------------------- instancing
+  private build(kind: string, cls: CarClass) {
+    const n = this.cars.filter((c) => c.kind === kind).length;
+    const geos = mergedParts(cls.scene);
+    const env = carEnvironment();
+    const night = this.lamps;
+    const reflect = (m: THREE.MeshStandardMaterial, k: number) => {
+      m.envMap = env;
+      Object.defineProperty(m, 'envMapIntensity', { get: () => k * (1 - 0.85 * night.value), set: () => {}, configurable: true });
+      return m;
+    };
+    const mats: Record<Part, THREE.Material> = {
+      paint: reflect(new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.42, metalness: 0.05, clearcoat: 0.7, clearcoatRoughness: 0.08 }), 0.4),
+      glass: reflect(new THREE.MeshStandardMaterial({ color: 0x1a2026, roughness: 0.06, metalness: 0.2 }), 0.8),
+      rest: reflect(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.1 }), 0.25),
+    };
+    const out = { near: {} as Record<Part, THREE.InstancedMesh>, far: {} as Record<Part, THREE.InstancedMesh> };
+    for (const lod of ['near', 'far'] as const) {
+      for (const part of PARTS) {
+        const g = lod === 'near' ? geos[part] : cluster(geos[part], part === 'rest' ? 0.11 : 0.16);
+        const m = new THREE.InstancedMesh(g, mats[part], Math.max(1, n));
+        m.count = 0;
+        m.frustumCulled = false;
+        m.castShadow = lod === 'near' && part !== 'glass';
+        m.receiveShadow = lod === 'near';
+        m.name = `cars_${kind}_${lod}_${part}`;
+        if (part === 'paint') m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, n) * 3), 3);
+        this.group.add(m);
+        out[lod][part] = m;
+      }
+    }
+    this.inst.set(kind, out);
+  }
+
+  /** every frame: the cars around (x, z) (refilled when the player has moved a few metres) */
+  update(dt: number, x: number, z: number) {
+    if (!this.ready) return;
+    this.t += dt;
+    if (!this.dirty && this.t < 0.5 && Math.hypot(x - this.lastX, z - this.lastZ) < 4) return;
+    this.t = 0; this.dirty = false; this.lastX = x; this.lastZ = z;
+    const counts = new Map<string, { near: number; far: number }>();
+    for (const k of this.inst.keys()) counts.set(k, { near: 0, far: 0 });
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
+    const col = new THREE.Color();
+    for (const c of this.cars) {
+      if (this.taken.has(c.id) || this.loose.has(c.id)) continue;
+      const set = this.inst.get(c.kind), n = counts.get(c.kind);
+      if (!set || !n) continue;
+      const d = Math.hypot(c.x - x, c.z - z);
+      if (d > this.far) continue;
+      const lod = d < this.near ? 'near' : 'far';
+      let pitch = 0, roll = 0;
+      if (lod === 'near') {
+        const s = this.cls.get(c.kind)!.spec;
+        [pitch, roll] = this.slopeAt(c.x, c.z, c.yaw, s.wheelbase, s.track, s.L / 2 - s.front_overhang, c.y);
+      }
+      m4.compose(p.set(c.x, c.y, c.z), q.setFromEuler(e.set(pitch, c.yaw, -roll, 'YXZ')), one);
+      const i = n[lod]++;
+      for (const part of PARTS) set[lod][part].setMatrixAt(i, m4);
+      set[lod].paint.setColorAt(i, col.set(c.colour));
+    }
+    for (const [k, set] of this.inst) {
+      const n = counts.get(k)!;
+      for (const lod of ['near', 'far'] as const) for (const part of PARTS) {
+        const m = set[lod][part];
+        m.count = n[lod];
+        m.instanceMatrix.needsUpdate = true;
+        if (m.instanceColor) m.instanceColor.needsUpdate = true;
+      }
+    }
+  }
+}
+
+/** a class's model merged into three geometries (paint, glass, the rest with its colours in the vertices), without
+ * the cabin's materials */
+function mergedParts(scene: THREE.Object3D): Record<Part, THREE.BufferGeometry> {
+  scene.updateMatrixWorld(true);
+  const lists: Record<Part, THREE.BufferGeometry[]> = { paint: [], glass: [], rest: [] };
+  scene.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const mat = mesh.material as THREE.MeshStandardMaterial;
+    if (HIDDEN.has(mat.name)) return;
+    const part: Part = mat.name === 'car_paint' ? 'paint' : mat.name === 'car_glass' ? 'glass' : 'rest';
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', mesh.geometry.attributes.position.clone());
+    g.setAttribute('normal', mesh.geometry.attributes.normal.clone());
+    if (mesh.geometry.index) g.setIndex(mesh.geometry.index.clone());
+    g.applyMatrix4(mesh.matrixWorld);
+    if (part === 'rest') {
+      const n = g.attributes.position.count, c = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { c[i * 3] = mat.color.r; c[i * 3 + 1] = mat.color.g; c[i * 3 + 2] = mat.color.b; }
+      g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    }
+    lists[part].push(g);
+  });
+  const out = {} as Record<Part, THREE.BufferGeometry>;
+  for (const p of PARTS) out[p] = lists[p].length ? mergeGeometries(lists[p]) : new THREE.BufferGeometry();
+  return out;
+}
+
+/**
+ * A coarse copy of a mesh for far away: its vertices merged within cells of `cell` metres (vertex clustering),
+ * triangles that collapse dropped, colours averaged, normals made again.
+ */
+export function cluster(g: THREE.BufferGeometry, cell: number): THREE.BufferGeometry {
+  const pos = g.attributes.position, col = g.attributes.color;
+  if (!pos) return new THREE.BufferGeometry();
+  const ids = new Map<string, number>(), rep = new Int32Array(pos.count);
+  const sum: number[] = [], csum: number[] = [], cnt: number[] = [];
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const k = `${Math.floor(x / cell)},${Math.floor(y / cell)},${Math.floor(z / cell)}`;
+    let id = ids.get(k);
+    if (id === undefined) { id = cnt.length; ids.set(k, id); sum.push(0, 0, 0); csum.push(0, 0, 0); cnt.push(0); }
+    rep[i] = id;
+    sum[id * 3] += x; sum[id * 3 + 1] += y; sum[id * 3 + 2] += z; cnt[id]++;
+    if (col) { csum[id * 3] += col.getX(i); csum[id * 3 + 1] += col.getY(i); csum[id * 3 + 2] += col.getZ(i); }
+  }
+  const index = g.index ? Array.from(g.index.array) : [...Array(pos.count).keys()];
+  const tris: number[] = [], seen = new Set<string>();
+  for (let t = 0; t + 2 < index.length; t += 3) {
+    const a = rep[index[t]], b = rep[index[t + 1]], c = rep[index[t + 2]];
+    if (a === b || b === c || a === c) continue;
+    const k = [a, b, c].sort((u, v) => u - v).join(',') + (a < b ? '+' : '-');
+    if (seen.has(k)) continue;
+    seen.add(k);
+    tris.push(a, b, c);
+  }
+  const out = new THREE.BufferGeometry();
+  const p = new Float32Array(cnt.length * 3), cc = new Float32Array(cnt.length * 3);
+  for (let i = 0; i < cnt.length; i++) for (let j = 0; j < 3; j++) { p[i * 3 + j] = sum[i * 3 + j] / cnt[i]; cc[i * 3 + j] = csum[i * 3 + j] / cnt[i]; }
+  out.setAttribute('position', new THREE.BufferAttribute(p, 3));
+  if (col) out.setAttribute('color', new THREE.BufferAttribute(cc, 3));
+  out.setIndex(tris);
+  out.computeVertexNormals();
+  return out;
+}

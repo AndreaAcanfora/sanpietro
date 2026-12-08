@@ -92,6 +92,33 @@ export class Colliders {
     return best;
   }
 
+  /** How far to move a circle of radius r at (x, z), standing on `feet`, out of the obstacles taller than that (a
+   * car's corner against walls, posts and the other cars): [dx, dz], or null if it touches nothing. Unlike resolve()
+   * every cell the circle covers is searched, so it works for circles wider than a walker. */
+  push(x: number, z: number, feet: number, r: number): [number, number] | null {
+    const seen = new Set<Shape>();
+    let dx = 0, dz = 0;
+    for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++)
+      for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++)
+        for (const s of this.grid.get(`${i},${j}`) ?? []) {
+          if (seen.has(s)) continue;
+          seen.add(s);
+          if (feet >= s.top - 0.05) continue;
+          if (s.bottom !== undefined && feet + HEADROOM <= s.bottom) continue;
+          const px = x + dx, pz = z + dz;
+          let nx: number, nz: number, d: number, min: number;
+          if (isCircle(s)) { nx = px - s.x; nz = pz - s.z; d = Math.hypot(nx, nz); min = s.r + r; }
+          else {
+            const ex = s.x1 - s.x0, ez = s.z1 - s.z0, L2 = ex * ex + ez * ez || 1e-9;
+            const t = Math.min(1, Math.max(0, ((px - s.x0) * ex + (pz - s.z0) * ez) / L2));
+            nx = px - (s.x0 + ex * t); nz = pz - (s.z0 + ez * t); d = Math.hypot(nx, nz); min = r;
+          }
+          if (d >= min || d < 1e-6) continue;
+          dx += (nx / d) * (min - d); dz += (nz / d) * (min - d);
+        }
+    return dx || dz ? [dx, dz] : null;
+  }
+
   /** Move (x, z) out of every obstacle closer than r whose top is above the feet; prev is where the walker was
    * (it decides the side when the step went right onto a line). Returns the corrected position. */
   resolve(x: number, z: number, feet: number, r: number, px: number, pz: number): [number, number] {

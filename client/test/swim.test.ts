@@ -95,11 +95,22 @@ describe('animations made in code', () => {
 
   it('every clip moves every bone, with finite values', () => {
     const clips = extraClips(rig());
-    expect(clips.map((c) => c.name).sort()).toEqual(['die', 'dive', 'fall', 'land', 'rise', 'swim', 'tread']);
+    expect(clips.map((c) => c.name).sort()).toEqual(['car_close', 'car_enter', 'car_hotwire', 'car_open', 'car_sit', 'car_smash',
+      'die', 'dive', 'fall', 'land', 'rise', 'swim', 'tread']);
     for (const c of clips) {
       expect(c.tracks.filter((t) => t.name.endsWith('.quaternion'))).toHaveLength(BONES.length);
       for (const t of c.tracks) expect([...t.values].every(Number.isFinite)).toBe(true);
     }
+  });
+
+  it('at the wheel the knees are ahead of the hips and up near their height; hot-wiring bends down to the column', () => {
+    const s = pose('car_sit', 0.5);
+    const hips = world(s, 'Hips'), knee = world(s, 'LeftLeg'), foot = world(s, 'LeftFoot');
+    expect(knee.z - hips.z).toBeGreaterThan(0.3);
+    expect(Math.abs(knee.y - hips.y)).toBeLessThan(0.2);
+    expect(foot.y).toBeLessThan(knee.y - 0.25);
+    const h = pose('car_hotwire', 1.2);
+    expect(world(h, 'Head').z - world(h, 'Hips').z).toBeGreaterThan(world(s, 'Head').z - world(s, 'Hips').z + 0.1);
   });
 
   it('swimming lies face down with the head forward; treading stays upright', () => {

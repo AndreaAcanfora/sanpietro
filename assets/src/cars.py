@@ -107,8 +107,14 @@ class Body:
     """The lofted body of one shape, in the car frame: x forward (front end at +L/2), y up from the ground,
     z to the car's right."""
 
-    def __init__(self, s: Shape):
+    def __init__(self, s: Shape, extra=(), split=False):
+        """extra: more stations (distances from the front end); split: two more profile points on the glasshouse
+        at the bottom and top edge of the side windows (drivable cars cut the window openings along them)"""
         self.s = s
+        self.split = split
+        self.N = N_PROFILE + (1 if split else 0)
+        # profile indices: belt line, top of the glasshouse side, edge of the roof (and windscreen) panel
+        self.I = {"belt": 7, "gtop": 10 if split else 9, "roof": 11 if split else 10}
         L = s.L
         self.axles = (s.fo, s.fo + s.wb)                     # distances from the front end
         self.Ra = s.r + 0.065                                # wheel-arch radius
@@ -122,13 +128,17 @@ class Body:
         for a in self.axles:
             d += list(np.linspace(a - self.Ra, a + self.Ra, 17))
         d = np.unique(np.round(np.clip(d, 0, L), 3))
+        if len(extra):                                       # exact stations replace the ones closer than 1.2 cm
+            ex = np.round(np.clip(np.asarray(extra, float), 0, L), 3)
+            d = np.concatenate([[v for v in d if np.abs(ex - v).min() > 0.012], ex])
+        d = np.unique(np.round(np.clip(d, 0, L), 3))
         keep = [d[0]]
         for v in d[1:]:
             if v - keep[-1] > 0.012:
                 keep.append(v)
         keep[-1] = L
         self.d = np.array(keep)
-        self.sections = np.array([self.section(v) for v in self.d])       # (n, N_PROFILE, 2): (half-width, y)
+        self.sections = np.array([self.section(v) for v in self.d])       # (n, self.N, 2): (half-width, y)
 
     # --- curves of the side view and the plan, as functions of the distance d from the front end
     def half_width(self, d):
@@ -160,22 +170,40 @@ class Body:
                 y = max(y, s.r + math.sqrt(self.Ra ** 2 - (d - a) ** 2))
         return y
 
-    def section(self, d):
+    def glasshouse(self, d):
+        """half-width, top, bottom, belt, glasshouse share g (0 on the bonnet, 1 under the roof), inset k, half-width
+        and height of the glasshouse top at d"""
         s = self.s
         w = self.half_width(d)
         yt = float(self.top(d))
         yb = self.bottom(d)
         yl = min(self.belt(d), yt - 0.05)
-        g = float(_smooth((yt - yl) / 0.32))                        # 0 on the bonnet, 1 under the roof
+        g = float(_smooth((yt - yl) / 0.32))
         k = min(1.0, w / 0.35)                                       # insets shrink where the body narrows to its tip
         wr = max(0.0, w - k * (0.05 + s.tumble * g))
         yg = max(yl, yt - 0.03 - 0.03 * g)
+        return w, yt, yb, yl, g, k, wr, yg
+
+    def window_top(self, d):
+        """top edge of the side windows: under the glasshouse top, 3.5 cm down, 9 cm behind the A-pillar"""
+        return min(self.glasshouse(d)[7], self.glasshouse(max(0.0, d - 0.09))[7]) - 0.035
+
+    def section(self, d):
+        w, yt, yb, yl, g, k, wr, yg = self.glasshouse(d)
         h = yl - yb
         P = [(0.0, yb), (w - 0.12 * k, yb), (w - 0.04 * k, yb + 0.03),
              (w - 0.015 * k, yb + 0.15 * h), (w, yb + 0.45 * h), (w - 0.004 * k, yb + 0.75 * h),
              (w - 0.02 * k, yl - 0.02), (w - 0.045 * k, yl),
              ((w - 0.05 * k + wr) / 2 + 0.008 * g, (yl + yg) / 2), (wr, yg),
              (max(0.0, wr - 0.06 * k), yt - 0.008), (wr * 0.5, yt), (0.0, yt)]
+        if self.split:
+            # the glasshouse side (7 -> 8 -> 9) gets points at the windows' bottom and top edges instead of its middle
+            ys = [P[7][1], P[8][1], P[9][1]]
+            xs = [P[7][0], P[8][0], P[9][0]]
+            lo = min(yl + 0.024, yg)
+            hi = min(max(self.window_top(d) - 0.004, lo), yg)
+            at = lambda y: (float(np.interp(y, ys, xs)) if ys[2] > ys[0] else xs[0], y)
+            P = P[:8] + [at(lo), at(hi)] + P[9:]
         return [(max(0.0, x), y) for x, y in P]
 
     def x(self, d):
@@ -183,11 +211,14 @@ class Body:
         return self.s.L / 2 - d
 
     # --- the mesh
-    def mesh(self):
+    def grid(self):
+        """the loft as a grid: vertices (stations x ring), faces, and for every face its station, its profile
+        segment (between profile points seg and seg + 1), its side (1 right, -1 left) and whether it is underbody"""
         s = self.s
         n = len(self.d)
-        ring = list(range(N_PROFILE)) + list(range(N_PROFILE - 2, 0, -1))      # right side up, left side down
-        side = [1] * N_PROFILE + [-1] * (N_PROFILE - 2)
+        N = self.N
+        ring = list(range(N)) + list(range(N - 2, 0, -1))      # right side up, left side down
+        side = [1] * N + [-1] * (N - 2)
         m = len(ring)
         V = np.zeros((n, m, 3))
         for i, dv in enumerate(self.d):
@@ -205,17 +236,24 @@ class Body:
         wr = _smooth(1 - dr / 0.5)
         V[:, 0] += s.lean_r * wr * _smooth((V[:, 1] - 0.55) / max(0.1, s.tail - 0.55))
         V[:, 0] += 0.04 * wr * _smooth((0.4 - V[:, 1]) / 0.2)
-        under, paint = [], []
+        F, meta = [], []
         for i in range(n - 1):
             for j in range(m):
                 a, b = i * m + j, i * m + (j + 1) % m
                 c, e = (i + 1) * m + (j + 1) % m, (i + 1) * m + j
                 seg = min(ring[j], ring[(j + 1) % m])
-                tgt = under if seg < UNDER and abs(ring[j] - ring[(j + 1) % m]) == 1 else paint
-                tgt += [(a, b, c), (a, c, e)]
-        paint, under = np.array(paint), np.array(under)
-        if trimesh.Trimesh(V, np.vstack([paint, under]), process=False).volume < 0:
-            paint, under = paint[:, ::-1], under[:, ::-1]
+                und = seg < UNDER and abs(ring[j] - ring[(j + 1) % m]) == 1
+                sg = side[j] if ring[j] != N - 1 else side[(j + 1) % m]
+                F += [(a, b, c), (a, c, e)]
+                meta += [(i, seg, sg, und)] * 2
+        F = np.array(F)
+        if trimesh.Trimesh(V, F, process=False).volume < 0:
+            F = F[:, ::-1]
+        return V, F, np.array(meta, dtype=[("i", int), ("seg", int), ("side", int), ("under", bool)])
+
+    def mesh(self):
+        V, F, meta = self.grid()
+        paint, under = F[~meta["under"]], F[meta["under"]]
         body = trimesh.Trimesh(V, paint, process=False)
         bottom = trimesh.Trimesh(V, under, process=False)
         body.remove_unreferenced_vertices(); bottom.remove_unreferenced_vertices()
@@ -381,8 +419,12 @@ def _wheel(s: Shape, sections=18):
 class CarKit:
     """materials and the built pieces of every shape, so a street of cars reuses them"""
 
-    def __init__(self, B: Builder):
+    def __init__(self, B: Builder, drivable: bool = False):
+        """drivable: the pieces of a car the game drives (assets/src/drivable.py): window openings along split
+        profile points, the side glass in front and rear parts, no wheels (they are separate nodes)"""
         self.B = B
+        self.drivable = drivable
+        self.info = {}
         M = lambda n, rgb, rough=0.6, metal=0.0: B.material(n, mat(n, rgb, rough, metal))
         self.glass = M("car_glass", (26, 32, 38), 0.06, 0.1)
         self.black = M("car_trim_black", (24, 24, 26), 0.55)
@@ -410,13 +452,23 @@ class CarKit:
         if kind in self.cache:
             return self.cache[kind]
         s = SHAPES[kind]
-        body = Body(s)
+        d_f = s.fo + s.r + 0.065 + 0.03                                  # front door's leading edge
+        d_b = s.fo + s.wb * (0.47 if s.doors == 5 else 0.62)              # B-pillar (or the quarter-light bar)
+        pil_w = 0.075 if s.doors == 5 else 0.035
+        c_end = s.roof_r - (0.05 if s.doors == 3 else 0.12)
+        if self.drivable:
+            extra = [s.ws - 0.05, c_end, d_f, d_b - pil_w, d_b + pil_w, s.ws + 0.04, s.roof_f - 0.03]
+            body = Body(s, extra, split=True)
+        else:
+            body = Body(s)
+        self.info[kind] = dict(body=body, d_f=d_f, d_b=d_b, pil_w=pil_w, c_end=c_end)
         shell, bottom = body.mesh()
         dec = Decals(trimesh.util.concatenate([shell, bottom]))
         out = [("paint", shell), (self.under, bottom)]
 
-        def add(slot, poly, view, offset=0.006, both=True, h=0.035):
-            """project a polygon; with both, also its mirror image on the car's other side"""
+        def add(slot, poly, view, offset=0.006, both=True, h=0.035, tag=""):
+            """project a polygon; with both, also its mirror image on the car's other side. The decal keeps its
+            view and tag in its metadata (drivable.py sorts the decals of the door by them)"""
             todo = [(poly, view)]
             if both and view == "right":
                 todo.append((poly, "left"))
@@ -425,6 +477,7 @@ class CarKit:
             for pg, v in todo:
                 me = dec.project(pg, v, offset, h)
                 if me is not None:
+                    me.metadata.update(view=v, tag=tag)
                     out.append((slot, me))
 
         X = body.x
@@ -432,24 +485,26 @@ class CarKit:
         sec = body.sections
         L, W = s.L, s.W
         # ---- side glass: between the belt and the glasshouse top, behind the A-pillar, ahead of the C-pillar
-        yl = sec[:, 7, 1]
-        yg = sec[:, 9, 1]
+        yl = sec[:, body.I["belt"], 1]
+        yg = sec[:, body.I["gtop"], 1]
         top = np.minimum(yg, np.interp(D - 0.09, D, yg)) - 0.035          # A-pillar 9 cm thick
-        c_end = s.roof_r - (0.05 if s.doors == 3 else 0.12)
         idx = [i for i in range(len(D)) if s.ws - 0.05 <= D[i] <= c_end]
         if idx:
-            xs = [X(D[i]) for i in idx]
-            lo = [yl[i] + 0.02 for i in idx]
-            hi = [max(top[i], yl[i] + 0.02) for i in idx]          # the front comes to a point under the A-pillar
-            win = list(zip(xs, lo)) + list(zip(xs, hi))[::-1]
-            add(self.glass, win, "right", 0.005, h=0.1)
-            d_b = s.fo + s.wb * (0.47 if s.doors == 5 else 0.62)              # B-pillar (or the quarter-light bar)
-            pil_w = 0.075 if s.doors == 5 else 0.035
+            def side_glass(ii, tag=""):
+                xs = [X(D[i]) for i in ii]
+                lo = [yl[i] + 0.02 for i in ii]
+                hi = [max(top[i], yl[i] + 0.02) for i in ii]          # the front comes to a point under the A-pillar
+                add(self.glass, list(zip(xs, lo)) + list(zip(xs, hi))[::-1], "right", 0.005, h=0.1, tag=tag)
+            if self.drivable:                     # the front door's window apart (the driver's one is broken in)
+                side_glass([i for i in idx if D[i] <= d_b - pil_w + 1e-6], "glass_front")
+                side_glass([i for i in idx if D[i] >= d_b + pil_w - 1e-6], "glass_rear")
+            else:
+                side_glass(idx)
             yb_ = float(np.interp(d_b, D, yl))
             add(self.black, [(X(d_b) - pil_w, yb_), (X(d_b) + pil_w, yb_), (X(d_b) + pil_w - 0.03, s.H),
                              (X(d_b) - pil_w - 0.03, s.H)], "right", 0.008)
         # ---- windscreen and rear window, from above
-        wr = sec[:, 10, 0]
+        wr = sec[:, body.I["roof"], 0]
 
         def roof_glass(d0, d1, inset):
             ii = [i for i in range(len(D)) if d0 <= D[i] <= d1]
@@ -506,18 +561,18 @@ class CarKit:
         add(self.plastic, [(-hw + 0.12, 0.24), (hw - 0.12, 0.24), (hw - 0.1, 0.34), (-hw + 0.1, 0.34)], "rear", both=False)
         # ---- door gaps and handles (side view)
         lo = s.clear + 0.06
-        d_f = s.fo + body.Ra + 0.03                                   # front door's leading edge
-        cuts = [d_f, s.fo + s.wb * (0.47 if s.doors == 5 else 0.62)]
+        cuts = [d_f, d_b]
         if s.doors == 5:
             cuts.append(s.fo + s.wb - body.Ra - 0.02)
         for k, dc in enumerate(cuts):
             ytop = float(np.interp(dc, D, top)) + 0.035
             add(self.gap, _strip([(X(dc), lo + (0.1 if k == len(cuts) - 1 and s.doors == 5 else 0.0)),
-                                  (X(dc) - 0.02, ytop)], 0.007), "right", 0.007)
+                                  (X(dc) - 0.02, ytop)], 0.007), "right", 0.007, tag=f"gap{k}")
         for dc in cuts[1:]:
             hx = X(dc) + 0.12
             hy = float(np.interp(dc, D, yl)) - 0.09
-            add(self.black if s.cladding else "paint", _rrect(hx, hy, hx + 0.17, hy + 0.035, 0.015), "right", 0.012)
+            add(self.black if s.cladding else "paint", _rrect(hx, hy, hx + 0.17, hy + 0.035, 0.015), "right", 0.012,
+                tag="handle")
         # ---- plastic cladding round the arches and along the sills (crossovers)
         if s.cladding:
             for a in body.axles:
@@ -546,7 +601,7 @@ class CarKit:
         tyre, rim, dish = _wheel(s)
         zw = W / 2 - s.tyre_w / 2 - 0.035
         for a in body.axles:
-            for sg in (1, -1):
+            for sg in (() if self.drivable else (1, -1)):              # drivable cars: separate wheels
                 T = trimesh.transformations.translation_matrix((X(a), s.r, sg * zw))
                 if sg < 0:
                     T = T @ trimesh.transformations.rotation_matrix(math.pi, (0, 1, 0))

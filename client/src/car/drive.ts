@@ -1,0 +1,561 @@
+import * as THREE from 'three';
+import { SMASH_AT, type CarHands } from '../anims';
+import type { Character } from '../character';
+import type { Player } from '../player';
+import { CarAudio } from './audio';
+import { CarFx } from './effects';
+import { carToWorld, type Fleet, type Moved, type Parked } from './fleet';
+import { CarHud } from './hud';
+import { CarModel } from './model';
+import { Car, NO_CONTROLS, type CarWorld, type Controls } from './physics';
+import { rider, STEP, STEP_TIME, stepsIn, STEPS_OUT, type CarPose, type LeftCar, type Step } from './steal';
+
+export interface DriveDeps {
+  player: Player; character: Character; camera: THREE.PerspectiveCamera; scene: THREE.Scene;
+  fleet: Fleet;
+  /** the ground, the obstacles and the sea, for the car */
+  world: CarWorld;
+  /** first obstacle on a line (0..1), for the camera */
+  ray?: (x0: number, z0: number, y0: number, x1: number, z1: number, y1: number) => number;
+  heightAt(x: number, z: number): number;
+  /** 0 by day .. 1 at night */
+  lamps: { value: number };
+  touch: boolean;
+  /** something else has the player (map, editor, carrying, flying...): no stealing now */
+  blocked: () => boolean;
+  /** shot dead: out of the car at once */
+  dead: () => boolean;
+  /** tell the server a car was left (it keeps it there for everybody) */
+  left?: (c: LeftCar) => void;
+}
+
+/** slow enough to get out (m/s) */
+const STOPPED = 0.7;
+const CONTROLS_HINT = '<kbd>W</kbd><kbd>S</kbd> gas e freno (retro) · <kbd>A</kbd><kbd>D</kbd> sterzo · <kbd>Spazio</kbd> freno a mano · ' +
+  '<kbd>L</kbd> fari · <kbd>B</kbd> clacson · <kbd>I</kbd> motore · <kbd>V</kbd> visuale · <kbd>F</kbd> scendi';
+const CONTROLS_HINT_TOUCH = 'Joystick: su gas, giù freno e retro, ai lati sterzo · Ⓟ freno a mano · 🚪 scendi';
+
+/**
+ * Stealing a car and driving it (F, 🚗 on phones, by a parked car's driver's door):
+ * walk to the door, smash the side window with the elbow (the glass bursts, sometimes the alarm goes off), open the
+ * door, get in and shut it, hot-wire it under the steering column (sparks), crank it until the engine catches, drive.
+ * F again (slow enough) turns the engine off, opens the door, gets out and shuts it: the car stays there, its window
+ * broken, and starts at once next time (no more hot-wiring).
+ *
+ * Driving: physics.ts (engine, automatic gearbox, ABS brakes, handbrake, grip, slopes, jumps, crashes, the sea); the
+ * camera behind the car (V: from the driver's seat), the mouse or the right thumb look around and the camera comes
+ * back behind; the speedometer (hud.ts), the engine, tyres and wind (audio.ts), exhaust, tyre smoke and skid marks
+ * (effects.ts); dipped beams (L) light the road at night.
+ */
+export class Driving {
+  car?: Car;
+  model?: CarModel;
+  parked?: Parked;
+  broken = false;
+  hot = false;
+  /** the step of getting in or out (steal.ts), 0 on foot */
+  step: Step | 0 = 0;
+  t = 0;
+  lights = false;
+  horn = false;
+  audio = new CarAudio();
+  hud: CarHud;
+  fx = new CarFx();
+  private queue: Step[] = [];
+  private approach?: { car: Parked; at: Moved; x: number; z: number; face: number; t: number };
+  private candidate?: { car: Parked; at: Moved };
+  private keys = new Set<string>();
+  private steerIn = 0;
+  private crank = { for: 1, fail: false, pause: 0 };
+  private camYaw = 0; private orbit = 0; private orbitPitch = -0.12; private lastYaw = 0; private lastPitch = 0; private lookT = 99;
+  private shake = 0;
+  private lastImpact = 99;
+  private hazardT = 0;
+  private exhaustAcc = 0; private smokeAcc = 0; private sparkT = 0;
+  private hintT = 0; private hinted = false; private sayT = 0;
+  private spot?: THREE.SpotLight;
+  private baseFov: number;
+  private camPos = new THREE.Vector3(); private camLook = new THREE.Vector3(); private camInit = false;
+  // while stealing: the angle (from the car's heading) the camera watches from, moved where a lane leaves room
+  private side = -0.9; private sideT = 0;
+  /** how far the door may open here (share of its full swing): against a wall it opens only as far as there is room */
+  private doorMax = 1;
+  private hands: CarHands = { wl: 0, wr: 0 };
+  private ui: Record<string, HTMLButtonElement> = {};
+
+  constructor(private d: DriveDeps) {
+    this.hud = new CarHud(d.touch);
+    d.scene.add(this.fx.group);
+    this.baseFov = d.camera.fov;
+    if (!d.touch) {
+      // dipped beams: one spot light, always in the scene (adding it later would rebuild every material's shader)
+      this.spot = new THREE.SpotLight(0xfff2dd, 0, 70, 0.5, 0.55, 1.2);
+      this.spot.castShadow = false;
+      d.scene.add(this.spot, this.spot.target);
+    }
+    addEventListener('keydown', (e) => {
+      if (e.target instanceof HTMLInputElement) return;
+      const k = e.code;
+      if (k === 'KeyF') {
+        if (this.step === STEP.drive || (this.step === 0 && !this.approach && this.candidate)) { e.stopImmediatePropagation(); this.audio.resume(); this.action(); }
+        else if (this.busy) e.stopImmediatePropagation();
+        return;
+      }
+      if (!this.busy) return;
+      this.audio.resume();
+      this.keys.add(k);
+      if (['KeyE', 'KeyR', 'KeyC', 'Space', 'KeyQ'].includes(k)) e.stopImmediatePropagation();     // no editor, reload, dive, jump
+      if (e.repeat) return;
+      if (k === 'KeyL' && this.seated) this.toggleLights();
+      if (k === 'KeyB' && this.seated) this.horn = true;
+      if (k === 'KeyI' && this.step === STEP.drive) this.ignition();
+    }, true);
+    addEventListener('keyup', (e) => { this.keys.delete(e.code); if (e.code === 'KeyB') this.horn = false; }, true);
+    addEventListener('blur', () => { this.keys.clear(); this.horn = false; });
+    if (d.touch) this.touchUi();
+  }
+
+  /** at or in a car: the player is the car's */
+  get busy() { return this.step !== 0 || !!this.approach; }
+  /** in the seat with the door shut (the controls work) */
+  get seated() { return this.step === STEP.close || this.step === STEP.hotwire || this.step === STEP.crank || this.step === STEP.drive || this.step === STEP.outOpen; }
+  get driving() { return this.step === STEP.drive; }
+
+  // ---------------------------------------------------------------------------------------------- input
+  private action() {
+    if (this.step === STEP.drive) {
+      // moving: brake to a stop first (F again, or the accelerator, changes our mind)
+      if (this.stopping) { this.stopping = false; return; }
+      if (this.car && Math.abs(this.car.speed) > STOPPED) { this.stopping = true; this.flash('Mi fermo e scendo…'); return; }
+      this.getOut();
+      return;
+    }
+    if (this.step === 0 && this.candidate) {
+      const c = this.candidate, s = this.d.fleet.classOf(c.car.kind)?.spec;
+      if (!s) return;
+      const [x, z] = carToWorld(c.at.x, c.at.z, c.at.yaw, s.stand[0], s.stand[2]);
+      this.approach = { car: c.car, at: c.at, x, z, face: c.at.yaw - Math.PI / 2, t: 0 };
+      this.d.player.frozen = true;
+    }
+  }
+  private getOut() { this.stopping = false; this.queue = [...STEPS_OUT]; this.next(); }
+  private toggleLights() { this.lights = !this.lights; this.audio.click(); this.ui.lights?.classList.toggle('active', this.lights); }
+  private ignition() {
+    const car = this.car!;
+    if (car.engine === 'off') { this.step = STEP.crank; this.t = 0; this.startCrank(); }
+    else { car.engine = 'off'; this.audio.click(); }
+  }
+  private flash(text: string) { this.hud.say(text); this.sayT = 1.6; }
+
+  /** the pedals, the steering and the handbrake from the keys or the joystick */
+  private controls(dt: number): Controls {
+    const k = (c: string) => this.keys.has(c);
+    const st = this.d.player.stick;
+    const accel = Math.max(k('KeyW') || k('ArrowUp') ? 1 : 0, st.y < -0.15 ? Math.min(1, (-st.y - 0.15) / 0.7) : 0);
+    const brake = Math.max(k('KeyS') || k('ArrowDown') ? 1 : 0, st.y > 0.2 ? Math.min(1, (st.y - 0.2) / 0.6) : 0);
+    // keys steer progressively (to full lock in about a third of a second), back to straight a little faster
+    const want = (k('KeyA') || k('ArrowLeft') ? 1 : 0) - (k('KeyD') || k('ArrowRight') ? 1 : 0);
+    if (Math.abs(st.x) > 0.08) this.steerIn = -Math.sign(st.x) * Math.min(1, (Math.abs(st.x) - 0.08) / 0.8) ** 1.3;
+    else this.steerIn += THREE.MathUtils.clamp(want - this.steerIn, -dt * (want === 0 ? 5 : 3.2), dt * (want === 0 ? 5 : 3.2));
+    return { accel, brake, steer: this.steerIn, handbrake: k('Space') || this.handHeld };
+  }
+  private handHeld = false;
+  /** F pressed while moving: braking to get out */
+  private stopping = false;
+
+  // ---------------------------------------------------------------------------------------------- steps
+  private begin(c: Parked, at: Moved) {
+    const { fleet, scene, world, lamps } = this.d;
+    const cls = fleet.classOf(c.kind);
+    if (!cls) return;
+    const loose = fleet.take(c.id);
+    this.model = loose ?? new CarModel(cls, c.colour, lamps);
+    scene.add(this.model.root);
+    this.parked = c;
+    this.broken = at.broken; this.hot = at.hot;
+    this.model.broken = this.broken;
+    this.car = new Car(cls.spec);
+    this.car.place(at.x, at.z, at.yaw, world);
+    this.car.engine = 'off';
+    this.queue = stepsIn(this.broken, this.hot);
+    this.stopping = false;
+    this.hud.say(null);
+    if (this.ui.car) this.ui.car.hidden = true;
+    this.d.player.riding = true;
+    this.d.player.frozen = true;
+    this.camYaw = this.car.yaw; this.orbit = 0; this.camInit = false; this.side = -0.9; this.sideT = 0;
+    this.lastYaw = this.d.player.yaw; this.lastPitch = this.d.player.pitch;
+    this.next();
+  }
+
+  private next() {
+    const s = this.queue.shift();
+    if (s === undefined) { this.leave(); return; }
+    this.step = s; this.t = 0;
+    const car = this.car!;
+    if (s === STEP.crank) this.startCrank();
+    if (s === STEP.smash || s === STEP.open || s === STEP.outOpen) this.doorMax = this.doorRoom();
+    if (s === STEP.drive && !this.hinted) { this.hinted = true; this.hintT = 9; }
+    if (s === STEP.outOpen) { if (car.engine !== 'off') this.audio.click(); car.engine = 'off'; this.horn = false; this.lights = false; }
+    this.hud.show(this.seated);
+    document.body.classList.toggle('driving', this.seated);
+  }
+
+  /** the door's swing that clears what is beside the car (a wall, a pole), from rays out of its side at the height
+   * of the door's belt, at the middle and the end of the door */
+  private doorRoom(): number {
+    const car = this.car!, s = car.spec, ray = this.d.ray;
+    if (!ray) return 1;
+    const [cx, cz] = car.centre(), y = car.y + 0.85, len = s.handle[2] - s.hinge[2] + 0.08, OUT = 1.4;
+    let swing = THREE.MathUtils.degToRad(s.door_open);
+    for (const d of [len * 0.5, len]) {
+      const w = s.hinge[2] + d;
+      const [x0, z0] = carToWorld(cx, cz, car.yaw, -s.W / 2 + 0.05, w);
+      const [x1, z1] = carToWorld(cx, cz, car.yaw, -s.W / 2 - OUT, w);
+      const room = ray(x0, z0, y, x1, z1, y) * (OUT + 0.05) - 0.05 - 0.06;
+      swing = Math.min(swing, Math.asin(THREE.MathUtils.clamp(room / d, 0, 1)));
+    }
+    return THREE.MathUtils.clamp(swing / THREE.MathUtils.degToRad(s.door_open), 0.3, 1);
+  }
+
+  private startCrank() {
+    // a car just hot-wired is cold: the first try may not catch
+    this.crank = { for: 0.55 + Math.random() * 0.7, fail: !this.hot && Math.random() < 0.35, pause: 0 };
+    this.car!.engine = 'cranking';
+  }
+
+  /** the car left where it is: back to the fleet (drawn there, an obstacle), the player on foot by the door */
+  private leave() {
+    const { fleet, player, character } = this.d;
+    const car = this.car!, m = this.model!, c = this.parked!;
+    const [x, z] = car.centre();
+    const moved: Moved = { x, y: car.y, z, yaw: car.yaw, broken: this.broken, hot: this.hot };
+    fleet.leave(c.id, moved, m);
+    this.d.left?.({ id: c.id, x: +x.toFixed(2), y: +car.y.toFixed(2), z: +z.toFixed(2), yaw: +car.yaw.toFixed(4) });
+    // on foot where the body was (by the door), facing the car
+    const s = m.spec, [sx, sz] = carToWorld(x, z, car.yaw, s.stand[0], s.stand[2]);
+    player.riding = false; player.frozen = false;
+    player.place(sx, sz, car.yaw + this.orbit);
+    player.pitch = Math.max(-0.4, Math.min(0.3, this.orbitPitch));
+    character.ride = null;
+    character.heading = car.yaw - Math.PI / 2;
+    this.step = 0; this.car = undefined; this.model = undefined; this.parked = undefined;
+    this.hud.show(false); this.hud.say(null);
+    document.body.classList.remove('driving');
+    this.audio.hush();
+    if (this.spot) this.spot.intensity = 0;
+    this.d.camera.fov = this.baseFov; this.d.camera.updateProjectionMatrix();
+  }
+
+  /** out at once (shot dead, the car sunk): no animation */
+  private bail() {
+    if (!this.car) return;
+    if (this.car.engine !== 'off') this.car.engine = 'off';
+    this.queue = [];
+    this.leave();
+  }
+
+  // ---------------------------------------------------------------------------------------------- every frame
+  update(dt: number) {
+    this.fx.update(dt);
+    this.sayT = Math.max(0, this.sayT - dt);
+    if (this.step === 0) { this.onFoot(dt); return; }
+    const { player, character, world } = this.d;
+    const car = this.car!, m = this.model!, s = car.spec;
+    if (this.d.dead() || car.sunk) { this.bail(); return; }
+    const t0 = this.t;
+    this.t += dt;
+    const cross = (a: number) => t0 < a && this.t >= a;
+    switch (this.step) {
+      case STEP.smash:
+        if (cross(SMASH_AT)) {
+          this.broken = true; m.broken = true;
+          const p = m.toWorld([-s.W / 2, s.handle[1] + 0.22, s.stand[2] - 0.35]);
+          const into = m.toWorld([1, 0, 0]).sub(m.toWorld([0, 0, 0])).normalize();
+          this.fx.glass(p, into, car.y + 0.3, car.y);
+          this.audio.glass();
+          if (Math.random() < 0.45) { this.audio.alarm(9); this.hazardT = 9; }
+        }
+        break;
+      case STEP.open: if (cross(0.3)) this.audio.latch(); break;
+      case STEP.close: if (cross(0.47)) this.audio.slam(); break;
+      case STEP.hotwire:
+        if (this.t > 0.9 && this.t < 2.2 && (this.sparkT -= dt) < 0) {
+          this.sparkT = 0.08 + Math.random() * 0.25;
+          this.fx.spark(m.toWorld([s.steer.centre[0] + 0.12, s.steer.centre[1] - 0.24, s.steer.centre[2] + 0.1]), 6 + Math.floor(Math.random() * 10));
+          this.audio.spark();
+        }
+        if (this.t >= STEP_TIME[STEP.hotwire]! - 0.05) this.hot = true;
+        break;
+      case STEP.crank: {
+        const k = this.crank;
+        if (k.pause > 0) { k.pause -= dt; if (k.pause <= 0) { this.t = 0; car.engine = 'cranking'; } break; }
+        if (this.t >= k.for) {
+          if (k.fail) { k.fail = false; k.pause = 0.55; car.engine = 'off'; k.for = 0.6 + Math.random() * 0.5; }
+          else {
+            car.engine = 'on'; car.rpm = 1800; this.audio.cough();
+            this.exhaustAcc += 6;
+            if (this.d.lamps.value > 0.35 && !this.lights) this.toggleLights();
+            this.next();
+          }
+        }
+        break;
+      }
+      case STEP.outOpen: if (cross(0.15)) this.audio.latch(); break;
+      case STEP.outClose: if (cross(0.62)) this.audio.slam(); break;
+    }
+    const dur = this.step === STEP.crank || this.step === STEP.drive ? undefined : STEP_TIME[this.step];
+    if (dur !== undefined && this.t >= dur) { this.next(); if ((this.step as number) === 0) return; }
+    // the car
+    let ctl = this.step === STEP.drive ? this.controls(dt) : { ...NO_CONTROLS, brake: this.step === STEP.outOpen ? 1 : 0, handbrake: true };
+    if (this.step === STEP.drive && this.stopping) {
+      if (ctl.accel > 0.1) this.stopping = false;
+      else if (Math.abs(car.speed) <= STOPPED) { this.getOut(); ctl = { ...NO_CONTROLS, brake: 1, handbrake: true }; }
+      // the pedal that slows it: the brake going forwards, the accelerator in reverse
+      else ctl = { ...ctl, accel: car.gear < 0 ? 1 : 0, brake: car.gear < 0 ? 0 : 1 };
+    }
+    car.update(dt, ctl, world);
+    const [cx, cz] = car.centre();
+    m.place(cx, car.y, cz, car.yaw, car.slopePitch, car.slopeRoll, car.leanPitch, car.leanRoll);
+    this.hazardT = Math.max(0, this.hazardT - dt);
+    const wheelTurn = THREE.MathUtils.clamp(car.steer / 0.6, -1, 1) * 2.1;
+    m.look({
+      lights: this.lights, brake: car.braking && car.engine !== 'off' || (car.braking && this.lights), reverse: car.reversing && car.engine === 'on',
+      hazard: this.hazardT > 0 && Math.floor(this.hazardT * 2.4) % 2 === 0,
+      door: rider(s, this.hips(), this.step, this.t).door * this.doorMax, steer: car.steer, spinF: car.spinF, spinR: car.spinR, wheel: wheelTurn,
+    });
+    m.root.updateMatrixWorld(true);
+    // the driver
+    const r = rider(s, this.hips(), this.step, this.t);
+    const mat = new THREE.Matrix4().compose(new THREE.Vector3(...r.pos), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), r.yaw), new THREE.Vector3(1, 1, 1));
+    mat.premultiply(m.inner.matrixWorld);
+    this.hands.left = r.left ? m.hold(r.left, 'l', wheelTurn) : undefined;
+    this.hands.right = r.right ? m.hold(r.right, 'r', wheelTurn) : undefined;
+    this.hands.wl = r.wl; this.hands.wr = r.wr;
+    const inside = this.seated && !character.thirdPerson;
+    character.ride = { matrix: mat, clip: r.clip, t: r.t, hands: this.hands, grip: { l: Math.min(1, r.wl * 1.4), r: Math.min(1, r.wr * 1.4) }, head: !inside };
+    player.pos.set(cx, car.y + 1.7, cz);
+    this.camera(dt, inside);
+    this.sound(dt, ctl, inside);
+    this.dash(dt, ctl);
+    this.effects(dt, ctl);
+    // the beams
+    if (this.spot) {
+      const on = this.lights && this.seated;
+      this.spot.intensity = on ? 90 * (0.25 + 0.75 * this.d.lamps.value) : 0;
+      if (on) {
+        this.spot.position.copy(m.toWorld([0, s.headlights[0][1], s.headlights[0][2] - 0.1]));
+        this.spot.target.position.copy(m.toWorld([0, 0, s.headlights[0][2] - 22]));
+        this.spot.target.updateMatrixWorld();
+      }
+    }
+  }
+
+  /** the body's hips standing (the model in use), for seating it */
+  private hips(): [number, number, number] { return this.d.character.template?.hips ?? [0, 0.95, 0]; }
+
+  // ---------------------------------------------------------------------------------------------- on foot
+  private onFoot(dt: number) {
+    const { player, character, fleet } = this.d;
+    if (this.approach) {
+      const a = this.approach;
+      a.t += dt;
+      const dx = a.x - player.pos.x, dz = a.z - player.pos.z, dist = Math.hypot(dx, dz);
+      const step = Math.min(dist, 1.6 * dt);
+      if (dist > 0.04 && a.t < 3) {
+        player.pos.x += (dx / dist) * step; player.pos.z += (dz / dist) * step;
+        if (dist < 0.3) character.heading += Math.atan2(Math.sin(a.face - character.heading), Math.cos(a.face - character.heading)) * Math.min(1, dt * 10);
+      } else {
+        character.heading = a.face;
+        this.approach = undefined;
+        this.begin(a.car, a.at);
+      }
+      return;
+    }
+    const ok = !this.d.blocked() && !this.d.dead() && !player.fly && player.mode === 0 && character.enabled && fleet.ready;
+    this.candidate = ok ? fleet.nearest(player.pos.x, player.pos.z, 1.9) : undefined;
+    // a car parked in the way of our feet: smaller radius, so a passer-by is not offered every car
+    if (this.candidate && Math.abs(player.pos.y - 1.7 - this.candidate.at.y) > 1.2) this.candidate = undefined;
+    const c = this.candidate;
+    if (this.ui.car) { this.ui.car.hidden = !c; this.ui.car.textContent = '🚗'; }
+    if (this.sayT > 0) return;
+    if (c) this.hud.say(this.d.touch ? (c.at.broken ? '🚗 Sali in auto' : '🚗 Ruba l’auto') : `<kbd>F</kbd> ${c.at.broken ? 'Sali in auto' : 'Ruba l’auto'}`);
+    else this.hud.say(null);
+    if (this.audio.alarming) this.audio.update(dt, { rpm: 0, throttle: 0, running: false, cranking: false, speed: 0, slide: 0, horn: false, dist: 6, inside: false });
+  }
+
+  // ---------------------------------------------------------------------------------------------- camera
+  private camera(dt: number, inside: boolean) {
+    const { camera, player } = this.d;
+    const car = this.car!, m = this.model!, s = car.spec;
+    // the mouse (or the right thumb) turns player.yaw / pitch: we take what it moved as a look around the car
+    const dy = player.yaw - this.lastYaw, dp = player.pitch - this.lastPitch;
+    this.lastYaw = player.yaw; this.lastPitch = player.pitch;
+    if (Math.abs(dy) + Math.abs(dp) > 1e-5) this.lookT = 0; else this.lookT += dt;
+    this.orbit = THREE.MathUtils.clamp(this.orbit + dy, inside ? -2.2 : -Math.PI, inside ? 2.2 : Math.PI);
+    this.orbitPitch = THREE.MathUtils.clamp(this.orbitPitch + dp, -0.7, inside ? 0.6 : 0.35);
+    // after a while without looking, back behind the car (sooner the faster it goes)
+    if (this.lookT > 1.2 && this.driving && car.kmh > 8) {
+      const k = 1 - Math.exp(-dt * 1.6);
+      this.orbit -= this.orbit * k; this.orbitPitch += (-0.12 - this.orbitPitch) * k;
+    }
+    this.shake *= Math.exp(-dt * 6);
+    const fovWant = this.baseFov + (this.driving ? Math.min(14, car.kmh / 9) : 0) - (inside ? 4 : 0);
+    if (Math.abs(camera.fov - fovWant) > 0.05) { camera.fov += (fovWant - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); }
+    if (inside) {
+      const eye = m.toWorld(s.eye);
+      const q = m.inner.getWorldQuaternion(new THREE.Quaternion()).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(this.orbitPitch + 0.05, this.orbit, 0, 'YXZ')));
+      camera.position.copy(eye);
+      camera.quaternion.copy(q);
+      this.camInit = false;
+      return;
+    }
+    // behind the car: its heading followed with a little lag (not when it spins on the spot)
+    const [cx, cz] = car.centre();
+    const follow = this.driving ? Math.min(1, dt * (2.2 + car.kmh / 25)) : Math.min(1, dt * 1.5);
+    const vYaw = Math.hypot(car.vx, car.vy) > 3 && car.vx > 0 ? car.yaw - Math.atan2(car.vy, car.vx) * 0.6 : car.yaw;
+    this.camYaw += Math.atan2(Math.sin(vYaw - this.camYaw), Math.cos(vYaw - this.camYaw)) * follow;
+    const outside = !this.seated;
+    const dist = (outside ? 3.6 : 2.7 + s.L * 0.85) * (1 + Math.min(0.15, car.kmh / 600));
+    // stealing: a little from above, so a parked car or a low wall does not stand between; from the car's other side
+    // (a wall by the door) high enough to look down past the roof
+    const pitchAt = (off: number) => this.orbitPitch - (!outside ? 0.08 : off > -0.35 ? 0.62 : 0.26);
+    const look = new THREE.Vector3(cx, car.y + (outside ? 1.15 : 1.05 + s.H * 0.2), cz);
+    if (outside) {
+      // the body by the door in the middle of the picture
+      const p = this.d.character.root.position;
+      look.set(p.x, p.y + 1.1, p.z).lerp(new THREE.Vector3(cx, car.y + 0.9, cz), 0.3);
+    }
+    const place = (yaw: number, off: number) => {
+      const pitch = pitchAt(off);
+      const back = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+      const c = look.clone().addScaledVector(back, dist);
+      c.y += outside ? 0.2 : 0.55;
+      return c;
+    };
+    const free = (c: THREE.Vector3) => this.d.ray ? this.d.ray(look.x, look.z, look.y, c.x, c.z, c.y) : 1;
+    if (outside && (this.sideT -= dt) <= 0) {
+      // in a lane the wall across is often closer than the camera: look for the angle with most room,
+      // keeping the one we have while it is good enough (no jumping about)
+      this.sideT = 0.4;
+      const now = free(place(this.camYaw + this.orbit + this.side, this.side));
+      if (now < 0.85) {
+        let best = this.side, bt = now;
+        for (const off of [-0.9, -0.5, -1.35, -0.15, -1.8, 0.25, -2.3, 0.7]) {
+          const t = free(place(this.camYaw + this.orbit + off, off)) - Math.abs(off + 0.9) * 0.04;
+          if (t > bt + 0.08) { bt = t; best = off; }
+        }
+        this.side = best;
+      }
+    }
+    const cam = place(this.camYaw + this.orbit + (outside ? this.side : 0), outside ? this.side : 0);
+    const t = free(cam);
+    if (t < 1) cam.lerpVectors(look, cam, Math.max(0.12, t - 0.3 / Math.max(look.distanceTo(cam), 0.01)));
+    const gmin = this.d.heightAt(cam.x, cam.z) + 0.4;
+    if (cam.y < gmin) cam.y = gmin;
+    // smoothed (the switch from the body's camera, the steps of getting in)
+    if (!this.camInit) { this.camPos.copy(camera.position); this.camLook.copy(look); this.camInit = true; }
+    const k = this.driving && this.t > 1 ? 1 - Math.exp(-dt * 18) : 1 - Math.exp(-dt * 4);
+    this.camPos.lerp(cam, k); this.camLook.lerp(look, k);
+    camera.position.copy(this.camPos);
+    if (this.shake > 0.01) camera.position.add(new THREE.Vector3((Math.random() - 0.5), (Math.random() - 0.5), (Math.random() - 0.5)).multiplyScalar(this.shake * 0.25));
+    camera.lookAt(this.camLook);
+  }
+
+  // ---------------------------------------------------------------------------------------------- sound, dashboard, smoke
+  private sound(dt: number, c: Controls, inside: boolean) {
+    const car = this.car!;
+    if (car.impactT < this.lastImpact && car.impact > 2.2) {
+      this.audio.crash(car.impact); this.shake = Math.min(1, car.impact / 9);
+      // metal on stone: sparks where it hit
+      if (car.impact > 4) this.fx.spark(new THREE.Vector3(car.impactAt[0], car.y + 0.45, car.impactAt[1]), Math.min(40, Math.round(car.impact * 3)));
+    }
+    this.lastImpact = car.impactT;
+    const throttle = car.engine === 'on' ? (car.reversing ? c.brake : c.accel) : 0;
+    this.audio.update(dt, {
+      rpm: car.rpm, throttle: car.limiter ? 0.2 : throttle, running: car.engine === 'on' || car.rpm > 350, cranking: car.engine === 'cranking',
+      speed: Math.hypot(car.vx, car.vy), slide: car.slide, horn: this.horn, dist: inside ? 0 : 1, inside,
+    });
+  }
+
+  private dash(dt: number, c: Controls) {
+    const car = this.car!;
+    if (this.hintT > 0) { this.hintT -= dt; if (this.sayT <= 0) this.hud.say(this.d.touch ? CONTROLS_HINT_TOUCH : CONTROLS_HINT); }
+    else if (this.sayT <= 0) {
+      this.hud.say(this.step === STEP.hotwire ? 'Collego i fili sotto il piantone…' : this.step === STEP.crank ? 'Avviamento…' :
+        this.driving && car.engine === 'off' ? (this.d.touch ? '🔑 accendi il motore' : '<kbd>I</kbd> accendi il motore') : null);
+    }
+    this.hud.update(dt, {
+      kmh: car.kmh, rpm: car.rpm, redline: car.spec.redline, gear: car.gear, shifting: car.shifting > 0,
+      ignition: this.hot && this.step !== STEP.close, running: car.engine === 'on', handbrake: c.handbrake, abs: car.abs,
+      lights: this.lights, hazard: this.hazardT > 0 && Math.floor(this.hazardT * 2.4) % 2 === 0, limiter: car.limiter,
+    });
+  }
+
+  private effects(dt: number, c: Controls) {
+    const car = this.car!, m = this.model!, s = car.spec;
+    const f = car.fwd();
+    // exhaust: a thin puff now and then at idle, more with the throttle and on starting
+    if (car.engine === 'on') {
+      const throttle = car.reversing ? c.brake : c.accel;
+      this.exhaustAcc += dt * (1.6 + 9 * throttle);
+      while (this.exhaustAcc > 1) {
+        this.exhaustAcc -= 1;
+        const p = m.toWorld(s.exhaust);
+        const v = new THREE.Vector3(-f[0] * 0.8 + (Math.random() - 0.5) * 0.3, 0.15 + Math.random() * 0.2, -f[1] * 0.8 + (Math.random() - 0.5) * 0.3);
+        this.fx.puff(p, v, 0.18 + 0.2 * throttle, 1.4, 0x8c8c8c, 0.14 + 0.12 * throttle);
+      }
+    }
+    // tyres: smoke and marks where they slide or spin
+    const wheels = car.wheelPoints();
+    const side = new THREE.Vector3(-car.left()[0], 0, -car.left()[1]);
+    for (let i = 0; i < 4; i++) {
+      const k = i < 2 ? car.slideF : car.slideR;
+      const p = new THREE.Vector3(wheels[i][0], 0, wheels[i][1]);
+      if (k > 0.35 && !car.airborne && car.wet < 0.1) {
+        p.y = this.d.world.ground(p.x, p.z, car.y + 0.6);
+        this.fx.mark(i, p, side, k);
+        if (i >= 2 || car.spin) {
+          this.smokeAcc += dt * 22 * k;
+          if (this.smokeAcc > 1) {
+            this.smokeAcc -= 1;
+            this.fx.puff(p.clone().add(new THREE.Vector3(0, 0.2, 0)), new THREE.Vector3((Math.random() - 0.5) * 0.8, 0.4, (Math.random() - 0.5) * 0.8), 0.55, 2.4, 0xdedede, 0.22 * k);
+          }
+        }
+      } else this.fx.lift(i);
+    }
+  }
+
+  // ---------------------------------------------------------------------------------------------- the others
+  /** our car for the other players (with the pose), or undefined on foot */
+  pose(): CarPose | undefined {
+    if (this.step === 0 || !this.car || !this.parked || !this.model) return undefined;
+    const car = this.car, [x, z] = car.centre();
+    return {
+      id: this.parked.id, k: this.parked.kind, col: this.parked.colour,
+      x: +x.toFixed(2), y: +car.y.toFixed(2), z: +z.toFixed(2), yaw: +car.yaw.toFixed(3),
+      pi: +car.slopePitch.toFixed(3), ro: +car.slopeRoll.toFixed(3), st: this.step, t: +this.t.toFixed(2),
+      w: +car.steer.toFixed(3), sw: +(THREE.MathUtils.clamp(car.steer / 0.6, -1, 1)).toFixed(2), v: +car.vx.toFixed(2), rpm: Math.round(car.rpm),
+      l: (this.lights ? 1 : 0) | (car.braking ? 2 : 0) | (car.reversing && car.engine === 'on' ? 4 : 0) | (this.hazardT > 0 ? 8 : 0), br: this.broken ? 1 : 0,
+    };
+  }
+
+  // ---------------------------------------------------------------------------------------------- phones
+  private touchUi() {
+    const b = (id: string, label: string, onDown: () => void, onUp?: () => void) => {
+      const x = document.createElement('button'); x.id = id; x.className = 'tb'; x.textContent = label;
+      x.addEventListener('touchstart', (e) => { e.preventDefault(); this.audio.resume(); onDown(); x.classList.add('down'); }, { passive: false });
+      const up = (e: Event) => { e.preventDefault(); onUp?.(); x.classList.remove('down'); };
+      x.addEventListener('touchend', up); x.addEventListener('touchcancel', up);
+      document.body.appendChild(x);
+      this.ui[id.slice(2)] = x;
+      return x;
+    };
+    b('t-car', '🚗', () => this.action()).hidden = true;
+    b('t-exit', '🚪', () => this.action());
+    b('t-hb', 'Ⓟ', () => { this.handHeld = true; }, () => { this.handHeld = false; });
+    b('t-horn', '📯', () => { this.horn = true; }, () => { this.horn = false; });
+    b('t-lights', '💡', () => { if (this.seated) this.toggleLights(); });
+    b('t-ign', '🔑', () => { if (this.step === STEP.drive) this.ignition(); });
+  }
+}

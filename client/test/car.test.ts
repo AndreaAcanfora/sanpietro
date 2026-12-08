@@ -1,0 +1,192 @@
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { Car, lateralShare, NO_CONTROLS, torqueShare, type CarSpec, type CarWorld, type Controls } from '../src/car/physics';
+import { Colliders } from '../src/colliders';
+
+const specs = JSON.parse(readFileSync(new URL('../../assets/cars/cars.json', import.meta.url), 'utf8')) as Record<string, CarSpec>;
+const flat: CarWorld = { ground: () => 0 };
+const go = (c: Partial<Controls>): Controls => ({ ...NO_CONTROLS, ...c });
+
+function running(kind = 'tonda', world = flat) {
+  const car = new Car(specs[kind]);
+  car.place(0, 0, 0, world);
+  car.engine = 'on';
+  car.rpm = 850;
+  return car;
+}
+/** run until done() or t seconds; returns the time taken */
+function run(car: Car, c: Controls, world: CarWorld, done: () => boolean, t = 60): number {
+  for (let k = 0; k < t * 60; k++) {
+    if (done()) return k / 60;
+    car.update(1 / 60, c, world);
+  }
+  return Infinity;
+}
+
+describe('engine and tyres', () => {
+  it('torque peaks at its rpm and falls off both sides', () => {
+    expect(torqueShare(3000, 3000, 6200)).toBeCloseTo(1, 5);
+    expect(torqueShare(1500, 3000, 6200)).toBeLessThan(0.95);
+    expect(torqueShare(6000, 3000, 6200)).toBeLessThan(torqueShare(4000, 3000, 6200));
+    expect(torqueShare(6200, 3000, 6200)).toBeCloseTo(0.75, 5);
+    expect(torqueShare(300, 3000, 6200)).toBe(0);
+  });
+  it('the lateral force peaks near 8 degrees and falls only a little after', () => {
+    const at = (deg: number) => lateralShare((deg * Math.PI) / 180);
+    expect(at(8.5)).toBeGreaterThan(0.99);
+    expect(at(30)).toBeGreaterThan(0.8);
+    expect(at(-8.5)).toBeCloseTo(-at(8.5), 9);
+  });
+});
+
+describe('driving on the flat', () => {
+  it('every class reaches 100 km/h in 9 to 18 s, changing up through the gears', () => {
+    for (const kind of Object.keys(specs)) {
+      const car = running(kind);
+      const t = run(car, go({ accel: 1 }), flat, () => car.kmh >= 100);
+      expect(t, kind).toBeGreaterThan(8);
+      expect(t, kind).toBeLessThan(18);
+      expect(car.gear, kind).toBeGreaterThanOrEqual(3);
+      expect(car.rpm, kind).toBeLessThanOrEqual(specs[kind].redline);
+    }
+  });
+
+  it('tops out between 140 and 190 km/h', () => {
+    const car = running('utilitaria');
+    run(car, go({ accel: 1 }), flat, () => false, 90);
+    expect(car.kmh).toBeGreaterThan(140);
+    expect(car.kmh).toBeLessThan(190);
+  });
+
+  it('brakes from 100 km/h to a stop in 36 to 50 m, straight, the ABS working', () => {
+    const car = running();
+    run(car, go({ accel: 1 }), flat, () => car.kmh >= 100);
+    const x0 = car.x, z0 = car.z, yaw = car.yaw;
+    let abs = false;
+    run(car, go({ brake: 1 }), flat, () => { abs ||= car.abs; return car.kmh < 0.5; });
+    const d = Math.hypot(car.x - x0, car.z - z0);
+    expect(d).toBeGreaterThan(36);
+    expect(d).toBeLessThan(50);
+    expect(abs).toBe(true);
+    expect(Math.abs(car.yaw - yaw)).toBeLessThan(0.02);
+  });
+
+  it('lifting off slows the car down (engine braking, drag)', () => {
+    const car = running();
+    run(car, go({ accel: 1 }), flat, () => car.kmh >= 80);
+    run(car, NO_CONTROLS, flat, () => false, 5);
+    expect(car.kmh).toBeLessThan(70);
+    expect(car.kmh).toBeGreaterThan(40);
+  });
+
+  it('turns on full lock in a circle about 9-10 m across (outer front wheel), to the left with positive steer', () => {
+    const car = running();
+    run(car, go({ accel: 0.35, steer: 1 }), flat, () => false, 4);
+    expect(car.r).toBeGreaterThan(0);          // left: yaw grows
+    const R = Math.abs(car.vx / car.r);        // radius of the path of the centre of mass
+    const s = specs.tonda, outer = Math.hypot(Math.sqrt(Math.max(0, R * R - car.a * car.a)) + s.track / 2, s.wheelbase);
+    expect(2 * outer).toBeGreaterThan(8.5);
+    expect(2 * outer).toBeLessThan(11);
+  });
+
+  it('holds the road in a fast bend and the handbrake swings the tail out', () => {
+    const car = running();
+    run(car, go({ accel: 1 }), flat, () => car.kmh >= 60);
+    run(car, go({ accel: 0.5, steer: 0.2 }), flat, () => false, 1.5);
+    const grip = Math.abs(car.vy);
+    expect(grip).toBeLessThan(1);
+    expect(car.slide).toBeLessThan(0.2);
+    run(car, go({ steer: 0.2, handbrake: true }), flat, () => false, 0.6);
+    expect(car.slideR).toBeGreaterThan(0.5);
+    expect(Math.abs(car.vy)).toBeGreaterThan(grip);
+  });
+
+  it('reverses when the brake is held at a standstill', () => {
+    const car = running();
+    run(car, go({ brake: 1 }), flat, () => false, 2);
+    expect(car.gear).toBe(-1);
+    expect(car.speed).toBeLessThan(-1);
+    expect(car.reversing).toBe(true);
+    // the accelerator brakes it, then drives forward again
+    run(car, go({ accel: 1 }), flat, () => car.speed > 1, 5);
+    expect(car.gear).toBe(1);
+  });
+
+  it('stays put with the engine off, and does not drive', () => {
+    const car = new Car(specs.tonda);
+    car.place(0, 0, 0, flat);
+    run(car, go({ accel: 1 }), flat, () => false, 3);
+    expect(Math.hypot(car.x, car.z)).toBeLessThan(0.3);
+    expect(Number.isFinite(car.x + car.z + car.yaw + car.rpm)).toBe(true);
+  });
+});
+
+describe('slopes, steps and walls', () => {
+  // a 10 % slope rising towards the north (-z)
+  const hill: CarWorld = { ground: (_x, z) => -z * 0.1 };
+  it('holds on a hill at a standstill, rolls back in neutral without the hold, and climbs it', () => {
+    const car = running('tonda', hill);
+    run(car, NO_CONTROLS, hill, () => false, 3);
+    expect(Math.abs(car.speed)).toBeLessThan(0.05);
+    expect(car.slopePitch).toBeCloseTo(Math.atan(0.1), 2);
+    const t = run(car, go({ accel: 1 }), hill, () => car.kmh > 50, 30);
+    expect(t).toBeLessThan(15);
+    expect(car.y).toBeGreaterThan(3);
+  });
+
+  it('flies off a crest and lands', () => {
+    // flat, then a ramp up, then a drop of 3 m
+    const ramp: CarWorld = { ground: (_x, z) => (z > -40 ? 0 : z > -55 ? (-40 - z) * 0.15 : -1) };
+    const car = running('tonda', ramp);
+    let flew = false;
+    run(car, go({ accel: 1 }), ramp, () => { flew ||= car.airborne; return car.z < -90; }, 30);
+    expect(flew).toBe(true);
+    expect(car.airborne).toBe(false);
+  });
+
+  it('does not climb a 50 cm step', () => {
+    const step: CarWorld = { ground: (_x, z) => (z < -15 ? 0.5 : 0) };
+    const car = running('tonda', step);
+    run(car, go({ accel: 1 }), step, () => false, 6);
+    expect(car.centre()[1]).toBeGreaterThan(-15);
+    expect(car.y).toBeLessThan(0.2);
+  });
+
+  it('bounces off a wall and a glancing hit turns it', () => {
+    const col = new Colliders();
+    col.add({ x0: -50, z0: -30, x1: 50, z1: -30, top: 5 });          // a wall across the road, 30 m north
+    const world: CarWorld = { ground: () => 0, push: (x, z, y, r) => col.push(x, z, y, r) };
+    const car = running('tonda', world);
+    run(car, go({ accel: 1 }), world, () => car.impactT < 0.05 && car.impact > 0, 10);
+    expect(car.impact).toBeGreaterThan(5);
+    expect(car.centre()[1]).toBeGreaterThan(-30 + specs.tonda.L / 2 - 0.2);   // the front stops at the wall
+    // at an angle
+    const car2 = running('tonda', world);
+    car2.place(0, 0, 0.9, world);
+    run(car2, go({ accel: 1 }), world, () => car2.impactT < 0.05 && car2.impact > 0, 10);
+    const yaw = car2.yaw;
+    run(car2, go({ accel: 0.3 }), world, () => false, 0.5);
+    expect(Math.abs(car2.yaw - yaw)).toBeGreaterThan(0.05);
+  });
+
+  it('drowns in the sea', () => {
+    const sea: CarWorld = { ground: (_x, z) => (z > -20 ? 0.5 : -6), sea: () => 0 };
+    const car = running('tonda', sea);
+    run(car, go({ accel: 1 }), sea, () => car.sunk, 30);
+    expect(car.engine).toBe('off');
+    expect(car.sunk).toBe(true);
+  });
+});
+
+describe('colliders push a wide circle out', () => {
+  it('from a wall in the next cell and from a post', () => {
+    const col = new Colliders();
+    col.add({ x0: 8.5, z0: -20, x1: 8.5, z1: 20, top: 3 });     // in the next grid cell (8 m)
+    const p = col.push(7.9, 0, 0, 0.8);
+    expect(p![0]).toBeCloseTo(-0.2, 5);
+    col.set('post', [{ x: 0, z: 0, r: 0.1, top: 1 }]);
+    const q = col.push(0.5, 0, 0, 0.8)!;
+    expect(q[0]).toBeCloseTo(0.4, 5);
+    expect(col.push(0.5, 0, 1.2, 0.8)).toBeNull();                 // over the post
+  });
+});
