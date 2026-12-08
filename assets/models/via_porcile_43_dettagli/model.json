@@ -1,0 +1,151 @@
+{
+  "name": "Via Porcile 43: door, stair, gate, balcony, awning, tiles and bell",
+  "x": 3314.3,
+  "z": -713.4,
+  "y": 5.0,
+  "yaw": 0.0,
+  "collide": [
+    {
+      "box": [
+        -2.6,
+        0.51,
+        0.65,
+        0.73
+      ],
+      "top": 3.45
+    },
+    {
+      "box": [
+        0.65,
+        0.51,
+        1.65,
+        0.73
+      ],
+      "top": 3.1
+    },
+    {
+      "box": [
+        1.65,
+        0.51,
+        2.67,
+        0.73
+      ],
+      "top": 2.45
+    },
+    {
+      "box": [
+        -2.6,
+        -0.65,
+        -2.38,
+        0.51
+      ],
+      "top": 3.45
+    },
+    {
+      "floor": [
+        -2.38,
+        -0.65,
+        0.4,
+        0.51
+      ],
+      "h": 2.52
+    },
+    {
+      "floor": [
+        0.4,
+        -0.65,
+        0.7,
+        0.51
+      ],
+      "h": 2.269
+    },
+    {
+      "floor": [
+        0.7,
+        -0.65,
+        1.0,
+        0.51
+      ],
+      "h": 2.017
+    },
+    {
+      "floor": [
+        1.0,
+        -0.65,
+        1.3,
+        0.51
+      ],
+      "h": 1.766
+    },
+    {
+      "floor": [
+        1.3,
+        -0.65,
+        1.6,
+        0.51
+      ],
+      "h": 1.514
+    },
+    {
+      "floor": [
+        1.6,
+        -0.65,
+        1.9,
+        0.51
+      ],
+      "h": 1.263
+    },
+    {
+      "floor": [
+        1.9,
+        -0.65,
+        2.2,
+        0.51
+      ],
+      "h": 1.011
+    },
+    {
+      "floor": [
+        2.2,
+        -0.6,
+        2.7,
+        0.51
+      ],
+      "h": 0.78
+    },
+    {
+      "box": [
+        2.51,
+        -0.6,
+        2.59,
+        0.51
+      ],
+      "top": 2.2
+    },
+    {
+      "box": [
+        2.72,
+        -0.52,
+        3.12,
+        -0.12
+      ],
+      "top": 1.1
+    }
+  ],
+  "license": "CC BY-SA 4.0",
+  "author": "Francesco",
+  "sources": [
+    {
+      "photo": "survey:photos by the repository owner, Via Porcile, 7 December 2026 (IMG_4249, 4248, 4247)",
+      "note": "both photos' cameras (vanishing points) placed on the front: the parapet's street face 1.38 m out (its west end on the neighbour's edge, its foot on the street), flat top 8.40 m to x 3314.95 then down to the corner post at x 3316.97; the gate in the plane x 3316.85 between the parapet and the next house (1.1 m), top rail 7.02-7.11 m; the door 1.23 x 2.66 m in a 0.27 m reveal, sill 7.54 m; tiles and bell on the wall; balcony floor 11.72 m triangulated with the two cameras; the door's awning (box 10.48-10.58 m, scallops to 10.15 m) and the balcony's drop-arm awning frame (cloth taken down: arms from the wall over the railing's front corners to a bar 1.5 m out at 13.02 m) where IMG_4249 draws them on the wall, the frame as wide as the railing as IMG_4248 shows it. The parapet's face is IMG_4249 rectified on its plane, its warm cast taken to the grey plaster of the video"
+    },
+    {
+      "photo": "survey:video of Via Porcile 43 by the repository owner, December 2026 (frames in video_43/)",
+      "note": "the stair seen through the gate (7 risers above the plinth: landing 1.76 m up, risers 0.25 m), the marble steps, the granite cap and post, the gate's bars, collars, finials, latch and letter box; the door (2 x 5 raised panels, curved brass pull, frosted sidelight, transom), the tiles (house number with the surname blurred, 'attenti al cane' with the sleeping dog) and the bell; the landing window's louvred shutter and granite sill; the aloe. The bicycle on the landing is left out"
+    },
+    {
+      "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",
+      "note": "ground of the street at the stair's foot"
+    }
+  ]
+}
