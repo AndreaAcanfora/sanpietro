@@ -86,6 +86,28 @@ surfaces = [
      "polygons": _without_lungomare([(curb(z) + 0.05, z) for z in range(-735, -544, 5)]
                                    + [(road_e(z) + (8.0 if z <= -645 else -0.35), z) for z in range(-545, -736, -5)])},
 ]
+def ferry_queue():
+    """The queue for the ferry on Molo Tagliafico is asphalt (owner, December 2026; 2022 orthophoto): from the road
+    across the forecourt onto the pier, both lanes along the pier and the turn round its end. The island with the
+    ticket buildings, rounded at its east end, stays paved. Clipped to the coastline by build_hero.py; rings."""
+    from shapely.geometry import LineString, Point, Polygon, box
+    from streets import ferry_apron, lungomare_area
+    island = LineString([(3454, -621.8), (3503, -610.5)]).buffer(7.6, cap_style=2).union(Point(3503, -610.5).buffer(7.6))
+    south = lambda x: -605 + 0.23 * (x - 3452)      # the pier's south edge, carried west across the forecourt
+    east_of_road = Polygon([(road_e(z) - 0.35, z) for z in range(-650, -575, 5)] + [(3600, -575), (3600, -650)])
+    north_of_south = Polygon([(3400, south(3400)), (3600, south(3600)), (3600, -700), (3400, -700)])
+    g = (east_of_road.intersection(north_of_south).intersection(box(3400, -645, 3600, -560)).difference(island)
+         .difference(lungomare_area(60.0).buffer(0.05)).difference(ferry_apron(400.0)))
+    parts = [p for p in getattr(g, "geoms", [g]) if p.geom_type == "Polygon" and p.area > 1.0]
+    out = []
+    for p in parts:      # surfaces have no holes
+        assert not p.interiors
+        out.append([(round(x, 2), round(z, 2)) for x, z in p.exterior.coords[:-1]])
+    return out
+
+
+surfaces.append({"material": "asphalt", "color": "#77797a", "polygons": ferry_queue()})
+
 surfaces = [{**{k: v for k, v in s_.items() if k != "polygons"}, "polygon": ring} if "polygons" in s_ else s_
             for s_ in surfaces for ring in (s_.get("polygons") or [None])]
 # gravel beds along the ficus row, interrupted by paved crossings every ~18 m, edged with basalt

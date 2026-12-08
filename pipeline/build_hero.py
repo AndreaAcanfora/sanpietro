@@ -510,12 +510,13 @@ def main():
     fps = all_footprints(island, overrides)
     from shapely.affinity import affine_transform
     to_local = [1, 0, 0, -1, -ORIGIN[0], ORIGIN[1]]
-    # paving may cover the land and the quays along the shore (DBGT "banchina"), never the sea or the piers
+    # paving may cover the land, the quays along the shore (DBGT "banchina") and the moles (DBGT "molo": Molo
+    # Tagliafico, where the ferry queues), never the sea or the small piers
     from build_details import PORT, dbgt as dbgt_layer
     quays_local = []
     for g, p in dbgt_layer("02_opera_portuale_plg"):
-        if p.get("tipo") == "banchina/pontile":
-            quays_local.append((affine_transform(g, to_local).buffer(0), PORT["banchina/pontile"][0]))
+        if p.get("tipo") in ("banchina/pontile", "molo"):
+            quays_local.append((affine_transform(g, to_local).buffer(0), PORT[p.get("tipo")][0]))
     land_local = unary_union([affine_transform(island, to_local).buffer(0)] + [q for q, _ in quays_local])
     out_dir = OUT / "hero"
     out_dir.mkdir(parents=True, exist_ok=True)
