@@ -192,6 +192,8 @@ ${ASPHALT}`)
     float paint = inside * stripe * (0.92 - 0.55 * wear) * (0.9 + 0.1 * n3);
     c = mix(c, vec3(0.62, 0.62, 0.6), paint);
   }
+  // under the sea a sandy floor, not the photo: the orthophoto shows the boats moored over it and the sunlit surface
+  c = mix(c, vec3(0.40, 0.38, 0.31) * (0.85 + 0.25 * n2 + 0.1 * n4), smoothstep(-0.4, -1.8, vTW.y));
   diffuseColor.rgb = c;
   // street lamps: warm pools of light at night
   float pool = texture2D(uLights, vMapUv).r;
@@ -269,6 +271,7 @@ varying vec3 vWPos;
 uniform sampler2D uMask; uniform vec2 uMaskOrigin; uniform vec2 uMaskSize;
 uniform sampler2D uFarLights; uniform float uNight;`)
         .replace('#include <map_fragment>', `#include <map_fragment>
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.38, 0.36, 0.30), smoothstep(-0.8, -2.2, vWPos.y));   // sandy sea floor
 totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv).r, 1.5) * 0.3 * uNight;`)
         .replace('void main() {', `void main() {
   vec2 ti = floor(vec2(vWPos.x, -vWPos.z) / ${tileSize.toFixed(1)}) - uMaskOrigin;

@@ -54,9 +54,24 @@ def _without_lungomare(pts):
     paving comes in pieces; a list of rings"""
     from shapely.geometry import Polygon
     from streets import ferry_apron, lungomare_area
-    g = Polygon(pts).buffer(0).difference(lungomare_area(60.0).buffer(0.05)).difference(ferry_apron(400.0))
+    g = Polygon(pts).buffer(0).difference(lungomare_area(60.0).buffer(0.05)).difference(ferry_apron().buffer(0.05))
+    return simple_rings(g)
+
+
+def simple_rings(g):
+    """the polygons of g as rings without holes (surfaces have none): a polygon with a hole is cut in two across it"""
+    from shapely.geometry import LineString
+    from shapely.ops import split
     parts = [p for p in getattr(g, "geoms", [g]) if p.geom_type == "Polygon" and p.area > 1.0]
-    return [[(round(x, 2), round(z, 2)) for x, z in p.exterior.coords[:-1]] for p in parts]
+    simple = []
+    while parts:
+        p = parts.pop()
+        if not p.interiors:
+            simple.append(p)
+            continue
+        hx = p.interiors[0].centroid.x
+        parts += [q for q in split(p, LineString([(hx, -2000), (hx, 2000)])).geoms if q.area > 1.0]
+    return [[(round(x, 2), round(z, 2)) for x, z in p.exterior.coords[:-1]] for p in simple]
 
 
 def square_without_street():
@@ -97,13 +112,9 @@ def ferry_queue():
     east_of_road = Polygon([(road_e(z) - 0.35, z) for z in range(-650, -575, 5)] + [(3600, -575), (3600, -650)])
     north_of_south = Polygon([(3400, south(3400)), (3600, south(3600)), (3600, -700), (3400, -700)])
     g = (east_of_road.intersection(north_of_south).intersection(box(3400, -645, 3600, -560)).difference(island)
-         .difference(lungomare_area(60.0).buffer(0.05)).difference(ferry_apron(400.0)))
-    parts = [p for p in getattr(g, "geoms", [g]) if p.geom_type == "Polygon" and p.area > 1.0]
-    out = []
-    for p in parts:      # surfaces have no holes
-        assert not p.interiors
-        out.append([(round(x, 2), round(z, 2)) for x, z in p.exterior.coords[:-1]])
-    return out
+         .difference(lungomare_area(60.0).buffer(0.05)).difference(ferry_apron().buffer(0.05)))   # the apron itself only:
+    # its band out to sea (as cut from the porphyry) would leave a strip of the pier unpaved
+    return simple_rings(g)
 
 
 surfaces.append({"material": "asphalt", "color": "#77797a", "polygons": ferry_queue()})

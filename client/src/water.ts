@@ -165,6 +165,8 @@ export function createWater(sunDir: THREE.Vector3, skyColor: THREE.Color, ground
         // never shows through
         float alpha = clamp(0.42 + fres * 0.9 + spec, 0.0, 0.97);
         alpha *= mix(0.6, 1.0, smoothstep(0.2, 3.0, depth));
+        // deeper water hides the floor: the floor is the orthophoto, with the boats moored over it in the harbours
+        alpha = mix(alpha, 0.93, smoothstep(2.0, 6.0, depth));
         alpha = mix(alpha, 1.0, smoothstep(250.0, 1400.0, dist));
         // foam where the water meets the shore, breaking with the swell, and a little on the crests
         float shore = 1.0 - smoothstep(0.05, 0.55, depth);

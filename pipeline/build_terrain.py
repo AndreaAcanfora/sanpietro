@@ -46,6 +46,16 @@ def sea_depth(dist_m: np.ndarray) -> np.ndarray:
     return -np.minimum(1.0 + 0.04 * dist_m, 40.0)
 
 
+def port_works():
+    """the DBGT port works (quays, moles, piers, breakwaters) as one UTM geometry, or None without the DBGT data"""
+    from shapely.ops import unary_union
+    path = RAW / "dbgt" / "dbgt_10k_22_v05_02_opera_portuale_plg.json"
+    if not path.exists():
+        return None
+    from build_details import dbgt
+    return unary_union([g.buffer(0) for g, _ in dbgt("02_opera_portuale_plg")])
+
+
 class Heights:
     """The DTM mosaic with sea filled in, sampled bilinearly in UTM metres."""
 
@@ -55,19 +65,35 @@ class Heights:
             a = r.read(1)
             self.t = r.transform
         # LiDAR returns about 0 m on water: low pixels outside the island outline are sea.
-        # Islets (Isola Piana, scogli), quays and moles stand above 0.5 m and are kept. The outline is taken as it is
+        # Islets (Isola Piana, scogli), quays and moles stand above 0.9 m and are kept. The outline is taken as it is
         # (no margin): a margin kept a strip of water at about 0 m along the quays, which the bilinear terrain turned
         # into banks rising out of the sea in front of them.
+        # The port works of the DBGT (quays, moles, piers) are land too. Around them (30 m) nothing else is: boats
+        # moored side by side against a quay stand above 0.5 m in the LiDAR and joined it into a bank in the water.
+        # (Their low pixels stay sea: a pontoon or a quay built after 2008 has water under it in the LiDAR, and its
+        # deck is drawn by build_details.py.)
+        port = port_works()
         on_island = ~geometry_mask([island.buffer(0.5).__geo_interface__], out_shape=a.shape, transform=self.t)
-        land = (a != NODATA) & ((a > 0.5) | on_island)
-        # drop specks above 0.5 m in the sea (waves, boats): keep what lies within 10 m of the outline (cliffs,
+        if port is not None:
+            on_port = ~geometry_mask([port.__geo_interface__], out_shape=a.shape, transform=self.t)
+            harbour = ~geometry_mask([port.buffer(30).__geo_interface__], out_shape=a.shape, transform=self.t)
+        else:
+            on_port = harbour = np.zeros(a.shape, bool)
+        # the LiDAR puts the water of the harbours at up to about 0.8 m (0.65 for nine pixels in ten): land outside the
+        # outline stands above 0.9 m
+        land = (a != NODATA) & ((a > 0.9) | on_island)
+        land &= on_island | on_port | ~harbour
+        on_island |= on_port & land
+        del on_port
+        # drop specks above 0.9 m in the sea (waves, boats): keep what lies within 10 m of the outline (cliffs,
         # quays and rocks it cuts off) and islets of at least 2000 m2
         lab, n = ndimage.label(land)
         sizes = ndimage.sum_labels(np.ones_like(lab, np.uint8), lab, index=np.arange(1, n + 1))
         keep = np.zeros(n + 1, bool)
         keep[1:] = sizes >= 2000
         near = ~geometry_mask([island.buffer(10).__geo_interface__], out_shape=a.shape, transform=self.t)
-        keep[np.unique(lab[near])] = True               # rocks just off the outline
+        keep[np.unique(lab[near & ~harbour])] = True    # rocks just off the outline (not in the harbours)
+        keep[np.unique(lab[on_island])] = True
         del near
         keep[0] = False
         land = keep[lab]
@@ -77,6 +103,19 @@ class Heights:
         dist = ndimage.distance_transform_edt(~small) * 4.0
         dist = np.repeat(np.repeat(dist, 4, 0), 4, 1)[: a.shape[0], : a.shape[1]]
         a[~land] = sea_depth(dist[~land]).astype(np.float32)
+        # harbours are dredged: about 5 m deep a few metres from the quays, blending into the open coast's slope 30 m
+        # away (a shallow floor showed the moored boats of the orthophoto through the water, like banks)
+        if harbour.any():
+            inner = ndimage.distance_transform_edt(harbour[::4, ::4]) * 4.0      # metres inside the 30 m ring, at 4 m
+            for r0 in range(0, a.shape[0], 1024):                                    # in blocks of rows (memory)
+                r1 = min(r0 + 1024, a.shape[0])
+                w = np.clip(np.repeat(np.repeat(inner[r0 // 4:(r1 + 3) // 4], 4, 0), 4, 1)[: r1 - r0, : a.shape[1]] / 30.0, 0.0, 1.0)
+                sea = ~land[r0:r1]
+                blk, d = a[r0:r1], dist[r0:r1]
+                deep = -np.minimum(1.0 + 0.6 * d, 5.0)
+                blk[sea] = np.minimum(blk[sea], ((1 - w) * blk + w * deep)[sea]).astype(np.float32)
+            del inner
+        del harbour
         self.a = a
         self.x0, self.y0 = self.t.c, self.t.f  # top-left corner
 
