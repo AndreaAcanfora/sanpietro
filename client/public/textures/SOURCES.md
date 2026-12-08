@@ -19,3 +19,9 @@
   2026), perspective-corrected, light evened out, paint marks greyed and made seamless along the street
   (`assets/src/tex_centro_storico.py`); one tile is 1.1 x 1.0 m and 1.8 x 0.15 m. CC BY-SA 4.0. The cubetti in
   fan arcs of the same photo are drawn by the shader (`sanpietrini` in `client/src/props.ts`).
+- `ciottoli.jpg`, `lastre_solferino.jpg`, `fascia_granito.jpg`, `grata.jpg`: the river cobbles in mortar, the grey
+  stone slabs, the granite bands and the steel drain grate of the first stretch of Via Solferino (Piazza della
+  Repubblica to Via Garibaldi), from a contributor's photo taken from Via Garibaldi (GitHub francescofarris3-droid,
+  December 2026), mapped to the ground with the street's own perspective, light evened out and balanced on the
+  granite, made seamless along the street (`assets/src/tex_solferino.py`). One tile is 2.08 x 2.27 m, 2.98 x
+  1.27 m, 4.28 x 0.21 m and 1.1 x 0.665 m. CC BY-SA 4.0.

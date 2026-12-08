@@ -459,7 +459,19 @@
    "angle": 167.68498152072561,
    "polygon": [
     [
-     3334.0,
+     3321.77,
+     -669.5
+    ],
+    [
+     3321.5,
+     -667.36
+    ],
+    [
+     3315.3,
+     -667.14
+    ],
+    [
+     3315.64,
      -669.5
     ],
     [
@@ -497,6 +509,10 @@
     [
      3334.0,
      -651.32
+    ],
+    [
+     3334.0,
+     -669.5
     ]
    ]
   },
@@ -570,50 +586,6 @@
    ]
   },
   {
-   "material": "basalt",
-   "color": "#b3ada5",
-   "polygon": [
-    [
-     3317.7,
-     -667.6
-    ],
-    [
-     3321.2,
-     -667.4
-    ],
-    [
-     3321.6,
-     -686.0
-    ],
-    [
-     3318.0,
-     -686.0
-    ]
-   ]
-  },
-  {
-   "material": "cobbles",
-   "color": "#77716b",
-   "polygon": [
-    [
-     3318.5,
-     -668.6
-    ],
-    [
-     3320.5,
-     -668.4
-    ],
-    [
-     3320.8,
-     -686.0
-    ],
-    [
-     3318.8,
-     -686.0
-    ]
-   ]
-  },
-  {
    "material": "terrazzo_pink",
    "color": "#c48d80",
    "angle": 167.68498152072561,
@@ -635,6 +607,168 @@
      -641.4
     ]
    ]
+  },
+  {
+   "material": "ciottoli",
+   "color": "#808080",
+   "angle": -97.765,
+   "offset": [
+    1123.923,
+    3199.032
+   ],
+   "polygon": [
+    [
+     3319.63,
+     -667.29
+    ],
+    [
+     3321.48,
+     -680.86
+    ],
+    [
+     3319.2,
+     -680.91
+    ],
+    [
+     3317.33,
+     -667.21
+    ]
+   ]
+  },
+  {
+   "material": "fascia_granito",
+   "color": "#808080",
+   "angle": -97.765,
+   "offset": [
+    1123.923,
+    3199.242
+   ],
+   "polygon": [
+    [
+     3319.85,
+     -667.3
+    ],
+    [
+     3321.69,
+     -680.86
+    ],
+    [
+     3321.48,
+     -680.86
+    ],
+    [
+     3319.63,
+     -667.29
+    ]
+   ]
+  },
+  {
+   "material": "fascia_granito",
+   "color": "#808080",
+   "angle": 82.235,
+   "offset": [
+    -1123.923,
+    -3196.552
+   ],
+   "polygon": [
+    [
+     3317.33,
+     -667.21
+    ],
+    [
+     3319.2,
+     -680.91
+    ],
+    [
+     3318.99,
+     -680.91
+    ],
+    [
+     3317.12,
+     -667.2
+    ]
+   ]
+  },
+  {
+   "material": "lastre_solferino",
+   "color": "#808080",
+   "angle": 82.235,
+   "offset": [
+    -1123.923,
+    -3199.242
+   ],
+   "polygon": [
+    [
+     3321.5,
+     -667.36
+    ],
+    [
+     3323.23,
+     -680.83
+    ],
+    [
+     3321.69,
+     -680.86
+    ],
+    [
+     3319.85,
+     -667.3
+    ]
+   ]
+  },
+  {
+   "material": "lastre_solferino",
+   "color": "#808080",
+   "angle": -97.765,
+   "offset": [
+    1123.923,
+    3196.552
+   ],
+   "polygon": [
+    [
+     3317.12,
+     -667.2
+    ],
+    [
+     3318.99,
+     -680.91
+    ],
+    [
+     3317.29,
+     -680.94
+    ],
+    [
+     3315.3,
+     -667.14
+    ]
+   ]
+  },
+  {
+   "material": "grata",
+   "color": "#808080",
+   "angle": -1.081,
+   "offset": [
+    -3306.902,
+    744.066
+   ],
+   "polygon": [
+    [
+     3317.4,
+     -681.61
+    ],
+    [
+     3323.3,
+     -681.49
+    ],
+    [
+     3323.29,
+     -680.83
+    ],
+    [
+     3317.39,
+     -680.94
+    ]
+   ]
   }
  ],
  "sources": [
@@ -653,6 +787,10 @@
   {
    "photo": "survey:photos by the repository owner, Piazza della Repubblica and Via Vittorio Emanuele, November 2026 (IMG_4087-4102)",
    "note": "paving, benches and raised beds, the two species of ficus, cables with hanging lamps, bins, bar furniture"
+  },
+  {
+   "photo": "survey:photo of the first stretch of Via Solferino from Via Garibaldi by the contributor (GitHub francescofarris3-droid), December 2026, CC BY-SA 4.0",
+   "note": "slabs, granite bands, river cobbles and the drain grate of the lane to Via Garibaldi; textures and measures in assets/src/tex_solferino.py"
   }
  ]
 }

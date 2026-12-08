@@ -56,6 +56,10 @@ export function pavingMaterial(): THREE.MeshStandardMaterial {
     sh.uniforms.uLamieraG = { value: photoTex('lamiera_grigia.jpg') };
     sh.uniforms.uMarciapiede = { value: photoTex('marciapiede.jpg') };
     sh.uniforms.uCordolo = { value: photoTex('cordolo.jpg') };
+    sh.uniforms.uCiottoli = { value: photoTex('ciottoli.jpg') };
+    sh.uniforms.uLastreS = { value: photoTex('lastre_solferino.jpg') };
+    sh.uniforms.uFasciaG = { value: photoTex('fascia_granito.jpg') };
+    sh.uniforms.uGrata = { value: photoTex('grata.jpg') };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vPv; varying float vPk; varying vec3 vPw;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPv = uv; vPk = color.a; vPw = (modelMatrix * vec4(position, 1.0)).xyz;');
@@ -64,6 +68,9 @@ export function pavingMaterial(): THREE.MeshStandardMaterial {
 varying vec2 vPv; varying float vPk; varying vec3 vPw;
 uniform sampler2D uPorfido; uniform sampler2D uGraniglia; uniform sampler2D uAsfalto; uniform sampler2D uLamieraR; uniform sampler2D uLamieraG;
 uniform sampler2D uMarciapiede; uniform sampler2D uCordolo;
+uniform sampler2D uCiottoli; uniform sampler2D uLastreS; uniform sampler2D uFasciaG; uniform sampler2D uGrata;
+// v across a strip of width w: 0 on the edge the photo starts from, mirrored (not clamped) past the far edge
+float across(float v, float w) { return clamp(1.0 - abs(mod(v / w, 2.0) - 1.0), 0.004, 0.996); }
 float ph(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float pn(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
   return mix(mix(ph(i), ph(i + vec2(1, 0)), u.x), mix(ph(i + vec2(0, 1)), ph(i + vec2(1, 1)), u.x), u.y); }
@@ -84,7 +91,17 @@ diffuseColor.a = 1.0;
   float fine = 1.0 - smoothstep(30.0, 120.0, dist);
   float tone = 1.0, j = 1.0;
   vec3 mortar = vec3(0.0);   // > 0: light mortar colour shown in the joints instead of darkening
-  if (abs(k - 0.2588) < 0.002) {         // old-town pavement (66): rectangular porphyry setts, the contributor's photo
+  // first stretch of Via Solferino, the contributor's photo of December 2026 (assets/src/tex_solferino.py): textures
+  // as they are for the colour #808080; v = 0 on the strip's edge given by the surface offset
+  if (abs(k - 0.1333) < 0.002) {         // river cobbles in mortar (34): 2.08 m along, 2.27 m across (east edge at v = 0)
+    diffuseColor.rgb = texture2D(uCiottoli, vec2(p.x / 2.08, 1.0 - across(p.y, 2.27))).rgb * (diffuseColor.rgb / vec3(0.2195));
+  } else if (abs(k - 0.1804) < 0.002) {  // grey stone slabs (46): 2.98 m along, 1.27 m from the granite band (v = 0)
+    diffuseColor.rgb = texture2D(uLastreS, vec2(p.x / 2.98, across(p.y, 1.267))).rgb * (diffuseColor.rgb / vec3(0.2195));
+  } else if (abs(k - 0.1961) < 0.002) {  // granite band (50): slabs of 0.9 m, 4.28 m along, 21 cm (pavement side at v = 0)
+    diffuseColor.rgb = texture2D(uFasciaG, vec2(p.x / 4.28, 1.0 - across(p.y, 0.21))).rgb * (diffuseColor.rgb / vec3(0.2195));
+  } else if (abs(k - 0.3608) < 0.002) {  // steel drain grate (92): 0.55 m modules of bars, 0.665 m deep (north edge at v = 0)
+    diffuseColor.rgb = texture2D(uGrata, vec2(p.x / 1.1, 1.0 - across(p.y, 0.665))).rgb * (diffuseColor.rgb / vec3(0.2195));
+  } else if (abs(k - 0.2588) < 0.002) {  // old-town pavement (66): rectangular porphyry setts, the contributor's photo
     // (December 2026), one tile 1.1 m along the street x 1.0 m across; v = 0 on the house front, so the courses
     // run from the wall to the kerb; tinted by the surface colour relative to #8f8b86 (the photo as it is). Where a
     // house front is not parallel to the street, v leaves 0..1: mirrored, not clamped (clamping smears the edge row)

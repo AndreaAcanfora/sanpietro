@@ -22,7 +22,67 @@ from streets import via_area
 via = via_area()
 # the square and the first stretch of the street to San Carlo;
 # the outline runs under the facades, the buildings hide the excess
+# Via Solferino, first stretch: from the square north to Via Garibaldi, as in the contributor's photo of December 2026
+# taken from Via Garibaldi (textures and measures: assets/src/tex_solferino.py). Across, east to west: grey stone
+# slabs to the house front, a granite band of 21 cm, river cobbles in mortar 2.27 m wide (8 cm east of the middle
+# of the street), a granite band, slabs to the house front; at Via Garibaldi a steel drain grate 0.665 m deep
+# right across, along the line of the two corners. The house fronts are the game's outlines.
+W_N, W_S = (3317.7, -681.6), (3315.6, -667.1)      # west house front: corner on Via Garibaldi, corner on the square
+E_N, E_S = (3323.0, -681.5), (3321.2, -667.4)      # east house front
+COB, BAND, GRATE = 2.27, 0.21, 0.665
+
+
+def solferino():
+    """the lane's surfaces: each pattern starts on its edge (offset), so the photo's courses run where they should"""
+    add = lambda a, b, k=1.0: (a[0] + k * b[0], a[1] + k * b[1])
+    dot = lambda a, b: a[0] * b[0] + a[1] * b[1]
+    c_n = ((W_N[0] + E_N[0]) / 2, (W_N[1] + E_N[1]) / 2)
+    c_s = ((W_S[0] + E_S[0]) / 2, (W_S[1] + E_S[1]) / 2)
+    ln = math.dist(c_n, c_s)
+    d = ((c_s[0] - c_n[0]) / ln, (c_s[1] - c_n[1]) / ln)           # along the street, north to south
+    w = (-d[1], d[0])                                               # across, towards the west house
+    g = ((E_N[0] - W_N[0]) / math.dist(W_N, E_N), (E_N[1] - W_N[1]) / math.dist(W_N, E_N))   # the corners' line
+    gs = (-g[1], g[0])                                              # square to it, south
+    c = add(c_n, w, -0.08)                                          # middle of the cobbles
+    # the street between the house fronts, which it runs 0.3 m under, from the grate to the square
+    lane = Polygon([add(add(W_N, w, 0.3), d, -2.0), add(add(E_N, w, -0.3), d, -2.0), add(E_S, w, -0.3), add(W_S, w, 0.3)])
+    g0 = add(c_n, gs, GRATE)
+    lane = lane.intersection(Polygon([add(g0, g, -6), add(g0, g, 6), add(add(g0, g, 6), gs, 30), add(add(g0, g, -6), gs, 30)]))
+    deg = lambda v: round(math.degrees(math.atan2(-v[1], v[0])), 3)
+    ang, back = deg(d), deg((-d[0], -d[1]))
+    u0 = -dot(c_n, d)
+
+    def strip(s0, s1):
+        q = Polygon([add(add(c, d, -3), w, s0), add(add(c, d, 30), w, s0), add(add(c, d, 30), w, s1), add(add(c, d, -3), w, s1)])
+        return poly_coords(lane.intersection(q))
+    # v = position . w with the street's angle; with the angle turned round, v = -position . w and u = -position . d
+    vw = dot(c, w)
+    out = [
+        {"material": "ciottoli", "color": "#808080", "angle": ang, "offset": [round(u0, 3), round(-(vw - COB / 2), 3)],
+         "polygon": strip(-COB / 2, COB / 2)},
+        # bands: v = 0 on the pavement side
+        {"material": "fascia_granito", "color": "#808080", "angle": ang,
+         "offset": [round(u0, 3), round(-(vw - COB / 2 - BAND), 3)], "polygon": strip(-COB / 2 - BAND, -COB / 2)},
+        {"material": "fascia_granito", "color": "#808080", "angle": back,
+         "offset": [round(-u0, 3), round(vw + COB / 2 + BAND, 3)], "polygon": strip(COB / 2, COB / 2 + BAND)},
+        # slabs: v = 0 on the granite band, growing towards the house
+        {"material": "lastre_solferino", "color": "#808080", "angle": back,
+         "offset": [round(-u0, 3), round(vw - COB / 2 - BAND, 3)], "polygon": strip(-4.0, -COB / 2 - BAND)},
+        {"material": "lastre_solferino", "color": "#808080", "angle": ang,
+         "offset": [round(u0, 3), round(-(vw + COB / 2 + BAND), 3)], "polygon": strip(COB / 2 + BAND, 4.0)},
+    ]
+    # the grate, between the corners and 0.3 m under both houses; v = 0 on its north edge (Via Garibaldi)
+    t0, t1 = -math.dist(W_N, E_N) / 2 - 0.3, math.dist(W_N, E_N) / 2 + 0.3
+    grate = [add(c_n, g, t0), add(c_n, g, t1), add(add(c_n, g, t1), gs, GRATE), add(add(c_n, g, t0), gs, GRATE)]
+    out.append({"material": "grata", "color": "#808080", "angle": deg(g), "offset": [round(-dot(c_n, g), 3), round(-dot(c_n, gs), 3)],
+                "polygon": [(round(x, 2), round(z, 2)) for x, z in grate]})
+    return out, lane.union(Polygon(grate))
+
+
+solferino_surfaces, solferino_area = solferino()
+
 square = Polygon([(3297, -669.5), (3334, -669.5), (3334, -629.0), (3329.5, -626.0), (3312, -630.0), (3297, -633.5)]).difference(via)
+square = square.difference(solferino_area)
 assert square.geom_type == "Polygon"
 surfaces = [
     # pink-beige terrazzo slabs 40 x 40 (photos 4091, 4093, 4095, 4101)
@@ -39,12 +99,10 @@ surfaces = [
     # Vico di Piazza Carlo Emanuele III: narrow lane from the square between palazzo n. 42 and the houses south of it
     {"material": "basalt", "color": "#9d978f", "angle": 13.0,
      "polygon": [(3326.0, -628.9), (3341.0, -625.4), (3340.6, -623.5), (3326.0, -626.8)]},
-    {"material": "basalt", "color": "#b3ada5", "polygon": [(3317.7, -667.6), (3321.2, -667.4), (3321.6, -686.0), (3318.0, -686.0)]},
-    {"material": "cobbles", "color": "#77716b", "polygon": [(3318.5, -668.6), (3320.5, -668.4), (3320.8, -686.0), (3318.8, -686.0)]},
     # a row of rose slabs where the square meets Via Vittorio Emanuele (photo 4093 foreground)
     {"material": "terrazzo_pink", "color": "#c48d80", "angle": -ang,
      "polygon": [(3328.6, -652.0), (3329.0, -652.0), (3331.0, -641.4), (3330.6, -641.4)]},
-]
+] + solferino_surfaces
 
 # trees: crowns from the orthophoto; the two on the south side have their trunks further apart than the
 # crowns, which lean over the square: the cobbled lane opens between them (owner's photos 4104, 4105); the two on the west are Ficus elastica (big leathery
@@ -143,6 +201,8 @@ hero = {
          "note": "photos 1 and 3: Ficus with aerial roots, round green iron benches, wall lanterns"},
         {"photo": "survey:photos by the repository owner, Piazza della Repubblica and Via Vittorio Emanuele, November 2026 (IMG_4087-4102)",
          "note": "paving, benches and raised beds, the two species of ficus, cables with hanging lamps, bins, bar furniture"},
+        {"photo": "survey:photo of the first stretch of Via Solferino from Via Garibaldi by the contributor (GitHub francescofarris3-droid), December 2026, CC BY-SA 4.0",
+         "note": "slabs, granite bands, river cobbles and the drain grate of the lane to Via Garibaldi; textures and measures in assets/src/tex_solferino.py"},
     ],
 }
 out = Path(__file__).resolve().parent.parent / "piazza_repubblica.json"
