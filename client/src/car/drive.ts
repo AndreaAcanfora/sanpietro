@@ -9,7 +9,7 @@ import { CarHud } from './hud';
 import { CarModel } from './model';
 import { Car, NO_CONTROLS, type CarSpec, type CarWorld, type Controls } from './physics';
 import type { DrivePadInput } from '../gamepad';
-import { rider, STEP, STEP_TIME, stepsIn, stepsOut, stepsRestart, type CarPose, type LeftCar, type Side, type Step } from './steal';
+import { rider, STEP, STEP_TIME, stepsIn, stepsOut, type CarPose, type LeftCar, type Side, type Step } from './steal';
 import { BOARD_DIST, capacity, exitPoint, passengerClip, passengerEye, passengerRoot, type BoardRefusal, type RidePose, type Seat } from './seats';
 
 export interface DriveDeps {
@@ -48,7 +48,7 @@ const STOPPED = 0.7;
  * closer where there is less room (cars side by side) */
 const ROOM_MIN = 0.5, STAND_GAP = 0.55;
 const CONTROLS_HINT = '<kbd>W</kbd><kbd>S</kbd> gas e freno (retro) · <kbd>A</kbd><kbd>D</kbd> sterzo · <kbd>Spazio</kbd> freno a mano · ' +
-   '<kbd>L</kbd> fari · <kbd>B</kbd> clacson · <kbd>I</kbd> motore · <kbd>V</kbd> visuale · <kbd>J</kbd> autopilot · <kbd>F</kbd> scendi';
+   '<kbd>L</kbd> fari · <kbd>B</kbd> clacson · <kbd>V</kbd> visuale · <kbd>J</kbd> autopilot · <kbd>F</kbd> scendi';
 const CONTROLS_HINT_TOUCH = 'Joystick: su gas, giù freno e retro, ai lati sterzo · Ⓟ freno a mano · 🤖 autopilot nel pannello navigatore · 🚪 scendi';
 const CONTROLS_HINT_PAD = 'Stick sinistro sterzo · <kbd>RT</kbd> gas · <kbd>LT</kbd> freno (fermo: retro) · <kbd>A</kbd> freno a mano · ' +
   'stick destro camera · <kbd>Y</kbd> visuale · D-pad su autopilot · <kbd>X</kbd>/<kbd>B</kbd> scendi';
@@ -158,7 +158,6 @@ export class Driving {
       if (e.repeat) return;
       if (k === 'KeyL' && this.seated) this.toggleLights();
       if (k === 'KeyB' && this.seated) this.horn = true;
-      if (k === 'KeyI' && this.step === STEP.drive) this.ignition();
     }, true);
     addEventListener('keyup', (e) => { this.keys.delete(e.code); if (e.code === 'KeyB') this.horn = false; }, true);
     addEventListener('blur', () => { this.keys.clear(); this.horn = false; });
@@ -221,12 +220,6 @@ export class Driving {
     this.next();
   }
   private toggleLights() { this.lights = !this.lights; this.audio.click(); this.ui.lights?.classList.toggle('active', this.lights); }
-  private ignition() {
-    const car = this.car!;
-    // queue crank -> drive (next() starts the crank): crank alone would leave the car on success
-    if (car.engine === 'off') { this.queue = stepsRestart(); this.next(); }
-    else { car.engine = 'off'; this.audio.click(); }
-  }
   private flash(text: string) { this.hud.say(text); this.sayT = 1.6; }
 
   // ---------------------------------------------------------------------------------------------- passengers
@@ -768,7 +761,7 @@ export class Driving {
     else if (this.sayT <= 0) {
       this.hud.say(this.step === STEP.hotwire ? 'Collego i fili sotto il piantone…' : this.step === STEP.crank ? 'Avviamento…' :
         this.step === STEP.slide ? 'Passo al posto di guida…' :
-        this.driving && car.engine === 'off' ? (this.d.touch ? '🔑 accendi il motore' : '<kbd>I</kbd> accendi il motore (tastiera)') : null);
+        null);
     }
     this.hud.update(dt, {
       kmh: car.kmh, rpm: car.rpm, redline: car.spec.redline, gear: car.gear, shifting: car.shifting > 0,
@@ -842,6 +835,5 @@ export class Driving {
     b('t-hb', 'Ⓟ', () => { this.handHeld = true; }, () => { this.handHeld = false; });
     b('t-horn', '📯', () => { this.horn = true; }, () => { this.horn = false; });
     b('t-lights', '💡', () => { if (this.seated) this.toggleLights(); });
-    b('t-ign', '🔑', () => { if (this.step === STEP.drive) this.ignition(); });
   }
 }
