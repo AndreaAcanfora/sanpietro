@@ -39,8 +39,10 @@ assumptions, temporary elements left out).
    and the roof type of the orthophoto, and is marked low confidence.
 6. **Objects in front of a wall are models, not texture.** Chairs, plants, signboards, balcony railings and
    anything else standing off the wall must be masked out of the rectified texture and built as 3D models.
-   Reconstruct the wall behind them with the `"rows"` mask (each row interpolated between the wall either
-   side, so string courses continue) — a plain-colour fill leaves a visible rectangle. Measure every
+   Reconstruct the wall behind them invisibly: inpaint the rectified front (objects removed, wall and
+   string courses continued) and composite it back over the rectified photo as `clean_texture`, so doors
+   and windows stay exactly where the photo puts them. Plain-colour fills and row interpolation leave
+   visible rectangles; Telea inpainting leaves hourglass artefacts on large masks. Measure every
    opening and balcony on the rectified texture itself, so the cut holes and the 3D parts line up exactly
    with the photograph; do not carry over positions from an earlier, differently rectified front.
 7. **Privacy.** `mask` blurs areas of the rectified front (boxes in metres): number plates, people. Faces and

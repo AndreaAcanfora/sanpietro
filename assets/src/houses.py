@@ -165,6 +165,18 @@ def front_texture(f: dict, walls: str) -> Image.Image:
     is used as it is."""
     if "image" in f:
         return f["image"]
+    if "clean_texture" in f:
+        # a rectified front whose wall has been reconstructed where objects stood in front of it (balconies,
+        # chairs, plants, signboards removed and the wall inpainted, composited back over the rectified photo
+        # so doors and windows stay exactly where the photo puts them), stored base64 JPEG beside the spec
+        # because the model is rebuilt from code at publish time and binary files cannot be pushed from here
+        import base64
+        import io
+        data = base64.b64decode((SPECS / f["clean_texture"]).read_text())
+        img = Image.open(io.BytesIO(data)).convert("RGB")
+        w, h = f["s1"] - f["s0"], f["y1"] - f["y0"]
+        k = min(TEX_PX_PER_M, MAX_TEX / max(w, h))
+        return img.resize((int(round(w * k)), int(round(h * k))), Image.BICUBIC)
     if "parts" not in f:
         return rectify(load_photo(f["photo"]), f["quad"], f["s1"] - f["s0"], f["y1"] - f["y0"], fill=hexrgb(walls),
                        perspective=f.get("perspective", False))
