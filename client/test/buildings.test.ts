@@ -1,0 +1,54 @@
+import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
+import { hideSegments, hideTriangles, inHideRing, type HideRing } from '../src/buildings';
+import { modelHideBoxes, type PlacedModel } from '../src/models';
+
+// A community model that replaces a generated building (the Cine Teatro Cavallera) hides the old textured
+// building in the client until a world release rebuilds the buildings without it: the published world
+// still contains it, walls, shader windows, roof and collision outline.
+const box: HideRing = [[3338.4, -424.2], [3379.9, -424.2], [3379.9, -403.4], [3338.4, -403.4]];
+
+describe('hiding a replaced building', () => {
+  it('the hide ring contains the footprint, not the street beside it', () => {
+    expect(inHideRing(3359.2, -413.8, box)).toBe(true);
+    expect(inHideRing(3330, -413.8, box)).toBe(false);
+    expect(inHideRing(3359.2, -430, box)).toBe(false);
+  });
+
+  it('drops the old building triangles, keeps the neighbour', () => {
+    // chunk-local positions (chunk 3_0 sits at x +3000): one wall triangle of the replaced building
+    // (centre inside the ring) and one of a building across the street
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
+      338.5, 0, -424, 379.8, 0, -424, 379.8, 14, -424, // replaced building wall
+      300, 0, -424, 320, 0, -424, 320, 9, -424, // neighbour wall
+    ]), 3));
+    g.setIndex([0, 1, 2, 3, 4, 5]);
+    expect(hideTriangles(g, 3000, 0, [box])).toBe(1);
+    expect(Array.from(g.getIndex()!.array)).toEqual([3, 4, 5]);
+    // no hide boxes: nothing dropped
+    expect(hideTriangles(g, 3000, 0, [])).toBe(0);
+  });
+
+  it('drops the replaced building collision outline, keeps the neighbour', () => {
+    const segs = [
+      { x0: 3338.5, z0: -424, x1: 3379.8, z1: -424, top: 16.8 },
+      { x0: 3379.8, z0: -424, x1: 3379.8, z1: -403.6, top: 16.8 },
+      { x0: 3300, z0: -424, x1: 3320, z1: -424, top: 9 },
+    ];
+    expect(hideSegments(segs, [box])).toEqual([segs[2]]);
+    expect(hideSegments(segs, [])).toEqual(segs);
+  });
+
+  it('model hide boxes follow the model transform', () => {
+    const m: PlacedModel = {
+      slug: 'm', name: 'm', x: 100, z: -50, y: 0, yaw: Math.PI / 2, scale: 1, author: 'a', license: 'CC0',
+      hide: [[0, 0, 2, 1]],
+    };
+    const [ring] = modelHideBoxes(m);
+    // three.js rotation.y = +90 degrees turns +x to -z (as modelShapes and pipeline model_outlines)
+    expect(ring[1][0]).toBeCloseTo(100);
+    expect(ring[1][1]).toBeCloseTo(-52);
+    expect(modelHideBoxes({ ...m, hide: undefined })).toEqual([]);
+  });
+});

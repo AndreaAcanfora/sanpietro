@@ -102,6 +102,16 @@ def test_model_clear_trees(tmp_path):
     assert any("clear_trees" in e for e in ov.validate_model({**meta, "clear_trees": "big"}, glb))
 
 
+def test_model_hide(tmp_path):
+    glb = tmp_path / "model.glb"
+    meta = {"name": "m", "x": 0, "z": 0, "license": "CC0", "author": "a", "sources": GOOD}
+    bad = lambda m: [e for e in ov.validate_model(m, glb) if "hide" in e]  # noqa: E731
+    assert not bad({**meta, "hide": [[-20.8, -10.35, 20.8, 10.35]]})
+    assert bad({**meta, "hide": [[20.8, -10.35, -20.8, 10.35]]})       # x0 > x1
+    assert bad({**meta, "hide": [[0, 0, 1]]})
+    assert bad({**meta, "hide": "everywhere"})
+
+
 def test_model_collide():
     assert ov.check_collide(None) == []
     good = [{"box": [-1, -1, 1, 1], "top": 3}, {"poly": [[0, 0], [2, 0], [1, 2]], "top": 2.5}, {"floor": [-2, -2, 2, 2], "h": 0.2}]

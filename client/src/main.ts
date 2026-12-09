@@ -5,7 +5,7 @@ import { Boats, Trees, Walls, setDeckCuts, setWallCuts, wallMaterial, type Boat,
 import { DayNight, loadLamps } from './daynight';
 import { Heroes } from './hero';
 import type { Circle, Segment } from './colliders';
-import { Models, modelShapes } from './models';
+import { Models, modelHideBoxes, modelShapes } from './models';
 import { enterLandscape, isTouch, setupTouch } from './touch';
 import { Character } from './character';
 import { characterById, characterThumb, characterUrl, loadTemplate } from './characters';
@@ -236,6 +236,9 @@ async function main() {
   { const [x, , z] = ferry.spot('quay'); places.unshift({ name: 'Traghetto GB Conte', x, z, y: 0, kind: 'traghetto', yaw: ferry.at.yaw }); }
   const community = new Models(daynight.lamps);
   await community.init();
+  // a model that replaces a generated building hides it in the client too, until a world release rebuilds
+  // the buildings without it (the published world still has the old textured building under the model)
+  buildingStream.hideBoxes = community.models.flatMap(modelHideBoxes);
   scene.add(community.group);
   if (community.treeExclusions.length) trees.setExclusions([...heroes.exclusions, ...community.treeExclusions]);
   for (const m of community.models) {                                                // walls and steps of the models

@@ -45,6 +45,14 @@ const up = (n: number): [number, number][] =>
   Array.from({ length: n }, () => [[-14.0, -8.3], [-19.3, -8.3], [-19.3, -5.1], [-14.0, -5.1]] as [number, number][]).flat();
 
 describe('Cine Teatro Cavallera', () => {
+  it('replaces the generated building and hides it until the next world release', () => {
+    // EDIFC_89338 is still in the published world (walls, shader windows, roof, outline): the hide box
+    // covers its whole 41.3 x 20.4 m footprint, so the client drops the old textured building under the model
+    expect(meta.replaces).toEqual(['EDIFC_89338']);
+    expect(meta.hide).toEqual([[-20.8, -10.35, 20.8, 10.35]]);
+  });
+
+
   it('the cinema door on the west and the restaurant door on the east are open', () => {
     expect(walk([[-23, 0], [-18, 0], [-15, 0.5], [-10, 0.5]])).toMatchObject({ blocked: false, feet: 0.25 });
     expect(walk([[26, 0], [16, 0]])).toMatchObject({ blocked: false, feet: 0.25 });

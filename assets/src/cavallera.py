@@ -1577,6 +1577,9 @@ def main():
         "name": "Cine Teatro Cavallera (Palazzo Cavallera, the Casa del Proletariato) and the restaurant da Andrea",
         "x": CX, "z": CZ, "yaw": 0.0,
         "replaces": ["EDIFC_89338"],
+        # the replaced building is still in the published world until the next world release: hide its
+        # generated geometry and outline (the footprint, with a small margin) in the client meanwhile
+        "hide": [[-HX - 0.15, -HZ - 0.15, HX + 0.15, HZ + 0.15]],
         "clear_trees": 26, "clear_lamps": 16,
         "collide": collide(),
         "lights": [[round(float(v), 2) for v in p] for p in lights],
