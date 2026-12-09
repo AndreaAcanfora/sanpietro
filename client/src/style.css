@@ -1,5 +1,10 @@
-html, body { margin: 0; height: 100%; overflow: hidden; background: #9fb8cc; font: 13px/1.4 system-ui, sans-serif; color: #fff; }
-#view { display: block; position: fixed; inset: 0; width: 100%; height: 100%; }
+/* --app-w/--app-h: the real screen size, kept in sync by the inline script in index.html (on iOS the
+   layout viewport can lag the visual one after a rotation, leaving a band uncovered below the loading
+   screen). The page background is the dark theme colour, so even a one-frame gap is dark, never grey. */
+html, body { margin: 0; height: 100%; height: 100dvh; height: var(--app-h, 100dvh); overflow: hidden; background: #0a1928; font: 13px/1.4 system-ui, sans-serif; color: #fff; }
+/* every full-screen layer covers the whole visual viewport, not just the (possibly stale) layout one */
+#view, #loading, #start, #pause, #touch, #ios-full, #underwater, #gun-hud, #bigmap { width: var(--app-w, 100%); height: var(--app-h, 100%); }
+#view { display: block; position: fixed; inset: 0; }
 #hud { position: fixed; top: 8px; left: 8px; padding: 6px 8px; background: rgba(0,0,0,.45); border-radius: 6px; font: 12px/1.45 ui-monospace, monospace; white-space: pre; pointer-events: none; }
 #hud[hidden] { display: none; }
 /* the FPS counter (fps.ts): a small pill under the place name, never in the way of prompts or buttons */
@@ -43,7 +48,7 @@ body.touch #places { min-width: 0; width: min(420px, 90vw); max-height: 80vh; }
 body.touch #places button { padding: 9px 8px; }
 #rotate { display: none; }
 @media (orientation: portrait) and (pointer: coarse) {
-  #rotate { display: grid; place-content: center; text-align: center; position: fixed; inset: 0; z-index: 50; background: #0a1928; color: #fff; font: 600 20px/1.6 system-ui; }
+  #rotate { display: grid; place-content: center; text-align: center; position: fixed; inset: 0; width: var(--app-w, 100%); height: var(--app-h, 100%); z-index: 50; background: #0a1928; color: #fff; font: 600 20px/1.6 system-ui; }
 }
 body.touch #clock { right: calc(170px + env(safe-area-inset-right)); }
 
@@ -168,7 +173,7 @@ body.touch #feed { top: 80px; }
 
 /* the start screen (start.ts) over the loading pictures, then over the island; the pause card */
 #start { position: fixed; inset: 0; z-index: 110; display: grid; place-items: center; background: radial-gradient(ellipse at center, rgba(10,25,40,.25), rgba(10,25,40,.6)); }
-#start .card { max-height: calc(100vh - 24px); overflow: auto; box-sizing: border-box; max-width: min(560px, 96vw); backdrop-filter: blur(6px); }
+#start .card { max-height: calc(var(--app-h, 100vh) - 24px); overflow: auto; box-sizing: border-box; max-width: min(560px, 96vw); backdrop-filter: blur(6px); }
 #start .hint { margin: 4px 0 10px; opacity: .85; }
 #start .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 6px; }
 #start button.main { padding: 9px 26px; border-radius: 10px; border: 0; background: #f0c27a; color: #1a1207; font: 700 16px system-ui; cursor: pointer; }
@@ -265,7 +270,7 @@ body.touch.driving #t-reload, body.touch.driving #t-car { display: none; }
 /* controller and racing wheel (gamepad.ts): connection toast and pause-card settings */
 #pad-toast { position: fixed; top: 72px; left: 50%; transform: translateX(-50%); padding: 7px 14px; border-radius: 16px; background: rgba(10,25,40,.82); color: #fff; font: 600 14px system-ui; text-shadow: 0 1px 2px #000; pointer-events: none; z-index: 25; max-width: 94vw; text-align: center; }
 #pad-toast[hidden] { display: none; }
-#pause .card { max-height: 92vh; overflow: auto; }
+#pause .card { max-height: calc(var(--app-h, 100vh) * .92); overflow: auto; }
 #pad-settings { margin-top: 14px; padding-top: 10px; border-top: 1px solid #fff2; display: grid; gap: 7px; cursor: default; }
 #pad-settings h2 { margin: 0; font-size: 15px; font-weight: 600; }
 #pad-settings label { display: flex; align-items: center; gap: 8px; }
