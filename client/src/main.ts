@@ -19,6 +19,7 @@ import { BigMap } from './bigmap';
 import { Editor, LampLights } from './editor';
 import { storeAdminKey, Sync } from './sync';
 import { RemotePlayers } from './players';
+import { Npcs } from './npc';
 import { Chat } from './chat';
 import { Gunplay } from './gunplay';
 import { GunAudio, ShotFx } from './weapon';
@@ -586,6 +587,10 @@ async function main() {
   const others = new RemotePlayers();
   others.useCars(fleet, daynight.lamps);
   scene.add(others.group);
+  // the NPCs (npc.ts): Paolino in front of the ferry, the same for everybody; solid, like a person standing there
+  const npcs = new Npcs(ferry, (x, z) => terrain.heightAt(x, z));
+  scene.add(npcs.group);
+  for (const s of npcs.spots()) terrain.colliders.set(`npc:${s.x},${s.z}`, [{ x: s.x, z: s.z, r: 0.35, top: s.y + 1.8 }]);
   // the shoot-out: a pistol in everybody's hand, health, shots seen and heard, born again at a spawn point
   const shotFx = new ShotFx(), gunAudio = new GunAudio();
   scene.add(shotFx.group);
@@ -1052,6 +1057,7 @@ async function main() {
     editor.update();
     lampLights.update(dt, editor, player.pos.x, player.pos.z, community.lights);
     others.update(dt, player.pos.x, player.pos.z);
+    npcs.update(dt, player.pos.x, player.pos.z);
     voice?.update(dt);
     poseT += dt;
     if (sync && poseT > 0.066) {              // 15 times a second, only when something changed (server allows ~20)
@@ -1176,7 +1182,7 @@ async function main() {
     readyToEnter();
   }
   frame();
-  (window as unknown as { __game: unknown }).__game = { player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, fleet, drive: driving, gamepads, navigator: nav, bigmap };
+  (window as unknown as { __game: unknown }).__game = { player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, fleet, drive: driving, gamepads, navigator: nav, bigmap, npcs };
 }
 
 main().catch((e) => {
