@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { hitPlayer, MAX_HP, MAG, Pistol, pickSpawn, PROTECT, RANGE, RELOAD, RESPAWN_DELAY, SPAWNS, type Part, type Target } from './combat';
+import { hitPlayer, MAG, MAX_HP, Pistol, pickSpawn, PROTECT, RANGE, REGEN_DELAY, REGEN_RATE, RELOAD, RESPAWN_DELAY, SPAWNS, type Part, type Target } from './combat';
 import { Mode, type Player } from './player';
 import type { Character } from './character';
 import { pistol, type GunAudio, type ShotFx } from './weapon';
@@ -33,6 +33,16 @@ export function worldHit(w: ShotWorld, o: THREE.Vector3, d: THREE.Vector3, maxT:
     prev = s;
   }
   return { t, what };
+}
+
+/**
+ * Which gun buttons a phone shows: aim and fire only with the pistol usable (never in peaceful mode, where
+ * there is no pistol at all), reload only when the magazine is not full and a reload is not already running.
+ */
+export function gunButtons(o: { armed: boolean; peaceful: boolean; ammo: number; reloading: number }):
+  { fire: boolean; aim: boolean; reload: boolean } {
+  const usable = o.armed && !o.peaceful;
+  return { fire: usable, aim: usable, reload: usable && o.ammo < MAG && o.reloading === 0 };
 }
 
 export interface GunplayDeps {
@@ -90,6 +100,9 @@ export class Gunplay {
   private hitT = 0;
   private hurtT = 0;
   private wasReloading = false;
+  /** seconds since the last hit taken (health regeneration waits REGEN_DELAY, combat.ts) */
+  private sinceHurt = Infinity;
+  private btns: Partial<Record<'fire' | 'aim' | 'reload', HTMLButtonElement>> = {};
   // first person: the pistol drawn over the view
   private vmScene = new THREE.Scene();
   private vmCam = new THREE.PerspectiveCamera(60, 1, 0.01, 10);
@@ -142,6 +155,11 @@ export class Gunplay {
     this.gun.update(dt);
     this.alert = Math.max(0, this.alert - dt);
     this.bornT += dt;
+    // health comes back slowly once nobody has shot us for a while (the server keeps the real number and
+    // applies the same rule; this keeps the bar moving smoothly between its messages)
+    this.sinceHurt += dt;
+    if (!this.dead && this.hp > 0 && this.hp < MAX_HP && this.sinceHurt > REGEN_DELAY)
+      this.hp = Math.min(MAX_HP, this.hp + REGEN_RATE * dt);
     this.hitT = Math.max(0, this.hitT - dt);
     this.hurtT = Math.max(0, this.hurtT - dt);
     this.vmKick *= Math.exp(-dt * 14);
@@ -209,7 +227,7 @@ export class Gunplay {
   /** someone's health changed (ours, or one we hit: the server confirms) */
   onHp(id: string, hp: number, by: string) {
     if (id !== this.d.net?.id) { if (by === this.d.net?.id) { this.hitT = 0.3; this.ui.hit.classList.add('ok'); } return; }
-    if (hp < this.hp) { this.hurtT = 0.6; this.d.character.animator?.hit(); }
+    if (hp < this.hp) { this.hurtT = 0.6; this.sinceHurt = 0; this.d.character.animator?.hit(); }
     this.hp = hp;
   }
   /** someone was shot dead: the line in the feed; if it is us, we fall */
@@ -224,7 +242,7 @@ export class Gunplay {
 
   private die(by: string) {
     if (this.dead) return;
-    this.dead = true; this.hp = 0; this.deadT = 0; this.askedT = 0; this.deaths++;
+    this.dead = true; this.hp = 0; this.sinceHurt = Infinity; this.deadT = 0; this.askedT = 0; this.deaths++;
     this.aimHeld = false;
     this.d.player.frozen = true;
     this.ui.dead.hidden = false;
@@ -239,7 +257,7 @@ export class Gunplay {
     this.d.player.pitch = 0;
     this.d.player.fly = false;
     this.d.player.frozen = false;
-    this.dead = false; this.hp = MAX_HP; this.bornT = 0;
+    this.dead = false; this.hp = MAX_HP; this.bornT = 0; this.sinceHurt = Infinity;
     this.gun.reset();
     this.ui.dead.hidden = true;
     this.onBorn?.(s.name);
@@ -273,9 +291,9 @@ export class Gunplay {
         document.body.appendChild(x);
         return x;
       };
-      b('t-fire', '◎', () => this.trigger());
-      const aim = b('t-aim', '🎯', () => { this.aimHeld = !this.aimHeld; aim.classList.toggle('active', this.aimHeld); });
-      b('t-reload', '⟳', () => this.reload());
+      this.btns.fire = b('t-fire', '◎', () => this.trigger());
+      const aim = this.btns.aim = b('t-aim', '🎯', () => { this.aimHeld = !this.aimHeld; aim.classList.toggle('active', this.aimHeld); });
+      this.btns.reload = b('t-reload', '⟳', () => this.reload());
     }
   }
 
@@ -291,6 +309,10 @@ export class Gunplay {
 
   private hud() {
     const u = this.ui, armed = this.armed;
+    const show = gunButtons({ armed, peaceful: this.peaceful, ammo: this.gun.ammo, reloading: this.gun.reloading });
+    if (this.btns.fire) this.btns.fire.hidden = !show.fire;
+    if (this.btns.aim) { this.btns.aim.hidden = !show.aim; if (!show.aim && this.aimHeld) { this.aimHeld = false; this.btns.aim.classList.remove('active'); } }
+    if (this.btns.reload) this.btns.reload.hidden = !show.reload;
     u.cross.hidden = !armed;
     u.cross.classList.toggle('aim', this.aimHeld || this.aimPad);
     u.hit.style.opacity = String(Math.min(1, this.hitT / 0.15));

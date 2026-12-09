@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { Animator, legTurn, type EmoteId } from './anims';
 import { Mode } from './player';
-import { MAX_HP, RELOAD, type Target } from './combat';
+import { MAX_HP, REGEN_DELAY, REGEN_RATE, RELOAD, type Target } from './combat';
 import { MUZZLE, pistol } from './weapon';
 import { characterById, characterUrl, loadTemplate, type CharacterTemplate } from './characters';
 import type { PlayerInfo, PoseMsg } from './sync';
@@ -34,6 +34,8 @@ interface Remote {
   /** the pistol in their hand, health (and its bar over the name), dead */
   gun: THREE.Group;
   hp: number; dead: boolean;
+  /** seconds since they were last hit (health regeneration, combat.ts) */
+  sinceHurt?: number;
   bar: THREE.Sprite; barDrawn: number;
   car?: RemoteCar;
 }
@@ -269,7 +271,7 @@ export class RemotePlayers {
   setHp(id: string, hp: number) {
     const r = this.list.get(id);
     if (!r) return;
-    if (hp < r.hp) r.anim?.hit();
+    if (hp < r.hp) { r.anim?.hit(); r.sinceHurt = 0; }
     r.hp = hp;
   }
   /** shot dead / born again */
@@ -296,7 +298,11 @@ export class RemotePlayers {
       if (dt > 0) r.vy += ((r.cur.y - y0) / dt - r.vy) * Math.min(1, dt * 6);
       const dh = Math.atan2(Math.sin(p.h - r.cur.h), Math.cos(p.h - r.cur.h));
       r.cur.h += dh * k; r.cur.s += (p.s - r.cur.s) * k;
-      if (r.barDrawn !== r.hp) { drawBar(r.bar, r.hp); r.barDrawn = r.hp; }
+      // their health comes back slowly after a while without hits (the server's number, same rule)
+      r.sinceHurt = (r.sinceHurt ?? Infinity) + dt;
+      if (!r.dead && r.hp > 0 && r.hp < MAX_HP && r.sinceHurt > REGEN_DELAY)
+        r.hp = Math.min(MAX_HP, r.hp + REGEN_RATE * dt);
+      if (Math.round(r.barDrawn) !== Math.round(r.hp)) { drawBar(r.bar, r.hp); r.barDrawn = r.hp; }
       // in a car: the car drawn where it is, the body in it (car/steal.ts)
       if (p.car && this.fleet) { if (this.drive(r, p.car, dt)) continue; } else if (r.car) this.park(r);
       // a passenger in somebody else's car: seated in it, following it (car/seats.ts)

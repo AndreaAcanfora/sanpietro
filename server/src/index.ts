@@ -40,7 +40,7 @@
  */
 import { DurableObject } from 'cloudflare:workers';
 import { applyOp, emptyEdits, invalid, type Edits, type Op } from '../../client/src/edits';
-import { applyHit, canRespawn, canShoot, newFighter, pickSpawn, respawn, type Fighter } from '../../client/src/combat';
+import { applyHit, canRespawn, canShoot, newFighter, pickSpawn, regen, respawn, type Fighter } from '../../client/src/combat';
 import { cleanCar, cleanLeft, type CarPose, type LeftCar } from '../../client/src/car/steal';
 import { boardRefusal, SeatBook, type RidePose } from '../../client/src/car/seats';
 import { cleanProfile, GOOGLE_CERTS, googleKeys, newSession, sessionHash, verifyIdToken, type KeyLookup, type Profile } from './google';
@@ -205,7 +205,7 @@ export class Island extends DurableObject<Env> {
       server.send(JSON.stringify({ t: 'state', edits: this.edits }));
       server.send(JSON.stringify({ t: 'time', ...this.time }));
       const list = this.ctx.getWebSockets().map((w) => w.deserializeAttachment() as Att).filter((a) => a.joined && a.id !== id && a.f)
-        .map((a) => ({ id: a.id, name: a.name, ...a.pose, peace: !!a.peace, hp: a.f.hp, dead: a.f.deadAt > 0 }));
+        .map((a) => ({ id: a.id, name: a.name, ...a.pose, peace: !!a.peace, hp: regen(a.f, Date.now()), dead: a.f.deadAt > 0 }));
       server.send(JSON.stringify({ t: 'players', list }));
       server.send(JSON.stringify({ t: 'cars', list: [...this.cars.values()] }));
       for (const car of this.seats.occupied()) server.send(JSON.stringify({ t: 'seats', car, list: this.seats.list(car) }));
@@ -336,8 +336,14 @@ export class Island extends DurableObject<Env> {
       const held = this.seats.seatOf(att.id);
       if (held) { att.pose.ride = { id: held.car, seat: held.seat }; delete att.pose.e; delete att.pose.q; }
       att.f.pose = { x: p.x, y: p.y, z: p.z };
+      // health comes back on its own a while after the last hit (combat.ts regen): applied here, on the
+      // poses that arrive anyway, and told to everybody when the whole number changes
+      const hpNow = Math.round(regen(att.f, now));
+      const hpChanged = att.joined && hpNow !== (att.hpSent ?? hpNow);
+      if (hpChanged) att.hpSent = hpNow;
       ws.serializeAttachment(att);
       if (att.joined) this.broadcast({ t: 'pose', id: att.id, ...att.pose }, ws);
+      if (hpChanged) this.broadcast({ t: 'hp', id: att.id, hp: att.f.hp, by: '' });
       return;
     }
     if (msg.t === 'peace') {                        // peaceful: cannot shoot or be shot (checked on every shot)
@@ -377,6 +383,7 @@ export class Island extends DurableObject<Env> {
       if ('refused' in r) return;
       ws.serializeAttachment(att);
       target.serializeAttachment(ta);
+      ta.hpSent = Math.round(ta.f.hp); target.serializeAttachment(ta);
       this.broadcast({ t: 'hp', id: ta.id, hp: ta.f.hp, by: att.id, part: m.part });
       if (r.killed) { this.freeSeat(target, ta); this.broadcast({ t: 'kill', id: ta.id, by: att.id, part: m.part }); }
       return;
@@ -387,7 +394,7 @@ export class Island extends DurableObject<Env> {
       const others = this.ctx.getWebSockets().filter((w) => w !== ws).map((w) => (w.deserializeAttachment() as Att | null)?.f)
         .filter((f): f is Fighter => !!f?.pose && !f.deadAt).map((f) => f.pose!);
       const i = pickSpawn(others);
-      respawn(att.f, now);
+      respawn(att.f, now); att.hpSent = Math.round(att.f.hp);
       ws.serializeAttachment(att);
       this.broadcast({ t: 'spawn', id: att.id, i });
       return;

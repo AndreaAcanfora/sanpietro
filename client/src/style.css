@@ -43,7 +43,6 @@ body.touch, body.touch canvas { touch-action: none; -webkit-user-select: none; u
 .tb.down, .tb.active { background: rgba(240,194,122,.6); }
 #t-jump { right: calc(24px + env(safe-area-inset-right)); bottom: 28px; }
 #t-down { right: calc(110px + env(safe-area-inset-right)); bottom: 24px; }
-#t-fly { right: calc(34px + env(safe-area-inset-right)); bottom: 118px; }
 body.touch #places { min-width: 0; width: min(420px, 90vw); max-height: 80vh; }
 body.touch #places button { padding: 9px 8px; }
 #rotate { display: none; }
@@ -52,7 +51,7 @@ body.touch #places button { padding: 9px 8px; }
 }
 body.touch #clock { right: calc(170px + env(safe-area-inset-right)); }
 
-#t-toast { position: fixed; top: 80px; left: 50%; transform: translateX(-50%); padding: 6px 14px; border-radius: 16px; background: rgba(10,25,40,.75); color: #fff; font: 600 15px system-ui; }
+#t-toast { position: fixed; z-index: 40; top: 80px; left: 50%; transform: translateX(-50%); padding: 6px 14px; border-radius: 16px; background: rgba(10,25,40,.75); color: #fff; font: 600 15px system-ui; }
 #t-toast[hidden] { display: none; }
 body.touch #clock { right: calc(236px + env(safe-area-inset-right)); }
 #ios-full { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgba(10,25,40,.6); }
@@ -70,7 +69,6 @@ body.touch #minimap { left: calc(12px + env(safe-area-inset-left)); bottom: 10px
 #editor a { color: #f0c27a; }
 body.touch #editor { bottom: 8px; padding: 6px 8px; }
 body.touch #editor button { pointer-events: auto; margin: 2px; min-width: 44px; height: 40px; border-radius: 8px; border: 1px solid #fff5; background: #0008; color: #fff; font: 600 15px system-ui; touch-action: none; }
-#t-edit { left: calc(12px + env(safe-area-inset-left)); top: 16px; }
 #editor .net { font-size: 12px; opacity: .85; }
 #name { width: 220px; padding: 8px 10px; border-radius: 8px; border: 1px solid #fff6; background: #0007; color: #fff; font: 600 16px system-ui; }
 #name.need { border-color: #f0c27a; box-shadow: 0 0 0 2px #f0c27a88; }
@@ -89,13 +87,13 @@ body.touch #chat { bottom: 150px; width: min(300px, 38vw); font-size: 12px; }
 #chat div.old { opacity: 0; }
 #chat-input { position: fixed; left: calc(14px + env(safe-area-inset-left)); bottom: 196px; width: min(360px, 40vw); padding: 6px 10px; border-radius: 8px; border: 1px solid #fff6; background: rgba(10,25,40,.85); color: #fff; font: 14px system-ui; z-index: 30; }
 #chat-input[hidden] { display: none; }
-#t-chat { left: calc(76px + env(safe-area-inset-left)); top: 16px; }
+#t-chat { left: calc(12px + env(safe-area-inset-left)); top: 16px; }
+#t-settings { right: calc(24px + env(safe-area-inset-right)); top: 16px; }
 #chat-hint { position: fixed; left: calc(14px + env(safe-area-inset-left)); bottom: 212px; font: 11px system-ui; opacity: .6; text-shadow: 0 1px 2px #000; pointer-events: none; z-index: 4; }
 body.touch #chat-hint { bottom: 136px; }
 .tb[hidden] { display: none; }
-#t-mic { left: calc(140px + env(safe-area-inset-left)); top: 16px; }
 /* phones: the clock goes under the place name (they overlapped) */
-body.touch #clock { right: auto; left: 50%; transform: translateX(-50%); top: 34px; font-size: 13px; opacity: .9; }
+body.touch #clock { right: auto; left: 50%; transform: translateX(-50%); top: 34px; font-size: 13px; opacity: .9; pointer-events: none; }
 body.touch #place { font-size: 14px; top: 10px; max-width: 46vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* ---- loading screen (loading.ts) ---- */
 #loading { position: fixed; inset: 0; z-index: 100; background: #120a1e; overflow: hidden; transition: opacity .8s; }
@@ -120,9 +118,6 @@ body.touch #place { font-size: 14px; top: 10px; max-width: 46vw; white-space: no
 #loading .bar { margin-top: 12px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.2); overflow: hidden; max-width: 460px; }
 #loading .bar i { display: block; height: 100%; width: 35%; border-radius: 2px; background: #ff5fa8; animation: lbar 1.4s ease-in-out infinite; }
 @keyframes lbar { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }
-#t-top { position: fixed; top: 16px; right: calc(24px + env(safe-area-inset-right)); display: flex; gap: 10px; flex-direction: row; }
-#t-top .tb { position: static; }
-#t-top .tb[hidden] { display: none; }
 #underwater { position: fixed; inset: 0; pointer-events: none; z-index: 1; background: radial-gradient(ellipse at 50% 30%, rgba(40,140,150,.10), rgba(0,40,55,.45)); }
 #underwater[hidden] { display: none; }
 
@@ -255,7 +250,7 @@ body.riding #car-hint { bottom: 240px; }
 body.touch.riding #car-hint { bottom: 170px; font-size: 12px; }
 body.riding #vitals, body.riding #cross, body.riding #hitmark { display: none; }
 body.touch.riding #t-exit { display: block; right: calc(24px + env(safe-area-inset-right)); bottom: 196px; }
-body.touch.riding #t-jump, body.touch.riding #t-down, body.touch.riding #t-fly, body.touch.riding #t-fire, body.touch.riding #t-aim,
+body.touch.riding #t-jump, body.touch.riding #t-down, body.touch.riding #t-fire, body.touch.riding #t-aim,
 body.touch.riding #t-reload, body.touch.riding #t-car { display: none; }
 #t-car { right: calc(118px + env(safe-area-inset-right)); bottom: 196px; width: 70px; height: 70px; font-size: 32px; }
 #t-exit, #t-hb, #t-horn, #t-lights { display: none; }
@@ -263,7 +258,7 @@ body.touch.driving #t-exit { display: block; right: calc(24px + env(safe-area-in
 body.touch.driving #t-hb { display: block; right: calc(24px + env(safe-area-inset-right)); bottom: 28px; width: 84px; height: 84px; font-size: 34px; }
 body.touch.driving #t-horn { display: block; right: calc(124px + env(safe-area-inset-right)); bottom: 36px; }
 body.touch.driving #t-lights { display: block; right: calc(124px + env(safe-area-inset-right)); bottom: 108px; }
-body.touch.driving #t-jump, body.touch.driving #t-down, body.touch.driving #t-fly, body.touch.driving #t-fire, body.touch.driving #t-aim,
+body.touch.driving #t-jump, body.touch.driving #t-down, body.touch.driving #t-fire, body.touch.driving #t-aim,
 body.touch.driving #t-reload, body.touch.driving #t-car { display: none; }
 
 /* controller and racing wheel (gamepad.ts): connection toast and pause-card settings */
@@ -317,7 +312,6 @@ body.touch #players .prow { flex-wrap: wrap; }
 #emote-menu button { padding: 9px 14px; border-radius: 999px; border: 1px solid #fff5; background: #0006; color: #fff;
   font: 600 14px system-ui; cursor: pointer; }
 #emote-menu button:hover { background: #f0c27a; color: #1a1207; }
-#t-emote { left: calc(204px + env(safe-area-inset-left)); top: 16px; }
 
 /* pause card: server + social controls */
 #p-server h2 { margin: 10px 0 6px; font-size: 15px; }
@@ -349,3 +343,20 @@ body.touch #nav-hud button { padding: 11px 12px; }
 #places .place-row button:first-child { flex: 1; min-width: 0; }
 #places .place-nav { width: auto; flex: none; font-size: 15px; padding: 5px 8px; border-radius: 8px; }
 #places .place-nav:hover { background: #1a7bff55; }
+
+/* settings card on phones (⚙): every button that used to crowd the top of the HUD, in a readable grid.
+   The top of the screen keeps only 💬 chat and ⚙; the clock and place name are display-only. */
+#p-touch { display: none; }
+body.touch #p-touch { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0 2px; }
+.set-btn { padding: 8px 10px; border-radius: 12px; border: 1px solid #fff5; background: #0006; color: #fff;
+  font: 600 14px system-ui; text-align: left; cursor: pointer; touch-action: manipulation; }
+.set-btn.active { background: rgba(240,194,122,.55); border-color: #f0c27a; }
+.set-btn[hidden] { display: none; }
+#p-close { display: none; }
+body.touch #pause .card { position: relative; width: min(560px, 94vw); box-sizing: border-box; padding: 10px 14px; }
+body.touch #pause h1 { font-size: 19px; }
+body.touch #p-me { margin: 2px 0; }
+body.touch #p-close { display: block; position: absolute; top: 8px; right: 8px; width: 40px; height: 40px; border-radius: 50%;
+  border: 1px solid #fff5; background: #0006; color: #fff; font-size: 17px; cursor: pointer; }
+body.touch #pause .go, body.touch #p-keys { display: none; }
+body.touch #p-social .hint2, body.touch #p-social button[data-soc="peace"] { display: none; }   /* peaceful is a settings row above */

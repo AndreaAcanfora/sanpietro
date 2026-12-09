@@ -125,8 +125,12 @@ make dev           # http://localhost:5173
 ```
 
 Controls: click to enter, `W A S D` move, `Shift` run, `Space` jump (up when flying or under water),
-`C` down when flying, dive in the sea, `F` free fly, `M` map and places (or a click on the minimap; 🗺 on phones),
-`H` technical panel, `P` FPS counter on/off (on by default, remembered; the FPS button on phones),
+`C` down when flying, dive in the sea, `F` free fly, `M` map and places (or a click on the minimap),
+`H` technical panel, `P` FPS counter on/off (on by default, remembered),
+On phones the top of the HUD keeps only 💬 chat and ⚙ settings: map, fly, view, FPS, fullscreen, microphone,
+emotes, the object editor, day/night and peaceful mode 🕊 all live in ⚙. The reload button appears only
+when the magazine is not full, and peaceful mode hides the aim, reload and fire buttons. Health lost to
+being shot comes back slowly on its own (4 hp/s after 5 s without a hit; the server keeps the number),
 `O` or the symbol beside the HUD clock (🌓 shared cycle, ☀️ day, 🌙 night) sets the time of day for you only, remembered,
 `J` autopilot (with a destination set on the map), `K` cancels the destination,
 `[` `]` one hour back/forward,

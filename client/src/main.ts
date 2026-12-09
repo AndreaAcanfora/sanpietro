@@ -6,7 +6,7 @@ import { DayNight, loadLamps } from './daynight';
 import { Heroes } from './hero';
 import type { Circle, Segment } from './colliders';
 import { Models, modelHideBoxes, modelShapes } from './models';
-import { enterLandscape, isTouch, setupTouch } from './touch';
+import { enterLandscape, isTouch, setupTouch, toSettings } from './touch';
 import { Character } from './character';
 import { characterById, characterThumb, characterUrl, loadTemplate } from './characters';
 import { Account } from './account';
@@ -356,6 +356,7 @@ async function main() {
   const toggleFps = () => {
     const on = fpsCounter.toggle();
     const b = document.getElementById('t-fps');
+    if (b) b.textContent = on ? 'FPS Contatore FPS: sì' : 'FPS Contatore FPS: no';
     b?.classList.toggle('active', on);
     b?.setAttribute('aria-pressed', String(on));
     return on;
@@ -390,7 +391,8 @@ async function main() {
   const keys = document.getElementById('keys') as HTMLTemplateElement | null;
   if (keys) $('p-keys').appendChild(keys.content.cloneNode(true));
   pause.addEventListener('click', (e) => { const el = e.target as HTMLElement;
-    if (el.id !== 'p-home' && !el.closest('#pad-settings,#p-server,#p-social')) { gunAudio.resume(); drive?.audio.resume(); lock(); } });
+    if (touch && (el === pause || el.id === 'p-close')) { pause.hidden = true; return; }   // ⚙ settings, closed by ✕ or outside
+    if (el.id !== 'p-home' && !el.closest('#pad-settings,#p-server,#p-social,#p-touch')) { gunAudio.resume(); drive?.audio.resume(); lock(); } });
   $('p-home').addEventListener('click', () => { askStartScreen(); location.reload(); });
   const pauseTitle = pause.querySelector('h1')!;
   document.addEventListener('pointerlockchange', () => {
@@ -521,6 +523,11 @@ async function main() {
     clockEl.title = `Ora per te: ${label.toLowerCase()}. Tocca per ${next}`;
     clockEl.setAttribute('aria-label', `Ora per te: ${label}. Tocca per ${next}. Cambia solo la tua vista`);
   };
+  const dayNightBtn = document.createElement('button');
+  dayNightBtn.id = 'p-daynight'; dayNightBtn.type = 'button';
+  const showDayNightBtn = () => {
+    dayNightBtn.textContent = inPrivate() ? `${clockIconEl.textContent} Ora per tutti` : `${TIME_MODES[timePref].icon} Ora per te: ${TIME_MODES[timePref].label}`;
+  };
   const toggleTimePref = () => {
     if (inPrivate()) { chat?.add(`Ora per tutti: ${cycleTime()}`); return; }
     timePref = nextTimePreference(timePref);
@@ -530,6 +537,8 @@ async function main() {
     chat?.add(`Ora per te: ${TIME_MODES[timePref].label} (solo per te)`);
   };
   clockEl.addEventListener('click', (e) => { toggleTimePref(); (e.currentTarget as HTMLButtonElement).blur(); });
+  dayNightBtn.addEventListener('touchend', (e) => { e.preventDefault(); toggleTimePref(); showDayNightBtn(); });
+  showDayNightBtn();
   showTimePref();
   applyTimePref(true);
   const setSharedTime = (h: number | null, speed = 0) => {
@@ -556,10 +565,21 @@ async function main() {
     if (e.code === 'KeyY' && canSetTime()) chat?.add(`Ora per tutti: ${cycleTime()}`);
     else if (e.code === 'KeyO') toggleTimePref();
   });
-  if (touch) setupTouch(player, canvas, toggleMenu, (() => (canSetTime() ? cycleTime() : '')) as () => string, () => character.toggleView(), { toggle: toggleFps, enabled: fpsCounter.enabled });
+  if (touch) {
+    setupTouch(player, canvas, toggleMenu, (() => (canSetTime() ? cycleTime() : '')) as () => string,
+      () => character.toggleView(), { toggle: toggleFps, enabled: fpsCounter.enabled },
+      () => { pauseTitle.textContent = 'Impostazioni'; pause.hidden = false; showDayNightBtn(); });
+    // the rest of the old top row goes into ⚙ too: day/night (the clock itself is display-only on phones)
+    // and the object editor's ✎, which closes the card when it opens the editor
+    toSettings(dayNightBtn);
+    const editBtn = document.getElementById('t-edit') as HTMLButtonElement | null;
+    if (editBtn) { toSettings(editBtn, '✎ Modifica oggetti'); editBtn.addEventListener('touchend', () => { pause.hidden = true; }); }
+    const flyBtn = document.getElementById('t-fly');
+    flyBtn?.addEventListener('touchend', () => { pause.hidden = true; });   // flying starts at once, card away
+  }
   const showAdmin = () => { const b = document.getElementById('t-time'); if (b && canSetTime()) b.hidden = false; };
   showAdmin();
-  if (sync) sync.onAdmin = () => { showAdmin(); chat?.add('Sei l’admin: Y (☀ sul telefono) cambia giorno e notte per tutti'); };
+  if (sync) sync.onAdmin = () => { showAdmin(); chat?.add('Sei l’admin: Y (☀ nelle impostazioni sul telefono) cambia giorno e notte per tutti'); };
   showAdmin();   // in a private server the ☀ button is everybody's
 
   // multiplayer: the other players, what they carry, the chat
@@ -680,9 +700,12 @@ async function main() {
   let micBtn: HTMLButtonElement | undefined;
   (window as unknown as { sanpietro: unknown }).sanpietro = { voice, sync, daynight, editor };   // for the browser console and tests
   if (voice && touch) {
-    micBtn = document.createElement('button'); micBtn.id = 't-mic'; micBtn.className = 'tb'; micBtn.textContent = '🎤';
-    micBtn.addEventListener('touchend', (e) => { e.preventDefault(); voice.toggle().then(() => micBtn!.classList.toggle('active', voice.enabled)); });
-    document.body.appendChild(micBtn);
+    micBtn = document.createElement('button'); micBtn.id = 't-mic';
+    micBtn.addEventListener('touchend', (e) => { e.preventDefault(); voice.toggle().then(() => {
+      micBtn!.classList.toggle('active', voice.enabled);
+      micBtn!.textContent = voice.enabled ? '🎤 Microfono: sì' : '🎤 Microfono: no';
+    }); });
+    toSettings(micBtn, '🎤 Microfono: no');
   }
   // emotes (B or 😀, keys 1-4): wave, point, sit (on a bench or chair nearby, else on the ground), dance;
   // the others see them through the pose (e/q). Moving, aiming, driving, editing or dying cancels.
@@ -797,9 +820,9 @@ async function main() {
   });
   if (touch) {
     const b = document.createElement('button');
-    b.id = 't-emote'; b.className = 'tb'; b.textContent = '😀';
-    b.addEventListener('touchend', (e) => { e.preventDefault(); toggleEmoteMenu(); });
-    document.body.appendChild(b);
+    b.id = 't-emote';
+    b.addEventListener('touchend', (e) => { e.preventDefault(); pause.hidden = true; toggleEmoteMenu(true); });
+    toSettings(b, '😀 Emote e foto');
   }
   addEventListener('keydown', (e) => {
     if (!entered || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.repeat) return;
@@ -825,6 +848,8 @@ async function main() {
       <input id="p-code" placeholder="Codice amico" autocomplete="off" maxlength="40">
       <button type="button" data-srv="join">Join</button>
       ${roomChoice ? '<button type="button" data-srv="copy">Copia invito</button><button type="button" data-srv="global">Globale</button>' : ''}</div>${timeBtns}`;
+    const peaceBtn = document.getElementById('p-peace');
+    if (peaceBtn) { peaceBtn.textContent = peaceful ? '🕊 Modalità pacifica: sì' : '🕊 Modalità pacifica: no'; peaceBtn.classList.toggle('active', peaceful); }
     soc.innerHTML = `<div class="prow2"><button type="button" data-soc="peace">${peaceful ? '🕊 Pacifico: sì' : '🕊 Pacifico: no'}</button>
       <button type="button" data-soc="photo">📷 Foto</button>
       <span class="hint2">B: emote (1 saluta, 2 indica, 3 siediti, 4 balla) · M: amici sulla mappa</span></div>`;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import {
-  applyHit, canRespawn, canShoot, damageFor, FIRE_GAP, hitPlayer, MAG, MAX_HP, newFighter, pickSpawn, Pistol, PROTECT,
+  applyHit, canRespawn, canShoot, damageFor, FIRE_GAP, hitPlayer, MAG, MAX_HP, newFighter, pickSpawn, Pistol, PROTECT, regen, REGEN_DELAY, REGEN_RATE,
   RANGE, RELOAD, RESPAWN_DELAY, respawn, SPAWNS,
 } from '../src/combat';
 import { Animator, EMOTE_DURATIONS, EMOTES, extraClips, gripMatrix, legTurn, restOf } from '../src/anims';
@@ -332,5 +332,33 @@ describe('emotes', () => {
     expect(up.at('LeftHand').y).toBeGreaterThan(flat.at('LeftHand').y + 0.15);
     const down = emoter(); down.a.emotePitch = -0.6; down.a.setEmote(EMOTES.point, 1); down.run(0.8);
     expect(down.at('LeftHand').y).toBeLessThan(flat.at('LeftHand').y - 0.15);
+  });
+});
+
+describe('health regeneration', () => {
+  it('waits after the last hit, then heals slowly up to full', () => {
+    const f = newFighter(0);
+    const shooter = newFighter(0);
+    shooter.pose = { x: 0, y: 0, z: 10 }; f.pose = { x: 0, y: 0, z: 0 };
+    const r = applyHit(shooter, f, 'body', 10_000);
+    expect('dmg' in r && f.hp).toBe(75);
+    expect(regen(f, 10_000 + REGEN_DELAY * 1000 - 1)).toBe(75);          // still waiting
+    expect(regen(f, 10_000 + (REGEN_DELAY + 1) * 1000)).toBe(75 + REGEN_RATE);
+    expect(regen(f, 10_000 + (REGEN_DELAY + 3) * 1000)).toBe(75 + 3 * REGEN_RATE);
+    expect(regen(f, 10_000 + 600_000)).toBe(MAX_HP);                     // capped at full
+    expect(regen(f, 10_000 + 900_000)).toBe(MAX_HP);
+  });
+
+  it('a new hit restarts the wait, and the dead do not regenerate', () => {
+    const f = newFighter(0);
+    const shooter = newFighter(0);
+    shooter.pose = { x: 0, y: 0, z: 10 }; f.pose = { x: 0, y: 0, z: 0 };
+    applyHit(shooter, f, 'body', 0);
+    expect(regen(f, (REGEN_DELAY + 2) * 1000)).toBeGreaterThan(75);       // healing
+    applyHit(shooter, f, 'legs', (REGEN_DELAY + 2) * 1000);              // hit again mid-heal
+    const hp = f.hp;
+    expect(regen(f, (REGEN_DELAY + 2) * 1000 + REGEN_DELAY * 1000 - 1)).toBe(hp);
+    f.hp = 0; f.deadAt = 50_000;
+    expect(regen(f, 500_000)).toBe(0);
   });
 });

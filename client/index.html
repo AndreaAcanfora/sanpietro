@@ -87,8 +87,13 @@
     <!-- in the game (Esc): the pause card; name and character are shown, not changed -->
     <div id="pause" hidden>
       <div class="card">
+        <button id="p-close" type="button" aria-label="Chiudi">✕</button>
         <h1>Pausa</h1>
         <p id="p-me"></p>
+        <!-- phones: every button that used to crowd the top of the HUD lives here (touch.ts, main.ts) -->
+        <div id="p-touch">
+          <button id="p-peace" type="button" class="set-btn" data-soc="peace">🕊 Modalità pacifica: no</button>
+        </div>
         <div id="p-server"></div>
         <div id="p-social"></div>
         <p class="go">Clicca per continuare</p>
@@ -118,10 +123,11 @@
         <tr><td>H</td><td>pannello tecnico</td></tr>
         <tr><td>Controller</td><td>stick sinistro muoviti, stick destro camera, A salta, B tuffati (in auto scendi), X ruba/sali e scendi dall’auto, Y visuale, RB o L3 corri, LT mira, RT spara, LB ricarica, Back mappa, Start pausa, R3 volo, D-pad giù microfono; in auto stick sterza, RT gas, LT freno e retro, A freno a mano, D-pad su autopilot</td></tr>
         <tr><td>Volante</td><td>in auto: volante sterza, pedali gas e freno, pulsante 0 freno a mano, X scendi, Y visuale, palette guarda a sinistra/destra, pulsante 12 autopilot, Back mappa, Start pausa; sensibilità, zone morte, inversione e calibrazione pedali nella scheda Pausa</td></tr>
-        <tr><td>P</td><td>contatore FPS: mostra o nascondi (sul telefono: pulsante FPS)</td></tr>
+        <tr><td>P</td><td>contatore FPS: mostra o nascondi (sul telefono: ⚙ Impostazioni)</td></tr>
         <tr><td>O</td><td>ora per te: 🌓 ciclo automatico, ☀️ giorno, 🌙 notte (anche toccando il simbolo accanto all’orologio; cambia solo la tua vista, non quella degli altri). In un server privato cambia l’ora per tutti</td></tr>
         <tr><td>B / 1–4</td><td>emote: 1 saluta, 2 indica, 3 siediti (su una panchina o sedia vicina, o a terra), 4 balla; muoviti per smettere</td></tr>
         <tr><td>Server</td><td>si parte sul server globale; in alto nel caricamento <b>Nuovo server</b> crea un server privato con un codice da dare agli amici, <b>Join</b> entra con il loro codice. Nel privato Y cambia l’ora per tutti. Dalla pausa: server, ora e modalità pacifica 🕊</td></tr>
+        <tr><td>Telefono</td><td>in alto solo 💬 chat e ⚙ impostazioni: dentro ⚙ ci sono mappa, volo ✈, visuale, FPS, microfono, emote, editor, giorno/notte e modalità pacifica 🕊. La vita persa perché ti hanno sparato torna da sola, piano, dopo qualche secondo senza colpi</td></tr>
       </table>
     </template>
     <div id="places" hidden></div>
