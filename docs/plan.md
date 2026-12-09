@@ -171,6 +171,18 @@ crossings, tree rows) need no correction. The orthophoto also has local distorti
 (Via Vittorio Emanuele looks less slanted than it is): positions are checked on the 2008 LiDAR, which
 is the reference; the orthophoto is used for what the LiDAR cannot show (markings, colours, materials).
 
+### The Cine Teatro Cavallera
+
+Palazzo Cavallera (DBGT EDIFC_89338, "Casa del Proletariato", 1920-22) as a model with its inside
+(`assets/src/cavallera.py` -> `assets/models/cineteatro_cavallera`): the four rubble-stone fronts from the open
+Commons photos (west, the cinema's entrance; east, on the port, with the restaurant da Andrea, its awning, glass
+dehors and two Canary palms; north with the clipped ficus), the roofs from the orthophoto and the LiDAR; inside,
+from the historic photo on the building's information panel: the foyer with the box office, the stalls, three
+tiers of galleries on cast-iron columns, the proscenium with its painted frieze, the stage with the screen, the
+restaurant. Walkable with `deck` shapes (galleries, stair landings and flights) and walls with a `bottom` (the
+galleries' parapets): `client/test/cavallera.test.ts` walks from the doors to each gallery and onto the stage.
+The south front (no open photo) is drawn like the north one; the shops of the north wing are closed.
+
 ## Open questions
 
 - Licence text of the regional DTM/DSM and of the 2022 coastal orthophoto (the WCS
