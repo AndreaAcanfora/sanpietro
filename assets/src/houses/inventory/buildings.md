@@ -108,7 +108,8 @@ Parked cars are in 4248-4250, 4268, 4269, 4279-4285, 4290, 4293, 4302, 4311, 431
 cars usually park, in the shares of classes and colours of the photos, not a record of any real car. Along the
 seafront (Lungomare, sea side) 78 more are parked in herringbone (source `ortho`): three rows of stalls broken by the
 zebra crossings and the kiosk, 2.47 m apart, slanted 8° off square with the nose to the promenade kerb, as measured
-on the regional orthophoto (Regione Sardegna, volo costa 2022, 10 cm/px); 85 % of the stalls are taken.
+on the regional orthophoto (Regione Sardegna, volo costa 2022, 10 cm/px); each of the 88 stalls is taken with a
+chance of 85 % (78 are).
 
 All of them are drawn by the game's fleet (`client/src/car/fleet.ts`, instanced, from
 `client/public/world/cars/parked.json` written by `pipeline/build_cars.py`), and the player can steal one, drive it
