@@ -30,7 +30,7 @@
     <div id="hud"></div>
     <div id="fps" aria-hidden="true"></div>
     <div id="place"></div>
-    <div id="clock"></div>
+    <button id="clock" type="button" title="Ora per te: ciclo automatico. Tocca per il giorno"><span id="clock-icon" aria-hidden="true">🌓</span><span id="clock-time"></span></button>
     <!-- start screen (start.ts): shown while the island loads behind it; nobody enters before confirming a name and a character -->
     <div id="start">
       <div class="card">
@@ -84,6 +84,7 @@
         <tr><td>Controller</td><td>stick sinistro muoviti, stick destro camera, A salta, B tuffati (in auto scendi), X ruba/sali e scendi dall’auto, Y visuale, RB o L3 corri, LT mira, RT spara, LB ricarica, Back mappa, Start pausa, R3 volo, D-pad giù microfono; in auto stick sterza, RT gas, LT freno e retro, A freno a mano</td></tr>
         <tr><td>Volante</td><td>in auto: volante sterza, pedali gas e freno, pulsante 0 freno a mano, X scendi, Y visuale, palette guarda a sinistra/destra, Back mappa, Start pausa; sensibilità, zone morte, inversione e calibrazione pedali nella scheda Pausa</td></tr>
         <tr><td>P</td><td>contatore FPS: mostra o nascondi (sul telefono: pulsante FPS)</td></tr>
+        <tr><td>O</td><td>ora per te: 🌓 ciclo automatico, ☀️ giorno, 🌙 notte (anche toccando il simbolo accanto all’orologio; cambia solo la tua vista, non quella degli altri)</td></tr>
       </table>
     </template>
     <div id="places" hidden></div>

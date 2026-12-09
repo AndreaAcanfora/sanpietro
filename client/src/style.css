@@ -5,7 +5,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #9fb8cc; fon
 /* the FPS counter (fps.ts): a small pill under the place name, never in the way of prompts or buttons */
 #fps { position: fixed; top: 38px; left: 50%; transform: translateX(-50%); padding: 3px 9px; border-radius: 999px; background: rgba(10,25,40,.55); font: 600 12px ui-monospace, monospace; text-shadow: 0 1px 2px #000; pointer-events: none; z-index: 5; }
 #fps[hidden] { display: none; }
-body.touch #fps { top: 58px; font-size: 11px; }
+body.touch #fps { top: 70px; font-size: 11px; }
 #t-fps { font: 700 13px ui-monospace, monospace; }
 #place { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); font-size: 15px; text-shadow: 0 1px 3px #000a; pointer-events: none; }
 #credits { margin: 12px 0 0; font-size: 10px; line-height: 1.4; opacity: .7; max-width: 520px; }
@@ -22,7 +22,10 @@ body.touch #fps { top: 58px; font-size: 11px; }
 #places h2 { margin: 4px 8px 8px; font-size: 15px; }
 #places small { opacity: .55; margin-left: 6px; }
 #places input { width: calc(100% - 16px); margin: 0 8px 8px; padding: 6px 8px; border-radius: 6px; border: 1px solid #fff4; background: #0006; color: #fff; font: inherit; }
-#clock { position: fixed; top: 10px; right: 12px; font: 600 15px ui-monospace, monospace; text-shadow: 0 1px 3px #000a; pointer-events: none; }
+/* the clock, with the day/night symbol (time-mode.ts): a button, 🌓 cycle / ☀️ day / 🌙 night, local only */
+#clock { position: fixed; top: 8px; right: 12px; display: flex; align-items: center; gap: 5px; padding: 3px 10px; border: 1px solid rgba(255,255,255,.25); border-radius: 999px; background: rgba(10,25,40,.55); color: #fff; font: 600 15px ui-monospace, monospace; text-shadow: 0 1px 3px #000a; cursor: pointer; z-index: 6; }
+#clock:hover, #clock:focus-visible { background: rgba(40,60,80,.75); outline: none; }
+#clock-icon { font-size: 15px; line-height: 1; }
 
 /* ---- touch controls (touch.ts) ---- */
 body.touch, body.touch canvas { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }

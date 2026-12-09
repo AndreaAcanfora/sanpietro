@@ -21,7 +21,7 @@ export function setupTouch(player: Player, canvas: HTMLCanvasElement, toggleMenu
     <button id="t-down" class="tb" hidden>⤓</button>
     <button id="t-fly" class="tb">✈</button>
     <button id="t-menu" class="tb" title="Mappa e luoghi">🗺</button>
-    <button id="t-time" class="tb">☀</button>
+    <button id="t-time" class="tb" title="Ora per tutti (admin)">☀</button>
     <button id="t-view" class="tb">👁</button>
     <button id="t-fps" class="tb" title="Contatore FPS" aria-pressed="false">FPS</button>
     <button id="t-full" class="tb">⛶</button>
