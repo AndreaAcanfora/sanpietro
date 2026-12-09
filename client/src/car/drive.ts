@@ -172,6 +172,14 @@ export class Driving {
     return s === STEP.close || s === STEP.slide || s === STEP.hotwire || s === STEP.crank || s === STEP.drive || s === STEP.outSlide || s === STEP.outOpen;
   }
   get driving() { return this.step === STEP.drive; }
+  /** put the driven car back at (x, z) facing yaw, stopped, engine on (Paolino's race restart) */
+  teleport(x: number, z: number, yaw: number) {
+    if (!this.car || this.step !== STEP.drive) return false;
+    this.car.place(x, z, yaw, this.d.world);
+    this.car.engine = 'on';
+    this.stopping = false;
+    return true;
+  }
 
   // ---------------------------------------------------------------------------------------------- input
   /**

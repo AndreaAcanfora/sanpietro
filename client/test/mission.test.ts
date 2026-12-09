@@ -6,13 +6,13 @@ describe("Paolino's race: statue to La Caletta", () => {
     expect(RACE_START.name).toContain('Statua');
     expect(RACE_FINISH.name).toBe('La Caletta');
     expect(RACE_ROUTE).toEqual([...RACE_CHECKPOINTS, RACE_FINISH]);
-    expect(RACE_CHECKPOINTS.length).toBeGreaterThanOrEqual(8);
+    expect(RACE_CHECKPOINTS.length).toBeGreaterThanOrEqual(18);
     // each leg is a drivable stretch, none a teleport across the island
     let prev = RACE_START;
     for (const cp of RACE_ROUTE) {
       const leg = Math.hypot(cp.x - prev.x, cp.z - prev.z);
-      expect(leg).toBeGreaterThan(200);
-      expect(leg).toBeLessThan(1600);
+      expect(leg).toBeGreaterThan(120);
+      expect(leg).toBeLessThan(900);
       prev = cp;
     }
   });

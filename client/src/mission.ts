@@ -11,22 +11,17 @@ import * as THREE from 'three';
  * you talk to him.
  */
 
-export interface Checkpoint { x: number; z: number; name: string }
+export interface Checkpoint { x: number; z: number; name?: string }
 
 /** the start, on the road beside the statue (Piazza Carlo Emanuele III) */
 export const RACE_START: Checkpoint = { x: 3429.2, z: -614.4, name: 'Statua di Carlo Emanuele III' };
-/** on the road to La Caletta, about every 650 m (nav.json route: Via Roma, Berlinguer, SP103, SP102) */
+/** on the road to La Caletta, about every 350 m (nav.json route: Via Roma, Berlinguer, SP103, SP102) */
 export const RACE_CHECKPOINTS: Checkpoint[] = [
-  { x: 3108.8, z: -182.4, name: 'Via Enrico Berlinguer' },
-  { x: 2845.4, z: 433.8, name: 'SP103' },
-  { x: 2705.9, z: 1076.7, name: 'SP103' },
-  { x: 2408.8, z: 1587.3, name: 'SP102' },
-  { x: 1835.5, z: 1887.2, name: 'SP102' },
-  { x: 1356.7, z: 2220.3, name: 'SP102' },
-  { x: 776.6, z: 2329.8, name: 'SP102' },
-  { x: 160.9, z: 2193.6, name: 'SP102' },
-  { x: -169.0, z: 2505.5, name: 'SP102' },
-  { x: -510.8, z: 2769.1, name: 'SP102' },
+  { x: 3286.1, z: -378.9 }, { x: 3077.5, z: -148.4 }, { x: 2927.6, z: 189.4 }, { x: 2811, z: 533 },
+  { x: 2745.3, z: 880.7 }, { x: 2701.5, z: 1235 }, { x: 2470.6, z: 1462.4 }, { x: 2211.8, z: 1708.9 },
+  { x: 1879.3, z: 1856.5 }, { x: 1664, z: 2122.8 }, { x: 1356.7, z: 2220.3 }, { x: 1002, z: 2183.9 },
+  { x: 686.7, z: 2309.4 }, { x: 358.8, z: 2212.3 }, { x: 42.1, z: 2154.5 }, { x: -152.3, z: 2369.9 },
+  { x: -283.4, z: 2690 }, { x: -462.3, z: 2844.7 }, { x: -644.5, z: 2544.8 },
 ];
 export const RACE_FINISH: Checkpoint = { x: -772.9, z: 2407.3, name: 'La Caletta' };
 export const RACE_ROUTE: Checkpoint[] = [...RACE_CHECKPOINTS, RACE_FINISH];
@@ -56,6 +51,8 @@ export interface MissionDeps {
   player: () => { x: number; z: number };
   car: () => { x: number; z: number; speed: number } | null;
   heightAt: (x: number, z: number) => number;
+  /** put the driven car back at the start, facing the first checkpoint */
+  restartCar: (x: number, z: number, yaw: number) => boolean;
 }
 
 export class RaceMission {
@@ -70,6 +67,7 @@ export class RaceMission {
   private readonly panel: HTMLDivElement;
   private readonly hud: HTMLDivElement;
   private readonly big: HTMLDivElement;
+  private readonly tools: HTMLDivElement;
 
   constructor(private d: MissionDeps) {
     const ringGeo = new THREE.TorusGeometry(9, 0.45, 10, 40);
@@ -91,6 +89,11 @@ export class RaceMission {
     this.panel = mk('npc-panel');
     this.hud = mk('race-hud');
     this.big = mk('race-big');
+    this.tools = mk('race-tools');
+    this.tools.innerHTML = '<button id="race-restart" title="Riavvia la gara">↻</button>' +
+      '<button id="race-cancel" title="Annulla la gara">✕</button>';
+    this.tools.querySelector('#race-restart')!.addEventListener('click', () => this.restart());
+    this.tools.querySelector('#race-cancel')!.addEventListener('click', () => this.cancel());
     addEventListener('keydown', (e) => {
       if (e.code === 'KeyE' && this.nearNpc && this.panel.hidden) this.talk();
       if (e.code === 'Escape') this.panel.hidden = true;
@@ -140,6 +143,7 @@ export class RaceMission {
     const p = this.d.player(), npc = this.d.npcSpot(), car = this.d.car();
     this.nearNpc = Math.hypot(p.x - npc.x, p.z - npc.z) < 5.5 && !car;
     this.prompt.hidden = !this.nearNpc || !this.panel.hidden;
+    this.tools.hidden = this.phase === 'idle' || this.phase === 'done';
     if (this.ring.visible) this.ring.rotation.z += dt * 0.8;
 
     if (this.phase === 'toStart') {
@@ -176,9 +180,25 @@ export class RaceMission {
       }
       const target = RACE_ROUTE[this.next];
       this.say(`⏱️ <b>${formatTime(this.time)}</b> · checkpoint ${this.next}/${RACE_ROUTE.length} · ` +
-        `${target.name} ${Math.round(Math.hypot(at.x - target.x, at.z - target.z))} m` +
+        `${Math.round(Math.hypot(at.x - target.x, at.z - target.z))} m` +
         (car ? '' : ' · torna in macchina!'));
     }
+  }
+
+  /** ↻: back to the start with the car, countdown again; ✕: give up, the car stays where it is */
+  private restart() {
+    const cp = RACE_ROUTE[0];
+    const yaw = Math.atan2(-(cp.x - RACE_START.x), -(cp.z - RACE_START.z));
+    if (!this.d.restartCar(RACE_START.x, RACE_START.z, yaw)) {
+      this.say('🏁 Prendi una macchina e fermati nel cerchio giallo alla statua');
+      this.phase = 'toStart'; this.showTarget(RACE_START);
+      return;
+    }
+    this.phase = 'countdown'; this.count = 3.999; this.next = 0; this.time = 0;
+    this.showTarget(RACE_START);
+  }
+  private cancel() {
+    this.phase = 'idle'; this.big.hidden = true; this.hud.hidden = true; this.hideTarget();
   }
 
   private finish() {
