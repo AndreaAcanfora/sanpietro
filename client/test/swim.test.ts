@@ -96,7 +96,8 @@ describe('animations made in code', () => {
   it('every clip moves every bone, with finite values', () => {
     const clips = extraClips(rig());
     expect(clips.map((c) => c.name).sort()).toEqual(['car_close', 'car_close_r', 'car_enter', 'car_enter_r', 'car_hotwire', 'car_open',
-      'car_open_r', 'car_sit', 'car_sit_r', 'car_slide', 'car_smash', 'car_smash_r', 'die', 'dive', 'fall', 'land', 'rise', 'swim', 'tread']);
+      'car_open_r', 'car_sit', 'car_sit_r', 'car_slide', 'car_smash', 'car_smash_r', 'die', 'dive', 'emote_dance', 'emote_point',
+      'emote_sit', 'emote_sit_ground', 'emote_wave', 'fall', 'land', 'rise', 'swim', 'tread']);
     for (const c of clips) {
       expect(c.tracks.filter((t) => t.name.endsWith('.quaternion'))).toHaveLength(BONES.length);
       for (const t of c.tracks) expect([...t.values].every(Number.isFinite)).toBe(true);
@@ -136,6 +137,25 @@ describe('animations made in code', () => {
     expect(Math.abs(head.y - hips.y)).toBeLessThan(0.25);
     const t = pose('tread', 0.3);
     expect(world(t, 'Head').y - world(t, 'Hips').y).toBeGreaterThan(0.4);
+  });
+
+  it('the emotes: a hand up waving, an arm ahead pointing, hips down sitting, the dance moving', () => {
+    const w = pose('emote_wave', 0.8);
+    expect(world(w, 'LeftHand').y).toBeGreaterThan(world(w, 'Head').y);          // the waving hand above the head
+    expect(world(w, 'RightHand').y).toBeLessThan(world(w, 'Hips').y);            // the other arm hangs
+    const w2 = pose('emote_wave', 1.05);
+    expect(Math.abs(world(w2, 'LeftHand').x - world(w, 'LeftHand').x)).toBeGreaterThan(0.05);   // and it swings
+    const pt = pose('emote_point', 0.9);
+    expect(world(pt, 'LeftHand').z - world(pt, 'LeftArm').z).toBeGreaterThan(0.3);   // ahead of the shoulder...
+    expect(Math.abs(world(pt, 'LeftHand').y - world(pt, 'LeftArm').y)).toBeLessThan(0.12);   // ...at its height
+    const bench = pose('emote_sit', 0.79), floor = pose('emote_sit_ground', 0.79);   // the Animator clamps the last key
+    expect(world(bench, 'Hips').y).toBeCloseTo(0.95 - 0.42, 1);
+    expect(world(bench, 'LeftLeg').z - world(bench, 'Hips').z).toBeGreaterThan(0.3);   // knees ahead, as on a bench
+    expect(world(floor, 'Hips').y).toBeCloseTo(0.95 - 0.72, 1);
+    expect(Math.abs(world(floor, 'LeftFoot').x)).toBeLessThan(0.35);             // the crossed feet stay near the middle
+    const d0 = pose('emote_dance', 0.3), d1 = pose('emote_dance', 1.5);
+    expect(world(d1, 'LeftHand').y - world(d0, 'LeftHand').y).toBeGreaterThan(0.2);   // the arms alternate
+    expect(world(d0, 'RightHand').y - world(d1, 'RightHand').y).toBeGreaterThan(0.2);
   });
 
   it('the jump lifts a knee forward; landing crouches', () => {

@@ -1,4 +1,4 @@
-import { playerArrow, type OrthoTiles } from './minimap';
+import { drawPlayerMarker, playerArrow, playerColor, type MapPlayer, type OrthoTiles } from './minimap';
 import { drawPoi, POIS, type Poi } from './poi';
 
 const MIN_K = 0.04, MAX_K = 4;   // pixels per metre: the whole island … a few metres
@@ -90,10 +90,10 @@ export class BigMap {
   close() { this.el.hidden = true; this.pointers.clear(); this.pinch = undefined; }
 
   /** every frame while open: the player moves on, tiles arrive */
-  update(x: number, z: number, heading: number) {
+  update(x: number, z: number, heading: number, players: readonly MapPlayer[] = []) {
     if (!this.isOpen) return;
     this.me = { x, z, heading };
-    this.draw();
+    this.draw(players);
   }
 
   private spread() { const [a, b] = [...this.pointers.values()]; return Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)); }
@@ -104,7 +104,7 @@ export class BigMap {
   }
   private goTo(p: Poi) { this.cx = p.x; this.cz = p.z; this.k = Math.max(this.k, 2); }
 
-  private draw() {
+  private draw(players: readonly MapPlayer[] = []) {
     const dpr = Math.min(devicePixelRatio, 2);
     const W = this.cv.clientWidth, H = this.cv.clientHeight;
     if (!W || !H) return;
@@ -150,6 +150,42 @@ export class BigMap {
       taken.push([at[0] - 2, at[1] - 9, at[0] + w + 2, at[1] + 9]);
       c.lineWidth = 3.5; c.strokeStyle = 'rgba(0,0,0,.75)'; c.strokeText(p.name, at[0], at[1]);
       c.fillStyle = '#fff'; c.fillText(p.name, at[0], at[1]);
+    }
+    // the other players: the 50 nearest to us in view, farther ones first so the near markers stay on top; a small
+    // arrow in their colour at the disc's edge shows where they face without hiding the initials
+    const pr = k < 0.2 ? 9 : 11;
+    const others = players
+      .filter((p) => !p.dead && Number.isFinite(p.x) && Number.isFinite(p.z))
+      .map((p) => ({ p, px: sx(p.x!), py: sy(p.z!), d: Math.hypot(p.x! - this.me.x, p.z! - this.me.z) }))
+      .filter(({ px, py }) => px > -40 && py > -40 && px < W + 40 && py < H + 40)
+      .sort((a, b) => a.d - b.d).slice(0, 50);
+    for (const { p, px, py } of [...others].reverse()) {
+      drawPlayerMarker(c, p, px, py, pr);
+      if (Number.isFinite(p.h)) {
+        c.save(); c.translate(px, py); c.rotate(-p.h!); c.translate(0, -pr + 1);
+        playerArrow(c, 0.5, playerColor(p.id));
+        c.restore();
+      }
+      taken.push([px - pr - 3, py - pr - 3, px + pr + 3, py + pr + 3]);
+    }
+    // names only zoomed in enough to read them, at most 12 and nearest first, dodging everything already taken
+    if (k >= 0.2) {
+      c.font = '600 12px system-ui'; c.textAlign = 'start'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+      let labelled = 0;
+      for (const { p, px, py } of others) {
+        if (labelled >= 12) break;
+        const chars = [...p.name.trim()];
+        if (!chars.length) continue;
+        const name = chars.length > 16 ? `${chars.slice(0, 16).join('')}…` : chars.join('');
+        const w = c.measureText(name).width;
+        const at = [[px + pr + 5, py], [px - pr - 5 - w, py], [px - w / 2, py + pr + 11], [px - w / 2, py - pr - 11]]
+          .find(([x, y]) => !hits([x - 2, y - 9, x + w + 2, y + 9]));
+        if (!at) continue;
+        labelled++;
+        taken.push([at[0] - 2, at[1] - 9, at[0] + w + 2, at[1] + 9]);
+        c.lineWidth = 3.5; c.strokeStyle = 'rgba(0,0,0,.75)'; c.strokeText(name, at[0], at[1]);
+        c.fillStyle = '#fff'; c.fillText(name, at[0], at[1]);
+      }
     }
     // the player: a ring and the arrow, in the game's amber (white arrows read as the mouse pointer)
     c.save();

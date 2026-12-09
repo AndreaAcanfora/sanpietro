@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { FINGERS, rigFingers, type HandRig } from '../src/fingers';
 import { fingerPoints, gripDist, holding, solveGrip, TRIGGER_AT, type Grip } from '../src/hold';
-import { Animator, extraClips, gripMatrix, restOf } from '../src/anims';
+import { Animator, EMOTES, extraClips, gripMatrix, restOf } from '../src/anims';
 import { CHARACTERS } from '../src/characters';
 import { Mode } from '../src/player';
 import { loadGlb } from './glb';
@@ -161,6 +161,16 @@ describe('holding the pistol in the animations', () => {
     a.combat.gun = false; run(1);
     expect(q('RightHandRing2').angleTo(turn(hold.right?.relaxed, 'RightHandRing2'))).toBeLessThan(1e-3);
     expect(q('LeftHandMiddle2').angleTo(turn(hold.left?.relaxed, 'LeftHandMiddle2'))).toBeLessThan(1e-3);
+  });
+
+  it('during an emote the fingers relax, pistol or not', () => {
+    const { a, run, q, hold, turn } = armed();
+    a.combat.gun = true; a.combat.aim = 1; run(1);
+    expect(q('RightHandIndex2').angleTo(turn(hold.right?.trigger, 'RightHandIndex2'))).toBeLessThan(1e-3);
+    a.setEmote(EMOTES.wave, 1); run(1);
+    expect(q('RightHandIndex2').angleTo(turn(hold.right?.relaxed, 'RightHandIndex2'))).toBeLessThan(0.05);
+    expect(q('RightHandRing2').angleTo(turn(hold.right?.relaxed, 'RightHandRing2'))).toBeLessThan(0.05);
+    expect(q('LeftHandMiddle2').angleTo(turn(hold.left?.relaxed, 'LeftHandMiddle2'))).toBeLessThan(0.05);
   });
 
   it('the wrist turns little for the new grip on every character', () => {

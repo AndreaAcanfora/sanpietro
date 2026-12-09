@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
-import { Animator, legTurn } from './anims';
+import { Animator, legTurn, type EmoteId } from './anims';
 import { Mode } from './player';
 import { MAX_HP, RELOAD, type Target } from './combat';
 import { MUZZLE, pistol } from './weapon';
@@ -178,6 +178,7 @@ export class RemotePlayers {
     r.model.position.set(0, 0, 0);
     r.model.quaternion.copy(q);
     r.root.updateMatrixWorld(true);
+    r.anim.setEmote(null);
     r.anim.combat.gun = false;
     r.gun.visible = false;
     r.anim.car = { clip: rr.clip, t: rr.t };
@@ -222,6 +223,7 @@ export class RemotePlayers {
     r.model.position.set(0, 0, 0);
     r.model.quaternion.copy(q);
     r.root.updateMatrixWorld(true);
+    r.anim.setEmote(null);
     r.anim.combat.gun = false;
     r.gun.visible = false;
     r.anim.car = { clip: passengerClip(ride.seat), t: 0 };
@@ -247,7 +249,7 @@ export class RemotePlayers {
   targets(): (Target & { id: string })[] {
     const out: (Target & { id: string })[] = [];
     for (const r of this.list.values()) {
-      if (!r.target || r.dead || !r.root.visible || r.target.fly || r.target.car || r.target.ride) continue;
+      if (!r.target || r.dead || r.target.peace || !r.root.visible || r.target.fly || r.target.car || r.target.ride) continue;
       out.push({ id: r.id, x: r.cur.x, y: r.cur.y, z: r.cur.z, m: r.target.m });
     }
     return out;
@@ -295,7 +297,6 @@ export class RemotePlayers {
       const dh = Math.atan2(Math.sin(p.h - r.cur.h), Math.cos(p.h - r.cur.h));
       r.cur.h += dh * k; r.cur.s += (p.s - r.cur.s) * k;
       if (r.barDrawn !== r.hp) { drawBar(r.bar, r.hp); r.barDrawn = r.hp; }
-      r.bar.visible = !r.dead;
       // in a car: the car drawn where it is, the body in it (car/steal.ts)
       if (p.car && this.fleet) { if (this.drive(r, p.car, dt)) continue; } else if (r.car) this.park(r);
       // a passenger in somebody else's car: seated in it, following it (car/seats.ts)
@@ -304,9 +305,19 @@ export class RemotePlayers {
       if (r.anim?.car) { r.anim.car = null; r.anim.hands = null; }
       // older clients send no mode: on the ground, or in the air when flying
       const mode = (p.m ?? (p.fly ? Mode.Air : Mode.Ground)) as Mode;
+      // their emote (wave, point, sit, dance), only where it makes sense; the server already strips the rest
+      const emote = !r.dead && !p.car && !p.ride && !p.fly && mode === Mode.Ground && !p.carry && p.a !== 1 && p.s <= 1.2
+        && p.e !== undefined ? { id: p.e as EmoteId, seq: p.q ?? 0 } : null;
+      r.anim?.setEmote(emote?.id ?? null, emote?.seq ?? 0);
+      if (r.anim && 'emotePitch' in r.anim) r.anim.emotePitch = p.p ?? 0;
+      const seated = emote?.id === 3 || emote?.id === 5;
+      r.label.position.y = seated ? 1.55 : 2.05;
+      r.bar.position.y = seated ? 1.35 : 1.83;
+      r.bar.visible = !r.dead && !p.peace;
       if (r.anim) {
-        // the pistol: in the hand on their feet, aimed when they aim (a = 1), up and down with their look (pitch p)
-        const armed = !p.fly && (mode === Mode.Ground || mode === Mode.Air) && !p.carry;
+        // the pistol: in the hand on their feet, aimed when they aim (a = 1), up and down with their look (pitch p);
+        // put away while emoting or peaceful
+        const armed = !p.fly && (mode === Mode.Ground || mode === Mode.Air) && !p.carry && !emote && !p.peace;
         const stance = armed && !r.dead && p.a === 1;
         const dx = r.cur.x - x0, dz = r.cur.z - z0;
         const turn = stance && dt > 0 && Math.hypot(dx, dz) / dt > 0.3 ? legTurn(r.cur.h, Math.atan2(-dx, -dz)) : { legYaw: 0, back: false };

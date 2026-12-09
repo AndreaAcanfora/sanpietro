@@ -4,7 +4,14 @@ Cloudflare Worker with one Durable Object (`Island`, SQLite storage) that keeps 
 island and relays them to every connected player over WebSocket, with the players' positions, the chat and the
 shoot-out (it keeps everybody's health).
 
-- `GET /ws` WebSocket (`hello`, `op` → `state`, `op`, `online`, `error`; the full list is at the top of `src/index.ts`)
+- `GET /ws` WebSocket, the global island (`hello`, `op` → `state`, `op`, `online`, `error`; the full list is
+  at the top of `src/index.ts`)
+- `GET /ws?room=CODE` a private server: another Durable Object (`room:CODE`) with its own edits, left cars
+  and time of day, for whoever has the 8-letter code (the game's Nuovo server / Join, `client/src/rooms.ts`).
+  There anybody may set the time (`{ t:'time' }`); on the global island only the admin. Accounts and
+  profiles always live on the global island. A pose may carry an emote (`e` 1..5, `q` its sequence, stripped
+  unless on foot and still) and `peace`; `{ t:'peace', on }` makes a player unable to shoot or be shot,
+  checked on every shot.
 - Shoot-out: the game sends `shot` (where from, where it stopped, who and which part it hit), `respawn`, `reload`;
   the server checks the shot (rate of fire, both alive, protection after birth, range), sends `shot`, `hp`, `kill`
   and `spawn` (one of the five birth places, away from the living players). Rules: `client/src/combat.ts`.

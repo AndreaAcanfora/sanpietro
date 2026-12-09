@@ -1,7 +1,12 @@
 /**
  * San Pietro 1:1 shared world server (Cloudflare Worker + one Durable Object).
  *
- * GET  /ws                       WebSocket. Client: { t:'hello', name, dev }, { t:'op', op }, { t:'pose', … }, { t:'chat', text }.
+ * GET  /ws                       WebSocket, the global island. GET /ws?room=CODE: a private server (rooms.ts):
+ *                                its own island (edits, left cars, time of day) for whoever has the code, and
+ *                                there anybody may set the time. Accounts stay on the global island.
+ *                                Client: { t:'hello', name, dev, peace }, { t:'op', op }, { t:'pose', … }, { t:'chat', text },
+ *                                { t:'peace', on } (peaceful: cannot shoot or be shot). A pose may carry an emote
+ *                                (e 1..5, q its sequence) and peace.
  *                                Server: { t:'welcome', id }, { t:'state', edits }, { t:'op', op, by }, { t:'online', n },
  *                                { t:'players', list }, { t:'join'|'leave', id, name }, { t:'pose', id, … }, { t:'chat', name, text },
  *                                { t:'time', mode, hours }, { t:'admin', ok }, { t:'rtc', from, data }, { t:'error', msg }
@@ -62,16 +67,28 @@ const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods
   'Access-Control-Allow-Headers': 'Authorization, Content-Type' };
 const reply = (body: unknown, status = 200) => Response.json(body, { status, headers: cors });
 
+const ROOM_RE = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$/;
+/** the private server asked for (?room=CODE), or null for the global island */
+export const roomOf = (url: URL) => {
+  const room = url.searchParams.get('room')?.toUpperCase().replace(/-/g, '') ?? '';
+  return ROOM_RE.test(room) ? room : null;
+};
+
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     if (req.method === 'OPTIONS') return new Response(null, { headers: cors });
-    const stub = env.ISLAND.get(env.ISLAND.idFromName('island'));
+    const url = new URL(req.url);
+    // accounts and profiles live on the global island, whichever server the player is in
+    const room = url.pathname.startsWith('/auth/') || url.pathname === '/profile' ? null : roomOf(url);
+    const stub = env.ISLAND.get(env.ISLAND.idFromName(room ? `room:${room}` : 'island'));
     return stub.fetch(req);
   },
 };
 
 interface Att {
   id: string; name: string; dev: string; times: number[]; chat: number[]; joined: boolean; admin?: boolean; pose?: Pose;
+  /** the private server's code (absent on the global island); peace: cannot shoot or be shot */
+  room?: string; peace?: boolean;
   /** hash of the network address (never stored in clear) */
   ip: string; poseAt?: number; carAt?: number;
   /** the shoot-out: health, deaths, birth (client/src/combat.ts) */
@@ -80,7 +97,8 @@ interface Att {
 /** time of day for everybody: 'real' is the game's cycle of day and night (client/src/cycle.ts, from the clock), or a
  * fixed hour set by the admin */
 interface TimeState { mode: 'real' | 'fixed'; hours?: number }
-interface Pose { x: number; y: number; z: number; h: number; s: number; fly?: boolean; carry?: unknown; v?: boolean; c?: string; m?: number; a?: number; p?: number; car?: CarPose; ride?: RidePose }
+interface Pose { x: number; y: number; z: number; h: number; s: number; fly?: boolean; carry?: unknown; v?: boolean; c?: string; m?: number; a?: number; p?: number; car?: CarPose; ride?: RidePose;
+  e?: number; q?: number; peace?: boolean }
 /** constant-time comparison with the admin token (no early exit that would leak how much of a guess is right) */
 function isAdmin(given: unknown, token: string | undefined): boolean {
   if (!token || typeof given !== 'string' || !given) return false;
@@ -181,14 +199,15 @@ export class Island extends DurableObject<Env> {
       const [client, server] = Object.values(new WebSocketPair());
       this.ctx.acceptWebSocket(server);
       const id = crypto.randomUUID().slice(0, 8);
-      server.serializeAttachment({ id, name: 'ospite', dev: '', times: [], chat: [], joined: false, ip, f: newFighter(Date.now()) } satisfies Att);
-      server.send(JSON.stringify({ t: 'welcome', id }));
+      const room = roomOf(url) ?? undefined;
+      server.serializeAttachment({ id, name: 'ospite', dev: '', times: [], chat: [], joined: false, ip, room, f: newFighter(Date.now()) } satisfies Att);
+      server.send(JSON.stringify({ t: 'welcome', id, room: room ?? null }));
       server.send(JSON.stringify({ t: 'state', edits: this.edits }));
       server.send(JSON.stringify({ t: 'time', ...this.time }));
       const list = this.ctx.getWebSockets().map((w) => w.deserializeAttachment() as Att).filter((a) => a.joined && a.id !== id && a.f)
-        .map((a) => ({ id: a.id, name: a.name, ...a.pose, hp: a.f.hp, dead: a.f.deadAt > 0 }));
+        .map((a) => ({ id: a.id, name: a.name, ...a.pose, peace: !!a.peace, hp: a.f.hp, dead: a.f.deadAt > 0 }));
       server.send(JSON.stringify({ t: 'players', list }));
-      if (this.cars.size) server.send(JSON.stringify({ t: 'cars', list: [...this.cars.values()] }));
+      server.send(JSON.stringify({ t: 'cars', list: [...this.cars.values()] }));
       for (const car of this.seats.occupied()) server.send(JSON.stringify({ t: 'seats', car, list: this.seats.list(car) }));
       this.online();
       return new Response(null, { status: 101, webSocket: client });
@@ -287,14 +306,15 @@ export class Island extends DurableObject<Env> {
     const att = ws.deserializeAttachment() as Att;
     att.f ??= newFighter(Date.now());               // a connection from before the shoot-out
     if (msg.t === 'hello') {
-      const m = msg as { name?: string; dev?: string; admin?: string };
+      const m = msg as { name?: string; dev?: string; admin?: string; peace?: boolean };
+      att.peace = !!m.peace;
       if (isAdmin(m.admin, this.env.ADMIN_TOKEN)) { att.admin = true; ws.send(JSON.stringify({ t: 'admin', ok: true })); }
       const first = !att.joined;
       att.name = clip(m.name, 20) || 'ospite';
       att.dev = clip(m.dev, 20);
       att.joined = true;
       ws.serializeAttachment(att);
-      if (first) { att.f = newFighter(Date.now()); ws.serializeAttachment(att); this.broadcast({ t: 'join', id: att.id, name: att.name, hp: att.f.hp }, ws); }
+      if (first) { att.f = newFighter(Date.now()); ws.serializeAttachment(att); this.broadcast({ t: 'join', id: att.id, name: att.name, peace: !!att.peace, hp: att.f.hp }, ws); }
       return;
     }
     if (msg.t === 'pose') {
@@ -306,18 +326,29 @@ export class Island extends DurableObject<Env> {
       att.pose = { x: p.x, y: p.y, z: p.z, h: p.h, s: p.s, fly: !!p.fly, carry: cleanCarry(p.carry), v: !!p.v,
         c: clip(p.c, 24) || undefined, m: Number.isInteger(p.m) && p.m! >= 0 && p.m! <= 3 ? p.m : undefined,
         a: p.a === 1 ? 1 : undefined, p: typeof p.p === 'number' && Number.isFinite(p.p) ? Math.max(-1.6, Math.min(1.6, p.p)) : undefined,
-        car: cleanCar(p.car) };
+        car: cleanCar(p.car), peace: !!att.peace };
+      // an emote (anims.ts) only on foot, still, not carrying, not aiming, alive: anything else drops it
+      const emoteOk = Number.isInteger(p.e) && p.e! >= 1 && p.e! <= 5 && !att.pose.car && !p.fly && (p.m === undefined || p.m === 0)
+        && !att.pose.carry && p.a !== 1 && p.s <= 1.2 && !att.f.deadAt;
+      if (emoteOk) { att.pose.e = p.e; att.pose.q = Number.isInteger(p.q) && p.q! >= 0 && p.q! <= 1_000_000 ? p.q : 0; }
       // a passenger's seat is the server's to say (car/seats.ts); driving a car oneself gives the seat up
       if (att.pose.car) this.freeSeat(ws, att);
       const held = this.seats.seatOf(att.id);
-      if (held) att.pose.ride = { id: held.car, seat: held.seat };
+      if (held) { att.pose.ride = { id: held.car, seat: held.seat }; delete att.pose.e; delete att.pose.q; }
       att.f.pose = { x: p.x, y: p.y, z: p.z };
       ws.serializeAttachment(att);
       if (att.joined) this.broadcast({ t: 'pose', id: att.id, ...att.pose }, ws);
       return;
     }
-    if (msg.t === 'time') {                         // only the admin sets the time of day
-      if (!att.admin) return;
+    if (msg.t === 'peace') {                        // peaceful: cannot shoot or be shot (checked on every shot)
+      att.peace = !!(msg as { on?: boolean }).on;
+      if (att.pose) att.pose.peace = att.peace;
+      ws.serializeAttachment(att);
+      if (att.joined && att.pose) this.broadcast({ t: 'pose', id: att.id, ...att.pose, peace: att.peace }, ws);
+      return;
+    }
+    if (msg.t === 'time') {                         // the admin sets the time of day; in a private server, anybody
+      if (!att.admin && !att.room) return;
       const m = msg as { mode?: string; hours?: number };
       this.time = m.mode === 'fixed' && typeof m.hours === 'number' && m.hours >= 0 && m.hours < 24 ? { mode: 'fixed', hours: m.hours } : { mode: 'real' };
       this.ctx.storage.sql.exec(`INSERT OR REPLACE INTO kv (k, v) VALUES ('time', ?)`, JSON.stringify(this.time));
@@ -335,13 +366,13 @@ export class Island extends DurableObject<Env> {
     if (msg.t === 'shot') {                         // a shot: relayed to the others; a hit costs the target health
       const m = msg as { o?: unknown; e?: unknown; hit?: unknown; part?: unknown };
       const now = Date.now();
-      if (!att.joined || !isV3(m.o) || !isV3(m.e) || !canShoot(att.f, now)) return;
+      if (!att.joined || att.peace || !isV3(m.o) || !isV3(m.e) || !canShoot(att.f, now)) return;
       ws.serializeAttachment(att);
       const target = typeof m.hit === 'string' ? this.socketOf(m.hit) : undefined;
       this.broadcast({ t: 'shot', id: att.id, o: m.o, e: m.e, hit: !!target }, ws);
       if (!target) return;
       const ta = target.deserializeAttachment() as Att;
-      if (!ta.f) return;
+      if (!ta.f || ta.peace) return;               // peaceful players cannot be shot
       const r = applyHit(att.f, ta.f, m.part, now);
       if ('refused' in r) return;
       ws.serializeAttachment(att);

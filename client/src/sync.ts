@@ -6,7 +6,15 @@ import { cleanRide, type BoardRefusal, type RidePose, type Seat } from './car/se
  * character picked (c), what they are doing (m: 0 ground, 1 air, 2 swimming, 3 under water), the pistol aimed
  * (a: 1) and the aim's pitch (p, radians) */
 export interface Carry { key?: string; asset?: string; x: number; y: number; z: number; yaw: number }
-export interface PoseMsg { x: number; y: number; z: number; h: number; s: number; fly?: boolean; carry?: Carry | null; v?: boolean; c?: string; m?: number; a?: number; p?: number; car?: CarPose; ride?: RidePose }
+export interface PoseMsg { x: number; y: number; z: number; h: number; s: number; fly?: boolean; carry?: Carry | null; v?: boolean; c?: string; m?: number; a?: number; p?: number; car?: CarPose; ride?: RidePose;
+  /** emote (anims.ts EMOTES) and its sequence, so the same one twice in a row restarts; peace: cannot shoot or be shot */
+  e?: number; q?: number; peace?: boolean }
+
+/** an emote from the network, checked: id 1..5 with its sequence, or nothing (q alone means nothing) */
+export function cleanEmote(e: unknown, q: unknown): { e?: number; q?: number } {
+  if (!Number.isInteger(e) || (e as number) < 1 || (e as number) > 5) return {};
+  return { e: e as number, q: Number.isInteger(q) && (q as number) >= 0 && (q as number) <= 1_000_000 ? q as number : 0 };
+}
 export interface PlayerInfo extends Partial<PoseMsg> { id: string; name: string; hp?: number; dead?: boolean }
 type V3 = [number, number, number];
 
@@ -29,7 +37,10 @@ export function adminKeyFor(stored: string | null, url: string, official: string
   } catch {
     keys = official ? { [official]: stored } : {};
   }
-  const k = keys[url];
+  // a private server (?room=) is the same server: the admin key of its global address counts there too
+  let base = url;
+  try { const u = new URL(url); u.searchParams.delete('room'); base = u.toString(); } catch { /* not a URL */ }
+  const k = keys[url] ?? keys[base];
   return typeof k === 'string' && k ? k : undefined;
 }
 
@@ -74,7 +85,7 @@ export class Sync {
   onSpawn?: (id: string, spawn: number) => void;
   onReload?: (id: string) => void;
   /** cars left by the players where they are now: all of them on connecting, then one at a time */
-  onCars?: (list: LeftCar[]) => void;
+  onCars?: (list: LeftCar[], full?: boolean) => void;
   /** the server answered our request for a passenger seat (car/seats.ts): the seat, or why not */
   onSeat?: (ok: boolean, car: string, seat?: Seat, why?: BoardRefusal) => void;
   /** who the passengers of a car are now (the server assigns the seats) */
@@ -82,38 +93,80 @@ export class Sync {
   /** passengers by car, as the server last said (for the x/4 in the prompts) */
   seats = new Map<string, { seat: Seat; id: string }[]>();
   admin = false;
+  /** the private server we are in, as the server confirmed it on welcome (null: the global one) */
+  room: string | null = null;
+  /** our peaceful choice, sent on hello so a reconnect keeps it */
+  peaceful = false;
+  onWelcome?: (room: string | null) => void;
   private ws?: WebSocket;
   private retry = 1000;
   private queue: string[] = [];
+  private generation = 0;
 
   constructor(private url: string, private name: () => string, private dev: () => string, private official?: string) { this.connect(); }
 
+  /**
+   * Move to another server (a private one, or back to the global) without reloading the game: the old
+   * connection is dropped, everybody and everything of the old island is forgotten, and the new server
+   * sends its state, players and left cars as on a first connection. Used before entering the game;
+   * changing server mid-game reloads instead (main.ts), for a clean slate.
+   */
+  reconnect(url: string) {
+    this.generation++;
+    this.url = url;
+    this.connected = false;
+    this.id = '';
+    this.room = null;
+    this.admin = false;
+    this.online = 0;
+    this.players.clear();
+    this.seats.clear();
+    this.queue = [];
+    this.retry = 1000;
+    const old = this.ws;
+    this.ws = undefined;
+    if (old) { old.onopen = old.onmessage = old.onclose = null; try { old.close(); } catch { /* already closed */ } }
+    this.onPlayers?.([]);
+    this.onStatus?.();
+    this.connect();
+  }
+
   private connect() {
+    const gen = this.generation;
     const ws = new WebSocket(this.url);
     this.ws = ws;
     ws.onopen = () => {
+      if (gen !== this.generation) return;
       this.connected = true; this.retry = 1000;
       this.hello();
       for (const m of this.queue.splice(0)) ws.send(m);
       this.onStatus?.();
     };
     ws.onmessage = (ev) => {
+      if (gen !== this.generation) return;
       let m: Record<string, unknown> & { t: string };
       try { m = JSON.parse(ev.data); } catch { return; }
       switch (m.t) {
-        case 'welcome': this.id = m.id as string; break;
+        case 'welcome':
+          this.id = m.id as string;
+          this.room = typeof m.room === 'string' && m.room ? m.room : null;
+          this.onWelcome?.(this.room);
+          break;
         case 'state': this.onState?.(m.edits as Edits); break;
         case 'op': this.onOp?.(m.op as Op, (m.by as string) ?? ''); break;
         case 'online': this.online = (m.n as number) ?? 0; this.onStatus?.(); break;
         case 'error': this.onError?.((m.msg as string) ?? ''); break;
         case 'players':
+          for (const p of m.list as PlayerInfo[]) Object.assign(p, { e: undefined, q: undefined }, cleanEmote(p.e, p.q), { peace: !!p.peace });
           this.players = new Map((m.list as PlayerInfo[]).map((p) => [p.id, p]));
           this.onPlayers?.(m.list as PlayerInfo[]); break;
-        case 'join': this.players.set(m.id as string, m as unknown as PlayerInfo); this.onJoin?.(m as unknown as PlayerInfo); break;
+        case 'join': Object.assign(m, { e: undefined, q: undefined }, cleanEmote(m.e, m.q), { peace: !!m.peace });
+          this.players.set(m.id as string, m as unknown as PlayerInfo); this.onJoin?.(m as unknown as PlayerInfo); break;
         case 'leave': this.players.delete(m.id as string); this.onLeave?.(m as unknown as PlayerInfo); break;
         case 'pose': {
           const p = this.players.get(m.id as string);
           (m as { ride?: unknown }).ride = cleanRide(m.ride);
+          Object.assign(m, { e: undefined, q: undefined }, cleanEmote(m.e, m.q), { peace: !!m.peace });
           if (p) Object.assign(p, m);
           this.onPose?.(m.id as string, m as unknown as PoseMsg); break;
         }
@@ -138,7 +191,7 @@ export class Sync {
           this.onSpawn?.(m.id as string, m.i as number); break;
         }
         case 'reload': this.onReload?.(m.id as string); break;
-        case 'cars': this.onCars?.((Array.isArray(m.list) ? m.list : []).map(cleanLeft).filter((c): c is LeftCar => !!c)); break;
+        case 'cars': this.onCars?.((Array.isArray(m.list) ? m.list : []).map(cleanLeft).filter((c): c is LeftCar => !!c), true); break;
         case 'car': { const c = cleanLeft(m); if (c) this.onCars?.([c]); break; }
         case 'seat': this.onSeat?.(!!m.ok, (m.car as string) ?? '', m.seat as Seat | undefined, m.why as BoardRefusal | undefined); break;
         case 'seats': {
@@ -152,6 +205,7 @@ export class Sync {
       }
     };
     ws.onclose = () => {
+      if (gen !== this.generation) return;
       this.connected = false; this.onStatus?.();
       this.players.clear(); this.seats.clear();
       this.onPlayers?.([]);
@@ -164,7 +218,7 @@ export class Sync {
   hello() {
     if (!this.connected || !this.name()) return;
     const admin = adminKeyFor(localStorage.getItem(ADMIN_STORE), this.url, this.official);
-    this.ws!.send(JSON.stringify({ t: 'hello', name: this.name(), dev: this.dev(), admin }));
+    this.ws!.send(JSON.stringify({ t: 'hello', name: this.name(), dev: this.dev(), admin, peace: this.peaceful }));
   }
 
   send(op: Op) {
@@ -172,8 +226,10 @@ export class Sync {
     if (this.connected) this.ws!.send(m); else this.queue.push(m);
   }
   pose(p: PoseMsg) { if (this.connected) this.ws!.send(JSON.stringify({ t: 'pose', ...p })); }
-  /** admin only (the server ignores everybody else) */
+  /** the admin, or anybody in a private server (the server ignores everybody else) */
   setTime(mode: 'real' | 'fixed', hours?: number) { if (this.connected) this.ws!.send(JSON.stringify({ t: 'time', mode, hours })); }
+  /** peaceful: the server will not let us shoot or be shot */
+  setPeaceful(on: boolean) { this.peaceful = on; if (this.connected) this.ws!.send(JSON.stringify({ t: 'peace', on })); }
   rtc(to: string, data: unknown) { if (this.connected) this.ws!.send(JSON.stringify({ t: 'rtc', to, data })); }
   chat(text: string) { if (this.connected) this.ws!.send(JSON.stringify({ t: 'chat', text })); }
   /** a shot from o to e; hit: the player it hit and where */

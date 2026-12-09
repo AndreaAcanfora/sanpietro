@@ -55,6 +55,8 @@ export class Player {
   aimSlow = 1;
   /** at or in a car (car/drive.ts): the car moves pos and the camera, nothing here */
   riding = false;
+  /** seated on a bench or chair (emote, main.ts): no gravity, collisions or walking, the camera still looks */
+  seated = false;
 
   /** virtual key from the touch buttons */
   press(code: string, on: boolean) { if (on) this.keys.add(code); else this.keys.delete(code); }
@@ -84,6 +86,7 @@ export class Player {
   }
 
   place(x: number, z: number, yaw = this.yaw, y?: number) {
+    this.seated = false;
     const top = this.ground.topAt?.(x, z) ?? this.ground.heightAt(x, z);
     this.pos.set(x, y ?? top + EYE, z);
     if (this.pos.y < EYE) this.pos.y = EYE;
@@ -153,6 +156,17 @@ export class Player {
 
   update(dt: number) {
     if (this.riding) { this.vy = 0; this.onGround = true; this.mode = Mode.Ground; return; }
+    if (this.seated) {
+      const k = this.frozen ? NO_KEYS : this.keys;
+      if (k.has('ArrowLeft')) this.yaw += dt * 1.6;
+      if (k.has('ArrowRight')) this.yaw -= dt * 1.6;
+      if (k.has('ArrowUp')) this.pitch = Math.min(this.pitch + dt * 1.2, 1.5);
+      if (k.has('ArrowDown')) this.pitch = Math.max(this.pitch - dt * 1.2, -1.5);
+      this.vy = 0; this.onGround = true; this.mode = Mode.Ground;
+      this.camera.position.copy(this.pos);
+      this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
+      return;
+    }
     const k = this.frozen ? NO_KEYS : this.keys;
     const stick = this.frozen ? { x: 0, y: 0 }
       : Math.hypot(this.padStick.x, this.padStick.y) > Math.hypot(this.stick.x, this.stick.y) ? this.padStick : this.stick;

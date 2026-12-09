@@ -4,7 +4,7 @@ import {
   applyHit, canRespawn, canShoot, damageFor, FIRE_GAP, hitPlayer, MAG, MAX_HP, newFighter, pickSpawn, Pistol, PROTECT,
   RANGE, RELOAD, RESPAWN_DELAY, respawn, SPAWNS,
 } from '../src/combat';
-import { Animator, extraClips, gripMatrix, legTurn, restOf } from '../src/anims';
+import { Animator, EMOTE_DURATIONS, EMOTES, extraClips, gripMatrix, legTurn, restOf } from '../src/anims';
 import { worldHit } from '../src/gunplay';
 import { Mode } from '../src/player';
 import { rig } from './rig';
@@ -225,5 +225,112 @@ describe('aiming and shooting animations', () => {
     expect(b.back).toBe(true);
     expect(Math.abs(b.legYaw)).toBeLessThan(1e-9);
     expect(legTurn(0, -150 * DEG).legYaw).toBeCloseTo(30 * DEG);
+  });
+});
+
+describe('emotes', () => {
+  /** the synthetic rig and its animator, as above; run() also re-strikes the emote every frame, as the pose does */
+  function emoter() {
+    const m = rig(), rest = restOf(m);
+    const clips: Record<string, THREE.AnimationClip> = { idle: new THREE.AnimationClip('idle', 1, []) };
+    for (const c of extraClips(m)) clips[c.name] = c;
+    const a = new Animator(new THREE.AnimationMixer(m), { clips, walkSpeed: 1.4, runSpeed: 4, rest });
+    const run = (s: number, mode: Mode = Mode.Ground, speed = 0) => {
+      for (let i = 0; i < Math.max(1, s * 60); i++) a.update(1 / 60, speed, mode, 0);
+      m.updateMatrixWorld(true);
+    };
+    const at = (n: string) => { m.updateMatrixWorld(true); return new THREE.Vector3().setFromMatrixPosition(m.getObjectByName(n)!.matrixWorld); };
+    return { m, a, run, at };
+  }
+
+  it('the one-shots have their lengths; the holds and the dance run on', () => {
+    expect(EMOTE_DURATIONS).toEqual({ [EMOTES.wave]: 2.0, [EMOTES.point]: 1.9 });
+    const { a, run, at } = emoter();
+    a.setEmote(EMOTES.sit, 1); run(3);
+    expect(a.emote).toEqual({ id: EMOTES.sit, seq: 1 });                 // still sitting after 3 s
+    expect(at('Hips').y).toBeLessThan(0.95 - 0.35);
+    a.setEmote(EMOTES.dance, 2); run(5);
+    expect(a.emote).toEqual({ id: EMOTES.dance, seq: 2 });               // and still dancing
+  });
+
+  it('set every frame it does not restart; expired it does not restart either, until a new seq or a null', () => {
+    const { a, run, at } = emoter();
+    for (let i = 0; i < 60; i++) { a.setEmote(EMOTES.wave, 7); a.update(1 / 60, 0, Mode.Ground, 0); }
+    expect(a.emote).toEqual({ id: EMOTES.wave, seq: 7 });
+    expect(at('LeftHand').y).toBeGreaterThan(at('Head').y);              // a second in, the hand is up (not rewound)
+    for (let i = 0; i < 90; i++) { a.setEmote(EMOTES.wave, 7); a.update(1 / 60, 0, Mode.Ground, 0); }
+    expect(a.emote).toBeNull();                                          // 2.5 s in: over, and the pose does not re-strike it
+    run(1);
+    expect(at('LeftHand').y).toBeLessThan(at('Head').y - 0.3);           // back to rest
+    a.setEmote(EMOTES.wave, 8); run(0.6);                                 // a new seq strikes it again
+    expect(a.emote).toEqual({ id: EMOTES.wave, seq: 8 });
+    expect(at('LeftHand').y).toBeGreaterThan(at('Head').y);
+    a.setEmote(null); expect(a.emote).toBeNull();
+    a.setEmote(EMOTES.wave, 8);                                           // a null in between forgets the finished seq
+    expect(a.emote).toEqual({ id: EMOTES.wave, seq: 8 });
+  });
+
+  it('at: a model loaded mid-emote joins in step, and past the end it never starts', () => {
+    const { a, run, at } = emoter();
+    a.setEmote(EMOTES.wave, 3, 1.0); run(0.1);
+    expect(at('LeftHand').y).toBeGreaterThan(at('Head').y);              // already up, no wind-up from rest
+    run(1.0);
+    expect(a.emote).toBeNull();                                          // and it ends 2.0 s after it began, not after loading
+    a.setEmote(EMOTES.point, 4, 5);
+    expect(a.emote).toBeNull();
+    a.setEmote(EMOTES.sitGround, 5, 30); run(0.5);                        // a hold loaded late is simply held
+    expect(a.emote).toEqual({ id: EMOTES.sitGround, seq: 5 });
+    expect(at('Hips').y).toBeLessThan(0.95 - 0.6);
+  });
+
+  it('the water, the air, a car and death cut it short, and it does not resume on the ground', () => {
+    for (const cut of ['swim', 'air', 'car', 'dead'] as const) {
+      const { a, run } = emoter();
+      a.setEmote(EMOTES.dance, 1); run(0.5);
+      expect(a.emote).not.toBeNull();
+      if (cut === 'car') a.car = { clip: 'car_sit', t: 0.5 };
+      if (cut === 'dead') a.combat.dead = true;
+      run(0.2, cut === 'swim' ? Mode.Swim : cut === 'air' ? Mode.Air : Mode.Ground);
+      expect(a.emote, cut).toBeNull();
+      a.car = null; a.combat.dead = false;
+      a.setEmote(EMOTES.dance, 1); run(0.5);                              // the pose still carries it: no resume
+      expect(a.emote, cut).toBeNull();
+      a.setEmote(EMOTES.dance, 2);                                        // struck afresh, it dances
+      expect(a.emote).toEqual({ id: EMOTES.dance, seq: 2 });
+    }
+  });
+
+  it('it wins over idle standing still, and walking takes the body back', () => {
+    const { a, run, at } = emoter();
+    run(0.5);
+    const rest = at('LeftHand').y;
+    a.setEmote(EMOTES.wave, 1); run(0.6);
+    expect(at('LeftHand').y).toBeGreaterThan(rest + 0.5);
+    const { a: b, run: runB, at: atB } = emoter();
+    b.setEmote(EMOTES.sit, 1); runB(1, Mode.Ground, 2);                   // too fast for an emote: no sitting mid-stride
+    expect(atB('Hips').y).toBeGreaterThan(0.85);
+  });
+
+  it('the pistol layer is put away during an emote, but a hit still jolts', () => {
+    const { a, run, at } = emoter();
+    a.combat.gun = true; a.combat.aim = 1; run(1);
+    const aimed = at('RightHand').y;
+    expect(aimed).toBeGreaterThan(at('Spine').y);                        // aimed, the hand at eye height
+    a.setEmote(EMOTES.sit, 1); run(1.5);
+    expect(at('RightHand').y).toBeLessThan(aimed - 0.3);                 // sitting, the hand on the thigh, aim or not
+    const head = at('Head').clone();
+    a.hit(); run(1 / 30);
+    expect(at('Head').distanceTo(head)).toBeGreaterThan(0.01);           // the flinch still lands
+    run(1);
+    a.setEmote(null); run(1);
+    expect(at('RightHand').y).toBeGreaterThan(at('Spine').y);           // emote over: the aim is back
+  });
+
+  it('pointing bends with emotePitch', () => {
+    const flat = emoter(); flat.a.setEmote(EMOTES.point, 1); flat.run(0.8);
+    const up = emoter(); up.a.emotePitch = 0.6; up.a.setEmote(EMOTES.point, 1); up.run(0.8);
+    expect(up.at('LeftHand').y).toBeGreaterThan(flat.at('LeftHand').y + 0.15);
+    const down = emoter(); down.a.emotePitch = -0.6; down.a.setEmote(EMOTES.point, 1); down.run(0.8);
+    expect(down.at('LeftHand').y).toBeLessThan(flat.at('LeftHand').y - 0.15);
   });
 });

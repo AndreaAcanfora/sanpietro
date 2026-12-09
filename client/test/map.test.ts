@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'fs';
 import { POIS, POI_COLOR, drawPoi } from '../src/poi';
-import { onMinimap } from '../src/minimap';
+import { PLAYER_COLORS, drawPlayerMarker, formatDistance, initials, onMinimap, playerColor } from '../src/minimap';
 import { zoomAround } from '../src/bigmap';
 
 const json = (f: string) => JSON.parse(readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8'));
@@ -50,6 +50,60 @@ describe('the minimap', () => {
     expect(m.rim).toBe(true);
     expect(Math.hypot(m.x, m.y)).toBeCloseTo(70, 6);
     expect(m.y).toBeLessThan(0);
+  });
+});
+
+describe('player markers', () => {
+  it('initials from one name, two names, or nothing', () => {
+    expect(initials('Mario Rossi')).toBe('MR');
+    expect(initials('Andrea')).toBe('AN');
+    expect(initials('  giampi  floris ')).toBe('GF');
+    expect(initials('A')).toBe('A');
+    expect(initials('')).toBe('?');
+    expect(initials('   ')).toBe('?');
+  });
+
+  it('a colour from the palette, the same every time for the same player', () => {
+    expect(PLAYER_COLORS).toHaveLength(8);
+    expect(new Set(PLAYER_COLORS).size).toBe(8);
+    for (const id of ['a', 'player-1', 'giampi', '12345']) {
+      expect(PLAYER_COLORS).toContain(playerColor(id));
+      expect(playerColor(id)).toBe(playerColor(id));
+    }
+    // different players do not all land on one colour
+    expect(new Set(Array.from({ length: 40 }, (_, i) => playerColor(`p${i}`))).size).toBeGreaterThan(3);
+  });
+
+  it('distances in metres, then kilometres with the Italian comma', () => {
+    expect(formatDistance(0)).toBe('0 m');
+    expect(formatDistance(850.4)).toBe('850 m');
+    expect(formatDistance(999.4)).toBe('999 m');
+    expect(formatDistance(1000)).toBe('1,0 km');
+    expect(formatDistance(2400)).toBe('2,4 km');
+    expect(formatDistance(12345)).toBe('12,3 km');
+  });
+
+  it('the marker draws its disc and initials, and peace adds the ring', () => {
+    const drawn = (peace: boolean) => {
+      let shapes = 0, strokes = 0;
+      const texts: string[] = [];
+      const c = new Proxy({}, {
+        get: (_, k) => {
+          if (k === 'fill' || k === 'fillRect') return () => { shapes++; };
+          if (k === 'stroke') return () => { strokes++; };
+          if (k === 'fillText') return (t: string) => { texts.push(t); };
+          return () => undefined;
+        },
+        set: () => true,
+      }) as CanvasRenderingContext2D;
+      drawPlayerMarker(c, { id: 'mario', name: 'Mario Rossi', peace }, 20, 20, 10);
+      return { shapes, strokes, texts };
+    };
+    const fighting = drawn(false), peaceful = drawn(true);
+    expect(fighting.shapes).toBeGreaterThan(0);
+    expect(fighting.texts).toEqual(['MR']);
+    expect(peaceful.texts).toEqual(['MR']);
+    expect(peaceful.strokes).toBe(fighting.strokes + 1);
   });
 });
 

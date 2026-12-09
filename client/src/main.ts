@@ -12,7 +12,9 @@ import { characterById, characterThumb, characterUrl, loadTemplate } from './cha
 import { Account } from './account';
 import { askStartScreen, goStraightIn, httpBase, takeStartRequest } from './profile';
 import { StartScreen } from './start';
-import { Minimap, OrthoTiles } from './minimap';
+import { formatDistance, initials, Minimap, OrthoTiles, playerColor } from './minimap';
+import { inviteUrl, newRoomCode, roomFromSearch, ServerBar, showRoomCode, syncUrlForRoom, cleanRoomCode } from './rooms';
+import { EMOTE_DURATIONS, EMOTES, type EmoteId } from './anims';
 import { BigMap } from './bigmap';
 import { Editor, LampLights } from './editor';
 import { storeAdminKey, Sync } from './sync';
@@ -24,7 +26,7 @@ import { pickSpawn, SPAWNS } from './combat';
 import { Voice } from './voice';
 import { loadingScreen } from './loading';
 import { previewAsset } from './preview';
-import { Player } from './player';
+import { Mode, Player } from './player';
 import { Gamepads, mountPadSettings, type PadAction } from './gamepad';
 import { DynamicResolution } from './perf';
 import { FpsCounter } from './fps';
@@ -58,6 +60,26 @@ async function main() {
   const account = new Account(syncUrl && syncUrl !== 'off' ? httpBase(syncUrl) : undefined, googleId || undefined);
   if (isTouch()) document.body.classList.add('touch');
   const startScreen = new StartScreen(account);
+  // which server: the global one, unless the link invites into a private one (?room=). The bar at the top of
+  // the loading screen (rooms.ts) offers Nuovo server / Join; choosing before the connection exists just
+  // changes where it will connect, choosing later reloads into that server (a clean island, edits and all)
+  let roomChoice = roomFromSearch(location.search);
+  let syncCreated = false;
+  let enteredGame = params.has('nointro');
+  let editorRef: Editor | undefined;
+  let chat: Chat | undefined;
+  const serverSay = (msg: string) => { startScreen.status(msg); chat?.add(msg); };
+  const chooseRoom = (room: string | null) => {
+    if (room === roomChoice) return;
+    if (enteredGame) { location.href = inviteUrl(location.href, room); return; }
+    roomChoice = room;
+    if (syncCreated && syncUrl) { sync?.reconnect(syncUrlForRoom(syncUrl, room)); editorRef?.clearRemoteCarry(); }
+    history.replaceState(null, '', inviteUrl(location.href, room));
+    serverBar.refresh();
+    serverSay(room ? `Server privato ${showRoomCode(room)}: dai il codice agli amici, o copia l'invito` : 'Server globale');
+  };
+  const serverBar = new ServerBar({ room: () => roomChoice, onChoose: chooseRoom, say: serverSay });
+  if (!syncUrl || syncUrl === 'off' || params.has('nointro')) serverBar.hide();
   // a returning player (name and character already confirmed on this device) skips the start screen: the loading
   // screen, then straight into the game. "Esci dalla partita" brings the start screen back once, to change them there
   const straightIn = goStraightIn(startScreen.profile, takeStartRequest(), params.has('nointro'));
@@ -232,6 +254,7 @@ async function main() {
   void fleet.init().catch((e) => console.warn('cars', e));
   // object editor (E / ✎) and the warm lights of the nearest lamps
   const editor = new Editor(scene, terrain, daynight.lamps, islandLamps, coarse);
+  editorRef = editor;
   heroes.onBuilt = (g) => editor.register(g);
   editor.setColliders(terrain.colliders);
   buildingStream.colliders = terrain.colliders;
@@ -239,7 +262,17 @@ async function main() {
   // the others see the player once in the game (Entra), under the name confirmed on the start screen
   let entered = params.has('nointro');
   const sync = syncUrl && syncUrl !== 'off'
-    ? new Sync(syncUrl, () => (entered ? startScreen.profile?.name ?? '' : ''), Editor.deviceId, officialSync) : undefined;
+    ? new Sync(syncUrlForRoom(syncUrl, roomChoice), () => (entered ? startScreen.profile?.name ?? '' : ''), Editor.deviceId, officialSync) : undefined;
+  syncCreated = !!sync;
+  let peaceful = false;
+  try { peaceful = localStorage.getItem('sanpietro-peaceful') === '1'; } catch { /* private mode */ }
+  if (sync) {
+    sync.peaceful = peaceful;
+    sync.onWelcome = (room) => {
+      if (roomChoice && room !== roomChoice) serverSay('Questo server non supporta ancora i server privati: sei sul globale');
+      else if (room) serverSay(`Server privato ${showRoomCode(room)}: Y cambia l'orario per tutti`);
+    };
+  }
   if (sync) editor.connect(sync);
   editor.anchor = () => ({ x: player.pos.x, y: player.pos.y, z: player.pos.z,
     heading: character.enabled && character.thirdPerson && !player.fly ? character.heading : player.yaw });
@@ -308,7 +341,9 @@ async function main() {
   // the big map (M, a click on the minimap, 🗺 on phones), with the places list beside it
   const orthoTiles = new OrthoTiles(world);
   const bigmap = new BigMap(orthoTiles);
-  bigmap.panel.appendChild(menu);
+  const playersEl = document.createElement('section');
+  playersEl.id = 'players';
+  bigmap.panel.append(playersEl, menu);
   const heading = () => (character.enabled && character.thirdPerson && !player.fly ? character.heading : player.yaw);
   hud.hidden = !params.has('hud');
   // the FPS counter (fps.ts): on by default, P or the FPS button on phones turns it off, remembered
@@ -329,7 +364,9 @@ async function main() {
   startScreen.onEnter = () => {
     if (entered) return;
     entered = true;
+    enteredGame = true;
     startScreen.enter();
+    serverBar.hide();
     sync?.hello();                                          // now the others see the player come in
     showMe();
     gunAudio.resume();
@@ -347,11 +384,13 @@ async function main() {
   };
   const keys = document.getElementById('keys') as HTMLTemplateElement | null;
   if (keys) $('p-keys').appendChild(keys.content.cloneNode(true));
-  pause.addEventListener('click', (e) => { const el = e.target as HTMLElement; if (el.id !== 'p-home' && !el.closest('#pad-settings')) { gunAudio.resume(); drive?.audio.resume(); lock(); } });
+  pause.addEventListener('click', (e) => { const el = e.target as HTMLElement;
+    if (el.id !== 'p-home' && !el.closest('#pad-settings,#p-server,#p-social')) { gunAudio.resume(); drive?.audio.resume(); lock(); } });
   $('p-home').addEventListener('click', () => { askStartScreen(); location.reload(); });
   const pauseTitle = pause.querySelector('h1')!;
   document.addEventListener('pointerlockchange', () => {
     pause.hidden = !entered || !!document.pointerLockElement || !menu.hidden;
+    if (!pause.hidden) renderPause();
     if (document.pointerLockElement) pauseTitle.textContent = 'Pausa';
   });
   const esc = (t: string) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -363,7 +402,9 @@ async function main() {
     const term = q.value.toLowerCase();
     menu.querySelectorAll<HTMLButtonElement>('button').forEach((b) => { b.hidden = !b.textContent!.toLowerCase().includes(term); });
   });
+  let cancelEmote: (standUp?: boolean) => void = () => {};
   const teleport = (p: Place) => {
+    cancelEmote(false);
     // buildings: stand 30 m south of them, looking north; other places: on the spot
     const dz = p.kind === 'edificio' ? 30 : 0;
     terrain.update(p.x, p.z + dz);
@@ -375,11 +416,40 @@ async function main() {
     teleport(places[Number(b.dataset.i)]);
     closeMap();
   });
+  // the players online, in the map's side panel: who, how far, Raggiungi (teleport just behind them)
+  const renderPlayers = () => {
+    const list = sync ? [...sync.players.values()] : [];
+    const dist = (p: (typeof list)[number]) => p.x === undefined || p.z === undefined ? Infinity
+      : Math.hypot(p.x - player.pos.x, p.z - player.pos.z);
+    list.sort((a, b) => dist(a) - dist(b));
+    const server = roomChoice ? `🔒 Privato ${showRoomCode(roomChoice)}` : '🌍 Globale';
+    playersEl.innerHTML = `<h2>Giocatori online (${list.length + (sync?.connected ? 1 : 0)})</h2><p class="srv">${server}${sync && !sync.connected ? ' · connessione…' : ''}</p>` +
+      (!sync ? '<p class="none">Multiplayer non attivo</p>'
+        : !list.length ? '<p class="none">Nessun altro giocatore online. Invita un amico con un server privato (pausa).</p>'
+        : list.map((p) => {
+            const d = dist(p);
+            const can = Number.isFinite(d) && !p.dead && !drive?.busy;
+            return `<div class="prow"><span class="dot" style="background:${playerColor(p.id)}">${esc(initials(p.name))}</span>` +
+              `<span class="pname">${esc(p.name)}${p.peace ? ' 🕊' : ''}${p.dead ? ' 💀' : ''}</span>` +
+              `<span class="pdist">${Number.isFinite(d) ? formatDistance(d) : '…'}</span>` +
+              `<button type="button" data-player="${esc(p.id)}" ${can ? '' : 'disabled'}>Raggiungi</button></div>`;
+          }).join(''));
+  };
+  playersEl.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest('button');
+    const p = b?.dataset.player ? sync?.players.get(b.dataset.player) : undefined;
+    if (!p || p.x === undefined || p.z === undefined || p.dead) return;
+    const h = p.h ?? 0;
+    teleport({ name: p.name, x: p.x + Math.sin(h) * 3, z: p.z + Math.cos(h) * 3, y: 0, yaw: h });
+    closeMap();
+    chat?.add(`Sei da ${p.name}`);
+  });
   // open: the cursor is freed to move and zoom the map; closed: back in the game (the pause card if the pointer
   // cannot be locked at once, as after Esc)
   const openMap = () => {
     if (!entered || bigmap.isOpen) return;
     bigmap.open(player.pos.x, player.pos.z, heading());
+    renderPlayers();
     menu.hidden = false;
     if (!touch) document.exitPointerLock();
     pause.hidden = true; q.value = ''; q.dispatchEvent(new Event('input'));
@@ -393,7 +463,6 @@ async function main() {
   };
   bigmap.onClose = closeMap;
   const toggleMenu = () => (bigmap.isOpen ? closeMap() : openMap());
-  let chat: Chat | undefined;
   // time of day, shared: the cycle, or the hour fixed by the admin (button ☀ on phones, key Y on desktop).
   // On top of it, each player's own choice (time-mode.ts): the 🌓/☀️/🌙 symbol beside the HUD clock, or key O,
   // cycles shared cycle -> day -> night for this device only, remembered between sessions.
@@ -411,13 +480,20 @@ async function main() {
     else { daynight.cycle = false; daynight.setHours(sharedHours); daynight.speed = sharedSpeed; }
   };
   const applyTimePref = (instant = false) => {
-    const h = preferenceHours(timePref);
+    const h = inPrivate() ? null : preferenceHours(timePref);
     if (h === null && instant) { timeBlend = false; applyShared(); return; }
     daynight.cycle = false; daynight.speed = 0;
     if (instant && h !== null) { daynight.setHours(h); timeBlend = false; }
     else timeBlend = true;
   };
+  const inPrivate = () => roomChoice !== null;
   const showTimePref = () => {
+    if (inPrivate()) {
+      clockIconEl.textContent = sharedHours === null ? '🌓' : sharedHours >= 20 || sharedHours < 6 ? '🌙' : '☀️';
+      clockEl.title = 'Ora del server privato: tocca per cambiarla per tutti (ciclo, giorno, tramonto, notte)';
+      clockEl.setAttribute('aria-label', clockEl.title);
+      return;
+    }
     const { icon, label } = TIME_MODES[timePref];
     const next = TIME_MODES[nextTimePreference(timePref)].label.toLowerCase();
     clockIconEl.textContent = icon;
@@ -425,6 +501,7 @@ async function main() {
     clockEl.setAttribute('aria-label', `Ora per te: ${label}. Tocca per ${next}. Cambia solo la tua vista`);
   };
   const toggleTimePref = () => {
+    if (inPrivate()) { chat?.add(`Ora per tutti: ${cycleTime()}`); return; }
     timePref = nextTimePreference(timePref);
     storeTimePreference(timePref);
     showTimePref();
@@ -436,7 +513,8 @@ async function main() {
   applyTimePref(true);
   const setSharedTime = (h: number | null, speed = 0) => {
     sharedHours = h; sharedSpeed = speed;
-    if (timePref === 'auto' && !timeBlend) applyShared();
+    if ((timePref === 'auto' || inPrivate()) && !timeBlend) applyShared();
+    showTimePref();
   };
   const cycleTime = () => {
     mode = (mode + 1) % modes.length;
@@ -451,7 +529,7 @@ async function main() {
     sync.onTime(sync.time.mode, sync.time.hours);
   }
   // only the admin (or ?dev) changes the shared time: key Y, ☀ on phones. Everybody changes their own: key O, the clock symbol
-  const canSetTime = () => devMode || !!sync?.admin;
+  const canSetTime = () => devMode || !!sync?.admin || inPrivate();
   addEventListener('keydown', (e) => {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.repeat) return;
     if (e.code === 'KeyY' && canSetTime()) chat?.add(`Ora per tutti: ${cycleTime()}`);
@@ -461,6 +539,7 @@ async function main() {
   const showAdmin = () => { const b = document.getElementById('t-time'); if (b && canSetTime()) b.hidden = false; };
   showAdmin();
   if (sync) sync.onAdmin = () => { showAdmin(); chat?.add('Sei l’admin: Y (☀ sul telefono) cambia giorno e notte per tutti'); };
+  showAdmin();   // in a private server the ☀ button is everybody's
 
   // multiplayer: the other players, what they carry, the chat
   const others = new RemotePlayers();
@@ -474,6 +553,7 @@ async function main() {
   const gunplay = new Gunplay({
     player, character, camera, world: terrain, fx: shotFx, audio: gunAudio, others, touch,
     busy: () => editor.active || !menu.hidden || !!editor.carryInfo() || !!drive?.busy,
+    onUse: () => cancelEmote(true),
     net: sync ? {
       get id() { return sync.id; },
       shot: (o, e, hit) => sync.shot(o, e, hit),
@@ -498,13 +578,16 @@ async function main() {
     online: sync ? () => sync.connected : undefined,
   });
   const driving = drive;
+  gunplay.peaceful = peaceful;
   gunplay.onBorn = (where) => { terrain.update(player.pos.x, player.pos.z); walls.update(player.pos.x, player.pos.z); chat?.add(`Sei rinato: ${where}`); };
   chat = sync ? new Chat(touch) : undefined;
   if (sync && chat) {
     let greeted = false;
     sync.onPlayers = (list) => {
       others.set(list);
-      if (!greeted && sync.connected) { greeted = true; chat.add(list.length ? `Online: ${list.map((p) => p.name).join(', ')}` : 'Sei l’unico online per ora'); }
+      if (!greeted && sync.connected) { greeted = true;
+        chat.add(roomChoice ? `Server privato ${showRoomCode(roomChoice)} · codice per gli amici` : 'Server globale');
+        chat.add(list.length ? `Online: ${list.map((p) => p.name).join(', ')}` : 'Sei l’unico online per ora'); }
     };
     sync.onJoin = (p) => { others.add(p); chat.add(`${p.name} è entrato`); };
     sync.onLeave = (p) => { others.remove(p.id); editor.remoteCarry(p.id, null); chat.add(`${p.name} è uscito`); };
@@ -522,7 +605,7 @@ async function main() {
     sync.onSpawn = (id, i) => { others.setDead(id, false); gunplay.onSpawn(id, i); };
     sync.onReload = (id) => others.reloading(id);
     // cars the players left about the island (all of them on connecting): there, with their window broken
-    sync.onCars = (list) => fleet.placeLeft(list.filter((c) => c.id !== driving.parked?.id));
+    sync.onCars = (list, full) => { const l = list.filter((c) => c.id !== driving.parked?.id); if (full) fleet.resetLeft(l); else fleet.placeLeft(l); };
     // the server's answer to a request for a passenger seat
     sync.onSeat = (ok, car, seat, why) => driving.seatAck(ok, car, seat, why);
     chat.onSend = (t) => sync.chat(t);
@@ -541,6 +624,175 @@ async function main() {
     micBtn.addEventListener('touchend', (e) => { e.preventDefault(); voice.toggle().then(() => micBtn!.classList.toggle('active', voice.enabled)); });
     document.body.appendChild(micBtn);
   }
+  // emotes (B or 😀, keys 1-4): wave, point, sit (on a bench or chair nearby, else on the ground), dance;
+  // the others see them through the pose (e/q). Moving, aiming, driving, editing or dying cancels.
+  type EmoteKind = 'wave' | 'point' | 'sit' | 'dance';
+  let emote: { id: EmoteId; seq: number; until: number; seat?: { exitX: number; exitZ: number; heading: number } } | null = null;
+  let emoteSeq = 0;
+  const ringSeat = () => {
+    // the ring benches round the trees of Piazza della Repubblica (hero.ts): sit facing out, anywhere round
+    const occupied = [...(sync?.players.values() ?? [])].filter((p) => p.e === EMOTES.sit && p.x !== undefined)
+      .map((p) => ({ x: p.x!, z: p.z! }));
+    let best: { x: number; y: number; z: number; heading: number; exitX: number; exitZ: number } | undefined, bd = 1.8;
+    for (const h of heroes.heroes) {
+      if (!h.benches) continue;
+      for (const t of h.trees) {
+        if (!t.bench) continue;
+        const a = Math.atan2(player.pos.z - t.z, player.pos.x - t.x);
+        const sx = t.x + Math.cos(a) * t.bench, sz = t.z + Math.sin(a) * t.bench;
+        const d = Math.hypot(sx - player.pos.x, sz - player.pos.z);
+        if (d >= bd || occupied.some((o) => Math.hypot(o.x - sx, o.z - sz) < 0.5)) continue;
+        bd = d;
+        best = { x: sx, y: t.y, z: sz, heading: Math.atan2(-Math.cos(a), -Math.sin(a)),
+          exitX: t.x + Math.cos(a) * (t.bench + 0.9), exitZ: t.z + Math.sin(a) * (t.bench + 0.9) };
+      }
+    }
+    return best;
+  };
+  const startEmote = (kind: EmoteKind) => {
+    if (!entered || gunplay.dead || driving.busy || editor.active || editor.carryInfo() || player.fly
+      || player.mode !== Mode.Ground || character.moveSpeed > 0.6) return;
+    if (emote && ((kind === 'sit' && (emote.id === EMOTES.sit || emote.id === EMOTES.sitGround))
+      || (kind === 'dance' && emote.id === EMOTES.dance))) { cancelEmote(true); return; }
+    cancelEmote(true);
+    let id: EmoteId = EMOTES[kind];
+    let seat: { exitX: number; exitZ: number; heading: number } | undefined;
+    if (kind === 'sit') {
+      const occupied = [...(sync?.players.values() ?? [])].filter((p) => p.e === EMOTES.sit && p.x !== undefined)
+        .map((p) => ({ x: p.x!, z: p.z! }));
+      const anchor = editor.nearestSeat(player.pos.x, player.pos.z, occupied) ?? ringSeat();
+      if (anchor) {
+        id = EMOTES.sit;
+        seat = anchor;
+        player.pos.set(anchor.x, anchor.y + 1.7, anchor.z);
+        player.seated = true;
+        character.heading = anchor.heading;
+      } else id = EMOTES.sitGround;
+    }
+    if (!seat) character.heading = player.yaw;
+    emoteSeq = (emoteSeq + 1) % 1_000_000;
+    const dur = EMOTE_DURATIONS[id];
+    emote = { id, seq: emoteSeq, until: dur ? performance.now() / 1000 + dur : Infinity, seat };
+    character.animator?.setEmote(id, emoteSeq, 0);
+    gunplay.emoteActive = true;
+  };
+  cancelEmote = (standUp = true) => {
+    if (!emote) return;
+    const seat = emote.seat;
+    emote = null;
+    gunplay.emoteActive = false;
+    character.animator?.setEmote(null);
+    if (player.seated) {
+      player.seated = false;
+      if (standUp && seat) player.place(seat.exitX, seat.exitZ, seat.heading);
+    }
+  };
+  const updateEmote = () => {
+    if (!emote) return;
+    if (performance.now() / 1000 >= emote.until || gunplay.dead || driving.busy || editor.active || editor.carryInfo()
+      || player.fly || player.mode !== Mode.Ground || character.moveSpeed > 0.8
+      || Math.hypot(player.stick.x, player.stick.y) > 0.35 || Math.hypot(player.padStick.x, player.padStick.y) > 0.35) {
+      cancelEmote(true);
+      return;
+    }
+    character.animator?.setEmote(emote.id, emote.seq);
+    if (character.animator && 'emotePitch' in character.animator) character.animator.emotePitch = player.pitch;
+  };
+  const takePhoto = () => {
+    renderer.render(scene, camera);   // the HUD is DOM, so the canvas is the clean picture
+    canvas.toBlob((blob) => {
+      if (!blob) return;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `sanpietro-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.png`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      chat?.add('Foto salvata 📷');
+    }, 'image/png');
+  };
+  const setPeaceful = (on: boolean) => {
+    peaceful = on;
+    gunplay.peaceful = on;
+    sync?.setPeaceful(on);
+    try { localStorage.setItem('sanpietro-peaceful', on ? '1' : '0'); } catch { /* private mode */ }
+    chat?.add(on ? '🕊 Modalità pacifica: non spari e nessuno può spararti' : 'Modalità pacifica spenta');
+    renderPause();
+  };
+  const emoteMenu = document.createElement('div');
+  emoteMenu.id = 'emote-menu';
+  emoteMenu.hidden = true;
+  emoteMenu.innerHTML = [['wave', '👋 Saluta'], ['point', '👉 Indica'], ['sit', '🪑 Siediti'], ['dance', '💃 Balla'],
+    ['photo', '📷 Foto'], ['peace', '🕊 Pacifico']]
+    .map(([k, label]) => `<button type="button" data-emote="${k}">${label}</button>`).join('');
+  document.body.appendChild(emoteMenu);
+  const toggleEmoteMenu = (show?: boolean) => { emoteMenu.hidden = show === undefined ? !emoteMenu.hidden : !show; };
+  emoteMenu.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest('button');
+    if (!b) return;
+    toggleEmoteMenu(false);
+    if (b.dataset.emote === 'photo') takePhoto();
+    else if (b.dataset.emote === 'peace') setPeaceful(!peaceful);
+    else startEmote(b.dataset.emote as EmoteKind);
+    if (!touch) lock();
+  });
+  if (touch) {
+    const b = document.createElement('button');
+    b.id = 't-emote'; b.className = 'tb'; b.textContent = '😀';
+    b.addEventListener('touchend', (e) => { e.preventDefault(); toggleEmoteMenu(); });
+    document.body.appendChild(b);
+  }
+  addEventListener('keydown', (e) => {
+    if (!entered || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.repeat) return;
+    if (e.code === 'KeyB') toggleEmoteMenu();
+    else if (e.code === 'Digit1') startEmote('wave');
+    else if (e.code === 'Digit2') startEmote('point');
+    else if (e.code === 'Digit3') startEmote('sit');
+    else if (e.code === 'Digit4') startEmote('dance');
+    else if (emote && ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'KeyC', 'KeyF', 'KeyE'].includes(e.code)) cancelEmote(true);
+  });
+
+  // the pause card's server and social controls: same choices as the loading bar, plus the private
+  // server's time and the peaceful toggle
+  const renderPause = () => {
+    const srv = document.getElementById('p-server');
+    const soc = document.getElementById('p-social');
+    if (!srv || !soc) return;
+    const timeBtns = canSetTime()
+      ? `<div class="prow2"><span>Ora${inPrivate() ? ' per tutti' : ''}:</span>${[['Ciclo', ''], ['Giorno', '11'], ['Tramonto', '18'], ['Notte', '22']]
+          .map(([label, h]) => `<button type="button" data-time="${h}">${label}</button>`).join('')}</div>` : '';
+    srv.innerHTML = `<h2>${roomChoice ? `🔒 Server privato ${showRoomCode(roomChoice)}` : '🌍 Server globale'}</h2>
+      <div class="prow2"><button type="button" data-srv="new">Nuovo server</button>
+      <input id="p-code" placeholder="Codice amico" autocomplete="off" maxlength="40">
+      <button type="button" data-srv="join">Join</button>
+      ${roomChoice ? '<button type="button" data-srv="copy">Copia invito</button><button type="button" data-srv="global">Globale</button>' : ''}</div>${timeBtns}`;
+    soc.innerHTML = `<div class="prow2"><button type="button" data-soc="peace">${peaceful ? '🕊 Pacifico: sì' : '🕊 Pacifico: no'}</button>
+      <button type="button" data-soc="photo">📷 Foto</button>
+      <span class="hint2">B: emote (1 saluta, 2 indica, 3 siediti, 4 balla) · M: amici sulla mappa</span></div>`;
+  };
+  pause.addEventListener('click', (e) => {
+    const el = e.target as HTMLElement;
+    const b = el.closest('button');
+    if (!b || (!b.dataset.srv && !b.dataset.soc && b.dataset.time === undefined)) return;
+    e.stopPropagation();
+    if (b.dataset.time !== undefined) {
+      const h = b.dataset.time === '' ? null : Number(b.dataset.time);
+      if (sync && !devMode) sync.setTime(h === null ? 'real' : 'fixed', h ?? undefined);
+      else setSharedTime(h);
+      chat?.add(`Ora per tutti: ${h === null ? 'ciclo' : `${h}:00`}`);
+    } else if (b.dataset.srv === 'new') chooseRoom(newRoomCode());
+    else if (b.dataset.srv === 'global') chooseRoom(null);
+    else if (b.dataset.srv === 'join') {
+      const code = cleanRoomCode((document.getElementById('p-code') as HTMLInputElement | null)?.value);
+      if (code) chooseRoom(code); else chat?.add('Codice non valido: sono 8 lettere, es. ABCD-EFGH');
+    } else if (b.dataset.srv === 'copy' && roomChoice) {
+      const link = inviteUrl(location.href, roomChoice);
+      if (navigator.clipboard?.writeText) navigator.clipboard.writeText(link).then(() => chat?.add('Invito copiato'), () => prompt('Link di invito', link));
+      else prompt('Link di invito', link);
+    } else if (b.dataset.soc === 'peace') setPeaceful(!peaceful);
+    else if (b.dataset.soc === 'photo') takePhoto();
+  });
+  renderPause();
+
   // controller and racing wheel (gamepad.ts): a standard pad on foot and in cars, wheel pedals when seated.
   // X by a car steals/gets in (or gets out), as F does; away from a car X is the editor's pick-up/put-down.
   const padToast = document.createElement('div');
@@ -621,7 +873,7 @@ async function main() {
   // and menus are DOM, so they stay sharp; only the 3D view softens, briefly.
   const drs = new DynamicResolution();
   const drsOn = !params.has('nodrs') && !params.has('near') && !params.has('top');
-  let frameNo = 0, mapT = 1, placeT = 1;
+  let frameNo = 0, mapT = 1, placeT = 1, playersT = 1;
   const texel = (2 * S) / sun.shadow.mapSize.x;
   // ?top=x0,z0,x1,z1: orthographic view straight down on that box, north up, nothing but the scene
   // (scripts/compare_ortho.py puts it side by side with the orthophoto of the same box)
@@ -702,6 +954,7 @@ async function main() {
       driving.padPrompt = pad.kind ?? '';
       if (driving.driving && pad.drive.handbrake && driving.car && Math.abs(driving.car.speed) > 3) gamepads?.rumble(0.25, 90);
     }
+    updateEmote();
     gunplay.update(dt);
     player.update(dt);
     driving.update(dt);
@@ -716,15 +969,19 @@ async function main() {
       poseT = 0;
       const third = character.enabled && character.thirdPerson && !player.fly;
       const p = { x: +player.pos.x.toFixed(2), y: +(player.pos.y - 1.7).toFixed(2), z: +player.pos.z.toFixed(2),
-        h: +(third ? character.heading : player.yaw).toFixed(3), s: +character.moveSpeed.toFixed(2), fly: player.fly, carry: editor.carryInfo(),
+        h: +(third || emote ? character.heading : player.yaw).toFixed(3), s: +character.moveSpeed.toFixed(2), fly: player.fly, carry: editor.carryInfo(),
         v: !!voice?.enabled, c: wornId, m: player.fly ? undefined : player.mode,
-        a: gunplay.stance ? 1 : undefined, p: gunplay.stance ? +player.pitch.toFixed(2) : undefined, car: driving.pose() };
+        a: gunplay.stance ? 1 : undefined, p: gunplay.stance || emote?.id === EMOTES.point ? +player.pitch.toFixed(2) : undefined,
+        car: driving.pose(), e: emote?.id, q: emote?.seq, peace: peaceful || undefined };
       const k = JSON.stringify(p);
       if (k !== lastPose) { lastPose = k; sync.pose(p); }
     }
     mapT += dt;
-    if (mapT > 0.05) { mapT = 0; minimap?.draw(player.pos.x, player.pos.z, player.yaw, heading(), player.pos.y - terrain.heightAt(player.pos.x, player.pos.z)); }
-    bigmap.update(player.pos.x, player.pos.z, heading());
+    const onMap = sync ? [...sync.players.values()] : [];
+    if (mapT > 0.05) { mapT = 0; minimap?.draw(player.pos.x, player.pos.z, player.yaw, heading(), player.pos.y - terrain.heightAt(player.pos.x, player.pos.z), onMap); }
+    bigmap.update(player.pos.x, player.pos.z, heading(), onMap);
+    playersT += dt;
+    if (bigmap.isOpen && playersT > 1) { playersT = 0; renderPlayers(); }
     streamT += dt;
     if (streamT > 0.25) {
       streamT = 0;
@@ -752,12 +1009,12 @@ async function main() {
     sun.castShadow = sun.castShadow && player.pos.y - fy < 400;
 
     // the player's own day/night choice: ease toward its hour, then hold it; back on auto, ease to the shared time
-    if (timeBlend || timePref !== 'auto') {
-      const target = preferenceHours(timePref) ?? sharedTarget();
+    if (timeBlend || (timePref !== 'auto' && !inPrivate())) {
+      const target = (inPrivate() ? null : preferenceHours(timePref)) ?? sharedTarget();
       daynight.cycle = false; daynight.speed = 0;
       daynight.setHours(blendHours(daynight.clock.hours, target, Math.min(rawDt, 0.5)));
       const delta = Math.abs(((target - daynight.clock.hours + 36) % 24) - 12);
-      if (timePref === 'auto' && delta < 0.02) { timeBlend = false; applyShared(); }
+      if ((timePref === 'auto' || inPrivate()) && delta < 0.02) { timeBlend = false; applyShared(); }
     }
     daynight.update(dt, t, camera);
     water.mesh.position.set(Math.round(player.pos.x / 2) * 2, 0, Math.round(player.pos.z / 2) * 2);   // the grid's step

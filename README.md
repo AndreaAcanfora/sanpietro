@@ -60,6 +60,14 @@ The first load downloads about 30-60 MB around the start point; the rest streams
   It can be walked: up the ramp onto the car deck, through the stair casings to the two lounges (bar,
   rows of seats, tables), the sun deck and the bridge. Decks stacked above each other are walkable
   surfaces of their own (`client/src/decks.ts`); teleport menu: *Traghetto GB Conte*.
+- **Friends and private servers**: everybody starts on the global server; at the top of the loading screen
+  **Nuovo server** makes a private one with an 8-letter code to share (or an invite link, `?room=XXXX-XXXX`)
+  and **Join** enters a friend's by its code. A private server is its own island (object edits, left cars,
+  time of day) and there anybody can change the time for everybody (`Y`, the clock, or the pause card).
+  The other players are markers with their initials on the minimap and named on the big map, whose side
+  panel lists who is online, how far, and *Raggiungi* to teleport to them. Emotes (`B`, or `1`–`4`: wave,
+  point, sit on a bench or chair nearby or on the ground, dance), a photo button, and a peaceful mode
+  (pause card: no pistol, and nobody can shoot you) round it out. Roadmap: `docs/ROADMAP.md`.
 - **Shoot-out (online)**: every player has a pistol (12 rounds, `R` to reload) and 100 health; right mouse
   button aims over the shoulder (or in first person), left button fires. Head, body and legs take different
   damage; the server keeps everybody's health and checks every hit (`client/src/combat.ts`, shared with it).
@@ -116,7 +124,8 @@ Node version: `.nvmrc`.
 ## Contribute
 
 Pull requests are welcome, from anyone: see [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) for the
-workflow and the open issues.
+workflow and the open issues. What to build next, in priority order, is in
+[docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Contribute with Claude
 

@@ -93,7 +93,8 @@ export class Character {
     const v = dt > 0 ? Math.hypot(dx, dz) / dt : 0;
     this.speed += (Math.min(v, 12) - this.speed) * Math.min(1, dt * 8);
     const onFeet = !p.fly && (p.mode === Mode.Ground || p.mode === Mode.Air);
-    const armed = this.armed && onFeet;
+    const emoting = !!this.anim?.emote;
+    const armed = this.armed && onFeet && !emoting;   // no pistol in hand while waving, sitting, dancing
     // with the gun up (aimed, or just fired) the body faces the aim and the legs walk any way under it
     const stance = armed && !this.dead && (this.aiming || this.alert > 0);
     let turn = { legYaw: 0, back: false };
@@ -101,7 +102,7 @@ export class Character {
       const d = Math.atan2(Math.sin(p.yaw - this.heading), Math.cos(p.yaw - this.heading));
       this.heading += d * Math.min(1, dt * 16);
       if (v > 0.3) turn = legTurn(this.heading, Math.atan2(-dx, -dz));
-    } else if (v > 0.3 && !this.dead) {             // turn towards the direction of travel
+    } else if (v > 0.3 && !this.dead && !emoting) {   // turn towards the direction of travel (not while emoting: the pose faces where it started)
       const target = Math.atan2(-dx, -dz);
       let d = target - this.heading;
       d = Math.atan2(Math.sin(d), Math.cos(d));
@@ -128,7 +129,8 @@ export class Character {
     // camera: orbit behind the shoulders, a little to the right, never under the ground
     const pitch = THREE.MathUtils.clamp(p.pitch, -1.1, aimed ? 0.9 : 0.55);
     const yaw = p.yaw;
-    const tgt = new THREE.Vector3(p.pos.x, feet + (this.dead ? 0.5 : 1.55), p.pos.z);
+    const seated = this.anim?.emote?.id === 3 || this.anim?.emote?.id === 5;
+    const tgt = new THREE.Vector3(p.pos.x, feet + (this.dead ? 0.5 : seated ? 1.15 : 1.55), p.pos.z);
     const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
     const back = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
     const cam = tgt.clone().addScaledVector(back, this.camDist).addScaledVector(right, this.shoulder);
@@ -157,6 +159,7 @@ export class Character {
     this.speed = 0;
     this.last.copy(p.pos);
     const a = this.anim;
+    a.setEmote(null);
     Object.assign(a.combat, { gun: false, aim: 0, pitch: 0, dead: this.dead, legYaw: 0, back: false });
     this.gun.visible = false;
     a.car = { clip: r.clip, t: r.t };

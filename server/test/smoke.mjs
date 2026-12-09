@@ -7,9 +7,9 @@ const results = [];
 const check = (name, ok, extra = '') => { results.push(`${ok ? 'PASS' : 'FAIL'} ${name} ${extra}`); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function open(name, admin) {
+function open(name, admin, room) {
   return new Promise((resolve, reject) => {
-    const ws = new WebSocket(WS);
+    const ws = new WebSocket(room ? `${WS}?room=${room}` : WS);
     const msgs = [];
     ws.onmessage = (e) => msgs.push(JSON.parse(e.data));
     ws.onopen = () => { ws.send(JSON.stringify({ t: 'hello', name, dev: name, admin })); resolve({ ws, msgs }); };
@@ -154,6 +154,45 @@ check('boarding refused while driver slides over', riders[3].msgs.filter((m) => 
 for (const r of riders) r.ws.close();
 await sleep(300);
 check('disconnect frees the seats', watcher.msgs.filter((m) => m.t === 'seats').pop()?.list?.length === 0);
+
+// private servers: their own island, anybody sets the time, emotes and peaceful travel in the pose
+const roomCode = 'ABCD2345';
+const ra = await open('room-a', undefined, roomCode);
+const rb = await open('room-b', undefined, roomCode);
+await sleep(300);
+check('welcome names the private server', ra.msgs.find((m) => m.t === 'welcome')?.room === roomCode);
+check('global welcome has no room', watcher.msgs.find((m) => m.t === 'welcome')?.room === null);
+ra.ws.send(JSON.stringify({ t: 'pose', x: 10, y: 2, z: 10, h: 0, s: 0, e: 1, q: 3 }));
+await sleep(300);
+const rp = rb.msgs.filter((m) => m.t === 'pose').pop();
+check('emote relayed in the room', rp?.e === 1 && rp?.q === 3, JSON.stringify(rp));
+check('room pose not heard on the global island', !watcher.msgs.some((m) => m.t === 'pose' && m.x === 10 && m.e === 1));
+await sleep(100);
+ra.ws.send(JSON.stringify({ t: 'pose', x: 10, y: 2, z: 10, h: 0, s: 0, e: 99, q: 3 }));
+await sleep(300);
+check('invalid emote stripped', !('e' in (rb.msgs.filter((m) => m.t === 'pose').pop() ?? {})));
+rb.ws.send(JSON.stringify({ t: 'time', mode: 'fixed', hours: 22 }));
+await sleep(300);
+check('anybody sets the time in a private server', ra.msgs.some((m) => m.t === 'time' && m.mode === 'fixed' && m.hours === 22));
+check('private time does not leak to the global island', !watcher.msgs.some((m) => m.t === 'time' && m.hours === 22));
+watcher.ws.send(JSON.stringify({ t: 'time', mode: 'fixed', hours: 5 }));
+await sleep(300);
+check('non-admin cannot set the global time', !v.msgs.some((m) => m.t === 'time' && m.hours === 5));
+// peaceful: cannot be shot, cannot shoot
+const rbId = rb.msgs.find((m) => m.t === 'welcome')?.id;
+rb.ws.send(JSON.stringify({ t: 'pose', x: 12, y: 2, z: 10, h: 0, s: 0 }));
+await sleep(100);
+rb.ws.send(JSON.stringify({ t: 'peace', on: true }));
+await sleep(300);
+check('peaceful told to the room', rb.msgs.length >= 0 && ra.msgs.filter((m) => m.t === 'pose').pop()?.peace === true);
+ra.ws.send(JSON.stringify({ t: 'shot', o: [10, 3.5, 10], e: [12, 3.5, 10], hit: rbId, part: 'body' }));
+await sleep(300);
+check('peaceful player takes no damage', !ra.msgs.some((m) => m.t === 'hp' && m.id === rbId));
+const shotsBefore = ra.msgs.filter((m) => m.t === 'shot').length;
+rb.ws.send(JSON.stringify({ t: 'shot', o: [12, 3.5, 10], e: [10, 3.5, 10] }));
+await sleep(300);
+check('peaceful player cannot shoot', ra.msgs.filter((m) => m.t === 'shot').length === shotsBefore);
+ra.ws.close(); rb.ws.close();
 
 for (const c of [adm, v, v2, watcher]) c.ws.close();
 console.log(results.join('\n'));

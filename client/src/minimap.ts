@@ -31,6 +31,50 @@ export class OrthoTiles {
   }
 }
 
+/** Another player as the maps need them: a pose may not have arrived yet, and the dead are not shown. */
+export interface MapPlayer { id: string; name: string; x?: number; z?: number; h?: number; dead?: boolean; peace?: boolean }
+
+/** Saturated enough to read over the orthophoto, dark enough for white initials. */
+export const PLAYER_COLORS = ['#d32f2f', '#ef6c00', '#8e24aa', '#1565c0', '#00897b', '#2e7d32', '#c2185b', '#3949ab'] as const;
+
+/** "Mario Rossi" → "MR", "Andrea" → "AN": two letters fit the marker and tell players apart at a glance. */
+export function initials(name: string): string {
+  const words = name.trim().split(/\s+/).map((w) => [...w].find((ch) => /[\p{L}\p{N}]/u.test(ch))).filter(Boolean) as string[];
+  if (!words.length) return '?';
+  if (words.length > 1) return (words[0] + words[1]).toUpperCase();
+  const letters = [...name.trim()].filter((ch) => /[\p{L}\p{N}]/u.test(ch));
+  return letters.slice(0, 2).join('').toUpperCase();
+}
+
+/** The same player keeps the same colour on every map and every visit, without the server assigning one. */
+export function playerColor(id: string): string {
+  let hash = 2166136261;
+  for (const ch of id) { hash ^= ch.codePointAt(0)!; hash = Math.imul(hash, 16777619); }
+  return PLAYER_COLORS[(hash >>> 0) % PLAYER_COLORS.length];
+}
+
+/** A player's marker: coloured disc, white border and initials; the green ring says they are not fighting. */
+export function drawPlayerMarker(c: CanvasRenderingContext2D, p: MapPlayer, px: number, py: number, r: number) {
+  c.save();
+  if (p.peace) {
+    c.beginPath(); c.arc(px, py, r + 2.5, 0, Math.PI * 2);
+    c.lineWidth = 2.5; c.strokeStyle = '#22c55e'; c.stroke();
+  }
+  c.beginPath(); c.arc(px, py, r, 0, Math.PI * 2);
+  c.fillStyle = playerColor(p.id); c.fill();
+  c.lineWidth = Math.max(1.5, r * 0.18); c.strokeStyle = '#fff'; c.stroke();
+  c.fillStyle = '#fff'; c.font = `700 ${Math.max(7, r * 0.9)}px system-ui`;
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(initials(p.name), px, py + 0.5);
+  c.restore();
+}
+
+/** Distances the way the Italian UI writes them: whole metres nearby, kilometres with a comma farther off. */
+export function formatDistance(m: number): string {
+  const metres = Math.max(0, Math.round(Number.isFinite(m) ? m : 0));
+  return metres < 1000 ? `${metres} m` : `${(metres / 1000).toFixed(1).replace('.', ',')} km`;
+}
+
 /**
  * Round minimap, GTA-style: the map turns with the camera (straight ahead is up), the arrow is the player's heading,
  * N marks north on the rim, the points of interest (poi.ts) have their icons (on the rim when they are farther
@@ -58,7 +102,7 @@ export class Minimap {
   }
 
   /** x, z: player; yaw: camera; heading: where the character faces; height above ground (zooms out) */
-  draw(x: number, z: number, yaw: number, heading: number, height = 0) {
+  draw(x: number, z: number, yaw: number, heading: number, height = 0, players: readonly MapPlayer[] = []) {
     const c = this.ctx, S = this.size, R = S / 2;
     const metres = 110 + Math.min(height, 2000) * 0.6;       // radius shown
     const k = R / metres;                                    // px per metre
@@ -85,6 +129,16 @@ export class Minimap {
     for (const p of POIS) {
       const m = onMinimap(p.x - x, p.z - z, yaw, k, R - 13);
       drawPoi(c, p.icon, R + m.x, R + m.y, m.rim ? 6.5 : 9);
+    }
+    // the other players, on the rim towards them when farther than the map shows; the nearest 24, drawn last so
+    // they stay on top of the farther ones where markers overlap
+    const near = players
+      .filter((p) => !p.dead && Number.isFinite(p.x) && Number.isFinite(p.z))
+      .map((p) => ({ p, d: Math.hypot(p.x! - x, p.z! - z) }))
+      .sort((a, b) => a.d - b.d).slice(0, 24);
+    for (const { p } of near.reverse()) {
+      const m = onMinimap(p.x! - x, p.z! - z, yaw, k, R - 13);
+      drawPlayerMarker(c, p, R + m.x, R + m.y, m.rim ? 8 : 10);
     }
     // rim, north marker, player arrow
     c.save();

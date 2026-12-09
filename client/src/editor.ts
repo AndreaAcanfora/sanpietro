@@ -18,6 +18,19 @@ const STRUCTURES: Record<string, { posts: [number, number][]; walls: [number, nu
   },
 };
 
+/** where a player sits on a bench or chair (emote): the seat's place, the way they face, where they stand up */
+export interface SeatAnchor { x: number; y: number; z: number; heading: number; exitX: number; exitZ: number }
+/** library seats: which way the sitter faces in the model's frame (+1: +z, -1: -z) and the places along it (u, metres) */
+const SEAT_ASSETS: Record<string, { facing: 1 | -1; slots: number[] }> = {
+  chair_resin_black: { facing: 1, slots: [0] },
+  chair_resin_beige: { facing: 1, slots: [0] },
+  bench_black_metal: { facing: 1, slots: [-0.45, 0.45] },
+  cafe_chair: { facing: -1, slots: [0] },
+  cafe_chair_rattan: { facing: -1, slots: [0] },
+  cafe_chair_wood: { facing: -1, slots: [0] },
+  bench_lungomare: { facing: -1, slots: [-0.5, 0, 0.5] },
+};
+
 interface Item {
   key: string;
   asset: string;
@@ -135,6 +148,34 @@ export class Editor {
     if (o) return { asset: this.placing!.asset, x: o.position.x, y: o.position.y, z: o.position.z, yaw: o.rotation.y };
     return null;
   }
+  /**
+   * The nearest free seat of a bench or chair (library objects, hero props and ones players placed or moved:
+   * the current pose is what counts) within reach of (x, z), not approached from behind the backrest and not
+   * already sat on (occupied: where seated players are). Undefined: sit on the ground instead.
+   */
+  nearestSeat(x: number, z: number, occupied: { x: number; z: number }[] = []): SeatAnchor | undefined {
+    let best: SeatAnchor | undefined, bd = 1.8;
+    for (const it of this.items.values()) {
+      const seat = SEAT_ASSETS[it.asset];
+      if (!seat || it === this.carried || (this.edits.removed.includes(it.key) && !it.added)) continue;
+      const p = this.pose(it);
+      // the sitter's facing in the world: local +z is (sin yaw, cos yaw), a player's forward is (-sin h, -cos h)
+      const fx = seat.facing * Math.sin(p.yaw), fz = seat.facing * Math.cos(p.yaw);
+      const heading = Math.atan2(-fx, -fz);
+      for (const u of seat.slots) {
+        const w = -0.02 * seat.facing;
+        const sx = p.x + u * Math.cos(p.yaw) + w * Math.sin(p.yaw);
+        const sz = p.z - u * Math.sin(p.yaw) + w * Math.cos(p.yaw);
+        const d = Math.hypot(sx - x, sz - z);
+        if (d >= bd) continue;
+        if ((x - sx) * fx + (z - sz) * fz < -0.25) continue;      // behind the backrest
+        if (occupied.some((o) => Math.hypot(o.x - sx, o.z - sz) < 0.5)) continue;
+        bd = d;
+        best = { x: sx, y: p.y, z: sz, heading, exitX: sx + fx * 0.8, exitZ: sz + fz * 0.8 };
+      }
+    }
+    return best;
+  }
   private remote = new Map<string, { key?: string; ghost?: THREE.Object3D; asset?: string }>();
   /** show what another player is carrying (moved live) or placing (a ghost), until they put it down */
   remoteCarry(player: string, c: Carry | null | undefined) {
@@ -157,6 +198,10 @@ export class Editor {
     }
   }
 
+  /** forget what other players were carrying (switching server before entering) */
+  clearRemoteCarry() {
+    for (const id of [...this.remote.keys()]) this.remoteCarry(id, null);
+  }
   private pose(it: Item): Pose {
     if (it.obj) return { x: it.obj.position.x, y: it.obj.position.y, z: it.obj.position.z, yaw: it.obj.rotation.y };
     const l = this.lamps!, i = it.lamp!;

@@ -54,6 +54,8 @@ export interface GunplayDeps {
   };
   /** the gun cannot be used now (object editor open, menu, carrying something) */
   busy: () => boolean;
+  /** aiming, firing or reloading: cancels an emote in progress (main.ts) */
+  onUse?: () => void;
   touch: boolean;
 }
 
@@ -71,6 +73,10 @@ export class Gunplay {
   kills = 0;
   deaths = 0;
   gun = new Pistol();
+  /** peaceful (pause card): no pistol, and the server will not let anybody shoot us */
+  peaceful = false;
+  /** an emote is playing (main.ts): the pistol is put away until it ends or is cancelled */
+  emoteActive = false;
   /** right button / 🎯 */
   aimHeld = false;
   /** LT on a gamepad (gamepad.ts), merged with the mouse button in update */
@@ -115,7 +121,7 @@ export class Gunplay {
   /** the gun is out and usable: on our feet, not flying, not busy, alive */
   get armed(): boolean {
     const p = this.d.player;
-    return !this.dead && !p.fly && (p.mode === Mode.Ground || p.mode === Mode.Air) && !this.d.busy();
+    return !this.peaceful && !this.emoteActive && !this.dead && !p.fly && (p.mode === Mode.Ground || p.mode === Mode.Air) && !this.d.busy();
   }
   get protectedLeft(): number { return Math.max(0, PROTECT - this.bornT); }
   /** the gun up (aimed, or just fired): told to the others */
@@ -124,6 +130,7 @@ export class Gunplay {
   /** fire (left button, ◎) */
   trigger() { this.pull = true; }
   reload() {
+    if (this.emoteActive) this.d.onUse?.();
     if (!this.armed || !this.gun.reload()) return;
     this.d.character.animator?.reload(RELOAD);
     this.d.audio.click('out', 0.15); this.d.audio.click('in', RELOAD * 0.66); this.d.audio.click('slide', RELOAD * 0.84);
@@ -138,12 +145,13 @@ export class Gunplay {
     this.hitT = Math.max(0, this.hitT - dt);
     this.hurtT = Math.max(0, this.hurtT - dt);
     this.vmKick *= Math.exp(-dt * 14);
+    if (this.emoteActive && (this.aimHeld || this.aimPad || this.pull)) this.d.onUse?.();
     const armed = this.armed;
     const aiming = armed && (this.aimHeld || this.aimPad);
     character.aiming = aiming;
     character.alert = this.alert;
     character.dead = this.dead;
-    character.armed = !this.d.busy();
+    character.armed = !this.d.busy() && !this.peaceful && !this.emoteActive;
     player.aimSlow = aiming ? 0.5 : 1;
     if (this.pull) { this.pull = false; if (armed) this.fire(); }
     if (this.wasReloading && this.gun.reloading === 0) this.wasReloading = false;
@@ -293,7 +301,7 @@ export class Gunplay {
     bar.style.width = `${(f * 100).toFixed(1)}%`;
     bar.className = f > 0.6 ? '' : f > 0.3 ? 'mid' : 'low';
     u.hpBox.querySelector('em')!.textContent = String(Math.max(0, Math.round(this.hp)));
-    const ammo = this.gun.reloading > 0 ? `<b>Ricarica…</b>` : `<b>${this.gun.ammo}</b> / ${MAG}`;
+    const ammo = this.peaceful ? '🕊 Pacifico' : this.gun.reloading > 0 ? `<b>Ricarica…</b>` : `<b>${this.gun.ammo}</b> / ${MAG}`;
     if (u.ammo.innerHTML !== ammo) u.ammo.innerHTML = ammo;
     u.ammo.classList.toggle('empty', this.gun.ammo === 0);
     u.shield.hidden = this.protectedLeft === 0 || this.dead;

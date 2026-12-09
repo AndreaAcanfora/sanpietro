@@ -142,6 +142,20 @@ export class Fleet {
     if (!this.ready) { this.pending.push(...list); return; }
     for (const c of list) if (this.byId.has(c.id) && !this.taken.has(c.id)) this.leave(c.id, { x: c.x, y: c.y, z: c.z, yaw: c.yaw, broken: true, hot: true, glass: c.g || 1 });
   }
+  /** the whole list from a (new) server: cars left on the old island go back to where they were parked */
+  resetLeft(list: LeftCar[]) {
+    if (!this.ready) { this.pending = [...list]; return; }
+    const keep = new Set(list.map((c) => c.id));
+    for (const [id, l] of [...this.loose]) {
+      if (keep.has(id) || this.taken.has(id)) continue;
+      this.loose.delete(id);
+      l.model.dispose();
+      const p = this.byId.get(id);
+      if (p) this.collide(id, p);
+    }
+    this.dirty = true;
+    this.placeLeft(list);
+  }
   private pending: LeftCar[] = [];
 
   /** an obstacle that moves (another player's car): its box where it is now, or none */

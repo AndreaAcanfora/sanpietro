@@ -219,6 +219,60 @@ export function extraClips(model: THREE.Object3D): THREE.AnimationClip[] {
     { t: 0, pose: {} }, { t: 0.12, pose: jolt, hips: [0, 0, -0.05] }, { t: 0.45, pose: knees, hips: [0, -0.42, 0.05] },
     { t: 0.75, pose: tip, hips: [0, -0.62, 0.25] }, { t: 1.0, pose: down, hips: [0, -0.84, 0.3] }, { t: 1.4, pose: down, hips: [0, -0.84, 0.3] },
   ], 1.4));
+  // emotes (the Animator's setEmote): the left arm does the talking, so the right one is free of the pistol layer
+  // wave: the left arm up beside the head, the forearm and hand swinging, then back to rest
+  const waveUp = (swing: number): Pose => ({
+    ...arms(0, 0), Head: [['z', 6], ['y', 8]],
+    LeftArm: [['z', -A + 158], ['x', -8]], LeftForeArm: [['x', -14], ['z', swing]], LeftHand: [['z', -swing * 0.8]],
+  });
+  clips.push(buildClip(rest, 'emote_wave', [
+    { t: 0, pose: {} }, { t: 0.3, pose: waveUp(0) }, { t: 0.55, pose: waveUp(28) }, { t: 0.8, pose: waveUp(-28) },
+    { t: 1.05, pose: waveUp(28) }, { t: 1.3, pose: waveUp(-28) }, { t: 1.55, pose: waveUp(18) },
+    { t: 1.75, pose: waveUp(0) }, { t: 2.0, pose: {} },
+  ], 2.0));
+  // point: the left arm straight ahead at shoulder height (the Animator bends the spine by emotePitch), held, then down
+  const pointing = (lift: number): Pose => ({
+    ...arms(-88 + lift, 0, 6), LeftForeArm: [['x', -4]], LeftHand: [['x', -6]],
+    Spine01: [['y', -7]], Spine02: [['y', -4]], Head: [['y', 11]],
+  });
+  clips.push(buildClip(rest, 'emote_point', [
+    { t: 0, pose: {} }, { t: 0.35, pose: pointing(0) }, { t: 0.9, pose: pointing(-3) },
+    { t: 1.45, pose: pointing(0) }, { t: 1.9, pose: {} },
+  ], 1.9));
+  // sit: down onto a bench (the car seat's legs, the hands resting on the thighs), held until the emote ends;
+  // the hips drop by a bench's height, so the feet stay on the ground in front of it
+  const bench: Pose = {
+    ...sitPose(A), Spine02: [['x', 2]], neck: [['x', -2]], Head: [['x', -2]],
+    LeftArm: [['z', -A + 10], ['x', -28]], RightArm: [['z', A - 10], ['x', -28]],
+    LeftForeArm: [['x', -38]], RightForeArm: [['x', -38]], LeftHand: [['x', 12]], RightHand: [['x', 12]],
+  };
+  clips.push(buildClip(rest, 'emote_sit', [
+    { t: 0, pose: {} }, { t: 0.8, pose: bench, hips: [0, -0.42, 0] },
+  ], 0.8));
+  // sit on the ground: legs crossed, the hands planted behind for support, held
+  const groundSit: Pose = {
+    Hips: [['x', -8]], Spine01: [['x', 5]], Spine02: [['x', 4]], neck: [['x', -3]], Head: [['x', -3]],
+    LeftUpLeg: [['z', 60], ['x', -60]], RightUpLeg: [['z', -60], ['x', -60]],
+    LeftLeg: [['z', -40], ['x', 140], ['y', 40]], RightLeg: [['z', 40], ['x', 140], ['y', -40]],
+    LeftFoot: [['x', 24], ['z', -18]], RightFoot: [['x', 24], ['z', 18]],
+    ...arms(20, 20, 20), LeftForeArm: [['x', -12]], RightForeArm: [['x', -12]],
+    LeftHand: [['x', 28]], RightHand: [['x', 28]],
+  };
+  clips.push(buildClip(rest, 'emote_sit_ground', [
+    { t: 0, pose: {} }, { t: 0.8, pose: groundSit, hips: [0, -0.72, -0.04] },
+  ], 0.8));
+  // dance: the hips sway and bounce, the arms and knees alternate, the trunk and head counter the hips
+  clips.push(buildClip(rest, 'emote_dance', cycle(2.4, 12, (u) => ({
+    Hips: [['y', 11 * sin(u)], ['z', 6 * sin(u)]],
+    Spine01: [['y', -8 * sin(u)]], Spine02: [['y', -12 * sin(u)], ['z', -6 * sin(u)], ['x', 5 + 3 * cos(2 * u)]],
+    neck: [['y', 6 * sin(u)]], Head: [['y', 10 * sin(u)], ['z', -5 * sin(u)], ['x', -3 + 4 * cos(2 * u)]],
+    ...arms(-95 + 55 * sin(u), -95 - 55 * sin(u), 38 + 14 * cos(u), 38 - 14 * cos(u)),
+    LeftForeArm: [['x', -38 - 26 * cos(u)]], RightForeArm: [['x', -38 + 26 * cos(u)]],
+    LeftHand: [['z', 16 * sin(u)]], RightHand: [['z', 16 * sin(u)]],
+    LeftUpLeg: [['x', -20 + 15 * sin(u)], ['z', 7]], RightUpLeg: [['x', -20 - 15 * sin(u)], ['z', -7]],
+    LeftLeg: [['x', 34 - 16 * sin(u)]], RightLeg: [['x', 34 + 16 * sin(u)]],
+    LeftFoot: [['x', -8 + 10 * cos(u)]], RightFoot: [['x', -8 - 10 * cos(u)]],
+  }), (u) => [0.07 * sin(u), -0.055 + 0.03 * cos(2 * u), 0]), 2.4));
   clips.push(...carClips(rest, A));
   return clips;
 }
@@ -445,7 +499,16 @@ export interface Moves {
 }
 /** lift of the body when it lies flat in the water (m), so the back is at the surface */
 export const SWIM_LIFT = 0.38;
-const ONCE = new Set(['land', 'die']);
+/** emotes a player can strike (setEmote): wave and point play once, sit and sitGround hold, dance loops */
+export const EMOTES = { wave: 1, point: 2, sit: 3, dance: 4, sitGround: 5 } as const;
+export type EmoteId = typeof EMOTES[keyof typeof EMOTES];
+/** how long the one-shot emotes last (s); the holds and the loop are absent, they run until cleared */
+export const EMOTE_DURATIONS: Partial<Record<EmoteId, number>> = { 1: 2.0, 2: 1.9 };
+const EMOTE_CLIPS: Record<EmoteId, string> = {
+  [EMOTES.wave]: 'emote_wave', [EMOTES.point]: 'emote_point', [EMOTES.sit]: 'emote_sit',
+  [EMOTES.dance]: 'emote_dance', [EMOTES.sitGround]: 'emote_sit_ground',
+};
+const ONCE = new Set(['land', 'die', 'emote_wave', 'emote_point', 'emote_sit', 'emote_sit_ground']);
 /** where a hand goes on a car's control (world): the wrist; or, holding a bar (the steering wheel's rim), the bar's
  * middle, the way the palm faces it and the way the thumb lies along it (the wrist then follows from the hand's shape) */
 export interface HandTarget { wrist: THREE.Vector3; bar?: { at: THREE.Vector3; palm: THREE.Vector3; thumb: THREE.Vector3; radius: number } }
@@ -471,6 +534,14 @@ export class Animator {
    * the handle or the door (reach), the fingers closed round it (grip 0..1 each hand) */
   car: { clip: string; t: number } | null = null;
   hands: CarHands | null = null;
+  /** the emote being struck, if any (read by the game, e.g. to hide the pistol while it lasts) */
+  emote: { id: EmoteId; seq: number } | null = null;
+  /** where a point aims, up/down in radians (+ up): the spine and head bend by it while pointing */
+  emotePitch: number | undefined = 0;
+  private emoteT = 0;
+  /** the last emote that finished or was interrupted: the same id+seq, still in the pose every frame, must not
+   * start again; a new seq, or a setEmote(null) in between, lets it */
+  private emoteDone: { id: EmoteId; seq: number } | null = null;
   grip = { l: 0, r: 0 };
   private acts = new Map<string, THREE.AnimationAction>();
   private w = new Map<string, number>();
@@ -528,6 +599,30 @@ export class Animator {
   reload(dur: number) { this.reloadT = 0; this.reloadDur = dur; }
   get reloading() { return this.reloadT >= 0; }
 
+  /**
+   * Strike an emote, or clear it with null. Called every frame from the player's pose, so the same id+seq is
+   * idempotent (it neither restarts nor rewinds); a new seq strikes it again. `at` is how far into it the player
+   * already is (a model loaded mid-emote), so everybody stays in step. A one-shot that has run out, and one cut
+   * short by a car, death, swimming or flying, does not restart while the pose still carries it.
+   */
+  setEmote(id: EmoteId | null, seq = 0, at = 0) {
+    if (id === null) { this.emote = null; this.emoteDone = null; this.emoteT = 0; return; }
+    if (this.emote?.id === id && this.emote.seq === seq) return;
+    if (this.emoteDone?.id === id && this.emoteDone.seq === seq) return;
+    const dur = EMOTE_DURATIONS[id];
+    if (dur !== undefined && at >= dur) { this.emote = null; this.emoteDone = { id, seq }; this.emoteT = 0; return; }
+    this.emote = { id, seq };
+    this.emoteDone = null;
+    this.emoteT = Math.max(0, at);
+    const a = this.acts.get(EMOTE_CLIPS[id]);
+    if (a) {
+      a.reset().play();
+      const len = a.getClip().duration;
+      a.time = dur !== undefined || id === EMOTES.sit || id === EMOTES.sitGround
+        ? Math.min(this.emoteT, len - 1e-3) : this.emoteT % len;   // the dance loops, the rest clamp at their end
+    }
+  }
+
   update(dt: number, speed: number, mode: Mode, vy: number) {
     const m = this.moves, target: Record<string, number> = {}, c = this.combat;
     if (mode === Mode.Air) this.fallV = Math.min(this.fallV, vy);
@@ -541,12 +636,23 @@ export class Animator {
     this.wasDead = c.dead;
     let lift = 0, pitch = 0;
     const car = this.car && this.acts.has(this.car.clip) ? this.car : null;
+    // an emote is a standing-still thing: a car, death, the water or the air cut it short, and it does not resume
+    // back on the ground (emoteDone keeps the pose, still carrying it, from striking it again)
+    if (this.emote && (car || c.dead || mode !== Mode.Ground)) { this.emoteDone = this.emote; this.emote = null; }
+    if (this.emote) {
+      this.emoteT += dt;
+      const dur = EMOTE_DURATIONS[this.emote.id];
+      if (dur !== undefined && this.emoteT >= dur) { this.emoteDone = this.emote; this.emote = null; }
+    }
+    const emoting = this.emote && mode === Mode.Ground && speed < 0.8 ? EMOTE_CLIPS[this.emote.id] : null;
     if (car) {
       target[car.clip] = 1;
       const a = this.acts.get(car.clip)!;
       a.time = THREE.MathUtils.clamp(car.t, 0, a.getClip().duration - 1e-3);
     } else if (c.dead) {
       target.die = 1;
+    } else if (emoting) {
+      target[emoting] = 1;                     // over idle and the landing crouch, under the car and death
     } else if (mode === Mode.Ground) {
       const wRun = THREE.MathUtils.smoothstep(speed, m.walkSpeed * 1.3, m.runSpeed * 0.9);
       const wMove = THREE.MathUtils.smoothstep(speed, 0.15, Math.min(0.9, m.walkSpeed * 0.6));
@@ -569,7 +675,7 @@ export class Animator {
     let missing = 0;
     for (const [k, v] of Object.entries(target)) if (!this.acts.has(k)) missing += v;
     target.idle = (target.idle ?? 0) + missing;
-    const k = Math.min(1, dt * (car ? 14 : 9));
+    const k = Math.min(1, dt * (car || emoting ? 14 : 9));
     for (const [name, a] of this.acts) {
       const cur = this.w.get(name)! + ((target[name] ?? 0) - this.w.get(name)!) * (name === 'land' || name === 'die' ? 1 : k);
       this.w.set(name, cur);
@@ -591,7 +697,6 @@ export class Animator {
     this.kick *= Math.exp(-dt * 13);
     this.flinch *= Math.exp(-dt * 7);
     if (this.reloadT >= 0) { this.reloadT += dt; if (this.reloadT >= this.reloadDur) this.reloadT = -1; }
-    if (!this.qAim || !this.qReady) return;
     for (const b of this.bones.values()) {
       const w = this.written.get(b), c0 = this.clean.get(b);
       if (w && c0 && b.quaternion.equals(w)) b.quaternion.copy(c0);    // the mixer left it: start again from the clip
@@ -605,22 +710,28 @@ export class Animator {
 
   private apply(dt: number, mode: Mode) {
     const c = this.combat;
-    const armed = c.gun && !c.dead && (mode === Mode.Ground || mode === Mode.Air);
+    // striking an emote puts the pistol away (the ready/aim weights decay, the fingers relax with them in
+    // fingers()); a hit still jolts the body, below
+    const armed = c.gun && !c.dead && !this.emote && !!this.qAim && !!this.qReady
+      && (mode === Mode.Ground || mode === Mode.Air);
     const k = Math.min(1, dt * 14);
     this.wAim += ((armed ? c.aim : 0) - this.wAim) * k;
     this.wReady += ((armed ? 1 - c.aim : 0) - this.wReady) * k;
     this.legYaw += ((armed ? c.legYaw : 0) - this.legYaw) * Math.min(1, dt * 8);
     let wRel = 0, qRel: Map<string, THREE.Quaternion> | undefined;
-    if (!this.qAim || !this.qReady) return;
     if (armed && this.reloadT >= 0) {
       const u = this.reloadT / this.reloadDur;
       wRel = THREE.MathUtils.smoothstep(u, 0, 0.14) * (1 - THREE.MathUtils.smoothstep(u, 0.88, 1));
       qRel = this.reloadPose(u);
     }
     this.wRel = wRel;
-    if (this.wAim < 1e-3 && this.wReady < 1e-3 && Math.abs(this.legYaw) < 1e-3 && this.kick < 1e-3 && this.flinch < 1e-3) return;
+    // pointing up or down: the spine bends as it does for the aim, weighted by the clip's blend so it does not pop
+    const wPoint = this.emote?.id === EMOTES.point ? (this.w.get(EMOTE_CLIPS[EMOTES.point]) ?? 0) : 0;
+    const pPoint = THREE.MathUtils.clamp(this.emotePitch ?? 0, -1.2, 1.2) * wPoint;
+    if (this.wAim < 1e-3 && this.wReady < 1e-3 && Math.abs(this.legYaw) < 1e-3 && this.kick < 1e-3
+      && this.flinch < 1e-3 && Math.abs(pPoint) < 1e-3) return;
     for (const [name, b] of this.bones) {
-      const qr = this.qReady.get(name), qa = this.qAim.get(name), ql = qRel?.get(name);
+      const qr = this.qReady?.get(name), qa = this.qAim?.get(name), ql = qRel?.get(name);
       if (qr && this.wReady > 1e-3) b.quaternion.slerp(qr, this.wReady);
       if (qa && this.wAim > 1e-3) b.quaternion.slerp(qa, this.wAim);
       if (ql && wRel > 1e-3) b.quaternion.slerp(ql, wRel);
@@ -638,7 +749,7 @@ export class Animator {
     turn('Hips', up, this.legYaw);
     turn('Spine02', up, -this.legYaw);
     // the aim up and down: the spine bends (the arms, the head and the gun with it)
-    const p = THREE.MathUtils.clamp(c.pitch, -1.2, 1.2) * this.wAim;
+    const p = THREE.MathUtils.clamp(c.pitch, -1.2, 1.2) * this.wAim + pPoint;
     turn('Spine02', left, -p * 0.25); turn('Spine01', left, -p * 0.35); turn('Spine', left, -p * 0.4);
     // recoil: the arms and the head kick up, the body a little back
     const kk = this.kick * (this.wAim + this.wReady * 0.6);
