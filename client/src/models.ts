@@ -2,13 +2,17 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { BASE } from './world';
 import type { Segment } from './colliders';
+import type { Surface } from './decks';
 import type { Raise } from './hero';
 
-/** walker collision in the model's frame (metres, y above the model's origin): obstacles and walkable platforms */
+/** walker collision in the model's frame (metres, y above the model's origin): obstacles (from `bottom` up to `top`:
+ * a gallery's parapet has a bottom, so one walks under it), platforms on the ground (`floor`) and floors above each
+ * other (`deck`: a gallery, a landing, a stair flight whose height goes from y[0] at the x0 (or z0) side to y[1]) */
 export type CollideShape =
-  | { box: [number, number, number, number]; top: number }
-  | { poly: [number, number][]; top: number }
-  | { floor: [number, number, number, number]; h: number };
+  | { box: [number, number, number, number]; top: number; bottom?: number }
+  | { poly: [number, number][]; top: number; bottom?: number }
+  | { floor: [number, number, number, number]; h: number }
+  | { deck: [number, number, number, number]; y: number | [number, number]; along?: 'x' | 'z' };
 export interface PlacedModel {
   slug: string; name: string; x: number; z: number; y: number; yaw: number; scale: number; author: string; license: string;
   collide?: CollideShape[];
@@ -99,25 +103,36 @@ export function carFinish(root: THREE.Object3D, lamps: { value: number }) {
   });
 }
 
-/** The model's collide shapes in world coordinates: wall segments (the outline of every box and polygon) and
- * flat platforms for the terrain (highest first: raiseAt takes the first ring that contains the point). */
-export function modelShapes(m: PlacedModel): { segments: Segment[]; raises: Raise[] } {
+/** The model's collide shapes in world coordinates: wall segments (the outline of every box and polygon), flat
+ * platforms for the terrain (highest first: raiseAt takes the first ring that contains the point) and the floors
+ * above each other for the decks. */
+export function modelShapes(m: PlacedModel): { segments: Segment[]; raises: Raise[]; decks: Surface[] } {
   const c = Math.cos(m.yaw), s = Math.sin(m.yaw), k = m.scale || 1;
   // same as three.js rotation.y = yaw, then scale, then position
   const w = ([x, z]: [number, number]): [number, number] => [m.x + k * (x * c + z * s), m.z + k * (-x * s + z * c)];
   const rect = ([x0, z0, x1, z1]: number[]): [number, number][] => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
-  const segments: Segment[] = [], floors: { ring: [number, number][]; h: number }[] = [];
+  const segments: Segment[] = [], floors: { ring: [number, number][]; h: number }[] = [], decks: Surface[] = [];
   for (const sh of m.collide ?? []) {
     if ('floor' in sh) { floors.push({ ring: rect(sh.floor).map(w), h: k * sh.h }); continue; }
+    if ('deck' in sh) {
+      const ring = rect(sh.deck).map(w);
+      if (!Array.isArray(sh.y)) { decks.push({ ring, y: m.y + k * sh.y }); continue; }
+      // a flight: the height runs from y[0] on the low side of the rectangle to y[1] on the far side
+      const [x0, z0, x1, z1] = sh.deck, zc = (z0 + z1) / 2, xc = (x0 + x1) / 2;
+      const [a, b] = sh.along === 'z' ? [w([xc, z0]), w([xc, z1])] : [w([x0, zc]), w([x1, zc])];
+      decks.push({ ring, a, b, ya: m.y + k * sh.y[0], yb: m.y + k * sh.y[1] });
+      continue;
+    }
     const ring = ('box' in sh ? rect(sh.box) : sh.poly).map(w), top = m.y + k * sh.top;
-    ring.forEach(([x0, z0], i) => { const [x1, z1] = ring[(i + 1) % ring.length]; segments.push({ x0, z0, x1, z1, top }); });
+    const bottom = sh.bottom === undefined ? {} : { bottom: m.y + k * sh.bottom };
+    ring.forEach(([x0, z0], i) => { const [x1, z1] = ring[(i + 1) % ring.length]; segments.push({ x0, z0, x1, z1, top, ...bottom }); });
   }
   const raises = floors.sort((a, b) => b.h - a.h).map(({ ring, h }): Raise => {
     // a and b before the ring along x: every point inside is past b, so the platform is flat at m.y + h
     const x = Math.min(...ring.map((p) => p[0])) - 1, z = ring[0][1];
     return { ring, a: [x - 1, z], b: [x, z], h, floor: m.y };
   });
-  return { segments, raises };
+  return { segments, raises, decks };
 }
 
 /** Community models (assets/models, published by pipeline/build_models.py), with their own materials.

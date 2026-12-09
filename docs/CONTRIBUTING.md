@@ -121,6 +121,17 @@ the model's own frame (metres, before `yaw` and `scale`, heights above the model
 `box` and `poly` are walls the player cannot cross (they can jump on them if lower than a jump); `floor`
 is a flat platform the player stands on: give one per step of a flight of stairs or a pedestal.
 
+An interior with floors above each other (a theatre's galleries, a first floor) uses `deck`: a floor the player
+stands on only when stepping onto it from close below, so whoever is on the ground floor walks under it. A stair
+flight is a deck whose `y` runs from `y[0]` on the `x0` (or `z0`, with `"along": "z"`) side to `y[1]` on the far
+side. Walls that start above the ground take a `bottom` (a gallery's parapet, the walls of an upper floor):
+
+```json
+{"deck": [0, 0, 2, 10], "y": 4.2},
+{"deck": [2, 6, 3.2, 10], "y": [0, 4.2], "along": "z"},
+{"box": [2, 0, 2.1, 6], "top": 5.2, "bottom": 4.2}
+```
+
 ### Lamps that light up at night
 
 A lamp in a model glows at night when its glass uses a material named `lamp_light`. `lights` lists where its
