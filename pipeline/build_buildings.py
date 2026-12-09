@@ -10,7 +10,8 @@ Output: client/public/world/buildings/<cx>_<cy>.glb (1 km chunks), buildings.jso
 data/work/places_buildings.json (named buildings, merged into places.json by build_places.py).
 
 Vertex attributes for the client shader:
-  COLOR_0.a   255 wall with windows, 128 plain wall, 0 roof
+  COLOR_0.a   255 wall with windows, 230 ashlar wall with windows, 128 plain wall, 0 roof;
+              build_facades.py refines it per side at publish (front/commercial/back/blind)
   TEXCOORD_0  (metres along the wall edge, metres above ground)
   TEXCOORD_1  (wall edge length, eave height above ground)
 """

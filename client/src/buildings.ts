@@ -7,7 +7,11 @@ import { BASE, type BuildingIndex } from './world';
  * One shared material for every building. Windows, shutters and doors are drawn in the
  * fragment shader from the wall UVs (metres along the wall, metres above ground), so the
  * geometry stays a few triangles per wall.
- *   color.a: 1 = wall with windows, 0.5 = plain wall, 0 = roof
+ *   color.a: the wall's side, classified at publish by pipeline/build_facades.py:
+ *     255/255 street front (full windows, one ground-floor door), 221/255 commercial front
+ *     (shopfront and sign band below, windows above), 187/255 back or courtyard (sparse smaller
+ *     windows, no door), 128/255 blind or plain wall (no openings), 0 roof. Ashlar stone is
+ *     the same code minus 25/255 (230 was already ashlar with windows).
  *   uv  = (metres along this wall edge, metres above ground)
  *   uv1 = (wall edge length, eave height above ground)
  */
@@ -46,7 +50,13 @@ float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yz
 diffuseColor.rgb *= pow(vColor.rgb, vec3(2.2));
 diffuseColor.a = 1.0;
 float wallRough = 0.0;
-bool ashlar = abs(vKind - 0.902) < 0.03;
+float kindCode = vKind * 255.0;
+bool ashlar = abs(kindCode - 230.0) < 3.0 || abs(kindCode - 196.0) < 3.0
+  || abs(kindCode - 162.0) < 3.0 || abs(kindCode - 103.0) < 3.0;
+float baseCode = ashlar ? kindCode + 25.0 : kindCode;
+bool commercial = abs(baseCode - 221.0) < 3.0;
+bool backSide = abs(baseCode - 187.0) < 3.0;
+bool frontSide = baseCode > 240.0 || commercial;
 if (ashlar) {
   // exposed squared stone (trachyte): courses of blocks of varying length, recessed joints
   float course = floor(vWall.y / 0.42);
@@ -71,7 +81,7 @@ if (vKind > 0.25) {
   diffuseColor.rgb *= mix(0.78, 1.0, smoothstep(0.0, 0.9, h));
   diffuseColor.rgb *= 0.96 + 0.04 * hash12(floor(vec2(vWall.x * 2.0, 0.0) + vWPos2.xz));
 }
-if (vKind > 0.75) {
+if (frontSide || backSide) {
   float L = vEdge.x, eave = vEdge.y;
   float cellW = 3.1, floorH = 3.0;
   float n = floor(L / cellW);
@@ -80,40 +90,73 @@ if (vKind > 0.75) {
     float u = vWall.x - off;
     float v = vWall.y;
     if (u > 0.0 && u < n * cellW && v > 0.0 && v < eave - 0.5) {
+      float cellI = floor(u / cellW);
       float cx = fract(u / cellW);
       float fl = floor(v / floorH);
       float fy = fract(v / floorH);
-      vec2 cellId = vec2(floor(u / cellW), fl) + floor(vWPos2.xz * 0.05);
+      vec2 cellId = vec2(cellI, fl) + floor(vWPos2.xz * 0.05);
       float rnd = hash12(cellId + vEdge * 7.0);
       bool ground = fl < 0.5;
       // building-wide shutter colour: Carloforte green, sometimes brown or blue-grey
       float bh = hash12(floor(vWPos2.xz / 9.0) + vec2(eave));
       vec3 shutter = bh < 0.62 ? vec3(0.16, 0.33, 0.22) : (bh < 0.82 ? vec3(0.33, 0.22, 0.14) : vec3(0.28, 0.36, 0.42));
-      float x0 = 0.34, x1 = 0.66;
-      float y0 = ground ? 0.02 : 0.30, y1 = ground ? 0.78 : 0.82;
-      bool inWin = cx > x0 && cx < x1 && fy > y0 && fy < y1;
-      bool frame = cx > x0 - 0.035 && cx < x1 + 0.035 && fy > y0 - 0.04 && fy < y1 + 0.04;
-      bool shutL = cx > x0 - 0.16 && cx <= x0 - 0.035 && fy > y0 && fy < y1;
-      bool shutR = cx >= x1 + 0.035 && cx < x1 + 0.16 && fy > y0 && fy < y1;
-      bool closed = rnd < 0.35;
-      if (inWin) {
-        if (closed) {
-          float slat = step(0.5, fract(fy * 22.0));
-          diffuseColor.rgb = shutter * (0.85 + 0.15 * slat);
-        } else {
-          diffuseColor.rgb = mix(vec3(0.05, 0.07, 0.09), vec3(0.18, 0.22, 0.26), fy);
+      bool doorCell = ground && frontSide && !commercial && cellI == floor(n * 0.5);
+      if (commercial && ground) {
+        // shopfront: wide glass with mullions under a plain sign band (no invented lettering;
+        // named signs belong to hero models). The middle cell is the shop door.
+        vec3 band = bh < 0.3 ? vec3(0.45, 0.16, 0.13) : (bh < 0.55 ? vec3(0.13, 0.32, 0.30)
+          : (bh < 0.8 ? vec3(0.85, 0.78, 0.62) : vec3(0.16, 0.30, 0.20)));
+        if (fy > 0.64 && fy < 0.88 && cx > 0.04 && cx < 0.96) {
+          diffuseColor.rgb = band * (0.92 + 0.08 * step(0.5, fract(fy * 9.0)));
+        } else if (fy > 0.02 && fy < 0.60 && cx > 0.07 && cx < 0.93) {
+          bool mullion = min(min(abs(cx - 0.07), abs(cx - 0.93)), min(abs(cx - 0.36), abs(cx - 0.64))) < 0.016
+            || fy < 0.05 || fy > 0.57;
+          bool shopDoor = cellI == floor(n * 0.5) && cx > 0.36 && cx < 0.64;
+          diffuseColor.rgb = mullion ? vec3(0.10, 0.11, 0.11)
+            : mix(vec3(0.07, 0.10, 0.12), vec3(0.24, 0.30, 0.34), fy) * (shopDoor ? 0.75 : 1.0);
           wallRough = -0.6;
-          // at night some windows are lit: warm, a few cooler (TV), more on the ground floor
-          float on = hash12(cellId * 1.7 + 3.1);
-          if (on < (ground ? 0.55 : 0.38)) {
-            vec3 lamp = hash12(cellId + 9.2) < 0.85 ? vec3(1.0, 0.72, 0.42) : vec3(0.7, 0.8, 1.0);
-            totalEmissiveRadiance += lamp * lamp * (0.6 + 0.5 * fy) * 0.55 * uNight;
-          }
+          totalEmissiveRadiance += vec3(1.0, 0.74, 0.45) * 0.35 * uNight * step(0.016, min(abs(cx - 0.36), abs(cx - 0.64)));
+        } else if (fy >= 0.60 && fy <= 0.64 && cx > 0.04 && cx < 0.96) {
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.91, 0.86), 0.7);
         }
-      } else if (frame) {
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.91, 0.86), 0.85);
-      } else if ((shutL || shutR) && !closed && !ground) {
-        diffuseColor.rgb = shutter * (0.85 + 0.15 * step(0.5, fract(fy * 22.0)));
+      } else if (doorCell) {
+        // the one street door of this side; the other ground cells are windows with a sill
+        if (cx > 0.36 && cx < 0.64 && fy > 0.01 && fy < 0.80) {
+          float plank = step(0.5, fract(cx * 9.0));
+          diffuseColor.rgb = shutter * (0.72 + 0.10 * plank);
+          if (fy > 0.70) diffuseColor.rgb *= 0.8;   // transom shadow line
+        } else if (cx > 0.325 && cx < 0.675 && fy > 0.0 && fy < 0.84) {
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.91, 0.86), 0.85);
+        }
+      } else if (!backSide || mod(cellI, 2.0) < 0.5) {
+        // windows: full on a front, smaller and every other cell on a back, where the ground
+        // floor gets a small high window and never a door
+        float x0 = backSide ? 0.40 : 0.34, x1 = backSide ? 0.60 : 0.66;
+        float y0 = ground ? (backSide ? 0.42 : 0.28) : 0.30, y1 = ground ? (backSide ? 0.75 : 0.80) : 0.82;
+        bool inWin = cx > x0 && cx < x1 && fy > y0 && fy < y1;
+        bool frame = cx > x0 - 0.035 && cx < x1 + 0.035 && fy > y0 - 0.04 && fy < y1 + 0.04;
+        bool shutL = cx > x0 - 0.16 && cx <= x0 - 0.035 && fy > y0 && fy < y1;
+        bool shutR = cx >= x1 + 0.035 && cx < x1 + 0.16 && fy > y0 && fy < y1;
+        bool closed = rnd < (backSide ? 0.5 : 0.35);
+        if (inWin) {
+          if (closed) {
+            float slat = step(0.5, fract(fy * 22.0));
+            diffuseColor.rgb = shutter * (0.85 + 0.15 * slat);
+          } else {
+            diffuseColor.rgb = mix(vec3(0.05, 0.07, 0.09), vec3(0.18, 0.22, 0.26), fy);
+            wallRough = -0.6;
+            // at night some windows are lit: warm, a few cooler (TV), more on the ground floor
+            float on = hash12(cellId * 1.7 + 3.1);
+            if (on < (ground ? 0.55 : 0.38)) {
+              vec3 lamp = hash12(cellId + 9.2) < 0.85 ? vec3(1.0, 0.72, 0.42) : vec3(0.7, 0.8, 1.0);
+              totalEmissiveRadiance += lamp * lamp * (0.6 + 0.5 * fy) * 0.55 * uNight;
+            }
+          }
+        } else if (frame) {
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.91, 0.86), 0.85);
+        } else if ((shutL || shutR) && !closed && !backSide) {
+          diffuseColor.rgb = shutter * (0.85 + 0.15 * step(0.5, fract(fy * 22.0)));
+        }
       }
       // string course between floors
       if (!ground && fy < 0.06) diffuseColor.rgb *= 0.92;

@@ -52,3 +52,16 @@ describe('hiding a replaced building', () => {
     expect(modelHideBoxes({ ...m, hide: undefined })).toEqual([]);
   });
 });
+
+describe('the facade shader (audit D-001/D-002)', () => {
+  it('the injected fragment is brace-balanced and decodes every wall code build_facades.py writes', async () => {
+    const { readFileSync } = await import('node:fs');
+    const src = readFileSync(new URL('../src/buildings.ts', import.meta.url), 'utf8');
+    const frag = src.match(/replace\('#include <color_fragment>', `([\s\S]*?)`\)/)?.[1] ?? '';
+    expect(frag.length).toBeGreaterThan(1000);
+    // an unbalanced brace here compiles to nothing in WebGL and every building vanishes,
+    // with no page error: count them (the fragment opens no scope of its own)
+    expect(frag.split('{').length).toBe(frag.split('}').length);
+    for (const code of ['221.0', '187.0', '230.0', '196.0', '162.0', '103.0']) expect(frag).toContain(code);
+  });
+});

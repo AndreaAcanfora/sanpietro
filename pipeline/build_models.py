@@ -107,6 +107,8 @@ def main():
     build_road_trees.main(ground=ground or ground_fn())
     import build_nav     # the navigation graph (roads and paths) for the navigator
     build_nav.main()
+    import build_facades   # facade sides: windows/doors/shopfronts only where they belong (after the roads and nav)
+    build_facades.main()
 
 
 if __name__ == "__main__":

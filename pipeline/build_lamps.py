@@ -106,7 +106,11 @@ class Masks:
         k = (ix, iy)
         if k not in self.tiles:
             p = self.root / "masks" / f"{tile_key(ix, iy)}.png"
-            self.tiles[k] = np.array(Image.open(p).convert("RGB")) if p.exists() else None
+            if p.exists():
+                img = Image.open(p)
+                self.tiles[k] = np.array(img if img.mode == "RGB" else img.convert("RGB"))
+            else:
+                self.tiles[k] = None
         return self.tiles[k]
 
     def sample(self, x: np.ndarray, z: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
