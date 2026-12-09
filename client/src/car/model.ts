@@ -2,12 +2,12 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { carEnvironment } from '../models';
 import type { CarSpec } from './physics';
-import type { Grip } from './steal';
+import type { Grip, Side } from './steal';
 import type { HandTarget } from '../anims';
 
 /**
  * The drivable cars' models (assets/src/drivable.py, published by pipeline/build_cars.py to world/cars/): one GLB
- * per class with the parts that move as nodes (the driver's door with its window, the steering wheel, the four
+ * per class with the parts that move as nodes (the two front doors with their windows, the steering wheel, the four
  * wheels) and the class's sizes, engine and the points the game needs (cars.json).
  *
  * Frame of a model: front towards -z, right towards +x, origin on the ground under the car's middle.
@@ -46,14 +46,14 @@ export interface CarLook {
   lights: boolean; brake: boolean; reverse: boolean;
   /** hazard lights (the alarm), on in this blink */
   hazard: boolean;
-  /** the door, 0 shut .. 1 open (door_open degrees) */
-  door: number;
+  /** the driver's door and the passenger's (doorR), 0 shut .. 1 open (door_open degrees) */
+  door: number; doorR?: number;
   /** the front wheels' angle (rad, + left) and the wheels' rolling angles (rad) */
   steer: number; spinF: number; spinR: number;
   /** the steering wheel's turn (rad, + left) */
   wheel: number;
 }
-export const STILL: CarLook = { lights: false, brake: false, reverse: false, hazard: false, door: 0, steer: 0, spinF: 0, spinR: 0, wheel: 0 };
+export const STILL: CarLook = { lights: false, brake: false, reverse: false, hazard: false, door: 0, doorR: 0, steer: 0, spinF: 0, spinR: 0, wheel: 0 };
 
 const LIGHT = {
   car_headlight: new THREE.Color(1, 0.97, 0.88), car_headlight_inner: new THREE.Color(1, 0.95, 0.85),
@@ -71,8 +71,9 @@ export class CarModel {
   root = new THREE.Group();
   /** everything but the wheels: leans on the springs about the axles' height */
   private shell = new THREE.Group();
-  door?: THREE.Object3D;
-  glass?: THREE.Object3D;
+  /** the front doors and their windows, by side */
+  doors: Partial<Record<Side, THREE.Object3D>> = {};
+  glass: Partial<Record<Side, THREE.Object3D>> = {};
   steering?: THREE.Object3D;
   wheels: THREE.Object3D[] = [];
   private lights = new Map<LightName, THREE.MeshStandardMaterial>();
@@ -87,13 +88,13 @@ export class CarModel {
     this.shell.position.y = s.wheel_radius;
     this.shell.add(inner);
     this.root.add(this.shell);
-    for (const n of ['body', 'door_l', 'steer_col']) { const o = scene.getObjectByName(n); if (o) inner.add(o); }
+    for (const n of ['body', 'door_l', 'door_r', 'steer_col']) { const o = scene.getObjectByName(n); if (o) inner.add(o); }
     for (const n of ['wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr']) {
       const o = scene.getObjectByName(n);
       if (o) { this.root.add(o); this.wheels.push(o); }
     }
-    this.door = this.root.getObjectByName('door_l');
-    this.glass = this.root.getObjectByName('glass_driver');
+    this.doors = { l: this.root.getObjectByName('door_l'), r: this.root.getObjectByName('door_r') };
+    this.glass = { l: this.root.getObjectByName('glass_driver'), r: this.root.getObjectByName('glass_passenger') };
     this.steering = this.root.getObjectByName('steer');
     const env = carEnvironment();
     const night = lamps;
@@ -130,8 +131,11 @@ export class CarModel {
   }
 
   set colour(c: string) { this.paint?.color.set(c); }
-  /** the side window smashed (no glass in the door) */
-  set broken(b: boolean) { if (this.glass) this.glass.visible = !b; }
+  /** the side windows smashed (no glass in the door): 1 the driver's, 2 the passenger's */
+  set smashed(mask: number) {
+    if (this.glass.l) this.glass.l.visible = !(mask & 1);
+    if (this.glass.r) this.glass.r.visible = !(mask & 2);
+  }
 
   /** place it: the car's middle on the ground at (x, y, z), yaw, the slope under it (rad, nose up; left side up) and
    * the lean on the springs (nose up; left side up) */
@@ -152,7 +156,9 @@ export class CarModel {
     glow('car_tail_light', l.brake ? 3 : l.lights ? 0.9 + 0.4 * night : 0);
     glow('car_reverse', l.reverse ? 2.2 : 0);
     glow('car_indicator', l.hazard ? 2.6 : 0);
-    if (this.door) this.door.rotation.y = -THREE.MathUtils.degToRad(this.spec.door_open) * THREE.MathUtils.clamp(l.door, 0, 1);
+    const open = THREE.MathUtils.degToRad(this.spec.door_open);
+    if (this.doors.l) this.doors.l.rotation.y = -open * THREE.MathUtils.clamp(l.door, 0, 1);
+    if (this.doors.r) this.doors.r.rotation.y = open * THREE.MathUtils.clamp(l.doorR ?? 0, 0, 1);
     if (this.steering) this.steering.rotation.z = l.wheel;
     this.wheels.forEach((w, i) => w.rotation.set(-(i < 2 ? l.spinF : l.spinR), i < 2 ? l.steer : 0, 0, 'YXZ'));
   }
@@ -164,8 +170,9 @@ export class CarModel {
   }
   /** a hand's target in the world (after place() and look()): on the steering wheel's rim at 10 and 2 o'clock (turned
    * with the wheel), the palm facing in to the rim and a little forward, the thumb along it towards the top; the
-   * outside handle, the inside pull of the door, the wires under the column */
-  hold(g: Grip, side: 'l' | 'r', wheel: number): HandTarget {
+   * outside handle or the inside pull of the door of `door` (the passenger's: the mirror image of the driver's), the
+   * wires under the column */
+  hold(g: Grip, side: 'l' | 'r', wheel: number, door: Side = 'l'): HandTarget {
     const s = this.spec, sg = side === 'l' ? -1 : 1;
     this.root.updateMatrixWorld(true);
     if (g === 'wheel') {
@@ -183,13 +190,14 @@ export class CarModel {
     const out = new THREE.Vector3();
     if (g === 'handle' || g === 'inner') {
       const hl = [s.handle[0] - s.hinge[0], s.handle[1] - s.hinge[1], s.handle[2] - s.hinge[2]];
-      if (g === 'handle') out.set(hl[0] - 0.075, hl[1] - 0.03, hl[2] + 0.06); else out.set(hl[0] + 0.16, hl[1] + 0.02, hl[2] - 0.2);
-      return { wrist: this.door ? out.applyMatrix4(this.door.matrixWorld) : this.toWorld(s.handle, out) };
+      const mx = door === 'r' ? -1 : 1, d = this.doors[door];
+      if (g === 'handle') out.set(mx * (hl[0] - 0.075), hl[1] - 0.03, hl[2] + 0.06); else out.set(mx * (hl[0] + 0.16), hl[1] + 0.02, hl[2] - 0.2);
+      return { wrist: d ? out.applyMatrix4(d.matrixWorld) : this.toWorld([mx * s.handle[0], s.handle[1], s.handle[2]], out) };
     }
     return { wrist: this.toWorld([s.steer.centre[0] + 0.1, s.steer.centre[1] - 0.2, s.steer.centre[2] + 0.16], out) };
   }
 
-  /** the frame of the leaning body (seat, steering wheel, door) */
+  /** the frame of the leaning body (seat, steering wheel, doors) */
   get inner(): THREE.Object3D { return this.shell.children[0]; }
 
   dispose() {

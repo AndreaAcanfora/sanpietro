@@ -225,7 +225,8 @@ export function extraClips(model: THREE.Object3D): THREE.AnimationClip[] {
 
 // ------------------------------------------------------------------------------------------------ cars
 /** the car clips and their lengths (s); the game sets their time (car/drive.ts), they do not play by themselves */
-export const CAR_CLIPS = { car_smash: 1.1, car_open: 0.9, car_enter: 1.3, car_sit: 1, car_close: 0.7, car_hotwire: 2.4 } as const;
+export const CAR_CLIPS = { car_smash: 1.1, car_open: 0.9, car_enter: 1.3, car_sit: 1, car_close: 0.7, car_hotwire: 2.4, car_slide: 1.5,
+  car_smash_r: 1.1, car_open_r: 0.9, car_enter_r: 1.3, car_sit_r: 1, car_close_r: 0.7 } as const;
 export type CarClip = keyof typeof CAR_CLIPS;
 /** the strike of the elbow on the window, s into car_smash */
 export const SMASH_AT = 0.45;
@@ -251,14 +252,19 @@ export function sitPose(A: number): Pose {
  *   into the seat, the left leg swung in after (played backwards to get out);
  * - car_sit: at the wheel;
  * - car_close: the left arm out to the open door and pulling it shut, the body turned to it;
- * - car_hotwire: bent under the steering column, the hands at the wires, working them.
+ * - car_hotwire: bent under the steering column, the hands at the wires, working them;
+ * - car_slide: from the passenger's seat over to the driver's: leaning left, the hands pushing on the seats, the hips
+ *   up over the gear lever with the knees drawn up, down into the driver's seat (the game moves the body across);
+ * and the mirror images (name + '_r') of smash, open, enter, sit and close, for the passenger's door on the right.
  */
 export function carClips(rest: Map<string, Rest>, A: number): THREE.AnimationClip[] {
   const sit = sitPose(A);
   const out: THREE.AnimationClip[] = [];
+  const keys = new Map<string, Key[]>();
+  const add = (name: CarClip, k: Key[]) => { keys.set(name, k); out.push(buildClip(rest, name, k, CAR_CLIPS[name])); };
   const guard: Pose = { LeftArm: [['z', -A + 12], ['x', -62]], LeftForeArm: [['x', -118]], LeftHand: [['x', -10]] };
   const stance: Pose = { LeftUpLeg: [['x', -14]], LeftLeg: [['x', 18]], RightUpLeg: [['x', 8]], RightLeg: [['x', 10]], LeftFoot: [['x', -4]] };
-  out.push(buildClip(rest, 'car_smash', [
+  add('car_smash', [
     { t: 0, pose: {} },
     { t: 0.3, pose: { ...stance, ...guard, Hips: [['y', -12]], Spine01: [['y', -22]], Spine02: [['y', -12]], Head: [['y', 26]],
       RightShoulder: [['y', -8]], RightArm: [['z', A - 50], ['x', -55], ['y', -40]], RightForeArm: [['x', -128]], RightHand: [['x', -15]] } },
@@ -267,15 +273,15 @@ export function carClips(rest: Map<string, Rest>, A: number): THREE.AnimationCli
     { t: 0.62, pose: { ...stance, ...guard, Hips: [['y', 4]], Spine01: [['y', 10]], Spine02: [['y', 4]], Head: [['y', -6]],
       RightArm: [['z', A - 30], ['x', -76], ['y', 12]], RightForeArm: [['x', -120]] } },
     { t: 1.1, pose: {} },
-  ], CAR_CLIPS.car_smash));
-  out.push(buildClip(rest, 'car_open', [
+  ]);
+  add('car_open', [
     { t: 0, pose: {} },
     { t: 0.3, pose: { Spine02: [['x', 8]], Spine01: [['y', 6]], RightArm: [['z', A - 16], ['x', -48], ['y', 8]], RightForeArm: [['x', -28]],
       RightHand: [['z', -10]] } },
     { t: 0.6, pose: { Spine02: [['x', 2]], Spine01: [['y', -12]], Hips: [['y', -8]], RightArm: [['z', A - 40], ['x', -46], ['y', -26]],
       RightForeArm: [['x', -22]], LeftUpLeg: [['x', 10]], LeftLeg: [['x', 14]], RightUpLeg: [['x', -12]], RightLeg: [['x', 16]] } },
     { t: 0.9, pose: { Spine01: [['y', -6]], RightArm: [['z', A - 26], ['x', -30], ['y', -14]], RightForeArm: [['x', -30]] } },
-  ], CAR_CLIPS.car_open));
+  ]);
   const duck: Pose = {
     Spine02: [['x', 30]], Spine01: [['x', 12], ['y', 10]], neck: [['x', 12]], Head: [['x', 8]],
     RightUpLeg: [['x', -62], ['z', -6]], RightLeg: [['x', 74]], RightFoot: [['x', -10]], LeftUpLeg: [['x', -8]], LeftLeg: [['x', 22]],
@@ -286,16 +292,16 @@ export function carClips(rest: Map<string, Rest>, A: number): THREE.AnimationCli
     RightUpLeg: [['x', -80], ['z', -4]], RightLeg: [['x', 76]], LeftUpLeg: [['x', -62], ['z', 34]], LeftLeg: [['x', 58]], LeftFoot: [['x', -6]],
     LeftArm: [['z', -A + 30], ['x', -40]], LeftForeArm: [['x', -60]], RightArm: [['z', A - 18], ['x', -46]], RightForeArm: [['x', -40]],
   };
-  out.push(buildClip(rest, 'car_enter', [
+  add('car_enter', [
     { t: 0, pose: {} }, { t: 0.4, pose: duck }, { t: 0.85, pose: down }, { t: 1.3, pose: sit },
-  ], CAR_CLIPS.car_enter));
-  out.push(buildClip(rest, 'car_sit', [{ t: 0, pose: sit }, { t: 1, pose: sit }], CAR_CLIPS.car_sit));
+  ]);
+  add('car_sit', [{ t: 0, pose: sit }, { t: 1, pose: sit }]);
   const reachOut: Pose = { ...sit, Spine01: [['x', 6], ['y', 16]], Spine02: [['z', -10]], Head: [['y', 30]],
     LeftArm: [['z', -A + 70], ['x', -36], ['y', 24]], LeftForeArm: [['x', -16]] };
   const pull: Pose = { ...sit, Spine01: [['x', 6], ['y', 6]], Head: [['y', 14]], LeftArm: [['z', -A + 34], ['x', -40], ['y', 6]], LeftForeArm: [['x', -76]] };
-  out.push(buildClip(rest, 'car_close', [
+  add('car_close', [
     { t: 0, pose: sit }, { t: 0.25, pose: reachOut }, { t: 0.48, pose: pull }, { t: 0.7, pose: sit },
-  ], CAR_CLIPS.car_close));
+  ]);
   // under the column: bent forward and down, the hands working the wires in turn
   const under = (u: number): Pose => ({
     ...sit, Spine02: [['x', 26], ['y', -6]], Spine01: [['x', 16]], neck: [['x', 10]], Head: [['x', 14], ['y', -8]],
@@ -305,9 +311,37 @@ export function carClips(rest: Map<string, Rest>, A: number): THREE.AnimationCli
   const hk: Key[] = [{ t: 0, pose: sit }, { t: 0.3, pose: under(0) }];
   for (let i = 1; i <= 6; i++) hk.push({ t: 0.3 + i * 0.27, pose: under(i % 2 ? 1 : -1) });
   hk.push({ t: CAR_CLIPS.car_hotwire, pose: sit });
-  out.push(buildClip(rest, 'car_hotwire', hk, CAR_CLIPS.car_hotwire));
+  add('car_hotwire', hk);
+  // over the gear lever: the left hand on the driver's seat and the right on the passenger's, pushing up and across
+  const push: Pose = { ...sit, Spine01: [['x', 10], ['z', -8]], Spine02: [['x', 8], ['z', -6]], Head: [['y', 20], ['x', 6]],
+    LeftArm: [['z', -A + 24], ['x', -24], ['y', 10]], LeftForeArm: [['x', -22]], LeftHand: [['x', 30]],
+    RightArm: [['z', A - 8], ['x', -18], ['y', 6]], RightForeArm: [['x', -14]], RightHand: [['x', 30]] };
+  const over: Pose = { ...push, Hips: [['x', -24], ['z', -6]], Spine01: [['x', 14], ['z', -12]], Spine02: [['x', 10], ['z', -8]],
+    LeftUpLeg: [['x', -96], ['z', 4]], RightUpLeg: [['x', -98], ['z', -2]], LeftLeg: [['x', 100]], RightLeg: [['x', 96]],
+    LeftFoot: [['x', 10]], RightFoot: [['x', 6]] };
+  const land: Pose = { ...sit, Spine01: [['x', 8], ['z', -4]], Head: [['y', 6]], RightArm: [['z', A - 10], ['x', -22]], RightForeArm: [['x', -20]] };
+  add('car_slide', [
+    { t: 0, pose: mirrorPose(sit) }, { t: 0.3, pose: push }, { t: 0.75, pose: over }, { t: 1.2, pose: land }, { t: 1.5, pose: sit },
+  ]);
+  // the passenger's side: the mirror images
+  for (const name of ['car_smash', 'car_open', 'car_enter', 'car_sit', 'car_close'] as const) {
+    const mk = keys.get(name)!.map((k) => ({ t: k.t, pose: mirrorPose(k.pose), hips: k.hips && [-k.hips[0], k.hips[1], k.hips[2]] as [number, number, number] }));
+    out.push(buildClip(rest, `${name}_r`, mk, CAR_CLIPS[`${name}_r`]));
+  }
   return out;
 }
+
+/** a pose's mirror image across the body's middle (x -> -x): left and right swapped, the turns about y and z
+ * reversed (the rig's rest pose is symmetric) */
+export function mirrorPose(p: Pose): Pose {
+  const o: Pose = {};
+  for (const [bone, turns] of Object.entries(p) as [Bone, [Axis, number][]][]) {
+    const m = (bone.startsWith('Left') ? `Right${bone.slice(4)}` : bone.startsWith('Right') ? `Left${bone.slice(5)}` : bone) as Bone;
+    o[m] = turns.map(([ax, v]) => [ax, ax === 'x' ? v : -v] as [Axis, number]);
+  }
+  return o;
+}
+
 
 // ------------------------------------------------------------------------------------------------ the pistol
 /**

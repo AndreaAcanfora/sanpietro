@@ -7,8 +7,8 @@ import { CarFx } from './effects';
 import { carToWorld, type Fleet, type Moved, type Parked } from './fleet';
 import { CarHud } from './hud';
 import { CarModel } from './model';
-import { Car, NO_CONTROLS, type CarWorld, type Controls } from './physics';
-import { rider, STEP, STEP_TIME, stepsIn, STEPS_OUT, type CarPose, type LeftCar, type Step } from './steal';
+import { Car, NO_CONTROLS, type CarSpec, type CarWorld, type Controls } from './physics';
+import { rider, STEP, STEP_TIME, stepsIn, stepsOut, type CarPose, type LeftCar, type Side, type Step } from './steal';
 
 export interface DriveDeps {
   player: Player; character: Character; camera: THREE.PerspectiveCamera; scene: THREE.Scene;
@@ -31,16 +31,21 @@ export interface DriveDeps {
 
 /** slow enough to get out (m/s) */
 const STOPPED = 0.7;
+/** room beside a door (m) to stand and open it a little; the stand point (spec.stand) is this far from the door, or
+ * closer where there is less room (cars side by side) */
+const ROOM_MIN = 0.5, STAND_GAP = 0.55;
 const CONTROLS_HINT = '<kbd>W</kbd><kbd>S</kbd> gas e freno (retro) · <kbd>A</kbd><kbd>D</kbd> sterzo · <kbd>Spazio</kbd> freno a mano · ' +
   '<kbd>L</kbd> fari · <kbd>B</kbd> clacson · <kbd>I</kbd> motore · <kbd>V</kbd> visuale · <kbd>F</kbd> scendi';
 const CONTROLS_HINT_TOUCH = 'Joystick: su gas, giù freno e retro, ai lati sterzo · Ⓟ freno a mano · 🚪 scendi';
 
 /**
- * Stealing a car and driving it (F, 🚗 on phones, by a parked car's driver's door):
+ * Stealing a car and driving it (F, 🚗 on phones, by either front door of a parked car):
  * walk to the door, smash the side window with the elbow (the glass bursts, sometimes the alarm goes off), open the
- * door, get in and shut it, hot-wire it under the steering column (sparks), crank it until the engine catches, drive.
- * F again (slow enough) turns the engine off, opens the door, gets out and shuts it: the car stays there, its window
- * broken, and starts at once next time (no more hot-wiring).
+ * door, get in and shut it (by the passenger's door: then over the gear lever into the driver's seat), hot-wire it
+ * under the steering column (sparks), crank it until the engine catches, drive.
+ * F again (moving: it brakes to a stop first) turns the engine off, opens the door, gets out and shuts it (by the
+ * passenger's door when the driver's has no room to open): the car stays there, its window broken, and starts at once
+ * next time (no more hot-wiring).
  *
  * Driving: physics.ts (engine, automatic gearbox, ABS brakes, handbrake, grip, slopes, jumps, crashes, the sea); the
  * camera behind the car (V: from the driver's seat), the mouse or the right thumb look around and the camera comes
@@ -53,6 +58,11 @@ export class Driving {
   parked?: Parked;
   broken = false;
   hot = false;
+  /** the side windows smashed (1 the driver's, 2 the passenger's) */
+  glass = 0;
+  /** the door we get in or out by, and how far from it one stands (m) */
+  way: Side = 'l';
+  private gap = STAND_GAP;
   /** the step of getting in or out (steal.ts), 0 on foot */
   step: Step | 0 = 0;
   t = 0;
@@ -62,8 +72,8 @@ export class Driving {
   hud: CarHud;
   fx = new CarFx();
   private queue: Step[] = [];
-  private approach?: { car: Parked; at: Moved; x: number; z: number; face: number; t: number };
-  private candidate?: { car: Parked; at: Moved };
+  private approach?: { car: Parked; at: Moved; side: Side; x: number; z: number; face: number; t: number };
+  private candidate?: { car: Parked; at: Moved; side: Side };
   private keys = new Set<string>();
   private steerIn = 0;
   private crank = { for: 1, fail: false, pause: 0 };
@@ -76,7 +86,8 @@ export class Driving {
   private spot?: THREE.SpotLight;
   private baseFov: number;
   private camPos = new THREE.Vector3(); private camLook = new THREE.Vector3(); private camInit = false;
-  // while stealing: the angle (from the car's heading) the camera watches from, moved where a lane leaves room
+  // while stealing: the angle (from the car's heading; negative: towards its left) the camera watches from, moved where
+  // a lane leaves room
   private side = -0.9; private sideT = 0;
   /** how far the door may open here (share of its full swing): against a wall it opens only as far as there is room */
   private doorMax = 1;
@@ -118,7 +129,10 @@ export class Driving {
   /** at or in a car: the player is the car's */
   get busy() { return this.step !== 0 || !!this.approach; }
   /** in the seat with the door shut (the controls work) */
-  get seated() { return this.step === STEP.close || this.step === STEP.hotwire || this.step === STEP.crank || this.step === STEP.drive || this.step === STEP.outOpen; }
+  get seated() {
+    const s = this.step;
+    return s === STEP.close || s === STEP.slide || s === STEP.hotwire || s === STEP.crank || s === STEP.drive || s === STEP.outSlide || s === STEP.outOpen;
+  }
   get driving() { return this.step === STEP.drive; }
 
   // ---------------------------------------------------------------------------------------------- input
@@ -133,12 +147,24 @@ export class Driving {
     if (this.step === 0 && this.candidate) {
       const c = this.candidate, s = this.d.fleet.classOf(c.car.kind)?.spec;
       if (!s) return;
-      const [x, z] = carToWorld(c.at.x, c.at.z, c.at.yaw, s.stand[0], s.stand[2]);
-      this.approach = { car: c.car, at: c.at, x, z, face: c.at.yaw - Math.PI / 2, t: 0 };
+      this.gap = this.standGap(this.room(c.at.x, c.at.z, c.at.yaw, c.at.y, s, c.side));
+      const st = this.standAt(s);
+      const [x, z] = carToWorld(c.at.x, c.at.z, c.at.yaw, c.side === 'l' ? st[0] : -st[0], st[2]);
+      this.approach = { car: c.car, at: c.at, side: c.side, x, z, face: c.at.yaw + (c.side === 'l' ? -Math.PI / 2 : Math.PI / 2), t: 0 };
       this.d.player.frozen = true;
     }
   }
-  private getOut() { this.stopping = false; this.queue = [...STEPS_OUT]; this.next(); }
+  /** out by the driver's door, or by the passenger's when the driver's cannot open far enough (a wall, a car) and
+   * that one can */
+  private getOut() {
+    this.stopping = false;
+    const l = this.doorRoom('l'), r = l < 0.55 ? this.doorRoom('r') : 0;
+    this.way = r > l + 0.15 ? 'r' : 'l';
+    const car = this.car!, [cx, cz] = car.centre();
+    this.gap = this.standGap(this.room(cx, cz, car.yaw, car.y, car.spec, this.way));
+    this.queue = stepsOut(this.way);
+    this.next();
+  }
   private toggleLights() { this.lights = !this.lights; this.audio.click(); this.ui.lights?.classList.toggle('active', this.lights); }
   private ignition() {
     const car = this.car!;
@@ -164,7 +190,7 @@ export class Driving {
   private stopping = false;
 
   // ---------------------------------------------------------------------------------------------- steps
-  private begin(c: Parked, at: Moved) {
+  private begin(c: Parked, at: Moved, side: Side) {
     const { fleet, scene, world, lamps } = this.d;
     const cls = fleet.classOf(c.kind);
     if (!cls) return;
@@ -172,18 +198,19 @@ export class Driving {
     this.model = loose ?? new CarModel(cls, c.colour, lamps);
     scene.add(this.model.root);
     this.parked = c;
-    this.broken = at.broken; this.hot = at.hot;
-    this.model.broken = this.broken;
+    this.broken = at.broken; this.hot = at.hot; this.way = side;
+    this.glass = at.broken ? (at.glass || 1) : 0;
+    this.model.smashed = this.glass;
     this.car = new Car(cls.spec);
     this.car.place(at.x, at.z, at.yaw, world);
     this.car.engine = 'off';
-    this.queue = stepsIn(this.broken, this.hot);
+    this.queue = stepsIn(this.broken, this.hot, side);
     this.stopping = false;
     this.hud.say(null);
     if (this.ui.car) this.ui.car.hidden = true;
     this.d.player.riding = true;
     this.d.player.frozen = true;
-    this.camYaw = this.car.yaw; this.orbit = 0; this.camInit = false; this.side = -0.9; this.sideT = 0;
+    this.camYaw = this.car.yaw; this.orbit = 0; this.camInit = false; this.side = side === 'l' ? -0.9 : 0.9; this.sideT = 0;
     this.lastYaw = this.d.player.yaw; this.lastPitch = this.d.player.pitch;
     this.next();
   }
@@ -194,29 +221,49 @@ export class Driving {
     this.step = s; this.t = 0;
     const car = this.car!;
     if (s === STEP.crank) this.startCrank();
-    if (s === STEP.smash || s === STEP.open || s === STEP.outOpen) this.doorMax = this.doorRoom();
+    if (s === STEP.smash || s === STEP.open || s === STEP.outOpen) this.doorMax = this.doorRoom(this.way);
     if (s === STEP.drive && !this.hinted) { this.hinted = true; this.hintT = 9; }
     if (s === STEP.outOpen) { if (car.engine !== 'off') this.audio.click(); car.engine = 'off'; this.horn = false; this.lights = false; }
     this.hud.show(this.seated);
     document.body.classList.toggle('driving', this.seated);
   }
 
-  /** the door's swing that clears what is beside the car (a wall, a pole), from rays out of its side at the height
-   * of the door's belt, at the middle and the end of the door */
-  private doorRoom(): number {
+  /** the swing of the door on `side` that clears what is beside the car (a wall, a pole, the next car), from rays out
+   * of that side at the height of the door's belt, at the middle and the end of the door */
+  private doorRoom(side: Side): number {
     const car = this.car!, s = car.spec, ray = this.d.ray;
     if (!ray) return 1;
-    const [cx, cz] = car.centre(), y = car.y + 0.85, len = s.handle[2] - s.hinge[2] + 0.08, OUT = 1.4;
+    const [cx, cz] = car.centre(), y = car.y + 0.85, len = s.handle[2] - s.hinge[2] + 0.08, OUT = 1.4, sg = side === 'l' ? 1 : -1;
     let swing = THREE.MathUtils.degToRad(s.door_open);
     for (const d of [len * 0.5, len]) {
       const w = s.hinge[2] + d;
-      const [x0, z0] = carToWorld(cx, cz, car.yaw, -s.W / 2 + 0.05, w);
-      const [x1, z1] = carToWorld(cx, cz, car.yaw, -s.W / 2 - OUT, w);
+      const [x0, z0] = carToWorld(cx, cz, car.yaw, sg * (-s.W / 2 + 0.05), w);
+      const [x1, z1] = carToWorld(cx, cz, car.yaw, sg * (-s.W / 2 - OUT), w);
       const room = ray(x0, z0, y, x1, z1, y) * (OUT + 0.05) - 0.05 - 0.06;
       swing = Math.min(swing, Math.asin(THREE.MathUtils.clamp(room / d, 0, 1)));
     }
     return THREE.MathUtils.clamp(swing / THREE.MathUtils.degToRad(s.door_open), 0.3, 1);
   }
+
+  /** free room (m, up to 1.4) beside the door on `side` of a car at (x, z) facing yaw, its wheels on y: rays out of
+   * that side at the height of the door's belt, where one stands and at the door's end */
+  private room(x: number, z: number, yaw: number, y: number, s: CarSpec, side: Side): number {
+    const ray = this.d.ray, OUT = 1.4, sg = side === 'l' ? 1 : -1;
+    if (!ray) return OUT;
+    let room = OUT;
+    for (const w of [s.stand[2], s.handle[2] + 0.08]) {
+      const [x0, z0] = carToWorld(x, z, yaw, -sg * (s.W / 2 + 0.03), w);
+      const [x1, z1] = carToWorld(x, z, yaw, -sg * (s.W / 2 + 0.03 + OUT), w);
+      room = Math.min(room, ray(x0, z0, y + 0.85, x1, z1, y + 0.85) * OUT);
+    }
+    return room;
+  }
+  /** how far from the door to stand with `room` beside it: a person's half depth and a little short of what is there */
+  private standGap(room: number) { return THREE.MathUtils.clamp(room - 0.3, 0.22, STAND_GAP); }
+  /** the stand point (car's frame, driver's side) for the gap we have */
+  private standAt(s: CarSpec): [number, number, number] { return [s.stand[0] + (STAND_GAP - this.gap), s.stand[1], s.stand[2]]; }
+  /** the class's spec with our stand point: what the steps (steal.ts) work from */
+  private spec(s: CarSpec): CarSpec { return this.gap === STAND_GAP ? s : { ...s, stand: this.standAt(s) }; }
 
   private startCrank() {
     // a car just hot-wired is cold: the first try may not catch
@@ -229,16 +276,16 @@ export class Driving {
     const { fleet, player, character } = this.d;
     const car = this.car!, m = this.model!, c = this.parked!;
     const [x, z] = car.centre();
-    const moved: Moved = { x, y: car.y, z, yaw: car.yaw, broken: this.broken, hot: this.hot };
+    const moved: Moved = { x, y: car.y, z, yaw: car.yaw, broken: this.broken, hot: this.hot, glass: this.glass };
     fleet.leave(c.id, moved, m);
-    this.d.left?.({ id: c.id, x: +x.toFixed(2), y: +car.y.toFixed(2), z: +z.toFixed(2), yaw: +car.yaw.toFixed(4) });
+    this.d.left?.({ id: c.id, x: +x.toFixed(2), y: +car.y.toFixed(2), z: +z.toFixed(2), yaw: +car.yaw.toFixed(4), g: this.glass || undefined });
     // on foot where the body was (by the door), facing the car
-    const s = m.spec, [sx, sz] = carToWorld(x, z, car.yaw, s.stand[0], s.stand[2]);
+    const st = this.standAt(m.spec), sg = this.way === 'l' ? 1 : -1, [sx, sz] = carToWorld(x, z, car.yaw, sg * st[0], st[2]);
     player.riding = false; player.frozen = false;
     player.place(sx, sz, car.yaw + this.orbit);
     player.pitch = Math.max(-0.4, Math.min(0.3, this.orbitPitch));
     character.ride = null;
-    character.heading = car.yaw - Math.PI / 2;
+    character.heading = car.yaw - sg * Math.PI / 2;
     this.step = 0; this.car = undefined; this.model = undefined; this.parked = undefined;
     this.hud.show(false); this.hud.say(null);
     document.body.classList.remove('driving');
@@ -269,9 +316,10 @@ export class Driving {
     switch (this.step) {
       case STEP.smash:
         if (cross(SMASH_AT)) {
-          this.broken = true; m.broken = true;
-          const p = m.toWorld([-s.W / 2, s.handle[1] + 0.22, s.stand[2] - 0.35]);
-          const into = m.toWorld([1, 0, 0]).sub(m.toWorld([0, 0, 0])).normalize();
+          const sg = this.way === 'l' ? 1 : -1;
+          this.broken = true; this.glass |= this.way === 'l' ? 1 : 2; m.smashed = this.glass;
+          const p = m.toWorld([-sg * s.W / 2, s.handle[1] + 0.22, s.stand[2] - 0.35]);
+          const into = m.toWorld([sg, 0, 0]).sub(m.toWorld([0, 0, 0])).normalize();
           this.fx.glass(p, into, car.y + 0.3, car.y);
           this.audio.glass();
           if (Math.random() < 0.45) { this.audio.alarm(9); this.hazardT = 9; }
@@ -319,18 +367,19 @@ export class Driving {
     m.place(cx, car.y, cz, car.yaw, car.slopePitch, car.slopeRoll, car.leanPitch, car.leanRoll);
     this.hazardT = Math.max(0, this.hazardT - dt);
     const wheelTurn = THREE.MathUtils.clamp(car.steer / 0.6, -1, 1) * 2.1;
+    const r = rider(this.spec(s), this.hips(), this.step, this.t, this.way);
+    const door = r.door * this.doorMax;
     m.look({
       lights: this.lights, brake: car.braking && car.engine !== 'off' || (car.braking && this.lights), reverse: car.reversing && car.engine === 'on',
       hazard: this.hazardT > 0 && Math.floor(this.hazardT * 2.4) % 2 === 0,
-      door: rider(s, this.hips(), this.step, this.t).door * this.doorMax, steer: car.steer, spinF: car.spinF, spinR: car.spinR, wheel: wheelTurn,
+      door: r.side === 'l' ? door : 0, doorR: r.side === 'r' ? door : 0, steer: car.steer, spinF: car.spinF, spinR: car.spinR, wheel: wheelTurn,
     });
     m.root.updateMatrixWorld(true);
     // the driver
-    const r = rider(s, this.hips(), this.step, this.t);
     const mat = new THREE.Matrix4().compose(new THREE.Vector3(...r.pos), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), r.yaw), new THREE.Vector3(1, 1, 1));
     mat.premultiply(m.inner.matrixWorld);
-    this.hands.left = r.left ? m.hold(r.left, 'l', wheelTurn) : undefined;
-    this.hands.right = r.right ? m.hold(r.right, 'r', wheelTurn) : undefined;
+    this.hands.left = r.left ? m.hold(r.left, 'l', wheelTurn, r.side) : undefined;
+    this.hands.right = r.right ? m.hold(r.right, 'r', wheelTurn, r.side) : undefined;
     this.hands.wl = r.wl; this.hands.wr = r.wr;
     const inside = this.seated && !character.thirdPerson;
     character.ride = { matrix: mat, clip: r.clip, t: r.t, hands: this.hands, grip: { l: Math.min(1, r.wl * 1.4), r: Math.min(1, r.wr * 1.4) }, head: !inside };
@@ -368,12 +417,16 @@ export class Driving {
       } else {
         character.heading = a.face;
         this.approach = undefined;
-        this.begin(a.car, a.at);
+        this.begin(a.car, a.at, a.side);
       }
       return;
     }
     const ok = !this.d.blocked() && !this.d.dead() && !player.fly && player.mode === 0 && character.enabled && fleet.ready;
-    this.candidate = ok ? fleet.nearest(player.pos.x, player.pos.z, 1.9) : undefined;
+    // a door with room to stand by it (cars side by side, a wall): not the other's when one is blocked
+    this.candidate = ok ? fleet.nearest(player.pos.x, player.pos.z, 1.9, (c, at, side) => {
+      const s = fleet.classOf(c.kind)?.spec;
+      return !!s && this.room(at.x, at.z, at.yaw, at.y, s, side) >= ROOM_MIN;
+    }) : undefined;
     // a car parked in the way of our feet: smaller radius, so a passer-by is not offered every car
     if (this.candidate && Math.abs(player.pos.y - 1.7 - this.candidate.at.y) > 1.2) this.candidate = undefined;
     const c = this.candidate;
@@ -419,7 +472,8 @@ export class Driving {
     const dist = (outside ? 3.6 : 2.7 + s.L * 0.85) * (1 + Math.min(0.15, car.kmh / 600));
     // stealing: a little from above, so a parked car or a low wall does not stand between; from the car's other side
     // (a wall by the door) high enough to look down past the roof
-    const pitchAt = (off: number) => this.orbitPitch - (!outside ? 0.08 : off > -0.35 ? 0.62 : 0.26);
+    const sg = this.way === 'l' ? 1 : -1;
+    const pitchAt = (off: number) => this.orbitPitch - (!outside ? 0.08 : sg * off > -0.35 ? 0.62 : 0.26);
     const look = new THREE.Vector3(cx, car.y + (outside ? 1.15 : 1.05 + s.H * 0.2), cz);
     if (outside) {
       // the body by the door in the middle of the picture
@@ -441,8 +495,9 @@ export class Driving {
       const now = free(place(this.camYaw + this.orbit + this.side, this.side));
       if (now < 0.85) {
         let best = this.side, bt = now;
-        for (const off of [-0.9, -0.5, -1.35, -0.15, -1.8, 0.25, -2.3, 0.7]) {
-          const t = free(place(this.camYaw + this.orbit + off, off)) - Math.abs(off + 0.9) * 0.04;
+        for (const o of [-0.9, -0.5, -1.35, -0.15, -1.8, 0.25, -2.3, 0.7]) {
+          const off = sg * o;
+          const t = free(place(this.camYaw + this.orbit + off, off)) - Math.abs(o + 0.9) * 0.04;
           if (t > bt + 0.08) { bt = t; best = off; }
         }
         this.side = best;
@@ -483,6 +538,7 @@ export class Driving {
     if (this.hintT > 0) { this.hintT -= dt; if (this.sayT <= 0) this.hud.say(this.d.touch ? CONTROLS_HINT_TOUCH : CONTROLS_HINT); }
     else if (this.sayT <= 0) {
       this.hud.say(this.step === STEP.hotwire ? 'Collego i fili sotto il piantone…' : this.step === STEP.crank ? 'Avviamento…' :
+        this.step === STEP.slide ? 'Passo al posto di guida…' :
         this.driving && car.engine === 'off' ? (this.d.touch ? '🔑 accendi il motore' : '<kbd>I</kbd> accendi il motore') : null);
     }
     this.hud.update(dt, {
@@ -536,7 +592,8 @@ export class Driving {
       x: +x.toFixed(2), y: +car.y.toFixed(2), z: +z.toFixed(2), yaw: +car.yaw.toFixed(3),
       pi: +car.slopePitch.toFixed(3), ro: +car.slopeRoll.toFixed(3), st: this.step, t: +this.t.toFixed(2),
       w: +car.steer.toFixed(3), sw: +(THREE.MathUtils.clamp(car.steer / 0.6, -1, 1)).toFixed(2), v: +car.vx.toFixed(2), rpm: Math.round(car.rpm),
-      l: (this.lights ? 1 : 0) | (car.braking ? 2 : 0) | (car.reversing && car.engine === 'on' ? 4 : 0) | (this.hazardT > 0 ? 8 : 0), br: this.broken ? 1 : 0,
+      l: (this.lights ? 1 : 0) | (car.braking ? 2 : 0) | (car.reversing && car.engine === 'on' ? 4 : 0) | (this.hazardT > 0 ? 8 : 0), br: this.glass,
+      sd: this.way === 'r' ? 1 : 0, sg: +this.gap.toFixed(2),
     };
   }
 
