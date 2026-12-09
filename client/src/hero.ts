@@ -292,44 +292,111 @@ function cable(pts: THREE.Vector3[]): THREE.Mesh {
   return m;
 }
 
-/** Round bench around the trees of Piazza della Repubblica (photos 4091, 4097-4101): one continuous ring of
- * green-painted slats, people sit facing out; tall slatted back leaning towards the tree, curved cast-iron
- * frames every 1.6 m; behind it a raised round bed with a concrete curb and ground cover. */
+/** Round bench around the trees of Piazza della Repubblica (photos 4091, 4097-4101 and a contributor's own
+ * video of the piazza, December 2026): one continuous ring of thin emerald-green painted steel slats, people
+ * sit facing out. The seat is eleven narrow flat bars and the back eight, plus a heavier top rail and front
+ * rail, all following the curve as continuous bands (not per-segment boxes); flat uprights cross the back
+ * about every metre and shaped legs with a diagonal brace and a foot pad carry the seat about every two
+ * metres. Behind it a raised round bed with a concrete curb and ground cover. */
 export function ringBench(radius = 3.3): THREE.Group {
   const g = new THREE.Group();
-  const slats: THREE.BufferGeometry[] = [];
-  const legs: THREE.BufferGeometry[] = [];
-  const N = Math.round((2 * Math.PI * radius) / 0.45);
-  const seg = (2 * Math.PI * radius) / N;
-  const put = (geo: THREE.BufferGeometry, a: number, rr: number, y: number, tiltX = 0) => {
-    geo.rotateX(tiltX);
-    geo.translate(0, y, -rr);
-    geo.rotateY(-a);
-    return geo;
+  const SEG = 44;                                   // around the ring; smooth normals hide the facets
+  const pos: number[] = [], nrm: number[] = [], col: number[] = [], idx: number[] = [];
+  const base = new THREE.Color(0x0cab68);           // emerald paint, bright in the sun in the video
+  const paint = (shade: number) => [base.r * shade, base.g * shade, base.b * shade];
+  let bandNo = 0;
+  /** One continuous curved flat bar: a rectangular profile (radial width x height, turned by `tilt` in the
+   * radial-vertical plane) swept round the ring, with a smooth normal along the curve on every face. */
+  const band = (rr: number, y: number, width: number, height: number, tilt: number, shade = 1) => {
+    const wobble = 0.96 + 0.07 * ((Math.sin(bandNo * 127.1) * 43758.5453) % 1 + 1) % 1;  // paint varies bar to bar
+    bandNo++;
+    const cs = Math.cos(tilt), sn = Math.sin(tilt);
+    const corner = ([dr, dy]: [number, number]): [number, number] =>
+      [rr + dr * cs - dy * sn, y + dr * sn + dy * cs];
+    const profile: [number, number][] = [
+      corner([-width / 2, -height / 2]), corner([width / 2, -height / 2]),
+      corner([width / 2, height / 2]), corner([-width / 2, height / 2]),
+    ];
+    for (let e = 0; e < 4; e++) {
+      const [r0, y0] = profile[e], [r1, y1] = profile[(e + 1) % 4];
+      const er = r1 - r0, ey = y1 - y0, el = Math.hypot(er, ey) || 1;
+      const nr = ey / el, ny = -er / el;             // outward normal of this face, in the (r, y) plane
+      const faceShade = shade * wobble * (ny < -0.5 ? 0.8 : ny > 0.5 ? 1.05 : 0.97);
+      const start = pos.length / 3;
+      for (let i = 0; i <= SEG; i++) {
+        const a = (i / SEG) * Math.PI * 2, sa = Math.sin(a), ca = Math.cos(a);
+        const segShade = faceShade * (0.985 + 0.03 * ((Math.sin(i * 39.7 + bandNo * 17.3) * 24634.63) % 1 + 1) % 1);
+        for (const [r, yy] of [[r0, y0], [r1, y1]] as [number, number][]) {
+          pos.push(r * sa, yy, r * ca);
+          nrm.push(nr * sa, ny, nr * ca);
+          col.push(...paint(segShade));
+        }
+        if (i < SEG) {
+          const k = start + i * 2;
+          idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3);
+        }
+      }
+    }
   };
-  const frames = Math.round((2 * Math.PI * radius) / 1.6);
-  for (let i = 0; i < N; i++) {
-    const a = (i / N) * Math.PI * 2;
-    for (let k = 0; k < 5; k++) {                       // seat: 5 slats, outer edge at radius + 0.22
-      const rr = radius + 0.22 - k * 0.095;
-      slats.push(put(new THREE.BoxGeometry((seg * rr) / radius + 0.012, 0.03, 0.07), a, rr, 0.44));
-    }
-    for (let k = 0; k < 7; k++) {                       // back: 7 slats from 0.52 to 0.98 m, leaning back
-      const y = 0.53 + k * 0.068;
-      const rr = radius - 0.25 - (y - 0.5) * 0.3;
-      slats.push(put(new THREE.BoxGeometry((seg * rr) / radius + 0.012, 0.05, 0.022), a, rr, y, 0.3));
-    }
+  // seat: eleven thin bars over 0.50 m, outer edge at radius + 0.24, sloping gently down towards the back
+  for (let k = 0; k < 11; k++) {
+    const t = k / 10;
+    band(radius + 0.222 - t * 0.464, 0.452 - t * 0.02, 0.03, 0.009, 0.045);
   }
-  for (let i = 0; i < frames; i++) {
-    const a = (i / frames) * Math.PI * 2;
-    legs.push(put(new THREE.BoxGeometry(0.04, 0.44, 0.04), a, radius + 0.17, 0.22, -0.12));
-    legs.push(put(new THREE.BoxGeometry(0.04, 0.03, 0.5), a, radius - 0.02, 0.41));
-    legs.push(put(new THREE.BoxGeometry(0.04, 1.0, 0.04), a, radius - 0.32, 0.5, 0.3));
+  band(radius + 0.235, 0.405, 0.014, 0.055, 0);     // heavier front rail under the seat edge
+  // back: eight thin bars leaning towards the tree, and the heavier top rail they hang from
+  const lean = 0.21;
+  for (let k = 0; k < 8; k++) {
+    const y = 0.525 + k * 0.054;
+    band(radius - 0.245 - (y - 0.5) * Math.tan(lean), y, 0.013, 0.036, lean);
   }
-  const green = new THREE.MeshStandardMaterial({ color: 0x2f6b4c, roughness: 0.5, metalness: 0.3 });
-  const iron = new THREE.MeshStandardMaterial({ color: 0x29483a, roughness: 0.5, metalness: 0.45 });
-  const sm = new THREE.Mesh(toNonIndexed(slats), green); sm.geometry.computeVertexNormals();
-  const lm = new THREE.Mesh(toNonIndexed(legs), iron); lm.geometry.computeVertexNormals();
+  band(radius - 0.345, 0.945, 0.018, 0.048, lean, 1.03);
+  const bandGeo = new THREE.BufferGeometry();
+  bandGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  bandGeo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  bandGeo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  bandGeo.setIndex(idx);
+
+  // frames: flat uprights on the face of the back about every metre; a shaped leg, foot pad, seat support
+  // and diagonal brace at every second upright, as in the video
+  const frameGeos: THREE.BufferGeometry[] = [];
+  const put = (geo: THREE.BufferGeometry, a: number, rr: number, y: number, tiltX = 0, shade = 0.96) => {
+    if (geo.getAttribute('uv')) geo.deleteAttribute('uv');
+    const n = geo.getAttribute('position').count;
+    const colors = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) colors.set(paint(shade), i * 3);
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geo.rotateX(tiltX);
+    geo.translate(0, y, rr);
+    geo.rotateY(a);
+    frameGeos.push(geo);
+  };
+  const uprights = Math.max(12, Math.round((2 * Math.PI * radius) / 1.0));
+  for (let i = 0; i < uprights; i++) {
+    const a = (i / uprights) * Math.PI * 2;
+    put(new THREE.BoxGeometry(0.05, 0.57, 0.014), a, radius - 0.272, 0.685, -lean);
+    if (i % 2) continue;
+    // leg: two reaches, knee forward, foot pad on the slabs; brace back up to the rear of the seat
+    put(new THREE.BoxGeometry(0.045, 0.3, 0.035), a, radius + 0.145, 0.3, -0.32, 0.94);
+    put(new THREE.BoxGeometry(0.04, 0.22, 0.032), a, radius + 0.185, 0.115, 0.1, 0.94);
+    put(new THREE.BoxGeometry(0.1, 0.025, 0.11), a, radius + 0.18, 0.013, 0, 0.88);
+    put(new THREE.BoxGeometry(0.04, 0.025, 0.52), a, radius - 0.01, 0.412, 0, 0.9);
+    put(new THREE.BoxGeometry(0.035, 0.56, 0.025), a, radius - 0.04, 0.27, -1.02, 0.92);
+  }
+  const metal = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.35 });
+  metal.onBeforeCompile = (sh) => {                  // slight paint wear: pale chips, mostly on top faces
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBP; varying vec3 vBN;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBP = position; vBN = normal;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vBP; varying vec3 vBN;
+float bh2(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+diffuseColor.rgb *= 0.95 + 0.09 * bh2(floor(vBP * 26.0));
+float chip = step(0.994, bh2(floor(vBP * 130.0))) * clamp(vBN.y, 0.0, 1.0);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.5, 0.44), chip * 0.4);`);
+  };
+  const bench = new THREE.Mesh(
+    mergeGeometries([bandGeo.toNonIndexed(), ...frameGeos.map((geo) => geo.toNonIndexed())]), metal);
   // raised bed: concrete curb (0.45 m, hidden behind the backs) and ground cover with fallen leaves
   const R = radius - 0.45;
   const curb = new THREE.CylinderGeometry(R + 0.12, R + 0.12, 0.45, 64, 1, true);
@@ -354,7 +421,7 @@ diffuseColor.rgb *= 0.65 + 0.6 * leaf;
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.45, 0.36, 0.2), step(0.93, sh2(floor(vSP * 6.0) + 3.0)) * 0.7);`);
   };
   const soil = new THREE.Mesh(soilGeo, soilMat);
-  for (const m of [sm, lm, curbM, curbT, soil]) { m.castShadow = true; m.receiveShadow = true; g.add(m); }
+  for (const m of [bench, curbM, curbT, soil]) { m.castShadow = true; m.receiveShadow = true; g.add(m); }
   return g;
 }
 
