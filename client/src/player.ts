@@ -19,6 +19,11 @@ export const SWIM_DEPTH = 1.35;
 const FLOAT = 0.25;        // eyes above the surface while swimming
 const CLIMB = 1.6;         // a swimmer climbs out where the shore is at most this high above the water
 const STEP_DOWN = 0.45;
+/** ground speeds, m/s: a brisk walk and a proper run, so crossing the 1:1 town on foot does not drag */
+export const WALK_SPEED = 3.9;
+export const RUN_SPEED = 10.2;
+/** the navigator's automatic walk: brisker than a stroll, short of a run */
+export const AUTO_WALK_SPEED = 4.8;
 const NO_KEYS: ReadonlySet<string> = new Set();    // walking down stairs and slopes the feet stay on the ground (no hops) for drops up to this
 
 /** what the walker is doing, for the animations (and the other players) */
@@ -195,12 +200,23 @@ export class Player {
       fwd = Math.abs(diff) > 1.2 ? 0.25 : 1;
       side = 0;
     }
-    // joystick: speed grows with how far it is pushed, running at the rim; no running while aiming
-    const run = this.navYaw === null && (k.has('ShiftLeft') || k.has('ShiftRight') || amount > 0.92 || (!this.frozen && this.padSprint)) && this.aimSlow === 1;
-    const scale = amount > 0 && !k.has('KeyW') && !k.has('KeyS') && !k.has('KeyA') && !k.has('KeyD') ? Math.max(amount, 0.3) : 1;
+    // joystick: speed grows with how far it is pushed, easing into a run near the rim (a thumb
+    // rarely holds the very edge, and the old 0.92 threshold made running nearly unreachable);
+    // no running while aiming. The curve gives a half-pushed stick most of the walk, not half.
+    const keysMove = k.has('KeyW') || k.has('KeyS') || k.has('KeyA') || k.has('KeyD');
+    const stickOnly = amount > 0 && !keysMove && this.navYaw === null;
+    const sprint = k.has('ShiftLeft') || k.has('ShiftRight') || (!this.frozen && this.padSprint);
+    const run = this.navYaw === null && (sprint || amount > 0.85) && this.aimSlow === 1;
+    const scale = stickOnly && !(run && amount > 0.85 && !sprint) ? 0.3 + 0.7 * amount : 1;
     const inWater = !this.fly && (this.mode === Mode.Swim || this.mode === Mode.Dive);
     const wading = !this.fly && !inWater && this.sea(this.pos.x, this.pos.z) - this.floor(this.pos.x, this.pos.z) > 0.6;
-    const speed = (this.fly ? (run ? 180 : 40) : inWater ? (run ? 2.4 : 1.4) : wading ? (run ? 3 : 1.8) : (run ? 9 : 3.2) * this.aimSlow) * scale;
+    // on land: walk, run, the stick's walk-to-run blend, or the navigator's brisk automatic walk
+    let land = WALK_SPEED;
+    if (this.navYaw !== null) land = AUTO_WALK_SPEED;
+    else if (run && stickOnly && amount > 0.85 && !sprint)
+      land = WALK_SPEED + (RUN_SPEED - WALK_SPEED) * Math.min(1, (amount - 0.85) / 0.15);
+    else if (run) land = RUN_SPEED;
+    const speed = (this.fly ? (run ? 180 : 40) : inWater ? (run ? 2.4 : 1.4) : wading ? (run ? 3 : 1.8) : land * this.aimSlow) * scale;
     const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
     // forward = (-sin(yaw), -cos(yaw)) in x/z, right = (cos(yaw), -sin(yaw))
     let mx = -sy * fwd + cy * side;

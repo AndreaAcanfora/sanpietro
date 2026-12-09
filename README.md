@@ -100,7 +100,8 @@ The first load downloads about 30-60 MB around the start point; the rest streams
   and a panel with the next turn, distance and time left guide you there; off-road destinations snap to the
   nearest road and say so, and the route re-computes if you stray. `J` (the panel button, D-pad up, wheel
   button 12) engages the autopilot: in a car — driver only, passengers just ride — it steers and works the
-  pedals through the ordinary driving controls, slows for bends and junctions, stops at the destination on
+  pedals through the ordinary driving controls, brakes late for bends and junctions (a braking-distance
+  profile per bend, not bend speed from 50 m out) and accelerates out of them, stops at the destination on
   the handbrake, and hands back instantly on any manual input, an impact or a lasting obstacle; on foot it
   walks the line. `K` or ✕ cancels the destination. On narrow streets the parked row stands almost on the
   OSM centreline, so the route prefers wider roads for a reasonable detour, the line is smoothed down the

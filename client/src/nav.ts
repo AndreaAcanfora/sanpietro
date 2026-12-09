@@ -37,7 +37,8 @@ export interface Snap { x: number; z: number; dist: number; edge: number; t: num
 
 const CAR = 1, FOOT = 2, ONEWAY = 4;
 const CELL = 100;                 // spatial grid for snapping, metres
-const WALK_MS = 1.4;
+/** pace on foot for ETAs and routing, m/s: the player's brisk walk, discounted for turns */
+const WALK_MS = 3.2;
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 export const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -91,7 +92,7 @@ export class NavGraph {
   /** cruising speed on an edge, m/s (the file's km/h, kept sane; walking pace on foot) */
   edgeSpeed(i: number, mode: NavMode): number {
     const cls = this.data.classes?.[this.data.edges[i][5] ?? -1] ?? '';
-    if (mode === 'foot') return cls === 'steps' ? 0.5 : cls === 'path' || cls === 'track' ? 1.1 : WALK_MS;
+    if (mode === 'foot') return cls === 'steps' ? 1.2 : cls === 'path' || cls === 'track' ? 2.6 : WALK_MS;
     const kmh = this.data.edges[i][3] || 30;
     // nobody cruises at the limit through a town; dirt tracks and service roads are slower still,
     // so the router prefers real streets over a shortcut across the fields
@@ -339,7 +340,7 @@ export function pointAhead(points: NavPoint[], along: number, ahead: number): Na
   const a = points[i - 1], b = points[i] ?? a;
   const len = (cum[i] ?? 0) - cum[i - 1];
   const t = len > 0 ? clamp((want - cum[i - 1]) / len, 0, 1) : 0;
-  return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, name: b.name, speedKmh: b.speedKmh };
+  return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, name: b.name, speedKmh: b.speedKmh, cls: b.cls };
 }
 
 /** the sharpest heading change in the next `window` metres (for slowing into bends and junctions) */
@@ -352,6 +353,44 @@ export function bendAhead(points: NavPoint[], along: number, window: number): nu
   for (let s = along; s < along + window; s += 6)
     worst = Math.max(worst, Math.abs(wrapAngle(headingAt(s + 12, s + 30) - headingAt(Math.max(0, s - 6), s + 12))));
   return worst;
+}
+
+/** speed for a bend of this heading change, m/s (Infinity: no need to slow); interpolated
+ * between anchor angles so the braking profile has no steps */
+export function bendSpeedFor(angle: number): number {
+  const anchors: [number, number][] = [[0.17, 9.8], [0.32, 7.8], [0.55, 5.8], [0.9, 4.0], [1.4, 3.4]];
+  if (angle <= anchors[0][0]) return Infinity;
+  for (let i = 1; i < anchors.length; i++) {
+    if (angle <= anchors[i][0]) {
+      const [a0, v0] = anchors[i - 1], [a1, v1] = anchors[i];
+      return v0 + (v1 - v0) * ((angle - a0) / (a1 - a0));
+    }
+  }
+  return anchors[anchors.length - 1][1];
+}
+
+/**
+ * Target speed for the bends ahead, braking only as late as the bend requires: each bend
+ * allows sqrt(bendSpeed^2 + 2 * decel * distanceToBend), so the car holds its cruising
+ * speed until a comfortable braking distance before the bend instead of dropping to bend
+ * speed the moment a turn appears 50 m ahead (the old behaviour, which crawled).
+ */
+export function bendTargetSpeed(points: NavPoint[], along: number, limit: number): number {
+  const headingAt = (from: number, to: number) => {
+    const a = pointAhead(points, from, 0), b = pointAhead(points, to, 0);
+    return Math.atan2(-(b.x - a.x), -(b.z - a.z));
+  };
+  const DECEL = 2.1;   // comfortable braking, m/s^2
+  let v = limit;
+  for (let s = along - 12; s < along + 54; s += 2) {
+    const angle = Math.abs(wrapAngle(headingAt(s + 12, s + 30) - headingAt(Math.max(0, s - 6), s + 12)));
+    const vb = bendSpeedFor(angle);
+    if (!Number.isFinite(vb)) continue;
+    // the heading pivot is s + 12; the bend itself starts a little before it
+    const dist = Math.max(0, s + 6 - along);
+    v = Math.min(v, Math.sqrt(vb * vb + 2 * DECEL * dist));
+  }
+  return v;
 }
 
 /** signed position of a point in the route's frame: metres along, metres left of the line */
@@ -548,10 +587,8 @@ export class Autopilot {
 
     // target speed: the road, the bends, the end of the route, whatever is in front
     const limit = clamp((target.speedKmh || 30), 10, 50) / 3.6;
-    const bend = bendAhead(route.points, prog.along, 45);
-    const bendSpeed = bend > 0.9 ? 3.6 : bend > 0.55 ? 5.2 : bend > 0.32 ? 7.2 : bend > 0.17 ? 9.5 : limit;
-    let v = Math.min(limit, bendSpeed);
-    v = Math.min(v, Math.sqrt(2 * 1.6 * Math.max(prog.remaining - 5, 0)) + 0.8);   // arrive gently
+    let v = bendTargetSpeed(route.points, prog.along, limit);
+    v = Math.min(v, Math.sqrt(2 * 2.0 * Math.max(prog.remaining - 5, 0)) + 0.8);   // arrive gently
     if (Math.abs(diff) > 0.7) v = Math.min(v, 3);                                   // pointing the wrong way: creep round
     if (avoiding) v = Math.min(v, squeeze ? 1.7 : 3.8);                             // pass parked cars slowly
     else if (chosenClear < 0.45 && seen.length) v = Math.min(v, 4.5);                // close pass on the line: ease off, don't stop
@@ -561,8 +598,8 @@ export class Autopilot {
     const err = v - inp.speed;
     let accel = 0, brake = 0, handbrake = false;
     if (inp.speed < -0.3) { accel = 0.7; }                                          // rolling backwards: stop that first
-    else if (err > 0.25) accel = clamp(err * 0.32, 0.12, 0.85);
-    else if (err < -0.6) brake = clamp(-err * 0.4, 0.15, 1);
+    else if (err > 0.25) accel = clamp(err * 0.4, 0.12, 0.95);                     // prompt out of bends
+    else if (err < -0.35) brake = clamp(-err * 0.35, 0.12, 1);                     // track the braking profile
     if (v < 0.4 && Math.abs(inp.speed) < 0.5) { brake = 0; handbrake = true; accel = 0; }  // hold, never reverse
 
     // stuck against a wall/car the graph does not know about

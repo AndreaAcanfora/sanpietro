@@ -683,7 +683,7 @@ export class Animator {
     }
     const ts = (name: string, v: number) => { const a = this.acts.get(name); if (a) a.timeScale = v; };
     ts('walk', THREE.MathUtils.clamp(speed / m.walkSpeed, 0.6, 2.2) * (c.back && !c.dead ? -1 : 1));
-    ts('run', THREE.MathUtils.clamp(speed / m.runSpeed, 0.7, 1.6));
+    ts('run', THREE.MathUtils.clamp(speed / m.runSpeed, 0.7, 2.1));
     ts('swim', THREE.MathUtils.clamp(speed / 1.4, 0.6, 1.6));
     ts('dive', THREE.MathUtils.clamp(speed / 1.4, 0.35, 1.5));
     this.lift += (lift - this.lift) * k;

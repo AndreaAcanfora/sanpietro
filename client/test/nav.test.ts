@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Autopilot, NavGraph, fmtDist, fmtTime, routeProgress, type NavData, type Route } from '../src/nav';
+import { Autopilot, NavGraph, bendSpeedFor, bendTargetSpeed, fmtDist, fmtTime, routeProgress, type NavData, type Route } from '../src/nav';
 
 // a little town: a square of streets, a one-way, a footpath shortcut, an island component
 // nodes: 0(0,0) 1(100,0) 2(100,-100) 3(0,-100) 4(50,-50) 5(500,500) 6(600,500)
@@ -140,6 +140,56 @@ describe('Autopilot', () => {
     const ap = new Autopilot(); ap.engage();
     const out = ap.step(straight(), { x: 80, z: -20, yaw: 0, speed: 5, dt: 0.1, manual: false, obstacle: null });
     expect(out.status).toBe('offroute');
+  });
+});
+
+describe('bend braking profile', () => {
+  // north 200 m, then a 90-degree turn east; 30 km/h road
+  const corner: Route = {
+    mode: 'car', distance: 400, duration: 60, startSnap: 0, goalSnap: 0, goal: { x: 200, z: -200 },
+    points: [{ x: 0, z: 0, speedKmh: 30 }, { x: 0, z: -200, speedKmh: 30 }, { x: 200, z: -200, speedKmh: 30 }],
+  };
+  const limit = 30 / 3.6;
+
+  it('holds cruising speed until a comfortable braking distance before the bend', () => {
+    // 60 m and 40 m before the corner: still (nearly) cruising, no early crawl
+    expect(bendTargetSpeed(corner.points, 140, limit)).toBeGreaterThan(limit * 0.95);
+    expect(bendTargetSpeed(corner.points, 160, limit)).toBeGreaterThan(7);
+    // 15 m before: braking has begun; at the corner: down to bend speed
+    expect(bendTargetSpeed(corner.points, 185, limit)).toBeLessThan(6.5);
+    expect(bendTargetSpeed(corner.points, 198, limit)).toBeLessThanOrEqual(bendSpeedFor(1.5) + 0.6);
+    // past the corner it lets the car accelerate away again
+    expect(bendTargetSpeed(corner.points, 230, limit)).toBeGreaterThan(limit * 0.9);
+  });
+
+  it('a gentle bend is taken faster than a sharp one', () => {
+    const gentle = [{ x: 0, z: 0, speedKmh: 50 }, { x: 0, z: -200, speedKmh: 50 }, { x: 70, z: -390, speedKmh: 50 }];
+    expect(bendTargetSpeed(gentle, 198, 50 / 3.6)).toBeGreaterThan(bendTargetSpeed(corner.points, 198, limit) + 1.5);
+    expect(bendSpeedFor(0.2)).toBeGreaterThan(bendSpeedFor(0.6));
+    expect(bendSpeedFor(0.6)).toBeGreaterThan(bendSpeedFor(1.2));
+  });
+
+  it('drives through the corner: late braking, slow at the apex, accelerates out', () => {
+    const ap = new Autopilot(); ap.engage();
+    let x = 0, z = -60, yaw = 0, speed = limit, atApex = Infinity, beforeBraking = 0, maxCross = 0;
+    for (let t = 0; t < 60; t += 0.05) {
+      const out = ap.step(corner, { x, z, yaw, speed, dt: 0.05, manual: false, obstacle: null });
+      if (out.status !== 'driving') break;
+      if (z < -150 && z > -165) beforeBraking = Math.max(beforeBraking, speed);   // 35-50 m before the corner
+      if (Math.hypot(x, z + 200) < 12) atApex = Math.min(atApex, speed);
+      maxCross = Math.max(maxCross, out.cross);
+      speed = Math.max(0, speed + (out.controls.accel * 3.2 - out.controls.brake * 5.5 - speed * 0.08) * 0.05);
+      if (out.controls.handbrake) speed = Math.max(0, speed - 4 * 0.05);
+      yaw += out.controls.steer * Math.min(speed, 6) * 0.16 * 0.05 * (speed > 0.2 ? 1 : 0);
+      x += -Math.sin(yaw) * speed * 0.05;
+      z += -Math.cos(yaw) * speed * 0.05;
+      if (x > 120) break;
+    }
+    expect(beforeBraking).toBeGreaterThan(7);        // no crawling far from the bend
+    expect(atApex).toBeLessThan(5.5);                // but slow through it
+    expect(x).toBeGreaterThan(120);                  // made the turn and drove away
+    expect(speed).toBeGreaterThan(6);                // accelerating back towards the limit
+    expect(maxCross).toBeLessThan(6);                // stayed near the line
   });
 });
 
