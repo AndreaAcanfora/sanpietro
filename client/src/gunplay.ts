@@ -73,6 +73,8 @@ export class Gunplay {
   gun = new Pistol();
   /** right button / 🎯 */
   aimHeld = false;
+  /** LT on a gamepad (gamepad.ts), merged with the mouse button in update */
+  aimPad = false;
   private pull = false;
   private alert = 0;
   private deadT = 0;
@@ -117,7 +119,7 @@ export class Gunplay {
   }
   get protectedLeft(): number { return Math.max(0, PROTECT - this.bornT); }
   /** the gun up (aimed, or just fired): told to the others */
-  get stance(): boolean { return this.armed && (this.aimHeld || this.alert > 0); }
+  get stance(): boolean { return this.armed && (this.aimHeld || this.aimPad || this.alert > 0); }
 
   /** fire (left button, ◎) */
   trigger() { this.pull = true; }
@@ -137,7 +139,7 @@ export class Gunplay {
     this.hurtT = Math.max(0, this.hurtT - dt);
     this.vmKick *= Math.exp(-dt * 14);
     const armed = this.armed;
-    const aiming = armed && this.aimHeld;
+    const aiming = armed && (this.aimHeld || this.aimPad);
     character.aiming = aiming;
     character.alert = this.alert;
     character.dead = this.dead;
@@ -169,7 +171,7 @@ export class Gunplay {
     const o = camera.getWorldPosition(new THREE.Vector3());
     const dir = camera.getWorldDirection(new THREE.Vector3());
     const moving = character.moveSpeed > 0.5 ? 1 : 0;
-    const spread = ((this.aimHeld ? 0.25 : 1.6) + moving * (this.aimHeld ? 0.5 : 1.2)) * (Math.PI / 180);
+    const spread = (((this.aimHeld || this.aimPad) ? 0.25 : 1.6) + moving * ((this.aimHeld || this.aimPad) ? 0.5 : 1.2)) * (Math.PI / 180);
     if (spread > 0) {
       const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * spread;
       const u = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0)).normalize(), v = new THREE.Vector3().crossVectors(u, dir);
@@ -282,7 +284,7 @@ export class Gunplay {
   private hud() {
     const u = this.ui, armed = this.armed;
     u.cross.hidden = !armed;
-    u.cross.classList.toggle('aim', this.aimHeld);
+    u.cross.classList.toggle('aim', this.aimHeld || this.aimPad);
     u.hit.style.opacity = String(Math.min(1, this.hitT / 0.15));
     if (this.hitT === 0) u.hit.className = '';
     u.hurt.style.opacity = String(Math.min(1, this.hurtT / 0.3) * 0.9 + (this.hp < 35 && !this.dead ? 0.25 : 0));
@@ -307,7 +309,7 @@ export class Gunplay {
     const vc = this.vmCam;
     vc.fov = camera.fov; vc.aspect = camera.aspect; vc.updateProjectionMatrix();
     // the sights on the crosshair when aiming, low on the right from the hip; the kick, the reload's dip, the walk
-    const aim = this.aimHeld ? 1 : 0;
+    const aim = (this.aimHeld || this.aimPad) ? 1 : 0;
     const bob = Math.sin(performance.now() / 160) * Math.min(1, character.moveSpeed / 3) * 0.006;
     const rl = this.gun.reloading > 0 ? Math.sin((1 - this.gun.reloading / RELOAD) * Math.PI) : 0;
     this.vm.position.set(0.16 * (1 - aim), -0.105 - 0.07 * (1 - aim) + bob - rl * 0.1, -0.46 - aim * 0.06 + this.vmKick * 0.04);

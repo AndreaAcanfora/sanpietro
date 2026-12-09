@@ -44,6 +44,11 @@ export class Player {
   locked = false;
   /** touch joystick: x right, y down, each -1..1 (touch.ts) */
   stick = { x: 0, y: 0 };
+  /** gamepad left stick and held buttons (gamepad.ts), merged with touch and keys in update */
+  padStick = { x: 0, y: 0 };
+  padJump = false;
+  padDive = false;
+  padSprint = false;
   /** dead: no walking, jumping or looking with the arrows (gravity still pulls) */
   frozen = false;
   /** aiming: walks at this fraction of the speed and does not run */
@@ -149,7 +154,8 @@ export class Player {
   update(dt: number) {
     if (this.riding) { this.vy = 0; this.onGround = true; this.mode = Mode.Ground; return; }
     const k = this.frozen ? NO_KEYS : this.keys;
-    const stick = this.frozen ? { x: 0, y: 0 } : this.stick;
+    const stick = this.frozen ? { x: 0, y: 0 }
+      : Math.hypot(this.padStick.x, this.padStick.y) > Math.hypot(this.stick.x, this.stick.y) ? this.padStick : this.stick;
     if (!Number.isFinite(this.pos.y)) this.pos.y = Math.max(this.ground.topAt?.(this.pos.x, this.pos.z) ?? this.ground.heightAt(this.pos.x, this.pos.z), 0) + EYE;
     // arrow keys look around as well (no mouse needed)
     if (k.has('ArrowLeft')) this.yaw += dt * 1.6;
@@ -161,7 +167,7 @@ export class Player {
     const fwd = (k.has('KeyW') ? 1 : 0) - (k.has('KeyS') ? 1 : 0) - stick.y;
     const side = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0) + stick.x;
     // joystick: speed grows with how far it is pushed, running at the rim; no running while aiming
-    const run = (k.has('ShiftLeft') || k.has('ShiftRight') || amount > 0.92) && this.aimSlow === 1;
+    const run = (k.has('ShiftLeft') || k.has('ShiftRight') || amount > 0.92 || (!this.frozen && this.padSprint)) && this.aimSlow === 1;
     const scale = amount > 0 && !k.has('KeyW') && !k.has('KeyS') && !k.has('KeyA') && !k.has('KeyD') ? Math.max(amount, 0.3) : 1;
     const inWater = !this.fly && (this.mode === Mode.Swim || this.mode === Mode.Dive);
     const wading = !this.fly && !inWater && this.sea(this.pos.x, this.pos.z) - this.floor(this.pos.x, this.pos.z) > 0.6;
@@ -173,11 +179,13 @@ export class Player {
     const l = Math.hypot(mx, mz);
     if (l > 0) { mx /= l; mz /= l; }
 
+    const jump = k.has('Space') || (!this.frozen && this.padJump);
+    const dive = k.has('KeyC') || k.has('ControlLeft') || (!this.frozen && this.padDive);
     if (this.fly) {
       const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
       this.pos.x += (mx * (fwd !== 0 ? cp : 1)) * speed * dt;
       this.pos.z += (mz * (fwd !== 0 ? cp : 1)) * speed * dt;
-      this.pos.y += (fwd * sp + ((k.has('Space') ? 1 : 0) - (k.has('KeyC') ? 1 : 0))) * speed * dt;
+      this.pos.y += (fwd * sp + ((jump ? 1 : 0) - (dive ? 1 : 0))) * speed * dt;
       const g = Math.max(this.ground.heightAt(this.pos.x, this.pos.z), 0) + 1;
       if (this.pos.y < g) this.pos.y = g;
     } else {
@@ -199,8 +207,8 @@ export class Player {
       }
       const g = this.floor(this.pos.x, this.pos.z);
       const sea = this.sea(this.pos.x, this.pos.z);
-      if (sea - g < SWIM_DEPTH) this.walk(g, k.has('Space'), dt);
-      else this.swim(g, sea, dt, k.has('Space'), k.has('KeyC') || k.has('ControlLeft'), under && fwd !== 0 ? fwd * Math.sin(this.pitch) * speed : 0);
+      if (sea - g < SWIM_DEPTH) this.walk(g, jump, dt);
+      else this.swim(g, sea, dt, jump, dive, under && fwd !== 0 ? fwd * Math.sin(this.pitch) * speed : 0);
     }
     this.camera.position.copy(this.pos);
     this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
