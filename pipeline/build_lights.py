@@ -65,17 +65,10 @@ def splat(xs, ys, bounds, px, radius_px):
     return np.clip(img, 0, 1.5) / 1.5
 
 
-def main():
-    island = shape(json.loads((WORK / "island.geojson").read_text())["geometry"])
-    world = json.loads((OUT / "world.json").read_text())
-    lamps = lamp_positions(island)
-    R = Rasters()
-    g = R.ground_at(lamps[:, 0], lamps[:, 1])
-    data = np.stack([lamps[:, 0] - ORIGIN[0], -(lamps[:, 1] - ORIGIN[1]), g], -1).astype("<f4")
-    (OUT / "lamps.bin").write_bytes(struct.pack("<I", len(data)) + data.tobytes())
-    print(f"{len(data)} lamps")
-
-    out = OUT / "lights"
+def write_light_maps(lamps: np.ndarray, root=OUT):
+    """the light pools of the lamps (UTM x, y): lights/<tile>.png, far_lights.png, lights.json"""
+    world = json.loads((root / "world.json").read_text())
+    out = root / "lights"
     out.mkdir(parents=True, exist_ok=True)
     for f in out.glob("*.png"):
         f.unlink()
@@ -92,9 +85,20 @@ def main():
     fb = (ORIGIN[0] + f["minx"], ORIGIN[1] + f["miny"], ORIGIN[0] + f["minx"] + (f["w"] - 1) * f["step"],
           ORIGIN[1] + f["miny"] + (f["h"] - 1) * f["step"])
     img = splat(lamps[:, 0], lamps[:, 1], fb, FAR_PX, 1.6)
-    Image.fromarray((np.clip(img * 1.6, 0, 1) * 255).astype(np.uint8), "L").save(OUT / "far_lights.png", optimize=True)
-    write_json(OUT / "lights.json", {"tiles": lit, "lamps": len(data)})
+    Image.fromarray((np.clip(img * 1.6, 0, 1) * 255).astype(np.uint8), "L").save(root / "far_lights.png", optimize=True)
+    write_json(root / "lights.json", {"tiles": lit, "lamps": len(lamps)})
     print(f"{len(lit)} tiles with lights")
+
+
+def main():
+    island = shape(json.loads((WORK / "island.geojson").read_text())["geometry"])
+    lamps = lamp_positions(island)
+    R = Rasters()
+    g = R.ground_at(lamps[:, 0], lamps[:, 1])
+    data = np.stack([lamps[:, 0] - ORIGIN[0], -(lamps[:, 1] - ORIGIN[1]), g], -1).astype("<f4")
+    (OUT / "lamps.bin").write_bytes(struct.pack("<I", len(data)) + data.tobytes())
+    print(f"{len(data)} lamps")
+    write_light_maps(lamps)
 
 
 if __name__ == "__main__":

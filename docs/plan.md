@@ -72,7 +72,9 @@ corrections, and 30–60 landmarks get hand-made models.
   phases yet).
 - One `night` uniform (0 to 1 through civil twilight) drives lit windows, street lamp heads,
   light pools (128 px per tile, baked from lamp positions) and a far light map.
-- Lamps: every ~28 m on paved OSM roads with a building within 45 m (2,338 lamps).
+- Lamps: every ~28 m on paved OSM roads with a building within 45 m (2,338 lamps), then moved off the
+  carriageway by `build_lamps.py` (run with the models): to the pavement or the verge on the near side,
+  against a facade in lanes with no pavement, clear of parked cars; the light pools are baked again.
 - The Capo Sandalo flash pattern is illustrative, not the official light characteristic.
 
 ## Hero areas
