@@ -37,6 +37,12 @@ export function stepsIn(broken: boolean, hot: boolean, side: Side = 'l'): Step[]
 export function stepsOut(side: Side = 'l'): Step[] {
   return [...(side === 'r' ? [STEP.outSlide] : []), STEP.outOpen, STEP.exit, STEP.outClose] as Step[];
 }
+/** restarting the engine from the driving seat (🔑 / I with the engine off): crank, then back to driving.
+ * Crank must never be queued alone: next() on an empty queue means "leave the car", which stranded the
+ * driver seated with no exit button when the restart succeeded. */
+export function stepsRestart(): Step[] {
+  return [STEP.crank, STEP.drive] as Step[];
+}
 export const STEPS_OUT: Step[] = stepsOut('l');
 /** the steps done the mirror image by the passenger's door (the others are in the driver's seat) */
 const MIRRORED = new Set<Step>([STEP.smash, STEP.open, STEP.enter, STEP.close, STEP.outOpen, STEP.exit, STEP.outClose]);

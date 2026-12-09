@@ -9,7 +9,7 @@ import { CarHud } from './hud';
 import { CarModel } from './model';
 import { Car, NO_CONTROLS, type CarSpec, type CarWorld, type Controls } from './physics';
 import type { DrivePadInput } from '../gamepad';
-import { rider, STEP, STEP_TIME, stepsIn, stepsOut, type CarPose, type LeftCar, type Side, type Step } from './steal';
+import { rider, STEP, STEP_TIME, stepsIn, stepsOut, stepsRestart, type CarPose, type LeftCar, type Side, type Step } from './steal';
 import { BOARD_DIST, capacity, exitPoint, passengerClip, passengerEye, passengerRoot, type BoardRefusal, type RidePose, type Seat } from './seats';
 
 export interface DriveDeps {
@@ -220,7 +220,8 @@ export class Driving {
   private toggleLights() { this.lights = !this.lights; this.audio.click(); this.ui.lights?.classList.toggle('active', this.lights); }
   private ignition() {
     const car = this.car!;
-    if (car.engine === 'off') { this.step = STEP.crank; this.t = 0; this.startCrank(); }
+    // queue crank -> drive (next() starts the crank): crank alone would leave the car on success
+    if (car.engine === 'off') { this.queue = stepsRestart(); this.next(); }
     else { car.engine = 'off'; this.audio.click(); }
   }
   private flash(text: string) { this.hud.say(text); this.sayT = 1.6; }
@@ -541,6 +542,7 @@ export class Driving {
             this.exhaustAcc += 6;
             if (this.d.lamps.value > 0.35 && !this.lights) this.toggleLights();
             this.next();
+            if ((this.step as number) === 0) return;   // left the car: don't re-seat the body this frame
           }
         }
         break;
