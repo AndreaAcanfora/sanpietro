@@ -342,8 +342,24 @@ def furniture():
     solid(PX2 - 0.3, PZ2 - 0.3, PX2 + 0.3, PZ2 + 0.3, ground(PX2, PZ2) - L.y0 + 1.0)
 
 
+    # shop signboard at s=6.35: pink A-frame leaning on the wall, white panel with the shop's red mark
+    pink = M(B, "signboard_pink", "#a52a4a", 0.7)
+    panel = M(B, "signboard_panel", "#f2ede2", 0.8)
+    mark = M(B, "signboard_mark", "#8a4a3a", 0.8)
+    SX2, SZ2 = at(6.35, 0.42)
+    box_at(B, pink, L, SX2, SZ2, 0.78, 0.05, 0.02, 1.02, tuple(uS))                 # frame board
+    X, Z = at(6.35, 0.46)
+    box_at(B, panel, L, X, Z, 0.64, 0.02, 0.16, 0.92, tuple(uS))                    # white panel
+    X, Z = at(6.35, 0.48)
+    box_at(B, mark, L, X, Z, 0.34, 0.012, 0.62, 0.8, tuple(uS))                     # logo block
+    for hh in (0.3, 0.42, 0.54):                                                    # text lines
+        box_at(B, mark, L, X, Z, 0.42, 0.012, hh, hh + 0.035, tuple(uS))
+    box_at(B, pink, L, SX2, SZ2, 0.84, 0.34, 0.0, 0.09, tuple(uS))                  # base tray
+    solid(SX2 - 0.42, SZ2 - 0.42, SX2 + 0.42, SZ2 + 0.42, ground(SX2, SZ2) - L.y0 + 1.02)
+
+
     write("via_porcile_arredi", B, {
-        "name": "Via Porcile and Via Solferino: the mint house's stair, the red awning, signs, bollards, blue chair and potted plant",
+        "name": "Via Porcile and Via Solferino: the mint house's stair, the red awning, signs, bollards, blue chair, potted plant and signboard",
         "x": OX, "z": OZ, "y": round(L.y0, 3), "yaw": 0.0, "collide": collide,
         "sources": [
             {"photo": SRC + " (IMG_4254)", "note": "the mint house's white stair: 10 risers up to a landing 2.0 m up on "
@@ -352,7 +368,7 @@ def furniture():
              "rolled up)"},
             {"photo": SRC + " (IMG_4259, 4265, 4267)", "note": "signs and bollards, positions from the photos (about 0.5 m)"},
             {"photo": "survey:video of the west side of Via Solferino by the repository owner, 9 December 2026",
-             "note": "the blue plastic chair and the white pot with a bushy green plant outside the shop at no. 8, "
+             "note": "the blue plastic chair, the white pot with a bushy green plant and the pink signboard outside the shop at no. 8, "
              "against the palazzo front; masked out of its texture"},
             DTM],
     })

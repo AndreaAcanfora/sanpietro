@@ -93,10 +93,46 @@ def mask(img: Image.Image, boxes, s0, s1, y0, y1) -> Image.Image:
         L, R, T, B = max(0, L), min(W, R), max(0, T), min(H, B)
         if R <= L or B <= T:
             continue
+        if len(box) > 5 and box[4] == "clone":
+            # [s0, y0, s1, y1, "clone", ds, dy]: reconstruct from a clean patch of the same wall ds/dy metres
+            # away (mirrored horizontally, feathered edges, grain) -- for objects on a textured ground floor
+            # where row interpolation would smear the door frame across the wall.
+            ds = int(round(box[5] / (s1 - s0) * W)); dy = int(round(box[6] / (y1 - y0) * H))
+            arr = np.array(out).astype(float)
+            src = arr[T - dy:B - dy, L + ds:R + ds][:, ::-1]
+            rng = np.random.default_rng((L * 73856093) ^ (T * 19349663) ^ (R * 83492791))
+            src = np.clip(src + rng.normal(0, 4, (B - T, R - L, 1)), 0, 255)
+            fy = np.minimum(np.arange(B - T), np.arange(B - T)[::-1]) / 12
+            fx = np.minimum(np.arange(R - L), np.arange(R - L)[::-1]) / 12
+            k = np.clip(np.minimum(fy[:, None], fx[None, :]), 0, 1)[:, :, None]
+            arr[T:B, L:R] = arr[T:B, L:R] * (1 - k) + src * k
+            out = Image.fromarray(arr.astype("uint8"))
+            continue
+        if len(box) > 4 and box[4] == "rows":
+            # [s0, y0, s1, y1, "rows"]: reconstruct the wall behind a removed object (chair, plant, signboard,
+            # balcony railing) by interpolating each row between the wall just left and just right of the box,
+            # so horizontal string courses and the stucco gradient continue across, plus grain. A plain-colour
+            # fill leaves a visible rectangle ("buchi nella texture"); never use it for objects on a wall.
+            arr = np.array(out).astype(float)
+            def edge(c0, c1):   # median wall colour beside the box, smoothed down the rows (cables vanish)
+                strip = np.median(arr[T:B, max(c0, 0):max(c1, 1)], axis=1)
+                ker = np.ones(15) / 15
+                return np.stack([np.convolve(np.pad(strip[:, i], 7, mode="edge"), ker, mode="valid")
+                                 for i in range(3)], axis=1)[:, None, :]
+            left, right = edge(L - 33, L - 3), edge(R + 3, R + 33)
+            k = np.linspace(0, 1, R - L)[None, :, None]
+            rng = np.random.default_rng((L * 73856093) ^ (T * 19349663) ^ (R * 83492791))
+            fill = np.clip(left * (1 - k) + right * k + rng.normal(0, 8, (B - T, R - L, 1)), 0, 255)
+            fy = np.minimum(np.arange(B - T), np.arange(B - T)[::-1]) / 8
+            fx = np.minimum(np.arange(R - L), np.arange(R - L)[::-1]) / 8
+            kk = np.clip(np.minimum(fy[:, None], fx[None, :]), 0, 1)[:, :, None]
+            arr[T:B, L:R] = arr[T:B, L:R] * (1 - kk) + fill * kk
+            out = Image.fromarray(arr.astype("uint8"))
+            continue
         if len(box) > 4 and isinstance(box[4], str) and box[4].startswith("#"):
             # [s0, y0, s1, y1, "#rrggbb"]: cover with a plain colour (sky or street caught in the rectangle)
             rng = np.random.default_rng((L * 73856093) ^ (T * 19349663) ^ (R * 83492791))
-            grain = np.clip(np.array(hexrgb(box[4])) + rng.normal(0, 5, (B - T, R - L, 1)), 0, 255).astype("uint8")
+            grain = np.clip(np.array(hexrgb(box[4])) + rng.normal(0, 8, (B - T, R - L, 1)), 0, 255).astype("uint8")
             out.paste(Image.fromarray(grain), (L, T))
             continue
         if len(box) > 4 and box[4] == "left":

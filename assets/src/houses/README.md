@@ -37,7 +37,13 @@ assumptions, temporary elements left out).
    12 cm). Nothing is added that the photo does not show.
 5. **What was not photographed** (sides, backs, roofs seen only from above) gets the plaster colour of the front
    and the roof type of the orthophoto, and is marked low confidence.
-6. **Privacy.** `mask` blurs areas of the rectified front (boxes in metres): number plates, people. Faces and
+6. **Objects in front of a wall are models, not texture.** Chairs, plants, signboards, balcony railings and
+   anything else standing off the wall must be masked out of the rectified texture and built as 3D models.
+   Reconstruct the wall behind them with the `"rows"` mask (each row interpolated between the wall either
+   side, so string courses continue) — a plain-colour fill leaves a visible rectangle. Measure every
+   opening and balcony on the rectified texture itself, so the cut holes and the 3D parts line up exactly
+   with the photograph; do not carry over positions from an earlier, differently rectified front.
+7. **Privacy.** `mask` blurs areas of the rectified front (boxes in metres): number plates, people. Faces and
    plates are never in a texture.
 7. **In the game.** The model's collide outline (up to the eave) is solid for the walker, and `"carve": true`
    cuts that outline out of the generated block footprints at the next world build (`apply_carves` in
@@ -63,7 +69,7 @@ survey, single-photo rectification on measured geometry is the more accurate met
 | `eave` | eave height above the street, metres |
 | `roof` | `{"type": "flat", "parapet": 0.3}` or `{"type": "gable", "ridge": 9.5, "color": "#a85a3c"}`; `"axis": [1, 0]` puts the ridge along that direction (default: the long side) |
 | `y` | optional height of the model origin, when the street is not the terrain at the anchor |
-| `fronts[]` | photographed walls: `edge` (two footprint vertex indices), `photo`, `quad` (pixels TL TR BR BL), `s0 s1 y0 y1` (what the quad covers in metres), `openings`, `bands`, `balconies`, `mask` (boxes `[s0, y0, s1, y1]` blurred, `[s0, y0, s1, y1, "#rrggbb"]` filled with a plain colour (sky or street caught in the rectangle), `[s0, y0, s1, y1, band]` filled with the band of wall above, repeated, or `[s0, y0, s1, y1, "left"]` filled with the strip of wall just left of the box, repeated: for a pole or a sign standing in front of a striped wall), `mirror` (the photo shows the right half of a symmetric front from its axis s0: it is flipped onto the left half) |
+| `fronts[]` | photographed walls: `edge` (two footprint vertex indices), `photo`, `quad` (pixels TL TR BR BL), `s0 s1 y0 y1` (what the quad covers in metres), `openings`, `bands`, `balconies`, `mask` (boxes `[s0, y0, s1, y1]` blurred, `[s0, y0, s1, y1, "rows"]` reconstructed row by row from the wall either side (objects removed from the wall), `[s0, y0, s1, y1, "#rrggbb"]` filled with a plain colour (only sky or street caught in the rectangle, never an object on a wall), `[s0, y0, s1, y1, band]` filled with the band of wall above, repeated, or `[s0, y0, s1, y1, "left"]` filled with the strip of wall just left of the box, repeated: for a pole or a sign standing in front of a striped wall), `mirror` (the photo shows the right half of a symmetric front from its axis s0: it is flipped onto the left half) |
 | `fronts[].parts`, `fronts[].fills` | a front pieced from several photos, when no single photo shows all of it: instead of `photo` and `quad`, `parts` lists `{photo, quad, s0, s1, y0, y1}` pasted, in order, on a canvas of the wall colour; `fills` lists `[s0, y0, s1, y1, "#rrggbb"]` plain areas painted first (a white ground floor, a coloured band) where no photo reaches |
 | `openings[]` | `kind` (door, window), `s` (centre), `w`, `y` (sill), `h`, `depth` |
 | `bands[]` | string courses and cornices: `y`, `h`, `d` (how far out), `color` |
