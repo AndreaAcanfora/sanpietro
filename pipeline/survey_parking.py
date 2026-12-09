@@ -1,9 +1,12 @@
 """Parked cars along the streets of Carloforte: writes pipeline/overrides/parking.json.
 
-Two kinds of cars:
+Three kinds of cars:
 
 - **photo**: where the owner's photos of December 2026 show cars parked (Via Garibaldi, Via Porcile; the class and
   the colour seen, generic shapes, blank plates). They are kept as they are in the file when it is written again.
+- **ortho**: the stalls on the sea side of the Lungomare, measured on the regional orthophoto of 2022 (10 cm/px): the
+  cars stand side by side with the nose to the kerb of the promenade, slanted like a herringbone ("a spina di pesce"),
+  in three rows broken by the zebra crossings and the kiosk. Most stalls are taken, some are free.
 - **dbgt**: kerbside parking along the town's streets, generated from the open data. The carriageway is the DBGT road
   area (`01_area_stradale`) with the asphalt of pipeline/overrides/roads.json and the cobbled carriageways of the
   hero areas (surfaces `sanpietrini`, `asphalt`); pavements, squares, crossings, buildings and community models are
@@ -51,6 +54,19 @@ OCCUPANCY = 0.5          # share of the free kerb taken by cars
 TOWN = (3315.0, -650.0)  # Carloforte (places.json "U Pàize"); cars only within TOWN_R of it
 TOWN_R = 1500.0
 SEED = 20261208
+
+# The Lungomare, sea side (orthophoto "ortho:Regione Sardegna, volo costa 2022", 10 cm/px). The kerb of the promenade,
+# south to north, in local metres: the noses of the cars stop 30 cm from it. The stalls are 2.47 m apart along it and
+# slanted 8 degrees off square, the noses turned north: the cars drive in from the northbound lane.
+SEAFRONT_KERB = [(3467.64, -715.44), (3477.53, -738.42), (3485.73, -756.70), (3497.15, -780.73), (3505.20, -799.05),
+                 (3513.34, -817.33), (3522.28, -836.86), (3536.78, -868.75), (3544.97, -887.01), (3546.72, -892.00),
+                 (3553.64, -907.62), (3561.72, -926.02), (3564.53, -932.43)]
+# the rows: the first and the last stall of each (between them, the zebra crossing at the fountain and the one with
+# the kiosk)
+SEAFRONT_ROWS = [((3468.27, -716.80), (3493.74, -774.20)), ((3496.55, -781.20), (3534.77, -865.80)),
+                 ((3541.32, -879.30), (3562.50, -928.40))]
+SEAFRONT_STALL, SEAFRONT_SLANT, SEAFRONT_NOSE = 2.47, 8.0, 0.30
+SEAFRONT_FULL = 0.85     # share of the stalls taken
 
 
 def dbgt(name: str):
@@ -213,6 +229,42 @@ def generate(photo_cars: list[dict]) -> list[dict]:
     return out
 
 
+def seafront() -> list[dict]:
+    """the cars in the stalls on the sea side of the Lungomare (SEAFRONT_*)"""
+    kerb = LineString(SEAFRONT_KERB)
+    rng = random.Random(SEED + 1)
+    slant = math.radians(SEAFRONT_SLANT)
+    out = []
+    for a, b in SEAFRONT_ROWS:
+        s0, s1 = kerb.project(Point(a)), kerb.project(Point(b))
+        n = int(round((s1 - s0) / SEAFRONT_STALL))
+        for i in range(n + 1):
+            s = s0 + (s1 - s0) * i / max(n, 1)
+            kind, colour = pick(rng, CLASSES), pick(rng, COLOURS)
+            if rng.random() > SEAFRONT_FULL:
+                continue
+            p, q = kerb.interpolate(max(0.0, s - 1.0)), kerb.interpolate(min(kerb.length, s + 1.0))
+            t = np.array([q.x - p.x, q.y - p.y])
+            t /= np.linalg.norm(t)
+            sea = np.array([-t[1], t[0]])                   # right of the way north: the sea
+            nose = math.cos(slant) * sea + math.sin(slant) * t
+            k = kerb.interpolate(s)
+            c = np.array([k.x, k.y]) - nose * (SIZES[kind][0] / 2 + SEAFRONT_NOSE)
+            out.append({"kind": kind, "colour": colour, "x": round(float(c[0]), 2), "z": round(float(c[1]), 2),
+                        "yaw": round(math.atan2(-nose[0], -nose[1]), 4), "street": "Lungomare"})
+    return out
+
+
+SOURCES = [
+    {"photo": "survey:photos by the repository owner, December 2026 (IMG_4248, IMG_4250, IMG_4283-4293)",
+     "note": "cars with source 'photo': where they park, their class and colour"},
+    {"photo": "dbgt:Regione Sardegna DBGT 10k (01_area_stradale, 01_elemento_stradale, 02_edificio)",
+     "note": "cars with source 'dbgt': kerbs, street axes, junctions, built-up area"},
+    {"photo": "ortho:Regione Sardegna, volo costa 2022 (raster:Mosaico_ortofoto_costa_2022, 10 cm/px)",
+     "note": "cars with source 'ortho': the stalls on the sea side of the Lungomare, their kerb, slant and spacing"},
+]
+
+
 def car_id(c: dict) -> str:
     return hashlib.sha1(f"{c['x']:.1f},{c['z']:.1f}".encode()).hexdigest()[:8]
 
@@ -220,24 +272,23 @@ def car_id(c: dict) -> str:
 def main():
     old = json.loads(PARKING.read_text()) if PARKING.exists() else {}
     photo = [c for c in old.get("cars", []) if c.get("source") == "photo"]
-    cars = generate(photo)
+    sea = seafront()
+    for c in sea:
+        c["source"] = "ortho"
+    cars = generate(photo + sea)
     for c in cars:
         c["source"] = "dbgt"
-    every = photo + cars
+    every = photo + sea + cars
     for c in every:
         c.setdefault("id", car_id(c))
     doc = {
         "about": old.get("about") or __doc__.split("\n\n")[0],
-        "sources": old.get("sources") or [
-            {"photo": "survey:photos by the repository owner, December 2026 (IMG_4248, IMG_4250, IMG_4283-4293)",
-             "note": "cars with source 'photo': where they park, their class and colour"},
-            {"photo": "dbgt:Regione Sardegna DBGT 10k (01_area_stradale, 01_elemento_stradale, 02_edificio)",
-             "note": "cars with source 'dbgt': kerbs, street axes, junctions, built-up area"}],
+        "sources": SOURCES,
         "license": "CC BY-SA 4.0", "author": old.get("author", "Francesco"),
         "cars": every,
     }
     PARKING.write_text(json.dumps(doc, indent=1, ensure_ascii=False) + "\n")
-    print(f"{len(photo)} cars from photos, {len(cars)} along the streets -> {PARKING}")
+    print(f"{len(photo)} cars from photos, {len(sea)} on the Lungomare, {len(cars)} along the streets -> {PARKING}")
 
 
 if __name__ == "__main__":

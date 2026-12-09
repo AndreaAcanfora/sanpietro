@@ -8,6 +8,10 @@
   {
    "photo": "dbgt:Regione Sardegna DBGT 10k (01_area_stradale, 01_elemento_stradale, 02_edificio)",
    "note": "cars with source 'dbgt': kerbs, street axes, junctions, built-up area"
+  },
+  {
+   "photo": "ortho:Regione Sardegna, volo costa 2022 (raster:Mosaico_ortofoto_costa_2022, 10 cm/px)",
+   "note": "cars with source 'ortho': the stalls on the sea side of the Lungomare, their kerb, slant and spacing"
   }
  ],
  "license": "CC BY-SA 4.0",
@@ -78,6 +82,786 @@
    "street": "Via Porcile",
    "source": "photo",
    "photo": "IMG_4250, IMG_4248 (grey three-door hatch)"
+  },
+  {
+   "kind": "squadrata",
+   "colour": "#2c3f66",
+   "x": 3466.18,
+   "z": -717.38,
+   "yaw": -1.8376,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "df6368ed"
+  },
+  {
+   "kind": "crossover",
+   "colour": "#5b6066",
+   "x": 3466.89,
+   "z": -719.76,
+   "yaw": -1.8376,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "9d204aca"
+  },
+  {
+   "kind": "utilitaria",
+   "colour": "#2c3f66",
+   "x": 3467.99,
+   "z": -722.04,
+   "yaw": -1.8376,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "b031f745"
+  },
+  {
+   "kind": "tre_porte",
+   "colour": "#2c3f66",
+   "x": 3469.18,
+   "z": -724.29,
+   "yaw": -1.8376,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "c8561557"
+  },
+  {
+   "kind": "tonda",
+   "colour": "#3d5a40",
+   "x": 3471.19,
+   "z": -728.9,
+   "yaw": -1.8376,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "cb70c1d6"
+  },
+  {
+   "kind": "utilitaria",
+   "colour": "#1f2124",
+   "x": 3471.96,
+   "z": -731.27,
+   "yaw": -1.8376,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "8ee2d4b4"
+  },
+  {
+   "kind": "utilitaria",
+   "colour": "#9a9ea2",
+   "x": 3472.96,
+   "z": -733.58,
+   "yaw": -1.8376,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "a01570e3"
+  },
+  {
+   "kind": "squadrata",
+   "colour": "#f0f0ee",
+   "x": 3474.13,
+   "z": -735.84,
+   "yaw": -1.8376,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "daaeeb77"
+  },
+  {
+   "kind": "tonda",
+   "colour": "#2c3f66",
+   "x": 3475.16,
+   "z": -738.13,
+   "yaw": -1.8383,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "9c55b92d"
+  },
+  {
+   "kind": "squadrata",
+   "colour": "#eceeee",
+   "x": 3477.17,
+   "z": -742.76,
+   "yaw": -1.8528,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "d756df63"
+  },
+  {
+   "kind": "tre_porte",
+   "colour": "#9a9ea2",
+   "x": 3478.21,
+   "z": -745.05,
+   "yaw": -1.8528,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "44b902df"
+  },
+  {
+   "kind": "tonda",
+   "colour": "#b8bcbf",
+   "x": 3479.27,
+   "z": -747.34,
+   "yaw": -1.8528,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "95966500"
+  },
+  {
+   "kind": "utilitaria",
+   "colour": "#eceeee",
+   "x": 3480.08,
+   "z": -749.69,
+   "yaw": -1.8528,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "a46777bf"
+  },
+  {
+   "kind": "tre_porte",
+   "colour": "#eceeee",
+   "x": 3484.43,
+   "z": -758.83,
+   "yaw": -1.8748,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "778a35d1"
+  },
+  {
+   "kind": "squadrata",
+   "colour": "#2c3f66",
+   "x": 3485.49,
+   "z": -761.1,
+   "yaw": -1.8748,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "72cf26b9"
+  },
+  {
+   "kind": "tre_porte",
+   "colour": "#b8bcbf",
+   "x": 3486.59,
+   "z": -763.37,
+   "yaw": -1.8748,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "611609f1"
+  },
+  {
+   "kind": "crossover",
+   "colour": "#eceeee",
+   "x": 3487.36,
+   "z": -765.73,
+   "yaw": -1.8748,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "a2873b4c"
+  },
+  {
+   "kind": "utilitaria",
+   "colour": "#5b6066",
+   "x": 3488.55,
+   "z": -767.97,
+   "yaw": -1.8748,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "1862dac6"
+  },
+  {
+   "kind": "crossover",
+   "colour": "#9a9ea2",
+   "x": 3489.52,
+   "z": -770.27,
+   "yaw": -1.8748,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "58cf5513"
+  },
+  {
+   "kind": "squadrata",
+   "colour": "#eceeee",
+   "x": 3490.88,
+   "z": -772.45,
+   "yaw": -1.8748,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "2741d48b"
+  },
+  {
+   "kind": "squadrata",
+   "colour": "#1f2124",
+   "x": 3491.96,
+   "z": -774.72,
+   "yaw": -1.8748,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "e5de0579"
+  },
+  {
+   "kind": "squadrata",
+   "colour": "#9a9ea2",
+   "x": 3495.19,
+   "z": -781.5,
+   "yaw": -1.8572,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "5a90c7dd"
+  },
+  {
+   "kind": "squadrata",
+   "colour": "#1f2124",
+   "x": 3496.16,
+   "z": -783.72,
+   "yaw": -1.8452,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "9319bd14"
+  },
+  {
+   "kind": "squadrata",
+   "colour": "#f0f0ee",
+   "x": 3497.15,
+   "z": -785.95,
+   "yaw": -1.8452,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "b962174e"
+  },
+  {
+   "kind": "squadrata",
+   "colour": "#eceeee",
+   "x": 3498.13,
+   "z": -788.19,
+   "yaw": -1.8452,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "c9fcaaa5"
+  },
+  {
+   "kind": "squadrata",
+   "colour": "#b8bcbf",
+   "x": 3499.11,
+   "z": -790.42,
+   "yaw": -1.8452,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "736d3a86"
+  },
+  {
+   "kind": "utilitaria",
+   "colour": "#7d1d22",
+   "x": 3499.92,
+   "z": -792.71,
+   "yaw": -1.8452,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "5220a3c0"
+  },
+  {
+   "kind": "crossover",
+   "colour": "#3e1c22",
+   "x": 3500.79,
+   "z": -794.98,
+   "yaw": -1.8452,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "83f0aabe"
+  },
+  {
+   "kind": "tonda",
+   "colour": "#1f2124",
+   "x": 3502.1,
+   "z": -797.12,
+   "yaw": -1.8452,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "04cbaa65"
+  },
+  {
+   "kind": "utilitaria",
+   "colour": "#b8bcbf",
+   "x": 3502.87,
+   "z": -799.42,
+   "yaw": -1.847,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "3b4e0672"
+  },
+  {
+   "kind": "crossover",
+   "colour": "#2c3f66",
+   "x": 3503.75,
+   "z": -801.69,
+   "yaw": -1.8501,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "045ba2ce"
+  },
+  {
+   "kind": "tre_porte",
+   "colour": "#5b6066",
+   "x": 3505.05,
+   "z": -803.84,
+   "yaw": -1.8501,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "15daee58"
+  },
+  {
+   "kind": "tonda",
+   "colour": "#eceeee",
+   "x": 3506.06,
+   "z": -806.06,
+   "yaw": -1.8501,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "4fa1f99c"
+  },
+  {
+   "kind": "squadrata",
+   "colour": "#eceeee",
+   "x": 3507.02,
+   "z": -808.31,
+   "yaw": -1.8501,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "be8cf08b"
+  },
+  {
+   "kind": "crossover",
+   "colour": "#f0f0ee",
+   "x": 3507.72,
+   "z": -810.62,
+   "yaw": -1.8501,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "28c9e244"
+  },
+  {
+   "kind": "utilitaria",
+   "colour": "#5b6066",
+   "x": 3508.83,
+   "z": -812.82,
+   "yaw": -1.8501,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "c82f1bb8"
+  },
+  {
+   "kind": "crossover",
+   "colour": "#2c3f66",
+   "x": 3509.71,
+   "z": -815.08,
+   "yaw": -1.8501,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "32c424be"
+  },
+  {
+   "kind": "tonda",
+   "colour": "#9a9ea2",
+   "x": 3511.03,
+   "z": -817.22,
+   "yaw": -1.8514,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "c350dac8"
+  },
+  {
+   "kind": "crossover",
+   "colour": "#f0f0ee",
+   "x": 3511.72,
+   "z": -819.56,
+   "yaw": -1.8605,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "b91d7c8b"
+  },
+  {
+   "kind": "tre_porte",
+   "colour": "#b8bcbf",
+   "x": 3513.04,
+   "z": -821.7,
+   "yaw": -1.8605,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "8eda545e"
+  },
+  {
+   "kind": "crossover",
+   "colour": "#2c3f66",
+   "x": 3513.75,
+   "z": -824.01,
+   "yaw": -1.8605,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "ff9fd489"
+  },
+  {
+   "kind": "crossover",
+   "colour": "#c8b89a",
+   "x": 3514.77,
+   "z": -826.23,
+   "yaw": -1.8605,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "42636134"
+  },
+  {
+   "kind": "tonda",
+   "colour": "#eceeee",
+   "x": 3516.11,
+   "z": -828.35,
+   "yaw": -1.8605,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "60e46425"
+  },
+  {
+   "kind": "micro",
+   "colour": "#eceeee",
+   "x": 3517.55,
+   "z": -830.45,
+   "yaw": -1.8605,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "59f2f907"
+  },
+  {
+   "kind": "tre_porte",
+   "colour": "#3e1c22",
+   "x": 3518.12,
+   "z": -832.8,
+   "yaw": -1.8605,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "0eafe0cd"
+  },
+  {
+   "kind": "tre_porte",
+   "colour": "#5b6066",
+   "x": 3519.14,
+   "z": -835.02,
+   "yaw": -1.8605,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "4b4244ec"
+  },
+  {
+   "kind": "tonda",
+   "colour": "#7d1d22",
+   "x": 3521.19,
+   "z": -839.45,
+   "yaw": -1.8579,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "459fc401"
+  },
+  {
+   "kind": "tre_porte",
+   "colour": "#d8d3c4",
+   "x": 3522.18,
+   "z": -841.68,
+   "yaw": -1.8579,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "97efe515"
+  },
+  {
+   "kind": "squadrata",
+   "colour": "#2c3f66",
+   "x": 3523.18,
+   "z": -843.91,
+   "yaw": -1.8579,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "9b312563"
+  },
+  {
+   "kind": "utilitaria",
+   "colour": "#f0f0ee",
+   "x": 3524.01,
+   "z": -846.19,
+   "yaw": -1.8579,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "db4190fc"
+  },
+  {
+   "kind": "utilitaria",
+   "colour": "#eceeee",
+   "x": 3525.02,
+   "z": -848.41,
+   "yaw": -1.8579,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "792f0669"
+  },
+  {
+   "kind": "crossover",
+   "colour": "#f0f0ee",
+   "x": 3525.92,
+   "z": -850.67,
+   "yaw": -1.8579,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "4f2aa134"
+  },
+  {
+   "kind": "utilitaria",
+   "colour": "#f0f0ee",
+   "x": 3527.04,
+   "z": -852.86,
+   "yaw": -1.8579,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "9f53ff47"
+  },
+  {
+   "kind": "tonda",
+   "colour": "#2c3f66",
+   "x": 3528.27,
+   "z": -855.02,
+   "yaw": -1.8579,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "54f02561"
+  },
+  {
+   "kind": "utilitaria",
+   "colour": "#b8bcbf",
+   "x": 3529.06,
+   "z": -857.31,
+   "yaw": -1.8579,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "f2c9e904"
+  },
+  {
+   "kind": "tonda",
+   "colour": "#eceeee",
+   "x": 3530.29,
+   "z": -859.47,
+   "yaw": -1.8579,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "c18d8c51"
+  },
+  {
+   "kind": "tre_porte",
+   "colour": "#7d1d22",
+   "x": 3531.28,
+   "z": -861.7,
+   "yaw": -1.8579,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "aa47df54"
+  },
+  {
+   "kind": "crossover",
+   "colour": "#2c3f66",
+   "x": 3531.99,
+   "z": -864.01,
+   "yaw": -1.8579,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "5353077e"
+  },
+  {
+   "kind": "utilitaria",
+   "colour": "#d8d3c4",
+   "x": 3533.11,
+   "z": -866.2,
+   "yaw": -1.8579,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "1970ab81"
+  },
+  {
+   "kind": "squadrata",
+   "colour": "#1f2124",
+   "x": 3540.43,
+   "z": -882.04,
+   "yaw": -1.8528,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "1566c7e7"
+  },
+  {
+   "kind": "squadrata",
+   "colour": "#eceeee",
+   "x": 3541.43,
+   "z": -884.26,
+   "yaw": -1.8528,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "3ef363e9"
+  },
+  {
+   "kind": "utilitaria",
+   "colour": "#b8bcbf",
+   "x": 3542.25,
+   "z": -886.53,
+   "yaw": -1.8528,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "4b48b0d1"
+  },
+  {
+   "kind": "tonda",
+   "colour": "#b8bcbf",
+   "x": 3544.13,
+   "z": -890.84,
+   "yaw": -1.7685,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "810d1113"
+  },
+  {
+   "kind": "tonda",
+   "colour": "#5b6066",
+   "x": 3545.02,
+   "z": -893.26,
+   "yaw": -1.8391,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "21210a07"
+  },
+  {
+   "kind": "squadrata",
+   "colour": "#eceeee",
+   "x": 3545.97,
+   "z": -895.51,
+   "yaw": -1.8482,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "d9e58ba3"
+  },
+  {
+   "kind": "utilitaria",
+   "colour": "#eceeee",
+   "x": 3547.77,
+   "z": -900.01,
+   "yaw": -1.8482,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "9ba75ece"
+  },
+  {
+   "kind": "squadrata",
+   "colour": "#2c3f66",
+   "x": 3548.93,
+   "z": -902.18,
+   "yaw": -1.8482,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "d1f1fa4d"
+  },
+  {
+   "kind": "tonda",
+   "colour": "#5b6066",
+   "x": 3549.95,
+   "z": -904.39,
+   "yaw": -1.8482,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "77b8309e"
+  },
+  {
+   "kind": "tre_porte",
+   "colour": "#9a9ea2",
+   "x": 3550.91,
+   "z": -906.62,
+   "yaw": -1.8482,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "cc77a3a0"
+  },
+  {
+   "kind": "tonda",
+   "colour": "#eceeee",
+   "x": 3551.92,
+   "z": -908.83,
+   "yaw": -1.8454,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "e012c12c"
+  },
+  {
+   "kind": "tre_porte",
+   "colour": "#eceeee",
+   "x": 3552.87,
+   "z": -911.06,
+   "yaw": -1.8449,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "d347faf6"
+  },
+  {
+   "kind": "utilitaria",
+   "colour": "#3e1c22",
+   "x": 3553.66,
+   "z": -913.34,
+   "yaw": -1.8449,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "2097d80f"
+  },
+  {
+   "kind": "utilitaria",
+   "colour": "#f0f0ee",
+   "x": 3554.63,
+   "z": -915.57,
+   "yaw": -1.8449,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "19bc60bc"
+  },
+  {
+   "kind": "utilitaria",
+   "colour": "#7d1d22",
+   "x": 3555.61,
+   "z": -917.8,
+   "yaw": -1.8449,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "1e2c8418"
+  },
+  {
+   "kind": "crossover",
+   "colour": "#eceeee",
+   "x": 3556.48,
+   "z": -920.05,
+   "yaw": -1.8449,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "cfd28676"
+  },
+  {
+   "kind": "squadrata",
+   "colour": "#7d1d22",
+   "x": 3557.74,
+   "z": -922.2,
+   "yaw": -1.8449,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "9497519d"
+  },
+  {
+   "kind": "squadrata",
+   "colour": "#f0f0ee",
+   "x": 3558.72,
+   "z": -924.43,
+   "yaw": -1.8449,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "61e45561"
+  },
+  {
+   "kind": "tonda",
+   "colour": "#d8d3c4",
+   "x": 3560.71,
+   "z": -928.87,
+   "yaw": -1.8443,
+   "street": "Lungomare",
+   "source": "ortho",
+   "id": "32e1c618"
   },
   {
    "kind": "squadrata",

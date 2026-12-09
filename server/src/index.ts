@@ -403,7 +403,7 @@ export class Island extends DurableObject<Env> {
     if (att?.joined) this.broadcast({ t: 'leave', id: att.id, name: att.name }, ws);
     // gone in a car: it stays where it was
     const c = att?.pose?.car;
-    if (att?.joined && c) this.leaveCar({ id: c.id, x: c.x, y: c.y, z: c.z, yaw: c.yaw }, ws);
+    if (att?.joined && c) this.leaveCar({ id: c.id, x: c.x, y: c.y, z: c.z, yaw: c.yaw, ...(c.br ? { g: c.br } : {}) }, ws);
   }
   /** remember where a car was left (the oldest forgotten past MAX_CARS) and tell the others */
   private leaveCar(c: LeftCar, from?: WebSocket) {
