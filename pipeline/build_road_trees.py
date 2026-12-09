@@ -9,7 +9,11 @@ heroes' carriageways, as build_lamps.py):
 - a bush or a small tree (class shrub, or lower than SMALL m) on the road is dropped: there is none there;
 - a bigger tree is moved to the nearest place just off the road (MARGIN past the edge, at most MOVE m away, out of
   the buildings), its crown still over the road as in the canopy model; if there is none (a tree in the middle of
-  a paved square), it stays if it is tall (TALL m) and green in the orthophoto (GREEN), else it is dropped.
+  a paved square), it stays if it is tall (TALL m) and green in the orthophoto (GREEN), else it is dropped;
+- a bush or small tree standing on a hero area's hard pedestrian surface (pavement, slabs, setts: HARD) is
+  dropped too: it is a cafe table, a parked scooter or a shadow peak, not planting. Only the heroes' hard
+  surfaces, never the generic paving mask (that would take real trees in planters) and never grass/gravel,
+  where shrubs are real; taller trees on those surfaces stay (the square ficus).
 
 The tree files (trees/<chunk>.bin) and their counts in details.json are written again; running the step again
 changes nothing.
@@ -24,7 +28,8 @@ from pathlib import Path
 import numpy as np
 import shapely
 from shapely import STRtree
-from shapely.geometry import Point
+from shapely.geometry import Point, Polygon
+from shapely.ops import unary_union
 
 from build_lamps import HEROES, Masks, buildings
 from common import OUT, write_json
@@ -36,6 +41,9 @@ TALL = 5.0             # m, and
 GREEN = 30             # excess green (2 G - R - B) of its photo colour at least: a real tree in a square, kept
 DIRS = 36
 STEP = 0.25
+HARD = {"porfido_marciapiede", "cordolo_granito", "granite_slabs", "terrazzo", "terrazzo_pink", "basalt",
+        "porphyry_setts", "cubetti", "cubetti_arc", "lastre_solferino", "cobbles", "ciottoli", "fascia_granito",
+        "steel_plate", "grata"}   # hero pedestrian surfaces a shrub cannot grow through (not grass/gravel)
 
 
 def read_chunk(p: Path):
@@ -74,6 +82,19 @@ def off_road(x: float, z: float, masks: Masks, blds, tree) -> tuple[float, float
     return best[1] if best else None
 
 
+def hero_hard(heroes: Path = HEROES):
+    """the heroes' hard pedestrian surfaces (HARD materials), as one geometry"""
+    import json as _json
+    polys = [Polygon(srf["polygon"]).buffer(0) for p in sorted(heroes.glob("*.json")) if heroes.exists()
+             for srf in _json.loads(p.read_text()).get("surfaces") or []
+             if srf.get("material") in HARD and len(srf.get("polygon") or []) >= 3]
+    if not polys:
+        return None
+    g = unary_union(polys)
+    shapely.prepare(g)
+    return g
+
+
 def clear(root: Path = OUT, ground=None, heroes: Path = HEROES) -> dict:
     """the trees off the road; returns counts"""
     det_p = root / "details.json"
@@ -85,7 +106,8 @@ def clear(root: Path = OUT, ground=None, heroes: Path = HEROES) -> dict:
     masks = Masks(root, heroes)
     blds = buildings(root)
     tree = STRtree(blds)
-    stats = {"trees": 0, "dropped": 0, "moved": 0, "kept": 0}
+    hard = hero_hard(heroes)
+    stats = {"trees": 0, "dropped": 0, "moved": 0, "kept": 0, "dropped_pedestrian": 0}
     for t in det.get("trees", []):
         p = root / "trees" / f"{t['x']}_{t['y']}.bin"
         if not p.exists():
@@ -95,9 +117,18 @@ def clear(root: Path = OUT, ground=None, heroes: Path = HEROES) -> dict:
         bx, bz = t["x"] * C, -t["y"] * C                # the chunk's corner, local x, z
         x, z = bx + i16[:, 0] / 10, bz + i16[:, 1] / 10
         on = masks.sample(x, z)[0]
-        if not on.any():
-            continue
         keep = np.ones(len(i16), bool)
+        if hard is not None:      # shrubs/small trees on hero hard pedestrian surfaces, off the road
+            ped = shapely.contains_xy(hard, x, z) & ~on & ((u8[:, 3] == 0) | (i16[:, 3] / 10 < SMALL))
+            if ped.any():
+                keep[ped] = False
+                stats["dropped_pedestrian"] += int(ped.sum())
+        if not on.any():
+            if not keep.all():
+                stats["dropped"] += int((~keep).sum())
+                write_chunk(p, i16[keep], u8[keep])
+                t["n"] = int(keep.sum())
+            continue
         for i in np.nonzero(on)[0]:
             if u8[i, 3] == 0 or i16[i, 3] / 10 < SMALL:
                 keep[i] = False
@@ -132,7 +163,7 @@ def main(root: Path = OUT, ground=None, heroes: Path = HEROES) -> dict:
     stats = clear(root, ground, heroes)
     if stats:
         print(f"trees: {stats['trees']}, on the road: {stats['dropped']} dropped, {stats['moved']} moved off it, "
-              f"{stats['kept']} kept (in a square)")
+              f"{stats['kept']} kept (in a square), {stats['dropped_pedestrian']} shrubs off hero pavements")
     return stats
 
 
