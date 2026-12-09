@@ -8,6 +8,7 @@ import { carToWorld, type Fleet, type Moved, type Parked } from './fleet';
 import { CarHud } from './hud';
 import { CarModel } from './model';
 import { Car, NO_CONTROLS, type CarSpec, type CarWorld, type Controls } from './physics';
+import type { DrivePadInput } from '../gamepad';
 import { rider, STEP, STEP_TIME, stepsIn, stepsOut, type CarPose, type LeftCar, type Side, type Step } from './steal';
 
 export interface DriveDeps {
@@ -27,6 +28,8 @@ export interface DriveDeps {
   dead: () => boolean;
   /** tell the server a car was left (it keeps it there for everybody) */
   left?: (c: LeftCar) => void;
+  /** a crash (strength 0..1): the gamepad/wheel vibrates, if the player left it on (gamepad.ts) */
+  onBump?: (strength: number) => void;
 }
 
 /** slow enough to get out (m/s) */
@@ -37,6 +40,10 @@ const ROOM_MIN = 0.5, STAND_GAP = 0.55;
 const CONTROLS_HINT = '<kbd>W</kbd><kbd>S</kbd> gas e freno (retro) · <kbd>A</kbd><kbd>D</kbd> sterzo · <kbd>Spazio</kbd> freno a mano · ' +
   '<kbd>L</kbd> fari · <kbd>B</kbd> clacson · <kbd>I</kbd> motore · <kbd>V</kbd> visuale · <kbd>F</kbd> scendi';
 const CONTROLS_HINT_TOUCH = 'Joystick: su gas, giù freno e retro, ai lati sterzo · Ⓟ freno a mano · 🚪 scendi';
+const CONTROLS_HINT_PAD = 'Stick sinistro sterzo · <kbd>RT</kbd> gas · <kbd>LT</kbd> freno (fermo: retro) · <kbd>A</kbd> freno a mano · ' +
+  'stick destro camera · <kbd>Y</kbd> visuale · <kbd>X</kbd>/<kbd>B</kbd> scendi';
+const CONTROLS_HINT_WHEEL = 'Volante sterzo · pedali gas e freno (fermo: retro) · pulsante 0 freno a mano · ' +
+  'palette guarda a sinistra/destra · <kbd>Y</kbd> visuale · <kbd>X</kbd> scendi';
 
 /**
  * Stealing a car and driving it (F, 🚗 on phones, by either front door of a parked car):
@@ -92,6 +99,11 @@ export class Driving {
   /** how far the door may open here (share of its full swing): against a wall it opens only as far as there is room */
   private doorMax = 1;
   private hands: CarHands = { wl: 0, wr: 0 };
+  /** controller/wheel driving input (gamepad.ts), set every frame by main; merged in controls() */
+  padInput: DrivePadInput | null = null;
+  /** which device is in the player's hands, so the prompts name its buttons ('' = keyboard/touch) */
+  padPrompt: '' | 'controller' | 'volante' = '';
+  private padSteered = false;
   private ui: Record<string, HTMLButtonElement> = {};
 
   constructor(private d: DriveDeps) {
@@ -136,6 +148,18 @@ export class Driving {
   get driving() { return this.step === STEP.drive; }
 
   // ---------------------------------------------------------------------------------------------- input
+  /**
+   * X on a controller/wheel (gamepad.ts): the same as F by a car's door or in the driving seat
+   * (steal/get in, or get out — braking to a stop first when moving). True when the car took it,
+   * including while the stealing/getting-out steps are running, so it never falls through to
+   * anything else; false on foot away from a car.
+   */
+  interact(): boolean {
+    if (this.step === STEP.drive || (this.step === 0 && !this.approach && this.candidate)) {
+      this.audio.resume(); this.action(); return true;
+    }
+    return this.busy;
+  }
   private action() {
     if (this.step === STEP.drive) {
       // moving: brake to a stop first (F again, or the accelerator, changes our mind)
@@ -173,17 +197,23 @@ export class Driving {
   }
   private flash(text: string) { this.hud.say(text); this.sayT = 1.6; }
 
-  /** the pedals, the steering and the handbrake from the keys or the joystick */
+  /** the pedals, the steering and the handbrake from the keys, the joystick or a controller/wheel */
   private controls(dt: number): Controls {
     const k = (c: string) => this.keys.has(c);
     const st = this.d.player.stick;
-    const accel = Math.max(k('KeyW') || k('ArrowUp') ? 1 : 0, st.y < -0.15 ? Math.min(1, (-st.y - 0.15) / 0.7) : 0);
-    const brake = Math.max(k('KeyS') || k('ArrowDown') ? 1 : 0, st.y > 0.2 ? Math.min(1, (st.y - 0.2) / 0.6) : 0);
-    // keys steer progressively (to full lock in about a third of a second), back to straight a little faster
+    const pad = this.padInput;
+    // analogue pedals stay separate (RT/LT, wheel pedals): holding the brake at a standstill
+    // engages reverse in physics.ts, exactly as with S
+    const accel = Math.max(k('KeyW') || k('ArrowUp') ? 1 : 0, st.y < -0.15 ? Math.min(1, (-st.y - 0.15) / 0.7) : 0, pad?.accel ?? 0);
+    const brake = Math.max(k('KeyS') || k('ArrowDown') ? 1 : 0, st.y > 0.2 ? Math.min(1, (st.y - 0.2) / 0.6) : 0, pad?.brake ?? 0);
+    // keys steer progressively (to full lock in about a third of a second), back to straight a little faster;
+    // a stick or a wheel is already analogue, so it steers directly (physics.ts rates the lock itself)
     const want = (k('KeyA') || k('ArrowLeft') ? 1 : 0) - (k('KeyD') || k('ArrowRight') ? 1 : 0);
-    if (Math.abs(st.x) > 0.08) this.steerIn = -Math.sign(st.x) * Math.min(1, (Math.abs(st.x) - 0.08) / 0.8) ** 1.3;
+    if (pad?.active) { this.steerIn = pad.steer; this.padSteered = true; }
+    else if (this.padSteered) { this.steerIn = 0; this.padSteered = false; }
+    else if (Math.abs(st.x) > 0.08) this.steerIn = -Math.sign(st.x) * Math.min(1, (Math.abs(st.x) - 0.08) / 0.8) ** 1.3;
     else this.steerIn += THREE.MathUtils.clamp(want - this.steerIn, -dt * (want === 0 ? 5 : 3.2), dt * (want === 0 ? 5 : 3.2));
-    return { accel, brake, steer: this.steerIn, handbrake: k('Space') || this.handHeld };
+    return { accel, brake, steer: this.steerIn, handbrake: k('Space') || this.handHeld || !!pad?.handbrake };
   }
   private handHeld = false;
   /** F pressed while moving: braking to get out */
@@ -432,7 +462,8 @@ export class Driving {
     const c = this.candidate;
     if (this.ui.car) { this.ui.car.hidden = !c; this.ui.car.textContent = '🚗'; }
     if (this.sayT > 0) return;
-    if (c) this.hud.say(this.d.touch ? (c.at.broken ? '🚗 Sali in auto' : '🚗 Ruba l’auto') : `<kbd>F</kbd> ${c.at.broken ? 'Sali in auto' : 'Ruba l’auto'}`);
+    if (c) this.hud.say(this.padPrompt ? `<kbd>X</kbd> ${c.at.broken ? 'Sali in auto' : 'Ruba l’auto'}`
+      : this.d.touch ? (c.at.broken ? '🚗 Sali in auto' : '🚗 Ruba l’auto') : `<kbd>F</kbd> ${c.at.broken ? 'Sali in auto' : 'Ruba l’auto'}`);
     else this.hud.say(null);
     if (this.audio.alarming) this.audio.update(dt, { rpm: 0, throttle: 0, running: false, cranking: false, speed: 0, slide: 0, horn: false, dist: 6, inside: false });
   }
@@ -522,6 +553,7 @@ export class Driving {
     const car = this.car!;
     if (car.impactT < this.lastImpact && car.impact > 2.2) {
       this.audio.crash(car.impact); this.shake = Math.min(1, car.impact / 9);
+      this.d.onBump?.(Math.min(1, car.impact / 9));
       // metal on stone: sparks where it hit
       if (car.impact > 4) this.fx.spark(new THREE.Vector3(car.impactAt[0], car.y + 0.45, car.impactAt[1]), Math.min(40, Math.round(car.impact * 3)));
     }
@@ -535,11 +567,11 @@ export class Driving {
 
   private dash(dt: number, c: Controls) {
     const car = this.car!;
-    if (this.hintT > 0) { this.hintT -= dt; if (this.sayT <= 0) this.hud.say(this.d.touch ? CONTROLS_HINT_TOUCH : CONTROLS_HINT); }
+    if (this.hintT > 0) { this.hintT -= dt; if (this.sayT <= 0) this.hud.say(this.padPrompt === 'volante' ? CONTROLS_HINT_WHEEL : this.padPrompt ? CONTROLS_HINT_PAD : this.d.touch ? CONTROLS_HINT_TOUCH : CONTROLS_HINT); }
     else if (this.sayT <= 0) {
       this.hud.say(this.step === STEP.hotwire ? 'Collego i fili sotto il piantone…' : this.step === STEP.crank ? 'Avviamento…' :
         this.step === STEP.slide ? 'Passo al posto di guida…' :
-        this.driving && car.engine === 'off' ? (this.d.touch ? '🔑 accendi il motore' : '<kbd>I</kbd> accendi il motore') : null);
+        this.driving && car.engine === 'off' ? (this.d.touch ? '🔑 accendi il motore' : '<kbd>I</kbd> accendi il motore (tastiera)') : null);
     }
     this.hud.update(dt, {
       kmh: car.kmh, rpm: car.rpm, redline: car.spec.redline, gear: car.gear, shifting: car.shifting > 0,

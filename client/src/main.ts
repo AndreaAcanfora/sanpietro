@@ -25,8 +25,8 @@ import { Voice } from './voice';
 import { loadingScreen } from './loading';
 import { previewAsset } from './preview';
 import { Player } from './player';
+import { Gamepads, mountPadSettings, type PadAction } from './gamepad';
 import { DynamicResolution } from './perf';
-import { FpsCounter } from './fps';
 import { Terrain } from './terrain';
 import { createWater } from './water';
 import { Ferry } from './ferry';
@@ -307,15 +307,6 @@ async function main() {
   bigmap.panel.appendChild(menu);
   const heading = () => (character.enabled && character.thirdPerson && !player.fly ? character.heading : player.yaw);
   hud.hidden = !params.has('hud');
-  // the FPS counter (fps.ts): on by default, P or the FPS button on phones turns it off, remembered
-  const fpsCounter = new FpsCounter($('fps'));
-  const toggleFps = () => {
-    const on = fpsCounter.toggle();
-    const b = document.getElementById('t-fps');
-    b?.classList.toggle('active', on);
-    b?.setAttribute('aria-pressed', String(on));
-    return on;
-  };
   const touch = isTouch();
   // (refused without a click or a key, e.g. after Esc: the pause card stays, a click locks)
   const lock = () => { if (!touch) void Promise.resolve(canvas.requestPointerLock()).catch(() => undefined); };
@@ -343,7 +334,7 @@ async function main() {
   };
   const keys = document.getElementById('keys') as HTMLTemplateElement | null;
   if (keys) $('p-keys').appendChild(keys.content.cloneNode(true));
-  pause.addEventListener('click', (e) => { if ((e.target as HTMLElement).id !== 'p-home') { gunAudio.resume(); drive?.audio.resume(); lock(); } });
+  pause.addEventListener('click', (e) => { const el = e.target as HTMLElement; if (el.id !== 'p-home' && !el.closest('#pad-settings')) { gunAudio.resume(); drive?.audio.resume(); lock(); } });
   $('p-home').addEventListener('click', () => { askStartScreen(); location.reload(); });
   const pauseTitle = pause.querySelector('h1')!;
   document.addEventListener('pointerlockchange', () => {
@@ -413,7 +404,7 @@ async function main() {
   // only the admin (or ?dev) changes the time: key Y, ☀ on phones
   const canSetTime = () => devMode || !!sync?.admin;
   addEventListener('keydown', (e) => { if (e.code === 'KeyY' && canSetTime() && !(e.target instanceof HTMLInputElement)) chat?.add(`Ora per tutti: ${cycleTime()}`); });
-  if (touch) setupTouch(player, canvas, toggleMenu, (() => (canSetTime() ? cycleTime() : '')) as () => string, () => character.toggleView(), { toggle: toggleFps, enabled: fpsCounter.enabled });
+  if (touch) setupTouch(player, canvas, toggleMenu, (() => (canSetTime() ? cycleTime() : '')) as () => string, () => character.toggleView());
   const showAdmin = () => { const b = document.getElementById('t-time'); if (b && canSetTime()) b.hidden = false; };
   showAdmin();
   if (sync) sync.onAdmin = () => { showAdmin(); chat?.add('Sei l’admin: Y (☀ sul telefono) cambia giorno e notte per tutti'); };
@@ -426,6 +417,7 @@ async function main() {
   const shotFx = new ShotFx(), gunAudio = new GunAudio();
   scene.add(shotFx.group);
   let drive: Driving | undefined;
+  let gamepads: Gamepads | undefined;
   const gunplay = new Gunplay({
     player, character, camera, world: terrain, fx: shotFx, audio: gunAudio, others, touch,
     busy: () => editor.active || !menu.hidden || !!editor.carryInfo() || !!drive?.busy,
@@ -445,6 +437,7 @@ async function main() {
     heightAt: (x, z) => terrain.heightAt(x, z),
     blocked: () => editor.active || !menu.hidden || !!editor.carryInfo() || bigmap.isOpen,
     dead: () => gunplay.dead,
+    onBump: (strength) => gamepads?.rumble(strength, 150),
     left: sync ? (c) => sync.leftCar(c) : undefined,
   });
   const driving = drive;
@@ -489,11 +482,51 @@ async function main() {
     micBtn.addEventListener('touchend', (e) => { e.preventDefault(); voice.toggle().then(() => micBtn!.classList.toggle('active', voice.enabled)); });
     document.body.appendChild(micBtn);
   }
+  // controller and racing wheel (gamepad.ts): a standard pad on foot and in cars, wheel pedals when seated.
+  // X by a car steals/gets in (or gets out), as F does; away from a car X is the editor's pick-up/put-down.
+  const padToast = document.createElement('div');
+  padToast.id = 'pad-toast'; padToast.hidden = true;
+  document.body.appendChild(padToast);
+  let padToastT = 0;
+  const padSay = (msg: string) => {
+    padToast.textContent = msg; padToast.hidden = false;
+    clearTimeout(padToastT); padToastT = window.setTimeout(() => { padToast.hidden = true; }, 3800);
+  };
+  const padAction = (a: PadAction) => {
+    gunAudio.resume(); driving.audio.resume();
+    if (a === 'interact') {
+      if (!driving.interact() && editor.active) dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyG' }));
+    } else if (a === 'reload') gunplay.reload();
+    else if (a === 'view') character.toggleView();
+    else if (a === 'map') toggleMenu();
+    else if (a === 'pause') {
+      if (!touch && document.pointerLockElement) document.exitPointerLock();   // the pause card appears
+      else pause.hidden = false;
+    } else if (a === 'back') {
+      if (bigmap.isOpen) closeMap();
+      else { pause.hidden = true; lock(); }
+    } else if (a === 'voice') voice?.toggle().then(() => micBtn?.classList.toggle('active', voice.enabled));
+    else if (a === 'fly') player.toggleFly();
+    else if (a === 'fire') gunplay.trigger();
+  };
+  gamepads = new Gamepads({
+    onAction: padAction,
+    say: padSay,
+    seated: () => driving.busy,
+    context: () => {
+      const el = document.activeElement;
+      const typing = el instanceof HTMLTextAreaElement ||
+        (el instanceof HTMLInputElement && ['text', 'search', ''].includes(el.type));
+      if (!entered || startScreen.visible || document.hidden || typing) return 'blocked';
+      if (bigmap.isOpen || !pause.hidden) return 'menu';
+      return 'game';
+    },
+  });
+  mountPadSettings($('pad-settings'), gamepads);
   let poseT = 0, lastPose = '';
   const minimap = params.has('top') || params.has('nomap') ? undefined : new Minimap(orthoTiles, touch, openMap);
   addEventListener('keydown', (e) => {
     if (e.code === 'KeyH') hud.hidden = !hud.hidden;
-    if (e.code === 'KeyP' && !e.repeat && !(e.target instanceof HTMLInputElement)) toggleFps();
     if (devMode && e.code === 'BracketRight') daynight.setHours(daynight.clock.hours + 1);
     if (devMode && e.code === 'BracketLeft') daynight.setHours(daynight.clock.hours - 1);
     if (devMode && e.code === 'KeyT') daynight.speed = daynight.speed === 1 ? 240 : 1;
@@ -519,7 +552,7 @@ async function main() {
   addEventListener('orientationchange', () => setTimeout(fit, 300));
 
   const timer = new THREE.Timer();
-  let streamT = 0;
+  let acc = 0, frames = 0, fps = 0, streamT = 0;
   // dynamic resolution: the render scale follows the frame time (the way console games hold
   // their frame rate), down fast when frames run long, back up slowly with headroom. The HUD
   // and menus are DOM, so they stay sharp; only the 3D view softens, briefly.
@@ -586,9 +619,25 @@ async function main() {
   function frame() {
     fit();
     timer.update();
-    const rawDt = timer.getDelta();
-    const dt = Math.min(rawDt, 0.1);
+    const dt = Math.min(timer.getDelta(), 0.1);
     const t = timer.getElapsed();
+    const pad = gamepads?.update();
+    if (pad) {
+      player.padStick = pad.move;
+      player.padJump = pad.jump;
+      player.padDive = pad.dive;
+      player.padSprint = pad.sprint;
+      // right stick (or the wheel's paddles): on foot it looks, in a car car/drive.ts reads the
+      // yaw/pitch it moved as a look around the car
+      if (pad.look.x || pad.look.y) {
+        player.yaw -= pad.look.x * dt * 2.6;
+        player.pitch = Math.max(-1.5, Math.min(1.5, player.pitch - pad.look.y * dt * 1.9));
+      }
+      gunplay.aimPad = pad.aim;
+      driving.padInput = pad.drive;
+      driving.padPrompt = pad.kind ?? '';
+      if (driving.driving && pad.drive.handbrake && driving.car && Math.abs(driving.car.speed) > 3) gamepads?.rumble(0.25, 90);
+    }
     gunplay.update(dt);
     player.update(dt);
     driving.update(dt);
@@ -663,9 +712,9 @@ async function main() {
     }
     if (!topCam) gunplay.drawViewModel(renderer, 1 - daynight.night.value);
 
-    fpsCounter.frame(rawDt, !hud.hidden);   // the technical panel shows the same reading
+    frames++; acc += dt;
+    if (acc > 0.5) { fps = frames / acc; frames = 0; acc = 0; }
     if (!hud.hidden) {
-      const fps = fpsCounter.fps;
       const [e, n] = toUTM(world, player.pos.x, player.pos.z);
       const info = renderer.info;
       hud.textContent = [
@@ -708,7 +757,7 @@ async function main() {
     readyToEnter();
   }
   frame();
-  (window as unknown as { __game: unknown }).__game = { player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, fleet, drive: driving };
+  (window as unknown as { __game: unknown }).__game = { player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, fleet, drive: driving, gamepads };
 }
 
 main().catch((e) => {

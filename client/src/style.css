@@ -2,11 +2,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #9fb8cc; fon
 #view { display: block; position: fixed; inset: 0; width: 100%; height: 100%; }
 #hud { position: fixed; top: 8px; left: 8px; padding: 6px 8px; background: rgba(0,0,0,.45); border-radius: 6px; font: 12px/1.45 ui-monospace, monospace; white-space: pre; pointer-events: none; }
 #hud[hidden] { display: none; }
-/* the FPS counter (fps.ts): a small pill under the place name, never in the way of prompts or buttons */
-#fps { position: fixed; top: 38px; left: 50%; transform: translateX(-50%); padding: 3px 9px; border-radius: 999px; background: rgba(10,25,40,.55); font: 600 12px ui-monospace, monospace; text-shadow: 0 1px 2px #000; pointer-events: none; z-index: 5; }
-#fps[hidden] { display: none; }
-body.touch #fps { top: 58px; font-size: 11px; }
-#t-fps { font: 700 13px ui-monospace, monospace; }
 #place { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); font-size: 15px; text-shadow: 0 1px 3px #000a; pointer-events: none; }
 #credits { margin: 12px 0 0; font-size: 10px; line-height: 1.4; opacity: .7; max-width: 520px; }
 #pause { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(10,25,40,.35); cursor: pointer; }
@@ -251,3 +246,14 @@ body.touch.driving #t-lights { display: block; right: calc(124px + env(safe-area
 body.touch.driving #t-ign { display: block; right: calc(24px + env(safe-area-inset-right)); bottom: 124px; }
 body.touch.driving #t-jump, body.touch.driving #t-down, body.touch.driving #t-fly, body.touch.driving #t-fire, body.touch.driving #t-aim,
 body.touch.driving #t-reload, body.touch.driving #t-car { display: none; }
+
+/* controller and racing wheel (gamepad.ts): connection toast and pause-card settings */
+#pad-toast { position: fixed; top: 72px; left: 50%; transform: translateX(-50%); padding: 7px 14px; border-radius: 16px; background: rgba(10,25,40,.82); color: #fff; font: 600 14px system-ui; text-shadow: 0 1px 2px #000; pointer-events: none; z-index: 25; max-width: 94vw; text-align: center; }
+#pad-toast[hidden] { display: none; }
+#pause .card { max-height: 92vh; overflow: auto; }
+#pad-settings { margin-top: 14px; padding-top: 10px; border-top: 1px solid #fff2; display: grid; gap: 7px; cursor: default; }
+#pad-settings h2 { margin: 0; font-size: 15px; font-weight: 600; }
+#pad-settings label { display: flex; align-items: center; gap: 8px; }
+#pad-settings input[type="range"] { flex: 1; min-width: 110px; }
+#pad-settings button { justify-self: start; padding: 6px 12px; border-radius: 8px; border: 1px solid #fff5; background: #0006; color: #fff; font: 600 13px system-ui; cursor: pointer; }
+#pad-settings .hint { margin: 0; font-size: 11px; opacity: .7; }
