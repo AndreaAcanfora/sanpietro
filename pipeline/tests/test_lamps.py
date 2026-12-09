@@ -131,3 +131,38 @@ def test_a_hero_pavement_over_the_asphalt_is_a_pavement(tmp_path):
     x, z, _ = out[0]
     assert stats["pavement"] == 1
     assert -97 < z < -96 and abs(x - 50) < 1
+
+
+def test_in_a_narrow_street_the_lamp_is_a_lantern_on_a_facade(tmp_path, monkeypatch):
+    monkeypatch.setattr(bl, "TOWN", (150.0, -60.0))
+    root = world(tmp_path, [(150, -60, 0), (50, -100, 0)], buildings=LANE)
+    walls = bl.lanterns(bl.read_lamps(root), bl.buildings(root), [], flat)
+    assert list(walls) == [0]                            # the lane, 6 m from wall to wall; not the open road
+    x, z, y, yaw = walls[0]
+    assert y == 2.0
+    assert abs(x - 147) < 0.1 or abs(x - 153) < 0.1      # on a facade
+    lx, lz = bl.lantern_light(x, z, yaw)
+    assert 147.3 < lx < 152.7 and abs(lz - z) < 1e-6     # the bracket points into the lane
+
+
+def test_in_the_old_town_even_a_wider_street_has_lanterns(tmp_path, monkeypatch):
+    monkeypatch.setattr(bl, "TOWN", (50.0, -100.0))
+    wide = [[(40, -112), (60, -112), (60, -107), (40, -107)], [(40, -93), (60, -93), (60, -88), (40, -88)]]
+    root = world(tmp_path, [(50, -100, 0)], buildings=wide)
+    lamps, blds = bl.read_lamps(root), bl.buildings(root)
+    assert bl.lanterns(lamps, blds, [], flat) == {}       # 14 m: not narrow
+    town = Polygon([(0, -110), (250, -110), (250, -90), (0, -90)])
+    assert list(bl.lanterns(lamps, blds, [], flat, town)) == [0]
+
+
+def test_main_puts_the_lanterns_up_once(tmp_path, monkeypatch):
+    monkeypatch.setattr(bl, "TOWN", (150.0, -60.0))
+    root = world(tmp_path, [(150, -60, 0), (150, -80, 0), (50, -100, 0)], buildings=LANE)
+    stats = bl.main(root, ground=flat, heroes=root / "heroes")
+    assert stats["lantern"] == 2 and stats["pavement"] == 1
+    doc = json.loads((root / "lamp_walls.json").read_text())
+    assert [i for i, _ in doc["lamps"]] == [0, 1] and doc["asset"] == "lamp_wall_lantern"
+    once = bl.read_lamps(root)
+    stats = bl.main(root, ground=flat, heroes=root / "heroes")
+    assert np.array_equal(bl.read_lamps(root), once) and json.loads((root / "lamp_walls.json").read_text()) == doc
+    assert stats["lantern"] == 2

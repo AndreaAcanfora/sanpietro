@@ -48,6 +48,8 @@ corrections, and 30–60 landmarks get hand-made models.
   dropped next to buildings and where the photo is not vegetation-coloured; about 214k shrubs,
   broadleaf trees and pines (pines inside DBGT conifer woods). Drawn with 6 instanced meshes
   (3 species x 2 LODs) rebuilt around the camera; crown colour half photo, half species.
+  On the road (`build_road_trees.py`, run with the models) the bushes and small trees are dropped
+  (cars and vans in the canopy model) and the trees leaning over it moved just off the edge.
 - **Port**: 40 DBGT port structures extruded (piers, quays, moles, breakwaters); 1095 boats
   moored stern-to along piers and quays where there is water, 202 with a mast; they bob.
 
@@ -75,6 +77,9 @@ corrections, and 30–60 landmarks get hand-made models.
 - Lamps: every ~28 m on paved OSM roads with a building within 45 m (2,338 lamps), then moved off the
   carriageway by `build_lamps.py` (run with the models): to the pavement or the verge on the near side,
   against a facade in lanes with no pavement, clear of parked cars; the light pools are baked again.
+  In the old town (the sanpietrini streets) and the town's narrow streets (7 m or less from facade
+  to facade) the lamp is a lantern on a cast-iron bracket on the nearest facade, 3.7 m up
+  (`lamp_wall_lantern`, from the contributor's photo; `lamp_walls.json`): 162 lanterns.
 - The Capo Sandalo flash pattern is illustrative, not the official light characteristic.
 
 ## Hero areas

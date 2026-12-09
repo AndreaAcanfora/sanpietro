@@ -234,6 +234,15 @@
   ]
  },
  {
+  "name": "lamp_wall_lantern",
+  "triangles": 1844,
+  "size_m": [
+   0.49,
+   1.37,
+   0.94
+  ]
+ },
+ {
   "name": "lamp_hanging",
   "triangles": 1174,
   "size_m": [

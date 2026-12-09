@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Sky } from 'three/addons/objects/Sky.js';
 import { cycleAt, EL_DAY, EL_NIGHT, sunMarks, type Phase, type SunMarks } from './cycle';
 import { gameSun, romeNow } from './sun';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { BASE } from './world';
 
 const LAT = 39.14; // Carloforte
@@ -192,21 +193,68 @@ export interface IslandLamps {
   pole: THREE.InstancedMesh;
   head: THREE.InstancedMesh;
   yaw: Float32Array;
+  /** 1: a lantern on a facade (lamp_walls.json), its place the bracket's plate on the wall; 0: a pole */
+  wall: Uint8Array;
+  /** the lanterns' bar above the street, and the arm from the wall to the lantern (m) */
+  lantern: { height: number; arm: number };
   set(i: number, x: number, y: number, z: number, yaw: number, visible: boolean): void;
 }
 
-/** Street lamps: instanced poles and heads; the heads glow with the `lamps` uniform. Each one can be moved or
- * hidden by the editor (set). */
+/** where a lamp's light is: on top of its pole, or in its lantern on the wall */
+export function lampLight(l: IslandLamps, i: number, out: THREE.Vector3): THREE.Vector3 {
+  const x = l.pos[i * 3], z = l.pos[i * 3 + 1], y = l.pos[i * 3 + 2], a = l.yaw[i];
+  if (l.wall[i]) return out.set(x - l.lantern.arm * Math.sin(a), y + l.lantern.height + 0.3, z - l.lantern.arm * Math.cos(a));
+  return out.set(x + 0.25 * Math.cos(a), y + 4.85, z - 0.25 * Math.sin(a));
+}
+
+/** the instanced parts of a library asset (one per material), lamp glass glowing with `night` */
+async function instancedAsset(name: string, n: number, night: { value: number }): Promise<THREE.InstancedMesh[]> {
+  const gltf = await new GLTFLoader().loadAsync(`${BASE}library/${name}.glb`);
+  gltf.scene.updateMatrixWorld(true);
+  const out: THREE.InstancedMesh[] = [];
+  gltf.scene.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    const mat = m.material as THREE.MeshStandardMaterial;
+    if (mat.name === 'lamp_light') {
+      mat.emissive = new THREE.Color(0xffc27a);
+      mat.onBeforeCompile = (sh) => {
+        sh.uniforms.uNight = night;
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;')
+          .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance = vec3(1.0, 0.76, 0.48) * 4.0 * uNight;');
+      };
+    }
+    const mesh = new THREE.InstancedMesh(m.geometry.clone().applyMatrix4(m.matrixWorld), mat, n);
+    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (let i = 0; i < n; i++) mesh.setMatrixAt(i, zero);
+    out.push(mesh);
+  });
+  return out;
+}
+
+/** Street lamps: instanced poles and heads; the heads glow with the `lamps` uniform. In the old town and the
+ * narrow streets (lamp_walls.json) they are lanterns on brackets on the facades (library lamp_wall_lantern).
+ * Each one can be moved or hidden by the editor (set). */
 export async function loadLamps(lamps: { value: number }, exclusions: { x: number; z: number; r: number }[] = []): Promise<IslandLamps> {
   const group = new THREE.Group();
   const buf = await (await fetch(`${BASE}lamps.bin`)).arrayBuffer();
   const all = new Float32Array(buf, 4, new DataView(buf).getUint32(0, true) * 3);
-  const keep: number[] = [];
+  const walls = await fetch(`${BASE}lamp_walls.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null) as
+    { height: number; arm: number; asset: string; lamps: [number, number][] } | null;
+  const wallYaw = new Map<number, number>(walls?.lamps ?? []);
+  const keep: number[] = [], keptWall: number[] = [], keptYaw: number[] = [];
   for (let i = 0; i < all.length; i += 3) {
-    if (!exclusions.some((e) => Math.hypot(all[i] - e.x, all[i + 1] - e.z) < e.r)) keep.push(all[i], all[i + 1], all[i + 2]);
+    if (exclusions.some((e) => Math.hypot(all[i] - e.x, all[i + 1] - e.z) < e.r)) continue;
+    keep.push(all[i], all[i + 1], all[i + 2]);
+    const wy = wallYaw.get(i / 3);
+    keptWall.push(wy === undefined ? 0 : 1);
+    keptYaw.push(wy ?? (all[i] * 0.37 + all[i + 1] * 0.11) % 6.283);
   }
   const f = new Float32Array(keep);
   const n = f.length / 3;
+  const wall = new Uint8Array(keptWall);
+  const lantern = { height: walls?.height ?? 3.7, arm: walls?.arm ?? 0.7 };
+  const lanterns = wall.some((w) => w) ? await instancedAsset(walls!.asset, n, lamps).catch(() => []) : [];
   const poleGeo = new THREE.CylinderGeometry(0.06, 0.09, 5, 6);
   poleGeo.translate(0, 2.5, 0);
   const headGeo = new THREE.BoxGeometry(0.5, 0.16, 0.28);
@@ -223,17 +271,23 @@ export async function loadLamps(lamps: { value: number }, exclusions: { x: numbe
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
   const zero = new THREE.Vector3(0, 0, 0);
   const yaw = new Float32Array(n);
+  const onWall = (i: number) => wall[i] === 1 && lanterns.length > 0;
   const set = (i: number, x: number, y: number, z: number, a: number, visible: boolean) => {
     f[i * 3] = x; f[i * 3 + 1] = z; f[i * 3 + 2] = y; yaw[i] = a;
     q.setFromAxisAngle(up, a);
-    m.compose(new THREE.Vector3(x, y - 0.1, z), q, visible ? one : zero);
+    const w = onWall(i);
+    m.compose(new THREE.Vector3(x, y - 0.1, z), q, visible && !w ? one : zero);
     pole.setMatrixAt(i, m); head.setMatrixAt(i, m);
     pole.instanceMatrix.needsUpdate = head.instanceMatrix.needsUpdate = true;
+    if (lanterns.length) {
+      m.compose(new THREE.Vector3(x, y + lantern.height, z), q, visible && w ? one : zero);
+      for (const l of lanterns) { l.setMatrixAt(i, m); l.instanceMatrix.needsUpdate = true; }
+    }
   };
-  for (let i = 0; i < n; i++) set(i, f[i * 3], f[i * 3 + 2], f[i * 3 + 1], (f[i * 3] * 0.37 + f[i * 3 + 1] * 0.11) % 6.283, true);
+  for (let i = 0; i < n; i++) set(i, f[i * 3], f[i * 3 + 2], f[i * 3 + 1], keptYaw[i], true);
   // the lamps cover the whole island and move with the editor: no per-mesh culling (recomputing the bounding
   // sphere of 2300 instances on every move made each edit take seconds)
   // thin poles: no shadow (the whole island's lamps would be drawn into every shadow map)
-  for (const mesh of [pole, head]) { mesh.castShadow = false; mesh.frustumCulled = false; group.add(mesh); }
-  return { group, pos: f, pole, head, yaw, set };
+  for (const mesh of [pole, head, ...lanterns]) { mesh.castShadow = false; mesh.frustumCulled = false; group.add(mesh); }
+  return { group, pos: f, pole, head, yaw, wall: lanterns.length ? wall : new Uint8Array(n), lantern, set };
 }
