@@ -101,6 +101,12 @@ def main():
     build_roads.main()
     import build_cars    # the cars to steal and drive, and where they are parked
     print(f"{build_cars.publish(ground)} parked cars")
+    import build_lamps   # the street lamps off the carriageway, by the road (after the cars, which they avoid)
+    build_lamps.main(ground=ground or ground_fn())
+    import build_road_trees   # no bushes in the middle of the road
+    build_road_trees.main(ground=ground or ground_fn())
+    import build_nav     # the navigation graph (roads and paths) for the navigator
+    build_nav.main()
 
 
 if __name__ == "__main__":

@@ -60,6 +60,14 @@ The first load downloads about 30-60 MB around the start point; the rest streams
   It can be walked: up the ramp onto the car deck, through the stair casings to the two lounges (bar,
   rows of seats, tables), the sun deck and the bridge. Decks stacked above each other are walkable
   surfaces of their own (`client/src/decks.ts`); teleport menu: *Traghetto GB Conte*.
+- **Friends and private servers**: everybody starts on the global server; at the top of the loading screen
+  **Nuovo server** makes a private one with an 8-letter code to share (or an invite link, `?room=XXXX-XXXX`)
+  and **Join** enters a friend's by its code. A private server is its own island (object edits, left cars,
+  time of day) and there anybody can change the time for everybody (`Y`, the clock, or the pause card).
+  The other players are markers with their initials on the minimap and named on the big map, whose side
+  panel lists who is online, how far, and *Raggiungi* to teleport to them. Emotes (`B`, or `1`–`4`: wave,
+  point, sit on a bench or chair nearby or on the ground, dance), a photo button, and a peaceful mode
+  (pause card: no pistol, and nobody can shoot you) round it out. Roadmap: `docs/ROADMAP.md`.
 - **Shoot-out (online)**: every player has a pistol (12 rounds, `R` to reload) and 100 health; right mouse
   button aims over the shoulder (or in first person), left button fires. Head, body and legs take different
   damage; the server keeps everybody's health and checks every hit (`client/src/combat.ts`, shared with it).
@@ -69,10 +77,34 @@ The first load downloads about 30-60 MB around the start point; the rest streams
   dead are animated in code; the pistol and its sounds are made in code too (`client/src/weapon.ts`).
 - **Characters**: six rigged CC0 characters by Grab3D (bather, fisherman, young man, manager,
   hiker, mechanic); the other players see the one you picked. Sources: `client/public/characters/SOURCES.md`.
+- **Controller and racing wheel**: through the browser Gamepad API (`client/src/gamepad.ts`). A standard
+  gamepad walks and looks with the sticks (A jump, B dive/get out, X steal/get in and out of a car as `F`
+  does, Y view, RB/L3 run, LT aim, RT fire, LB reload, Back map, Start pause, R3 fly, D-pad down voice)
+  and drives with the left stick and analogue LT/RT as separate pedals — holding LT at a standstill
+  engages reverse, as `S` does — with A as the handbrake. A wheel — recognised from its name (Logitech
+  G29/G920, Thrustmaster, Fanatec, Moza…) or its non-standard shape — steers with its main axis and
+  accelerates/brakes with separate pedal axes or one combined pedal axis; button 0 is the handbrake, X
+  gets out, the paddles look left and right. Steering sensitivity, stick/wheel deadzones, camera-Y and
+  pedal inversion/swap, pedal calibration and vibration are in the pause card and remembered. There is no
+  real force feedback in the Gamepad API: where a vibration actuator exists it buzzes gently on crashes
+  and the handbrake, and it can be turned off. Browsers expose a device only after a button press on it,
+  in a secure context; Safari/iOS support varies. D-pad up toggles the navigator autopilot.
 - **Maps**: the round minimap (top left on a computer, bottom left on phones) and the big map, north up, zoomable
   (wheel, pinch, double click, + −) and draggable, with the places list beside it (`client/src/minimap.ts`,
   `client/src/bigmap.ts`). Both show the points of interest with their icons (`client/src/poi.ts`): Piazza Pegli,
   the piazza of the 4 trees (Piazza della Repubblica) and the statue of Carlo Emanuele III.
+- **Navigator and autopilot** (`client/src/nav.ts`, `navigator.ts`, `nav-view.ts`): tap a point on the big map, or
+  the 📍 beside a place, and a route is computed with A* over the OpenStreetMap road graph
+  (`world/nav.json`, built by `pipeline/build_nav.py` from the OSM highways: 15k nodes, car/foot access,
+  one-ways, street names, speeds). A glowing line with flowing chevrons on the ground, the route on both maps,
+  and a panel with the next turn, distance and time left guide you there; off-road destinations snap to the
+  nearest road and say so, and the route re-computes if you stray. `J` (the panel button, D-pad up, wheel
+  button 12) engages the autopilot: in a car — driver only, passengers just ride — it steers and works the
+  pedals through the ordinary driving controls, slows for bends, junctions and people/cars ahead, stops at
+  the destination on the handbrake, and hands back instantly on any manual input, an impact or a lasting
+  obstacle; on foot it walks the line. `K` or ✕ cancels the destination. Limits: the graph is OSM's, so a
+  track or service road can be rougher than it looks, parked cars and walls are only avoided by stopping,
+  and there is no traffic to overtake.
 - **Start screen** (`client/src/start.ts`): name and character are chosen and confirmed while the island loads
   behind it, and nobody enters the game without both; later visits show them with *Impostazioni* to change them.
   They cannot change during a game. With **Google sign-in** they are kept in the player's account on the game
@@ -90,8 +122,12 @@ make dev           # http://localhost:5173
 
 Controls: click to enter, `W A S D` move, `Shift` run, `Space` jump (up when flying or under water),
 `C` down when flying, dive in the sea, `F` free fly, `M` map and places (or a click on the minimap; 🗺 on phones),
-`H` technical panel, `[` `]` one hour back/forward,
-`T` fast time.
+`H` technical panel, `P` FPS counter on/off (on by default, remembered; the FPS button on phones),
+`O` or the symbol beside the HUD clock (🌓 shared cycle, ☀️ day, 🌙 night) sets the time of day for you only, remembered,
+`J` autopilot (with a destination set on the map), `K` cancels the destination,
+`[` `]` one hour back/forward,
+`T` fast time. A gamepad or racing wheel works too (see above; settings in the pause card).
+Beside a stopped car somebody drives, `F` (🚗 on phones) boards as a passenger — at most four people in a car, driver included — and `F` again gets out once it stops.
 URL parameters for testing: `?x=&z=&y=&yaw=&pitch=&fly&hud&nointro&shadows=0&time=21.5&date=2026-07-15&speed=60`.
 
 Checks: `make test` (pytest, vitest, tsc); the built game in a browser, as CI does:
@@ -101,7 +137,8 @@ Node version: `.nvmrc`.
 ## Contribute
 
 Pull requests are welcome, from anyone: see [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) for the
-workflow and the open issues.
+workflow and the open issues. What to build next, in priority order, is in
+[docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Contribute with Claude
 

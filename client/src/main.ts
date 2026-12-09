@@ -12,7 +12,9 @@ import { characterById, characterThumb, characterUrl, loadTemplate } from './cha
 import { Account } from './account';
 import { askStartScreen, goStraightIn, httpBase, takeStartRequest } from './profile';
 import { StartScreen } from './start';
-import { Minimap, OrthoTiles } from './minimap';
+import { formatDistance, initials, Minimap, OrthoTiles, playerColor } from './minimap';
+import { inviteUrl, newRoomCode, roomFromSearch, ServerBar, showRoomCode, syncUrlForRoom, cleanRoomCode } from './rooms';
+import { EMOTE_DURATIONS, EMOTES, type EmoteId } from './anims';
 import { BigMap } from './bigmap';
 import { Editor, LampLights } from './editor';
 import { storeAdminKey, Sync } from './sync';
@@ -24,13 +26,18 @@ import { pickSpawn, SPAWNS } from './combat';
 import { Voice } from './voice';
 import { loadingScreen } from './loading';
 import { previewAsset } from './preview';
-import { Player } from './player';
+import { Mode, Player } from './player';
+import { Gamepads, mountPadSettings, type PadAction } from './gamepad';
 import { DynamicResolution } from './perf';
+import { FpsCounter } from './fps';
+import { blendHours, loadTimePreference, nextTimePreference, preferenceHours, storeTimePreference, TIME_MODES, type TimePreference } from './time-mode';
+import { cycleAt, sunMarks } from './cycle';
 import { Terrain } from './terrain';
 import { createWater } from './water';
 import { Ferry } from './ferry';
 import { Fleet } from './car/fleet';
 import { Driving } from './car/drive';
+import { Navigator } from './navigator';
 import { shipMesh } from './ferry/model';
 import { loadJSON, toUTM, type BuildingIndex, type Place, type World } from './world';
 
@@ -54,6 +61,26 @@ async function main() {
   const account = new Account(syncUrl && syncUrl !== 'off' ? httpBase(syncUrl) : undefined, googleId || undefined);
   if (isTouch()) document.body.classList.add('touch');
   const startScreen = new StartScreen(account);
+  // which server: the global one, unless the link invites into a private one (?room=). The bar at the top of
+  // the loading screen (rooms.ts) offers Nuovo server / Join; choosing before the connection exists just
+  // changes where it will connect, choosing later reloads into that server (a clean island, edits and all)
+  let roomChoice = roomFromSearch(location.search);
+  let syncCreated = false;
+  let enteredGame = params.has('nointro');
+  let editorRef: Editor | undefined;
+  let chat: Chat | undefined;
+  const serverSay = (msg: string) => { startScreen.status(msg); chat?.add(msg); };
+  const chooseRoom = (room: string | null) => {
+    if (room === roomChoice) return;
+    if (enteredGame) { location.href = inviteUrl(location.href, room); return; }
+    roomChoice = room;
+    if (syncCreated && syncUrl) { sync?.reconnect(syncUrlForRoom(syncUrl, room)); editorRef?.clearRemoteCarry(); }
+    history.replaceState(null, '', inviteUrl(location.href, room));
+    serverBar.refresh();
+    serverSay(room ? `Server privato ${showRoomCode(room)}: dai il codice agli amici, o copia l'invito` : 'Server globale');
+  };
+  const serverBar = new ServerBar({ room: () => roomChoice, onChoose: chooseRoom, say: serverSay });
+  if (!syncUrl || syncUrl === 'off' || params.has('nointro')) serverBar.hide();
   // a returning player (name and character already confirmed on this device) skips the start screen: the loading
   // screen, then straight into the game. "Esci dalla partita" brings the start screen back once, to change them there
   const straightIn = goStraightIn(startScreen.profile, takeStartRequest(), params.has('nointro'));
@@ -125,9 +152,10 @@ async function main() {
   sun.shadow.normalBias = 0.6;
   scene.add(sun, sun.target);
 
-  // time of day: real time in Carloforte unless ?time=HH.H (and ?date=YYYY-MM-DD)
+  // time of day: the game's cycle (cycle.ts: an hour of day, ten minutes of sunset, an hour of night, ten of dawn)
+  // unless ?time=HH.H
   const clockStart: Partial<{ year: number; month: number; day: number; hours: number }> = {};
-  // everybody shares the real Carloforte time; ?dev unlocks ?time=, ?date= and the time keys for testing
+  // everybody shares the cycle; ?dev unlocks ?time= and the time keys for testing
   const devMode = params.has('dev');
   // shared map: server from the build (VITE_SYNC_URL) or ?sync=wss://…; ?sync=off keeps the edits on this device
   // the admin opens the game once with ?admin=<key>: the key stays in this browser, for that server only, and the
@@ -138,10 +166,8 @@ async function main() {
     history.replaceState(null, '', location.pathname + (params.toString() ? `?${params}` : ''));
   }
   if (devMode && params.has('time')) clockStart.hours = Number(params.get('time'));
-  const dateParam = devMode && params.get('date')?.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (dateParam) Object.assign(clockStart, { year: +dateParam[1], month: +dateParam[2], day: +dateParam[3] });
   const daynight = new DayNight(scene, sky, sun, hemi, renderer, fog, clockStart);
-  if (params.has('speed')) daynight.speed = Number(params.get('speed'));
+  if (params.has('speed')) { daynight.cycle = false; daynight.speed = Number(params.get('speed')); }
 
   const world = await loadJSON<World>('world.json');
   const places = await loadJSON<Place[]>('places.json');
@@ -213,9 +239,10 @@ async function main() {
   scene.add(community.group);
   if (community.treeExclusions.length) trees.setExclusions([...heroes.exclusions, ...community.treeExclusions]);
   for (const m of community.models) {                                                // walls and steps of the models
-    const { segments, raises } = modelShapes(m);
+    const { segments, raises, decks } = modelShapes(m);
     if (segments.length) terrain.colliders.set(`model:${m.slug}`, segments);
     if (raises.length) terrain.addRaises(raises);
+    if (decks.length) terrain.decks.set(`model:${m.slug}`, decks);
   }
   if (community.models.length) {
     $('credits').textContent += ' · Models: ' + community.models.map((m) => `${m.name} (${m.author}, ${m.license})`).join(', ');
@@ -229,6 +256,7 @@ async function main() {
   void fleet.init().catch((e) => console.warn('cars', e));
   // object editor (E / ✎) and the warm lights of the nearest lamps
   const editor = new Editor(scene, terrain, daynight.lamps, islandLamps, coarse);
+  editorRef = editor;
   heroes.onBuilt = (g) => editor.register(g);
   editor.setColliders(terrain.colliders);
   buildingStream.colliders = terrain.colliders;
@@ -236,7 +264,17 @@ async function main() {
   // the others see the player once in the game (Entra), under the name confirmed on the start screen
   let entered = params.has('nointro');
   const sync = syncUrl && syncUrl !== 'off'
-    ? new Sync(syncUrl, () => (entered ? startScreen.profile?.name ?? '' : ''), Editor.deviceId, officialSync) : undefined;
+    ? new Sync(syncUrlForRoom(syncUrl, roomChoice), () => (entered ? startScreen.profile?.name ?? '' : ''), Editor.deviceId, officialSync) : undefined;
+  syncCreated = !!sync;
+  let peaceful = false;
+  try { peaceful = localStorage.getItem('sanpietro-peaceful') === '1'; } catch { /* private mode */ }
+  if (sync) {
+    sync.peaceful = peaceful;
+    sync.onWelcome = (room) => {
+      if (roomChoice && room !== roomChoice) serverSay('Questo server non supporta ancora i server privati: sei sul globale');
+      else if (room) serverSay(`Server privato ${showRoomCode(room)}: Y cambia l'orario per tutti`);
+    };
+  }
   if (sync) editor.connect(sync);
   editor.anchor = () => ({ x: player.pos.x, y: player.pos.y, z: player.pos.z,
     heading: character.enabled && character.thirdPerson && !player.fly ? character.heading : player.yaw });
@@ -297,15 +335,28 @@ async function main() {
   // HUD, places menu
   const hud = $('hud');
   const placeEl = $('place');
-  const clockEl = $('clock');
+  const clockEl = $<HTMLButtonElement>('clock');
+  const clockIconEl = $('clock-icon');
+  const clockTimeEl = $('clock-time');
   const pause = $('pause');
   const menu = $('places');
   // the big map (M, a click on the minimap, 🗺 on phones), with the places list beside it
   const orthoTiles = new OrthoTiles(world);
   const bigmap = new BigMap(orthoTiles);
-  bigmap.panel.appendChild(menu);
+  const playersEl = document.createElement('section');
+  playersEl.id = 'players';
+  bigmap.panel.append(playersEl, menu);
   const heading = () => (character.enabled && character.thirdPerson && !player.fly ? character.heading : player.yaw);
   hud.hidden = !params.has('hud');
+  // the FPS counter (fps.ts): on by default, P or the FPS button on phones turns it off, remembered
+  const fpsCounter = new FpsCounter($('fps'));
+  const toggleFps = () => {
+    const on = fpsCounter.toggle();
+    const b = document.getElementById('t-fps');
+    b?.classList.toggle('active', on);
+    b?.setAttribute('aria-pressed', String(on));
+    return on;
+  };
   const touch = isTouch();
   // (refused without a click or a key, e.g. after Esc: the pause card stays, a click locks)
   const lock = () => { if (!touch) void Promise.resolve(canvas.requestPointerLock()).catch(() => undefined); };
@@ -315,7 +366,9 @@ async function main() {
   startScreen.onEnter = () => {
     if (entered) return;
     entered = true;
+    enteredGame = true;
     startScreen.enter();
+    serverBar.hide();
     sync?.hello();                                          // now the others see the player come in
     showMe();
     gunAudio.resume();
@@ -333,23 +386,27 @@ async function main() {
   };
   const keys = document.getElementById('keys') as HTMLTemplateElement | null;
   if (keys) $('p-keys').appendChild(keys.content.cloneNode(true));
-  pause.addEventListener('click', (e) => { if ((e.target as HTMLElement).id !== 'p-home') { gunAudio.resume(); drive?.audio.resume(); lock(); } });
+  pause.addEventListener('click', (e) => { const el = e.target as HTMLElement;
+    if (el.id !== 'p-home' && !el.closest('#pad-settings,#p-server,#p-social')) { gunAudio.resume(); drive?.audio.resume(); lock(); } });
   $('p-home').addEventListener('click', () => { askStartScreen(); location.reload(); });
   const pauseTitle = pause.querySelector('h1')!;
   document.addEventListener('pointerlockchange', () => {
     pause.hidden = !entered || !!document.pointerLockElement || !menu.hidden;
+    if (!pause.hidden) renderPause();
     if (document.pointerLockElement) pauseTitle.textContent = 'Pausa';
   });
   const esc = (t: string) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
-  menu.innerHTML = '<h2>Luoghi</h2><input id="q" placeholder="Cerca…" autocomplete="off">' +
-    places.map((p, i) => `<button data-i="${i}">${esc(p.name)} <small>${esc(p.kind ?? '')}</small></button>`).join('') +
+  menu.innerHTML = '<h2>Luoghi</h2><p class="nav-help">🧭 Tocca un punto sulla mappa, o 📍 accanto a un luogo, per impostare la destinazione del navigatore. Il nome teletrasporta, come sempre.</p><input id="q" placeholder="Cerca…" autocomplete="off">' +
+    places.map((p, i) => `<div class="place-row"><button data-i="${i}">${esc(p.name)} <small>${esc(p.kind ?? '')}</small></button><button data-nav="${i}" class="place-nav" title="Imposta come destinazione" aria-label="Imposta ${esc(p.name)} come destinazione">📍</button></div>`).join('') +
     `<p class="cred">${esc($('credits').textContent ?? '')}</p>`;
   const q = menu.querySelector<HTMLInputElement>('#q')!;
   q.addEventListener('input', () => {
     const term = q.value.toLowerCase();
-    menu.querySelectorAll<HTMLButtonElement>('button').forEach((b) => { b.hidden = !b.textContent!.toLowerCase().includes(term); });
+    menu.querySelectorAll<HTMLElement>('.place-row').forEach((r) => { r.hidden = !r.textContent!.toLowerCase().includes(term); });
   });
+  let cancelEmote: (standUp?: boolean) => void = () => {};
   const teleport = (p: Place) => {
+    cancelEmote(false);
     // buildings: stand 30 m south of them, looking north; other places: on the spot
     const dz = p.kind === 'edificio' ? 30 : 0;
     terrain.update(p.x, p.z + dz);
@@ -358,14 +415,59 @@ async function main() {
   menu.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest('button');
     if (!b) return;
+    if (b.dataset.nav !== undefined) {
+      const p = places[Number(b.dataset.nav)];
+      void nav?.setDestination(p.x, p.z, p.name);
+      closeMap();
+      return;
+    }
     teleport(places[Number(b.dataset.i)]);
     closeMap();
   });
+  // the players online, in the map's side panel: who, how far, Raggiungi (teleport just behind them)
+  const renderPlayers = () => {
+    const list = sync ? [...sync.players.values()] : [];
+    const dist = (p: (typeof list)[number]) => p.x === undefined || p.z === undefined ? Infinity
+      : Math.hypot(p.x - player.pos.x, p.z - player.pos.z);
+    list.sort((a, b) => dist(a) - dist(b));
+    const server = roomChoice ? `🔒 Privato ${showRoomCode(roomChoice)}` : '🌍 Globale';
+    playersEl.innerHTML = `<h2>Giocatori online (${list.length + (sync?.connected ? 1 : 0)})</h2><p class="srv">${server}${sync && !sync.connected ? ' · connessione…' : ''}</p>` +
+      (!sync ? '<p class="none">Multiplayer non attivo</p>'
+        : !list.length ? '<p class="none">Nessun altro giocatore online. Invita un amico con un server privato (pausa).</p>'
+        : list.map((p) => {
+            const d = dist(p);
+            const can = Number.isFinite(d) && !p.dead && !drive?.busy;
+            return `<div class="prow"><span class="dot" style="background:${playerColor(p.id)}">${esc(initials(p.name))}</span>` +
+              `<span class="pname">${esc(p.name)}${p.peace ? ' 🕊' : ''}${p.dead ? ' 💀' : ''}</span>` +
+              `<span class="pdist">${Number.isFinite(d) ? formatDistance(d) : '…'}</span>` +
+              `<button type="button" data-player="${esc(p.id)}" ${can ? '' : 'disabled'}>Raggiungi</button></div>`;
+          }).join(''));
+  };
+  playersEl.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest('button');
+    const p = b?.dataset.player ? sync?.players.get(b.dataset.player) : undefined;
+    if (!p || p.x === undefined || p.z === undefined || p.dead) return;
+    const h = p.h ?? 0;
+    teleport({ name: p.name, x: p.x + Math.sin(h) * 3, z: p.z + Math.cos(h) * 3, y: 0, yaw: h });
+    closeMap();
+    chat?.add(`Sei da ${p.name}`);
+  });
+  // a tap on the big map sets the destination there (named after the nearest place, when close)
+  bigmap.onPick = (x, z) => {
+    let name = 'Punto sulla mappa', bd = 150 * 150;
+    for (const p of places) {
+      const d = (p.x - x) ** 2 + (p.z - z) ** 2;
+      if (d < bd) { bd = d; name = p.name; }
+    }
+    void nav?.setDestination(x, z, name);
+    closeMap();
+  };
   // open: the cursor is freed to move and zoom the map; closed: back in the game (the pause card if the pointer
   // cannot be locked at once, as after Esc)
   const openMap = () => {
     if (!entered || bigmap.isOpen) return;
     bigmap.open(player.pos.x, player.pos.z, heading());
+    renderPlayers();
     menu.hidden = false;
     if (!touch) document.exitPointerLock();
     pause.hidden = true; q.value = ''; q.dispatchEvent(new Event('input'));
@@ -379,34 +481,83 @@ async function main() {
   };
   bigmap.onClose = closeMap;
   const toggleMenu = () => (bigmap.isOpen ? closeMap() : openMap());
-  let chat: Chat | undefined;
-  // time of day: real Carloforte time, or fixed day / sunset / night (button ☀ on phones, key Y on desktop)
-  const modes: [string, number | null][] = [['Giorno (11:00)', 11], ['Tramonto (17:00)', 17], ['Notte (22:00)', 22], ['Ora reale', null]];
+  // time of day, shared: the cycle, or the hour fixed by the admin (button ☀ on phones, key Y on desktop).
+  // On top of it, each player's own choice (time-mode.ts): the 🌓/☀️/🌙 symbol beside the HUD clock, or key O,
+  // cycles shared cycle -> day -> night for this device only, remembered between sessions.
+  const modes: [string, number | null][] = [['Giorno (11:00)', 11], ['Tramonto (18:00)', 18], ['Notte (22:00)', 22], ['Ciclo (1 h giorno, 1 h notte)', null]];
   let mode = -1;
-  const realSpeed = daynight.speed;
-  const applyTime = (h: number | null) => {
-    if (h === null) { const d = new Date(); daynight.setHours(Number(d.toLocaleString('en-GB', { timeZone: 'Europe/Rome', hour: 'numeric', hour12: false })) + d.getMinutes() / 60); daynight.speed = realSpeed; }
-    else { daynight.setHours(h); daynight.speed = 0; }
+  let sharedHours: number | null = clockStart.hours ?? null;   // null: the shared cycle
+  let sharedSpeed = params.has('speed') ? Number(params.get('speed')) : 1;
+  // ?dev with ?time=/?speed= is for testing: it wins over the remembered choice for this visit
+  let timePref: TimePreference = devMode && (params.has('time') || params.has('speed')) ? 'auto' : loadTimePreference();
+  let timeBlend = false;   // easing toward the chosen hour (a short sunset/dawn, not a jump)
+  const marks = sunMarks();
+  const sharedTarget = () => sharedHours ?? cycleAt(Date.now(), marks).hours;
+  const applyShared = () => {
+    if (sharedHours === null) daynight.cycle = true;
+    else { daynight.cycle = false; daynight.setHours(sharedHours); daynight.speed = sharedSpeed; }
+  };
+  const applyTimePref = (instant = false) => {
+    const h = inPrivate() ? null : preferenceHours(timePref);
+    if (h === null && instant) { timeBlend = false; applyShared(); return; }
+    daynight.cycle = false; daynight.speed = 0;
+    if (instant && h !== null) { daynight.setHours(h); timeBlend = false; }
+    else timeBlend = true;
+  };
+  const inPrivate = () => roomChoice !== null;
+  const showTimePref = () => {
+    if (inPrivate()) {
+      clockIconEl.textContent = sharedHours === null ? '🌓' : sharedHours >= 20 || sharedHours < 6 ? '🌙' : '☀️';
+      clockEl.title = 'Ora del server privato: tocca per cambiarla per tutti (ciclo, giorno, tramonto, notte)';
+      clockEl.setAttribute('aria-label', clockEl.title);
+      return;
+    }
+    const { icon, label } = TIME_MODES[timePref];
+    const next = TIME_MODES[nextTimePreference(timePref)].label.toLowerCase();
+    clockIconEl.textContent = icon;
+    clockEl.title = `Ora per te: ${label.toLowerCase()}. Tocca per ${next}`;
+    clockEl.setAttribute('aria-label', `Ora per te: ${label}. Tocca per ${next}. Cambia solo la tua vista`);
+  };
+  const toggleTimePref = () => {
+    if (inPrivate()) { chat?.add(`Ora per tutti: ${cycleTime()}`); return; }
+    timePref = nextTimePreference(timePref);
+    storeTimePreference(timePref);
+    showTimePref();
+    applyTimePref();
+    chat?.add(`Ora per te: ${TIME_MODES[timePref].label} (solo per te)`);
+  };
+  clockEl.addEventListener('click', (e) => { toggleTimePref(); (e.currentTarget as HTMLButtonElement).blur(); });
+  showTimePref();
+  applyTimePref(true);
+  const setSharedTime = (h: number | null, speed = 0) => {
+    sharedHours = h; sharedSpeed = speed;
+    if ((timePref === 'auto' || inPrivate()) && !timeBlend) applyShared();
+    showTimePref();
   };
   const cycleTime = () => {
     mode = (mode + 1) % modes.length;
     const [label, h] = modes[mode];
     if (sync && !devMode) sync.setTime(h === null ? 'real' : 'fixed', h ?? undefined);   // for everybody (admin)
-    else applyTime(h);
+    else setSharedTime(h);
     return label;
   };
-  // the time of day comes from the server: real time, or the hour fixed by the admin
+  // the shared time of day comes from the server: the cycle, or the hour fixed by the admin
   if (sync && !devMode) {
-    sync.onTime = (m, h) => applyTime(m === 'fixed' && h !== undefined ? h : null);
+    sync.onTime = (m, h) => setSharedTime(m === 'fixed' && h !== undefined ? h : null);
     sync.onTime(sync.time.mode, sync.time.hours);
   }
-  // only the admin (or ?dev) changes the time: key Y, ☀ on phones
-  const canSetTime = () => devMode || !!sync?.admin;
-  addEventListener('keydown', (e) => { if (e.code === 'KeyY' && canSetTime() && !(e.target instanceof HTMLInputElement)) chat?.add(`Ora per tutti: ${cycleTime()}`); });
-  if (touch) setupTouch(player, canvas, toggleMenu, (() => (canSetTime() ? cycleTime() : '')) as () => string, () => character.toggleView());
+  // only the admin (or ?dev) changes the shared time: key Y, ☀ on phones. Everybody changes their own: key O, the clock symbol
+  const canSetTime = () => devMode || !!sync?.admin || inPrivate();
+  addEventListener('keydown', (e) => {
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.repeat) return;
+    if (e.code === 'KeyY' && canSetTime()) chat?.add(`Ora per tutti: ${cycleTime()}`);
+    else if (e.code === 'KeyO') toggleTimePref();
+  });
+  if (touch) setupTouch(player, canvas, toggleMenu, (() => (canSetTime() ? cycleTime() : '')) as () => string, () => character.toggleView(), { toggle: toggleFps, enabled: fpsCounter.enabled });
   const showAdmin = () => { const b = document.getElementById('t-time'); if (b && canSetTime()) b.hidden = false; };
   showAdmin();
   if (sync) sync.onAdmin = () => { showAdmin(); chat?.add('Sei l’admin: Y (☀ sul telefono) cambia giorno e notte per tutti'); };
+  showAdmin();   // in a private server the ☀ button is everybody's
 
   // multiplayer: the other players, what they carry, the chat
   const others = new RemotePlayers();
@@ -416,9 +567,12 @@ async function main() {
   const shotFx = new ShotFx(), gunAudio = new GunAudio();
   scene.add(shotFx.group);
   let drive: Driving | undefined;
+  let nav: Navigator | undefined;
+  let gamepads: Gamepads | undefined;
   const gunplay = new Gunplay({
     player, character, camera, world: terrain, fx: shotFx, audio: gunAudio, others, touch,
     busy: () => editor.active || !menu.hidden || !!editor.carryInfo() || !!drive?.busy,
+    onUse: () => cancelEmote(true),
     net: sync ? {
       get id() { return sync.id; },
       shot: (o, e, hit) => sync.shot(o, e, hit),
@@ -427,7 +581,7 @@ async function main() {
       others: () => [...sync.players.values()].filter((p) => p.x !== undefined && !p.dead) as { x: number; z: number }[],
     } : undefined,
   });
-  // cars: steal one (F by its driver's door), drive it, leave it (car/drive.ts)
+  // cars: steal one (F by one of its front doors), drive it, leave it (car/drive.ts)
   drive = new Driving({
     player, character, camera, scene, fleet, touch, lamps: daynight.lamps,
     world: { ground: (x, z, y) => terrain.floorAt(x, z, y), push: (x, z, y, r) => terrain.colliders.push(x, z, y, r), sea: (x, z) => water.heightAt(x, z) },
@@ -435,16 +589,62 @@ async function main() {
     heightAt: (x, z) => terrain.heightAt(x, z),
     blocked: () => editor.active || !menu.hidden || !!editor.carryInfo() || bigmap.isOpen,
     dead: () => gunplay.dead,
+    onBump: (strength) => gamepads?.rumble(strength, 150),
+    autopilot: (manual, dt) => nav?.driveControls(manual, dt) ?? null,
     left: sync ? (c) => sync.leftCar(c) : undefined,
+    // passengers (car/seats.ts): who drives what, and the server assigns the seats
+    others: sync ? () => [...sync.players.values()] : undefined,
+    seat: sync ? (car) => sync.seatRequest(car) : undefined,
+    online: sync ? () => sync.connected : undefined,
   });
   const driving = drive;
+  gunplay.peaceful = peaceful;
+  // the navigator (navigator.ts): destination from the map/places, route line on the ground, autopilot
+  nav = new Navigator({
+    scene,
+    heightAt: (x, z) => terrain.heightAt(x, z),
+    context: () => {
+      const car = driving.car;
+      const seat = bigmap.isOpen || !pause.hidden ? 'none' as const
+        : driving.driving ? 'driver' as const
+        : driving.ride ? 'passenger' as const
+        : !driving.busy && !player.fly && player.mode === 0 && !gunplay.dead ? 'foot' as const : 'none' as const;
+      const centre = seat === 'driver' && car ? car.centre() : [player.pos.x, player.pos.z] as [number, number];
+      return {
+        x: centre[0], z: centre[1],
+        yaw: seat === 'driver' && car ? car.yaw : player.yaw,
+        seat,
+        speed: car?.speed ?? 0,
+        manual: player.manualMove,
+        impact: car && car.impactT < 0.05 ? car.impact : 0,
+      };
+    },
+    obstacles: () => {
+      const out: { x: number; z: number }[] = [];
+      for (const o of sync ? [...sync.players.values()] : []) {
+        if (o.car && o.car.id !== driving.parked?.id) out.push({ x: o.car.x, z: o.car.z });
+        else if (!o.car && !o.ride && o.x !== undefined && o.z !== undefined && !o.dead) out.push({ x: o.x, z: o.z });
+      }
+      for (const c of fleet.cars) {
+        if (c.id === driving.parked?.id) continue;
+        if (Math.abs(c.x - player.pos.x) > 30 || Math.abs(c.z - player.pos.z) > 30) continue;
+        const at = fleet.where(c.id);
+        if (at) out.push({ x: at.x, z: at.z });
+      }
+      return out;
+    },
+    walk: (yaw) => { player.navYaw = yaw; },
+    say: (msg) => chat?.add(msg),
+  });
   gunplay.onBorn = (where) => { terrain.update(player.pos.x, player.pos.z); walls.update(player.pos.x, player.pos.z); chat?.add(`Sei rinato: ${where}`); };
   chat = sync ? new Chat(touch) : undefined;
   if (sync && chat) {
     let greeted = false;
     sync.onPlayers = (list) => {
       others.set(list);
-      if (!greeted && sync.connected) { greeted = true; chat.add(list.length ? `Online: ${list.map((p) => p.name).join(', ')}` : 'Sei l’unico online per ora'); }
+      if (!greeted && sync.connected) { greeted = true;
+        chat.add(roomChoice ? `Server privato ${showRoomCode(roomChoice)} · codice per gli amici` : 'Server globale');
+        chat.add(list.length ? `Online: ${list.map((p) => p.name).join(', ')}` : 'Sei l’unico online per ora'); }
     };
     sync.onJoin = (p) => { others.add(p); chat.add(`${p.name} è entrato`); };
     sync.onLeave = (p) => { others.remove(p.id); editor.remoteCarry(p.id, null); chat.add(`${p.name} è uscito`); };
@@ -462,7 +662,9 @@ async function main() {
     sync.onSpawn = (id, i) => { others.setDead(id, false); gunplay.onSpawn(id, i); };
     sync.onReload = (id) => others.reloading(id);
     // cars the players left about the island (all of them on connecting): there, with their window broken
-    sync.onCars = (list) => fleet.placeLeft(list.filter((c) => c.id !== driving.parked?.id));
+    sync.onCars = (list, full) => { const l = list.filter((c) => c.id !== driving.parked?.id); if (full) fleet.resetLeft(l); else fleet.placeLeft(l); };
+    // the server's answer to a request for a passenger seat
+    sync.onSeat = (ok, car, seat, why) => driving.seatAck(ok, car, seat, why);
     chat.onSend = (t) => sync.chat(t);
     if (sync.connected) sync.onPlayers([...sync.players.values()]);   // already connected while loading
   }
@@ -479,15 +681,232 @@ async function main() {
     micBtn.addEventListener('touchend', (e) => { e.preventDefault(); voice.toggle().then(() => micBtn!.classList.toggle('active', voice.enabled)); });
     document.body.appendChild(micBtn);
   }
+  // emotes (B or 😀, keys 1-4): wave, point, sit (on a bench or chair nearby, else on the ground), dance;
+  // the others see them through the pose (e/q). Moving, aiming, driving, editing or dying cancels.
+  type EmoteKind = 'wave' | 'point' | 'sit' | 'dance';
+  let emote: { id: EmoteId; seq: number; until: number; seat?: { exitX: number; exitZ: number; heading: number } } | null = null;
+  let emoteSeq = 0;
+  const ringSeat = () => {
+    // the ring benches round the trees of Piazza della Repubblica (hero.ts): sit facing out, anywhere round
+    const occupied = [...(sync?.players.values() ?? [])].filter((p) => p.e === EMOTES.sit && p.x !== undefined)
+      .map((p) => ({ x: p.x!, z: p.z! }));
+    let best: { x: number; y: number; z: number; heading: number; exitX: number; exitZ: number } | undefined, bd = 1.8;
+    for (const h of heroes.heroes) {
+      if (!h.benches) continue;
+      for (const t of h.trees) {
+        if (!t.bench) continue;
+        const a = Math.atan2(player.pos.z - t.z, player.pos.x - t.x);
+        const sx = t.x + Math.cos(a) * t.bench, sz = t.z + Math.sin(a) * t.bench;
+        const d = Math.hypot(sx - player.pos.x, sz - player.pos.z);
+        if (d >= bd || occupied.some((o) => Math.hypot(o.x - sx, o.z - sz) < 0.5)) continue;
+        bd = d;
+        best = { x: sx, y: t.y, z: sz, heading: Math.atan2(-Math.cos(a), -Math.sin(a)),
+          exitX: t.x + Math.cos(a) * (t.bench + 0.9), exitZ: t.z + Math.sin(a) * (t.bench + 0.9) };
+      }
+    }
+    return best;
+  };
+  const startEmote = (kind: EmoteKind) => {
+    if (!entered || gunplay.dead || driving.busy || editor.active || editor.carryInfo() || player.fly
+      || player.mode !== Mode.Ground || character.moveSpeed > 0.6) return;
+    if (emote && ((kind === 'sit' && (emote.id === EMOTES.sit || emote.id === EMOTES.sitGround))
+      || (kind === 'dance' && emote.id === EMOTES.dance))) { cancelEmote(true); return; }
+    cancelEmote(true);
+    let id: EmoteId = EMOTES[kind];
+    let seat: { exitX: number; exitZ: number; heading: number } | undefined;
+    if (kind === 'sit') {
+      const occupied = [...(sync?.players.values() ?? [])].filter((p) => p.e === EMOTES.sit && p.x !== undefined)
+        .map((p) => ({ x: p.x!, z: p.z! }));
+      const anchor = editor.nearestSeat(player.pos.x, player.pos.z, occupied) ?? ringSeat();
+      if (anchor) {
+        id = EMOTES.sit;
+        seat = anchor;
+        player.pos.set(anchor.x, anchor.y + 1.7, anchor.z);
+        player.seated = true;
+        character.heading = anchor.heading;
+      } else id = EMOTES.sitGround;
+    }
+    if (!seat) character.heading = player.yaw;
+    emoteSeq = (emoteSeq + 1) % 1_000_000;
+    const dur = EMOTE_DURATIONS[id];
+    emote = { id, seq: emoteSeq, until: dur ? performance.now() / 1000 + dur : Infinity, seat };
+    character.animator?.setEmote(id, emoteSeq, 0);
+    gunplay.emoteActive = true;
+  };
+  cancelEmote = (standUp = true) => {
+    if (!emote) return;
+    const seat = emote.seat;
+    emote = null;
+    gunplay.emoteActive = false;
+    character.animator?.setEmote(null);
+    if (player.seated) {
+      player.seated = false;
+      if (standUp && seat) player.place(seat.exitX, seat.exitZ, seat.heading);
+    }
+  };
+  const updateEmote = () => {
+    if (!emote) return;
+    if (performance.now() / 1000 >= emote.until || gunplay.dead || driving.busy || editor.active || editor.carryInfo()
+      || player.fly || player.mode !== Mode.Ground || character.moveSpeed > 0.8
+      || Math.hypot(player.stick.x, player.stick.y) > 0.35 || Math.hypot(player.padStick.x, player.padStick.y) > 0.35) {
+      cancelEmote(true);
+      return;
+    }
+    character.animator?.setEmote(emote.id, emote.seq);
+    if (character.animator && 'emotePitch' in character.animator) character.animator.emotePitch = player.pitch;
+  };
+  const takePhoto = () => {
+    renderer.render(scene, camera);   // the HUD is DOM, so the canvas is the clean picture
+    canvas.toBlob((blob) => {
+      if (!blob) return;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `sanpietro-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.png`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      chat?.add('Foto salvata 📷');
+    }, 'image/png');
+  };
+  const setPeaceful = (on: boolean) => {
+    peaceful = on;
+    gunplay.peaceful = on;
+    sync?.setPeaceful(on);
+    try { localStorage.setItem('sanpietro-peaceful', on ? '1' : '0'); } catch { /* private mode */ }
+    chat?.add(on ? '🕊 Modalità pacifica: non spari e nessuno può spararti' : 'Modalità pacifica spenta');
+    renderPause();
+  };
+  const emoteMenu = document.createElement('div');
+  emoteMenu.id = 'emote-menu';
+  emoteMenu.hidden = true;
+  emoteMenu.innerHTML = [['wave', '👋 Saluta'], ['point', '👉 Indica'], ['sit', '🪑 Siediti'], ['dance', '💃 Balla'],
+    ['photo', '📷 Foto'], ['peace', '🕊 Pacifico']]
+    .map(([k, label]) => `<button type="button" data-emote="${k}">${label}</button>`).join('');
+  document.body.appendChild(emoteMenu);
+  const toggleEmoteMenu = (show?: boolean) => { emoteMenu.hidden = show === undefined ? !emoteMenu.hidden : !show; };
+  emoteMenu.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest('button');
+    if (!b) return;
+    toggleEmoteMenu(false);
+    if (b.dataset.emote === 'photo') takePhoto();
+    else if (b.dataset.emote === 'peace') setPeaceful(!peaceful);
+    else startEmote(b.dataset.emote as EmoteKind);
+    if (!touch) lock();
+  });
+  if (touch) {
+    const b = document.createElement('button');
+    b.id = 't-emote'; b.className = 'tb'; b.textContent = '😀';
+    b.addEventListener('touchend', (e) => { e.preventDefault(); toggleEmoteMenu(); });
+    document.body.appendChild(b);
+  }
+  addEventListener('keydown', (e) => {
+    if (!entered || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.repeat) return;
+    if (e.code === 'KeyB') toggleEmoteMenu();
+    else if (e.code === 'Digit1') startEmote('wave');
+    else if (e.code === 'Digit2') startEmote('point');
+    else if (e.code === 'Digit3') startEmote('sit');
+    else if (e.code === 'Digit4') startEmote('dance');
+    else if (emote && ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'KeyC', 'KeyF', 'KeyE'].includes(e.code)) cancelEmote(true);
+  });
+
+  // the pause card's server and social controls: same choices as the loading bar, plus the private
+  // server's time and the peaceful toggle
+  const renderPause = () => {
+    const srv = document.getElementById('p-server');
+    const soc = document.getElementById('p-social');
+    if (!srv || !soc) return;
+    const timeBtns = canSetTime()
+      ? `<div class="prow2"><span>Ora${inPrivate() ? ' per tutti' : ''}:</span>${[['Ciclo', ''], ['Giorno', '11'], ['Tramonto', '18'], ['Notte', '22']]
+          .map(([label, h]) => `<button type="button" data-time="${h}">${label}</button>`).join('')}</div>` : '';
+    srv.innerHTML = `<h2>${roomChoice ? `🔒 Server privato ${showRoomCode(roomChoice)}` : '🌍 Server globale'}</h2>
+      <div class="prow2"><button type="button" data-srv="new">Nuovo server</button>
+      <input id="p-code" placeholder="Codice amico" autocomplete="off" maxlength="40">
+      <button type="button" data-srv="join">Join</button>
+      ${roomChoice ? '<button type="button" data-srv="copy">Copia invito</button><button type="button" data-srv="global">Globale</button>' : ''}</div>${timeBtns}`;
+    soc.innerHTML = `<div class="prow2"><button type="button" data-soc="peace">${peaceful ? '🕊 Pacifico: sì' : '🕊 Pacifico: no'}</button>
+      <button type="button" data-soc="photo">📷 Foto</button>
+      <span class="hint2">B: emote (1 saluta, 2 indica, 3 siediti, 4 balla) · M: amici sulla mappa</span></div>`;
+  };
+  pause.addEventListener('click', (e) => {
+    const el = e.target as HTMLElement;
+    const b = el.closest('button');
+    if (!b || (!b.dataset.srv && !b.dataset.soc && b.dataset.time === undefined)) return;
+    e.stopPropagation();
+    if (b.dataset.time !== undefined) {
+      const h = b.dataset.time === '' ? null : Number(b.dataset.time);
+      if (sync && !devMode) sync.setTime(h === null ? 'real' : 'fixed', h ?? undefined);
+      else setSharedTime(h);
+      chat?.add(`Ora per tutti: ${h === null ? 'ciclo' : `${h}:00`}`);
+    } else if (b.dataset.srv === 'new') chooseRoom(newRoomCode());
+    else if (b.dataset.srv === 'global') chooseRoom(null);
+    else if (b.dataset.srv === 'join') {
+      const code = cleanRoomCode((document.getElementById('p-code') as HTMLInputElement | null)?.value);
+      if (code) chooseRoom(code); else chat?.add('Codice non valido: sono 8 lettere, es. ABCD-EFGH');
+    } else if (b.dataset.srv === 'copy' && roomChoice) {
+      const link = inviteUrl(location.href, roomChoice);
+      if (navigator.clipboard?.writeText) navigator.clipboard.writeText(link).then(() => chat?.add('Invito copiato'), () => prompt('Link di invito', link));
+      else prompt('Link di invito', link);
+    } else if (b.dataset.soc === 'peace') setPeaceful(!peaceful);
+    else if (b.dataset.soc === 'photo') takePhoto();
+  });
+  renderPause();
+
+  // controller and racing wheel (gamepad.ts): a standard pad on foot and in cars, wheel pedals when seated.
+  // X by a car steals/gets in (or gets out), as F does; away from a car X is the editor's pick-up/put-down.
+  const padToast = document.createElement('div');
+  padToast.id = 'pad-toast'; padToast.hidden = true;
+  document.body.appendChild(padToast);
+  let padToastT = 0;
+  const padSay = (msg: string) => {
+    padToast.textContent = msg; padToast.hidden = false;
+    clearTimeout(padToastT); padToastT = window.setTimeout(() => { padToast.hidden = true; }, 3800);
+  };
+  const padAction = (a: PadAction) => {
+    gunAudio.resume(); driving.audio.resume();
+    if (a === 'interact') {
+      if (!driving.interact() && editor.active) dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyG' }));
+    } else if (a === 'reload') gunplay.reload();
+    else if (a === 'view') character.toggleView();
+    else if (a === 'map') toggleMenu();
+    else if (a === 'pause') {
+      if (!touch && document.pointerLockElement) document.exitPointerLock();   // the pause card appears
+      else pause.hidden = false;
+    } else if (a === 'back') {
+      if (bigmap.isOpen) closeMap();
+      else { pause.hidden = true; lock(); }
+    } else if (a === 'voice') voice?.toggle().then(() => micBtn?.classList.toggle('active', voice.enabled));
+    else if (a === 'fly') player.toggleFly();
+    else if (a === 'fire') gunplay.trigger();
+    else if (a === 'autopilot') nav?.toggleAutopilot();
+  };
+  gamepads = new Gamepads({
+    onAction: padAction,
+    say: padSay,
+    seated: () => driving.busy,
+    context: () => {
+      const el = document.activeElement;
+      const typing = el instanceof HTMLTextAreaElement ||
+        (el instanceof HTMLInputElement && ['text', 'search', ''].includes(el.type));
+      if (!entered || startScreen.visible || document.hidden || typing) return 'blocked';
+      if (bigmap.isOpen || !pause.hidden) return 'menu';
+      return 'game';
+    },
+  });
+  mountPadSettings($('pad-settings'), gamepads);
   let poseT = 0, lastPose = '';
   const minimap = params.has('top') || params.has('nomap') ? undefined : new Minimap(orthoTiles, touch, openMap);
   addEventListener('keydown', (e) => {
     if (e.code === 'KeyH') hud.hidden = !hud.hidden;
-    if (devMode && e.code === 'BracketRight') daynight.setHours(daynight.clock.hours + 1);
-    if (devMode && e.code === 'BracketLeft') daynight.setHours(daynight.clock.hours - 1);
-    if (devMode && e.code === 'KeyT') daynight.speed = daynight.speed === 1 ? 240 : 1;
+    if (e.code === 'KeyP' && !e.repeat && !(e.target instanceof HTMLInputElement)) toggleFps();
+    if (devMode && (e.code === 'BracketRight' || e.code === 'BracketLeft' || e.code === 'KeyT')) {
+      timePref = 'auto'; timeBlend = false; showTimePref();   // dev keys drive the shared time directly
+      if (e.code === 'KeyT') { sharedHours = daynight.clock.hours; sharedSpeed = sharedSpeed === 1 ? 240 : 1; }
+      else { sharedHours = daynight.clock.hours + (e.code === 'BracketRight' ? 1 : -1); }
+      applyShared();
+    }
     if (e.target instanceof HTMLInputElement) return;
     if (e.code === 'KeyM') toggleMenu();
+    if (e.code === 'KeyJ' && !e.repeat) nav?.toggleAutopilot();
+    if (e.code === 'KeyK' && !e.repeat) nav?.cancel();
   });
   const goto = params.get('place');
   if (goto) { const p = places.find((pl) => pl.name.toLowerCase().includes(goto.toLowerCase())); if (p) teleport(p); }
@@ -508,13 +927,13 @@ async function main() {
   addEventListener('orientationchange', () => setTimeout(fit, 300));
 
   const timer = new THREE.Timer();
-  let acc = 0, frames = 0, fps = 0, streamT = 0;
+  let streamT = 0;
   // dynamic resolution: the render scale follows the frame time (the way console games hold
   // their frame rate), down fast when frames run long, back up slowly with headroom. The HUD
   // and menus are DOM, so they stay sharp; only the 3D view softens, briefly.
   const drs = new DynamicResolution();
   const drsOn = !params.has('nodrs') && !params.has('near') && !params.has('top');
-  let frameNo = 0, mapT = 1, placeT = 1;
+  let frameNo = 0, mapT = 1, placeT = 1, playersT = 1;
   const texel = (2 * S) / sun.shadow.mapSize.x;
   // ?top=x0,z0,x1,z1: orthographic view straight down on that box, north up, nothing but the scene
   // (scripts/compare_ortho.py puts it side by side with the orthophoto of the same box)
@@ -575,11 +994,31 @@ async function main() {
   function frame() {
     fit();
     timer.update();
-    const dt = Math.min(timer.getDelta(), 0.1);
+    const rawDt = timer.getDelta();
+    const dt = Math.min(rawDt, 0.1);
     const t = timer.getElapsed();
+    const pad = gamepads?.update();
+    if (pad) {
+      player.padStick = pad.move;
+      player.padJump = pad.jump;
+      player.padDive = pad.dive;
+      player.padSprint = pad.sprint;
+      // right stick (or the wheel's paddles): on foot it looks, in a car car/drive.ts reads the
+      // yaw/pitch it moved as a look around the car
+      if (pad.look.x || pad.look.y) {
+        player.yaw -= pad.look.x * dt * 2.6;
+        player.pitch = Math.max(-1.5, Math.min(1.5, player.pitch - pad.look.y * dt * 1.9));
+      }
+      gunplay.aimPad = pad.aim;
+      driving.padInput = pad.drive;
+      driving.padPrompt = pad.kind ?? '';
+      if (driving.driving && pad.drive.handbrake && driving.car && Math.abs(driving.car.speed) > 3) gamepads?.rumble(0.25, 90);
+    }
+    updateEmote();
     gunplay.update(dt);
     player.update(dt);
     driving.update(dt);
+    nav?.update(dt, t);
     character.update(dt);
     fleet.update(dt, player.pos.x, player.pos.z);
     editor.update();
@@ -591,15 +1030,20 @@ async function main() {
       poseT = 0;
       const third = character.enabled && character.thirdPerson && !player.fly;
       const p = { x: +player.pos.x.toFixed(2), y: +(player.pos.y - 1.7).toFixed(2), z: +player.pos.z.toFixed(2),
-        h: +(third ? character.heading : player.yaw).toFixed(3), s: +character.moveSpeed.toFixed(2), fly: player.fly, carry: editor.carryInfo(),
+        h: +(third || emote ? character.heading : player.yaw).toFixed(3), s: +character.moveSpeed.toFixed(2), fly: player.fly, carry: editor.carryInfo(),
         v: !!voice?.enabled, c: wornId, m: player.fly ? undefined : player.mode,
-        a: gunplay.stance ? 1 : undefined, p: gunplay.stance ? +player.pitch.toFixed(2) : undefined, car: driving.pose() };
+        a: gunplay.stance ? 1 : undefined, p: gunplay.stance || emote?.id === EMOTES.point ? +player.pitch.toFixed(2) : undefined,
+        car: driving.pose(), e: emote?.id, q: emote?.seq, peace: peaceful || undefined };
       const k = JSON.stringify(p);
       if (k !== lastPose) { lastPose = k; sync.pose(p); }
     }
     mapT += dt;
-    if (mapT > 0.05) { mapT = 0; minimap?.draw(player.pos.x, player.pos.z, player.yaw, heading(), player.pos.y - terrain.heightAt(player.pos.x, player.pos.z)); }
-    bigmap.update(player.pos.x, player.pos.z, heading());
+    const onMap = sync ? [...sync.players.values()] : [];
+    if (mapT > 0.05) { mapT = 0; minimap?.draw(player.pos.x, player.pos.z, player.yaw, heading(), player.pos.y - terrain.heightAt(player.pos.x, player.pos.z), onMap, nav?.routePoints); }
+    bigmap.setRoute(nav?.routePoints ?? null, nav?.destination ?? null);
+    bigmap.update(player.pos.x, player.pos.z, heading(), onMap);
+    playersT += dt;
+    if (bigmap.isOpen && playersT > 1) { playersT = 0; renderPlayers(); }
     streamT += dt;
     if (streamT > 0.25) {
       streamT = 0;
@@ -626,6 +1070,14 @@ async function main() {
     sun.position.set(fx + ld.x * 600, fy + Math.max(ld.y, 0.05) * 600, fz + ld.z * 600);
     sun.castShadow = sun.castShadow && player.pos.y - fy < 400;
 
+    // the player's own day/night choice: ease toward its hour, then hold it; back on auto, ease to the shared time
+    if (timeBlend || (timePref !== 'auto' && !inPrivate())) {
+      const target = (inPrivate() ? null : preferenceHours(timePref)) ?? sharedTarget();
+      daynight.cycle = false; daynight.speed = 0;
+      daynight.setHours(blendHours(daynight.clock.hours, target, Math.min(rawDt, 0.5)));
+      const delta = Math.abs(((target - daynight.clock.hours + 36) % 24) - 12);
+      if ((timePref === 'auto' || inPrivate()) && delta < 0.02) { timeBlend = false; applyShared(); }
+    }
     daynight.update(dt, t, camera);
     water.mesh.position.set(Math.round(player.pos.x / 2) * 2, 0, Math.round(player.pos.z / 2) * 2);   // the grid's step
     water.update(t, daynight.lightDir, daynight.horizon, sun.intensity / 2.4, daynight.night.value);
@@ -651,9 +1103,9 @@ async function main() {
     }
     if (!topCam) gunplay.drawViewModel(renderer, 1 - daynight.night.value);
 
-    frames++; acc += dt;
-    if (acc > 0.5) { fps = frames / acc; frames = 0; acc = 0; }
+    fpsCounter.frame(rawDt, !hud.hidden);   // the technical panel shows the same reading
     if (!hud.hidden) {
+      const fps = fpsCounter.fps;
       const [e, n] = toUTM(world, player.pos.x, player.pos.z);
       const info = renderer.info;
       hud.textContent = [
@@ -676,7 +1128,7 @@ async function main() {
       placeEl.textContent = best ? best.name : '';
     }
     const lbl = daynight.label + (daynight.speed > 1 ? ' ▸▸' : '');
-    if (clockEl.textContent !== lbl) clockEl.textContent = lbl;
+    if (clockTimeEl.textContent !== lbl) clockTimeEl.textContent = lbl;
     requestAnimationFrame(frame);
   }
   // straight into the game (a returning player), once all of the game above exists. With no click yet the browser
@@ -696,7 +1148,7 @@ async function main() {
     readyToEnter();
   }
   frame();
-  (window as unknown as { __game: unknown }).__game = { player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, fleet, drive: driving };
+  (window as unknown as { __game: unknown }).__game = { player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, fleet, drive: driving, gamepads, navigator: nav, bigmap };
 }
 
 main().catch((e) => {

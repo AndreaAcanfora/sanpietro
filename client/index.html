@@ -3,6 +3,37 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <script>
+      // Size the app to the real screen from the very first paint, before main.ts runs. On iOS the
+      // layout viewport (innerWidth/innerHeight, what position:fixed inset:0 follows) can lag behind
+      // the visual viewport when the phone is rotated or the browser chrome collapses during loading:
+      // the loading image then stopped short of the bottom edge and a band of page background showed
+      // below it. --app-w/--app-h (used in style.css for the full-screen layers) therefore take the
+      // larger of the two viewports. The max() also keeps the on-screen keyboard from shrinking the
+      // app: opening it shrinks only the visual viewport, never innerHeight.
+      (function () {
+        var root = document.documentElement;
+        function sync() {
+          var vv = window.visualViewport;
+          var w = Math.max(window.innerWidth || 0, vv ? vv.width + (vv.offsetLeft || 0) : 0);
+          var h = Math.max(window.innerHeight || 0, vv ? vv.height + (vv.offsetTop || 0) : 0);
+          if (w > 0) root.style.setProperty('--app-w', Math.ceil(w) + 'px');
+          if (h > 0) root.style.setProperty('--app-h', Math.ceil(h) + 'px');
+        }
+        // iOS reports the new size late after a rotation: re-check a few times over the next second
+        function syncSoon() {
+          sync();
+          [50, 150, 300, 600, 1000].forEach(function (ms) { setTimeout(sync, ms); });
+        }
+        sync();
+        addEventListener('resize', sync);
+        addEventListener('orientationchange', syncSoon);
+        if (window.visualViewport) {
+          window.visualViewport.addEventListener('resize', sync);
+          window.visualViewport.addEventListener('scroll', sync);
+        }
+      })();
+    </script>
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="San Pietro" />
@@ -28,8 +59,9 @@
     <div id="rotate">↻<br>Ruota il telefono in orizzontale</div>
     <div id="ios-full" hidden><div class="card"><b>Schermo intero su iPhone</b><br>Safari non lo permette alle pagine: installa il gioco come app.<br><br>1. Tocca <b>Condividi</b> (il quadrato con la freccia)<br>2. <b>Aggiungi alla schermata Home</b><br>3. Apri <b>San Pietro</b> dalla Home: parte a schermo intero<br><br><button>OK</button></div></div>
     <div id="hud"></div>
+    <div id="fps" aria-hidden="true"></div>
     <div id="place"></div>
-    <div id="clock"></div>
+    <button id="clock" type="button" title="Ora per te: ciclo automatico. Tocca per il giorno"><span id="clock-icon" aria-hidden="true">🌓</span><span id="clock-time"></span></button>
     <!-- start screen (start.ts): shown while the island loads behind it; nobody enters before confirming a name and a character -->
     <div id="start">
       <div class="card">
@@ -57,8 +89,11 @@
       <div class="card">
         <h1>Pausa</h1>
         <p id="p-me"></p>
+        <div id="p-server"></div>
+        <div id="p-social"></div>
         <p class="go">Clicca per continuare</p>
         <div id="p-keys"></div>
+        <div id="pad-settings"></div>
         <p class="home">Nome e personaggio si cambiano dalla schermata iniziale. <button id="p-home" type="button" class="link">Esci dalla partita</button></p>
       </div>
     </div>
@@ -72,13 +107,21 @@
         <tr><td>Tasto destro</td><td>mira con la pistola</td></tr>
         <tr><td>Tasto sinistro</td><td>spara · R ricarica</td></tr>
         <tr><td>F</td><td>vicino a un’auto: rubala e sali (o scendi); altrove volo libero</td></tr>
-        <tr><td>In auto</td><td>W/S gas e freno (fermo: retro) · A/D sterzo · Spazio freno a mano · L fari · B clacson · I motore · V visuale</td></tr>
-        <tr><td>M</td><td>mappa e luoghi (anche clic sulla minimappa)</td></tr>
+        <tr><td>In auto</td><td>W/S gas e freno (fermo: retro) · A/D sterzo · Spazio freno a mano · L fari · B clacson · I motore · V visuale · J autopilot</td></tr>
+        <tr><td>M</td><td>mappa e luoghi (anche clic sulla minimappa); tocca un punto della mappa o 📍 accanto a un luogo per impostare la destinazione del navigatore: compare la linea con le frecce a terra</td></tr>
+        <tr><td>J</td><td>autopilot verso la destinazione (al volante o a piedi; anche pulsante nel pannello navigatore, D-pad su, pulsante 12 del volante). Tocca un comando per riprendere il controllo</td></tr>
+        <tr><td>K</td><td>annulla la destinazione del navigatore (anche ✕ nel pannello)</td></tr>
         <tr><td>V</td><td>terza / prima persona</td></tr>
         <tr><td>E</td><td>modifica oggetti: avvicinati, G prendi/posa, X elimina, N nuovo</td></tr>
         <tr><td>Invio</td><td>scrivi in chat</td></tr>
         <tr><td>T</td><td>microfono: parla con chi ti è vicino (fino a 12 m)</td></tr>
         <tr><td>H</td><td>pannello tecnico</td></tr>
+        <tr><td>Controller</td><td>stick sinistro muoviti, stick destro camera, A salta, B tuffati (in auto scendi), X ruba/sali e scendi dall’auto, Y visuale, RB o L3 corri, LT mira, RT spara, LB ricarica, Back mappa, Start pausa, R3 volo, D-pad giù microfono; in auto stick sterza, RT gas, LT freno e retro, A freno a mano, D-pad su autopilot</td></tr>
+        <tr><td>Volante</td><td>in auto: volante sterza, pedali gas e freno, pulsante 0 freno a mano, X scendi, Y visuale, palette guarda a sinistra/destra, pulsante 12 autopilot, Back mappa, Start pausa; sensibilità, zone morte, inversione e calibrazione pedali nella scheda Pausa</td></tr>
+        <tr><td>P</td><td>contatore FPS: mostra o nascondi (sul telefono: pulsante FPS)</td></tr>
+        <tr><td>O</td><td>ora per te: 🌓 ciclo automatico, ☀️ giorno, 🌙 notte (anche toccando il simbolo accanto all’orologio; cambia solo la tua vista, non quella degli altri). In un server privato cambia l’ora per tutti</td></tr>
+        <tr><td>B / 1–4</td><td>emote: 1 saluta, 2 indica, 3 siediti (su una panchina o sedia vicina, o a terra), 4 balla; muoviti per smettere</td></tr>
+        <tr><td>Server</td><td>si parte sul server globale; in alto nel caricamento <b>Nuovo server</b> crea un server privato con un codice da dare agli amici, <b>Join</b> entra con il loro codice. Nel privato Y cambia l’ora per tutti. Dalla pausa: server, ora e modalità pacifica 🕊</td></tr>
       </table>
     </template>
     <div id="places" hidden></div>

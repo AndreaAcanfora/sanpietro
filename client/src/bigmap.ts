@@ -1,4 +1,4 @@
-import { playerArrow, type OrthoTiles } from './minimap';
+import { drawPlayerMarker, playerArrow, playerColor, type MapPlayer, type OrthoTiles } from './minimap';
 import { drawPoi, POIS, type Poi } from './poi';
 
 const MIN_K = 0.04, MAX_K = 4;   // pixels per metre: the whole island … a few metres
@@ -16,6 +16,9 @@ export class BigMap {
   readonly panel: HTMLElement;
   /** ✕, Esc */
   onClose?: () => void;
+  /** a tap/click on the map (not a drag): set the navigator destination there */
+  onPick?: (x: number, z: number) => void;
+  private route: { points: { x: number; z: number }[]; dest: { x: number; z: number } | null } | null = null;
   private cv: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
   private cx = 0; private cz = 0; private k = START_K;
@@ -32,7 +35,8 @@ export class BigMap {
       <button type="button" class="close" title="Chiudi (M, Esc)">✕</button>
       <div class="zoom"><button type="button" data-z="in" title="Avvicina">+</button><button type="button" data-z="out" title="Allontana">−</button><button type="button" data-z="me" title="Torna su di te">⌖</button></div>
       <div class="legend">${POIS.map((_, i) => `<button type="button" data-poi="${i}"><canvas width="44" height="44"></canvas><span><b></b><small></small></span></button>`).join('')}</div>
-      <div class="scale"><i></i><span></span></div></div><div class="side"><p class="attr"></p></div>`;
+      <div class="scale"><i></i><span></span></div>
+      <div class="nav-hint">🧭 Tocca un punto per impostare la destinazione · trascina per spostare la mappa</div></div><div class="side"><p class="attr"></p></div>`;
     document.body.appendChild(this.el);
     this.panel = this.el.querySelector('.side')!;
     this.cv = this.el.querySelector('.area > canvas')!;
@@ -48,7 +52,7 @@ export class BigMap {
       b.addEventListener('click', () => this.goTo(p));
     });
     // the imagery's sources, as their licences ask (the far image has Sentinel-2 around the orthophoto)
-    this.el.querySelector('.attr')!.textContent = tiles.world.attribution.filter((a) => /ortho|sentinel/i.test(a)).join(' · ');
+    this.el.querySelector('.attr')!.textContent = tiles.world.attribution.filter((a) => /ortho|sentinel/i.test(a)).join(' · ') + ' · Strade del navigatore: © OpenStreetMap contributors (ODbL)';
     this.el.querySelector('.close')!.addEventListener('click', () => this.onClose?.());
     this.el.querySelectorAll<HTMLButtonElement>('.zoom button').forEach((b) => b.addEventListener('click', () => {
       const z = b.dataset.z;
@@ -58,11 +62,15 @@ export class BigMap {
     // wheel and double click zoom where the pointer is; drag moves; two fingers pinch
     this.cv.addEventListener('wheel', (e) => { e.preventDefault(); this.zoomAt(Math.exp(-e.deltaY * 0.0015), e.offsetX, e.offsetY); }, { passive: false });
     this.cv.addEventListener('dblclick', (e) => this.zoomAt(2, e.offsetX, e.offsetY));
+    let downAt: { x: number; y: number; t: number } | null = null;
+    let pickT = 0;
     this.cv.addEventListener('pointerdown', (e) => {
       this.cv.setPointerCapture(e.pointerId);
       this.pointers.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
-      if (this.pointers.size === 2) this.pinch = { d: this.spread(), k: this.k };
+      if (this.pointers.size === 1) downAt = { x: e.offsetX, y: e.offsetY, t: performance.now() };
+      if (this.pointers.size === 2) { this.pinch = { d: this.spread(), k: this.k }; downAt = null; }
     });
+    this.cv.addEventListener('dblclick', () => clearTimeout(pickT));
     this.cv.addEventListener('pointermove', (e) => {
       const last = this.pointers.get(e.pointerId);
       if (!last) return;
@@ -74,7 +82,21 @@ export class BigMap {
         this.zoomAt(this.pinch.k * this.spread() / this.pinch.d / this.k, (a.x + b.x) / 2, (a.y + b.y) / 2);
       }
     });
-    const up = (e: PointerEvent) => { this.pointers.delete(e.pointerId); if (this.pointers.size < 2) this.pinch = undefined; };
+    const up = (e: PointerEvent) => {
+      const wasTap = downAt && this.pointers.size === 1
+        && Math.hypot(e.offsetX - downAt.x, e.offsetY - downAt.y) < 7
+        && performance.now() - downAt.t < 600;
+      downAt = null;
+      this.pointers.delete(e.pointerId);
+      if (this.pointers.size < 2) this.pinch = undefined;
+      if (wasTap && e.type === 'pointerup') {
+        // a tap sets the destination; wait a beat so a double click still just zooms
+        const wx = this.cx + (e.offsetX - this.cv.clientWidth / 2) / this.k;
+        const wz = this.cz + (e.offsetY - this.cv.clientHeight / 2) / this.k;
+        clearTimeout(pickT);
+        pickT = window.setTimeout(() => this.onPick?.(wx, wz), 280);
+      }
+    };
     this.cv.addEventListener('pointerup', up);
     this.cv.addEventListener('pointercancel', up);
     addEventListener('keydown', (e) => { if (this.isOpen && e.code === 'Escape') this.onClose?.(); });
@@ -88,12 +110,16 @@ export class BigMap {
     this.el.hidden = false;
   }
   close() { this.el.hidden = true; this.pointers.clear(); this.pinch = undefined; }
+  /** the navigator's route and destination, drawn over the orthophoto */
+  setRoute(points: { x: number; z: number }[] | null, dest: { x: number; z: number } | null) {
+    this.route = points || dest ? { points: points ?? [], dest } : null;
+  }
 
   /** every frame while open: the player moves on, tiles arrive */
-  update(x: number, z: number, heading: number) {
+  update(x: number, z: number, heading: number, players: readonly MapPlayer[] = []) {
     if (!this.isOpen) return;
     this.me = { x, z, heading };
-    this.draw();
+    this.draw(players);
   }
 
   private spread() { const [a, b] = [...this.pointers.values()]; return Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)); }
@@ -104,7 +130,7 @@ export class BigMap {
   }
   private goTo(p: Poi) { this.cx = p.x; this.cz = p.z; this.k = Math.max(this.k, 2); }
 
-  private draw() {
+  private draw(players: readonly MapPlayer[] = []) {
     const dpr = Math.min(devicePixelRatio, 2);
     const W = this.cv.clientWidth, H = this.cv.clientHeight;
     if (!W || !H) return;
@@ -126,6 +152,22 @@ export class BigMap {
           if (im) c.drawImage(im, sx(ix * T), sy(-(iy + 1) * T), T * k + 0.5, T * k + 0.5);
         }
       }
+    }
+    // the navigator route: a blue line with a white casing, and the destination pin
+    if (this.route && this.route.points.length > 1) {
+      for (const [w, col] of [[7, 'rgba(255,255,255,.9)'], [4.5, '#1a7bff']] as const) {
+        c.beginPath();
+        this.route.points.forEach((p, i) => { const px = sx(p.x), py = sy(p.z); if (i) c.lineTo(px, py); else c.moveTo(px, py); });
+        c.lineWidth = w; c.strokeStyle = col; c.lineJoin = 'round'; c.lineCap = 'round'; c.stroke();
+      }
+    }
+    if (this.route?.dest) {
+      const px = sx(this.route.dest.x), py = sy(this.route.dest.z);
+      c.beginPath(); c.arc(px, py - 14, 9, 0, Math.PI * 2);
+      c.fillStyle = '#ff4b3e'; c.fill(); c.lineWidth = 2; c.strokeStyle = '#fff'; c.stroke();
+      c.beginPath(); c.moveTo(px - 6, py - 8); c.lineTo(px + 6, py - 8); c.lineTo(px, py + 2); c.closePath();
+      c.fillStyle = '#ff4b3e'; c.fill();
+      c.beginPath(); c.arc(px, py - 14, 3.5, 0, Math.PI * 2); c.fillStyle = '#fff'; c.fill();
     }
     // the points of interest, named: the name to the right of the icon, or left, below, above if that one would
     // cover another; zoomed out, a name with no room is left out
@@ -150,6 +192,42 @@ export class BigMap {
       taken.push([at[0] - 2, at[1] - 9, at[0] + w + 2, at[1] + 9]);
       c.lineWidth = 3.5; c.strokeStyle = 'rgba(0,0,0,.75)'; c.strokeText(p.name, at[0], at[1]);
       c.fillStyle = '#fff'; c.fillText(p.name, at[0], at[1]);
+    }
+    // the other players: the 50 nearest to us in view, farther ones first so the near markers stay on top; a small
+    // arrow in their colour at the disc's edge shows where they face without hiding the initials
+    const pr = k < 0.2 ? 9 : 11;
+    const others = players
+      .filter((p) => !p.dead && Number.isFinite(p.x) && Number.isFinite(p.z))
+      .map((p) => ({ p, px: sx(p.x!), py: sy(p.z!), d: Math.hypot(p.x! - this.me.x, p.z! - this.me.z) }))
+      .filter(({ px, py }) => px > -40 && py > -40 && px < W + 40 && py < H + 40)
+      .sort((a, b) => a.d - b.d).slice(0, 50);
+    for (const { p, px, py } of [...others].reverse()) {
+      drawPlayerMarker(c, p, px, py, pr);
+      if (Number.isFinite(p.h)) {
+        c.save(); c.translate(px, py); c.rotate(-p.h!); c.translate(0, -pr + 1);
+        playerArrow(c, 0.5, playerColor(p.id));
+        c.restore();
+      }
+      taken.push([px - pr - 3, py - pr - 3, px + pr + 3, py + pr + 3]);
+    }
+    // names only zoomed in enough to read them, at most 12 and nearest first, dodging everything already taken
+    if (k >= 0.2) {
+      c.font = '600 12px system-ui'; c.textAlign = 'start'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+      let labelled = 0;
+      for (const { p, px, py } of others) {
+        if (labelled >= 12) break;
+        const chars = [...p.name.trim()];
+        if (!chars.length) continue;
+        const name = chars.length > 16 ? `${chars.slice(0, 16).join('')}…` : chars.join('');
+        const w = c.measureText(name).width;
+        const at = [[px + pr + 5, py], [px - pr - 5 - w, py], [px - w / 2, py + pr + 11], [px - w / 2, py - pr - 11]]
+          .find(([x, y]) => !hits([x - 2, y - 9, x + w + 2, y + 9]));
+        if (!at) continue;
+        labelled++;
+        taken.push([at[0] - 2, at[1] - 9, at[0] + w + 2, at[1] + 9]);
+        c.lineWidth = 3.5; c.strokeStyle = 'rgba(0,0,0,.75)'; c.strokeText(name, at[0], at[1]);
+        c.fillStyle = '#fff'; c.fillText(name, at[0], at[1]);
+      }
     }
     // the player: a ring and the arrow, in the game's amber (white arrows read as the mouse pointer)
     c.save();
