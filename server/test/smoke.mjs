@@ -117,6 +117,44 @@ check('compact keeps the map', r.status === 200 && st.added.some((a) => a.id ===
 r = await fetch(`${BASE}/admin/compact?days=0`, { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}` } });
 check('compact needs days >= 1', r.status === 400);
 
+// passengers: at most four people in a car (driver + 3), the server assigns the seats (car/seats.ts)
+adm.ws.close(); v2.ws.close(); await sleep(200);
+v.ws.send(JSON.stringify({ t: 'pose', x: 3329, y: 3.8, z: -682.9, h: 0, s: 0, car: { ...inCar, v: 0 } }));
+await sleep(200);
+const riders = [];
+for (let i = 0; i < 4; i++) {
+  const r = await open(`rider${i}`); riders.push(r); await sleep(150);
+  r.ws.send(JSON.stringify({ t: 'pose', x: 3331, y: 2.1, z: -682.9, h: 0, s: 0 }));
+  await sleep(100);
+  r.ws.send(JSON.stringify({ t: 'seat', car: 'gar1' }));
+  await sleep(200);
+}
+const acks = riders.map((r) => r.msgs.filter((m) => m.t === 'seat').pop());
+check('three passengers seated, the fifth person refused full',
+  acks.slice(0, 3).every((a, i) => a?.ok && a.seat === i + 1) && acks[3]?.ok === false && acks[3]?.why === 'full', JSON.stringify(acks));
+check('passengers told to everybody', watcher.msgs.filter((m) => m.t === 'seats').pop()?.list?.length === 3);
+// a passenger's pose carries the seat the server gave, not one the client claims
+riders[0].ws.send(JSON.stringify({ t: 'pose', x: 3329, y: 3.8, z: -682.9, h: 0, s: 0, ride: { id: 'hack', seat: 3 } }));
+await sleep(300);
+check('ride in a pose is the server\'s', watcher.msgs.filter((m) => m.t === 'pose' && m.ride).pop()?.ride?.seat === 1);
+// getting out frees the seat; a moving car takes nobody
+riders[0].ws.send(JSON.stringify({ t: 'seat', car: null }));
+await sleep(200);
+v.ws.send(JSON.stringify({ t: 'pose', x: 3329, y: 3.8, z: -682.9, h: 0, s: 0, car: { ...inCar, v: 8 } }));
+await sleep(200);
+riders[3].ws.send(JSON.stringify({ t: 'seat', car: 'gar1' }));
+await sleep(200);
+check('moving car refused', riders[3].msgs.filter((m) => m.t === 'seat').pop()?.why === 'moving');
+// nor while the driver is still sliding over from the passenger seat (#116, step 11: seat 1 is theirs then)
+v.ws.send(JSON.stringify({ t: 'pose', x: 3329, y: 3.8, z: -682.9, h: 0, s: 0, car: { ...inCar, st: 11, v: 0 } }));
+await sleep(200);
+riders[3].ws.send(JSON.stringify({ t: 'seat', car: 'gar1' }));
+await sleep(200);
+check('boarding refused while driver slides over', riders[3].msgs.filter((m) => m.t === 'seat').pop()?.why === 'no-driver');
+for (const r of riders) r.ws.close();
+await sleep(300);
+check('disconnect frees the seats', watcher.msgs.filter((m) => m.t === 'seats').pop()?.list?.length === 0);
+
 for (const c of [adm, v, v2, watcher]) c.ws.close();
 console.log(results.join('\n'));
 process.exit(results.some((x) => x.startsWith('FAIL')) ? 1 : 0);

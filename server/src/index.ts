@@ -12,6 +12,11 @@
  *                                Cars (client/src/car/steal.ts): a pose carries `car` while its player steals, drives or leaves one;
  *                                client { t:'car', id, x, y, z, yaw } (a car left there), server { t:'car', id, x, y, z, yaw } and on
  *                                connecting { t:'cars', list }. The server keeps where the cars were left (kv 'cars').
+ *                                Passengers (client/src/car/seats.ts): at most four people in a car. Client { t:'seat', car }
+ *                                asks for a passenger seat in a car somebody drives (stopped, beside it), { t:'seat', car:null }
+ *                                gives it up; server { t:'seat', ok, car, seat?, why? } answers and { t:'seats', car, list }
+ *                                tells everybody who the passengers are. A passenger's pose carries `ride` { id, seat }, put
+ *                                there by the server (the seat it assigned), never taken from the client.
  *                                Presence (players, poses with the character picked `c`, carried objects) and chat are relayed, not stored.
  * GET  /state                    current edits (JSON)
  * POST /auth/google              { credential } (a Google ID token, client/src/account.ts) → { token, profile }: a session
@@ -32,6 +37,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { applyOp, emptyEdits, invalid, type Edits, type Op } from '../../client/src/edits';
 import { applyHit, canRespawn, canShoot, newFighter, pickSpawn, respawn, type Fighter } from '../../client/src/combat';
 import { cleanCar, cleanLeft, type CarPose, type LeftCar } from '../../client/src/car/steal';
+import { boardRefusal, SeatBook, type RidePose } from '../../client/src/car/seats';
 import { cleanProfile, GOOGLE_CERTS, googleKeys, newSession, sessionHash, verifyIdToken, type KeyLookup, type Profile } from './google';
 
 /** GOOGLE_CLIENT_ID: the OAuth client id of the game (the same as the game's VITE_GOOGLE_CLIENT_ID; several, comma
@@ -74,7 +80,7 @@ interface Att {
 /** time of day for everybody: 'real' is the game's cycle of day and night (client/src/cycle.ts, from the clock), or a
  * fixed hour set by the admin */
 interface TimeState { mode: 'real' | 'fixed'; hours?: number }
-interface Pose { x: number; y: number; z: number; h: number; s: number; fly?: boolean; carry?: unknown; v?: boolean; c?: string; m?: number; a?: number; p?: number; car?: CarPose }
+interface Pose { x: number; y: number; z: number; h: number; s: number; fly?: boolean; carry?: unknown; v?: boolean; c?: string; m?: number; a?: number; p?: number; car?: CarPose; ride?: RidePose }
 /** constant-time comparison with the admin token (no early exit that would leak how much of a guess is right) */
 function isAdmin(given: unknown, token: string | undefined): boolean {
   if (!token || typeof given !== 'string' || !given) return false;
@@ -123,6 +129,8 @@ export class Island extends DurableObject<Env> {
   private time: TimeState = { mode: 'real' };
   /** cars left by the players, by id, oldest first */
   private cars = new Map<string, LeftCar>();
+  /** who the passengers of each car are (in memory only: a seat ends with the connection) */
+  private seats = new SeatBook();
   // per network address, in memory (reset when the object is evicted: these are rate limits, not records)
   private ipOps = new Map<string, number[]>();
   private ipRemoves = new Map<string, number[]>();
@@ -181,6 +189,7 @@ export class Island extends DurableObject<Env> {
         .map((a) => ({ id: a.id, name: a.name, ...a.pose, hp: a.f.hp, dead: a.f.deadAt > 0 }));
       server.send(JSON.stringify({ t: 'players', list }));
       if (this.cars.size) server.send(JSON.stringify({ t: 'cars', list: [...this.cars.values()] }));
+      for (const car of this.seats.occupied()) server.send(JSON.stringify({ t: 'seats', car, list: this.seats.list(car) }));
       this.online();
       return new Response(null, { status: 101, webSocket: client });
     }
@@ -298,6 +307,10 @@ export class Island extends DurableObject<Env> {
         c: clip(p.c, 24) || undefined, m: Number.isInteger(p.m) && p.m! >= 0 && p.m! <= 3 ? p.m : undefined,
         a: p.a === 1 ? 1 : undefined, p: typeof p.p === 'number' && Number.isFinite(p.p) ? Math.max(-1.6, Math.min(1.6, p.p)) : undefined,
         car: cleanCar(p.car) };
+      // a passenger's seat is the server's to say (car/seats.ts); driving a car oneself gives the seat up
+      if (att.pose.car) this.freeSeat(ws, att);
+      const held = this.seats.seatOf(att.id);
+      if (held) att.pose.ride = { id: held.car, seat: held.seat };
       att.f.pose = { x: p.x, y: p.y, z: p.z };
       ws.serializeAttachment(att);
       if (att.joined) this.broadcast({ t: 'pose', id: att.id, ...att.pose }, ws);
@@ -334,7 +347,7 @@ export class Island extends DurableObject<Env> {
       ws.serializeAttachment(att);
       target.serializeAttachment(ta);
       this.broadcast({ t: 'hp', id: ta.id, hp: ta.f.hp, by: att.id, part: m.part });
-      if (r.killed) this.broadcast({ t: 'kill', id: ta.id, by: att.id, part: m.part });
+      if (r.killed) { this.freeSeat(target, ta); this.broadcast({ t: 'kill', id: ta.id, by: att.id, part: m.part }); }
       return;
     }
     if (msg.t === 'respawn') {                      // dead long enough: born again where nobody is waiting
@@ -346,6 +359,27 @@ export class Island extends DurableObject<Env> {
       respawn(att.f, now);
       ws.serializeAttachment(att);
       this.broadcast({ t: 'spawn', id: att.id, i });
+      return;
+    }
+    if (msg.t === 'seat') {                         // a passenger seat in a car somebody drives (car/seats.ts)
+      const car = (msg as { car?: unknown }).car;
+      if (car === null) { this.freeSeat(ws, att); ws.send(JSON.stringify({ t: 'seat', ok: true, car: '' })); return; }
+      if (!att.joined || typeof car !== 'string' || !/^[0-9a-z_]{1,16}$/.test(car)) return;
+      const driver = this.ctx.getWebSockets().map((w) => w.deserializeAttachment() as Att | null)
+        .find((a) => a && a.id !== att.id && a.pose?.car?.id === car);
+      const dc = driver?.pose?.car;
+      const why = boardRefusal({
+        driverStep: dc?.st, speed: dc?.v ?? 0, kind: dc?.k ?? '',
+        dist: att.pose && dc ? Math.hypot(att.pose.x - dc.x, att.pose.z - dc.z) : Infinity,
+        passengers: this.seats.passengers(car), seated: !!this.seats.seatOf(att.id),
+        driving: !!att.pose?.car, dead: att.f.deadAt > 0,
+      });
+      const seat = why ? undefined : this.seats.take(att.id, car, dc!.k);
+      if (seat === undefined) { ws.send(JSON.stringify({ t: 'seat', ok: false, car, why: why ?? 'full' })); return; }
+      if (att.pose) att.pose.ride = { id: car, seat };
+      ws.serializeAttachment(att);
+      ws.send(JSON.stringify({ t: 'seat', ok: true, car, seat }));
+      this.broadcast({ t: 'seats', car, list: this.seats.list(car) });
       return;
     }
     if (msg.t === 'car') {                          // a car left somewhere: kept there for everybody
@@ -399,8 +433,17 @@ export class Island extends DurableObject<Env> {
     return this.ctx.getWebSockets().find((w) => (w.deserializeAttachment() as Att | null)?.id === id);
   }
 
+  /** give up the passenger seat a player holds (got out, died, left, drives now) and tell everybody */
+  private freeSeat(ws: WebSocket, att: Att) {
+    const held = this.seats.release(att.id);
+    if (!held) return;
+    if (att.pose) delete att.pose.ride;
+    try { ws.serializeAttachment(att); } catch { /* already closed */ }
+    this.broadcast({ t: 'seats', car: held.car, list: this.seats.list(held.car) });
+  }
   private left(ws: WebSocket) {
     const att = ws.deserializeAttachment() as Att | null;
+    if (att) this.freeSeat(ws, att);                // a passenger who leaves frees the seat; the driver leaving leaves the passengers seated
     if (att?.joined) this.broadcast({ t: 'leave', id: att.id, name: att.name }, ws);
     // gone in a car: it stays where it was
     const c = att?.pose?.car;

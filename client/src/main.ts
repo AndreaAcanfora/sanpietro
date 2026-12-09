@@ -434,6 +434,10 @@ async function main() {
     blocked: () => editor.active || !menu.hidden || !!editor.carryInfo() || bigmap.isOpen,
     dead: () => gunplay.dead,
     left: sync ? (c) => sync.leftCar(c) : undefined,
+    // passengers (car/seats.ts): who drives what, and the server assigns the seats
+    others: sync ? () => [...sync.players.values()] : undefined,
+    seat: sync ? (car) => sync.seatRequest(car) : undefined,
+    online: sync ? () => sync.connected : undefined,
   });
   const driving = drive;
   gunplay.onBorn = (where) => { terrain.update(player.pos.x, player.pos.z); walls.update(player.pos.x, player.pos.z); chat?.add(`Sei rinato: ${where}`); };
@@ -461,6 +465,8 @@ async function main() {
     sync.onReload = (id) => others.reloading(id);
     // cars the players left about the island (all of them on connecting): there, with their window broken
     sync.onCars = (list) => fleet.placeLeft(list.filter((c) => c.id !== driving.parked?.id));
+    // the server's answer to a request for a passenger seat
+    sync.onSeat = (ok, car, seat, why) => driving.seatAck(ok, car, seat, why);
     chat.onSend = (t) => sync.chat(t);
     if (sync.connected) sync.onPlayers([...sync.players.values()]);   // already connected while loading
   }
