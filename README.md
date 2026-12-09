@@ -100,11 +100,14 @@ The first load downloads about 30-60 MB around the start point; the rest streams
   and a panel with the next turn, distance and time left guide you there; off-road destinations snap to the
   nearest road and say so, and the route re-computes if you stray. `J` (the panel button, D-pad up, wheel
   button 12) engages the autopilot: in a car — driver only, passengers just ride — it steers and works the
-  pedals through the ordinary driving controls, slows for bends, junctions and people/cars ahead, stops at
-  the destination on the handbrake, and hands back instantly on any manual input, an impact or a lasting
-  obstacle; on foot it walks the line. `K` or ✕ cancels the destination. Limits: the graph is OSM's, so a
-  track or service road can be rougher than it looks, parked cars and walls are only avoided by stopping,
-  and there is no traffic to overtake.
+  pedals through the ordinary driving controls, slows for bends and junctions, stops at the destination on
+  the handbrake, and hands back instantly on any manual input, an impact or a lasting obstacle; on foot it
+  walks the line. `K` or ✕ cancels the destination. On narrow streets the parked row stands almost on the
+  OSM centreline, so the route prefers wider roads for a reasonable detour, the line is smoothed down the
+  middle of the carriageway, and the autopilot offsets from the line to squeeze slowly past parked cars
+  (staggered rows included) instead of stopping for each one; it still waits behind people and moving
+  cars, and hands back when the street is truly closed. Limits: the graph is OSM's, so a track or service
+  road can be rougher than it looks, walls are not planned around, and there is no traffic to overtake.
 - **Start screen** (`client/src/start.ts`): name and character are chosen and confirmed while the island loads
   behind it, and nobody enters the game without both; later visits show them with *Impostazioni* to change them.
   They cannot change during a game. With **Google sign-in** they are kept in the player's account on the game

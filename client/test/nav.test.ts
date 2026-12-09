@@ -123,7 +123,7 @@ describe('Autopilot', () => {
   it('brakes for somebody in front', () => {
     const ap = new Autopilot(); ap.engage();
     const out = ap.step(straight(), { x: 0, z: -20, yaw: 0, speed: 8, dt: 0.1, manual: false, obstacle: 9 });
-    expect(out.targetSpeed).toBeLessThan(3);
+    expect(out.targetSpeed).toBeLessThan(4.5);   // braking curve down to a halt behind them
     expect(out.controls.brake).toBeGreaterThan(0);
   });
 
@@ -165,5 +165,134 @@ describe('the real island graph (pipeline/overrides/nav.json)', () => {
     const sea = g.route(3314, -649, 5200, -650, 'foot');      // out in the harbour: snap to shore
     expect(sea).not.toBeNull();
     expect(sea!.goalSnap).toBeGreaterThan(100);
+  });
+});
+
+describe('Autopilot past parked cars', () => {
+  // a simple kinematic car fed by the autopilot's controls, north along the straight route
+  const drive = (obstacles: { x: number; z: number; kind: 'person' | 'parked' | 'moving'; yaw?: number }[], seconds = 60) => {
+    const ap = new Autopilot(); ap.engage();
+    let x = 0, z = 0, yaw = 0, speed = 0, minGap = Infinity, sawAvoid = false, last = null as ReturnType<Autopilot['step']> | null;
+    for (let t = 0; t < seconds; t += 0.05) {
+      last = ap.step(straight(400), { x, z, yaw, speed, dt: 0.05, manual: false, obstacles });
+      sawAvoid ||= last.avoiding;
+      if (last.status !== 'driving') break;
+      speed = Math.max(0, speed + (last.controls.accel * 3.2 - last.controls.brake * 5.5 - speed * 0.08) * 0.05);
+      if (last.controls.handbrake) speed = Math.max(0, speed - 4 * 0.05);
+      yaw += last.controls.steer * Math.min(speed, 6) * 0.16 * 0.05 * (speed > 0.2 ? 1 : 0);
+      x += -Math.sin(yaw) * speed * 0.05;
+      z += -Math.cos(yaw) * speed * 0.05;
+      for (const o of obstacles) if (o.kind === 'parked')
+        minGap = Math.min(minGap, Math.hypot(x - o.x, z - o.z));
+    }
+    return { x, z, speed, minGap, sawAvoid, last };
+  };
+  const parked = (x: number, z: number) => ({ x, z, kind: 'parked' as const, yaw: 0 });
+
+  it('does not stop for a parked car well clear of the line', () => {
+    const ap = new Autopilot(); ap.engage();
+    const out = ap.step(straight(), { x: 0, z: -20, yaw: 0, speed: 6, dt: 0.1, manual: false, obstacles: [parked(3.6, -38)] });
+    expect(out.waiting).toBe(false);
+    expect(out.avoiding).toBe(false);
+    expect(out.targetSpeed).toBeGreaterThan(5);
+  });
+
+  it('slows and steers around a parked car encroaching on the centreline, instead of stopping', () => {
+    const ap = new Autopilot(); ap.engage();
+    // parked row centre ~1.1 m right of the centreline, as on Carloforte's narrow streets
+    const out = ap.step(straight(), { x: 0, z: -20, yaw: 0, speed: 5, dt: 0.5, manual: false, obstacles: [parked(1.1, -38)] });
+    expect(out.waiting).toBe(false);
+    expect(out.avoiding).toBe(true);
+    expect(out.laneOffset).toBeGreaterThan(0.2);        // offset left, away from the parked car
+    expect(out.controls.steer).toBeGreaterThan(0);
+    expect(out.targetSpeed).toBeGreaterThan(1);         // creeping past, not stopped
+    expect(out.targetSpeed).toBeLessThan(4.5);
+  });
+
+  it('drives past a whole parked row and rejoins the line afterwards', () => {
+    const row = Array.from({ length: 8 }, (_, i) => parked(1.1, -40 - i * 13));
+    const r = drive(row, 90);
+    expect(r.sawAvoid).toBe(true);
+    expect(r.z).toBeLessThan(-170);                     // got past the row, never gave up
+    expect(r.minGap).toBeGreaterThan(1.7);              // and never touched a parked car
+    expect(Math.abs(r.x)).toBeLessThan(1.2);            // back near the centreline
+  });
+
+  it('weaves past staggered parked cars on alternate sides', () => {
+    const row = Array.from({ length: 6 }, (_, i) => parked(i % 2 ? -1.3 : 1.3, -40 - i * 22));
+    const r = drive(row, 90);
+    expect(r.z).toBeLessThan(-180);
+    expect(r.minGap).toBeGreaterThan(1.6);
+  });
+
+  it('waits when parked cars close the street on both sides', () => {
+    const ap = new Autopilot(); ap.engage();
+    const out = ap.step(straight(), {
+      x: 0, z: -30, yaw: 0, speed: 3, dt: 0.1, manual: false,
+      obstacles: [parked(1.1, -40), parked(-1.1, -40)],
+    });
+    expect(out.waiting).toBe(true);
+    expect(out.targetSpeed).toBeLessThan(2.5);   // braking to a halt short of them
+  });
+
+  it('waits behind a person and never squeezes past them', () => {
+    const ap = new Autopilot(); ap.engage();
+    const out = ap.step(straight(), {
+      x: 0, z: -20, yaw: 0, speed: 6, dt: 0.5, manual: false,
+      obstacles: [{ x: 0.8, z: -32, kind: 'person' }],
+    });
+    expect(out.waiting).toBe(true);
+    expect(out.avoiding).toBe(false);
+    expect(out.targetSpeed).toBeLessThan(4.5);   // braking curve down to a halt behind them
+    expect(out.controls.brake).toBeGreaterThan(0);
+  });
+
+  it('does not false-stop for parked cars on a bend', () => {
+    const bend: Route = {
+      mode: 'car', distance: 200, duration: 30, startSnap: 0, goalSnap: 0, goal: { x: 100, z: -100 },
+      points: [{ x: 0, z: 0, speedKmh: 30, cls: 'residential' }, { x: 0, z: -100, speedKmh: 30, cls: 'residential' }, { x: 100, z: -100, speedKmh: 30, cls: 'residential' }],
+    };
+    const ap = new Autopilot(); ap.engage();
+    // parked row on the outside of the bend and along the next street, clear of the line
+    const out = ap.step(bend, {
+      x: 0, z: -78, yaw: 0, speed: 5, dt: 0.1, manual: false,
+      obstacles: [parked(-3.4, -102), parked(30, -103.4), parked(45, -103.4)],
+    });
+    expect(out.waiting).toBe(false);
+    expect(out.targetSpeed).toBeGreaterThan(2);
+  });
+
+  it('does not brake for a moving car in the opposite lane', () => {
+    const ap = new Autopilot(); ap.engage();
+    const out = ap.step(straight(), {
+      x: 0, z: -20, yaw: 0, speed: 6, dt: 0.1, manual: false,
+      obstacles: [{ x: -3.2, z: -36, kind: 'moving', yaw: Math.PI }],
+    });
+    expect(out.waiting).toBe(false);
+    expect(out.targetSpeed).toBeGreaterThan(5);
+  });
+});
+
+describe('routing prefers wider streets', () => {
+  // direct narrow residential street vs a slightly longer wide tertiary detour
+  const wide: NavData = {
+    version: 1, names: [''], classes: ['residential', 'tertiary'],
+    nodes: [[0, 0], [100, 0], [50, -24], [200, 0], [-100, 0]],
+    edges: [
+      [0, 1, 3, 30, 0, 0],       // 100 m residential
+      [0, 2, 3, 30, 0, 1],       // ~55 m tertiary
+      [2, 1, 3, 30, 0, 1],       // ~55 m tertiary
+      [1, 3, 3, 30, 0, 0],       // onward, residential only
+      [4, 0, 3, 30, 0, 1],       // approach on the wide road
+    ],
+  };
+  it('takes the wider road for a reasonable detour', () => {
+    const r = new NavGraph(wide).route(-100, 0, 100, 0, 'car')!;
+    expect(r.points.some((p) => p.z < -10)).toBe(true);
+  });
+  it('still reaches a destination only served by a narrow street', () => {
+    const r = new NavGraph(wide).route(0, 0, 200, 0, 'car')!;
+    expect(r).not.toBeNull();
+    expect(r.goal).toEqual({ x: 200, z: 0 });
   });
 });
