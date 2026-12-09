@@ -1,7 +1,17 @@
-html, body { margin: 0; height: 100%; overflow: hidden; background: #9fb8cc; font: 13px/1.4 system-ui, sans-serif; color: #fff; }
-#view { display: block; position: fixed; inset: 0; width: 100%; height: 100%; }
+/* --app-w/--app-h: the real screen size, kept in sync by the inline script in index.html (on iOS the
+   layout viewport can lag the visual one after a rotation, leaving a band uncovered below the loading
+   screen). The page background is the dark theme colour, so even a one-frame gap is dark, never grey. */
+html, body { margin: 0; height: 100%; height: 100dvh; height: var(--app-h, 100dvh); overflow: hidden; background: #0a1928; font: 13px/1.4 system-ui, sans-serif; color: #fff; }
+/* every full-screen layer covers the whole visual viewport, not just the (possibly stale) layout one */
+#view, #loading, #start, #pause, #touch, #ios-full, #underwater, #gun-hud, #bigmap { width: var(--app-w, 100%); height: var(--app-h, 100%); }
+#view { display: block; position: fixed; inset: 0; }
 #hud { position: fixed; top: 8px; left: 8px; padding: 6px 8px; background: rgba(0,0,0,.45); border-radius: 6px; font: 12px/1.45 ui-monospace, monospace; white-space: pre; pointer-events: none; }
 #hud[hidden] { display: none; }
+/* the FPS counter (fps.ts): a small pill under the place name, never in the way of prompts or buttons */
+#fps { position: fixed; top: 38px; left: 50%; transform: translateX(-50%); padding: 3px 9px; border-radius: 999px; background: rgba(10,25,40,.55); font: 600 12px ui-monospace, monospace; text-shadow: 0 1px 2px #000; pointer-events: none; z-index: 5; }
+#fps[hidden] { display: none; }
+body.touch #fps { top: 70px; font-size: 11px; }
+#t-fps { font: 700 13px ui-monospace, monospace; }
 #place { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); font-size: 15px; text-shadow: 0 1px 3px #000a; pointer-events: none; }
 #credits { margin: 12px 0 0; font-size: 10px; line-height: 1.4; opacity: .7; max-width: 520px; }
 #pause { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(10,25,40,.35); cursor: pointer; }
@@ -17,7 +27,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #9fb8cc; fon
 #places h2 { margin: 4px 8px 8px; font-size: 15px; }
 #places small { opacity: .55; margin-left: 6px; }
 #places input { width: calc(100% - 16px); margin: 0 8px 8px; padding: 6px 8px; border-radius: 6px; border: 1px solid #fff4; background: #0006; color: #fff; font: inherit; }
-#clock { position: fixed; top: 10px; right: 12px; font: 600 15px ui-monospace, monospace; text-shadow: 0 1px 3px #000a; pointer-events: none; }
+/* the clock, with the day/night symbol (time-mode.ts): a button, 🌓 cycle / ☀️ day / 🌙 night, local only */
+#clock { position: fixed; top: 8px; right: 12px; display: flex; align-items: center; gap: 5px; padding: 3px 10px; border: 1px solid rgba(255,255,255,.25); border-radius: 999px; background: rgba(10,25,40,.55); color: #fff; font: 600 15px ui-monospace, monospace; text-shadow: 0 1px 3px #000a; cursor: pointer; z-index: 6; }
+#clock:hover, #clock:focus-visible { background: rgba(40,60,80,.75); outline: none; }
+#clock-icon { font-size: 15px; line-height: 1; }
 
 /* ---- touch controls (touch.ts) ---- */
 body.touch, body.touch canvas { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
@@ -35,7 +48,7 @@ body.touch #places { min-width: 0; width: min(420px, 90vw); max-height: 80vh; }
 body.touch #places button { padding: 9px 8px; }
 #rotate { display: none; }
 @media (orientation: portrait) and (pointer: coarse) {
-  #rotate { display: grid; place-content: center; text-align: center; position: fixed; inset: 0; z-index: 50; background: #0a1928; color: #fff; font: 600 20px/1.6 system-ui; }
+  #rotate { display: grid; place-content: center; text-align: center; position: fixed; inset: 0; width: var(--app-w, 100%); height: var(--app-h, 100%); z-index: 50; background: #0a1928; color: #fff; font: 600 20px/1.6 system-ui; }
 }
 body.touch #clock { right: calc(170px + env(safe-area-inset-right)); }
 
@@ -160,7 +173,7 @@ body.touch #feed { top: 80px; }
 
 /* the start screen (start.ts) over the loading pictures, then over the island; the pause card */
 #start { position: fixed; inset: 0; z-index: 110; display: grid; place-items: center; background: radial-gradient(ellipse at center, rgba(10,25,40,.25), rgba(10,25,40,.6)); }
-#start .card { max-height: calc(100vh - 24px); overflow: auto; box-sizing: border-box; max-width: min(560px, 96vw); backdrop-filter: blur(6px); }
+#start .card { max-height: calc(var(--app-h, 100vh) - 24px); overflow: auto; box-sizing: border-box; max-width: min(560px, 96vw); backdrop-filter: blur(6px); }
 #start .hint { margin: 4px 0 10px; opacity: .85; }
 #start .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 6px; }
 #start button.main { padding: 9px 26px; border-radius: 10px; border: 0; background: #f0c27a; color: #1a1207; font: 700 16px system-ui; cursor: pointer; }
@@ -237,6 +250,13 @@ body.touch #car-hud { right: auto; left: 50%; transform: translateX(-50%); botto
 body.driving #car-hint { bottom: 240px; }
 body.touch.driving #car-hint { bottom: 170px; font-size: 12px; }
 body.driving #vitals, body.driving #cross, body.driving #hitmark { display: none; }
+/* a passenger (car/seats.ts): like driving for the hint and the crosshair, but only the exit button */
+body.riding #car-hint { bottom: 240px; }
+body.touch.riding #car-hint { bottom: 170px; font-size: 12px; }
+body.riding #vitals, body.riding #cross, body.riding #hitmark { display: none; }
+body.touch.riding #t-exit { display: block; right: calc(24px + env(safe-area-inset-right)); bottom: 196px; }
+body.touch.riding #t-jump, body.touch.riding #t-down, body.touch.riding #t-fly, body.touch.riding #t-fire, body.touch.riding #t-aim,
+body.touch.riding #t-reload, body.touch.riding #t-car { display: none; }
 #t-car { right: calc(118px + env(safe-area-inset-right)); bottom: 196px; width: 70px; height: 70px; font-size: 32px; }
 #t-exit, #t-hb, #t-horn, #t-lights, #t-ign { display: none; }
 body.touch.driving #t-exit { display: block; right: calc(24px + env(safe-area-inset-right)); bottom: 196px; }
@@ -246,3 +266,14 @@ body.touch.driving #t-lights { display: block; right: calc(124px + env(safe-area
 body.touch.driving #t-ign { display: block; right: calc(24px + env(safe-area-inset-right)); bottom: 124px; }
 body.touch.driving #t-jump, body.touch.driving #t-down, body.touch.driving #t-fly, body.touch.driving #t-fire, body.touch.driving #t-aim,
 body.touch.driving #t-reload, body.touch.driving #t-car { display: none; }
+
+/* controller and racing wheel (gamepad.ts): connection toast and pause-card settings */
+#pad-toast { position: fixed; top: 72px; left: 50%; transform: translateX(-50%); padding: 7px 14px; border-radius: 16px; background: rgba(10,25,40,.82); color: #fff; font: 600 14px system-ui; text-shadow: 0 1px 2px #000; pointer-events: none; z-index: 25; max-width: 94vw; text-align: center; }
+#pad-toast[hidden] { display: none; }
+#pause .card { max-height: calc(var(--app-h, 100vh) * .92); overflow: auto; }
+#pad-settings { margin-top: 14px; padding-top: 10px; border-top: 1px solid #fff2; display: grid; gap: 7px; cursor: default; }
+#pad-settings h2 { margin: 0; font-size: 15px; font-weight: 600; }
+#pad-settings label { display: flex; align-items: center; gap: 8px; }
+#pad-settings input[type="range"] { flex: 1; min-width: 110px; }
+#pad-settings button { justify-self: start; padding: 6px 12px; border-radius: 8px; border: 1px solid #fff5; background: #0006; color: #fff; font: 600 13px system-ui; cursor: pointer; }
+#pad-settings .hint { margin: 0; font-size: 11px; opacity: .7; }
