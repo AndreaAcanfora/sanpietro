@@ -8,7 +8,9 @@ house fronts of assets/src/houses/{porcile,solferino,archiotto}.json.
   a warm point light at each `lights` point; `clear_lamps` removes the generic street lamps (5 m poles in the
   middle of these 4-5 m lanes, not real) around the area.
 - via_porcile_arredi: the white stair of the mint house (IMG_4254), the red awning of the orange corner house
-  (IMG_4259, 4260, 4263), signs and bollards (IMG_4259, 4265, 4267). The stair is walkable (one platform per step).
+  (IMG_4259, 4260, 4263), signs and bollards (IMG_4259, 4265, 4267), and the blue plastic chair and the potted
+  plant outside the shop at Via Solferino 8 (owner's video, 9 December 2026), which are masked out of the
+  palazzo's facade texture. The stair is walkable (one platform per step).
   The yellow house's masonry stair, with its gate, is in assets/src/porcile43.py (via_porcile_43_dettagli).
 
 Run: .venv/bin/python assets/src/porcile.py -> assets/models/{lampioni_porcile,via_porcile_arredi}/model.{glb,json}
@@ -294,8 +296,54 @@ def furniture():
         B.add(iron, trimesh.creation.icosphere(1, 0.07).apply_translation((x, y + 0.92, z)))
         solid(X - 0.07, Z - 0.07, X + 0.07, Z + 0.07, ground(X, Z) - L.y0 + 0.95)
 
+    # -- Via Solferino 8: the blue plastic chair and the potted plant outside the shop (owner's video,
+    # 9 December 2026; masked out of the palazzo texture). Front line from (3319.7, -696.4) heading north,
+    # u along it, n out into the street; s metres from the southern end, as in houses/solferino.json.
+    uS = np.array([0.12, -0.993]); nS = np.array([0.993, 0.12]); S0 = np.array([3319.7, -696.4])
+    blue = M(B, "chair_blue", "#5b8fc4", 0.55)
+    pot_m = M(B, "pot_white", "#e8e2d4", 0.85)
+    leaf1 = M(B, "plant_green", "#4a6b35", 0.95)
+    leaf2 = M(B, "plant_green_light", "#6d8f4a", 0.95)
+
+    def at(s, dist):
+        q = S0 + uS * s + nS * dist
+        return float(q[0]), float(q[1])
+
+    # chair at s=5.45, facing the street: seat, slatted back, four splayed legs
+    CX, CZ = at(5.45, 0.55)
+    box_at(B, blue, L, CX, CZ, 0.44, 0.42, 0.42, 0.47, tuple(uS))                    # seat
+    for ds in (-0.19, 0.19):
+        for dn in (-0.17, 0.17):
+            X, Z = at(5.45 + ds, 0.55 + dn)
+            x, y, z = L.p(X, Z)
+            B.add(blue, ycyl(radius=0.022, height=0.44, sections=6).apply_translation((x, y + 0.22, z)))
+    for hh in (0.62, 0.76, 0.90):                                                    # back slats, on the wall side
+        X, Z = at(5.45, 0.55 - 0.20)
+        box_at(B, blue, L, X, Z, 0.44, 0.035, hh - 0.045, hh + 0.045, tuple(uS))
+    for ds in (-0.19, 0.19):                                                         # back posts
+        X, Z = at(5.45 + ds, 0.55 - 0.20)
+        x, y, z = L.p(X, Z)
+        B.add(blue, ycyl(radius=0.02, height=0.5, sections=6).apply_translation((x, y + 0.7, z)))
+    solid(CX - 0.25, CZ - 0.25, CX + 0.25, CZ + 0.25, ground(CX, CZ) - L.y0 + 0.95)
+
+    # potted plant at s=3.9: white tapered pot on a low pallet, bushy green crown
+    PX2, PZ2 = at(3.9, 0.45)
+    box_at(B, pot_m, L, PX2, PZ2, 0.62, 0.5, 0.0, 0.07, tuple(uS))                   # pallet
+    x, y, z = L.p(PX2, PZ2)
+    B.add(pot_m, frustum(0.30, 0.42, 0.07, 0.48).apply_translation((x, y, z)))       # pot
+    rng = np.random.default_rng(8)
+    for k in range(26):                                                              # leaf clusters
+        a, r = rng.uniform(0, 2 * math.pi), rng.uniform(0.02, 0.30)
+        hh = rng.uniform(0.52, 0.98) - r * 0.55
+        sp = trimesh.creation.icosphere(1, rng.uniform(0.09, 0.16))
+        sp.apply_scale((1.0, 0.72, 1.0))
+        sp.apply_translation((x + r * math.cos(a), y + hh, z + r * math.sin(a)))
+        B.add(leaf1 if k % 3 else leaf2, sp)
+    solid(PX2 - 0.3, PZ2 - 0.3, PX2 + 0.3, PZ2 + 0.3, ground(PX2, PZ2) - L.y0 + 1.0)
+
+
     write("via_porcile_arredi", B, {
-        "name": "Via Porcile and Via Solferino: the mint house's stair, the red awning, signs and bollards",
+        "name": "Via Porcile and Via Solferino: the mint house's stair, the red awning, signs, bollards, blue chair and potted plant",
         "x": OX, "z": OZ, "y": round(L.y0, 3), "yaw": 0.0, "collide": collide,
         "sources": [
             {"photo": SRC + " (IMG_4254)", "note": "the mint house's white stair: 10 risers up to a landing 2.0 m up on "
@@ -303,6 +351,9 @@ def furniture():
             {"photo": SRC + " (IMG_4259, 4260, 4263)", "note": "the red awning over the orange house's balcony (may be "
              "rolled up)"},
             {"photo": SRC + " (IMG_4259, 4265, 4267)", "note": "signs and bollards, positions from the photos (about 0.5 m)"},
+            {"photo": "survey:video of the west side of Via Solferino by the repository owner, 9 December 2026",
+             "note": "the blue plastic chair and the white pot with a bushy green plant outside the shop at no. 8, "
+             "against the palazzo front; masked out of its texture"},
             DTM],
     })
 

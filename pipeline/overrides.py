@@ -338,7 +338,7 @@ def validate_roads(o: dict) -> list[str]:
     return errors
 
 
-GENERATED_MODELS = {"fontana_piazza", "faro_capo_sandalo", "via_solferino_palazzo_rosa"}   # built from code/photos at publish time
+GENERATED_MODELS = {"fontana_piazza", "faro_capo_sandalo", "via_solferino_palazzo_rosa", "via_porcile_arredi"}   # built from code/photos at publish time
 
 
 def build_generated_models() -> None:
@@ -360,6 +360,12 @@ def build_generated_models() -> None:
     for house in solferino["houses"]:
         if house["slug"] == "via_solferino_palazzo_rosa":
             houses.build_house(house, MODELS)
+    # Via Porcile/Solferino street furniture (chair and plant at no. 8), likewise rebuilt from code
+    porcile_src = MODELS.parent / "src" / "porcile.py"
+    spec = importlib.util.spec_from_file_location("porcile", porcile_src)
+    porcile = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(porcile)
+    porcile.furniture()
 
 
 def validate_parking(o: dict) -> list[str]:

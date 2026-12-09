@@ -95,7 +95,9 @@ def mask(img: Image.Image, boxes, s0, s1, y0, y1) -> Image.Image:
             continue
         if len(box) > 4 and isinstance(box[4], str) and box[4].startswith("#"):
             # [s0, y0, s1, y1, "#rrggbb"]: cover with a plain colour (sky or street caught in the rectangle)
-            out.paste(Image.new("RGB", (R - L, B - T), hexrgb(box[4])), (L, T))
+            rng = np.random.default_rng((L * 73856093) ^ (T * 19349663) ^ (R * 83492791))
+            grain = np.clip(np.array(hexrgb(box[4])) + rng.normal(0, 5, (B - T, R - L, 1)), 0, 255).astype("uint8")
+            out.paste(Image.fromarray(grain), (L, T))
             continue
         if len(box) > 4 and box[4] == "left":
             # [s0, y0, s1, y1, "left"]: cover with the stretch of wall just left of the box (a pole, a sign in front

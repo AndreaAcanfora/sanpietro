@@ -12,3 +12,4 @@ assets/models/fontana_piazza/model.glb
 assets/models/faro_capo_sandalo/model.glb
 # regenerated at publish time from assets/src/houses/solferino.json (pipeline/overrides.py)
 assets/models/via_solferino_palazzo_rosa/model.glb
+assets/models/via_porcile_arredi/model.glb

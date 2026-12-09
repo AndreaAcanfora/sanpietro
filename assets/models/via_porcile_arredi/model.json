@@ -1,5 +1,5 @@
 {
-  "name": "Via Porcile and Via Solferino: the mint house's stair, the red awning, signs and bollards",
+  "name": "Via Porcile and Via Solferino: the mint house's stair, the red awning, signs, bollards, blue chair and potted plant",
   "x": 3326.0,
   "z": -708.0,
   "y": 2.0,
@@ -166,6 +166,24 @@
         14.17
       ],
       "top": 1.79
+    },
+    {
+      "box": [
+        -5.35,
+        6.0,
+        -4.85,
+        6.5
+      ],
+      "top": 2.6
+    },
+    {
+      "box": [
+        -5.69,
+        7.48,
+        -5.09,
+        8.08
+      ],
+      "top": 2.47
     }
   ],
   "sources": [
@@ -180,6 +198,10 @@
     {
       "photo": "survey:photos by the repository owner, Via Porcile, Via Solferino and the Archiotto, 7 December 2026 (IMG_4259, 4265, 4267)",
       "note": "signs and bollards, positions from the photos (about 0.5 m)"
+    },
+    {
+      "photo": "survey:video of the west side of Via Solferino by the repository owner, 9 December 2026",
+      "note": "the blue plastic chair and the white pot with a bushy green plant outside the shop at no. 8, against the palazzo front; masked out of its texture"
     },
     {
       "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",
