@@ -297,6 +297,27 @@ describe('Gamepads polling and actions', () => {
     expect((calls[0] as [string])[0]).toBe('dual-rumble');
   });
 
+  it('start screen: Cross enters once, and the first poll announces the pad', () => {
+    const dualsense = pad({ id: 'Wireless Controller (Vendor: 054c Product: 0ce6)', buttons: buttons(18, { 0: 1 }) });
+    const h = harness([dualsense]);
+    h.setCtx('start');
+    h.gp.update(); h.gp.update();                    // Cross held across frames
+    expect(h.actions).toEqual(['enter']);
+    expect(h.said).toEqual(['🎮 Controller collegato: Wireless Controller']);
+  });
+
+  it('diagnose says what the browser sees, or that it sees nothing', () => {
+    expect(harness([]).gp.diagnose()).toContain('nessun controller visto');
+    const raw = pad({
+      id: '054c-0ce6-Wireless Controller', mapping: '',
+      axes: [0, 0, 0, -1, -1, 0], buttons: buttons(18, { 1: 1 }),
+    });
+    const line = harness([raw]).gp.diagnose();
+    expect(line).toContain('Wireless Controller');
+    expect(line).toContain('normalizzato');
+    expect(line).toContain('pulsanti premuti: 0');   // raw Cross reported in standard slot 0
+  });
+
   it('no devices and no API: idle, silent', () => {
     const h = harness([]);
     expect(h.gp.update().kind).toBeNull();

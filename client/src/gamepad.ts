@@ -276,9 +276,9 @@ export function chooseDevices(
 }
 
 export type PadAction =
-  | 'interact' | 'reload' | 'view' | 'map' | 'pause' | 'back' | 'voice' | 'fly' | 'fire' | 'autopilot';
+  | 'interact' | 'reload' | 'view' | 'map' | 'pause' | 'back' | 'voice' | 'fly' | 'fire' | 'autopilot' | 'enter';
 
-export type PadContext = 'game' | 'menu' | 'blocked';
+export type PadContext = 'game' | 'menu' | 'blocked' | 'start';
 
 export interface PadState {
   /** left stick, deadzoned, x right / y down, -1..1 */
@@ -327,6 +327,7 @@ export class Gamepads {
   settings: PadSettings;
   private prev = new Map<string, boolean>();
   private rest = new Map<number, number[]>();
+  private seen = new Set<number>();
   private lastPad = -1;
   private lastWheel = -1;
   private fireArmed = true;
@@ -338,6 +339,7 @@ export class Gamepads {
     const listen = env.addEventListener ?? ((t, fn) => addEventListener(t, fn as unknown as EventListener));
     try {
       listen('gamepadconnected', (e) => {
+        this.seen.add(e.gamepad.index);
         this.captureRest(e.gamepad);
         const wheel = isWheel(e.gamepad);
         if (wheel) this.lastWheel = e.gamepad.index; else this.lastPad = e.gamepad.index;
@@ -346,17 +348,38 @@ export class Gamepads {
           : `🎮 Controller collegato: ${cleanDeviceName(e.gamepad.id)}`);
       });
       listen('gamepaddisconnected', (e) => {
+        this.seen.delete(e.gamepad.index);
         this.rest.delete(e.gamepad.index);
         this.d.say(`${isWheel(e.gamepad) ? '🏎️ Volante' : '🎮 Controller'} scollegato: ${cleanDeviceName(e.gamepad.id)}`);
       });
     } catch { /* no Gamepad API events: polling below still finds the devices */ }
   }
 
-  private pads(): PadLike[] {
+  private rawPads(): PadLike[] {
     try {
       const get = this.env.getGamepads ?? (() => navigator.getGamepads?.() ?? []);
-      return (get() ?? []).filter((p): p is PadLike => !!p && p.connected).map(normalizePad);
+      return (get() ?? []).filter((p): p is PadLike => !!p && p.connected);
     } catch { return []; }
+  }
+
+  private pads(): PadLike[] {
+    return this.rawPads().map(normalizePad);
+  }
+
+  /** one line for the pause card: what the browser actually sees, for diagnosis */
+  diagnose(): string {
+    const raw = this.rawPads();
+    if (!raw.length) {
+      return 'Stato: nessun controller visto dal browser. Collega il DualSense con cavo USB-C (o Bluetooth) e premi ✕: ' +
+        'se Windows non lo vede come “Wireless Controller”, il cavo potrebbe essere solo di ricarica.';
+    }
+    return raw.map((p) => {
+      const norm = normalizePad(p);
+      const pressed = norm.buttons.map((b, i) => (b.pressed ? i : -1)).filter((i) => i >= 0);
+      const axes = norm.axes.map((a) => a.toFixed(2)).join(', ');
+      const how = p.mapping === 'standard' ? 'mapping standard' : 'mapping grezzo, normalizzato dal gioco';
+      return `Stato: visto ${cleanDeviceName(p.id)} (${how}) · pulsanti premuti: ${pressed.length ? pressed.join(', ') : 'nessuno'} · stick: ${axes}`;
+    }).join(' | ');
   }
 
   private captureRest(pad: PadLike) {
@@ -415,6 +438,14 @@ export class Gamepads {
   update(): PadState {
     const pads = this.pads();
     for (const p of pads) {
+      // the connected event can fire before this class exists (pressed during loading):
+      // announce the first poll that sees a device too, so the player knows it worked
+      if (!this.seen.has(p.index)) {
+        this.seen.add(p.index);
+        this.d.say(isWheel(p)
+          ? `🏎️ Volante collegato: ${cleanDeviceName(p.id)} — in auto sterza e usa i pedali`
+          : `🎮 Controller collegato: ${cleanDeviceName(p.id)}`);
+      }
       this.captureRest(p);
       if (padActivity(p) > 0.35) {
         if (isWheel(p)) this.lastWheel = p.index; else this.lastPad = p.index;
@@ -424,6 +455,12 @@ export class Gamepads {
     this.current = { pad, wheel };
     const ctx = this.d.context();
     if (ctx === 'blocked' || (!pad && !wheel)) { this.swallow(pads); return IDLE; }
+    if (ctx === 'start') {
+      // start screen: ✕ (or Options/Start) enters, like clicking Entra
+      if (pad && (this.edge(pad, 0) || this.edge(pad, 9))) this.d.onAction('enter');
+      this.swallow(pads);
+      return { ...IDLE, kind: this.connectedKind };
+    }
 
     const seated = this.d.seated();
     if (ctx === 'menu') {
@@ -510,6 +547,7 @@ export function mountPadSettings(el: HTMLElement, pads: Gamepads) {
     <label><input type="checkbox" data-k="swapPedals" ${s.swapPedals ? 'checked' : ''}> Scambia acceleratore e freno</label>
     <label><input type="checkbox" data-k="rumble" ${s.rumble ? 'checked' : ''}> Vibrazione (urti e freno a mano)</label>
     <button type="button" data-calibrate>Calibra pedali (a riposo)</button>
+    <p class="hint" data-pad-status></p>
     <p class="hint">Collega il dispositivo e premi un pulsante per farlo riconoscere dal browser. Controller PS5 (DualSense): cavo USB-C o Bluetooth (tieni premuti Create + PS finché la barra lampeggia, poi associalo nelle impostazioni Bluetooth del PC) — nessuna app da scaricare, meglio Chrome o Edge. Tasti: ✕ salta/freno a mano, ○ tuffati/scendi, □ sali e scendi dall’auto, △ visuale, L2 mira/freno, R2 spara/gas, L1 ricarica, R1 o L3 corri, Create mappa, Options pausa, R3 volo, D-pad su autopilot, giù microfono.</p>`;
   el.addEventListener('click', (e) => e.stopPropagation());
   el.addEventListener('input', (e) => {
@@ -522,4 +560,10 @@ export function mountPadSettings(el: HTMLElement, pads: Gamepads) {
     pads.setSettings(next);
   });
   el.querySelector('[data-calibrate]')?.addEventListener('click', () => pads.calibrate());
+  const status = el.querySelector('[data-pad-status]');
+  if (status) {
+    const show = () => { status.textContent = pads.diagnose(); };
+    show();
+    setInterval(show, 400);   // live while the pause card is open: press a button, see it here
+  }
 }

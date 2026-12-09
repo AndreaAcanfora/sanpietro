@@ -72,6 +72,9 @@ export class StartScreen {
   /** an error while loading: shown under Entra */
   status(text: string) { this.q('#status').textContent = text; }
 
+  /** Entra from elsewhere (the controller's ✕): same conditions as the button */
+  tryEnter() { if (!this.play.disabled && this.profile) this.onEnter?.(); }
+
   /** into the game: the start screen goes; the profile cannot change any more */
   enter() {
     this.entered = true;

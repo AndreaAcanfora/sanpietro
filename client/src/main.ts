@@ -905,6 +905,7 @@ async function main() {
     else if (a === 'fly') player.toggleFly();
     else if (a === 'fire') gunplay.trigger();
     else if (a === 'autopilot') nav?.toggleAutopilot();
+    else if (a === 'enter') startScreen.tryEnter();
   };
   gamepads = new Gamepads({
     onAction: padAction,
@@ -914,7 +915,8 @@ async function main() {
       const el = document.activeElement;
       const typing = el instanceof HTMLTextAreaElement ||
         (el instanceof HTMLInputElement && ['text', 'search', ''].includes(el.type));
-      if (!entered || startScreen.visible || document.hidden || typing) return 'blocked';
+      if (document.hidden || typing) return 'blocked';
+      if (!entered || startScreen.visible) return 'start';
       if (bigmap.isOpen || !pause.hidden) return 'menu';
       return 'game';
     },
