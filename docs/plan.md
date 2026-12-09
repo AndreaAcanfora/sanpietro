@@ -53,9 +53,20 @@ corrections, and 30–60 landmarks get hand-made models.
 
 ## Day and night
 
-- Sun position from a standard low-precision solar formula (tested against the solstice and
-  sunrise/sunset azimuths), Rome civil time with daylight saving; the game starts at the
-  real time unless `?time=` is given.
+- `sunPosition` (`client/src/sun.ts`) is a standard low-precision solar formula (tested against the
+  solstice and sunrise/sunset azimuths), with Rome civil time and daylight saving; the game no longer
+  uses it for its sky (below).
+- The game's day (`client/src/cycle.ts`): one real hour of day, ten minutes of sunset, one hour of
+  night and ten minutes of dawn, 140 minutes in all, from the clock (UTC) so that everybody is at the
+  same point. The sun is the equinox's all year round (`gameSun` in `client/src/sun.ts`): up due east
+  at 06:00, due south at noon 51° up, down due west at 18:00. The cycle runs through its hours fast by
+  day (sun above 8°) and by night (below −11°) and slowly between, so the sky turns orange and
+  red, the lamps come on and the stars come out over the ten minutes. `?dev&time=` or the admin's
+  fixed hours stop the cycle. In the ten minutes the sun spends about two in golden light, five
+  on the horizon and three in the blue hour (`DUSK`). With the sun on the horizon the sky shader gets
+  more turbidity and haze (orange and red about the sun), and below 1° it gets a sun that sinks a
+  quarter as fast as the real one, so the afterglow and the deep blue last instead of going black at
+  −2.3°.
 - Sky, fog, hemisphere and directional light are keyed on the sun elevation; below the
   horizon the directional light becomes a dim, cool moonlight from a fixed direction (no moon
   phases yet).
