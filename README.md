@@ -90,7 +90,7 @@ make dev           # http://localhost:5173
 
 Controls: click to enter, `W A S D` move, `Shift` run, `Space` jump (up when flying or under water),
 `C` down when flying, dive in the sea, `F` free fly, `M` map and places (or a click on the minimap; 🗺 on phones),
-`H` technical panel, `[` `]` one hour back/forward,
+`H` technical panel, `P` FPS counter on/off (on by default, remembered; the FPS button on phones), `[` `]` one hour back/forward,
 `T` fast time.
 URL parameters for testing: `?x=&z=&y=&yaw=&pitch=&fly&hud&nointro&shadows=0&time=21.5&date=2026-07-15&speed=60`.
 

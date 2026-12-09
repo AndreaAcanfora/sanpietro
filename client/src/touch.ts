@@ -11,7 +11,7 @@ export function isTouch(): boolean {
  * - right half: drag to look around;
  * - buttons: jump (up while flying or under water), down (flying; dive in the sea), fly, map and places, fullscreen.
  */
-export function setupTouch(player: Player, canvas: HTMLCanvasElement, toggleMenu: () => void, cycleTime: (() => string) | undefined, toggleView: () => void = () => {}) {
+export function setupTouch(player: Player, canvas: HTMLCanvasElement, toggleMenu: () => void, cycleTime: (() => string) | undefined, toggleView: () => void = () => {}, fps?: { toggle: () => boolean; enabled: boolean }) {
   document.body.classList.add('touch');
   const ui = document.createElement('div');
   ui.id = 'touch';
@@ -23,13 +23,14 @@ export function setupTouch(player: Player, canvas: HTMLCanvasElement, toggleMenu
     <button id="t-menu" class="tb" title="Mappa e luoghi">🗺</button>
     <button id="t-time" class="tb">☀</button>
     <button id="t-view" class="tb">👁</button>
+    <button id="t-fps" class="tb" title="Contatore FPS" aria-pressed="false">FPS</button>
     <button id="t-full" class="tb">⛶</button>
     <div id="t-toast" hidden></div>`;
   document.body.appendChild(ui);
   // top-right buttons in one row that closes up when some are hidden (☀ only for the admin, ⛶ not in the app)
   const top = document.createElement('div');
   top.id = 't-top';
-  for (const id of ['#t-view', '#t-time', '#t-full', '#t-menu']) { const b = ui.querySelector(id); if (b) top.appendChild(b); }
+  for (const id of ['#t-fps', '#t-view', '#t-time', '#t-full', '#t-menu']) { const b = ui.querySelector(id); if (b) top.appendChild(b); }
   ui.appendChild(top);
   const stick = ui.querySelector<HTMLDivElement>('#stick')!, knob = ui.querySelector<HTMLDivElement>('#knob')!;
   const R = 60;   // joystick radius in CSS px
@@ -97,6 +98,11 @@ export function setupTouch(player: Player, canvas: HTMLCanvasElement, toggleMenu
   // ⤓: down while flying, dive in the sea (Mode.Swim / Dive)
   setInterval(() => { down.hidden = !(player.fly || player.mode >= 2); }, 250);
   tap('#t-menu', toggleMenu);
+  // the FPS counter on/off (fps.ts): lit while the counter is shown
+  const fpsBtn = ui.querySelector<HTMLButtonElement>('#t-fps')!;
+  fpsBtn.classList.toggle('active', !!fps?.enabled);
+  fpsBtn.setAttribute('aria-pressed', String(!!fps?.enabled));
+  tap('#t-fps', () => fps?.toggle());
   tap('#t-view', toggleView);
   const toast = ui.querySelector<HTMLDivElement>('#t-toast')!;
   let toastT = 0;

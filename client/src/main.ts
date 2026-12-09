@@ -26,6 +26,7 @@ import { loadingScreen } from './loading';
 import { previewAsset } from './preview';
 import { Player } from './player';
 import { DynamicResolution } from './perf';
+import { FpsCounter } from './fps';
 import { Terrain } from './terrain';
 import { createWater } from './water';
 import { Ferry } from './ferry';
@@ -306,6 +307,15 @@ async function main() {
   bigmap.panel.appendChild(menu);
   const heading = () => (character.enabled && character.thirdPerson && !player.fly ? character.heading : player.yaw);
   hud.hidden = !params.has('hud');
+  // the FPS counter (fps.ts): on by default, P or the FPS button on phones turns it off, remembered
+  const fpsCounter = new FpsCounter($('fps'));
+  const toggleFps = () => {
+    const on = fpsCounter.toggle();
+    const b = document.getElementById('t-fps');
+    b?.classList.toggle('active', on);
+    b?.setAttribute('aria-pressed', String(on));
+    return on;
+  };
   const touch = isTouch();
   // (refused without a click or a key, e.g. after Esc: the pause card stays, a click locks)
   const lock = () => { if (!touch) void Promise.resolve(canvas.requestPointerLock()).catch(() => undefined); };
@@ -403,7 +413,7 @@ async function main() {
   // only the admin (or ?dev) changes the time: key Y, ☀ on phones
   const canSetTime = () => devMode || !!sync?.admin;
   addEventListener('keydown', (e) => { if (e.code === 'KeyY' && canSetTime() && !(e.target instanceof HTMLInputElement)) chat?.add(`Ora per tutti: ${cycleTime()}`); });
-  if (touch) setupTouch(player, canvas, toggleMenu, (() => (canSetTime() ? cycleTime() : '')) as () => string, () => character.toggleView());
+  if (touch) setupTouch(player, canvas, toggleMenu, (() => (canSetTime() ? cycleTime() : '')) as () => string, () => character.toggleView(), { toggle: toggleFps, enabled: fpsCounter.enabled });
   const showAdmin = () => { const b = document.getElementById('t-time'); if (b && canSetTime()) b.hidden = false; };
   showAdmin();
   if (sync) sync.onAdmin = () => { showAdmin(); chat?.add('Sei l’admin: Y (☀ sul telefono) cambia giorno e notte per tutti'); };
@@ -483,6 +493,7 @@ async function main() {
   const minimap = params.has('top') || params.has('nomap') ? undefined : new Minimap(orthoTiles, touch, openMap);
   addEventListener('keydown', (e) => {
     if (e.code === 'KeyH') hud.hidden = !hud.hidden;
+    if (e.code === 'KeyP' && !e.repeat && !(e.target instanceof HTMLInputElement)) toggleFps();
     if (devMode && e.code === 'BracketRight') daynight.setHours(daynight.clock.hours + 1);
     if (devMode && e.code === 'BracketLeft') daynight.setHours(daynight.clock.hours - 1);
     if (devMode && e.code === 'KeyT') daynight.speed = daynight.speed === 1 ? 240 : 1;
@@ -508,7 +519,7 @@ async function main() {
   addEventListener('orientationchange', () => setTimeout(fit, 300));
 
   const timer = new THREE.Timer();
-  let acc = 0, frames = 0, fps = 0, streamT = 0;
+  let streamT = 0;
   // dynamic resolution: the render scale follows the frame time (the way console games hold
   // their frame rate), down fast when frames run long, back up slowly with headroom. The HUD
   // and menus are DOM, so they stay sharp; only the 3D view softens, briefly.
@@ -575,7 +586,8 @@ async function main() {
   function frame() {
     fit();
     timer.update();
-    const dt = Math.min(timer.getDelta(), 0.1);
+    const rawDt = timer.getDelta();
+    const dt = Math.min(rawDt, 0.1);
     const t = timer.getElapsed();
     gunplay.update(dt);
     player.update(dt);
@@ -651,9 +663,9 @@ async function main() {
     }
     if (!topCam) gunplay.drawViewModel(renderer, 1 - daynight.night.value);
 
-    frames++; acc += dt;
-    if (acc > 0.5) { fps = frames / acc; frames = 0; acc = 0; }
+    fpsCounter.frame(rawDt, !hud.hidden);   // the technical panel shows the same reading
     if (!hud.hidden) {
+      const fps = fpsCounter.fps;
       const [e, n] = toUTM(world, player.pos.x, player.pos.z);
       const info = renderer.info;
       hud.textContent = [
