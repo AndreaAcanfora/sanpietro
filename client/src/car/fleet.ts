@@ -3,12 +3,13 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { boxSegments, type Colliders } from '../colliders';
 import { carEnvironment } from '../models';
 import { carClass, CarModel, STILL, type CarClass } from './model';
-import type { LeftCar } from './steal';
+import type { LeftCar, Side } from './steal';
 
 /** a parked car (world/cars/parked.json: pipeline/survey_parking.py and the photographed ones) */
 export interface Parked { id: string; kind: string; colour: string; x: number; y: number; z: number; yaw: number }
-/** a car moved from where it was parked: its place now, the window smashed, the wires joined (starts without a key) */
-export interface Moved { x: number; y: number; z: number; yaw: number; broken: boolean; hot: boolean }
+/** a car moved from where it was parked: its place now, broken into (glass: the side windows smashed, 1 the driver's,
+ * 2 the passenger's; none: the driver's), the wires joined (starts without a key) */
+export interface Moved { x: number; y: number; z: number; yaw: number; broken: boolean; hot: boolean; glass?: number }
 
 /** materials left out of the instanced cars: the cabin cannot be seen through their dark glass, nor the underbody */
 const HIDDEN = new Set(['car_interior', 'car_seat', 'car_dash', 'car_gauges', 'car_steer', 'car_seal', 'car_underbody']);
@@ -77,18 +78,22 @@ export class Fleet {
     return p && { x: p.x, y: p.y, z: p.z, yaw: p.yaw, broken: false, hot: false };
   }
 
-  /** the car to steal or get into: the nearest whose driver's door is within r of (x, z), not taken */
-  nearest(x: number, z: number, r: number): { car: Parked; at: Moved } | undefined {
-    let best: { car: Parked; at: Moved } | undefined, bd = r;
+  /** the car to steal or get into: the nearest with a front door (where one stands to open it: the driver's on the
+   * left, the passenger's its mirror image) within r of (x, z), not taken, that `ok` allows (room to stand there);
+   * and the side of that door */
+  nearest(x: number, z: number, r: number, ok?: (car: Parked, at: Moved, side: Side) => boolean): { car: Parked; at: Moved; side: Side } | undefined {
+    let best: { car: Parked; at: Moved; side: Side } | undefined, bd = r;
     for (const c of this.cars) {
       if (this.taken.has(c.id)) continue;
       const at = this.where(c.id)!;
       if (Math.abs(at.x - x) > r + 4 || Math.abs(at.z - z) > r + 4) continue;
       const s = this.cls.get(c.kind)?.spec;
       if (!s) continue;
-      const [sx, sz] = carToWorld(at.x, at.z, at.yaw, s.stand[0], s.stand[2]);
-      const d = Math.hypot(sx - x, sz - z);
-      if (d < bd) { bd = d; best = { car: c, at }; }
+      for (const side of ['l', 'r'] as const) {
+        const [sx, sz] = carToWorld(at.x, at.z, at.yaw, side === 'l' ? s.stand[0] : -s.stand[0], s.stand[2]);
+        const d = Math.hypot(sx - x, sz - z);
+        if (d < bd && (!ok || ok(c, at, side))) { bd = d; best = { car: c, at, side }; }
+      }
     }
     return best;
   }
@@ -114,7 +119,7 @@ export class Fleet {
     const cls = this.cls.get(c.kind);
     const mdl = model ?? old?.model ?? (cls ? new CarModel(cls, c.colour, this.lamps) : undefined);
     if (!mdl) return;
-    mdl.broken = m.broken;
+    mdl.smashed = m.broken ? (m.glass || 1) : 0;
     mdl.look({ ...STILL });
     this.placeLoose(mdl, m);
     this.group.add(mdl.root);
@@ -131,11 +136,11 @@ export class Fleet {
     this.dirty = true;
   }
 
-  /** cars left by the players (from the server): each where it was left, its window broken, started without a key.
+  /** cars left by the players (from the server): each where it was left, its windows broken, started without a key.
    * Before the fleet is ready they wait */
   placeLeft(list: LeftCar[]) {
     if (!this.ready) { this.pending.push(...list); return; }
-    for (const c of list) if (this.byId.has(c.id) && !this.taken.has(c.id)) this.leave(c.id, { ...c, broken: true, hot: true });
+    for (const c of list) if (this.byId.has(c.id) && !this.taken.has(c.id)) this.leave(c.id, { x: c.x, y: c.y, z: c.z, yaw: c.yaw, broken: true, hot: true, glass: c.g || 1 });
   }
   private pending: LeftCar[] = [];
 

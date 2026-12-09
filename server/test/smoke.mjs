@@ -77,22 +77,22 @@ for (const e of extra) e?.ws.close();
 
 // cars: a pose in a car is cleaned; a car left is kept for everybody, at most one every 1.5 s per connection
 await sleep(200);
-const inCar = { id: 'gar1', k: 'utilitaria', col: '#B8BCBF', x: 3329, y: 2.1, z: -682.9, yaw: 1.57, st: 7, t: 3, w: 0.2, sw: 0.1, v: 9, rpm: 2400, l: 99, junk: 'x' };
+const inCar = { id: 'gar1', k: 'utilitaria', col: '#B8BCBF', x: 3329, y: 2.1, z: -682.9, yaw: 1.57, st: 7, t: 3, w: 0.2, sw: 0.1, v: 9, rpm: 2400, l: 99, br: 6, sd: 1, junk: 'x' };
 v.ws.send(JSON.stringify({ t: 'pose', x: 3329, y: 3.8, z: -682.9, h: 0, s: 0, car: inCar }));
 await sleep(300);
 let cp = watcher.msgs.filter((m) => m.t === 'pose').pop();
-check('pose in a car cleaned', cp?.car?.id === 'gar1' && cp.car.col === '#b8bcbf' && cp.car.l === 3 && !('junk' in cp.car), JSON.stringify(cp?.car));
+check('pose in a car cleaned', cp?.car?.id === 'gar1' && cp.car.col === '#b8bcbf' && cp.car.l === 3 && cp.car.br === 2 && cp.car.sd === 1 && !('junk' in cp.car), JSON.stringify(cp?.car));
 await sleep(100);
 v.ws.send(JSON.stringify({ t: 'pose', x: 3329, y: 3.8, z: -682.9, h: 0, s: 0, car: { ...inCar, id: 'GAR 1' } }));
 await sleep(300);
 cp = watcher.msgs.filter((m) => m.t === 'pose').pop();
 check('bad car in a pose dropped', cp && !cp.car, JSON.stringify(cp?.car));
-v.ws.send(JSON.stringify({ t: 'car', id: 'gar1', x: 3300.5, y: 2, z: -690.25, yaw: 1.2, extra: 1 }));
+v.ws.send(JSON.stringify({ t: 'car', id: 'gar1', x: 3300.5, y: 2, z: -690.25, yaw: 1.2, g: 2, extra: 1 }));
 v.ws.send(JSON.stringify({ t: 'car', id: 'gar2', x: 3301, y: 2, z: -690, yaw: 1 }));
 v.ws.send(JSON.stringify({ t: 'car', id: 'bad id', x: 3301, y: 2, z: -690, yaw: 1 }));
 await sleep(400);
 const leftMsgs = watcher.msgs.filter((m) => m.t === 'car');
-check('car left relayed, cleaned, throttled', leftMsgs.length === 1 && leftMsgs[0].id === 'gar1' && leftMsgs[0].x === 3300.5 && !('extra' in leftMsgs[0]), JSON.stringify(leftMsgs));
+check('car left relayed, cleaned, throttled', leftMsgs.length === 1 && leftMsgs[0].id === 'gar1' && leftMsgs[0].x === 3300.5 && leftMsgs[0].g === 2 && !('extra' in leftMsgs[0]), JSON.stringify(leftMsgs));
 const late = await open('late');
 await sleep(400);
 const carsMsg = late.msgs.find((m) => m.t === 'cars');

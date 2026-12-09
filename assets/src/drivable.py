@@ -8,6 +8,8 @@ car's right towards +x, origin on the ground under the middle of the car):
 
 - `door_l`: the driver's door (Italy: on the left), its origin on the hinge at the A-pillar; rotation.y negative
   opens it. It carries its window (`glass_driver`, hidden when the window is broken in), its mirror and handle.
+- `door_r`: the front passenger's door, the mirror image of the driver's; rotation.y positive opens it. It carries
+  `glass_passenger`. (The car is symmetric: the game mirrors the driver's door's points in x for it.)
 - `wheel_fl`, `wheel_fr`, `wheel_rl`, `wheel_rr`: origin at the wheel's centre, axle along x: rotation.x rolls the
   wheel, rotation.y steers it (Euler order YXZ).
 - `steer_col` (tilted with the column) and its child `steer`: the steering wheel, rotation.z turns it.
@@ -136,19 +138,22 @@ def shell(kit: CarKit, kind: str, parts: Parts):
     for fi in cand:
         if all(rear.contains(Point(V[v, 2], V[v, 1])) for v in F[fi]):
             hole[fi] = True
-    # the driver's door: the side below the belt between its cut lines, the window frame up to the A-pillar
-    door = (side == -1) & ~under & (
-        ((seg >= 2) & (seg <= 6) & within((d_f, d_b))) | ((seg >= 7) & (seg <= 9) & within(win_f)))
-    door &= ~hole
-    keep_body = ~hole & ~door
+    # the front doors: the side below the belt between their cut lines, the window frame up to the A-pillar
+    front = ~under & ~hole & (((seg >= 2) & (seg <= 6) & within((d_f, d_b))) | ((seg >= 7) & (seg <= 9) & within(win_f)))
+    door, door_r = front & (side == -1), front & (side == 1)
+    keep_body = ~hole & ~door & ~door_r
     Vi = V - _vertex_normals(V, F) * INSET
-    mk = lambda P, faces, flip=False: trimesh.Trimesh(P, faces[:, ::-1] if flip else faces, process=False)
+    def mk(P, faces, flip=False):
+        m = trimesh.Trimesh(P, faces[:, ::-1] if flip else faces, process=False)
+        m.remove_unreferenced_vertices()
+        return m
     parts.add("body", "car_paint", mk(V, F[keep_body & ~under]))
     parts.add("body", "car_underbody", mk(V, F[keep_body & under]))
     parts.add("body", "car_interior", mk(Vi, F[keep_body], flip=True))
-    parts.add("door_l", "car_paint", mk(V, F[door]))
-    parts.add("door_l", "car_interior", mk(Vi, F[door], flip=True))
-    for node, keep in (("body", keep_body), ("door_l", door)):
+    for node, faces in (("door_l", door), ("door_r", door_r)):
+        parts.add(node, "car_paint", mk(V, F[faces]))
+        parts.add(node, "car_interior", mk(Vi, F[faces], flip=True))
+    for node, keep in (("body", keep_body), ("door_l", door), ("door_r", door_r)):
         sl = _seal(V, Vi, F, keep, ~keep)
         if sl is not None:
             parts.add(node, "car_seal", sl)
@@ -250,14 +255,14 @@ def build(kind: str):
     for slot, me in pieces[2:]:                        # [0], [1]: the closed shell, replaced above
         m = me.metadata
         c = me.vertices.mean(axis=0)
-        if m.get("tag") in ("gap0", "gap1") and m.get("view") == "left":
-            continue                                  # the door's own lines: its rubber seal draws them
-        if m.get("tag") == "glass_front" and m.get("view") == "left":
-            parts.add("glass_driver", "car_glass", me)
+        if m.get("tag") in ("gap0", "gap1"):
+            continue                                  # the doors' own lines: their rubber seals draw them
+        if m.get("tag") == "glass_front":
+            parts.add("glass_driver" if m.get("view") == "left" else "glass_passenger", "car_glass", me)
             continue
         xr = lower if c[1] < belt else upper
-        on_door = c[2] < -0.3 and xr[0] <= c[0] <= xr[1] and s.clear + 0.05 < c[1] < s.H - 0.12
-        parts.add("door_l" if on_door else "body", slot_name(slot), me)
+        on_door = abs(c[2]) > 0.3 and xr[0] <= c[0] <= xr[1] and s.clear + 0.05 < c[1] < s.H - 0.12
+        parts.add(("door_l" if c[2] < 0 else "door_r") if on_door else "body", slot_name(slot), me)
     # lights the game switches: reverse lamps by the tail lights, a third brake light over the rear window
     dec = Decals(trimesh.util.concatenate(list(body.mesh())))
     hw, t_ = s.W / 2, s.tail
@@ -297,13 +302,14 @@ def build(kind: str):
     # round their centre (car axes), the steering wheel and its column in their node's own axes
     hinge = np.array([body.x(s.ws - 0.05), 0.0, -(s.W / 2 + 0.01)])
     T = lambda c: trimesh.transformations.translation_matrix(TO_GAME[:3, :3] @ np.asarray(c, float))
-    world = {"body": np.eye(4), "door_l": T(hinge), "steer_col": column_frame(pts["wheel_c"], pts["col"])}
-    world["glass_driver"], world["steer"] = world["door_l"], world["steer_col"]
+    world = {"body": np.eye(4), "door_l": T(hinge), "door_r": T(hinge * [1, 1, -1]),
+             "steer_col": column_frame(pts["wheel_c"], pts["col"])}
+    world["glass_driver"], world["glass_passenger"], world["steer"] = world["door_l"], world["door_r"], world["steer_col"]
     for n, c in wheels.items():
         world[n] = T(c)
-    parent = {"glass_driver": "door_l", "steer": "steer_col"}
+    parent = {"glass_driver": "door_l", "glass_passenger": "door_r", "steer": "steer_col"}
     scene = trimesh.Scene()
-    for n in ["body", "door_l", "glass_driver", "steer_col", "steer"] + sorted(wheels):
+    for n in ["body", "door_l", "glass_driver", "door_r", "glass_passenger", "steer_col", "steer"] + sorted(wheels):
         if n in parent:
             scene.graph.update(frame_from=parent[n], frame_to=n, matrix=np.linalg.inv(world[parent[n]]) @ world[n])
         else:

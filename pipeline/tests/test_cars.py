@@ -114,3 +114,46 @@ def test_specs_match_the_models():
         # the stand point is outside the driver's side, the handle on it, the seat inside
         assert s["stand"][0] < -W / 2 and abs(s["handle"][0]) < W / 2 + 0.05 and s["handle"][0] < 0
         assert s["wheel_radius"] > 0.2 and s["mass"] > 600
+
+
+def test_the_seafront_stalls():
+    """the Lungomare's sea side: nose to the promenade's kerb, side by side, slanted like a herringbone"""
+    from shapely.geometry import LineString, Point
+    cars = sp.seafront()
+    assert cars == sp.seafront()                                   # the same every time
+    assert 60 < len(cars) < 95
+    kerb = LineString(sp.SEAFRONT_KERB)
+    for c in cars:
+        L, W = sp.SIZES[c["kind"]]
+        f = (-math.sin(c["yaw"]), -math.cos(c["yaw"]))
+        nose = Point(c["x"] + f[0] * L / 2, c["z"] + f[1] * L / 2)
+        # the nose 30 cm short of the kerb, on the road's side of it (the sea to the right of the way north)
+        assert abs(nose.distance(kerb) - sp.SEAFRONT_NOSE) < 0.1, c
+        s = kerb.project(nose)
+        a, b = kerb.interpolate(max(0, s - 1)), kerb.interpolate(min(kerb.length, s + 1))
+        t = ((b.x - a.x) / a.distance(b), (b.y - a.y) / a.distance(b))
+        sea = (-t[1], t[0])
+        assert f[0] * sea[0] + f[1] * sea[1] > 0.98                   # nose to the sea, 8 degrees off square...
+        assert 0.1 < f[0] * t[0] + f[1] * t[1] < 0.2                  # ...turned north
+    # one per stall: 2.47 m apart along the kerb, none in another
+    s = sorted(kerb.project(Point(c["x"], c["z"])) for c in cars)
+    assert min(b - a for a, b in zip(s, s[1:])) > 2.3
+    shapes = [sp.footprint(c["x"], c["z"], c["yaw"], *sp.SIZES[c["kind"]]) for c in cars]
+    assert all(not a.intersects(b) for i, a in enumerate(shapes) for b in shapes[i + 1:])
+
+
+def test_the_seafront_cars_are_in_the_file():
+    d = json.loads(ov.PARKING.read_text())
+    sea = [c for c in d["cars"] if c["source"] == "ortho"]
+    assert [{k: v for k, v in c.items() if k not in ("id", "source")} for c in sea] == sp.seafront()
+    assert all(c["street"] == "Lungomare" for c in sea)
+    assert any(s["photo"].startswith("ortho:") for s in d["sources"])
+
+
+def test_the_models_have_both_front_doors():
+    import struct
+    for k in ov.CAR_CLASSES:
+        b = (build_cars.SRC / f"car_{k}.glb").read_bytes()
+        n = struct.unpack_from("<I", b, 12)[0]
+        nodes = {nd.get("name") for nd in json.loads(b[20:20 + n])["nodes"]}
+        assert {"door_l", "glass_driver", "door_r", "glass_passenger", "steer_col", "steer"} <= nodes, k

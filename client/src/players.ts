@@ -157,12 +157,15 @@ export class RemotePlayers {
     const s = m.spec;
     c.spinF += (cp.v / s.wheel_radius) * dt; c.spinR += (cp.v / s.wheel_radius) * dt;
     m.place(c.cur.x, c.cur.y, c.cur.z, c.cur.yaw, cp.pi, cp.ro);
-    m.broken = !!cp.br;
+    m.smashed = cp.br;
     const step = cp.st as Step;
     const hips = r.t?.hips ?? [0, 0.95, 0];
-    const rr = rider(s, hips, step, step === STEP.drive || step === STEP.crank ? Math.min(c.t, 2) : c.t);
+    // where they stand by the door: closer to it than the class's stand point between cars side by side (drive.ts)
+    const near = cp.sg < 0.55 ? { ...s, stand: [s.stand[0] + 0.55 - cp.sg, s.stand[1], s.stand[2]] as [number, number, number] } : s;
+    const rr = rider(near, hips, step, step === STEP.drive || step === STEP.crank ? Math.min(c.t, 2) : c.t, cp.sd === 1 ? 'r' : 'l');
     const wheel = cp.sw * 2.1;
-    m.look({ lights: !!(cp.l & 1), brake: !!(cp.l & 2), reverse: !!(cp.l & 4), hazard: !!(cp.l & 8) && blink(), door: rr.door,
+    m.look({ lights: !!(cp.l & 1), brake: !!(cp.l & 2), reverse: !!(cp.l & 4), hazard: !!(cp.l & 8) && blink(),
+      door: rr.side === 'l' ? rr.door : 0, doorR: rr.side === 'r' ? rr.door : 0,
       steer: cp.w, spinF: c.spinF, spinR: c.spinR, wheel });
     m.root.updateMatrixWorld(true);
     if (!r.model || !r.anim) return true;
@@ -177,7 +180,8 @@ export class RemotePlayers {
     r.anim.combat.gun = false;
     r.gun.visible = false;
     r.anim.car = { clip: rr.clip, t: rr.t };
-    r.anim.hands = { left: rr.left ? m.hold(rr.left, 'l', wheel) : undefined, right: rr.right ? m.hold(rr.right, 'r', wheel) : undefined, wl: rr.wl, wr: rr.wr };
+    r.anim.hands = { left: rr.left ? m.hold(rr.left, 'l', wheel, rr.side) : undefined, right: rr.right ? m.hold(rr.right, 'r', wheel, rr.side) : undefined,
+      wl: rr.wl, wr: rr.wr };
     r.anim.grip = { l: Math.min(1, rr.wl * 1.4), r: Math.min(1, rr.wr * 1.4) };
     r.anim.update(dt, 0, Mode.Ground, 0);
     return true;
@@ -189,7 +193,7 @@ export class RemotePlayers {
     r.car = undefined;
     this.fleet?.obstacle(`rcar:${r.id}`, null);
     c.model?.root.removeFromParent();
-    this.fleet?.leave(c.id, { ...c.cur, broken: true, hot: true }, c.model);
+    this.fleet?.leave(c.id, { ...c.cur, broken: true, hot: true, glass: c.last.br || 1 }, c.model);
     if (r.anim) { r.anim.car = null; r.anim.hands = null; }
     r.model?.position.set(0, 0, 0);
   }

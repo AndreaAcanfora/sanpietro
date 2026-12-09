@@ -375,8 +375,8 @@ def validate_parking(o: dict) -> list[str]:
             errors.append(f"cars[{i}]: colour: #rrggbb")
         if not all(isinstance(c.get(k), (int, float)) and math.isfinite(c[k]) and abs(c[k]) < 30000 for k in ("x", "z", "yaw")):
             errors.append(f"cars[{i}]: x, z, yaw: numbers")
-        if c.get("source") not in ("photo", "dbgt", "survey"):
-            errors.append(f"cars[{i}]: source: photo, dbgt or survey")
+        if c.get("source") not in ("photo", "dbgt", "survey", "ortho"):
+            errors.append(f"cars[{i}]: source: photo, dbgt, survey or ortho")
     return errors
 
 
