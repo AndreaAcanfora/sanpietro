@@ -29,6 +29,8 @@ import { DynamicResolution } from './perf';
 import { Terrain } from './terrain';
 import { createWater } from './water';
 import { Ferry } from './ferry';
+import { Fleet } from './car/fleet';
+import { Driving } from './car/drive';
 import { shipMesh } from './ferry/model';
 import { loadJSON, toUTM, type BuildingIndex, type Place, type World } from './world';
 
@@ -220,6 +222,11 @@ async function main() {
   }
   const islandLamps = await loadLamps(daynight.lamps, [...heroes.exclusions, ...community.lampExclusions]);
   scene.add(islandLamps.group);
+  // the parked cars (world/cars): loaded in the background, they appear when ready
+  const fleet = new Fleet(terrain.colliders, daynight.lamps, coarse);
+  fleet.ground = (x, z, y) => terrain.floorAt(x, z, y);
+  scene.add(fleet.group);
+  void fleet.init().catch((e) => console.warn('cars', e));
   // object editor (E / ✎) and the warm lights of the nearest lamps
   const editor = new Editor(scene, terrain, daynight.lamps, islandLamps, coarse);
   heroes.onBuilt = (g) => editor.register(g);
@@ -312,6 +319,7 @@ async function main() {
     sync?.hello();                                          // now the others see the player come in
     showMe();
     gunAudio.resume();
+    drive?.audio.resume();
     if (touch) enterLandscape(); else lock();
   };
   if (params.has('nointro')) startScreen.hide();
@@ -325,7 +333,7 @@ async function main() {
   };
   const keys = document.getElementById('keys') as HTMLTemplateElement | null;
   if (keys) $('p-keys').appendChild(keys.content.cloneNode(true));
-  pause.addEventListener('click', (e) => { if ((e.target as HTMLElement).id !== 'p-home') { gunAudio.resume(); lock(); } });
+  pause.addEventListener('click', (e) => { if ((e.target as HTMLElement).id !== 'p-home') { gunAudio.resume(); drive?.audio.resume(); lock(); } });
   $('p-home').addEventListener('click', () => { askStartScreen(); location.reload(); });
   const pauseTitle = pause.querySelector('h1')!;
   document.addEventListener('pointerlockchange', () => {
@@ -402,13 +410,15 @@ async function main() {
 
   // multiplayer: the other players, what they carry, the chat
   const others = new RemotePlayers();
+  others.useCars(fleet, daynight.lamps);
   scene.add(others.group);
   // the shoot-out: a pistol in everybody's hand, health, shots seen and heard, born again at a spawn point
   const shotFx = new ShotFx(), gunAudio = new GunAudio();
   scene.add(shotFx.group);
+  let drive: Driving | undefined;
   const gunplay = new Gunplay({
     player, character, camera, world: terrain, fx: shotFx, audio: gunAudio, others, touch,
-    busy: () => editor.active || !menu.hidden || !!editor.carryInfo(),
+    busy: () => editor.active || !menu.hidden || !!editor.carryInfo() || !!drive?.busy,
     net: sync ? {
       get id() { return sync.id; },
       shot: (o, e, hit) => sync.shot(o, e, hit),
@@ -417,6 +427,17 @@ async function main() {
       others: () => [...sync.players.values()].filter((p) => p.x !== undefined && !p.dead) as { x: number; z: number }[],
     } : undefined,
   });
+  // cars: steal one (F by its driver's door), drive it, leave it (car/drive.ts)
+  drive = new Driving({
+    player, character, camera, scene, fleet, touch, lamps: daynight.lamps,
+    world: { ground: (x, z, y) => terrain.floorAt(x, z, y), push: (x, z, y, r) => terrain.colliders.push(x, z, y, r), sea: (x, z) => water.heightAt(x, z) },
+    ray: (x0, z0, y0, x1, z1, y1) => terrain.ray(x0, z0, y0, x1, z1, y1),
+    heightAt: (x, z) => terrain.heightAt(x, z),
+    blocked: () => editor.active || !menu.hidden || !!editor.carryInfo() || bigmap.isOpen,
+    dead: () => gunplay.dead,
+    left: sync ? (c) => sync.leftCar(c) : undefined,
+  });
+  const driving = drive;
   gunplay.onBorn = (where) => { terrain.update(player.pos.x, player.pos.z); walls.update(player.pos.x, player.pos.z); chat?.add(`Sei rinato: ${where}`); };
   chat = sync ? new Chat(touch) : undefined;
   if (sync && chat) {
@@ -440,6 +461,8 @@ async function main() {
     sync.onKill = (id, by, part) => { others.setDead(id, true); gunplay.onKill(id, by, part); };
     sync.onSpawn = (id, i) => { others.setDead(id, false); gunplay.onSpawn(id, i); };
     sync.onReload = (id) => others.reloading(id);
+    // cars the players left about the island (all of them on connecting): there, with their window broken
+    sync.onCars = (list) => fleet.placeLeft(list.filter((c) => c.id !== driving.parked?.id));
     chat.onSend = (t) => sync.chat(t);
     if (sync.connected) sync.onPlayers([...sync.players.values()]);   // already connected while loading
   }
@@ -556,7 +579,9 @@ async function main() {
     const t = timer.getElapsed();
     gunplay.update(dt);
     player.update(dt);
+    driving.update(dt);
     character.update(dt);
+    fleet.update(dt, player.pos.x, player.pos.z);
     editor.update();
     lampLights.update(dt, editor, player.pos.x, player.pos.z, community.lights);
     others.update(dt, player.pos.x, player.pos.z);
@@ -568,7 +593,7 @@ async function main() {
       const p = { x: +player.pos.x.toFixed(2), y: +(player.pos.y - 1.7).toFixed(2), z: +player.pos.z.toFixed(2),
         h: +(third ? character.heading : player.yaw).toFixed(3), s: +character.moveSpeed.toFixed(2), fly: player.fly, carry: editor.carryInfo(),
         v: !!voice?.enabled, c: wornId, m: player.fly ? undefined : player.mode,
-        a: gunplay.stance ? 1 : undefined, p: gunplay.stance ? +player.pitch.toFixed(2) : undefined };
+        a: gunplay.stance ? 1 : undefined, p: gunplay.stance ? +player.pitch.toFixed(2) : undefined, car: driving.pose() };
       const k = JSON.stringify(p);
       if (k !== lastPose) { lastPose = k; sync.pose(p); }
     }
@@ -636,7 +661,7 @@ async function main() {
         `draw ${info.render.calls}   tris ${(info.render.triangles / 1e3).toFixed(0)}k`,
         `tiles ${terrain.loadedCount} (+${terrain.pending})   tex ${info.memory.textures}   alberi ${trees.drawn}`,
         `UTM ${e.toFixed(0)} E ${n.toFixed(0)} N   h ${player.pos.y.toFixed(1)} m`,
-        player.fly ? 'volo libero' : 'a piedi',
+        player.fly ? 'volo libero' : driving.busy ? `in auto ${driving.car ? driving.car.kmh.toFixed(0) + ' km/h' : ''}` : 'a piedi',
       ].join('\n');
     }
     // nearest named place within 120 m, a few times a second
@@ -671,7 +696,7 @@ async function main() {
     readyToEnter();
   }
   frame();
-  (window as unknown as { __game: unknown }).__game = { player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx };
+  (window as unknown as { __game: unknown }).__game = { player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, fleet, drive: driving };
 }
 
 main().catch((e) => {
