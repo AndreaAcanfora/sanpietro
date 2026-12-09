@@ -152,6 +152,12 @@ world build: the rest of the block stays, and nothing is drawn twice. No ids are
 the generated world, it shows online after the next world release; until then the block is still drawn around
 the model. `assets/src/houses.py` builds street houses this way from photos (`assets/src/houses/README.md`).
 
+A model that replaces a whole building can also hide it in the client meanwhile, with `hide`: boxes
+`[x0, z0, x1, z1]` in the model's frame covering the replaced footprint. The generated building's geometry
+and collision outline inside them are dropped when the chunks load, so the old textured building does not
+show through the model (or block its doors) before the next world release. The Cine Teatro Cavallera does
+this for `EDIFC_89338`.
+
 ### Old-town streets
 
 The streets inside the old town (the perimeter of the regional landscape plan, PPR "centri di antica e prima

@@ -67,6 +67,9 @@ MODEL_FIELDS = {
     "name": "what it is", "x": "local x (east) of the model origin, metres", "z": "local z (south), metres",
     "y": "optional height of the origin; default the ground", "yaw": "rotation around up, radians (0 = model -z faces north)",
     "scale": "uniform scale, default 1", "replaces": "building ids hidden by this model",
+    "hide": "optional list of boxes [x0, z0, x1, z1] in the model's frame: generated building geometry and "
+            "collision outlines inside them are hidden by the client, for a replaced building that is still "
+            "in the published world until the next world release",
     "clear_trees": "optional radius (m) around the origin: trees found in the LiDAR there are not drawn (a monument "
                    "or a kiosk that the canopy model took for a tree)",
     "collide": "optional walker collision in the model's frame (metres): obstacles {box: [x0, z0, x1, z1], top} or "
@@ -302,6 +305,12 @@ def validate_model(m: dict, glb: Path) -> list[str]:
     if lights is not None and not (isinstance(lights, list) and len(lights) <= 64 and all(
             isinstance(p, list) and len(p) == 3 and all(isinstance(v, (int, float)) for v in p) for p in lights)):
         errors.append("lights: a list (at most 64) of [x, y, z] points in metres")
+    hide = m.get("hide")
+    if hide is not None and not (isinstance(hide, list) and len(hide) <= 16 and all(
+            isinstance(b, list) and len(b) == 4
+            and all(isinstance(v, (int, float)) and not isinstance(v, bool) and -500 <= v <= 500 for v in b)
+            and b[0] < b[2] and b[1] < b[3] for b in hide)):
+        errors.append("hide: a list of boxes [x0, z0, x1, z1] with x0 < x1, z0 < z1")
     errors += check_collide(m.get("collide"))
     if m.get("carve") and not any("box" in sh or "poly" in sh for sh in m.get("collide") or []):
         errors.append("carve: needs collide boxes or polygons (the outline to cut)")

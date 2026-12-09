@@ -126,6 +126,48 @@ roughnessFactor = clamp(roughnessFactor + wallRough, 0.15, 1.0);`);
   return mat;
 }
 
+/** A ring in world x/z where generated buildings are hidden (models.ts modelHideBoxes): the building a
+ * community model replaces, still in the published world until the next world release rebuilds it away. */
+export type HideRing = [number, number][];
+
+export function inHideRing(x: number, z: number, ring: HideRing): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, zi] = ring[i], [xj, zj] = ring[j];
+    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+const inHide = (x: number, z: number, boxes: HideRing[]) => boxes.some((b) => inHideRing(x, z, b));
+
+/** Drop the triangles whose centre lies in a hide ring (positions are chunk-local; offset is the chunk's
+ * place in the world). Returns how many triangles were dropped. */
+export function hideTriangles(geometry: THREE.BufferGeometry, offsetX: number, offsetZ: number, boxes: HideRing[]): number {
+  const index = geometry.getIndex(), pos = geometry.getAttribute('position');
+  if (!index || !pos || !boxes.length) return 0;
+  const kept: number[] = [];
+  let dropped = 0;
+  for (let t = 0; t + 2 < index.count; t += 3) {
+    let cx = 0, cz = 0;
+    for (let k = 0; k < 3; k++) {
+      const i = index.getX(t + k);
+      cx += pos.getX(i) + offsetX;
+      cz += pos.getZ(i) + offsetZ;
+    }
+    if (inHide(cx / 3, cz / 3, boxes)) dropped++;
+    else kept.push(index.getX(t), index.getX(t + 1), index.getX(t + 2));
+  }
+  if (dropped) geometry.setIndex(kept);
+  return dropped;
+}
+
+/** Drop collision outline segments whose middle lies in a hide ring (the replaced building's outline). */
+export function hideSegments(segs: Segment[], boxes: HideRing[]): Segment[] {
+  if (!boxes.length) return segs;
+  return segs.filter((s) => !inHide((s.x0 + s.x1) / 2, (s.z0 + s.z1) / 2, boxes));
+}
+
 /**
  * Building chunks (1 km) streamed around the player: loaded within RADIUS m of the chunk centre (more when
  * flying high), unloaded and freed beyond RADIUS + 900 m.
@@ -138,6 +180,8 @@ export class Buildings {
   constructor(private index: BuildingIndex, private mat: THREE.Material) {}
   /** when set, each chunk's building outlines (collide/<chunk>.json) are solid while the chunk is loaded */
   colliders?: Colliders;
+  /** where generated buildings give way to a community model (set from models.json before streaming) */
+  hideBoxes: HideRing[] = [];
   private solid(key: string, on: boolean) {
     const c = this.colliders;
     if (!c) return;
@@ -151,7 +195,7 @@ export class Buildings {
           segs.push({ x0: b.p[i * 2] / 10, z0: b.p[i * 2 + 1] / 10, x1: b.p[j * 2] / 10, z1: b.p[j * 2 + 1] / 10, top: b.t });
         }
       }
-      if (this.chunks.has(key)) c.set(`b:${key}`, segs);
+      if (this.chunks.has(key)) c.set(`b:${key}`, hideSegments(segs, this.hideBoxes));
     }).catch(() => { /* no outlines for this chunk */ });
   }
 
@@ -167,7 +211,10 @@ export class Buildings {
         waits.push(this.loader.loadAsync(`${BASE}buildings/${key}.glb`).then((gltf) => {
           gltf.scene.traverse((o) => {
             const m = o as THREE.Mesh;
-            if (m.isMesh) { m.material = this.mat; m.castShadow = true; m.receiveShadow = true; }
+            if (m.isMesh) {
+              m.material = this.mat; m.castShadow = true; m.receiveShadow = true;
+              if (this.hideBoxes.length) hideTriangles(m.geometry, c.x * C, -c.y * C, this.hideBoxes);
+            }
           });
           gltf.scene.position.set(c.x * C, 0, -c.y * C);
           gltf.scene.traverse((o) => { o.matrixAutoUpdate = false; o.updateMatrix(); });   // static: no per-frame matrix work

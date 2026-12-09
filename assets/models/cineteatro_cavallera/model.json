@@ -6,6 +6,14 @@
  "replaces": [
   "EDIFC_89338"
  ],
+ "hide": [
+  [
+   -20.8,
+   -10.35,
+   20.8,
+   10.35
+  ]
+ ],
  "clear_trees": 26,
  "clear_lamps": 16,
  "collide": [

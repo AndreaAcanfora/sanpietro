@@ -16,6 +16,9 @@ export type CollideShape =
 export interface PlacedModel {
   slug: string; name: string; x: number; z: number; y: number; yaw: number; scale: number; author: string; license: string;
   collide?: CollideShape[];
+  /** boxes [x0, z0, x1, z1] in the model's frame where generated building geometry and outlines are hidden:
+   * the building this model replaces, still in the published world until the next world release */
+  hide?: [number, number, number, number][];
   /** radius (m) around the origin where the trees found in the LiDAR are not drawn */
   clear_trees?: number;
   /** lamps of the model: where their light is, [x, y, z] in the model's frame (glass of material `lamp_light`) */
@@ -28,6 +31,14 @@ export interface PlacedModel {
 export function modelLights(m: PlacedModel): THREE.Vector3[] {
   const c = Math.cos(m.yaw), s = Math.sin(m.yaw), k = m.scale || 1;
   return (m.lights ?? []).map(([x, y, z]) => new THREE.Vector3(m.x + k * (x * c + z * s), m.y + k * y, m.z + k * (-x * s + z * c)));
+}
+
+/** The model's hide boxes as rings in world coordinates (same transform as the collide shapes). */
+export function modelHideBoxes(m: PlacedModel): [number, number][][] {
+  const c = Math.cos(m.yaw), s = Math.sin(m.yaw), k = m.scale || 1;
+  const w = ([x, z]: [number, number]): [number, number] => [m.x + k * (x * c + z * s), m.z + k * (-x * s + z * c)];
+  return (m.hide ?? []).map(([x0, z0, x1, z1]) =>
+    ([[x0, z0], [x1, z0], [x1, z1], [x0, z1]] as [number, number][]).map(w));
 }
 
 /** Lamp glass (material `lamp_light`) glows with the lamps uniform, as the library lamps do. */
