@@ -1,0 +1,67 @@
+{
+ "name": "Le Colonne sea stacks off Punta delle Colonne (one standing, one collapsed in 2013)",
+ "x": 2022.0,
+ "z": 5072.0,
+ "y": -2.0,
+ "yaw": 0.0,
+ "collide": [
+  {
+   "poly": [
+    [
+     -12,
+     -2
+    ],
+    [
+     -2,
+     -2
+    ],
+    [
+     -2,
+     12
+    ],
+    [
+     -12,
+     12
+    ]
+   ],
+   "top": 18.0
+  },
+  {
+   "poly": [
+    [
+     3,
+     -12
+    ],
+    [
+     13,
+     -12
+    ],
+    [
+     13,
+     -2
+    ],
+    [
+     3,
+     -2
+    ]
+   ],
+   "top": 5.2
+  }
+ ],
+ "sources": [
+  {
+   "photo": "commons:File:Le Colonne, Spiaggia La Bobba, Isola di San Pietro, Carbonia-Iglesias, Sardinia, Italy - panoramio.jpg",
+   "note": "trolvag, CC BY-SA 3.0: the two grey volcanic pillars off La Bobba, seen from the shore"
+  },
+  {
+   "photo": "survey:game-vs-reality audit 2026-12-09, screenshot from the sea at x 2030 z 5160",
+   "note": "the published DTM has no stacks at all (filtered out), the cliff ended in a low reef; SardegnaTurismo/SardegnaForeste natural-monument notes: both stacks about 16 m until 2010, the one nearer the shore collapsed in the November 2013 storm and only its base remains; grey rhyolitic ignimbrite, near-horizontal strata. Position on the low reef the terrain keeps at x 2010-2040, z 5060-5085, tall stack seaward (south-west), base shoreward (north-east)"
+  },
+  {
+   "photo": "ortho:Regione Sardegna, volo costa 2022",
+   "note": "reef and cliff line off Punta delle Colonne"
+  }
+ ],
+ "license": "CC BY-SA 4.0",
+ "author": "AndreaAcanfora"
+}

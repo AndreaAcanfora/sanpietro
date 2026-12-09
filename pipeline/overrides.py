@@ -358,7 +358,8 @@ def validate_roads(o: dict) -> list[str]:
     return errors
 
 
-GENERATED_MODELS = {"fontana_piazza", "faro_capo_sandalo", "via_solferino_palazzo_rosa", "via_porcile_arredi"}   # built from code/photos at publish time
+GENERATED_MODELS = {"fontana_piazza", "faro_capo_sandalo", "via_solferino_palazzo_rosa", "via_porcile_arredi",
+                    "le_colonne", "arredi_cavour"}   # built from code/photos at publish time
 
 
 def build_generated_models() -> None:
@@ -386,6 +387,12 @@ def build_generated_models() -> None:
     porcile = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(porcile)
     porcile.furniture()
+    # audit models (Le Colonne stacks, OSM benches on the Cavour promenade), likewise from code
+    audit_src = MODELS.parent / "src" / "audit_models.py"
+    spec = importlib.util.spec_from_file_location("audit_models", audit_src)
+    audit = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(audit)
+    audit.build_glbs()
 
 
 def validate_parking(o: dict) -> list[str]:
