@@ -1,0 +1,316 @@
+"""Street lamps by the road, not in it.
+
+The generic street lamps (build_lights.py) are set every ~28 m on the OSM road axes, so nearly all of them stand in
+the middle of the carriageway. This step moves each lamp that stands on the asphalt to the edge of the road, from
+the published world alone (so it runs with the models, after build_roads.py, without the raw data):
+
+- where the road is: the asphalt and the dirt tracks of the ground masks (masks/<tile>.png: R channel, B 255), the
+  same the game draws, and the carriageways of the hero areas (pipeline/heroes: surfaces of sanpietrini or asphalt,
+  and their zebra crossings), less the old town's porphyry pavements and kerbs the heroes lay over the asphalt;
+- from the lamp, in 72 directions, how far the road goes (to a building, if it comes first); the nearest edges are where the road can be left
+  across;
+- each edge gives a place just past it (MARGIN); the nearest is taken, a place on a verge counting PENALTY metres
+  further than one on the pavement, one against a wall further still:
+  1. on the pavement or another paved walkway (masks G channel, the heroes' other surfaces), off the road, on dry
+     land, outside buildings and parked cars;
+  2. on other free ground (a verge, a yard in front of a house);
+  3. in a lane between walls, where there is nothing past the edge but a building: against its wall (WALL_GAP
+     from the facade), the edge of the lane;
+  a place in a hero's or model's "no generic lamps" circle, or nearer than SPACING to another lamp, is not taken;
+- the ground height of the new place from the terrain tiles.
+
+A lamp already off the road, or on it but within EDGE of a wall, does not move, so running the step again changes nothing. Lamps keep their order
+(the editor's key is the original position: a lamp moved in the shared map by hand before this change goes back to
+its new place). The light pools of the night maps (lights/, far_lights.png) are drawn again for the new places.
+"""
+from __future__ import annotations
+
+import json
+import math
+import struct
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+import shapely
+from shapely import STRtree
+from shapely.geometry import LineString, Point, Polygon
+from shapely.ops import unary_union
+
+from common import OUT, TILE, tile_key
+
+HEROES = Path(__file__).parent / "heroes"
+CARRIAGEWAY = {"sanpietrini", "asphalt", "zebra"}     # as survey_parking.py, and the crossings
+PAVEMENT = {"porfido_marciapiede", "cordolo_granito"}  # the old town's pavements and kerbs, laid over the asphalt
+SIZES = {"tonda": (3.57, 1.63), "squadrata": (3.65, 1.64), "utilitaria": (4.02, 1.72), "tre_porte": (3.62, 1.66),
+         "micro": (2.69, 1.56), "crossover": (4.25, 1.80)}   # the car classes (survey_parking.py), length x width
+CAR_GAP = 0.3                  # m from a parked car at least
+
+MASK_PX = 512
+PX = TILE / MASK_PX            # 0.49 m a pixel
+DIRS = 72
+REACH = 30.0                   # m: lamps further than this from any edge (a big car park) stay
+STEP = 0.1
+MARGIN = 0.6                   # m past the asphalt's edge (a mask pixel is 0.49 m)
+WALL_GAP = 0.35                # m from a facade, in a lane
+RUN = 0.6                      # m of no road at least past an edge (not a speck of the mask)
+EDGE = 0.9                     # m: a lamp on the road this near a wall is already by it (in a lane)
+SPACING = 2.0                  # m between two lamps at least
+PENALTY = (0.0, 1.5, 2.5)      # m added to the distance of a place on a verge, against a wall (vs on the pavement)
+SLIDE = (0.0, 1.0, -1.0, 2.0, -2.0, 3.0, -3.0, 4.0, -4.0)   # m along the edge, to find a gap (between parked cars)
+SLIDE_COST = 0.5               # m of cost a metre slid
+DRY = 0.3                      # m above the sea at least
+
+
+class Masks:
+    """where the road is and where people walk, by local x, z: the published ground masks (R asphalt, G paving,
+    B 255 dirt track) and the heroes' surfaces"""
+
+    def __init__(self, root: Path = OUT, heroes: Path = HEROES):
+        self.root = root
+        self.tiles: dict[tuple[int, int], np.ndarray | None] = {}
+        road, pave, walk = [], [], []
+        for p in sorted(heroes.glob("*.json")) if heroes.exists() else []:
+            for srf in json.loads(p.read_text()).get("surfaces") or []:
+                poly, mat = srf.get("polygon"), srf.get("material")
+                if poly and len(poly) >= 3:
+                    (road if mat in CARRIAGEWAY else pave if mat in PAVEMENT else walk).append(Polygon(poly).buffer(0))
+        self.hero_road = unary_union(road) if road else None
+        self.hero_pave = unary_union(pave) if pave else None
+        self.hero_walk = unary_union(walk) if walk else None
+        for g in (self.hero_road, self.hero_pave, self.hero_walk):
+            if g is not None:
+                shapely.prepare(g)
+
+    def tile(self, ix: int, iy: int):
+        k = (ix, iy)
+        if k not in self.tiles:
+            p = self.root / "masks" / f"{tile_key(ix, iy)}.png"
+            self.tiles[k] = np.array(Image.open(p).convert("RGB")) if p.exists() else None
+        return self.tiles[k]
+
+    def sample(self, x: np.ndarray, z: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """(road, walkway) booleans at local points; no mask there: neither"""
+        ix, iy = np.floor(x / TILE).astype(int), np.floor(-z / TILE).astype(int)
+        asphalt = np.zeros(x.shape, bool)
+        paving = np.zeros(x.shape, bool)
+        for key in set(zip(ix.ravel().tolist(), iy.ravel().tolist())):
+            m = self.tile(*key)
+            if m is None:
+                continue
+            sel = (ix == key[0]) & (iy == key[1])
+            c = np.clip(((x[sel] - key[0] * TILE) / PX).astype(int), 0, MASK_PX - 1)
+            r = np.clip((((key[1] + 1) * TILE + z[sel]) / PX).astype(int), 0, MASK_PX - 1)   # row 0 = north
+            asphalt[sel] = (m[r, c, 0] > 127) | (m[r, c, 2] == 255)
+            paving[sel] = m[r, c, 1] > 127
+        if self.hero_pave is not None:     # a pavement, whatever the masks say under it
+            hp = shapely.contains_xy(self.hero_pave, x, z)
+            asphalt &= ~hp
+            paving |= hp
+        if self.hero_road is not None:
+            hr = shapely.contains_xy(self.hero_road, x, z)
+            asphalt |= hr
+            paving &= ~hr
+        if self.hero_walk is not None:     # a walkway, unless the masks say cars go there (setts round a square)
+            paving |= shapely.contains_xy(self.hero_walk, x, z) & ~asphalt
+        return asphalt, paving
+
+
+def read_lamps(root: Path = OUT) -> np.ndarray:
+    """lamps.bin: n x (x, z, ground y), local"""
+    b = (root / "lamps.bin").read_bytes()
+    n = struct.unpack("<I", b[:4])[0]
+    return np.frombuffer(b[4:4 + n * 12], "<f4").reshape(n, 3).astype(float)
+
+
+def write_lamps(lamps: np.ndarray, root: Path = OUT):
+    (root / "lamps.bin").write_bytes(struct.pack("<I", len(lamps)) + lamps.astype("<f4").tobytes())
+
+
+def buildings(root: Path = OUT) -> list[Polygon]:
+    """the outlines the walker collides with (collide/<chunk>.json: local x, z in decimetres)"""
+    out = []
+    for f in sorted((root / "collide").glob("*.json")):
+        for b in json.loads(f.read_text()):
+            p = b["p"]
+            ring = Polygon([(p[i] / 10, p[i + 1] / 10) for i in range(0, len(p), 2)]).buffer(0)
+            if not ring.is_empty:
+                out.append(ring)
+    return out
+
+
+def parked_cars(root: Path = OUT) -> list[Polygon]:
+    """the parked cars' footprints (cars/parked.json, written by build_cars.py), CAR_GAP around"""
+    p = root / "cars" / "parked.json"
+    out = []
+    for c in json.loads(p.read_text()) if p.exists() else []:
+        L, W = SIZES.get(c.get("kind"), (4.3, 1.8))
+        f = np.array([-math.sin(c["yaw"]), -math.cos(c["yaw"])])
+        r = np.array([math.cos(c["yaw"]), -math.sin(c["yaw"])])
+        o = np.array([c["x"], c["z"]])
+        out.append(Polygon([tuple(o + a * f * L / 2 + b * r * W / 2) for a, b in ((1, 1), (1, -1), (-1, -1), (-1, 1))])
+                   .buffer(CAR_GAP))
+    return out
+
+
+def exclusions(root: Path = OUT) -> list[tuple[float, float, float]]:
+    """the circles where the game hides the generic lamps (hero.json, the models' clear_lamps), as the client"""
+    out = []
+    hp = root / "hero.json"
+    for h in json.loads(hp.read_text()) if hp.exists() else []:
+        out.append((h["x"], h["z"], h.get("exclude") or 0))
+        out += [tuple(e) for e in h.get("excl") or []]
+    mp = root / "models.json"
+    for m in json.loads(mp.read_text()) if mp.exists() else []:
+        if m.get("clear_lamps"):
+            out.append((m["x"], m["z"], m["clear_lamps"]))
+    return [e for e in out if e[2] > 0]
+
+
+def roadside(lamps: np.ndarray, masks: Masks, blds: list[Polygon], excl: list[tuple[float, float, float]],
+             ground, cars: list[Polygon] = ()) -> tuple[np.ndarray, dict]:
+    """the lamps moved off the road (see the module); returns them and counts by what was done"""
+    tree = STRtree(blds)
+    cars = list(cars)
+    car_tree = STRtree(cars) if cars else None
+    out = lamps.copy()
+    stats = {"off": 0, "edge": 0, "out of a building": 0, "pavement": 0, "verge": 0, "wall": 0, "stuck": 0, "hidden": 0}
+    ang = np.arange(DIRS) * 2 * math.pi / DIRS
+    ux, uz = np.cos(ang), np.sin(ang)
+    steps = np.arange(1, int(REACH / STEP) + 1) * STEP
+
+    def hidden(x, z):
+        return any(math.hypot(x - ex, z - ez) < er for ex, ez, er in excl)
+
+    def by_car(x, z):
+        if car_tree is None:
+            return False
+        p = Point(x, z)
+        return any(cars[i].contains(p) for i in car_tree.query(p))
+
+    def in_building(x, z):
+        p = Point(x, z)
+        return any(blds[i].contains(p) for i in tree.query(p))
+
+    # the lamps that stay where they are count for the spacing too
+    placed = {i: (lamps[i, 0], lamps[i, 1]) for i in range(len(lamps))}
+    asph0, _ = masks.sample(lamps[:, 0], lamps[:, 1])
+    for i, (x, z, y) in enumerate(lamps):
+        if not asph0[i]:
+            stats["off"] += 1
+            continue
+        if hidden(x, z):            # not drawn anyway: left alone, so it does not come out of its circle
+            stats["hidden"] += 1
+            continue
+        if in_building(x, z):       # the road runs under a building here: out of it first, against its wall
+            p = Point(x, z)
+            b = unary_union([blds[j] for j in tree.query(p.buffer(REACH))])   # out of a row of them too
+            b = max(getattr(b, "geoms", [b]), key=lambda g: g.contains(p))
+            e = b.exterior.interpolate(b.exterior.project(p))
+            v = np.array([e.x - x, e.y - z])
+            v /= max(np.linalg.norm(v), 1e-6)
+            qx, qz = e.x + v[0] * WALL_GAP, e.y + v[1] * WALL_GAP
+            if not in_building(qx, qz):
+                g = ground(qx, qz)
+                x, z, y = qx, qz, (y if g is None else g)
+                out[i] = (x, z, y)
+                placed[i] = (x, z)
+                stats["out of a building"] += 1
+        px, pz = x + ux[:, None] * steps[None, :], z + uz[:, None] * steps[None, :]
+        asph, _ = masks.sample(px, pz)
+        off = ~asph
+        near = [blds[j] for j in tree.query(Point(x, z).buffer(REACH))]
+        wall = np.zeros_like(off)
+        if near:                     # a building ends the road too (the masks may run under it)
+            walls = unary_union(near)
+            shapely.prepare(walls)
+            wall = shapely.contains_xy(walls, px, pz)
+            off |= wall
+        run = off.copy()             # an edge has RUN metres of no road past it
+        for j in range(1, int(round(RUN / STEP))):
+            run[:, :-j] &= off[:, j:]
+            run[:, -j:] = False
+        off = run
+        has = off.any(axis=1)
+        d = np.where(has, steps[np.argmax(off, axis=1)], np.inf)            # metres to the edge, by direction
+        if wall[:, :int(EDGE / STEP)].any():   # already against a wall, in a lane
+            stats["edge"] += 1
+            continue
+        # the edges across the road: local minima of the distance around the circle, nearest first
+        prev, nxt = np.roll(d, 1), np.roll(d, -1)
+        cand = [k for k in np.argsort(d) if np.isfinite(d[k]) and d[k] <= prev[k] and d[k] <= nxt[k]]
+        best = None
+        for k in cand:
+            if best is not None and best[1] <= d[k]:     # nothing further can cost less
+                break
+            for t in SLIDE:          # straight across first, then along the edge
+                sx, sz = x - uz[k] * t, z + ux[k] * t
+                if t:                # the edge where the road is left from there, the same way
+                    ray = np.arange(1, int((d[k] + 3) / STEP)) * STEP
+                    r, _ = masks.sample(sx + ux[k] * ray, sz + uz[k] * ray)
+                    if r.all() or not r[0]:
+                        continue
+                    dk = ray[np.argmin(r)]
+                else:
+                    dk = d[k]
+                for rank, q in places(sx, sz, ux[k], uz[k], dk, masks, tree, blds, in_building, ground):
+                    if hidden(q[0], q[1]) or by_car(q[0], q[1]) or any(
+                            math.hypot(q[0] - a, q[1] - b) < SPACING
+                            for j, (a, b) in placed.items() if j != i and abs(q[0] - a) < SPACING):
+                        continue
+                    cost = d[k] + PENALTY[rank] + SLIDE_COST * abs(t)
+                    if best is None or cost < best[1]:
+                        best = (rank, cost, q)
+                if best is not None and best[1] <= d[k] + SLIDE_COST * abs(t):
+                    break
+        if best is None:
+            stats["stuck"] += 1
+            continue
+        rank, _, (qx, qz) = best
+        g = ground(qx, qz)
+        out[i] = (qx, qz, y if g is None else g)
+        placed[i] = (qx, qz)
+        stats[("pavement", "verge", "wall")[rank]] += 1
+    return out, stats
+
+
+def places(x, z, ux, uz, d, masks: Masks, tree, blds, in_building, ground):
+    """the place past the edge at distance d along (ux, uz), with its rank (0 pavement, 1 free ground, 2 against a
+    wall), or nothing"""
+    qx, qz = x + ux * (d + MARGIN), z + uz * (d + MARGIN)
+    asph, pav = masks.sample(np.array([qx]), np.array([qz]))
+    g = ground(qx, qz)
+    if not asph[0] and not in_building(qx, qz) and (g is None or g > DRY):
+        yield (0 if pav[0] else 1), (qx, qz)
+        return
+    # a building past the edge: the lamp against its wall, in the lane
+    ray = LineString([(x, z), (x + ux * (d + 2), z + uz * (d + 2))])
+    hits = [ray.intersection(blds[j].exterior) for j in tree.query(ray)]
+    dist = [Point(x, z).distance(h) for h in hits if not h.is_empty]
+    if dist:
+        t = min(dist) - WALL_GAP
+        if t > 0.5:
+            yield 2, (x + ux * t, z + uz * t)
+
+
+def main(root: Path = OUT, ground=None) -> dict:
+    if not (root / "lamps.bin").exists() or not (root / "masks").exists():
+        print("no lamps or no masks: lamps not moved")
+        return {}
+    if ground is None:
+        from build_models import ground_from_tiles
+        ground = lambda x, z: ground_from_tiles(x, z, root)   # noqa: E731
+    lamps = read_lamps(root)
+    moved, stats = roadside(lamps, Masks(root), buildings(root), exclusions(root), ground, parked_cars(root))
+    if not np.array_equal(moved, lamps):
+        write_lamps(moved, root)
+        if (root / "world.json").exists():
+            from build_lights import write_light_maps
+            from common import ORIGIN
+            write_light_maps(np.stack([ORIGIN[0] + moved[:, 0], ORIGIN[1] - moved[:, 1]], -1), root)
+    print(f"street lamps: {len(lamps)}, " + ", ".join(f"{k} {v}" for k, v in stats.items()))
+    return stats
+
+
+if __name__ == "__main__":
+    main()
