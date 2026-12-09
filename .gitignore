@@ -10,3 +10,5 @@ assets/src/houses/rectified/
 # generated from code by build_models.py (assets/src/fontana_faro.py)
 assets/models/fontana_piazza/model.glb
 assets/models/faro_capo_sandalo/model.glb
+# regenerated at publish time from assets/src/houses/solferino.json (pipeline/overrides.py)
+assets/models/via_solferino_palazzo_rosa/model.glb

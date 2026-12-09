@@ -321,12 +321,12 @@
                   351
                 ],
                 [
-                  3368,
-                  1159
+                  3495,
+                  1233
                 ],
                 [
-                  4306,
-                  4695
+                  4482,
+                  4648
                 ],
                 [
                   1692,
@@ -334,16 +334,17 @@
                 ]
               ],
               "s0": 0,
-              "s1": 6.5,
+              "s1": 7.3,
               "y0": -1.3,
-              "y1": 11.5
+              "y1": 11.5,
+              "perspective": true
             },
             {
               "photo": "archiotto-via-portcile-via-garibaldi/IMG_4261.jpg",
               "quad": [
                 [
-                  43,
-                  502
+                  1407,
+                  394
                 ],
                 [
                   3294,
@@ -354,17 +355,34 @@
                   4888
                 ],
                 [
-                  -2395,
-                  4366
+                  271,
+                  4568
                 ]
               ],
-              "s0": 2.4216931216931226,
+              "s0": 7.3,
               "s1": 13.3,
               "y0": 0,
-              "y1": 11.5
+              "y1": 11.5,
+              "perspective": true
             }
           ],
           "openings": [
+            {
+              "kind": "door",
+              "s": 1.45,
+              "w": 0.9,
+              "y": 0.35,
+              "h": 2.3,
+              "depth": 0.3
+            },
+            {
+              "kind": "door",
+              "s": 4.68,
+              "w": 0.95,
+              "y": 0.25,
+              "h": 2.5,
+              "depth": 0.3
+            },
             {
               "kind": "door",
               "s": 9.71,
@@ -372,6 +390,14 @@
               "y": 0.08,
               "h": 2.13,
               "depth": 0.25
+            },
+            {
+              "kind": "window",
+              "s": 1.64,
+              "w": 1.3,
+              "y": 4.0,
+              "h": 2.1,
+              "depth": 0.2
             },
             {
               "kind": "window",
@@ -424,7 +450,7 @@
             {
               "s0": 5.07,
               "s1": 7.12,
-              "y": 4.25,
+              "y": 3.9,
               "depth": 0.6,
               "thick": 0.13,
               "corbels": 2,
@@ -436,7 +462,7 @@
             {
               "s0": 4.22,
               "s1": 7.12,
-              "y": 7.66,
+              "y": 7.3,
               "depth": 0.6,
               "thick": 0.13,
               "corbels": 2,
@@ -448,11 +474,31 @@
           ],
           "mask": [
             [
-              6.52,
-              3.4,
-              7.71,
-              5.3,
+              0,
+              8.8,
+              1.9,
+              11.5,
+              "#eab9a6"
+            ],
+            [
+              13.05,
+              2.5,
+              13.3,
+              11.5,
+              "#eab9a6"
+            ],
+            [
+              7.3,
+              4.2,
+              7.85,
+              5.7,
               "left"
+            ],
+            [
+              9.35,
+              0.85,
+              10.05,
+              1.3
             ]
           ]
         }
@@ -460,7 +506,11 @@
       "sources": [
         {
           "photo": "survey:photos by the repository owner, Via Porcile and Via Solferino, 7 December 2026 (IMG_4261, 4266, 4262, 4268, 4259)",
-          "note": "the Via Solferino front pieced from two photos rectified from their vanishing points: the northern 10.9 m from 4261 (11.5 m to the cornice, LiDAR 11.7-12.3 m), the southern end from 4266; the street falls 1.3 m along it (DTM), the grey stone base as photographed; the lantern modelled apart; the sides on Via Porcile and Via San Martino in plaster"
+          "note": "the Via Solferino front pieced from two photos rectified in true perspective and split at s=7.3 m (4266 the southern grey/white ground floor and balconies, 4261 the northern pink part; 11.5 m to the cornice, LiDAR 11.7-12.3 m), checked against the owner's video of the west side between Via Porcile and Via Garibaldi, 9 December 2026: grey base and white door with steps, shop no. 8, pink ground floor with the Via Solferino sign, terracotta lattice panels under the windows, two white balconies. Sky at the corners, the lantern and the phone numbers on the door are masked out; the lantern is modelled apart; the sides on Via Porcile and Via San Martino in plaster"
+        },
+        {
+          "photo": "survey:video of the west side of Via Solferino between Via Porcile and Via Garibaldi by the repository owner, 9 December 2026",
+          "note": "order of the ground-floor sections, doors, lattice panels and balconies along the front"
         },
         {
           "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",

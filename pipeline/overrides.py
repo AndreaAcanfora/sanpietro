@@ -338,7 +338,7 @@ def validate_roads(o: dict) -> list[str]:
     return errors
 
 
-GENERATED_MODELS = {"fontana_piazza", "faro_capo_sandalo"}   # built from code, GLB not committed
+GENERATED_MODELS = {"fontana_piazza", "faro_capo_sandalo", "via_solferino_palazzo_rosa"}   # built from code/photos at publish time
 
 
 def build_generated_models() -> None:
@@ -351,6 +351,15 @@ def build_generated_models() -> None:
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     module.build_glbs()
+    # the pink palazzo of Via Solferino: rebuilt from its spec and survey photos, overwriting the committed GLB
+    houses_src = MODELS.parent / "src" / "houses.py"
+    spec = importlib.util.spec_from_file_location("houses", houses_src)
+    houses = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(houses)
+    solferino = json.loads((houses.SPECS / "solferino.json").read_text())
+    for house in solferino["houses"]:
+        if house["slug"] == "via_solferino_palazzo_rosa":
+            houses.build_house(house, MODELS)
 
 
 def validate_parking(o: dict) -> list[str]:
@@ -381,8 +390,7 @@ def validate_parking(o: dict) -> list[str]:
 
 
 def validate_all() -> dict[str, list[str]]:
-    if any(not (MODELS / slug / "model.glb").exists() for slug in GENERATED_MODELS):
-        build_generated_models()
+    build_generated_models()   # always: a generated model may have a stale committed GLB to overwrite
     report = {}
     if PARKING.exists():
         try:

@@ -93,6 +93,10 @@ def mask(img: Image.Image, boxes, s0, s1, y0, y1) -> Image.Image:
         L, R, T, B = max(0, L), min(W, R), max(0, T), min(H, B)
         if R <= L or B <= T:
             continue
+        if len(box) > 4 and isinstance(box[4], str) and box[4].startswith("#"):
+            # [s0, y0, s1, y1, "#rrggbb"]: cover with a plain colour (sky or street caught in the rectangle)
+            out.paste(Image.new("RGB", (R - L, B - T), hexrgb(box[4])), (L, T))
+            continue
         if len(box) > 4 and box[4] == "left":
             # [s0, y0, s1, y1, "left"]: cover with the stretch of wall just left of the box (a pole, a sign in front
             # of a plain wall)
