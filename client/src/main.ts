@@ -125,9 +125,10 @@ async function main() {
   sun.shadow.normalBias = 0.6;
   scene.add(sun, sun.target);
 
-  // time of day: real time in Carloforte unless ?time=HH.H (and ?date=YYYY-MM-DD)
+  // time of day: the game's cycle (cycle.ts: an hour of day, ten minutes of sunset, an hour of night, ten of dawn)
+  // unless ?time=HH.H (and ?date=YYYY-MM-DD)
   const clockStart: Partial<{ year: number; month: number; day: number; hours: number }> = {};
-  // everybody shares the real Carloforte time; ?dev unlocks ?time=, ?date= and the time keys for testing
+  // everybody shares the cycle; ?dev unlocks ?time=, ?date= and the time keys for testing
   const devMode = params.has('dev');
   // shared map: server from the build (VITE_SYNC_URL) or ?sync=wss://…; ?sync=off keeps the edits on this device
   // the admin opens the game once with ?admin=<key>: the key stays in this browser, for that server only, and the
@@ -141,7 +142,7 @@ async function main() {
   const dateParam = devMode && params.get('date')?.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (dateParam) Object.assign(clockStart, { year: +dateParam[1], month: +dateParam[2], day: +dateParam[3] });
   const daynight = new DayNight(scene, sky, sun, hemi, renderer, fog, clockStart);
-  if (params.has('speed')) daynight.speed = Number(params.get('speed'));
+  if (params.has('speed')) { daynight.cycle = false; daynight.speed = Number(params.get('speed')); }
 
   const world = await loadJSON<World>('world.json');
   const places = await loadJSON<Place[]>('places.json');
@@ -380,13 +381,12 @@ async function main() {
   bigmap.onClose = closeMap;
   const toggleMenu = () => (bigmap.isOpen ? closeMap() : openMap());
   let chat: Chat | undefined;
-  // time of day: real Carloforte time, or fixed day / sunset / night (button ☀ on phones, key Y on desktop)
-  const modes: [string, number | null][] = [['Giorno (11:00)', 11], ['Tramonto (17:00)', 17], ['Notte (22:00)', 22], ['Ora reale', null]];
+  // time of day: the cycle, or fixed day / sunset / night (button ☀ on phones, key Y on desktop)
+  const modes: [string, number | null][] = [['Giorno (11:00)', 11], ['Tramonto (17:00)', 17], ['Notte (22:00)', 22], ['Ciclo (1 h giorno, 1 h notte)', null]];
   let mode = -1;
-  const realSpeed = daynight.speed;
   const applyTime = (h: number | null) => {
-    if (h === null) { const d = new Date(); daynight.setHours(Number(d.toLocaleString('en-GB', { timeZone: 'Europe/Rome', hour: 'numeric', hour12: false })) + d.getMinutes() / 60); daynight.speed = realSpeed; }
-    else { daynight.setHours(h); daynight.speed = 0; }
+    if (h === null) daynight.cycle = true;
+    else { daynight.cycle = false; daynight.setHours(h); daynight.speed = 0; }
   };
   const cycleTime = () => {
     mode = (mode + 1) % modes.length;
@@ -395,7 +395,7 @@ async function main() {
     else applyTime(h);
     return label;
   };
-  // the time of day comes from the server: real time, or the hour fixed by the admin
+  // the time of day comes from the server: the cycle, or the hour fixed by the admin
   if (sync && !devMode) {
     sync.onTime = (m, h) => applyTime(m === 'fixed' && h !== undefined ? h : null);
     sync.onTime(sync.time.mode, sync.time.hours);
@@ -483,9 +483,9 @@ async function main() {
   const minimap = params.has('top') || params.has('nomap') ? undefined : new Minimap(orthoTiles, touch, openMap);
   addEventListener('keydown', (e) => {
     if (e.code === 'KeyH') hud.hidden = !hud.hidden;
-    if (devMode && e.code === 'BracketRight') daynight.setHours(daynight.clock.hours + 1);
-    if (devMode && e.code === 'BracketLeft') daynight.setHours(daynight.clock.hours - 1);
-    if (devMode && e.code === 'KeyT') daynight.speed = daynight.speed === 1 ? 240 : 1;
+    if (devMode && e.code === 'BracketRight') { daynight.cycle = false; daynight.setHours(daynight.clock.hours + 1); }
+    if (devMode && e.code === 'BracketLeft') { daynight.cycle = false; daynight.setHours(daynight.clock.hours - 1); }
+    if (devMode && e.code === 'KeyT') { daynight.cycle = false; daynight.speed = daynight.speed === 1 ? 240 : 1; }
     if (e.target instanceof HTMLInputElement) return;
     if (e.code === 'KeyM') toggleMenu();
   });

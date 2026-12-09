@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Sky } from 'three/addons/objects/Sky.js';
+import { cycleAt, EL_DAY, EL_NIGHT, sunMarks, type Phase, type SunMarks } from './cycle';
 import { romeNow, romeToUTC, sunPosition } from './sun';
 import { BASE } from './world';
 
@@ -29,13 +30,22 @@ const HEMI_SKY: [number, THREE.Color][] = [[-12, C(0x30406a)], [-3, C(0x5a5f86)]
 export interface Clock { year: number; month: number; day: number; hours: number }
 
 /**
- * Time of day: real sun for Carloforte, sky, fog, sun/moon light, stars, exposure, and a
+ * Time of day: the game's cycle (cycle.ts: an hour of day, ten minutes of sunset, an hour of night, ten minutes of
+ * dawn, the same for everybody) or a fixed hour; the real sun for Carloforte at that hour, sky, fog, sun/moon light, stars, exposure, and a
  * shared `night` uniform (0 day .. 1 night) that switches on windows, street lamps and the
  * lighthouse.
  */
 export class DayNight {
   clock: Clock;
-  speed = 1;               // game seconds per real second
+  /** the hour follows the game's cycle (cycle.ts); when off, it is fixed or runs at `speed` */
+  cycle = true;
+  speed = 1;               // game seconds per real second, with the cycle off
+  /** the clock the cycle follows (tests replace it) */
+  now = () => Date.now();
+  /** where the cycle is (with the cycle off: from the sun) */
+  phase: Phase = 'day';
+  private marks?: { date: string; at: SunMarks };
+  private dateAt = -1e15;
   readonly night = { value: 0 };
   /** street lights: switch on when the sun goes LAMPS_ON degrees below the horizon (dusk), off at dawn, with a
    * short warm-up; separate from `night` (which follows the sky) so lamps are either on or off */
@@ -45,12 +55,15 @@ export class DayNight {
   readonly lightDir = new THREE.Vector3();
   readonly horizon = new THREE.Color();
   elevation = 0;
+  /** 0 .. 1 with the sun on the horizon: the sunset's and the dawn's colours */
+  glow = 0;
   private stars: THREE.Points;
   private lighthouse?: { sprite: THREE.Sprite; mat: THREE.SpriteMaterial };
 
   constructor(private scene: THREE.Scene, private sky: Sky, private sun: THREE.DirectionalLight, private hemi: THREE.HemisphereLight,
     private renderer: THREE.WebGLRenderer, private fog: THREE.FogExp2, start?: Partial<Clock>) {
     this.clock = { ...romeNow(), ...start };
+    if (start?.hours !== undefined) this.cycle = false;
     // stars: fixed random points on a big sphere that follows the camera
     const n = 2600, pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
     let s = 12345;
@@ -98,12 +111,29 @@ export class DayNight {
 
   setHours(h: number) { this.clock.hours = ((h % 24) + 24) % 24; }
 
+  /** the hour of the cycle now, on today's date (the sun's marks are worked out once a day) */
+  private followCycle() {
+    const now = this.now();
+    if (Math.abs(now - this.dateAt) > 60000) {
+      const d = romeNow(now);
+      Object.assign(this.clock, { year: d.year, month: d.month, day: d.day });
+      this.dateAt = now;
+    }
+    const { year, month, day } = this.clock, date = `${year}-${month}-${day}`;
+    if (this.marks?.date !== date) this.marks = { date, at: sunMarks(year, month, day) };
+    const c = cycleAt(now, this.marks.at);
+    this.clock.hours = c.hours;
+    this.phase = c.phase;
+  }
+
   update(dt: number, t: number, camera: THREE.Camera) {
-    this.setHours(this.clock.hours + (dt * this.speed) / 3600);
+    if (this.cycle) this.followCycle();
+    else this.setHours(this.clock.hours + (dt * this.speed) / 3600);
     const { year, month, day, hours } = this.clock;
     const { elevation, azimuth } = sunPosition(romeToUTC(year, month, day, hours), LAT, LON);
     const el = (elevation * 180) / Math.PI;
     this.elevation = el;
+    if (!this.cycle) this.phase = el >= EL_DAY ? 'day' : el <= EL_NIGHT ? 'night' : hours < 12 ? 'dawn' : 'dusk';
     this.sunDir.set(Math.sin(azimuth) * Math.cos(elevation), Math.sin(elevation), -Math.cos(azimuth) * Math.cos(elevation));
 
     const light = smooth(-4, 6, el);
@@ -112,11 +142,18 @@ export class DayNight {
     const want = el < DayNight.LAMPS_ON ? 1 : 0;
     this.lamps.value += THREE.MathUtils.clamp(want - this.lamps.value, -dt * 0.8, dt * 0.8);
 
-    // sky shader: keep its sun a little above the horizon at night so it stays dark blue, then dim it
+    // sky shader: it goes black once its sun is 2.3 degrees down, where the real sky still glows and then turns deep
+    // blue for half an hour: below 1 degree it gets a sun that sinks a quarter as fast, down 2.4 degrees at -11
     const u = this.sky.material.uniforms;
-    u.sunPosition.value.copy(this.sunDir);
-    u.rayleigh.value = THREE.MathUtils.lerp(0.6, 1.4, light);
-    u.turbidity.value = THREE.MathUtils.lerp(2, 4, light);
+    const skyEl = (Math.PI / 180) * (el >= 1 ? el : 1 + (el - 1) * (3.4 / 12));
+    u.sunPosition.value.set(Math.sin(azimuth) * Math.cos(skyEl), Math.sin(skyEl), -Math.cos(azimuth) * Math.cos(skyEl));
+    // with the sun on the horizon (sunset, dawn) the air scatters more and the sky turns orange and red about it
+    const glow = 1 - smooth(0, 7, Math.abs(el - 0.5));
+    this.glow = glow;
+    u.rayleigh.value = THREE.MathUtils.lerp(THREE.MathUtils.lerp(0.6, 1.4, light), 2.6, glow);
+    u.turbidity.value = THREE.MathUtils.lerp(THREE.MathUtils.lerp(2, 4, light), 9, glow);
+    u.mieCoefficient.value = THREE.MathUtils.lerp(0.004, 0.009, glow);
+    u.mieDirectionalG.value = THREE.MathUtils.lerp(0.82, 0.9, glow);
     this.horizon.copy(keyed(el, HORIZON, mixColor));
     this.fog.color.copy(this.horizon);
     this.fog.density = THREE.MathUtils.lerp(0.00011, 0.000085, light);

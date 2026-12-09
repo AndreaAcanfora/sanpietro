@@ -71,7 +71,8 @@ interface Att {
   /** the shoot-out: health, deaths, birth (client/src/combat.ts) */
   f: Fighter;
 }
-/** time of day for everybody: the real Carloforte time, or a fixed hour set by the admin */
+/** time of day for everybody: 'real' is the game's cycle of day and night (client/src/cycle.ts, from the clock), or a
+ * fixed hour set by the admin */
 interface TimeState { mode: 'real' | 'fixed'; hours?: number }
 interface Pose { x: number; y: number; z: number; h: number; s: number; fly?: boolean; carry?: unknown; v?: boolean; c?: string; m?: number; a?: number; p?: number; car?: CarPose }
 /** constant-time comparison with the admin token (no early exit that would leak how much of a guess is right) */
