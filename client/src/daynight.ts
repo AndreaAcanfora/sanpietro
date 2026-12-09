@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import type { Sky } from 'three/addons/objects/Sky.js';
 import { cycleAt, EL_DAY, EL_NIGHT, sunMarks, type Phase, type SunMarks } from './cycle';
-import { romeNow, romeToUTC, sunPosition } from './sun';
+import { gameSun, romeNow } from './sun';
 import { BASE } from './world';
 
-const LAT = 39.14, LON = 8.31; // Carloforte
+const LAT = 39.14; // Carloforte
 
 /** Value at sun elevation `el` (degrees) from keyframes [elevation, value]. */
 function keyed<T>(el: number, keys: [number, T][], mix: (a: T, b: T, t: number) => T): T {
@@ -31,7 +31,8 @@ export interface Clock { year: number; month: number; day: number; hours: number
 
 /**
  * Time of day: the game's cycle (cycle.ts: an hour of day, ten minutes of sunset, an hour of night, ten minutes of
- * dawn, the same for everybody) or a fixed hour; the real sun for Carloforte at that hour, sky, fog, sun/moon light, stars, exposure, and a
+ * dawn, the same for everybody) or a fixed hour; the game's sun at that hour (sun.ts, gameSun: the equinox's, up due
+ * east and down due west), sky, fog, sun/moon light, stars, exposure, and a
  * shared `night` uniform (0 day .. 1 night) that switches on windows, street lamps and the
  * lighthouse.
  */
@@ -44,8 +45,7 @@ export class DayNight {
   now = () => Date.now();
   /** where the cycle is (with the cycle off: from the sun) */
   phase: Phase = 'day';
-  private marks?: { date: string; at: SunMarks };
-  private dateAt = -1e15;
+  private marks: SunMarks = sunMarks();
   readonly night = { value: 0 };
   /** street lights: switch on when the sun goes LAMPS_ON degrees below the horizon (dusk), off at dawn, with a
    * short warm-up; separate from `night` (which follows the sky) so lamps are either on or off */
@@ -111,17 +111,9 @@ export class DayNight {
 
   setHours(h: number) { this.clock.hours = ((h % 24) + 24) % 24; }
 
-  /** the hour of the cycle now, on today's date (the sun's marks are worked out once a day) */
+  /** the hour of the cycle now */
   private followCycle() {
-    const now = this.now();
-    if (Math.abs(now - this.dateAt) > 60000) {
-      const d = romeNow(now);
-      Object.assign(this.clock, { year: d.year, month: d.month, day: d.day });
-      this.dateAt = now;
-    }
-    const { year, month, day } = this.clock, date = `${year}-${month}-${day}`;
-    if (this.marks?.date !== date) this.marks = { date, at: sunMarks(year, month, day) };
-    const c = cycleAt(now, this.marks.at);
+    const c = cycleAt(this.now(), this.marks);
     this.clock.hours = c.hours;
     this.phase = c.phase;
   }
@@ -129,8 +121,8 @@ export class DayNight {
   update(dt: number, t: number, camera: THREE.Camera) {
     if (this.cycle) this.followCycle();
     else this.setHours(this.clock.hours + (dt * this.speed) / 3600);
-    const { year, month, day, hours } = this.clock;
-    const { elevation, azimuth } = sunPosition(romeToUTC(year, month, day, hours), LAT, LON);
+    const hours = this.clock.hours;
+    const { elevation, azimuth } = gameSun(hours, LAT);
     const el = (elevation * 180) / Math.PI;
     this.elevation = el;
     if (!this.cycle) this.phase = el >= EL_DAY ? 'day' : el <= EL_NIGHT ? 'night' : hours < 12 ? 'dawn' : 'dusk';

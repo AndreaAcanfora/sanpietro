@@ -1,34 +1,30 @@
 import { describe, expect, it } from 'vitest';
-import { CYCLE, CYCLE_MINUTES, cycleAt, EL_DAY, EL_NIGHT, sunMarks } from '../src/cycle';
-import { romeToUTC, sunPosition } from '../src/sun';
+import { CYCLE, CYCLE_MINUTES, cycleAt, EL_DAY, EL_NIGHT, sunElevation, sunMarks } from '../src/cycle';
+import { gameSun } from '../src/sun';
 
-const LAT = 39.14, LON = 8.31;
-const el = (y: number, m: number, d: number, h: number) => (sunPosition(romeToUTC(y, m, d, h), LAT, LON).elevation * 180) / Math.PI;
+const LAT = 39.14;
 const MIN = 60000;
+const deg = (r: number) => (r * 180) / Math.PI;
 /** the instant `min` minutes into a cycle (cycles start at multiples of CYCLE_MINUTES since 1970) */
 const at = (min: number) => (Math.floor(Date.UTC(2026, 11, 9) / MIN / CYCLE_MINUTES) * CYCLE_MINUTES + min) * MIN;
 
 describe('sunMarks', () => {
-  for (const [y, m, d] of [[2026, 12, 21], [2026, 6, 21], [2026, 3, 20]]) {
-    it(`finds where the sun crosses ${EL_DAY}° and ${EL_NIGHT}° on ${y}-${m}-${d}`, () => {
-      const k = sunMarks(y, m, d);
-      for (const [h, to] of [[k.rise, EL_DAY], [k.set, EL_DAY], [k.dusk, EL_NIGHT], [k.dawn, EL_NIGHT]]) expect(el(y, m, d, h)).toBeCloseTo(to, 2);
-      expect(k.dawn).toBeLessThan(k.rise);
-      expect(k.rise).toBeLessThan(k.set);
-      expect(k.set).toBeLessThan(k.dusk);
-      expect(el(y, m, d, k.rise + 0.1)).toBeGreaterThan(EL_DAY);   // going up in the morning
-      expect(el(y, m, d, k.set + 0.1)).toBeLessThan(EL_DAY);       // going down in the evening
-    });
-  }
-  it('has longer days in summer', () => {
-    const w = sunMarks(2026, 12, 21), s = sunMarks(2026, 6, 21);
-    expect(s.set - s.rise).toBeGreaterThan(w.set - w.rise + 4);
+  it(`finds where the sun crosses ${EL_DAY}° and ${EL_NIGHT}°, the same either side of noon`, () => {
+    const k = sunMarks();
+    for (const [h, to] of [[k.rise, EL_DAY], [k.set, EL_DAY], [k.dusk, EL_NIGHT], [k.dawn, EL_NIGHT]]) expect(sunElevation(h)).toBeCloseTo(to, 2);
+    expect(k.dawn).toBeLessThan(6);
+    expect(k.rise).toBeGreaterThan(6);
+    expect(k.set).toBeLessThan(18);
+    expect(k.dusk).toBeGreaterThan(18);
+    expect(k.rise + k.set).toBeCloseTo(24, 4);
+    expect(k.dawn + k.dusk).toBeCloseTo(24, 4);
   });
 });
 
 describe('cycleAt', () => {
-  const k = sunMarks(2026, 12, 9);
-  const elAt = (min: number) => el(2026, 12, 9, cycleAt(at(min), k).hours);
+  const k = sunMarks();
+  const elAt = (min: number) => sunElevation(cycleAt(at(min), k).hours);
+  const azAt = (min: number) => deg(gameSun(cycleAt(at(min), k).hours, LAT).azimuth);
   it('is an hour of day, ten minutes of sunset, an hour of night and ten minutes of dawn', () => {
     expect(CYCLE).toEqual({ day: 60, dusk: 10, night: 60, dawn: 10 });
     const phases = Array.from({ length: CYCLE_MINUTES }, (_, i) => cycleAt(at(i + 0.5), k).phase);
@@ -42,8 +38,8 @@ describe('cycleAt', () => {
   it('keeps the sun up by day and down by night', () => {
     for (let i = 0; i <= 60; i += 2) expect(elAt(i)).toBeGreaterThanOrEqual(EL_DAY - 0.01);
     for (let i = 70; i <= 130; i += 2) expect(elAt(i)).toBeLessThanOrEqual(EL_NIGHT + 0.01);
-    expect(elAt(30)).toBeGreaterThan(25);    // about noon in December
-    expect(elAt(100)).toBeLessThan(-60);     // about midnight
+    expect(elAt(30)).toBeCloseTo(90 - LAT, 1);    // noon
+    expect(elAt(100)).toBeCloseTo(LAT - 90, 1);   // midnight
   });
   it('sets the sun over the ten minutes of sunset and raises it over the ten of dawn, steadily', () => {
     const dusk = Array.from({ length: 11 }, (_, i) => elAt(60 + i));
@@ -59,9 +55,11 @@ describe('cycleAt', () => {
       expect(Math.abs(dusk[i] - dusk[i - 1])).toBeLessThan(2.6);
       expect(Math.abs(dawn[i] - dawn[i - 1])).toBeLessThan(2.6);
     }
-    // the sun touches the horizon a few minutes into the sunset
+    // the sun touches the horizon a few minutes into the sunset, due west, and comes up due east
     expect(dusk[3]).toBeGreaterThan(0);
     expect(dusk[6]).toBeLessThan(0);
+    expect(Math.abs(azAt(65) - 270)).toBeLessThan(1);
+    expect(Math.abs(azAt(135) - 90)).toBeLessThan(1);
   });
   it('runs continuously: the hour never jumps backwards except across midnight, and loops', () => {
     let last = cycleAt(at(0), k).hours;

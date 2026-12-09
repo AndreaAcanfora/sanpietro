@@ -126,9 +126,9 @@ async function main() {
   scene.add(sun, sun.target);
 
   // time of day: the game's cycle (cycle.ts: an hour of day, ten minutes of sunset, an hour of night, ten of dawn)
-  // unless ?time=HH.H (and ?date=YYYY-MM-DD)
+  // unless ?time=HH.H
   const clockStart: Partial<{ year: number; month: number; day: number; hours: number }> = {};
-  // everybody shares the cycle; ?dev unlocks ?time=, ?date= and the time keys for testing
+  // everybody shares the cycle; ?dev unlocks ?time= and the time keys for testing
   const devMode = params.has('dev');
   // shared map: server from the build (VITE_SYNC_URL) or ?sync=wss://…; ?sync=off keeps the edits on this device
   // the admin opens the game once with ?admin=<key>: the key stays in this browser, for that server only, and the
@@ -139,8 +139,6 @@ async function main() {
     history.replaceState(null, '', location.pathname + (params.toString() ? `?${params}` : ''));
   }
   if (devMode && params.has('time')) clockStart.hours = Number(params.get('time'));
-  const dateParam = devMode && params.get('date')?.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (dateParam) Object.assign(clockStart, { year: +dateParam[1], month: +dateParam[2], day: +dateParam[3] });
   const daynight = new DayNight(scene, sky, sun, hemi, renderer, fog, clockStart);
   if (params.has('speed')) { daynight.cycle = false; daynight.speed = Number(params.get('speed')); }
 
@@ -382,7 +380,7 @@ async function main() {
   const toggleMenu = () => (bigmap.isOpen ? closeMap() : openMap());
   let chat: Chat | undefined;
   // time of day: the cycle, or fixed day / sunset / night (button ☀ on phones, key Y on desktop)
-  const modes: [string, number | null][] = [['Giorno (11:00)', 11], ['Tramonto (17:00)', 17], ['Notte (22:00)', 22], ['Ciclo (1 h giorno, 1 h notte)', null]];
+  const modes: [string, number | null][] = [['Giorno (11:00)', 11], ['Tramonto (18:00)', 18], ['Notte (22:00)', 22], ['Ciclo (1 h giorno, 1 h notte)', null]];
   let mode = -1;
   const applyTime = (h: number | null) => {
     if (h === null) daynight.cycle = true;

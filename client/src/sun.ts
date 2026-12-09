@@ -19,6 +19,19 @@ export function sunPosition(utcMs: number, latDeg: number, lonDeg: number): { el
   return { elevation, azimuth: (azimuth + 2 * Math.PI) % (2 * Math.PI) };
 }
 
+/**
+ * The game's sun: the sun of the equinox all year round, so that it rises due east at 06:00, stands due south at
+ * 12:00 (90 - latitude degrees up) and sets due west at 18:00, every day. `hours` is the hour of the game's day.
+ * Elevation and azimuth in radians, azimuth from north, clockwise (as sunPosition).
+ */
+export function gameSun(hours: number, latDeg: number): { elevation: number; azimuth: number } {
+  const H = (hours - 12) * 15 * RAD;   // hour angle: 0 at noon, -90 degrees at 06:00
+  const lat = latDeg * RAD;
+  const elevation = Math.asin(Math.cos(lat) * Math.cos(H));
+  const azimuth = Math.atan2(-Math.sin(H), -Math.sin(lat) * Math.cos(H));
+  return { elevation, azimuth: (azimuth + 2 * Math.PI) % (2 * Math.PI) };
+}
+
 /** Hours to add to UTC in Italy on that day: +2 from the last Sunday of March to the last Sunday of October. */
 export function romeOffset(year: number, month: number, day: number): number {
   const lastSunday = (m: number) => {
