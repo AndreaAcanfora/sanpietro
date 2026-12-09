@@ -20,7 +20,7 @@ export interface NavData {
   /** [a, b, flags, speedKmh, nameIndex, classIndex?] */
   edges: [number, number, number, number, number, number?][];
 }
-export interface NavPoint { x: number; z: number; name?: string; speedKmh?: number }
+export interface NavPoint { x: number; z: number; name?: string; speedKmh?: number; cls?: string }
 export interface Route {
   mode: NavMode;
   points: NavPoint[];
@@ -57,8 +57,13 @@ export class NavGraph {
       const len = this.edgeLen(i);
       if (len < 0.05) return;
       if (flags & CAR) {
-        this.adj.car[a].push({ to: b, edge: i, len, time: len / this.edgeSpeed(i, 'car') });
-        if (!(flags & ONEWAY)) this.adj.car[b].push({ to: a, edge: i, len, time: len / this.edgeSpeed(i, 'car') });
+        // routing cost only (ETA still uses the plain speed): narrow streets, where the parked
+        // row sits almost on the centreline and the autopilot must squeeze past, cost extra, so
+        // a reasonably short detour on wider roads wins; a destination in a narrow street is
+        // still reached, there is simply no alternative to prefer
+        const t = len / this.edgeSpeed(i, 'car') * this.comfort(i);
+        this.adj.car[a].push({ to: b, edge: i, len, time: t });
+        if (!(flags & ONEWAY)) this.adj.car[b].push({ to: a, edge: i, len, time: t });
       }
       if (flags & FOOT) {
         this.adj.foot[a].push({ to: b, edge: i, len, time: len / this.edgeSpeed(i, 'foot') });
@@ -94,6 +99,18 @@ export class NavGraph {
     return clamp(kmh, 8, 60) / 3.6 * 0.85 * rough;
   }
   edgeName(i: number): string { return this.data.names[this.data.edges[i][4]] ?? ''; }
+  edgeClass(i: number): string { return this.data.classes?.[this.data.edges[i][5] ?? -1] ?? ''; }
+  /** how much a car edge's routing cost is inflated for narrowness (see the constructor) */
+  private comfort(i: number): number {
+    switch (this.edgeClass(i)) {
+      case 'living_street': return 1.7;
+      case 'service': return 1.55;
+      case 'track': return 1.8;
+      case 'residential': return 1.18;
+      case 'unclassified': return 1.05;
+      default: return 1;
+    }
+  }
 
   /** nearest point on a road usable in this mode; searches widening rings up to maxDist */
   snap(x: number, z: number, mode: NavMode, maxDist = 2500): Snap | null {
@@ -135,23 +152,24 @@ export class NavGraph {
     const n = this.data.nodes.length, START = n, GOAL = n + 1;
     const adj = this.adj[mode];
     const speed = (i: number) => this.edgeSpeed(i, mode);
+    const cf = (i: number) => mode === 'car' ? this.comfort(i) : 1;   // virtual edges pay it too
     // virtual start/goal on their snapped edges, honouring one-ways for cars
     const fromStart: Adj[] = [];
     {
       const [a, b, flags] = this.data.edges[s.edge], len = this.edgeLen(s.edge);
       const oneway = mode === 'car' && (flags & ONEWAY);
-      if (!oneway || s.t < 0.999) fromStart.push({ to: b, edge: s.edge, len: len * (1 - s.t), time: len * (1 - s.t) / speed(s.edge) });
-      if (!oneway) fromStart.push({ to: a, edge: s.edge, len: len * s.t, time: len * s.t / speed(s.edge) });
+      if (!oneway || s.t < 0.999) fromStart.push({ to: b, edge: s.edge, len: len * (1 - s.t), time: len * (1 - s.t) / speed(s.edge) * cf(s.edge) });
+      if (!oneway) fromStart.push({ to: a, edge: s.edge, len: len * s.t, time: len * s.t / speed(s.edge) * cf(s.edge) });
       if (s.edge === g.edge && (!oneway || g.t >= s.t))
-        fromStart.push({ to: GOAL, edge: s.edge, len: len * Math.abs(g.t - s.t), time: len * Math.abs(g.t - s.t) / speed(s.edge) });
+        fromStart.push({ to: GOAL, edge: s.edge, len: len * Math.abs(g.t - s.t), time: len * Math.abs(g.t - s.t) / speed(s.edge) * cf(s.edge) });
     }
     const toGoal = new Map<number, Adj>();
     {
       const [a, b, flags] = this.data.edges[g.edge], len = this.edgeLen(g.edge);
       const oneway = mode === 'car' && (flags & ONEWAY);
       // arrive at the goal point travelling a->b (from a) or b->a (from b, if allowed)
-      toGoal.set(a, { to: GOAL, edge: g.edge, len: len * g.t, time: len * g.t / speed(g.edge) });
-      if (!oneway) toGoal.set(b, { to: GOAL, edge: g.edge, len: len * (1 - g.t), time: len * (1 - g.t) / speed(g.edge) });
+      toGoal.set(a, { to: GOAL, edge: g.edge, len: len * g.t, time: len * g.t / speed(g.edge) * cf(g.edge) });
+      if (!oneway) toGoal.set(b, { to: GOAL, edge: g.edge, len: len * (1 - g.t), time: len * (1 - g.t) / speed(g.edge) * cf(g.edge) });
     }
     const maxSpeed = mode === 'car' ? 60 / 3.6 : WALK_MS;
     const h = (i: number) => {
@@ -201,7 +219,7 @@ export class NavGraph {
     }
     if (!found) return null;
     // rebuild: goal snap, the nodes, start snap; then the short links to the real ends
-    const chain: NavPoint[] = [{ x: g.x, z: g.z, name: this.edgeName(g.edge), speedKmh: this.data.edges[g.edge][3] || undefined }];
+    const chain: NavPoint[] = [{ x: g.x, z: g.z, name: this.edgeName(g.edge), speedKmh: this.data.edges[g.edge][3] || undefined, cls: this.edgeClass(g.edge) }];
     let distance = 0, duration = 0;
     for (let u = GOAL; prev[u] !== -1;) {
       const e = prevEdge[u];
@@ -211,15 +229,46 @@ export class NavGraph {
       const len = Math.hypot(last.x - p.x, last.z - p.z);
       distance += len;
       duration += len / speed(e);
-      chain.push({ ...p, name: this.edgeName(e), speedKmh: this.data.edges[e][3] || undefined });
+      chain.push({ ...p, name: this.edgeName(e), speedKmh: this.data.edges[e][3] || undefined, cls: this.edgeClass(e) });
     }
     chain.reverse();
+    // in a car, iron out the small zig-zags of the OSM centreline so the line (and the car
+    // following it) runs down the middle of the carriageway instead of weaving towards the
+    // parked rows; sharp junctions keep their corner, only gentle bends are smoothed
+    const smoothed = mode === 'car' ? smoothCentreline(chain) : chain;
     const points: NavPoint[] = [];
     if (s.dist > 3) { points.push({ x: x0, z: z0 }); distance += s.dist; duration += s.dist / (mode === 'car' ? 3 : WALK_MS); }
-    points.push(...chain);
+    points.push(...smoothed);
     if (g.dist > 3) { points.push({ x: x1, z: z1 }); distance += g.dist; duration += g.dist / WALK_MS; }
     return { mode, points, distance, duration, startSnap: s.dist, goalSnap: g.dist, goal: { x: g.x, z: g.z } };
   }
+}
+
+/** gentle Laplacian smoothing of a route's centreline, preserving sharp corners (junctions) */
+export function smoothCentreline(points: NavPoint[]): NavPoint[] {
+  if (points.length < 3) return points;
+  // densify first, so smoothing moves the line by decimetres, not metres
+  const dense: NavPoint[] = [points[0]];
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1], b = points[i];
+    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    const steps = Math.max(1, Math.ceil(len / 12));
+    for (let s = 1; s <= steps; s++)
+      dense.push({ ...(s === steps ? b : a), x: a.x + (b.x - a.x) * s / steps, z: a.z + (b.z - a.z) * s / steps });
+  }
+  let cur = dense;
+  for (let pass = 0; pass < 2; pass++) {
+    const next = cur.map((p) => ({ ...p }));
+    for (let i = 1; i < cur.length - 1; i++) {
+      const a = cur[i - 1], b = cur[i], c = cur[i + 1];
+      const h1 = Math.atan2(-(b.x - a.x), -(b.z - a.z)), h2 = Math.atan2(-(c.x - b.x), -(c.z - b.z));
+      if (Math.abs(wrapAngle(h2 - h1)) > 0.7) continue;   // a real corner: keep it
+      next[i].x = b.x + ((a.x + c.x) / 2 - b.x) * 0.35;
+      next[i].z = b.z + ((a.z + c.z) / 2 - b.z) * 0.35;
+    }
+    cur = next;
+  }
+  return cur;
 }
 
 // -------------------------------------------------------------------------------- route following
@@ -259,16 +308,21 @@ export function routeProgress(points: NavPoint[], x: number, z: number): Progres
     const d2 = (x - px) ** 2 + (z - pz) ** 2;
     if (d2 < best.d2) best = { d2, along: cum[i - 1] + Math.sqrt(l2) * t, x: px, z: pz, seg: i - 1 };
   }
-  // the next vertex where the heading really changes
+  // the next place where the heading really changes (measured over ~18 m either side, so a
+  // smoothed bend still counts as one turn)
   let turn: Progress['turn'] = null;
+  const headingAt = (from: number, to: number) => {
+    const a = pointAhead(points, from, 0), b = pointAhead(points, to, 0);
+    return Math.atan2(-(b.x - a.x), -(b.z - a.z));
+  };
+  let peak = 0;
   for (let i = Math.max(1, best.seg + 1); i < points.length - 1; i++) {
-    const a = points[i - 1], b = points[i], c = points[i + 1];
-    const h1 = Math.atan2(-(b.x - a.x), -(b.z - a.z)), h2 = Math.atan2(-(c.x - b.x), -(c.z - b.z));
-    const d = wrapAngle(h2 - h1);
-    if (Math.abs(d) > 0.45 && cum[i] > best.along + 2) {
-      turn = { dist: cum[i] - best.along, dir: d > 0 ? 'left' : 'right', name: c.name ?? '' };
-      break;
-    }
+    if (cum[i] < best.along + 2) continue;
+    const d = wrapAngle(headingAt(cum[i], cum[i] + 18) - headingAt(Math.max(0, cum[i] - 18), cum[i]));
+    if (Math.abs(d) > peak) {
+      peak = Math.abs(d);
+      if (peak > 0.45) turn = { dist: cum[i] - best.along, dir: d > 0 ? 'left' : 'right', name: points[i + 1].name ?? '' };
+    } else if (turn && Math.abs(d) < peak * 0.5) break;   // past the corner itself
   }
   return {
     along: best.along, remaining: Math.max(0, total - best.along), cross: Math.sqrt(best.d2),
@@ -290,21 +344,48 @@ export function pointAhead(points: NavPoint[], along: number, ahead: number): Na
 
 /** the sharpest heading change in the next `window` metres (for slowing into bends and junctions) */
 export function bendAhead(points: NavPoint[], along: number, window: number): number {
-  const cum = segLens(points);
+  const headingAt = (from: number, to: number) => {
+    const a = pointAhead(points, from, 0), b = pointAhead(points, to, 0);
+    return Math.atan2(-(b.x - a.x), -(b.z - a.z));
+  };
   let worst = 0;
-  for (let i = 1; i < points.length - 1; i++) {
-    if (cum[i] < along || cum[i] > along + window) continue;
-    const a = points[i - 1], b = points[i], c = points[i + 1];
-    const h1 = Math.atan2(-(b.x - a.x), -(b.z - a.z)), h2 = Math.atan2(-(c.x - b.x), -(c.z - b.z));
-    worst = Math.max(worst, Math.abs(wrapAngle(h2 - h1)));
-  }
+  for (let s = along; s < along + window; s += 6)
+    worst = Math.max(worst, Math.abs(wrapAngle(headingAt(s + 12, s + 30) - headingAt(Math.max(0, s - 6), s + 12))));
   return worst;
+}
+
+/** signed position of a point in the route's frame: metres along, metres left of the line */
+export function routeFrame(points: NavPoint[], x: number, z: number): { along: number; left: number; dirX: number; dirZ: number } {
+  const cum = segLens(points);
+  let best = { d2: Infinity, along: 0, left: 0, dirX: 0, dirZ: -1 };
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1], b = points[i];
+    const dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz;
+    const t = l2 ? clamp(((x - a.x) * dx + (z - a.z) * dz) / l2, 0, 1) : 0;
+    const px = a.x + dx * t, pz = a.z + dz * t;
+    const d2 = (x - px) ** 2 + (z - pz) ** 2;
+    if (d2 < best.d2) {
+      const l = Math.sqrt(l2) || 1, ux = dx / l, uz = dz / l;
+      // left of travel (facing north, left is west): (uz, -ux)
+      best = { d2, along: cum[i - 1] + l * t, left: (x - px) * uz - (z - pz) * ux, dirX: ux, dirZ: uz };
+    }
+  }
+  return best;
 }
 
 // -------------------------------------------------------------------------------- the autopilot
 
 export interface AutoControls { accel: number; brake: number; steer: number; handbrake: boolean }
 export type AutoStatus = 'off' | 'driving' | 'arrived' | 'blocked' | 'manual' | 'offroute';
+/** something in the street the autopilot must not hit. Parked cars may be squeezed past when
+ * there is a gap; people and moving cars are never overtaken, the car waits behind them. */
+export interface NavObstacle {
+  x: number; z: number;
+  kind: 'person' | 'parked' | 'moving';
+  yaw?: number;
+  halfLen?: number;
+  halfWid?: number;
+}
 export interface AutoInput {
   x: number; z: number; yaw: number;
   /** forward speed m/s (negative in reverse) */
@@ -312,8 +393,10 @@ export interface AutoInput {
   dt: number;
   /** the driver touched a driving control: hand back at once */
   manual: boolean;
-  /** metres to a person/car straight ahead, or null when clear */
-  obstacle: number | null;
+  /** people and cars near the route (parked ones included) */
+  obstacles?: NavObstacle[];
+  /** legacy: metres to a person/car straight ahead, or null when clear */
+  obstacle?: number | null;
 }
 export interface AutoOutput {
   controls: AutoControls;
@@ -322,6 +405,12 @@ export interface AutoOutput {
   targetSpeed: number;
   remaining: number;
   cross: number;
+  /** lateral offset from the line it is aiming for, metres left (squeezing past parked cars) */
+  laneOffset: number;
+  /** it is offset from the line to pass something parked */
+  avoiding: boolean;
+  /** it is stopped/slowing because the way ahead is truly blocked (person, moving car, no gap) */
+  waiting: boolean;
 }
 
 const STOP: AutoControls = { accel: 0, brake: 0, steer: 0, handbrake: true };
@@ -339,15 +428,18 @@ export class Autopilot {
   status: AutoStatus = 'off';
   private stuckT = 0;
   private graceT = 0;
+  /** smoothed lateral offset from the line (metres left), for passing parked cars */
+  private offset = 0;
   private progressAt = { remaining: Infinity, t: 0 };
 
-  engage() { this.active = true; this.status = 'driving'; this.stuckT = 0; this.graceT = 1.2; this.progressAt.t = 0; }
+  engage() { this.active = true; this.status = 'driving'; this.stuckT = 0; this.graceT = 1.2; this.progressAt.t = 0; this.offset = 0; }
   disengage(status: AutoStatus = 'off') { this.active = false; this.status = status; }
 
   step(route: Route, inp: AutoInput): AutoOutput {
     const prog = routeProgress(route.points, inp.x, inp.z);
+    let avoiding = false, waiting = false;
     const out = (controls: AutoControls, status: AutoStatus, targetSpeed = 0): AutoOutput =>
-      ({ controls, status, targetSpeed, remaining: prog.remaining, cross: prog.cross });
+      ({ controls, status, targetSpeed, remaining: prog.remaining, cross: prog.cross, laneOffset: this.offset, avoiding, waiting });
     if (!this.active) return out(STOP, this.status);
     if (inp.manual) { this.disengage('manual'); return out(STOP, 'manual'); }
     const toGoal = Math.hypot(route.goal.x - inp.x, route.goal.z - inp.z);
@@ -358,10 +450,99 @@ export class Autopilot {
     }
     if (prog.cross > 40) { this.disengage('offroute'); return out(STOP, 'offroute'); }
 
-    // steering: pure pursuit, looking further ahead the faster we go
-    const look = clamp(6 + Math.abs(inp.speed) * 0.9, 7, 26);
+    // --- what is in the street ahead, in the route's frame ---------------------------------
+    // On Carloforte's narrow streets the parked row stands 25 cm from the kerb, so its centre
+    // is often barely a metre from the OSM centreline: following the line literally means
+    // driving at the parked cars, and braking for every one of them means never moving. So
+    // the autopilot picks a lateral offset with a clear corridor (slowly squeezing past when
+    // the gap is tight) and only waits when there is no gap, or a person / moving car is in
+    // the way (those are never overtaken).
+    const me = routeFrame(route.points, inp.x, inp.z);
+    const here = pointAhead(route.points, prog.along, 0);
+    const halfRoad = here.cls === 'living_street' || here.cls === 'service' ? 2.7
+      : here.cls === 'track' ? 2.5
+      : here.cls === 'residential' ? 3.2
+      : here.cls === 'unclassified' ? 3.5
+      : here.cls === 'tertiary' ? 3.9
+      : here.cls ? 4.3
+      : (here.speedKmh || 30) <= 20 ? 2.8 : 3.4;
+    const maxOffset = Math.min(2.3, Math.max(0, halfRoad - 1.05));
+    interface Seen { dAlong: number; left: number; latExt: number; lonExt: number; kind: NavObstacle['kind'] }
+    const seen: Seen[] = [];
+    const window = clamp(16 + Math.abs(inp.speed) * 3, 18, 36);
+    for (const o of inp.obstacles ?? []) {
+      const f = routeFrame(route.points, o.x, o.z);
+      const dAlong = f.along - me.along;
+      if (dAlong < -5 || dAlong > window || Math.abs(f.left) > halfRoad + 2.5) continue;
+      const halfLen = o.halfLen ?? (o.kind === 'person' ? 0.35 : 2.15);
+      const halfWid = o.halfWid ?? (o.kind === 'person' ? 0.35 : 0.9);
+      // the obstacle's footprint projected across/along the route (a parked car may be angled)
+      let latExt = halfWid, lonExt = halfLen;
+      if (o.yaw !== undefined && o.kind !== 'person') {
+        const fx = -Math.sin(o.yaw), fz = -Math.cos(o.yaw);        // its forward
+        const across = Math.abs(fx * f.dirZ - fz * f.dirX);        // |forward x routeDir|
+        const alongDot = Math.abs(fx * f.dirX + fz * f.dirZ);
+        latExt = halfLen * across + halfWid * alongDot;
+        lonExt = halfLen * alongDot + halfWid * across;
+      }
+      seen.push({ dAlong, left: f.left, latExt, lonExt, kind: o.kind });
+    }
+    const NEED = 1.0;   // half our width plus a margin
+    // people and moving cars in/near our corridor: wait behind them, never squeeze past
+    let waitGap: number | null = null;
+    for (const o of seen) {
+      if (o.kind === 'parked') continue;
+      if (o.dAlong > -2 && Math.abs(o.left) < o.latExt + NEED + 0.55)
+        waitGap = Math.min(waitGap ?? Infinity, o.dAlong - o.lonExt - 2.2);
+    }
+    if (inp.obstacle !== null && inp.obstacle !== undefined)
+      waitGap = Math.min(waitGap ?? Infinity, inp.obstacle - 2.2);
+    // choose the offset with a clear corridor past the parked cars
+    let chosen = 0, chosenClear = Infinity, squeeze = false;
+    // only the next cluster of parked cars decides the offset: staggered rows on alternate
+    // sides are passed one cluster at a time, weaving gently, not with one impossible offset
+    const cluster = seen.filter((o) => o.kind === 'parked' && o.dAlong > -o.lonExt - 2);
+    const clusterLimit = cluster.length ? Math.min(...cluster.map((o) => o.dAlong)) + 7 : Infinity;
+    if (waitGap === null) {
+      let bestCost = Infinity;
+      for (let cand = -maxOffset; cand <= maxOffset + 1e-6; cand += 0.4) {
+        let clear = Infinity, feasible = true;
+        for (const o of seen) {
+          if (o.dAlong < -o.lonExt - 2 || o.dAlong > clusterLimit) continue;
+          // can we actually shift that far before reaching it?
+          if (Math.abs(cand - this.offset) > 0.4 * Math.max(o.dAlong, 0) + 0.5) { feasible = false; break; }
+          clear = Math.min(clear, Math.abs(cand - o.left) - o.latExt - NEED);
+        }
+        if (!feasible) continue;
+        if (clear < -0.28) continue;                               // no gap that side
+        const cost = Math.abs(cand) * 0.55
+          + (Math.abs(this.offset) > 0.3 && Math.sign(cand) !== Math.sign(this.offset) && cand !== 0 ? 0.7 : 0)
+          + (clear < 0.5 ? (0.5 - clear) * 1.4 : 0)
+          + (clear < 0 ? 1.5 : 0);
+        if (cost < bestCost) { bestCost = cost; chosen = cand; chosenClear = clear; }
+      }
+      if (bestCost === Infinity) {
+        // no corridor at all: wait behind the nearest thing blocking the line
+        for (const o of seen)
+          if (o.dAlong > -2 && Math.abs(o.left) < o.latExt + NEED + maxOffset)
+            waitGap = Math.min(waitGap ?? Infinity, o.dAlong - o.lonExt - 2.2);
+        chosen = this.offset;
+      } else squeeze = chosenClear < 0.05;
+    } else chosen = this.offset;
+    avoiding = waitGap === null && Math.abs(chosen) > 0.35 && seen.some((o) => o.kind === 'parked' && o.dAlong > -5);
+    waiting = waitGap !== null;
+    // ease towards the chosen offset (no swerving, and no stop/go oscillation: the sign
+    // penalty above keeps us on the side we picked until the car is behind us)
+    const shiftRate = clamp(Math.abs(inp.speed) * 0.45, 0.35, 1.6);
+    this.offset += clamp(chosen - this.offset, -shiftRate * inp.dt, shiftRate * inp.dt);
+
+    // steering: pure pursuit of the line, shifted by the offset; look further ahead the
+    // faster we go, but not so far that bends are cut towards the parked row
+    const look = clamp(5.5 + Math.abs(inp.speed) * 0.75, 6.5, 19);
     const target = pointAhead(route.points, prog.along, look);
-    const wantYaw = Math.atan2(-(target.x - inp.x), -(target.z - inp.z));
+    const tf = routeFrame(route.points, target.x, target.z);
+    const tx = target.x + tf.dirZ * this.offset, tz = target.z - tf.dirX * this.offset;
+    const wantYaw = Math.atan2(-(tx - inp.x), -(tz - inp.z));
     const diff = wrapAngle(wantYaw - inp.yaw);
     const steer = clamp(diff * 1.7, -1, 1);
 
@@ -372,7 +553,9 @@ export class Autopilot {
     let v = Math.min(limit, bendSpeed);
     v = Math.min(v, Math.sqrt(2 * 1.6 * Math.max(prog.remaining - 5, 0)) + 0.8);   // arrive gently
     if (Math.abs(diff) > 0.7) v = Math.min(v, 3);                                   // pointing the wrong way: creep round
-    if (inp.obstacle !== null) v = Math.min(v, clamp((inp.obstacle - 5) * 0.55, 0, v));
+    if (avoiding) v = Math.min(v, squeeze ? 1.7 : 3.8);                             // pass parked cars slowly
+    else if (chosenClear < 0.45 && seen.length) v = Math.min(v, 4.5);                // close pass on the line: ease off, don't stop
+    if (waitGap !== null) v = Math.min(v, clamp((waitGap - 1.6) * 0.55, 0, v));      // stop ~1.6 m short of it
 
     // pedals
     const err = v - inp.speed;

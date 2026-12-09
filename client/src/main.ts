@@ -623,16 +623,16 @@ async function main() {
       };
     },
     obstacles: () => {
-      const out: { x: number; z: number }[] = [];
+      const out: { x: number; z: number; kind: 'person' | 'parked' | 'moving'; yaw?: number }[] = [];
       for (const o of sync ? [...sync.players.values()] : []) {
-        if (o.car && o.car.id !== driving.parked?.id) out.push({ x: o.car.x, z: o.car.z });
-        else if (!o.car && !o.ride && o.x !== undefined && o.z !== undefined && !o.dead) out.push({ x: o.x, z: o.z });
+        if (o.car && o.car.id !== driving.parked?.id) out.push({ x: o.car.x, z: o.car.z, kind: 'moving', yaw: o.car.yaw });
+        else if (!o.car && !o.ride && o.x !== undefined && o.z !== undefined && !o.dead) out.push({ x: o.x, z: o.z, kind: 'person' });
       }
       for (const c of fleet.cars) {
         if (c.id === driving.parked?.id) continue;
-        if (Math.abs(c.x - player.pos.x) > 30 || Math.abs(c.z - player.pos.z) > 30) continue;
+        if (Math.abs(c.x - player.pos.x) > 45 || Math.abs(c.z - player.pos.z) > 45) continue;
         const at = fleet.where(c.id);
-        if (at) out.push({ x: at.x, z: at.z });
+        if (at) out.push({ x: at.x, z: at.z, kind: 'parked', yaw: at.yaw });
       }
       return out;
     },

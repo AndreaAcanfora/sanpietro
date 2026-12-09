@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {
   Autopilot, NavGraph, fmtDist, fmtTime, pointAhead, routeProgress, wrapAngle,
-  type AutoControls, type NavData, type NavMode, type Route,
+  type AutoControls, type NavData, type NavMode, type NavObstacle, type Route,
 } from './nav';
 import { NavHud } from './nav-hud';
 import { NavView } from './nav-view';
@@ -24,8 +24,8 @@ export interface NavigatorDeps {
   scene: THREE.Scene;
   heightAt(x: number, z: number): number;
   context(): NavContext;
-  /** people and parked cars that must not be run over: world x/z */
-  obstacles(): { x: number; z: number }[];
+  /** people and cars near the route that must not be run over (parked ones may be squeezed past) */
+  obstacles(): NavObstacle[];
   /** walk automatically towards this yaw (null: stop); main.ts feeds it to the player */
   walk(yaw: number | null): void;
   say(msg: string): void;
@@ -53,6 +53,7 @@ export class Navigator {
   private offT = 0;
   private engageGrace = 0;
   private obstacleT = 0;
+  private autoNote = '';
   private engagedSeat: NavContext['seat'] | null = null;
   private lastWalk = { x: 0, z: 0, t: 0 };
   /** the route line, for the big map and minimap to draw */
@@ -172,15 +173,17 @@ export class Navigator {
     this.engageGrace = Math.max(0, this.engageGrace - dt);
     const touched = manual.handbrake || manual.brake > 0.18 || manual.accel > 0.18 || Math.abs(manual.steer) > 0.24;
     const isManual = touched && (this.engageGrace === 0 || manual.handbrake || manual.brake > 0.4);
-    const obstacle = this.obstacleAhead(ctx);
     const out = this.autopilot.step(this.route, {
       x: ctx.x, z: ctx.z, yaw: ctx.yaw, speed: ctx.speed, dt,
-      manual: isManual, obstacle,
+      manual: isManual, obstacles: this.d.obstacles(),
     });
-    // waiting behind somebody who is not moving (a parked car in the lane): give up, hand back
-    if (obstacle !== null && obstacle < 9 && Math.abs(ctx.speed) < 1.2) {
+    this.autoNote = out.avoiding ? '↔ Aggiro le auto parcheggiate'
+      : out.waiting && Math.abs(ctx.speed) < 1.2 ? '⏸ In attesa: passaggio occupato' : '';
+    // truly blocked (no gap past the parked cars, a person who will not move): after a
+    // patient wait, give up and hand back. Squeezing past parked cars never counts here.
+    if (out.waiting && Math.abs(ctx.speed) < 1.2) {
       this.obstacleT += dt;
-      if (this.obstacleT > 6 && this.autopilot.active) {
+      if (this.obstacleT > 9 && this.autopilot.active) {
         this.autopilot.disengage('blocked');
         this.say('🤖 Autopilot fermo: ostacolo davanti (riprendi tu il controllo)');
         return { accel: 0, brake: 0, steer: 0, handbrake: true };
@@ -200,19 +203,6 @@ export class Navigator {
       else this.say('🤖 Autopilot spento: percorso perso');
     }
     return out.controls;
-  }
-
-  /** nearest person/car in the lane ahead, metres (longitudinal), or null when clear */
-  private obstacleAhead(ctx: NavContext): number | null {
-    const fx = -Math.sin(ctx.yaw), fz = -Math.cos(ctx.yaw);
-    const lx = -Math.cos(ctx.yaw), lz = Math.sin(ctx.yaw);
-    let best: number | null = null;
-    for (const o of this.d.obstacles()) {
-      const dx = o.x - ctx.x, dz = o.z - ctx.z;
-      const ahead = dx * fx + dz * fz, side = Math.abs(dx * lx + dz * lz);
-      if (ahead > 2.5 && ahead < 20 && side < 1.9 && (best === null || ahead < best)) best = ahead;
-    }
-    return best;
   }
 
   /** every frame: re-route when lost or the seat changed, walk on foot, refresh the panel */
@@ -312,7 +302,7 @@ export class Navigator {
       dest: this.dest.name,
       instruction,
       summary: this.arrived ? '' : `${fmtDist(remaining)} · ${fmtTime(duration)} · ${modeLabel}`,
-      note: this.noteT > 0 ? this.note : snapNote,
+      note: this.noteT > 0 ? this.note : this.autopilot.active && this.autoNote ? this.autoNote : snapNote,
       autopilot: canAuto || this.autopilot.active ? this.autopilot.active : null,
       autopilotLabel: this.autopilot.active
         ? '🤖 Autopilot ON'
