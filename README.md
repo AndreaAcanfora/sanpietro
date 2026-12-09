@@ -88,7 +88,12 @@ The first load downloads about 30-60 MB around the start point; the rest streams
   pedal inversion/swap, pedal calibration and vibration are in the pause card and remembered. There is no
   real force feedback in the Gamepad API: where a vibration actuator exists it buzzes gently on crashes
   and the handbrake, and it can be turned off. Browsers expose a device only after a button press on it,
-  in a secure context; Safari/iOS support varies. D-pad up toggles the navigator autopilot.
+  in a secure context; Safari/iOS support varies. A PS5 DualSense needs no extra app
+  (no DS4Windows/DualSenseX): connect it by USB-C or Bluetooth, open the game in Chrome or Edge
+  and press a button — Cross jump/handbrake, Circle dive/get out, Square car in/out, Triangle view,
+  L2 aim/brake, R2 fire/throttle, L1 reload, R1/L3 run, Create map, Options pause, R3 fly,
+  D-pad up autopilot, down voice. Where a browser hands the pad over unmapped (raw Sony HID order,
+  e.g. Firefox over Bluetooth), `normalizePad` reorders it to the standard layout in code. D-pad up toggles the navigator autopilot.
 - **Maps**: the round minimap (top left on a computer, bottom left on phones) and the big map, north up, zoomable
   (wheel, pinch, double click, + −) and draggable, with the places list beside it (`client/src/minimap.ts`,
   `client/src/bigmap.ts`). Both show the points of interest with their icons (`client/src/poi.ts`): Piazza Pegli,

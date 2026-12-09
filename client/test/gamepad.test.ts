@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   Gamepads, PAD_DEFAULTS, chooseDevices, cleanDeviceName, cleanPadSettings, combinedPedal, deadzone,
-  isWheel, loadPadSettings, padDriveInput, pedalAmount, steerCurve, stick, storePadSettings, trigger,
+  isWheel, loadPadSettings, normalizePad, padDriveInput, pedalAmount, steerCurve, stick, storePadSettings, trigger,
   wheelInput, type PadAction, type PadContext, type PadLike,
 } from '../src/gamepad';
 
@@ -70,6 +70,30 @@ describe('wheel recognition', () => {
     expect(cleanDeviceName('Xbox 360 Controller (XInput STANDARD GAMEPAD Vendor: 045e Product: 028e)')).toBe('Xbox 360 Controller');
     expect(cleanDeviceName('046d-c24f-Logitech G29')).toBe('Logitech G29');
     expect(cleanDeviceName('')).toBe('dispositivo');
+  });
+});
+
+describe('PlayStation pads without a standard mapping', () => {
+  it('reorders a raw DualSense report so no extra app is needed', () => {
+    const raw = pad({
+      id: '054c-0ce6-Wireless Controller', mapping: '',
+      // left stick, right-stick X, L2/R2 axes resting at -1, right-stick Y
+      axes: [0.1, -0.2, 0.5, 0, -1, -0.5],
+      // raw HID order: Square, Cross, Circle, Triangle, ..., D-pad at 14..17
+      buttons: buttons(18, { 0: 1, 1: 1, 14: 1 }),
+    });
+    const p = normalizePad(raw);
+    expect(p.mapping).toBe('standard');
+    expect(p.axes).toEqual([0.1, -0.2, 0.5, -0.5]);
+    expect(p.buttons[0].pressed).toBe(true);       // Cross, not Circle
+    expect(p.buttons[2].pressed).toBe(true);       // Square
+    expect(p.buttons[12].pressed).toBe(true);      // D-pad up
+    expect(p.buttons[6].value).toBeCloseTo(0.5);   // L2 from its axis
+    expect(p.buttons[7].value).toBe(0);            // R2 at rest
+  });
+  it('leaves a pad the browser already mapped untouched', () => {
+    const standard = pad({ id: 'DualSense Wireless Controller', mapping: 'standard' });
+    expect(normalizePad(standard)).toBe(standard);
   });
 });
 

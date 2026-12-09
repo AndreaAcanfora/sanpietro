@@ -120,6 +120,41 @@ export function isWheel(pad: PadLike): boolean {
   return pad.axes.length >= 4 && pad.buttons.length >= 12;
 }
 
+/**
+ * A PlayStation pad (DualSense PS5 / DualShock 4) the browser could not map
+ * itself arrives in raw HID order: Square, Cross, Circle, Triangle, the
+ * D-pad at buttons 14-17, and six axes with L2/R2 in the middle (resting at
+ * -1) pushing right-stick Y to axis 5. Read as a standard pad that swaps the
+ * face buttons and pins the camera up, which is why people install
+ * DS4Windows/DualSenseX. Reorder it here instead: no extra app needed.
+ * A pad the browser already mapped ("standard", Chrome/Edge) passes through
+ * untouched, vibration actuator included.
+ */
+export function normalizePad(pad: PadLike): PadLike {
+  if (pad.mapping === 'standard') return pad;
+  if (!/054c|dualsense|dualshock|playstation|wireless controller/i.test(pad.id)) return pad;
+  if (pad.axes.length < 4 || pad.buttons.length < 12) return pad;
+  // standard slot -> raw button: ✕ ○ □ △ L1 R1 L2 R2 Create Options L3 R3 ↑ ↓ ← → PS touchpad
+  const order = [1, 2, 0, 3, 4, 5, 6, 7, 8, 9, 10, 11, 14, 15, 16, 17, 12, 13];
+  const buttons = order.map((raw, slot) => {
+    const b = pad.buttons[raw];
+    let value = b?.value ?? 0;
+    if ((slot === 6 || slot === 7) && pad.axes.length >= 6) {
+      // L2/R2 are axes 3/4 too, resting at -1; whichever source moves, wins
+      const axis = pad.axes[slot - 3];
+      if (Number.isFinite(axis)) value = Math.max(value, clamp((axis + 1) / 2, 0, 1));
+    }
+    return { pressed: !!b?.pressed || value > 0.12, value };
+  });
+  return {
+    ...pad,
+    mapping: 'standard',
+    axes: [pad.axes[0] ?? 0, pad.axes[1] ?? 0, pad.axes[2] ?? 0,
+      pad.axes.length > 5 ? pad.axes[5] ?? 0 : pad.axes[3] ?? 0],
+    buttons,
+  };
+}
+
 /** deadzone with rescaling, so the output still reaches 1 at the rim */
 export function deadzone(v: number, dz: number): number {
   if (!Number.isFinite(v)) return 0;
@@ -320,7 +355,7 @@ export class Gamepads {
   private pads(): PadLike[] {
     try {
       const get = this.env.getGamepads ?? (() => navigator.getGamepads?.() ?? []);
-      return (get() ?? []).filter((p): p is PadLike => !!p && p.connected);
+      return (get() ?? []).filter((p): p is PadLike => !!p && p.connected).map(normalizePad);
     } catch { return []; }
   }
 
@@ -475,7 +510,7 @@ export function mountPadSettings(el: HTMLElement, pads: Gamepads) {
     <label><input type="checkbox" data-k="swapPedals" ${s.swapPedals ? 'checked' : ''}> Scambia acceleratore e freno</label>
     <label><input type="checkbox" data-k="rumble" ${s.rumble ? 'checked' : ''}> Vibrazione (urti e freno a mano)</label>
     <button type="button" data-calibrate>Calibra pedali (a riposo)</button>
-    <p class="hint">Collega il dispositivo e premi un pulsante per farlo riconoscere dal browser.</p>`;
+    <p class="hint">Collega il dispositivo e premi un pulsante per farlo riconoscere dal browser. Controller PS5 (DualSense): cavo USB-C o Bluetooth (tieni premuti Create + PS finché la barra lampeggia, poi associalo nelle impostazioni Bluetooth del PC) — nessuna app da scaricare, meglio Chrome o Edge. Tasti: ✕ salta/freno a mano, ○ tuffati/scendi, □ sali e scendi dall’auto, △ visuale, L2 mira/freno, R2 spara/gas, L1 ricarica, R1 o L3 corri, Create mappa, Options pausa, R3 volo, D-pad su autopilot, giù microfono.</p>`;
   el.addEventListener('click', (e) => e.stopPropagation());
   el.addEventListener('input', (e) => {
     const input = e.target as HTMLInputElement;
