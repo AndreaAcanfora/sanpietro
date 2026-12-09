@@ -238,9 +238,10 @@ async function main() {
   scene.add(community.group);
   if (community.treeExclusions.length) trees.setExclusions([...heroes.exclusions, ...community.treeExclusions]);
   for (const m of community.models) {                                                // walls and steps of the models
-    const { segments, raises } = modelShapes(m);
+    const { segments, raises, decks } = modelShapes(m);
     if (segments.length) terrain.colliders.set(`model:${m.slug}`, segments);
     if (raises.length) terrain.addRaises(raises);
+    if (decks.length) terrain.decks.set(`model:${m.slug}`, decks);
   }
   if (community.models.length) {
     $('credits').textContent += ' · Models: ' + community.models.map((m) => `${m.name} (${m.author}, ${m.license})`).join(', ');

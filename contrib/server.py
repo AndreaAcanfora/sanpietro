@@ -634,7 +634,9 @@ def add_model(glb_path: str, name: str, anchor_x: float, anchor_z: float, licens
     generated buildings (their ids); `clear_trees` (m) hides the LiDAR trees around the origin. `collide` keeps
     walkers out of solid parts and lets them climb steps, in the model's frame (metres, before yaw):
     {"box": [x0, z0, x1, z1], "top": h}, {"poly": [[x, z], ...], "top": h}, {"floor": [x0, z0, x1, z1], "h": h}
-    (one per step). Licence: CC BY-SA 4.0 (required if it was modelled from CC BY-SA photos),
+    (one per step); for an interior with floors above each other (galleries, a first floor) {"deck": [x0, z0, x1, z1],
+    "y": h} and stair flights {"deck": [...], "y": [y0, y1], "along": "x"|"z"}, and walls that start above the
+    ground ({"box": ..., "top": h, "bottom": b}: a gallery's parapet). Licence: CC BY-SA 4.0 (required if it was modelled from CC BY-SA photos),
     CC BY 4.0 or CC0. Copies it to assets/models/<slug>/; call rebuild afterwards."""
     slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:48] or "model"
     folder = ov.MODELS / slug

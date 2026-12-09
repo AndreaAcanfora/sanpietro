@@ -112,6 +112,12 @@ def test_model_collide():
     assert ov.check_collide([{"poly": [[0, 0], [1, 1]], "top": 1}])      # two points
     assert ov.check_collide([{"floor": [0, 0, 1, 1], "h": 50}])          # not a step
     assert ov.check_collide([{"box": [0, 0, 1, 1], "floor": [0, 0, 1, 1], "top": 1, "h": 1}])
+    # floors above each other, stair flights and walls that start above the ground
+    assert ov.check_collide([{"deck": [0, 0, 2, 10], "y": 4}, {"deck": [2, 6, 3, 10], "y": [0, 4], "along": "z"},
+                             {"box": [2, 0, 2.1, 6], "top": 5, "bottom": 4}]) == []
+    assert ov.check_collide([{"deck": [0, 0, 1, 1]}])                        # no height
+    assert ov.check_collide([{"deck": [0, 0, 1, 1], "y": [0, 4], "along": "y"}])
+    assert ov.check_collide([{"box": [0, 0, 1, 1], "top": 3, "bottom": 3}])  # starts at its top
 
 
 def test_model_outlines_follow_the_client_transform():

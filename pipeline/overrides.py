@@ -70,8 +70,10 @@ MODEL_FIELDS = {
     "clear_trees": "optional radius (m) around the origin: trees found in the LiDAR there are not drawn (a monument "
                    "or a kiosk that the canopy model took for a tree)",
     "collide": "optional walker collision in the model's frame (metres): obstacles {box: [x0, z0, x1, z1], top} or "
-               "{poly: [[x, z], ...], top}, top above the origin; walkable platforms {floor: [x0, z0, x1, z1], h} "
-               "(steps: one floor per step)",
+               "{poly: [[x, z], ...], top}, top above the origin, with an optional bottom (a gallery's parapet: one "
+               "walks under it); walkable platforms {floor: [x0, z0, x1, z1], h} (steps: one floor per step); floors "
+               "above each other {deck: [x0, z0, x1, z1], y} (a gallery, a landing; walkers below pass under it) or a "
+               "stair flight {deck: [...], y: [y0, y1], along: 'x' or 'z'} rising from the x0 (z0) side to x1 (z1)",
     "lights": "optional lamps of the model: [[x, y, z], ...] in the model's frame (metres, y above the origin), "
               "where a warm light is placed at night; the lamp glass is the material named lamp_light, which glows",
     "clear_lamps": "optional radius (m) around the origin: the generic street lamps (a pole every ~28 m) are not "
@@ -257,11 +259,11 @@ def check_collide(c) -> list[str]:
     num = lambda v, lo, hi: isinstance(v, (int, float)) and not isinstance(v, bool) and lo <= v <= hi  # noqa: E731
     errors = []
     for i, s in enumerate(c):
-        kinds = [k for k in ("box", "poly", "floor") if isinstance(s, dict) and k in s]
+        kinds = [k for k in ("box", "poly", "floor", "deck") if isinstance(s, dict) and k in s]
         if len(kinds) != 1:
-            errors.append(f"collide[{i}]: one of box, poly, floor"); continue
+            errors.append(f"collide[{i}]: one of box, poly, floor, deck"); continue
         k = kinds[0]
-        if k in ("box", "floor"):
+        if k in ("box", "floor", "deck"):
             r = s[k]
             if not (isinstance(r, list) and len(r) == 4 and all(num(v, -500, 500) for v in r) and r[0] < r[2] and r[1] < r[3]):
                 errors.append(f"collide[{i}].{k}: [x0, z0, x1, z1] with x0 < x1, z0 < z1")
@@ -271,8 +273,17 @@ def check_collide(c) -> list[str]:
                 errors.append(f"collide[{i}].poly: at least 3 [x, z] points")
         if k == "floor" and not num(s.get("h"), 0.01, 10):
             errors.append(f"collide[{i}].h: platform height in metres, 0-10")
-        if k != "floor" and not num(s.get("top"), 0.1, 200):
+        if k == "deck":
+            y = s.get("y")
+            flight = isinstance(y, list) and len(y) == 2 and all(num(v, -20, 200) for v in y)
+            if not (num(y, -20, 200) or flight):
+                errors.append(f"collide[{i}].y: floor height above the origin, or [y0, y1] for a flight (-20 to 200)")
+            if flight and s.get("along", "x") not in ("x", "z"):
+                errors.append(f"collide[{i}].along: 'x' or 'z', the direction the flight rises")
+        if k in ("box", "poly") and not num(s.get("top"), 0.1, 200):
             errors.append(f"collide[{i}].top: height in metres above the origin, 0.1-200")
+        if k in ("box", "poly") and "bottom" in s and not (num(s["bottom"], -20, 200) and s["bottom"] < s.get("top", 0)):
+            errors.append(f"collide[{i}].bottom: height where the obstacle starts, below its top")
     return errors
 
 

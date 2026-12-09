@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { Decks } from '../src/decks';
 import { modelLights, modelShapes, type PlacedModel } from '../src/models';
 import { raiseAt } from '../src/terrain';
 
@@ -37,6 +38,45 @@ describe('modelShapes', () => {
     expect(9.8 + raiseAt(rs, 102.5, 200, 9.8)).toBeCloseTo(10.2);
     expect(raiseAt(rs, 104, 200, 9.8)).toBe(0);
     expect(9.9 + raiseAt(rs, 97.1, 197.1, 9.9)).toBeCloseTo(10.2);   // the far corner too
+  });
+});
+
+describe('model decks and raised walls', () => {
+  // a gallery 4 m up along the model's x0 side, its stair along z, a parapet that starts at the gallery floor
+  const m: PlacedModel = {
+    ...base,
+    collide: [
+      { deck: [0, 0, 2, 10], y: 4 },
+      { deck: [2, 6, 3, 10], y: [0, 4], along: 'z' },
+      { box: [2, 0, 2.1, 6], top: 5, bottom: 4 },
+    ],
+  };
+
+  it('galleries are floors above the ground: one walks under them, and steps onto them from the stair', () => {
+    const { decks, raises } = modelShapes(m);
+    expect(raises).toEqual([]);
+    const d = new Decks();
+    d.set('m', decks);
+    expect(d.floorAt(101, 203, 10)).toBe(-Infinity);         // on the ground below the gallery: no floor of the model
+    expect(d.floorAt(101, 203, 14)).toBeCloseTo(14);          // on the gallery
+    expect(d.floorAt(102.5, 208, 11.9)).toBeCloseTo(12);      // half way up the stair (y 0 at z0 = 6, 4 at z1 = 10)
+    expect(d.floorAt(102.5, 206.1, 10)).toBeCloseTo(10.1);      // the foot of the stair, a step from the ground
+  });
+
+  it('a wall with a bottom is above the walkers under it', () => {
+    const { segments } = modelShapes(m);
+    expect(segments).toHaveLength(4);
+    expect(segments[0]).toMatchObject({ top: 15, bottom: 14 });
+    const plain = modelShapes({ ...base, collide: [{ box: [0, 0, 1, 1], top: 2 }] }).segments[0];
+    expect('bottom' in plain).toBe(false);
+  });
+
+  it('a flight turns with the model', () => {
+    const { decks } = modelShapes({ ...m, yaw: Math.PI / 2 });
+    const d = new Decks();
+    d.set('m', decks);
+    // model (2.5, 8) -> world (100 + 8, 200 - 2.5): half way up
+    expect(d.floorAt(108, 197.5, 11.9)).toBeCloseTo(12);
   });
 });
 
