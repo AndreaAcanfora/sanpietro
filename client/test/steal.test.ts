@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
-import { cleanCar, cleanLeft, rider, seatRoot, STEP, STEP_TIME, stepsIn, stepsOut, STEPS_OUT, type Side, type Step } from '../src/car/steal';
+import { cleanCar, cleanLeft, rider, seatRoot, STEP, STEP_TIME, stepsIn, stepsOut, stepsRestart, STEPS_OUT, type Side, type Step } from '../src/car/steal';
 import { carToWorld, cluster } from '../src/car/fleet';
 import type { CarSpec } from '../src/car/physics';
 
@@ -16,6 +16,18 @@ describe('getting into a car and out', () => {
     // by the passenger's door: over to the driver's seat after shutting it; out that way: back over first
     expect(stepsIn(false, false, 'r')).toEqual([STEP.smash, STEP.open, STEP.enter, STEP.close, STEP.slide, STEP.hotwire, STEP.crank, STEP.drive]);
     expect(stepsOut('r')).toEqual([STEP.outSlide, STEP.outOpen, STEP.exit, STEP.outClose]);
+  });
+
+  it('restarting the engine (🔑 / I) cranks back into driving, never out of the car', () => {
+    // regression: ignition() used to enter crank with an empty queue, so a successful restart
+    // shifted undefined in next() and left the car, stranding the seated driver with no exit button
+    expect(stepsRestart()).toEqual([STEP.crank, STEP.drive]);
+    const queue = stepsRestart();
+    expect(queue.shift()).toBe(STEP.crank);   // ignition(): next() starts the crank
+    expect(queue.shift()).toBe(STEP.drive);   // crank succeeds: next() returns to driving, not leave()
+    expect(queue).toEqual([]);
+    // and getting out after a restart is still the usual sequence from the driving seat
+    expect(stepsOut()).toEqual([STEP.outOpen, STEP.exit, STEP.outClose]);
   });
 
   for (const [kind, s] of Object.entries(specs)) {
