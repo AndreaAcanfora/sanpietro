@@ -57,6 +57,14 @@ export class Player {
   riding = false;
   /** seated on a bench or chair (emote, main.ts): no gravity, collisions or walking, the camera still looks */
   seated = false;
+  /** navigator autopilot on foot: walk towards this yaw (navigator.ts); null = manual */
+  navYaw: number | null = null;
+  /** the walker is pushing a movement control (keys or a stick): cancels the automatic walk */
+  get manualMove(): boolean {
+    return ['KeyW', 'KeyA', 'KeyS', 'KeyD'].some((c) => this.keys.has(c))
+      || Math.hypot(this.stick.x, this.stick.y) > 0.25
+      || Math.hypot(this.padStick.x, this.padStick.y) > 0.25;
+  }
 
   /** virtual key from the touch buttons */
   press(code: string, on: boolean) { if (on) this.keys.add(code); else this.keys.delete(code); }
@@ -178,10 +186,17 @@ export class Player {
     if (k.has('ArrowDown')) this.pitch = Math.max(this.pitch - dt * 1.2, -1.5);
 
     const amount = Math.min(Math.hypot(stick.x, stick.y), 1);
-    const fwd = (k.has('KeyW') ? 1 : 0) - (k.has('KeyS') ? 1 : 0) - stick.y;
-    const side = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0) + stick.x;
+    let fwd = (k.has('KeyW') ? 1 : 0) - (k.has('KeyS') ? 1 : 0) - stick.y;
+    let side = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0) + stick.x;
+    if (this.navYaw !== null && !this.fly && !this.frozen && this.mode === Mode.Ground) {
+      // automatic walk along the navigator line: turn smoothly onto it and walk (never run)
+      const diff = Math.atan2(Math.sin(this.navYaw - this.yaw), Math.cos(this.navYaw - this.yaw));
+      this.yaw += Math.max(-2.4 * dt, Math.min(2.4 * dt, diff));
+      fwd = Math.abs(diff) > 1.2 ? 0.25 : 1;
+      side = 0;
+    }
     // joystick: speed grows with how far it is pushed, running at the rim; no running while aiming
-    const run = (k.has('ShiftLeft') || k.has('ShiftRight') || amount > 0.92 || (!this.frozen && this.padSprint)) && this.aimSlow === 1;
+    const run = this.navYaw === null && (k.has('ShiftLeft') || k.has('ShiftRight') || amount > 0.92 || (!this.frozen && this.padSprint)) && this.aimSlow === 1;
     const scale = amount > 0 && !k.has('KeyW') && !k.has('KeyS') && !k.has('KeyA') && !k.has('KeyD') ? Math.max(amount, 0.3) : 1;
     const inWater = !this.fly && (this.mode === Mode.Swim || this.mode === Mode.Dive);
     const wading = !this.fly && !inWater && this.sea(this.pos.x, this.pos.z) - this.floor(this.pos.x, this.pos.z) > 0.6;

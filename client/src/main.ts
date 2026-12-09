@@ -37,6 +37,7 @@ import { createWater } from './water';
 import { Ferry } from './ferry';
 import { Fleet } from './car/fleet';
 import { Driving } from './car/drive';
+import { Navigator } from './navigator';
 import { shipMesh } from './ferry/model';
 import { loadJSON, toUTM, type BuildingIndex, type Place, type World } from './world';
 
@@ -395,13 +396,13 @@ async function main() {
     if (document.pointerLockElement) pauseTitle.textContent = 'Pausa';
   });
   const esc = (t: string) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
-  menu.innerHTML = '<h2>Luoghi</h2><input id="q" placeholder="Cerca…" autocomplete="off">' +
-    places.map((p, i) => `<button data-i="${i}">${esc(p.name)} <small>${esc(p.kind ?? '')}</small></button>`).join('') +
+  menu.innerHTML = '<h2>Luoghi</h2><p class="nav-help">🧭 Tocca un punto sulla mappa, o 📍 accanto a un luogo, per impostare la destinazione del navigatore. Il nome teletrasporta, come sempre.</p><input id="q" placeholder="Cerca…" autocomplete="off">' +
+    places.map((p, i) => `<div class="place-row"><button data-i="${i}">${esc(p.name)} <small>${esc(p.kind ?? '')}</small></button><button data-nav="${i}" class="place-nav" title="Imposta come destinazione" aria-label="Imposta ${esc(p.name)} come destinazione">📍</button></div>`).join('') +
     `<p class="cred">${esc($('credits').textContent ?? '')}</p>`;
   const q = menu.querySelector<HTMLInputElement>('#q')!;
   q.addEventListener('input', () => {
     const term = q.value.toLowerCase();
-    menu.querySelectorAll<HTMLButtonElement>('button').forEach((b) => { b.hidden = !b.textContent!.toLowerCase().includes(term); });
+    menu.querySelectorAll<HTMLElement>('.place-row').forEach((r) => { r.hidden = !r.textContent!.toLowerCase().includes(term); });
   });
   let cancelEmote: (standUp?: boolean) => void = () => {};
   const teleport = (p: Place) => {
@@ -414,6 +415,12 @@ async function main() {
   menu.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest('button');
     if (!b) return;
+    if (b.dataset.nav !== undefined) {
+      const p = places[Number(b.dataset.nav)];
+      void nav?.setDestination(p.x, p.z, p.name);
+      closeMap();
+      return;
+    }
     teleport(places[Number(b.dataset.i)]);
     closeMap();
   });
@@ -445,6 +452,16 @@ async function main() {
     closeMap();
     chat?.add(`Sei da ${p.name}`);
   });
+  // a tap on the big map sets the destination there (named after the nearest place, when close)
+  bigmap.onPick = (x, z) => {
+    let name = 'Punto sulla mappa', bd = 150 * 150;
+    for (const p of places) {
+      const d = (p.x - x) ** 2 + (p.z - z) ** 2;
+      if (d < bd) { bd = d; name = p.name; }
+    }
+    void nav?.setDestination(x, z, name);
+    closeMap();
+  };
   // open: the cursor is freed to move and zoom the map; closed: back in the game (the pause card if the pointer
   // cannot be locked at once, as after Esc)
   const openMap = () => {
@@ -550,6 +567,7 @@ async function main() {
   const shotFx = new ShotFx(), gunAudio = new GunAudio();
   scene.add(shotFx.group);
   let drive: Driving | undefined;
+  let nav: Navigator | undefined;
   let gamepads: Gamepads | undefined;
   const gunplay = new Gunplay({
     player, character, camera, world: terrain, fx: shotFx, audio: gunAudio, others, touch,
@@ -572,6 +590,7 @@ async function main() {
     blocked: () => editor.active || !menu.hidden || !!editor.carryInfo() || bigmap.isOpen,
     dead: () => gunplay.dead,
     onBump: (strength) => gamepads?.rumble(strength, 150),
+    autopilot: (manual, dt) => nav?.driveControls(manual, dt) ?? null,
     left: sync ? (c) => sync.leftCar(c) : undefined,
     // passengers (car/seats.ts): who drives what, and the server assigns the seats
     others: sync ? () => [...sync.players.values()] : undefined,
@@ -580,6 +599,43 @@ async function main() {
   });
   const driving = drive;
   gunplay.peaceful = peaceful;
+  // the navigator (navigator.ts): destination from the map/places, route line on the ground, autopilot
+  nav = new Navigator({
+    scene,
+    heightAt: (x, z) => terrain.heightAt(x, z),
+    context: () => {
+      const car = driving.car;
+      const seat = bigmap.isOpen || !pause.hidden ? 'none' as const
+        : driving.driving ? 'driver' as const
+        : driving.ride ? 'passenger' as const
+        : !driving.busy && !player.fly && player.mode === 0 && !gunplay.dead ? 'foot' as const : 'none' as const;
+      const centre = seat === 'driver' && car ? car.centre() : [player.pos.x, player.pos.z] as [number, number];
+      return {
+        x: centre[0], z: centre[1],
+        yaw: seat === 'driver' && car ? car.yaw : player.yaw,
+        seat,
+        speed: car?.speed ?? 0,
+        manual: player.manualMove,
+        impact: car && car.impactT < 0.05 ? car.impact : 0,
+      };
+    },
+    obstacles: () => {
+      const out: { x: number; z: number }[] = [];
+      for (const o of sync ? [...sync.players.values()] : []) {
+        if (o.car && o.car.id !== driving.parked?.id) out.push({ x: o.car.x, z: o.car.z });
+        else if (!o.car && !o.ride && o.x !== undefined && o.z !== undefined && !o.dead) out.push({ x: o.x, z: o.z });
+      }
+      for (const c of fleet.cars) {
+        if (c.id === driving.parked?.id) continue;
+        if (Math.abs(c.x - player.pos.x) > 30 || Math.abs(c.z - player.pos.z) > 30) continue;
+        const at = fleet.where(c.id);
+        if (at) out.push({ x: at.x, z: at.z });
+      }
+      return out;
+    },
+    walk: (yaw) => { player.navYaw = yaw; },
+    say: (msg) => chat?.add(msg),
+  });
   gunplay.onBorn = (where) => { terrain.update(player.pos.x, player.pos.z); walls.update(player.pos.x, player.pos.z); chat?.add(`Sei rinato: ${where}`); };
   chat = sync ? new Chat(touch) : undefined;
   if (sync && chat) {
@@ -820,6 +876,7 @@ async function main() {
     } else if (a === 'voice') voice?.toggle().then(() => micBtn?.classList.toggle('active', voice.enabled));
     else if (a === 'fly') player.toggleFly();
     else if (a === 'fire') gunplay.trigger();
+    else if (a === 'autopilot') nav?.toggleAutopilot();
   };
   gamepads = new Gamepads({
     onAction: padAction,
@@ -848,6 +905,8 @@ async function main() {
     }
     if (e.target instanceof HTMLInputElement) return;
     if (e.code === 'KeyM') toggleMenu();
+    if (e.code === 'KeyJ' && !e.repeat) nav?.toggleAutopilot();
+    if (e.code === 'KeyK' && !e.repeat) nav?.cancel();
   });
   const goto = params.get('place');
   if (goto) { const p = places.find((pl) => pl.name.toLowerCase().includes(goto.toLowerCase())); if (p) teleport(p); }
@@ -959,6 +1018,7 @@ async function main() {
     gunplay.update(dt);
     player.update(dt);
     driving.update(dt);
+    nav?.update(dt, t);
     character.update(dt);
     fleet.update(dt, player.pos.x, player.pos.z);
     editor.update();
@@ -979,7 +1039,8 @@ async function main() {
     }
     mapT += dt;
     const onMap = sync ? [...sync.players.values()] : [];
-    if (mapT > 0.05) { mapT = 0; minimap?.draw(player.pos.x, player.pos.z, player.yaw, heading(), player.pos.y - terrain.heightAt(player.pos.x, player.pos.z), onMap); }
+    if (mapT > 0.05) { mapT = 0; minimap?.draw(player.pos.x, player.pos.z, player.yaw, heading(), player.pos.y - terrain.heightAt(player.pos.x, player.pos.z), onMap, nav?.routePoints); }
+    bigmap.setRoute(nav?.routePoints ?? null, nav?.destination ?? null);
     bigmap.update(player.pos.x, player.pos.z, heading(), onMap);
     playersT += dt;
     if (bigmap.isOpen && playersT > 1) { playersT = 0; renderPlayers(); }
@@ -1087,7 +1148,7 @@ async function main() {
     readyToEnter();
   }
   frame();
-  (window as unknown as { __game: unknown }).__game = { player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, fleet, drive: driving, gamepads };
+  (window as unknown as { __game: unknown }).__game = { player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, fleet, drive: driving, gamepads, navigator: nav, bigmap };
 }
 
 main().catch((e) => {

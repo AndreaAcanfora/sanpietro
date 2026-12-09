@@ -105,6 +105,8 @@ def main():
     build_lamps.main(ground=ground or ground_fn())
     import build_road_trees   # no bushes in the middle of the road
     build_road_trees.main(ground=ground or ground_fn())
+    import build_nav     # the navigation graph (roads and paths) for the navigator
+    build_nav.main()
 
 
 if __name__ == "__main__":

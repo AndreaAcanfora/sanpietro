@@ -88,11 +88,23 @@ The first load downloads about 30-60 MB around the start point; the rest streams
   pedal inversion/swap, pedal calibration and vibration are in the pause card and remembered. There is no
   real force feedback in the Gamepad API: where a vibration actuator exists it buzzes gently on crashes
   and the handbrake, and it can be turned off. Browsers expose a device only after a button press on it,
-  in a secure context; Safari/iOS support varies. D-pad up is deliberately unused.
+  in a secure context; Safari/iOS support varies. D-pad up toggles the navigator autopilot.
 - **Maps**: the round minimap (top left on a computer, bottom left on phones) and the big map, north up, zoomable
   (wheel, pinch, double click, + −) and draggable, with the places list beside it (`client/src/minimap.ts`,
   `client/src/bigmap.ts`). Both show the points of interest with their icons (`client/src/poi.ts`): Piazza Pegli,
   the piazza of the 4 trees (Piazza della Repubblica) and the statue of Carlo Emanuele III.
+- **Navigator and autopilot** (`client/src/nav.ts`, `navigator.ts`, `nav-view.ts`): tap a point on the big map, or
+  the 📍 beside a place, and a route is computed with A* over the OpenStreetMap road graph
+  (`world/nav.json`, built by `pipeline/build_nav.py` from the OSM highways: 15k nodes, car/foot access,
+  one-ways, street names, speeds). A glowing line with flowing chevrons on the ground, the route on both maps,
+  and a panel with the next turn, distance and time left guide you there; off-road destinations snap to the
+  nearest road and say so, and the route re-computes if you stray. `J` (the panel button, D-pad up, wheel
+  button 12) engages the autopilot: in a car — driver only, passengers just ride — it steers and works the
+  pedals through the ordinary driving controls, slows for bends, junctions and people/cars ahead, stops at
+  the destination on the handbrake, and hands back instantly on any manual input, an impact or a lasting
+  obstacle; on foot it walks the line. `K` or ✕ cancels the destination. Limits: the graph is OSM's, so a
+  track or service road can be rougher than it looks, parked cars and walls are only avoided by stopping,
+  and there is no traffic to overtake.
 - **Start screen** (`client/src/start.ts`): name and character are chosen and confirmed while the island loads
   behind it, and nobody enters the game without both; later visits show them with *Impostazioni* to change them.
   They cannot change during a game. With **Google sign-in** they are kept in the player's account on the game
@@ -112,6 +124,7 @@ Controls: click to enter, `W A S D` move, `Shift` run, `Space` jump (up when fly
 `C` down when flying, dive in the sea, `F` free fly, `M` map and places (or a click on the minimap; 🗺 on phones),
 `H` technical panel, `P` FPS counter on/off (on by default, remembered; the FPS button on phones),
 `O` or the symbol beside the HUD clock (🌓 shared cycle, ☀️ day, 🌙 night) sets the time of day for you only, remembered,
+`J` autopilot (with a destination set on the map), `K` cancels the destination,
 `[` `]` one hour back/forward,
 `T` fast time. A gamepad or racing wheel works too (see above; settings in the pause card).
 Beside a stopped car somebody drives, `F` (🚗 on phones) boards as a passenger — at most four people in a car, driver included — and `F` again gets out once it stops.
