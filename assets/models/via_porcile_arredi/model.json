@@ -1,5 +1,5 @@
 {
-  "name": "Via Porcile and Via Solferino: the mint house's stair, the red awning, signs, bollards, blue chair, potted plant and signboard",
+  "name": "Via Porcile and Via Solferino: the mint house's stair, the red awning, signs, bollards, blue chair, potted plant, signboard and hanging sign",
   "x": 3326.0,
   "z": -708.0,
   "y": 2.0,
@@ -210,7 +210,7 @@
     },
     {
       "photo": "survey:video of the west side of Via Solferino by the repository owner, 9 December 2026",
-      "note": "the blue plastic chair, the white pot with a bushy green plant and the pink signboard outside the shop at no. 8, against the palazzo front; masked out of its texture"
+      "note": "the blue plastic chair, the white pot with a bushy green plant, the pink signboard and the white hanging sign outside the shop at no. 8, against the palazzo front; masked out of its texture"
     },
     {
       "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",

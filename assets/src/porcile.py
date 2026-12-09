@@ -358,8 +358,26 @@ def furniture():
     solid(SX2 - 0.42, SZ2 - 0.42, SX2 + 0.42, SZ2 + 0.42, ground(SX2, SZ2) - L.y0 + 1.02)
 
 
+    # hanging shop sign at s=5.6: black rod out of the wall, white panel hung perpendicular to the front
+    # (owner's photo, 9 December 2026; removed from the palazzo texture)
+    iron2 = M(B, "sign_iron", "#1e1f22", 0.6, 0.4)
+    X0, Z0 = at(5.6, 0.02); X1, Z1 = at(5.6, 0.92)
+    x0, y0, z0 = L.p(X0, Z0); x1, y1, z1 = L.p(X1, Z1)
+    B.add(iron2, tube([(x0, y0 + 2.72, z0), (x1, y1 + 2.72, z1)], 0.016, 6))        # rod
+    B.add(iron2, tube([(x0, y0 + 2.72, z0), (x0, y0 + 2.35, z0)], 0.014, 6))        # wall fixing
+    for dist in (0.22, 0.78):                                                       # chains
+        X, Z = at(5.6, dist); x, y, z = L.p(X, Z)
+        B.add(iron2, tube([(x, y + 2.72, z), (x, y + 2.52, z)], 0.008, 4))
+    X, Z = at(5.6, 0.5)
+    box_at(B, panel, L, X, Z, 0.035, 0.72, 1.92, 2.52, tuple(uS))                   # panel, across the street
+    for ds in (-0.025, 0.025):                                                      # logo mark, both faces
+        X, Z = at(5.6 + ds, 0.5)
+        box_at(B, M(B, "sign_mark_pink", "#c2185b", 0.7), L, X, Z, 0.012, 0.2, 2.12, 2.32, tuple(uS))
+        box_at(B, mark, L, X, Z, 0.012, 0.5, 1.98, 2.03, tuple(uS))
+
+
     write("via_porcile_arredi", B, {
-        "name": "Via Porcile and Via Solferino: the mint house's stair, the red awning, signs, bollards, blue chair, potted plant and signboard",
+        "name": "Via Porcile and Via Solferino: the mint house's stair, the red awning, signs, bollards, blue chair, potted plant, signboard and hanging sign",
         "x": OX, "z": OZ, "y": round(L.y0, 3), "yaw": 0.0, "collide": collide,
         "sources": [
             {"photo": SRC + " (IMG_4254)", "note": "the mint house's white stair: 10 risers up to a landing 2.0 m up on "
@@ -368,7 +386,7 @@ def furniture():
              "rolled up)"},
             {"photo": SRC + " (IMG_4259, 4265, 4267)", "note": "signs and bollards, positions from the photos (about 0.5 m)"},
             {"photo": "survey:video of the west side of Via Solferino by the repository owner, 9 December 2026",
-             "note": "the blue plastic chair, the white pot with a bushy green plant and the pink signboard outside the shop at no. 8, "
+             "note": "the blue plastic chair, the white pot with a bushy green plant, the pink signboard and the white hanging sign outside the shop at no. 8, "
              "against the palazzo front; masked out of its texture"},
             DTM],
     })
