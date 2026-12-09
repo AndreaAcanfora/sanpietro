@@ -342,7 +342,8 @@ export class RemotePlayers {
 /** a remote player's car (see RemotePlayers.drive) */
 function blink() { return Math.floor(performance.now() / 420) % 2 === 0; }
 
-function nameSprite(name: string): THREE.Sprite {
+/** the name over a head: the other players', and the NPCs' (npc.ts) */
+export function nameSprite(name: string): THREE.Sprite {
   const c = document.createElement('canvas');
   c.width = 256; c.height = 64;
   const g = c.getContext('2d')!;
