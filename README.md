@@ -92,6 +92,7 @@ Controls: click to enter, `W A S D` move, `Shift` run, `Space` jump (up when fly
 `C` down when flying, dive in the sea, `F` free fly, `M` map and places (or a click on the minimap; 🗺 on phones),
 `H` technical panel, `[` `]` one hour back/forward,
 `T` fast time.
+Beside a stopped car somebody drives, `F` (🚗 on phones) boards as a passenger — at most four people in a car, driver included — and `F` again gets out once it stops.
 URL parameters for testing: `?x=&z=&y=&yaw=&pitch=&fly&hud&nointro&shadows=0&time=21.5&date=2026-07-15&speed=60`.
 
 Checks: `make test` (pytest, vitest, tsc); the built game in a browser, as CI does:
