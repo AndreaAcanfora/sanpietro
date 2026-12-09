@@ -103,6 +103,8 @@ def main():
     print(f"{build_cars.publish(ground)} parked cars")
     import build_lamps   # the street lamps off the carriageway, by the road (after the cars, which they avoid)
     build_lamps.main(ground=ground or ground_fn())
+    import build_road_trees   # no bushes in the middle of the road
+    build_road_trees.main(ground=ground or ground_fn())
 
 
 if __name__ == "__main__":

@@ -125,7 +125,7 @@ is a flat platform the player stands on: give one per step of a flight of stairs
 
 A lamp in a model glows at night when its glass uses a material named `lamp_light`. `lights` lists where its
 light is, in the model's frame: the nearest lamps then get a warm point light that lights the walls and the
-street. `clear_lamps` (m) removes the generic street lamps (a pole every ~28 m by the roads) around the
+street. `clear_lamps` (m) removes the generic street lamps (a pole every ~28 m by the roads, a lantern on the facades in the old town) around the
 model's origin, where the model has the real ones:
 
 ```json

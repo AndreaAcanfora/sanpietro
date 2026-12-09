@@ -97,6 +97,7 @@ def main():
     g = R.ground_at(lamps[:, 0], lamps[:, 1])
     data = np.stack([lamps[:, 0] - ORIGIN[0], -(lamps[:, 1] - ORIGIN[1]), g], -1).astype("<f4")
     (OUT / "lamps.bin").write_bytes(struct.pack("<I", len(data)) + data.tobytes())
+    (OUT / "lamp_walls.json").unlink(missing_ok=True)   # new lamps: build_lamps.py puts the lanterns up again
     print(f"{len(data)} lamps")
     write_light_maps(lamps)
 

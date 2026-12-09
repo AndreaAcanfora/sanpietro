@@ -995,6 +995,58 @@ def lamp_wall_bracket() -> Model:
     return m
 
 
+def lamp_wall_lantern() -> Model:
+    """Photo own:own-ce23d3e1f5f6 (the contributor): the old town's wall lantern. A square lantern, wider at the top,
+    with a pyramid roof, a cap and a finial; the glass on four curled supports over a pendant knob at the end of a
+    straight bar; under the bar a cast-iron scroll with a rosette, on a long plate on the wall. Proportions from
+    the photo (lantern 0.85 m high, bar 0.70 m). Origin on the wall at the bar, bracket along -Z; the generic
+    street lamps of the old town (build_lamps.py) hang it with the bar 3.7 m above the street."""
+    m = Model()
+    k = 0.0013                                    # m per pixel of the photo, the bar at y 0, the wall at x 1120
+
+    def px(u, v):                                 # photo pixel -> model (0, y, z)
+        return (0.0, (1080 - v) * k, -(1120 - u) * k)
+
+    m.add("cast_iron", box(0.05, 0.73, 0.02, (0, -0.21, -0.01)))                   # plate
+    m.add("cast_iron", tube([(0, 0, -0.02), (0, 0, -0.70)], 0.013, 8))             # bar
+    for u in (810, 1015):                                                          # the bar's hangers
+        m.add("cast_iron", tube([px(u, 1078), px(u, 1112)], 0.008, 5))
+    scroll = [(1115, 1385), (1010, 1388), (905, 1330), (868, 1245), (900, 1160), (975, 1118), (1050, 1140),
+              (1085, 1215), (1060, 1290), (1000, 1305), (955, 1270), (965, 1225)]
+    m.add("cast_iron", tube(spline([px(u, v) for u, v in scroll], 40), 0.012, 6))
+    tail = [(905, 1165), (850, 1150), (790, 1130), (735, 1128), (708, 1150), (722, 1170), (745, 1160)]
+    m.add("cast_iron", tube(spline([px(u, v) for u, v in tail], 24), 0.01, 6))
+    leaf = [(880, 1290), (860, 1220), (870, 1150), (885, 1110)]                     # the acanthus leaf
+    m.add("cast_iron", tube(spline([px(u, v) for u, v in leaf], 12), 0.014, 6, radius_end=0.004))
+    m.add("cast_iron", disc(0.05, 0.03, px(985, 1250), axis="x", seg=16))          # rosette
+    m.add("cast_iron", disc(0.03, 0.045, px(985, 1250), axis="x", seg=10))
+    z = -0.70                                                                       # the lantern's axis
+    m.add("cast_iron", lathe([(0.0, -0.085), (0.012, -0.075), (0.03, -0.04), (0.034, -0.01), (0.022, 0.02),
+                              (0.03, 0.06), (0.0, 0.07)], seg=12).apply_translation((0, 0, z)))   # knob and cup
+
+    def square(h0, a0, h1, a1):                   # a frustum of square section, half-sides a0 at h0, a1 at h1
+        pts = [(sx * a, h, z + sz * a) for h, a in ((h0, a0), (h1, a1)) for sx in (-1, 1) for sz in (-1, 1)]
+        return trimesh.convex.convex_hull(np.array(pts))
+
+    g0, g1, b0, b1 = 0.15, 0.45, 0.135, 0.185     # the glass: bottom, top, half-sides
+    m.add("lamp_light", square(g0, b0 - 0.008, g1, b1 - 0.008))
+    m.add("cast_iron", square(g0 - 0.02, b0 + 0.005, g0, b0 + 0.005))               # bottom frame
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            m.add("cast_iron", tube([(sx * b0, g0, z + sz * b0), (sx * b1, g1, z + sz * b1)], 0.008, 4))
+            m.add("cast_iron", tube(spline([(sx * 0.02, 0.06, z + sz * 0.02), (sx * 0.06, 0.07, z + sz * 0.06),
+                                            (sx * 0.08, 0.1, z + sz * 0.08), (sx * b0 * 0.95, g0, z + sz * b0 * 0.95)], 10),
+                                    0.006, 4))
+    m.add("cast_iron", square(g1, b1 + 0.01, g1 + 0.03, b1 + 0.01))                 # top frame
+    m.add("cast_iron", square(g1 + 0.03, 0.245, g1 + 0.05, 0.235))                  # the eave
+    m.add("cast_iron", square(g1 + 0.05, 0.205, g1 + 0.1, 0.2))                     # its band
+    m.add("cast_iron", square(g1 + 0.1, 0.2, 0.62, 0.11))                           # the roof
+    m.add("cast_iron", square(0.62, 0.1, 0.645, 0.095))
+    m.add("cast_iron", lathe([(0.07, 0.0), (0.075, 0.015), (0.04, 0.035), (0.055, 0.06), (0.03, 0.085), (0.04, 0.1),
+                              (0.02, 0.12), (0.0, 0.15)], seg=12).apply_translation((0, 0.645, z)))   # cap and finial
+    return m
+
+
 def lamp_hanging() -> Model:
     """Photos 4089, 4093, 4095, 4099: bell lamp hung from the cables over the street and the square.
     Origin at the cable (top); the lamp hangs about 0.9 m below it."""
@@ -1288,6 +1340,7 @@ ASSETS = {
     "cafe_chair": cafe_chair,
     "monument_carlo_emanuele": monument_carlo_emanuele,
     "lamp_wall_bracket": lamp_wall_bracket,
+    "lamp_wall_lantern": lamp_wall_lantern,
     "lamp_hanging": lamp_hanging,
     "cafe_umbrella": cafe_umbrella,
     "cafe_chair_rattan": cafe_chair_rattan,

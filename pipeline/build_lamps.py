@@ -19,6 +19,11 @@ the published world alone (so it runs with the models, after build_roads.py, wit
   a place in a hero's or model's "no generic lamps" circle, or nearer than SPACING to another lamp, is not taken;
 - the ground height of the new place from the terrain tiles.
 
+In the old town (the heroes' sanpietrini streets) and in the town's narrow streets (NARROW m or less from
+facade to facade) the lamp is not a pole but a lantern on a bracket (library lamp_wall_lantern, from the
+contributor's photo own:own-ce23d3e1f5f6), on the nearest facade, LANTERN_H m up: its place in lamps.bin is the
+bracket's plate on the wall, and lamp_walls.json lists those lamps with the way the bracket points (yaw).
+
 A lamp already off the road, or on it but within EDGE of a wall, does not move, so running the step again changes nothing. Lamps keep their order
 (the editor's key is the original position: a lamp moved in the shared map by hand before this change goes back to
 its new place). The light pools of the night maps (lights/, far_lights.png) are drawn again for the new places.
@@ -35,7 +40,7 @@ from PIL import Image
 import shapely
 from shapely import STRtree
 from shapely.geometry import LineString, Point, Polygon
-from shapely.ops import unary_union
+from shapely.ops import nearest_points, unary_union
 
 from common import OUT, TILE, tile_key
 
@@ -60,6 +65,13 @@ PENALTY = (0.0, 1.5, 2.5)      # m added to the distance of a place on a verge, 
 SLIDE = (0.0, 1.0, -1.0, 2.0, -2.0, 3.0, -3.0, 4.0, -4.0)   # m along the edge, to find a gap (between parked cars)
 SLIDE_COST = 0.5               # m of cost a metre slid
 DRY = 0.3                      # m above the sea at least
+NARROW = 7.0                   # m from facade to facade at most: a narrow street, lanterns on the walls
+FACADE = 8.0                   # m from the lamp to the facade of its lantern at most
+LANTERN_H = 3.7                # m from the street to the lantern's bar
+LANTERN_ARM = 0.7              # m from the wall to the lantern
+PLATE_GAP = 0.03               # m from the wall to the plate's origin
+TOWN = (3315.0, -650.0)        # Carloforte, as survey_parking.py: lanterns only in town
+TOWN_R = 1500.0
 
 
 class Masks:
@@ -167,14 +179,102 @@ def exclusions(root: Path = OUT) -> list[tuple[float, float, float]]:
     return [e for e in out if e[2] > 0]
 
 
+def old_town(heroes: Path = HEROES):
+    """the old town's streets: the heroes' sanpietrini"""
+    polys = [Polygon(srf["polygon"]).buffer(0) for p in sorted(heroes.glob("*.json")) if heroes.exists()
+             for srf in json.loads(p.read_text()).get("surfaces") or []
+             if srf.get("material") == "sanpietrini" and len(srf.get("polygon") or []) >= 3]
+    return unary_union(polys).buffer(0.5) if polys else None
+
+
+def facade_normal(walls, e: Point):
+    """the outward normal of the walls' outline at e (a point on it)"""
+    best = None
+    for g in getattr(walls, "geoms", [walls]):
+        for ring in [g.exterior, *g.interiors]:
+            c = np.asarray(ring.coords)
+            a, b = c[:-1], c[1:]
+            ab = b - a
+            t = np.clip(((e.x - a[:, 0]) * ab[:, 0] + (e.y - a[:, 1]) * ab[:, 1]) / np.maximum((ab ** 2).sum(1), 1e-9), 0, 1)
+            q = a + ab * t[:, None]
+            dd = np.hypot(q[:, 0] - e.x, q[:, 1] - e.y)
+            k = int(np.argmin(dd))
+            if best is None or dd[k] < best[0]:
+                best = (dd[k], ab[k])
+    v = best[1] / max(np.linalg.norm(best[1]), 1e-9)
+    n = np.array([v[1], -v[0]])
+    if walls.contains(Point(e.x + n[0] * 0.05, e.y + n[1] * 0.05)):
+        n = -n
+    return n
+
+
+def lanterns(lamps: np.ndarray, blds: list[Polygon], excl, ground, town=None, keep: dict | None = None) -> dict:
+    """the lamps that become lanterns on a facade: in the old town (`town`) or in a narrow street of the town.
+    {index: (x, z, ground y, yaw)}, the plate's place on the wall and the way the bracket points; `keep`: those
+    of a run before (lamp_walls.json), left as they are"""
+    tree = STRtree(blds)
+    out: dict[int, tuple] = {}
+    placed = [(lamps[i, 0], lamps[i, 1]) for i in range(len(lamps))]
+    ang = np.arange(36) * 2 * math.pi / 36
+    ux, uz = np.cos(ang), np.sin(ang)
+    steps = np.arange(1, int(15 / STEP) + 1) * STEP
+    for i, (x, z, y) in enumerate(lamps):
+        if keep is not None:         # put up before: the same ones (the others are by the road now, not on its axis)
+            if i in keep:
+                out[i] = (x, z, y, keep[i])
+            continue
+        if math.hypot(x - TOWN[0], z - TOWN[1]) > TOWN_R or any(math.hypot(x - a, z - b) < r for a, b, r in excl):
+            continue
+        near = [blds[j] for j in tree.query(Point(x, z).buffer(15))]
+        if not near:
+            continue
+        walls = unary_union(near)
+        p = Point(x, z)
+        if not (town is not None and town.contains(p)):
+            hit = shapely.contains_xy(walls, x + ux[:, None] * steps[None, :], z + uz[:, None] * steps[None, :])
+            b = np.where(hit.any(1), steps[np.argmax(hit, 1)], np.inf)
+            if (b[:18] + b[18:]).min() > NARROW:
+                continue
+        # the facades: the nearest, then the one across the street
+        e = nearest_points(walls.boundary, p)[0]
+        cands = [e]
+        n0 = facade_normal(walls, e)
+        ray = LineString([(x, z), (x - n0[0] * FACADE, z - n0[1] * FACADE)])
+        h = ray.intersection(walls.boundary)
+        if not h.is_empty:
+            pts = [g for g in getattr(h, "geoms", [h]) if g.geom_type == "Point"]
+            if pts:
+                cands.append(min(pts, key=p.distance))
+        for e in cands:
+            if e.distance(p) > FACADE:
+                continue
+            n = facade_normal(walls, e)
+            qx, qz = e.x + n[0] * PLATE_GAP, e.y + n[1] * PLATE_GAP
+            if any(math.hypot(qx - a, qz - b) < r for a, b, r in excl) or any(
+                    math.hypot(qx - a, qz - b) < SPACING for j, (a, b) in enumerate(placed) if j != i and abs(qx - a) < SPACING):
+                continue
+            g = ground(e.x + n[0], e.y + n[1])
+            out[i] = (qx, qz, y if g is None else g, math.atan2(-n[0], -n[1]))
+            placed[i] = (qx, qz)
+            break
+    return out
+
+
+def lantern_light(x, z, yaw):
+    """where a lantern's light is, from its plate's place and its yaw"""
+    return x - math.sin(yaw) * LANTERN_ARM, z - math.cos(yaw) * LANTERN_ARM
+
+
 def roadside(lamps: np.ndarray, masks: Masks, blds: list[Polygon], excl: list[tuple[float, float, float]],
-             ground, cars: list[Polygon] = ()) -> tuple[np.ndarray, dict]:
-    """the lamps moved off the road (see the module); returns them and counts by what was done"""
+             ground, cars: list[Polygon] = (), skip=()) -> tuple[np.ndarray, dict]:
+    """the lamps moved off the road (see the module); returns them and counts by what was done. `skip`: the
+    lanterns, already on their walls"""
     tree = STRtree(blds)
     cars = list(cars)
     car_tree = STRtree(cars) if cars else None
     out = lamps.copy()
-    stats = {"off": 0, "edge": 0, "out of a building": 0, "pavement": 0, "verge": 0, "wall": 0, "stuck": 0, "hidden": 0}
+    stats = {"lantern": 0, "off": 0, "edge": 0, "out of a building": 0, "pavement": 0, "verge": 0, "wall": 0, "stuck": 0,
+             "hidden": 0}
     ang = np.arange(DIRS) * 2 * math.pi / DIRS
     ux, uz = np.cos(ang), np.sin(ang)
     steps = np.arange(1, int(REACH / STEP) + 1) * STEP
@@ -196,6 +296,9 @@ def roadside(lamps: np.ndarray, masks: Masks, blds: list[Polygon], excl: list[tu
     placed = {i: (lamps[i, 0], lamps[i, 1]) for i in range(len(lamps))}
     asph0, _ = masks.sample(lamps[:, 0], lamps[:, 1])
     for i, (x, z, y) in enumerate(lamps):
+        if i in skip:
+            stats["lantern"] += 1
+            continue
         if not asph0[i]:
             stats["off"] += 1
             continue
@@ -293,7 +396,7 @@ def places(x, z, ux, uz, d, masks: Masks, tree, blds, in_building, ground):
             yield 2, (x + ux * t, z + uz * t)
 
 
-def main(root: Path = OUT, ground=None) -> dict:
+def main(root: Path = OUT, ground=None, heroes: Path = HEROES) -> dict:
     if not (root / "lamps.bin").exists() or not (root / "masks").exists():
         print("no lamps or no masks: lamps not moved")
         return {}
@@ -301,13 +404,32 @@ def main(root: Path = OUT, ground=None) -> dict:
         from build_models import ground_from_tiles
         ground = lambda x, z: ground_from_tiles(x, z, root)   # noqa: E731
     lamps = read_lamps(root)
-    moved, stats = roadside(lamps, Masks(root), buildings(root), exclusions(root), ground, parked_cars(root))
-    if not np.array_equal(moved, lamps):
+    blds, excl = buildings(root), exclusions(root)
+    wp = root / "lamp_walls.json"
+    keep = None
+    if wp.exists():
+        keep = {}                  # lanterns of a run before, still where they were put
+        for i, yaw in json.loads(wp.read_text()).get("lamps", []):
+            if i < len(lamps):
+                keep[i] = yaw
+    walls = lanterns(lamps, blds, excl, ground, old_town(heroes), keep)
+    start = lamps.copy()
+    for i, (x, z, y, _) in walls.items():
+        start[i] = (x, z, y)
+    moved, stats = roadside(start, Masks(root, heroes), blds, excl, ground, parked_cars(root), skip=set(walls))
+    doc = {"height": LANTERN_H, "arm": LANTERN_ARM, "asset": "lamp_wall_lantern",
+           "lamps": [[i, round(walls[i][3], 4)] for i in sorted(walls)]}
+    old = json.loads(wp.read_text()) if wp.exists() else None
+    if not np.array_equal(moved, lamps) or doc != old:
         write_lamps(moved, root)
+        wp.write_text(json.dumps(doc) + "\n")
         if (root / "world.json").exists():
             from build_lights import write_light_maps
             from common import ORIGIN
-            write_light_maps(np.stack([ORIGIN[0] + moved[:, 0], ORIGIN[1] - moved[:, 1]], -1), root)
+            lx, lz = moved[:, 0].copy(), moved[:, 1].copy()
+            for i, (x, z, _, yaw) in walls.items():
+                lx[i], lz[i] = lantern_light(moved[i, 0], moved[i, 1], yaw)
+            write_light_maps(np.stack([ORIGIN[0] + lx, ORIGIN[1] - lz], -1), root)
     print(f"street lamps: {len(lamps)}, " + ", ".join(f"{k} {v}" for k, v in stats.items()))
     return stats
 

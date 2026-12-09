@@ -3,7 +3,7 @@ import { LINKS, snapPose } from './snap';
 import { boxSegments, type Circle, type Colliders, type Segment } from './colliders';
 import { libraryAsset } from './props';
 import { BASE } from './world';
-import type { IslandLamps } from './daynight';
+import { lampLight, type IslandLamps } from './daynight';
 import type { Ground } from './player';
 import { applyOp, emptyEdits, inverse, type Edits, type Op, type Pose } from './edits';
 import { esc, type Carry, type Sync } from './sync';
@@ -177,7 +177,10 @@ export class Editor {
     if (!c) return;
     const key = `o:${it.key}`;
     if (!visible || it === this.carried || (this.edits.removed.includes(it.key) && !it.added)) { c.remove(key); return; }
-    if (!it.obj) { c.set(key, [{ x: p.x, z: p.z, r: 0.2, top: p.y + 4 }]); return; }   // island street lamp
+    if (!it.obj) {                                   // island street lamp: its pole (a lantern is up on a wall)
+      if (this.lamps!.wall[it.lamp!]) c.remove(key); else c.set(key, [{ x: p.x, z: p.z, r: 0.2, top: p.y + 4 }]);
+      return;
+    }
     if (!it.local) {
       const o = it.obj, pos = o.position.clone(), yaw = o.rotation.y;
       o.position.set(0, 0, 0); o.rotation.y = 0; o.updateMatrixWorld(true);
@@ -257,7 +260,7 @@ export class Editor {
       if (d > maxDist) continue;
       if (it.lamp !== undefined) {
         if (this.edits.removed.includes(it.key)) continue;
-        cand.push([d, new THREE.Vector3(p.x + 0.25 * Math.cos(p.yaw), p.y + 4.85, p.z - 0.25 * Math.sin(p.yaw))]);
+        cand.push([d, lampLight(this.lamps!, it.lamp, new THREE.Vector3())]);
       } else if (it.obj && it.obj.visible && lightHeights[it.asset] !== undefined) {
         cand.push([d, new THREE.Vector3(p.x, p.y + lightHeights[it.asset], p.z)]);
       }
