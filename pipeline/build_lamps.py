@@ -24,7 +24,11 @@ facade to facade) the lamp is not a pole but a lantern on a bracket (library lam
 contributor's photo own:own-ce23d3e1f5f6), on the nearest facade, LANTERN_H m up: its place in lamps.bin is the
 bracket's plate on the wall, and lamp_walls.json lists those lamps with the way the bracket points (yaw).
 
-A lamp already off the road, or on it but within EDGE of a wall, does not move, so running the step again changes nothing. Lamps keep their order
+A lamp already off the road, or on it but within EDGE of a wall, does not move, so running the step again changes nothing. Each pole's head
+is turned towards the road here (lamp_walls.json "heads": the centroid of the asphalt within HEAD_R, so the client
+needs no pseudo-random yaw), a generic pole within DUPE_R of a hero lamp of the lungomare/piazza (the ornate
+double/swan/four-lantern/quay lamps from the owner's photos, already in the library) is suppressed as a duplicate
+("hidden"), and the counts are published in stats.json. Lamps keep their order
 (the editor's key is the original position: a lamp moved in the shared map by hand before this change goes back to
 its new place). The light pools of the night maps (lights/, far_lights.png) are drawn again for the new places.
 """
@@ -72,6 +76,10 @@ LANTERN_ARM = 0.7              # m from the wall to the lantern
 PLATE_GAP = 0.03               # m from the wall to the plate's origin
 TOWN = (3315.0, -650.0)        # Carloforte, as survey_parking.py: lanterns only in town
 TOWN_R = 1500.0
+HEAD_R = 8.0                   # m: the asphalt whose centroid a pole's head is turned towards
+DUPE_R = 15.0                  # m: a generic pole this near a hero lamp is a duplicate of it (the rows on the two
+                               # sides of Via Cavour are 19-20 m apart and both real: not a duplicate)
+HERO_LAMP_ASSETS = {"lamp_lungomare_double", "lamp_lungomare_swan", "lamp_piazza_four", "lamp_quay_lantern"}
 
 
 class Masks:
@@ -396,6 +404,49 @@ def places(x, z, ux, uz, d, masks: Masks, tree, blds, in_building, ground):
             yield 2, (x + ux * t, z + uz * t)
 
 
+def hero_lamps(heroes: Path = HEROES) -> dict[str, list[tuple[float, float]]]:
+    """the hero areas' own lamps by asset (pipeline/heroes props), the ornate ones of the lungomare and piazza"""
+    out: dict[str, list[tuple[float, float]]] = {}
+    for p in sorted(heroes.glob("*.json")) if heroes.exists() else []:
+        for prop in json.loads(p.read_text()).get("props") or []:
+            if prop.get("asset") in HERO_LAMP_ASSETS and "x" in prop and "z" in prop:
+                out.setdefault(prop["asset"], []).append((float(prop["x"]), float(prop["z"])))
+    return out
+
+
+def head_yaws(lamps: np.ndarray, masks: Masks, skip=()) -> dict[int, float]:
+    """each pole's head turned towards the road: the centroid of the asphalt within HEAD_R of it. The head's
+    offset in the client is +x rotated by the yaw, i.e. (cos yaw, -sin yaw) in x, z. No asphalt near, or the
+    centroid on the pole (the middle of a wide road): no yaw, the client keeps its fallback"""
+    offs = np.array([(dx, dz) for dx in range(-int(HEAD_R), int(HEAD_R) + 1)
+                     for dz in range(-int(HEAD_R), int(HEAD_R) + 1) if 0 < dx * dx + dz * dz <= HEAD_R ** 2], float)
+    out: dict[int, float] = {}
+    for i, (x, z, _) in enumerate(lamps):
+        if i in skip:
+            continue
+        road, _ = masks.sample(x + offs[:, 0], z + offs[:, 1])
+        if not road.any():
+            continue
+        cx, cz = offs[road].mean(0)
+        if math.hypot(cx, cz) < 0.5:
+            continue
+        out[i] = round(math.atan2(-cz, cx), 4)
+    return out
+
+
+def duplicates(lamps: np.ndarray, excl, walls, heroes: Path = HEROES) -> list[int]:
+    """generic poles within DUPE_R of a hero lamp, visible ones only (not wall lanterns, not already hidden by
+    an exclusion circle): the same light twice. The two real rows of Via Cavour, 19-20 m apart across the
+    carriageway, are further than DUPE_R and both stay"""
+    pts = [q for v in hero_lamps(heroes).values() for q in v]
+    if not pts:
+        return []
+    return [i for i, (x, z, _) in enumerate(lamps)
+            if i not in walls and not any(math.hypot(x - a, z - b) < r for a, b, r in excl)
+            and any(math.hypot(x - a, z - b) < DUPE_R for a, b in pts)]
+
+
+
 def main(root: Path = OUT, ground=None, heroes: Path = HEROES) -> dict:
     if not (root / "lamps.bin").exists() or not (root / "masks").exists():
         print("no lamps or no masks: lamps not moved")
@@ -416,9 +467,24 @@ def main(root: Path = OUT, ground=None, heroes: Path = HEROES) -> dict:
     start = lamps.copy()
     for i, (x, z, y, _) in walls.items():
         start[i] = (x, z, y)
-    moved, stats = roadside(start, Masks(root, heroes), blds, excl, ground, parked_cars(root), skip=set(walls))
+    masks = Masks(root, heroes)
+    moved, stats = roadside(start, masks, blds, excl, ground, parked_cars(root), skip=set(walls))
+    heads = head_yaws(moved, masks, skip=set(walls))
+    dupes = duplicates(moved, excl, walls, heroes)
     doc = {"height": LANTERN_H, "arm": LANTERN_ARM, "asset": "lamp_wall_lantern",
-           "lamps": [[i, round(walls[i][3], 4)] for i in sorted(walls)]}
+           "lamps": [[i, round(walls[i][3], 4)] for i in sorted(walls)],
+           "heads": [[i, heads[i]] for i in sorted(heads)], "hidden": dupes}
+    hero_by_asset = {k: len(v) for k, v in sorted(hero_lamps(heroes).items())}
+    hidden_excl = sum(1 for x, z, _ in moved if any(math.hypot(x - a, z - b) < r for a, b, r in excl))
+    stats_doc = {"lamps": {"total": len(lamps), "poles": len(lamps) - len(walls), "wall_lanterns": len(walls),
+                           "hidden_by_exclusion": hidden_excl, "duplicates_suppressed": len(dupes),
+                           "visible": len(lamps) - hidden_excl - len(dupes),
+                           "head_yaw_computed": len(heads),
+                           "head_yaw_fallback": len(lamps) - len(walls) - len(heads),
+                           "hero_lamps": hero_by_asset}}
+    sp = root / "stats.json"
+    if not sp.exists() or json.loads(sp.read_text()) != stats_doc:
+        sp.write_text(json.dumps(stats_doc, indent=1) + "\n")
     old = json.loads(wp.read_text()) if wp.exists() else None
     if not np.array_equal(moved, lamps) or doc != old:
         write_lamps(moved, root)
@@ -429,7 +495,8 @@ def main(root: Path = OUT, ground=None, heroes: Path = HEROES) -> dict:
             lx, lz = moved[:, 0].copy(), moved[:, 1].copy()
             for i, (x, z, _, yaw) in walls.items():
                 lx[i], lz[i] = lantern_light(moved[i, 0], moved[i, 1], yaw)
-            write_light_maps(np.stack([ORIGIN[0] + lx, ORIGIN[1] - lz], -1), root)
+            keep_l = [i for i in range(len(moved)) if i not in set(dupes)]
+            write_light_maps(np.stack([ORIGIN[0] + lx[keep_l], ORIGIN[1] - lz[keep_l]], -1), root)
     print(f"street lamps: {len(lamps)}, " + ", ".join(f"{k} {v}" for k, v in stats.items()))
     return stats
 

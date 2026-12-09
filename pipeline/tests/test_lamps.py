@@ -166,3 +166,31 @@ def test_main_puts_the_lanterns_up_once(tmp_path, monkeypatch):
     stats = bl.main(root, ground=flat, heroes=root / "heroes")
     assert np.array_equal(bl.read_lamps(root), once) and json.loads((root / "lamp_walls.json").read_text()) == doc
     assert stats["lantern"] == 2
+
+
+def test_head_yaw_points_at_the_road_and_dupes_are_suppressed(tmp_path):
+    # a pole on the pavement north of the road: its head turns south, towards the asphalt
+    # (head offset (cos yaw, -sin yaw): south (+z) is yaw -pi/2, as (cos, -sin) = (0, +1)); one far from any road gets no yaw
+    root = world(tmp_path, [(50, -105, 0), (50, -60, 0), (60, -105, 0)])
+    masks = bl.Masks(root, root / "heroes")
+    heads = bl.head_yaws(bl.read_lamps(root), masks)
+    assert abs(heads[0] + 1.5708) < 0.35
+    assert 1 not in heads
+    # a hero double lamp 10 m from lamp 2 suppresses it; the one 19 m across the road from lamp 0 does not
+    (root / "heroes" / "lungomare.json").write_text(json.dumps({"props": [
+        {"asset": "lamp_lungomare_double", "x": 70, "z": -105},
+        {"asset": "lamp_lungomare_double", "x": 50, "z": -86}]}))
+    assert bl.duplicates(bl.read_lamps(root), [], {}, root / "heroes") == [2]
+    assert bl.hero_lamps(root / "heroes") == {"lamp_lungomare_double": [(70.0, -105.0), (50.0, -86.0)]}
+
+
+def test_main_publishes_heads_hidden_and_stats_idempotently(tmp_path):
+    root = world(tmp_path, [(50, -100, 0)])
+    bl.main(root, ground=flat, heroes=root / "heroes")
+    doc = json.loads((root / "lamp_walls.json").read_text())
+    assert doc["heads"] and doc["hidden"] == []
+    stats = json.loads((root / "stats.json").read_text())["lamps"]
+    assert stats["total"] == 1 and stats["head_yaw_computed"] == 1 and stats["visible"] == 1
+    once = (root / "lamp_walls.json").read_bytes(), (root / "stats.json").read_bytes()
+    bl.main(root, ground=flat, heroes=root / "heroes")
+    assert ((root / "lamp_walls.json").read_bytes(), (root / "stats.json").read_bytes()) == once

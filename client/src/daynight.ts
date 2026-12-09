@@ -240,15 +240,19 @@ export async function loadLamps(lamps: { value: number }, exclusions: { x: numbe
   const buf = await (await fetch(`${BASE}lamps.bin`)).arrayBuffer();
   const all = new Float32Array(buf, 4, new DataView(buf).getUint32(0, true) * 3);
   const walls = await fetch(`${BASE}lamp_walls.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null) as
-    { height: number; arm: number; asset: string; lamps: [number, number][] } | null;
+    { height: number; arm: number; asset: string; lamps: [number, number][];
+      heads?: [number, number][]; hidden?: number[] } | null;
   const wallYaw = new Map<number, number>(walls?.lamps ?? []);
+  const headYaw = new Map<number, number>(walls?.heads ?? []);   // heads turned to the road (build_lamps.py)
+  const suppressed = new Set(walls?.hidden ?? []);               // generic poles duplicating a hero lamp
   const keep: number[] = [], keptWall: number[] = [], keptYaw: number[] = [];
   for (let i = 0; i < all.length; i += 3) {
+    if (suppressed.has(i / 3)) continue;
     if (exclusions.some((e) => Math.hypot(all[i] - e.x, all[i + 1] - e.z) < e.r)) continue;
     keep.push(all[i], all[i + 1], all[i + 2]);
     const wy = wallYaw.get(i / 3);
     keptWall.push(wy === undefined ? 0 : 1);
-    keptYaw.push(wy ?? (all[i] * 0.37 + all[i + 1] * 0.11) % 6.283);
+    keptYaw.push(wy ?? headYaw.get(i / 3) ?? (all[i] * 0.37 + all[i + 1] * 0.11) % 6.283);
   }
   const f = new Float32Array(keep);
   const n = f.length / 3;
