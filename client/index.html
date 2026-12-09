@@ -3,6 +3,37 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <script>
+      // Size the app to the real screen from the very first paint, before main.ts runs. On iOS the
+      // layout viewport (innerWidth/innerHeight, what position:fixed inset:0 follows) can lag behind
+      // the visual viewport when the phone is rotated or the browser chrome collapses during loading:
+      // the loading image then stopped short of the bottom edge and a band of page background showed
+      // below it. --app-w/--app-h (used in style.css for the full-screen layers) therefore take the
+      // larger of the two viewports. The max() also keeps the on-screen keyboard from shrinking the
+      // app: opening it shrinks only the visual viewport, never innerHeight.
+      (function () {
+        var root = document.documentElement;
+        function sync() {
+          var vv = window.visualViewport;
+          var w = Math.max(window.innerWidth || 0, vv ? vv.width + (vv.offsetLeft || 0) : 0);
+          var h = Math.max(window.innerHeight || 0, vv ? vv.height + (vv.offsetTop || 0) : 0);
+          if (w > 0) root.style.setProperty('--app-w', Math.ceil(w) + 'px');
+          if (h > 0) root.style.setProperty('--app-h', Math.ceil(h) + 'px');
+        }
+        // iOS reports the new size late after a rotation: re-check a few times over the next second
+        function syncSoon() {
+          sync();
+          [50, 150, 300, 600, 1000].forEach(function (ms) { setTimeout(sync, ms); });
+        }
+        sync();
+        addEventListener('resize', sync);
+        addEventListener('orientationchange', syncSoon);
+        if (window.visualViewport) {
+          window.visualViewport.addEventListener('resize', sync);
+          window.visualViewport.addEventListener('scroll', sync);
+        }
+      })();
+    </script>
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="San Pietro" />
