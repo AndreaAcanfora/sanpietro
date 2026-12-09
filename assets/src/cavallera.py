@@ -56,6 +56,15 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 OUT = ROOT / "assets" / "models" / "cineteatro_cavallera"
 FONTS = Path("/usr/share/fonts/truetype/liberation")
 
+
+def _font(name: str, size: int):
+    """A Liberation font where installed (the model is regenerated at publish time, on CI runners
+    too); DejaVu, then Pillow's default, where it is not — never a crash over a plaque's lettering."""
+    for cand in (FONTS / name, Path("/usr/share/fonts/truetype/dejavu") / name.replace("Liberation", "DejaVu")):
+        if cand.exists():
+            return ImageFont.truetype(str(cand), size)
+    return ImageFont.load_default(size)
+
 # ------------------------------------------------------------------------------------------------- dimensions
 CX, CZ = 3359.17, -413.80          # footprint centre (local x, z): DBGT EDIFC_89338, checked on the LiDAR
 HX, HZ = 20.65, 10.20              # half sizes: 41.3 x 20.4 m
@@ -310,7 +319,7 @@ def tex_balusters(w=256, h=256) -> Image.Image:
 def tex_text(text, w, h, size, fg, bg, font="LiberationSerif-Bold.ttf", border=None, spacing=0):
     img = Image.new("RGB", (w, h), bg)
     d = ImageDraw.Draw(img)
-    f = ImageFont.truetype(str(FONTS / font), size)
+    f = _font(font, size)
     lines = text.split("\n")
     boxes = [d.textbbox((0, 0), ln, font=f) for ln in lines]
     th = sum(b[3] - b[1] for b in boxes) + 10 * (len(lines) - 1)
@@ -333,8 +342,8 @@ def tex_poster(title, sub, colours, seed) -> Image.Image:
         r = rng.integers(30, 120)
         x, y = rng.integers(0, w), rng.integers(60, h - 100)
         d.ellipse([x - r, y - r, x + r, y + r], fill=colours[1 + i % (len(colours) - 1)])
-    f = ImageFont.truetype(str(FONTS / "LiberationSans-Bold.ttf"), 34)
-    g = ImageFont.truetype(str(FONTS / "LiberationSans-Regular.ttf"), 20)
+    f = _font("LiberationSans-Bold.ttf", 34)
+    g = _font("LiberationSans-Regular.ttf", 20)
     d.rectangle([0, h - 92, w, h], fill=(20, 20, 24))
     d.text((14, h - 86), title, font=f, fill=(240, 230, 200))
     d.text((14, h - 40), sub, font=g, fill=(200, 190, 160))
