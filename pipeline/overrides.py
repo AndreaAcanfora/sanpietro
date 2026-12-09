@@ -359,7 +359,7 @@ def validate_roads(o: dict) -> list[str]:
 
 
 GENERATED_MODELS = {"fontana_piazza", "faro_capo_sandalo", "via_solferino_palazzo_rosa", "via_porcile_arredi",
-                    "le_colonne", "arredi_cavour"}   # built from code/photos at publish time
+                    "le_colonne", "arredi_cavour", "cineteatro_cavallera"}   # built from code/photos at publish time
 
 
 def build_generated_models() -> None:
@@ -393,6 +393,12 @@ def build_generated_models() -> None:
     audit = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(audit)
     audit.build_glbs()
+    # the Cine Teatro Cavallera, likewise from code (assets/src/cavallera.py writes model.glb and model.json)
+    cavallera_src = MODELS.parent / "src" / "cavallera.py"
+    spec = importlib.util.spec_from_file_location("cavallera", cavallera_src)
+    cavallera = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cavallera)
+    cavallera.main()
 
 
 def validate_parking(o: dict) -> list[str]:

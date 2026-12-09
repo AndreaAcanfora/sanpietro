@@ -53,6 +53,16 @@ describe('Cine Teatro Cavallera', () => {
   });
 
 
+  it('the two palms in front of the east dehors are gone, trunks and collision alike', () => {
+    // removed at a contributor's request: no collide box where the trunks stood (x 25.4, z 7.2 and -6.4),
+    // and one walks straight through both spots
+    const boxes = meta.collide.filter((c: any) => c.box).map((c: any) => c.box);
+    expect(boxes).not.toContainEqual([24.95, 6.75, 25.85, 7.65]);
+    expect(boxes).not.toContainEqual([24.95, -6.85, 25.85, -5.95]);
+    expect(walk([[28, 7.2], [25.4, 7.2]]).blocked).toBe(false);
+    expect(walk([[28, -6.4], [25.4, -6.4]]).blocked).toBe(false);
+  });
+
   it('the cinema door on the west and the restaurant door on the east are open', () => {
     expect(walk([[-23, 0], [-18, 0], [-15, 0.5], [-10, 0.5]])).toMatchObject({ blocked: false, feet: 0.25 });
     expect(walk([[26, 0], [16, 0]])).toMatchObject({ blocked: false, feet: 0.25 });

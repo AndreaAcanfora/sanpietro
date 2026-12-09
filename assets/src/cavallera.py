@@ -14,7 +14,8 @@ over the north wing, a separate hipped roof over the east wing.
 The fronts, from the open photos on Wikimedia Commons:
 - east, on the port (trolvag 2012, CC BY-SA 3.0; and a historic photo, public domain): five bays, the
   middle one between paired pilasters with a French window, a glazed lunette above it under the cornice; round
-  fanlights over the ground floor doors; the restaurant's long awning over a glazed dehors, two Canary palms;
+  fanlights over the ground floor doors; the restaurant's long awning over a glazed dehors (the two Canary palms in the photo were
+  removed at a contributor's request, December 2026);
 - north (trolvag 2012, "Caffe Roma"): seven bays, three storeys: round-headed doors, round-headed windows on the
   first floor, square windows on the second, a lunette over the middle bay, the "Casa del Proletariato" plaque;
 - west, the entrance of the cine-theatre (Juan Gutierrez Andres 2017, CC BY-SA 4.0): five bays, the middle one with
@@ -306,22 +307,6 @@ def tex_balusters(w=256, h=256) -> Image.Image:
     return img
 
 
-def tex_frond(w=256, h=64) -> Image.Image:
-    """A Canary palm frond (east photo): pinnate, stiff, the leaflets in a V along the rachis; alpha mask."""
-    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    rng = np.random.default_rng(21)
-    for i in range(70):
-        t = i / 70
-        x = 6 + t * (w - 12)
-        L_ = (h / 2 - 2) * (0.35 + 0.65 * math.sin(math.pi * min(1, t * 1.15)))
-        for s in (-1, 1):
-            g = (int(70 + rng.integers(0, 40)), int(104 + rng.integers(0, 40)), int(40 + rng.integers(0, 20)), 255)
-            d.line([(x, h / 2), (x + L_ * 0.6, h / 2 + s * L_)], fill=g, width=2)
-    d.line([(0, h / 2), (w, h / 2)], fill=(150, 140, 80, 255), width=3)
-    return img
-
-
 def tex_text(text, w, h, size, fg, bg, font="LiberationSerif-Bold.ttf", border=None, spacing=0):
     img = Image.new("RGB", (w, h), bg)
     d = ImageDraw.Draw(img)
@@ -389,8 +374,6 @@ def materials() -> dict[str, PBRMaterial]:
         "frieze": _m("frieze", None, 0.8, tex=tex_frieze()),
         "balusters": PBRMaterial(name="balusters", baseColorTexture=tex_balusters(), alphaMode="MASK", alphaCutoff=0.5,
                                  doubleSided=True, metallicFactor=0.0, roughnessFactor=0.7),
-        "frond": PBRMaterial(name="frond", baseColorTexture=tex_frond(), alphaMode="MASK", alphaCutoff=0.5,
-                             doubleSided=True, metallicFactor=0.0, roughnessFactor=0.8),
         "plaque_casa": _m("plaque_casa", None, 0.5, tex=tex_text("CASA DEL PROLETARIATO", 1024, 128, 72, (60, 56, 50),
                                                                   (232, 228, 218), border=(170, 160, 140))),
         "plaque_cine": _m("plaque_cine", None, 0.5, tex=tex_text("CINE TEATRO CAVALLERA", 1024, 128, 72, (60, 56, 50),
@@ -432,8 +415,6 @@ def materials() -> dict[str, PBRMaterial]:
         "canvas": _m("canvas", (233, 226, 204), 0.9, double=True),
         "post": _m("post", (47, 51, 54), 0.5, 0.5),
         "terracotta": _m("terracotta", (178, 100, 66), 0.9),
-        "soil": _m("soil", (74, 58, 44), 1.0),
-        "palm_trunk": _m("palm_trunk", (128, 106, 78), 0.95),
         "leaves": L.MATERIALS["leaves"],
         "trunk": L.MATERIALS["trunk"],
         "foliage": _m("foliage", (70, 104, 52), 0.85),
@@ -1298,8 +1279,6 @@ def restaurant(b: B):
 # ------------------------------------------------------------------------------------------------- outside
 DX0, DX1, DZ = HX, HX + 3.9, 12.0          # the dehors on the port side: x 20.65 .. 24.55, z -12 .. 12
 DEHORS_TABLES = [(x, z) for x in (21.75, 23.45) for z in (-10.6, -8.2, -5.8, -3.4, 3.4, 5.8, 8.2, 10.6)]
-PALMS = [(25.4, 7.2, 9.2, 3), (25.4, -6.4, 8.6, 4)]                     # x, z, trunk height (crowns up to the
-                                                                         # cornice in the east photo), seed
 TOPIARY = [(v - CX, -429.5 - CZ) for v in (3340.0, 3346.0, 3351.0, 3354.5, 3360.5)]
 WALL_LANTERNS = [("E", 6.2, 4.9), ("E", -5.8, 4.9), ("N", 7.0, 4.3), ("W", -2.5, 4.3), ("S", -18.5, 4.3)]
 
@@ -1347,41 +1326,6 @@ def dehors(b: B):
     for z in (-1.6, 1.6):
         b.add("terracotta", L.lathe([(0.2, 0.0), (0.28, 0.5), (0.3, 0.55)], seg=12).apply_translation((24.85, 0, z)))
         b.add("foliage", trimesh.creation.icosphere(1, 0.4).apply_scale((1, 1.3, 1)).apply_translation((24.85, 0.95, z)))
-
-
-def palm(b: B, x, z, h, seed, n=52):
-    """A Canary palm (east photo): a thick trunk with the rings of old leaf bases, a dense crown of long arching
-    fronds with the leaflets in a V."""
-    rng = np.random.default_rng(seed)
-    prof = [(0.4 - 0.06 * i / 30 + (0.03 if i % 2 else 0.0) + (0.12 * (1 - i / 3) if i < 3 else 0.0), h * i / 30)
-            for i in range(31)]
-    b.add("palm_trunk", L.lathe(prof, seg=10, cap_bottom=False).apply_translation((x, 0, z)))
-    b.add("palm_trunk", trimesh.creation.icosphere(1, 0.52).apply_scale((1, 0.8, 1)).apply_translation((x, h + 0.15, z)))
-    b.box("ashlar", x - 0.75, x + 0.75, 0.0, 0.12, z - 0.75, z + 0.75)
-    b.box("soil", x - 0.62, x + 0.62, 0.12, 0.13, z - 0.62, z + 0.62)
-    up = np.array([0.0, 1.0, 0.0])
-    for i in range(n):
-        az = 2 * math.pi * (i + rng.uniform(-0.3, 0.3)) / n
-        el = rng.uniform(-0.25, 1.1)
-        L_ = rng.uniform(4.0, 4.8)
-        droop = rng.uniform(1.6, 2.8)
-        d = np.array([math.cos(az), 0.0, math.sin(az)])
-        side = np.array([-math.sin(az), 0.0, math.cos(az)])
-        base = np.array([x, h + 0.25, z])
-        V, UV = [], []
-        for t in np.linspace(0, 1, 6):
-            p = base + d * L_ * t * math.cos(el) + up * (L_ * t * math.sin(el) - droop * t * t)
-            p[1] = max(p[1], 3.7)
-            w = 1.1
-            V += [p - side * 0.45 * w + up * 0.18 * w, p, p + side * 0.45 * w + up * 0.18 * w]
-            UV += [(t, 0.0), (t, 0.5), (t, 1.0)]
-        F = []
-        for k in range(5):
-            a, c = 3 * k, 3 * (k + 1)
-            F += [(a, c, c + 1), (a, c + 1, a + 1), (a + 1, c + 1, c + 2), (a + 1, c + 2, a + 2)]
-        m = trimesh.Trimesh(np.array(V), np.array(F), process=False)
-        m.metadata["uv"] = np.array(UV)
-        b.add("frond", m)
 
 
 def topiary(b: B, x, z, seed):
@@ -1484,13 +1428,11 @@ def collide() -> list[dict]:
         box(GB - 0.05, GN, GB + 0.05, GS, h + 1.0, h - 0.3)
     for (x, z) in gallery_columns():
         box(x - 0.08, z - 0.08, x + 0.08, z + 0.08, CEIL)
-    # dehors: glass screens, the way in at the middle; the palms, the ficus
+    # dehors: glass screens, the way in at the middle; the ficus
     box(DX1 - 0.05, -DZ, DX1 + 0.05, -1.2, 1.65)
     box(DX1 - 0.05, 1.2, DX1 + 0.05, DZ, 1.65)
     box(DX0, -DZ - 0.05, DX1, -DZ + 0.05, 1.65)
     box(DX0, DZ - 0.05, DX1, DZ + 0.05, 1.65)
-    for (x, z, h, _) in PALMS:
-        box(x - 0.45, z - 0.45, x + 0.45, z + 0.45, h)
     for (x, z) in TOPIARY:
         box(x - 0.15, z - 0.15, x + 0.15, z + 0.15, 2.3)
     # floors: inside, the stage, the apron, the steps, the dehors' deck
@@ -1531,7 +1473,8 @@ SOURCES = [
               "Italy - panoramio.jpg",
      "note": "trolvag 2012, CC BY-SA 3.0: the east front on the port: five bays, glazed doors with round fanlights, "
              "the windows under stone-filled arches, the middle French window and the glazed lunette, the "
-             "restaurant's awning and glass dehors, the two Canary palms"},
+             "restaurant's awning and glass dehors, the two Canary palms (removed from the model at a "
+             "contributor's request, December 2026)"},
     {"photo": "commons:File:Caffe Roma, Carloforte, Isola di San Pietro, Carbonia-Iglesias, Sardinia, Italy - "
               "panoramio.jpg",
      "note": "trolvag 2012, CC BY-SA 3.0: the north front, seven bays on three storeys, the plaque, the clipped "
@@ -1544,7 +1487,8 @@ SOURCES = [
      "note": "the parapet 14 m over the street, the hipped roof to 16 m, the lower east wing"},
     {"photo": "ortho:Regione Sardegna 10 cm orthophoto",
      "note": "roof plan: hipped roof over the theatre, flat terrace on the north wing, grey hipped roof on the east "
-             "wing; the dehors and the palms on the port side, the ficus on the north street"},
+             "wing; the dehors and the palms on the port side (palms removed from the model at a "
+             "contributor's request, December 2026), the ficus on the north street"},
     {"photo": "survey:il contributore (GitHub francescofarris3-droid), dicembre 2026",
      "note": "the restaurant da Andrea is on the port side (east), the cinema's entrance on the opposite side (west)"},
 ]
@@ -1565,8 +1509,6 @@ def main():
     stair(b)
     restaurant(b)
     dehors(b)
-    for (x, z, h, seed) in PALMS:
-        palm(b, x, z, h, seed)
     for i, (x, z) in enumerate(TOPIARY):
         topiary(b, x, z, 30 + i)
     lamps = lanterns(b)
@@ -1579,7 +1521,7 @@ def main():
         "replaces": ["EDIFC_89338"],
         # the replaced building is still in the published world until the next world release: hide its
         # generated geometry and outline (the footprint, with a small margin) in the client meanwhile
-        "hide": [[-HX - 0.15, -HZ - 0.15, HX + 0.15, HZ + 0.15]],
+        "hide": [[round(-HX - 0.15, 2), round(-HZ - 0.15, 2), round(HX + 0.15, 2), round(HZ + 0.15, 2)]],
         "clear_trees": 26, "clear_lamps": 16,
         "collide": collide(),
         "lights": [[round(float(v), 2) for v in p] for p in lights],
