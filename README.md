@@ -67,8 +67,9 @@ The first load downloads about 30-60 MB around the start point; the rest streams
   Emanuele, Piazza Carlo Emanuele III, the Lungomare), away from the others, at the start and 4 s after dying,
   protected for 2 s. Aim, ready, recoil, reload, hit, walking sideways and backwards while aiming, and falling
   dead are animated in code; the pistol and its sounds are made in code too (`client/src/weapon.ts`).
-- **Characters**: six rigged CC0 characters by Grab3D (bather, fisherman, young man, manager,
-  hiker, mechanic); the other players see the one you picked. Sources: `client/public/characters/SOURCES.md`.
+- **Characters**: seven rigged characters (bather, fisherman, young man, manager, hiker and
+  mechanic, CC0 by Grab3D; Gian, derived from the young man); the other players see the one you
+  picked. Sources: `client/public/characters/SOURCES.md`.
 - **Maps**: the round minimap (top left on a computer, bottom left on phones) and the big map, north up, zoomable
   (wheel, pinch, double click, + −) and draggable, with the places list beside it (`client/src/minimap.ts`,
   `client/src/bigmap.ts`). Both show the points of interest with their icons (`client/src/poi.ts`): Piazza Pegli,
@@ -90,7 +91,7 @@ make dev           # http://localhost:5173
 
 Controls: click to enter, `W A S D` move, `Shift` run, `Space` jump (up when flying or under water),
 `C` down when flying, dive in the sea, `F` free fly, `M` map and places (or a click on the minimap; 🗺 on phones),
-`H` technical panel, `P` FPS counter on/off (on by default, remembered; the FPS button on phones), `[` `]` one hour back/forward,
+`H` technical panel, `[` `]` one hour back/forward,
 `T` fast time.
 URL parameters for testing: `?x=&z=&y=&yaw=&pitch=&fly&hud&nointro&shadows=0&time=21.5&date=2026-07-15&speed=60`.
 

@@ -17,6 +17,7 @@ export const CHARACTERS: CharacterDef[] = [
   { id: 'manager', name: 'Manager', lite: 'manager.glb', hd: 'manager_hd.glb', source: 'Business Woman' },
   { id: 'escursionista', name: 'Escursionista', lite: 'escursionista.glb', hd: 'escursionista_hd.glb', source: 'Hiker' },
   { id: 'meccanica', name: 'Meccanica', lite: 'meccanica.glb', hd: 'meccanica_hd.glb', source: 'Female Mechanic' },
+  { id: 'gian', name: 'Gian', lite: 'gian.glb', hd: 'gian_hd.glb', source: 'Derived from Man in T-Shirt (scripts/make_gian.py)' },
 ];
 export const DEFAULT_CHARACTER = CHARACTERS[0].id;
 
