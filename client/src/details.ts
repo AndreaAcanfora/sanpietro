@@ -513,12 +513,12 @@ export class Boats {
   private m4 = new THREE.Matrix4();
   private q = new THREE.Quaternion();
   private e = new THREE.Euler();
+  private col = new THREE.Color();
 
   constructor(private boats: Boat[]) {
     const hullMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: THREE.DoubleSide });
     this.hulls = new THREE.InstancedMesh(hullGeometry(), hullMat, boats.length);
-    const col = new THREE.Color();
-    boats.forEach((b, i) => this.hulls.setColorAt(i, col.setHex(HULL_COLORS[b.c % HULL_COLORS.length])));
+    boats.forEach((b, i) => this.hulls.setColorAt(i, this.col.setHex(HULL_COLORS[b.c % HULL_COLORS.length])));
     const sails = boats.filter((b) => b.sail);
     const mastGeo = new THREE.CylinderGeometry(0.06, 0.08, 1, 5);
     mastGeo.translate(0, 0.5, 0);
@@ -542,7 +542,12 @@ export class Boats {
       p.set(b.x, heave, b.z);
       s.setScalar(b.len);
       this.m4.compose(p, this.q, s);
-      this.hulls.setMatrixAt(i++, this.m4);
+      // The nearby boats are compacted into the first slots, so a boat's slot
+      // changes as others cross the 650 m cut: write its colour with its
+      // matrix, or it would take the colour of whoever held the slot before.
+      this.hulls.setMatrixAt(i, this.m4);
+      this.hulls.setColorAt(i, this.col.setHex(HULL_COLORS[b.c % HULL_COLORS.length]));
+      i++;
       if (b.sail) {
         p.set(b.x, heave + 0.1 * b.len, b.z);
         s.set(1, b.len * 1.25, 1);
@@ -556,6 +561,11 @@ export class Boats {
       m.instanceMatrix.clearUpdateRanges();
       m.instanceMatrix.addUpdateRange(0, Math.max(m.count, 1) * 16);
       m.instanceMatrix.needsUpdate = true;
+    }
+    if (this.hulls.instanceColor) {
+      this.hulls.instanceColor.clearUpdateRanges();
+      this.hulls.instanceColor.addUpdateRange(0, Math.max(this.hulls.count, 1) * 3);
+      this.hulls.instanceColor.needsUpdate = true;
     }
   }
 }
