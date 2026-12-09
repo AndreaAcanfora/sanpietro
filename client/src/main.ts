@@ -437,7 +437,7 @@ async function main() {
       others: () => [...sync.players.values()].filter((p) => p.x !== undefined && !p.dead) as { x: number; z: number }[],
     } : undefined,
   });
-  // cars: steal one (F by its driver's door), drive it, leave it (car/drive.ts)
+  // cars: steal one (F by one of its front doors), drive it, leave it (car/drive.ts)
   drive = new Driving({
     player, character, camera, scene, fleet, touch, lamps: daynight.lamps,
     world: { ground: (x, z, y) => terrain.floorAt(x, z, y), push: (x, z, y, r) => terrain.colliders.push(x, z, y, r), sea: (x, z) => water.heightAt(x, z) },
