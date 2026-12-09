@@ -69,6 +69,18 @@ The first load downloads about 30-60 MB around the start point; the rest streams
   dead are animated in code; the pistol and its sounds are made in code too (`client/src/weapon.ts`).
 - **Characters**: six rigged CC0 characters by Grab3D (bather, fisherman, young man, manager,
   hiker, mechanic); the other players see the one you picked. Sources: `client/public/characters/SOURCES.md`.
+- **Controller and racing wheel**: through the browser Gamepad API (`client/src/gamepad.ts`). A standard
+  gamepad walks and looks with the sticks (A jump, B dive/get out, X steal/get in and out of a car as `F`
+  does, Y view, RB/L3 run, LT aim, RT fire, LB reload, Back map, Start pause, R3 fly, D-pad down voice)
+  and drives with the left stick and analogue LT/RT as separate pedals — holding LT at a standstill
+  engages reverse, as `S` does — with A as the handbrake. A wheel — recognised from its name (Logitech
+  G29/G920, Thrustmaster, Fanatec, Moza…) or its non-standard shape — steers with its main axis and
+  accelerates/brakes with separate pedal axes or one combined pedal axis; button 0 is the handbrake, X
+  gets out, the paddles look left and right. Steering sensitivity, stick/wheel deadzones, camera-Y and
+  pedal inversion/swap, pedal calibration and vibration are in the pause card and remembered. There is no
+  real force feedback in the Gamepad API: where a vibration actuator exists it buzzes gently on crashes
+  and the handbrake, and it can be turned off. Browsers expose a device only after a button press on it,
+  in a secure context; Safari/iOS support varies. D-pad up is deliberately unused.
 - **Maps**: the round minimap (top left on a computer, bottom left on phones) and the big map, north up, zoomable
   (wheel, pinch, double click, + −) and draggable, with the places list beside it (`client/src/minimap.ts`,
   `client/src/bigmap.ts`). Both show the points of interest with their icons (`client/src/poi.ts`): Piazza Pegli,
@@ -90,8 +102,11 @@ make dev           # http://localhost:5173
 
 Controls: click to enter, `W A S D` move, `Shift` run, `Space` jump (up when flying or under water),
 `C` down when flying, dive in the sea, `F` free fly, `M` map and places (or a click on the minimap; 🗺 on phones),
-`H` technical panel, `[` `]` one hour back/forward,
-`T` fast time.
+`H` technical panel, `P` FPS counter on/off (on by default, remembered; the FPS button on phones),
+`O` or the symbol beside the HUD clock (🌓 shared cycle, ☀️ day, 🌙 night) sets the time of day for you only, remembered,
+`[` `]` one hour back/forward,
+`T` fast time. A gamepad or racing wheel works too (see above; settings in the pause card).
+Beside a stopped car somebody drives, `F` (🚗 on phones) boards as a passenger — at most four people in a car, driver included — and `F` again gets out once it stops.
 URL parameters for testing: `?x=&z=&y=&yaw=&pitch=&fly&hud&nointro&shadows=0&time=21.5&date=2026-07-15&speed=60`.
 
 Checks: `make test` (pytest, vitest, tsc); the built game in a browser, as CI does:
