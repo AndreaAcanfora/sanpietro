@@ -20,6 +20,7 @@ import { Editor, LampLights } from './editor';
 import { storeAdminKey, Sync } from './sync';
 import { RemotePlayers } from './players';
 import { Npcs } from './npc';
+import { RaceMission } from './mission';
 import { Chat } from './chat';
 import { Gunplay } from './gunplay';
 import { GunAudio, ShotFx } from './weapon';
@@ -626,6 +627,18 @@ async function main() {
     online: sync ? () => sync.connected : undefined,
   });
   const driving = drive;
+  // Paolino's race (mission.ts): talk to him by the ferry, statue -> La Caletta against the clock
+  const race = new RaceMission({
+    scene,
+    npcSpot: () => npcs.spots()[0],
+    player: () => ({ x: player.pos.x, z: player.pos.z }),
+    car: () => {
+      if (!driving.driving || !driving.car) return null;
+      const [x, z] = driving.car.centre();
+      return { x, z, speed: driving.car.speed };
+    },
+    heightAt: (x, z) => terrain.heightAt(x, z),
+  });
   gunplay.peaceful = peaceful;
   // the navigator (navigator.ts): destination from the map/places, route line on the ground, autopilot
   nav = new Navigator({
@@ -1060,6 +1073,7 @@ async function main() {
     lampLights.update(dt, editor, player.pos.x, player.pos.z, community.lights);
     others.update(dt, player.pos.x, player.pos.z);
     npcs.update(dt, player.pos.x, player.pos.z);
+    race.update(dt);
     voice?.update(dt);
     poseT += dt;
     if (sync && poseT > 0.066) {              // 15 times a second, only when something changed (server allows ~20)

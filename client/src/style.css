@@ -360,3 +360,14 @@ body.touch #p-close { display: block; position: absolute; top: 8px; right: 8px; 
   border: 1px solid #fff5; background: #0006; color: #fff; font-size: 17px; cursor: pointer; }
 body.touch #pause .go, body.touch #p-keys { display: none; }
 body.touch #p-social .hint2, body.touch #p-social button[data-soc="peace"] { display: none; }   /* peaceful is a settings row above */
+
+/* Paolino's race mission (mission.ts) */
+#npc-prompt { position: fixed; left: 50%; bottom: 128px; transform: translateX(-50%); z-index: 26; padding: 10px 18px; border: 0; border-radius: 999px; background: rgba(10,25,40,.88); color: #fff; font: 600 15px system-ui; cursor: pointer; box-shadow: 0 4px 18px rgba(0,0,0,.35); }
+#npc-panel { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 27; width: min(430px, calc(100vw - 32px)); padding: 16px 18px; border-radius: 16px; background: rgba(10,25,40,.94); color: #fff; font: 15px/1.45 system-ui; box-shadow: 0 8px 30px rgba(0,0,0,.45); }
+#npc-panel h3 { margin: 0 0 8px; font-size: 18px; }
+#npc-panel p { margin: 0 0 10px; }
+#npc-panel .row { display: flex; gap: 10px; }
+#npc-panel button { flex: 1; padding: 10px; border: 0; border-radius: 10px; background: #ffd23f; color: #1a1a1a; font: 700 15px system-ui; cursor: pointer; }
+#npc-panel #npc-close { background: rgba(255,255,255,.16); color: #fff; }
+#race-hud { position: fixed; left: 50%; top: 74px; transform: translateX(-50%); z-index: 26; padding: 8px 16px; border-radius: 999px; background: rgba(10,25,40,.85); color: #fff; font: 600 15px system-ui; white-space: nowrap; max-width: calc(100vw - 24px); overflow: hidden; text-overflow: ellipsis; }
+#race-big { position: fixed; left: 50%; top: 34%; transform: translate(-50%,-50%); z-index: 28; color: #ffd23f; font: 900 92px system-ui; text-shadow: 0 4px 24px rgba(0,0,0,.6); pointer-events: none; }
