@@ -362,7 +362,7 @@ body.touch #pause .go, body.touch #p-keys { display: none; }
 body.touch #p-social .hint2, body.touch #p-social button[data-soc="peace"] { display: none; }   /* peaceful is a settings row above */
 
 /* Paolino's race mission (mission.ts) */
-#npc-prompt { position: fixed; left: 50%; bottom: 128px; transform: translateX(-50%); z-index: 26; padding: 10px 18px; border: 0; border-radius: 999px; background: rgba(10,25,40,.88); color: #fff; font: 600 15px system-ui; cursor: pointer; box-shadow: 0 4px 18px rgba(0,0,0,.35); }
+#npc-prompt { position: fixed; left: 50%; bottom: 176px; transform: translateX(-50%); z-index: 26; padding: 10px 18px; border: 0; border-radius: 999px; background: rgba(10,25,40,.88); color: #fff; font: 600 15px system-ui; cursor: pointer; box-shadow: 0 4px 18px rgba(0,0,0,.35); }
 #npc-panel { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 27; width: min(430px, calc(100vw - 32px)); padding: 16px 18px; border-radius: 16px; background: rgba(10,25,40,.94); color: #fff; font: 15px/1.45 system-ui; box-shadow: 0 8px 30px rgba(0,0,0,.45); }
 #npc-panel h3 { margin: 0 0 8px; font-size: 18px; }
 #npc-panel p { margin: 0 0 10px; }

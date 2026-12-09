@@ -138,7 +138,7 @@ export class RaceMission {
 
   update(dt: number) {
     const p = this.d.player(), npc = this.d.npcSpot(), car = this.d.car();
-    this.nearNpc = Math.hypot(p.x - npc.x, p.z - npc.z) < 3.5 && !car;
+    this.nearNpc = Math.hypot(p.x - npc.x, p.z - npc.z) < 5.5 && !car;
     this.prompt.hidden = !this.nearNpc || !this.panel.hidden;
     if (this.ring.visible) this.ring.rotation.z += dt * 0.8;
 
