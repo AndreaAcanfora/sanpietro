@@ -28,6 +28,8 @@ import { Player } from './player';
 import { Gamepads, mountPadSettings, type PadAction } from './gamepad';
 import { DynamicResolution } from './perf';
 import { FpsCounter } from './fps';
+import { blendHours, loadTimePreference, nextTimePreference, preferenceHours, storeTimePreference, TIME_MODES, type TimePreference } from './time-mode';
+import { cycleAt, sunMarks } from './cycle';
 import { Terrain } from './terrain';
 import { createWater } from './water';
 import { Ferry } from './ferry';
@@ -298,7 +300,9 @@ async function main() {
   // HUD, places menu
   const hud = $('hud');
   const placeEl = $('place');
-  const clockEl = $('clock');
+  const clockEl = $<HTMLButtonElement>('clock');
+  const clockIconEl = $('clock-icon');
+  const clockTimeEl = $('clock-time');
   const pause = $('pause');
   const menu = $('places');
   // the big map (M, a click on the minimap, 🗺 on phones), with the places list beside it
@@ -390,28 +394,69 @@ async function main() {
   bigmap.onClose = closeMap;
   const toggleMenu = () => (bigmap.isOpen ? closeMap() : openMap());
   let chat: Chat | undefined;
-  // time of day: the cycle, or fixed day / sunset / night (button ☀ on phones, key Y on desktop)
+  // time of day, shared: the cycle, or the hour fixed by the admin (button ☀ on phones, key Y on desktop).
+  // On top of it, each player's own choice (time-mode.ts): the 🌓/☀️/🌙 symbol beside the HUD clock, or key O,
+  // cycles shared cycle -> day -> night for this device only, remembered between sessions.
   const modes: [string, number | null][] = [['Giorno (11:00)', 11], ['Tramonto (18:00)', 18], ['Notte (22:00)', 22], ['Ciclo (1 h giorno, 1 h notte)', null]];
   let mode = -1;
-  const applyTime = (h: number | null) => {
-    if (h === null) daynight.cycle = true;
-    else { daynight.cycle = false; daynight.setHours(h); daynight.speed = 0; }
+  let sharedHours: number | null = clockStart.hours ?? null;   // null: the shared cycle
+  let sharedSpeed = params.has('speed') ? Number(params.get('speed')) : 1;
+  // ?dev with ?time=/?speed= is for testing: it wins over the remembered choice for this visit
+  let timePref: TimePreference = devMode && (params.has('time') || params.has('speed')) ? 'auto' : loadTimePreference();
+  let timeBlend = false;   // easing toward the chosen hour (a short sunset/dawn, not a jump)
+  const marks = sunMarks();
+  const sharedTarget = () => sharedHours ?? cycleAt(Date.now(), marks).hours;
+  const applyShared = () => {
+    if (sharedHours === null) daynight.cycle = true;
+    else { daynight.cycle = false; daynight.setHours(sharedHours); daynight.speed = sharedSpeed; }
+  };
+  const applyTimePref = (instant = false) => {
+    const h = preferenceHours(timePref);
+    if (h === null && instant) { timeBlend = false; applyShared(); return; }
+    daynight.cycle = false; daynight.speed = 0;
+    if (instant && h !== null) { daynight.setHours(h); timeBlend = false; }
+    else timeBlend = true;
+  };
+  const showTimePref = () => {
+    const { icon, label } = TIME_MODES[timePref];
+    const next = TIME_MODES[nextTimePreference(timePref)].label.toLowerCase();
+    clockIconEl.textContent = icon;
+    clockEl.title = `Ora per te: ${label.toLowerCase()}. Tocca per ${next}`;
+    clockEl.setAttribute('aria-label', `Ora per te: ${label}. Tocca per ${next}. Cambia solo la tua vista`);
+  };
+  const toggleTimePref = () => {
+    timePref = nextTimePreference(timePref);
+    storeTimePreference(timePref);
+    showTimePref();
+    applyTimePref();
+    chat?.add(`Ora per te: ${TIME_MODES[timePref].label} (solo per te)`);
+  };
+  clockEl.addEventListener('click', (e) => { toggleTimePref(); (e.currentTarget as HTMLButtonElement).blur(); });
+  showTimePref();
+  applyTimePref(true);
+  const setSharedTime = (h: number | null, speed = 0) => {
+    sharedHours = h; sharedSpeed = speed;
+    if (timePref === 'auto' && !timeBlend) applyShared();
   };
   const cycleTime = () => {
     mode = (mode + 1) % modes.length;
     const [label, h] = modes[mode];
     if (sync && !devMode) sync.setTime(h === null ? 'real' : 'fixed', h ?? undefined);   // for everybody (admin)
-    else applyTime(h);
+    else setSharedTime(h);
     return label;
   };
-  // the time of day comes from the server: the cycle, or the hour fixed by the admin
+  // the shared time of day comes from the server: the cycle, or the hour fixed by the admin
   if (sync && !devMode) {
-    sync.onTime = (m, h) => applyTime(m === 'fixed' && h !== undefined ? h : null);
+    sync.onTime = (m, h) => setSharedTime(m === 'fixed' && h !== undefined ? h : null);
     sync.onTime(sync.time.mode, sync.time.hours);
   }
-  // only the admin (or ?dev) changes the time: key Y, ☀ on phones
+  // only the admin (or ?dev) changes the shared time: key Y, ☀ on phones. Everybody changes their own: key O, the clock symbol
   const canSetTime = () => devMode || !!sync?.admin;
-  addEventListener('keydown', (e) => { if (e.code === 'KeyY' && canSetTime() && !(e.target instanceof HTMLInputElement)) chat?.add(`Ora per tutti: ${cycleTime()}`); });
+  addEventListener('keydown', (e) => {
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.repeat) return;
+    if (e.code === 'KeyY' && canSetTime()) chat?.add(`Ora per tutti: ${cycleTime()}`);
+    else if (e.code === 'KeyO') toggleTimePref();
+  });
   if (touch) setupTouch(player, canvas, toggleMenu, (() => (canSetTime() ? cycleTime() : '')) as () => string, () => character.toggleView(), { toggle: toggleFps, enabled: fpsCounter.enabled });
   const showAdmin = () => { const b = document.getElementById('t-time'); if (b && canSetTime()) b.hidden = false; };
   showAdmin();
@@ -542,9 +587,12 @@ async function main() {
   addEventListener('keydown', (e) => {
     if (e.code === 'KeyH') hud.hidden = !hud.hidden;
     if (e.code === 'KeyP' && !e.repeat && !(e.target instanceof HTMLInputElement)) toggleFps();
-    if (devMode && e.code === 'BracketRight') { daynight.cycle = false; daynight.setHours(daynight.clock.hours + 1); }
-    if (devMode && e.code === 'BracketLeft') { daynight.cycle = false; daynight.setHours(daynight.clock.hours - 1); }
-    if (devMode && e.code === 'KeyT') { daynight.cycle = false; daynight.speed = daynight.speed === 1 ? 240 : 1; }
+    if (devMode && (e.code === 'BracketRight' || e.code === 'BracketLeft' || e.code === 'KeyT')) {
+      timePref = 'auto'; timeBlend = false; showTimePref();   // dev keys drive the shared time directly
+      if (e.code === 'KeyT') { sharedHours = daynight.clock.hours; sharedSpeed = sharedSpeed === 1 ? 240 : 1; }
+      else { sharedHours = daynight.clock.hours + (e.code === 'BracketRight' ? 1 : -1); }
+      applyShared();
+    }
     if (e.target instanceof HTMLInputElement) return;
     if (e.code === 'KeyM') toggleMenu();
   });
@@ -703,6 +751,14 @@ async function main() {
     sun.position.set(fx + ld.x * 600, fy + Math.max(ld.y, 0.05) * 600, fz + ld.z * 600);
     sun.castShadow = sun.castShadow && player.pos.y - fy < 400;
 
+    // the player's own day/night choice: ease toward its hour, then hold it; back on auto, ease to the shared time
+    if (timeBlend || timePref !== 'auto') {
+      const target = preferenceHours(timePref) ?? sharedTarget();
+      daynight.cycle = false; daynight.speed = 0;
+      daynight.setHours(blendHours(daynight.clock.hours, target, Math.min(rawDt, 0.5)));
+      const delta = Math.abs(((target - daynight.clock.hours + 36) % 24) - 12);
+      if (timePref === 'auto' && delta < 0.02) { timeBlend = false; applyShared(); }
+    }
     daynight.update(dt, t, camera);
     water.mesh.position.set(Math.round(player.pos.x / 2) * 2, 0, Math.round(player.pos.z / 2) * 2);   // the grid's step
     water.update(t, daynight.lightDir, daynight.horizon, sun.intensity / 2.4, daynight.night.value);
@@ -753,7 +809,7 @@ async function main() {
       placeEl.textContent = best ? best.name : '';
     }
     const lbl = daynight.label + (daynight.speed > 1 ? ' ▸▸' : '');
-    if (clockEl.textContent !== lbl) clockEl.textContent = lbl;
+    if (clockTimeEl.textContent !== lbl) clockTimeEl.textContent = lbl;
     requestAnimationFrame(frame);
   }
   // straight into the game (a returning player), once all of the game above exists. With no click yet the browser
