@@ -22,6 +22,10 @@ export const RANGE = 120;
 export const RESPAWN_DELAY = 4;
 /** seconds a player just born cannot be hit */
 export const PROTECT = 2;
+/** seconds after the last hit before health starts coming back, and how fast it comes back (hp per second):
+ * a body hit (25) is healed about 11 s after it landed, a near-death in about 30 s */
+export const REGEN_DELAY = 5;
+export const REGEN_RATE = 4;
 
 export type Part = 'head' | 'body' | 'legs';
 export const PARTS: Part[] = ['head', 'body', 'legs'];
@@ -149,10 +153,28 @@ export interface Fighter {
   hp: number;
   /** ms: when it was born, when it died (0: alive), its last shot */
   bornAt: number; deadAt: number; lastShot: number;
+  /** ms: when it was last hurt (0: never), and when regeneration was last applied */
+  hurtAt?: number; regenAt?: number;
   kills: number; deaths: number;
   pose?: { x: number; y: number; z: number };
 }
-export const newFighter = (now: number): Fighter => ({ hp: MAX_HP, bornAt: now, deadAt: 0, lastShot: 0, kills: 0, deaths: 0 });
+export const newFighter = (now: number): Fighter => ({ hp: MAX_HP, bornAt: now, deadAt: 0, lastShot: 0, kills: 0, deaths: 0, hurtAt: 0, regenAt: 0 });
+
+/**
+ * Health coming back on its own: REGEN_DELAY after the last hit it rises at REGEN_RATE hp/s up to full.
+ * The server applies this (it keeps the health); the clients run the same numbers locally so the bar and the
+ * overhead bars move smoothly between the server's messages. Returns the health now; a new hit resets the
+ * wait (applyHit stamps hurtAt), the dead do not regenerate.
+ */
+export function regen(f: Fighter, now: number): number {
+  if (f.deadAt || f.hp <= 0 || f.hp >= MAX_HP || !f.hurtAt) return f.hp;
+  const from = Math.max(f.hurtAt + REGEN_DELAY * 1000, f.regenAt ?? 0);
+  if (now <= from) return f.hp;
+  f.hp = Math.min(MAX_HP, f.hp + REGEN_RATE * (now - from) / 1000);
+  f.regenAt = now;
+  if (f.hp >= MAX_HP) { f.hurtAt = 0; f.regenAt = 0; }
+  return f.hp;
+}
 
 /** may this player fire now? (alive and not faster than the pistol); records the shot */
 export function canShoot(f: Fighter, now: number): boolean {
@@ -174,8 +196,10 @@ export function applyHit(shooter: Fighter, target: Fighter, part: unknown, now: 
   if (!shooter.pose || !target.pose) return { refused: 'no pose' };
   const dist = Math.hypot(shooter.pose.x - target.pose.x, shooter.pose.y - target.pose.y, shooter.pose.z - target.pose.z);
   if (dist > RANGE + 15) return { refused: 'range' };
+  regen(target, now);                              // healed first, then hurt: the wait starts again from this hit
   const dmg = damageFor(part as Part, dist);
   target.hp = Math.max(0, target.hp - dmg);
+  target.hurtAt = now; target.regenAt = now;
   if (target.hp > 0) return { dmg, killed: false };
   target.deadAt = now;
   target.deaths++;
@@ -186,4 +210,4 @@ export function applyHit(shooter: Fighter, target: Fighter, part: unknown, now: 
 /** may this dead player be born again now? */
 export const canRespawn = (f: Fighter, now: number): boolean => f.deadAt > 0 && now - f.deadAt >= RESPAWN_DELAY * 1000 - 300;
 /** born again: full health, protected for a while */
-export function respawn(f: Fighter, now: number): void { f.hp = MAX_HP; f.deadAt = 0; f.bornAt = now; }
+export function respawn(f: Fighter, now: number): void { f.hp = MAX_HP; f.deadAt = 0; f.bornAt = now; f.hurtAt = 0; f.regenAt = 0; }

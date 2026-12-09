@@ -9,9 +9,12 @@ export function isTouch(): boolean {
  * Mobile controls in landscape, as in third/first-person mobile games:
  * - left half: floating joystick (appears where the thumb lands), push further to run;
  * - right half: drag to look around;
- * - buttons: jump (up while flying or under water), down (flying; dive in the sea), fly, map and places, fullscreen.
+ * - buttons: jump (up while flying or under water) and down (flying; dive in the sea) by the right thumb,
+ *   chat (chat.ts) top left and ⚙ settings top right; everything else that used to crowd the top of the
+ *   screen (map, view, FPS, fullscreen, admin time, fly, mic, emotes, editor, day/night, peaceful) lives
+ *   in the settings card (#p-touch in the pause card, filled by main.ts through toSettings below).
  */
-export function setupTouch(player: Player, canvas: HTMLCanvasElement, toggleMenu: () => void, cycleTime: (() => string) | undefined, toggleView: () => void = () => {}, fps?: { toggle: () => boolean; enabled: boolean }) {
+export function setupTouch(player: Player, canvas: HTMLCanvasElement, toggleMenu: () => void, cycleTime: (() => string) | undefined, toggleView: () => void = () => {}, fps?: { toggle: () => boolean; enabled: boolean }, openSettings: () => void = () => {}) {
   document.body.classList.add('touch');
   const ui = document.createElement('div');
   ui.id = 'touch';
@@ -19,19 +22,23 @@ export function setupTouch(player: Player, canvas: HTMLCanvasElement, toggleMenu
     <div id="stick"><div id="knob"></div></div>
     <button id="t-jump" class="tb big">⤒</button>
     <button id="t-down" class="tb" hidden>⤓</button>
-    <button id="t-fly" class="tb">✈</button>
-    <button id="t-menu" class="tb" title="Mappa e luoghi">🗺</button>
-    <button id="t-time" class="tb" title="Ora per tutti (admin)">☀</button>
-    <button id="t-view" class="tb">👁</button>
-    <button id="t-fps" class="tb" title="Contatore FPS" aria-pressed="false">FPS</button>
-    <button id="t-full" class="tb">⛶</button>
+    <button id="t-settings" class="tb" title="Impostazioni" aria-label="Impostazioni">⚙</button>
     <div id="t-toast" hidden></div>`;
   document.body.appendChild(ui);
-  // top-right buttons in one row that closes up when some are hidden (☀ only for the admin, ⛶ not in the app)
-  const top = document.createElement('div');
-  top.id = 't-top';
-  for (const id of ['#t-fps', '#t-view', '#t-time', '#t-full', '#t-menu']) { const b = ui.querySelector(id); if (b) top.appendChild(b); }
-  ui.appendChild(top);
+  // the buttons that live in the settings card now, each with its name beside it (main.ts adds mic, emotes,
+  // editor, day/night and peaceful the same way)
+  const mk = (id: string, label: string, title = '') => {
+    const b = document.createElement('button');
+    b.id = id; b.type = 'button'; b.className = 'set-btn'; b.textContent = label; if (title) b.title = title;
+    toSettings(b);
+    return b;
+  };
+  mk('t-menu', '🗺 Mappa e luoghi');
+  mk('t-fly', '✈ Volo');
+  mk('t-view', '👁 Visuale prima/terza persona');
+  mk('t-fps', fps?.enabled ? 'FPS Contatore FPS: sì' : 'FPS Contatore FPS: no');
+  mk('t-time', '☀ Ora per tutti (admin)').hidden = true;   // shown only to the admin (main.ts)
+  mk('t-full', '⛶ Schermo intero');
   const stick = ui.querySelector<HTMLDivElement>('#stick')!, knob = ui.querySelector<HTMLDivElement>('#knob')!;
   const R = 60;   // joystick radius in CSS px
   let moveId: number | null = null, lookId: number | null = null;
@@ -92,28 +99,29 @@ export function setupTouch(player: Player, canvas: HTMLCanvasElement, toggleMenu
   hold('#t-jump', 'Space');
   hold('#t-down', 'KeyC');
   const tap = (id: string, fn: () => void) =>
-    ui.querySelector<HTMLButtonElement>(id)!.addEventListener('touchend', (e) => { e.preventDefault(); fn(); });
-  const down = ui.querySelector<HTMLButtonElement>('#t-down')!, fly = ui.querySelector<HTMLButtonElement>('#t-fly')!;
-  tap('#t-fly', () => { player.toggleFly(); fly.classList.toggle('active', player.fly); });
-  // ⤓: down while flying, dive in the sea (Mode.Swim / Dive)
-  setInterval(() => { down.hidden = !(player.fly || player.mode >= 2); }, 250);
+    document.querySelector<HTMLButtonElement>(id)!.addEventListener('touchend', (e) => { e.preventDefault(); fn(); });
+  tap('#t-settings', openSettings);
+  const down = ui.querySelector<HTMLButtonElement>('#t-down')!, fly = document.querySelector<HTMLButtonElement>('#t-fly')!;
+  const flyLabel = () => { fly.textContent = player.fly ? '✈ Volo: sì' : '✈ Volo: no'; fly.classList.toggle('active', player.fly); };
+  tap('#t-fly', () => { player.toggleFly(); flyLabel(); });
+  flyLabel();
+  // ⤓: down while flying, dive in the sea (Mode.Swim / Dive); the fly row follows toggles from elsewhere too
+  setInterval(() => { down.hidden = !(player.fly || player.mode >= 2); flyLabel(); }, 250);
   tap('#t-menu', toggleMenu);
   // the FPS counter on/off (fps.ts): lit while the counter is shown
-  const fpsBtn = ui.querySelector<HTMLButtonElement>('#t-fps')!;
+  const fpsBtn = document.querySelector<HTMLButtonElement>('#t-fps')!;
   fpsBtn.classList.toggle('active', !!fps?.enabled);
   fpsBtn.setAttribute('aria-pressed', String(!!fps?.enabled));
   tap('#t-fps', () => fps?.toggle());
   tap('#t-view', toggleView);
   const toast = ui.querySelector<HTMLDivElement>('#t-toast')!;
   let toastT = 0;
-  const tb = ui.querySelector<HTMLButtonElement>('#t-time')!;
-  tb.hidden = true;                               // shown only to the admin (main.ts)
   tap('#t-time', () => {
     if (!cycleTime) return;
     toast.textContent = cycleTime(); toast.hidden = false;
     clearTimeout(toastT); toastT = window.setTimeout(() => { toast.hidden = true; }, 1600);
   });
-  const full = ui.querySelector<HTMLButtonElement>('#t-full')!;
+  const full = document.querySelector<HTMLButtonElement>('#t-full')!;
   if (standalone()) full.hidden = true;          // already an installed app, full screen
   tap('#t-full', () => {
     if (isIOS()) { document.getElementById('ios-full')!.hidden = false; return; }
@@ -133,4 +141,17 @@ export function enterLandscape() {
   const p = d.requestFullscreen ? d.requestFullscreen({ navigationUI: 'hide' }) : (d.webkitRequestFullscreen?.(), Promise.resolve());
   Promise.resolve(p).then(() => (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape'))
     .catch(() => { /* not supported */ });
+}
+
+/**
+ * Put a phone button into the settings card (#p-touch, in the pause card) instead of on the HUD: the top of
+ * the screen keeps only chat and ⚙. The button keeps its id and handlers; `label` names it when the button
+ * itself is just an icon.
+ */
+export function toSettings(b: HTMLButtonElement, label?: string): HTMLButtonElement {
+  if (label) b.textContent = label;
+  b.classList.remove('tb');
+  b.classList.add('set-btn');
+  document.getElementById('p-touch')?.appendChild(b);
+  return b;
 }
