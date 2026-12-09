@@ -2,11 +2,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #9fb8cc; fon
 #view { display: block; position: fixed; inset: 0; width: 100%; height: 100%; }
 #hud { position: fixed; top: 8px; left: 8px; padding: 6px 8px; background: rgba(0,0,0,.45); border-radius: 6px; font: 12px/1.45 ui-monospace, monospace; white-space: pre; pointer-events: none; }
 #hud[hidden] { display: none; }
-/* the FPS counter (fps.ts): a small pill under the place name, never in the way of prompts or buttons */
-#fps { position: fixed; top: 38px; left: 50%; transform: translateX(-50%); padding: 3px 9px; border-radius: 999px; background: rgba(10,25,40,.55); font: 600 12px ui-monospace, monospace; text-shadow: 0 1px 2px #000; pointer-events: none; z-index: 5; }
-#fps[hidden] { display: none; }
-body.touch #fps { top: 58px; font-size: 11px; }
-#t-fps { font: 700 13px ui-monospace, monospace; }
 #place { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); font-size: 15px; text-shadow: 0 1px 3px #000a; pointer-events: none; }
 #credits { margin: 12px 0 0; font-size: 10px; line-height: 1.4; opacity: .7; max-width: 520px; }
 #pause { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(10,25,40,.35); cursor: pointer; }
@@ -242,6 +237,13 @@ body.touch #car-hud { right: auto; left: 50%; transform: translateX(-50%); botto
 body.driving #car-hint { bottom: 240px; }
 body.touch.driving #car-hint { bottom: 170px; font-size: 12px; }
 body.driving #vitals, body.driving #cross, body.driving #hitmark { display: none; }
+/* a passenger (car/seats.ts): like driving for the hint and the crosshair, but only the exit button */
+body.riding #car-hint { bottom: 240px; }
+body.touch.riding #car-hint { bottom: 170px; font-size: 12px; }
+body.riding #vitals, body.riding #cross, body.riding #hitmark { display: none; }
+body.touch.riding #t-exit { display: block; right: calc(24px + env(safe-area-inset-right)); bottom: 196px; }
+body.touch.riding #t-jump, body.touch.riding #t-down, body.touch.riding #t-fly, body.touch.riding #t-fire, body.touch.riding #t-aim,
+body.touch.riding #t-reload, body.touch.riding #t-car { display: none; }
 #t-car { right: calc(118px + env(safe-area-inset-right)); bottom: 196px; width: 70px; height: 70px; font-size: 32px; }
 #t-exit, #t-hb, #t-horn, #t-lights, #t-ign { display: none; }
 body.touch.driving #t-exit { display: block; right: calc(24px + env(safe-area-inset-right)); bottom: 196px; }

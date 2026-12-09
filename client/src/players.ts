@@ -8,6 +8,7 @@ import { characterById, characterUrl, loadTemplate, type CharacterTemplate } fro
 import type { PlayerInfo, PoseMsg } from './sync';
 import { carClass, CarModel } from './car/model';
 import { rider, STEP, type CarPose, type Step } from './car/steal';
+import { passengerClip, passengerRoot, type RidePose } from './car/seats';
 import type { Fleet } from './car/fleet';
 
 /** another player's car while they steal it, drive it or get out: its model, smoothed towards the last pose */
@@ -187,6 +188,49 @@ export class RemotePlayers {
     return true;
   }
 
+  /**
+   * They ride as a passenger in somebody else's car (car/seats.ts): the body on their seat of that car,
+   * following it. The car is the driver's to draw; with no driver in it (they got out, the passengers stay
+   * seated) it is the parked one where it was left. False while the car's class is not known here.
+   */
+  private ride(r: Remote, ride: RidePose): boolean {
+    const fleet = this.fleet!;
+    const driver = [...this.list.values()].find((o) => o.target?.car?.id === ride.id);
+    const kind = driver?.target?.car?.k ?? fleet.get(ride.id)?.kind;
+    const spec = kind ? fleet.classOf(kind)?.spec : undefined;
+    if (!spec) return false;
+    let rootM: THREE.Matrix4;
+    if (driver?.car?.model) {
+      driver.car.model.root.updateMatrixWorld(true);
+      rootM = driver.car.model.inner.matrixWorld.clone();
+    } else {
+      const at = driver?.target?.car ?? fleet.where(ride.id);
+      if (!at) return false;
+      // no driver and the parked place not here yet (it is still where the car was first parked): wait seated
+      if (!driver && Math.hypot(at.x - r.cur.x, at.z - r.cur.z) > 15) return true;
+      const pi = 'pi' in at ? at.pi : 0, ro = 'ro' in at ? at.ro : 0;
+      rootM = new THREE.Matrix4().compose(new THREE.Vector3(at.x, at.y, at.z),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(pi, at.yaw, -ro, 'YXZ')), new THREE.Vector3(1, 1, 1));
+    }
+    if (!r.model || !r.anim) return true;
+    const hips = r.t?.hips ?? [0, 0.95, 0];
+    const mat = new THREE.Matrix4().compose(new THREE.Vector3(...passengerRoot(spec, hips, ride.seat)),
+      new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI), new THREE.Vector3(1, 1, 1)).premultiply(rootM);
+    const pos = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
+    mat.decompose(pos, q, sc);
+    r.root.position.copy(pos);
+    r.model.position.set(0, 0, 0);
+    r.model.quaternion.copy(q);
+    r.root.updateMatrixWorld(true);
+    r.anim.combat.gun = false;
+    r.gun.visible = false;
+    r.anim.car = { clip: passengerClip(ride.seat), t: 0 };
+    r.anim.hands = null;
+    r.anim.grip = { l: 0, r: 0 };
+    r.anim.update(0, 0, Mode.Ground, 0);
+    return true;
+  }
+
   /** they left their car (or the game): it stays where it is, given back to the parked ones */
   private park(r: Remote) {
     const c = r.car!;
@@ -203,7 +247,7 @@ export class RemotePlayers {
   targets(): (Target & { id: string })[] {
     const out: (Target & { id: string })[] = [];
     for (const r of this.list.values()) {
-      if (!r.target || r.dead || !r.root.visible || r.target.fly || r.target.car) continue;
+      if (!r.target || r.dead || !r.root.visible || r.target.fly || r.target.car || r.target.ride) continue;
       out.push({ id: r.id, x: r.cur.x, y: r.cur.y, z: r.cur.z, m: r.target.m });
     }
     return out;
@@ -254,6 +298,8 @@ export class RemotePlayers {
       r.bar.visible = !r.dead;
       // in a car: the car drawn where it is, the body in it (car/steal.ts)
       if (p.car && this.fleet) { if (this.drive(r, p.car, dt)) continue; } else if (r.car) this.park(r);
+      // a passenger in somebody else's car: seated in it, following it (car/seats.ts)
+      if (p.ride && this.fleet) { if (this.ride(r, p.ride)) continue; }
       if (r.model && r.model.position.lengthSq() > 0) r.model.position.set(0, 0, 0);
       if (r.anim?.car) { r.anim.car = null; r.anim.hands = null; }
       // older clients send no mode: on the ground, or in the air when flying

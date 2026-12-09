@@ -1,11 +1,12 @@
 import type { Edits, Op } from './edits';
 import { cleanLeft, type CarPose, type LeftCar } from './car/steal';
+import { cleanRide, type BoardRefusal, type RidePose, type Seat } from './car/seats';
 
 /** what a player shows to the others: feet position, heading, speed (animation), flying, carried object, voice on,
  * character picked (c), what they are doing (m: 0 ground, 1 air, 2 swimming, 3 under water), the pistol aimed
  * (a: 1) and the aim's pitch (p, radians) */
 export interface Carry { key?: string; asset?: string; x: number; y: number; z: number; yaw: number }
-export interface PoseMsg { x: number; y: number; z: number; h: number; s: number; fly?: boolean; carry?: Carry | null; v?: boolean; c?: string; m?: number; a?: number; p?: number; car?: CarPose }
+export interface PoseMsg { x: number; y: number; z: number; h: number; s: number; fly?: boolean; carry?: Carry | null; v?: boolean; c?: string; m?: number; a?: number; p?: number; car?: CarPose; ride?: RidePose }
 export interface PlayerInfo extends Partial<PoseMsg> { id: string; name: string; hp?: number; dead?: boolean }
 type V3 = [number, number, number];
 
@@ -74,6 +75,12 @@ export class Sync {
   onReload?: (id: string) => void;
   /** cars left by the players where they are now: all of them on connecting, then one at a time */
   onCars?: (list: LeftCar[]) => void;
+  /** the server answered our request for a passenger seat (car/seats.ts): the seat, or why not */
+  onSeat?: (ok: boolean, car: string, seat?: Seat, why?: BoardRefusal) => void;
+  /** who the passengers of a car are now (the server assigns the seats) */
+  onSeats?: (car: string, list: { seat: Seat; id: string }[]) => void;
+  /** passengers by car, as the server last said (for the x/4 in the prompts) */
+  seats = new Map<string, { seat: Seat; id: string }[]>();
   admin = false;
   private ws?: WebSocket;
   private retry = 1000;
@@ -106,6 +113,7 @@ export class Sync {
         case 'leave': this.players.delete(m.id as string); this.onLeave?.(m as unknown as PlayerInfo); break;
         case 'pose': {
           const p = this.players.get(m.id as string);
+          (m as { ride?: unknown }).ride = cleanRide(m.ride);
           if (p) Object.assign(p, m);
           this.onPose?.(m.id as string, m as unknown as PoseMsg); break;
         }
@@ -132,11 +140,20 @@ export class Sync {
         case 'reload': this.onReload?.(m.id as string); break;
         case 'cars': this.onCars?.((Array.isArray(m.list) ? m.list : []).map(cleanLeft).filter((c): c is LeftCar => !!c)); break;
         case 'car': { const c = cleanLeft(m); if (c) this.onCars?.([c]); break; }
+        case 'seat': this.onSeat?.(!!m.ok, (m.car as string) ?? '', m.seat as Seat | undefined, m.why as BoardRefusal | undefined); break;
+        case 'seats': {
+          const list = (Array.isArray(m.list) ? m.list : [])
+            .map((e) => { const r = cleanRide({ id: (m.car as string) ?? '', seat: (e as { seat?: unknown })?.seat });
+              const id = (e as { id?: unknown })?.id; return r && typeof id === 'string' ? { seat: r.seat, id } : undefined; })
+            .filter((e): e is { seat: Seat; id: string } => !!e);
+          if (typeof m.car === 'string') { if (list.length) this.seats.set(m.car, list); else this.seats.delete(m.car); this.onSeats?.(m.car, list); }
+          break;
+        }
       }
     };
     ws.onclose = () => {
       this.connected = false; this.onStatus?.();
-      this.players.clear();
+      this.players.clear(); this.seats.clear();
       this.onPlayers?.([]);
       setTimeout(() => this.connect(), this.retry);
       this.retry = Math.min(this.retry * 2, 30000);
@@ -168,4 +185,6 @@ export class Sync {
   reload() { if (this.connected) this.ws!.send(JSON.stringify({ t: 'reload' })); }
   /** we left a car here (the server keeps it there for everybody) */
   leftCar(c: LeftCar) { if (this.connected) this.ws!.send(JSON.stringify({ t: 'car', ...c })); }
+  /** ask the server for a passenger seat in that car (it decides: car/seats.ts), or give ours up (null) */
+  seatRequest(car: string | null) { if (this.connected) this.ws!.send(JSON.stringify({ t: 'seat', car })); }
 }
