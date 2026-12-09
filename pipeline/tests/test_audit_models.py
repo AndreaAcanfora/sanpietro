@@ -27,12 +27,15 @@ def test_audit_models_build_and_validate(tmp_path, monkeypatch):
         assert 500 < glb_triangles(glb) < 150_000
 
 
-def test_colonne_one_standing_one_collapsed():
+def test_colonne_one_standing_one_collapsed(tmp_path, monkeypatch):
     meta = json.loads((ROOT / "assets" / "models" / "le_colonne" / "model.json").read_text())
     # off Punta delle Colonne, origin 2 m under the sea: the standing stack tops out
     # about 16 m over the water, the collapsed base only about 3 m (2013 storm)
     assert (meta["x"], meta["z"], meta["y"]) == (2022.0, 5072.0, -2.0)
-    scene = trimesh.load(ROOT / "assets" / "models" / "le_colonne" / "model.glb")
+    # the GLB is generated from code and not committed: build it, don't load it from the repo
+    monkeypatch.setattr(audit_models, "MODELS", tmp_path)
+    audit_models.build_glbs()
+    scene = trimesh.load(tmp_path / "le_colonne" / "model.glb")
     lo, hi = scene.bounds
     assert 15.5 < hi[1] + meta["y"] < 17.0
     tops = sorted(sh["top"] for sh in meta["collide"])
