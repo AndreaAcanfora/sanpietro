@@ -48,7 +48,7 @@ let carEnv: THREE.CubeTexture | undefined;
 
 /** What car paint and glass reflect, since the scene has no environment map: sky above, a bright horizon,
  * the street below. Built once from small canvases. */
-function carEnvironment(): THREE.CubeTexture {
+export function carEnvironment(): THREE.CubeTexture {
   if (carEnv) return carEnv;
   const canvas = (paint: (g: CanvasRenderingContext2D) => void) => {
     const c = document.createElement('canvas');
