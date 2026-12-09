@@ -232,13 +232,13 @@ describe('Gamepads polling and actions', () => {
     expect(st.drive.handbrake).toBe(false);
   });
 
-  it('D-pad up is a documented no-op (no FPS feature in this change); D-pad down is voice', () => {
+  it('D-pad up is the navigator autopilot; D-pad down is voice', () => {
     const h = harness([pad({ buttons: buttons(17, { 12: 1 }) })]);
     h.gp.update();
-    expect(h.actions).toEqual([]);
+    expect(h.actions).toEqual(['autopilot']);
     h.set([pad({ buttons: buttons(17, { 13: 1 }) })]);
     h.gp.update();
-    expect(h.actions).toEqual(['voice']);
+    expect(h.actions).toEqual(['autopilot', 'voice']);
   });
 
   it('seated: B gets out too, and RT does not fire the pistol', () => {

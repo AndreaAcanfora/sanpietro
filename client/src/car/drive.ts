@@ -37,6 +37,9 @@ export interface DriveDeps {
   online?: () => boolean;
   /** a crash (strength 0..1): the gamepad/wheel vibrates, if the player left it on (gamepad.ts) */
   onBump?: (strength: number) => void;
+  /** navigator autopilot: given the driver's own controls, returns the controls to use instead
+   *  while it is engaged (navigator.ts), or null to drive manually */
+  autopilot?: (manual: Controls, dt: number) => Controls | null;
 }
 
 /** slow enough to get out (m/s) */
@@ -45,12 +48,12 @@ const STOPPED = 0.7;
  * closer where there is less room (cars side by side) */
 const ROOM_MIN = 0.5, STAND_GAP = 0.55;
 const CONTROLS_HINT = '<kbd>W</kbd><kbd>S</kbd> gas e freno (retro) · <kbd>A</kbd><kbd>D</kbd> sterzo · <kbd>Spazio</kbd> freno a mano · ' +
-  '<kbd>L</kbd> fari · <kbd>B</kbd> clacson · <kbd>I</kbd> motore · <kbd>V</kbd> visuale · <kbd>F</kbd> scendi';
-const CONTROLS_HINT_TOUCH = 'Joystick: su gas, giù freno e retro, ai lati sterzo · Ⓟ freno a mano · 🚪 scendi';
+   '<kbd>L</kbd> fari · <kbd>B</kbd> clacson · <kbd>I</kbd> motore · <kbd>V</kbd> visuale · <kbd>J</kbd> autopilot · <kbd>F</kbd> scendi';
+const CONTROLS_HINT_TOUCH = 'Joystick: su gas, giù freno e retro, ai lati sterzo · Ⓟ freno a mano · 🤖 autopilot nel pannello navigatore · 🚪 scendi';
 const CONTROLS_HINT_PAD = 'Stick sinistro sterzo · <kbd>RT</kbd> gas · <kbd>LT</kbd> freno (fermo: retro) · <kbd>A</kbd> freno a mano · ' +
-  'stick destro camera · <kbd>Y</kbd> visuale · <kbd>X</kbd>/<kbd>B</kbd> scendi';
+  'stick destro camera · <kbd>Y</kbd> visuale · D-pad su autopilot · <kbd>X</kbd>/<kbd>B</kbd> scendi';
 const CONTROLS_HINT_WHEEL = 'Volante sterzo · pedali gas e freno (fermo: retro) · pulsante 0 freno a mano · ' +
-  'palette guarda a sinistra/destra · <kbd>Y</kbd> visuale · <kbd>X</kbd> scendi';
+  'palette guarda a sinistra/destra · <kbd>Y</kbd> visuale · pulsante 12 autopilot · <kbd>X</kbd> scendi';
 
 /**
  * Stealing a car and driving it (F, 🚗 on phones, by either front door of a parked car):
@@ -554,6 +557,7 @@ export class Driving {
     if (dur !== undefined && this.t >= dur) { this.next(); if ((this.step as number) === 0) return; }
     // the car
     let ctl = this.step === STEP.drive ? this.controls(dt) : { ...NO_CONTROLS, brake: this.step === STEP.outOpen ? 1 : 0, handbrake: true };
+    if (this.step === STEP.drive && !this.stopping) ctl = this.d.autopilot?.(ctl, dt) ?? ctl;
     if (this.step === STEP.drive && this.stopping) {
       if (ctl.accel > 0.1) this.stopping = false;
       else if (Math.abs(car.speed) <= STOPPED) { this.getOut(); ctl = { ...NO_CONTROLS, brake: 1, handbrake: true }; }

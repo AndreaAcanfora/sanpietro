@@ -102,7 +102,7 @@ export class Minimap {
   }
 
   /** x, z: player; yaw: camera; heading: where the character faces; height above ground (zooms out) */
-  draw(x: number, z: number, yaw: number, heading: number, height = 0, players: readonly MapPlayer[] = []) {
+  draw(x: number, z: number, yaw: number, heading: number, height = 0, players: readonly MapPlayer[] = [], route?: { x: number; z: number }[] | null) {
     const c = this.ctx, S = this.size, R = S / 2;
     const metres = 110 + Math.min(height, 2000) * 0.6;       // radius shown
     const k = R / metres;                                    // px per metre
@@ -124,6 +124,17 @@ export class Minimap {
     }
     c.fillStyle = 'rgba(18,28,38,0.28)';
     c.fillRect(-R, -R, S, S);
+    // the navigator route over the streets
+    if (route && route.length > 1) {
+      for (const [w, col] of [[5, 'rgba(255,255,255,.85)'], [3, '#1a7bff']] as const) {
+        c.beginPath();
+        route.forEach((p, i) => { const px = (p.x - x) * k, py = (p.z - z) * k; if (i) c.lineTo(px, py); else c.moveTo(px, py); });
+        c.lineWidth = w; c.strokeStyle = col; c.lineJoin = 'round'; c.lineCap = 'round'; c.stroke();
+      }
+      const d = route[route.length - 1];
+      c.beginPath(); c.arc((d.x - x) * k, (d.z - z) * k, 5, 0, Math.PI * 2);
+      c.fillStyle = '#ff4b3e'; c.fill(); c.lineWidth = 1.5; c.strokeStyle = '#fff'; c.stroke();
+    }
     c.restore();
     // points of interest: where they are, or on the rim towards them; the icons stay upright
     for (const p of POIS) {

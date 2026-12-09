@@ -241,7 +241,7 @@ export function chooseDevices(
 }
 
 export type PadAction =
-  | 'interact' | 'reload' | 'view' | 'map' | 'pause' | 'back' | 'voice' | 'fly' | 'fire';
+  | 'interact' | 'reload' | 'view' | 'map' | 'pause' | 'back' | 'voice' | 'fly' | 'fire' | 'autopilot';
 
 export type PadContext = 'game' | 'menu' | 'blocked';
 
@@ -429,7 +429,7 @@ export class Gamepads {
       if (this.edge(pad, 3)) this.d.onAction('view');                       // Y
       if (this.edge(pad, 8)) this.d.onAction('map');                        // Back/View
       if (this.edge(pad, 9)) this.d.onAction('pause');                      // Start/Menu
-      // D-pad up (12) is unused on purpose: no FPS counter in this change to toggle
+      if (this.edge(pad, 12)) this.d.onAction('autopilot');                // D-pad up: navigator autopilot
       if (this.edge(pad, 13)) this.d.onAction('voice');                     // D-pad down
       if (this.edge(pad, 11) && !seated) this.d.onAction('fly');            // R3
       // keep the edge bookkeeping for held buttons too, so a context change cannot replay them
@@ -451,6 +451,7 @@ export class Gamepads {
       if (this.edge(wheel, 3)) this.d.onAction('view');
       if (this.edge(wheel, 8)) this.d.onAction('map');
       if (this.edge(wheel, 9)) this.d.onAction('pause');
+      if (this.edge(wheel, 12)) this.d.onAction('autopilot');              // a wheel button: autopilot
       wheel.buttons.forEach((b, i) => this.prev.set(`${wheel.index}:${i}`, !!b.pressed));
     }
     return state;
