@@ -150,6 +150,42 @@ def _leaves(tint=(1.0, 1.0, 1.0)):
     return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
 
 
+
+def _sign_keep_right(n=256):
+    """Italian 'passaggio obbligatorio a destra' (Fig. II 82/b): blue disc, white rim, white arrow down to the right;
+    transparent outside the disc (IMG_4345)"""
+    from PIL import Image, ImageDraw
+    im = Image.new("RGBA", (n, n), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.ellipse([2, 2, n - 3, n - 3], fill=(240, 240, 236, 255))
+    d.ellipse([10, 10, n - 11, n - 11], fill=(24, 74, 160, 255))
+    c, w = n / 2, n * 0.075
+    a = (c - n * 0.2, c - n * 0.2); b = (c + n * 0.16, c + n * 0.16)
+    d.line([a, b], fill=(245, 245, 242, 255), width=int(2 * w))
+    t = n * 0.2                                       # arrow head at the lower right
+    d.polygon([(c + n * 0.27, c + n * 0.27), (c + n * 0.27 - 2 * t, c + n * 0.27), (c + n * 0.27, c + n * 0.27 - 2 * t)],
+              fill=(245, 245, 242, 255))
+    return im
+
+
+def _stripes_yb(n=256, k=8):
+    """yellow and black diagonal stripes of a painted kerb nose"""
+    from PIL import Image
+    a = np.zeros((n, n, 3), np.uint8)
+    yy, xx = np.mgrid[0:n, 0:n]
+    band = ((xx + yy) // (n // k)) % 2 == 0
+    a[band] = (222, 184, 30); a[~band] = (28, 28, 26)
+    return Image.fromarray(a)
+
+MATERIALS.update({
+    "concrete_pot": PBRMaterial(name="concrete_pot", baseColorFactor=[184, 180, 170, 255], metallicFactor=0.0, roughnessFactor=0.95),
+    "concrete_bench": PBRMaterial(name="concrete_bench", baseColorFactor=[196, 192, 184, 255], metallicFactor=0.0, roughnessFactor=0.9),
+    "sign_keep_right": PBRMaterial(name="sign_keep_right", baseColorTexture=_sign_keep_right(), alphaMode="MASK", alphaCutoff=0.5,
+                                   metallicFactor=0.0, roughnessFactor=0.6, doubleSided=True),
+    "stripes_yb": PBRMaterial(name="stripes_yb", baseColorTexture=_stripes_yb(), metallicFactor=0.0, roughnessFactor=0.7),
+    "pole_grey": PBRMaterial(name="pole_grey", baseColorFactor=[150, 154, 156, 255], metallicFactor=0.5, roughnessFactor=0.45),
+    "palm_leaf": PBRMaterial(name="palm_leaf", baseColorFactor=[74, 104, 52, 255], metallicFactor=0.0, roughnessFactor=0.8, doubleSided=True),
+})
 MATERIALS.update({
     "resin_black": PBRMaterial(name="resin_black", baseColorTexture=_woven((52, 52, 54)), metallicFactor=0.0, roughnessFactor=0.6),
     "resin_beige": PBRMaterial(name="resin_beige", baseColorTexture=_woven((178, 164, 146)), metallicFactor=0.0, roughnessFactor=0.65),
@@ -1313,7 +1349,96 @@ def madonna_stella_maris() -> Model:
     return m
 
 
+
+def _fan_palm(m: Model, y0: float, seed: int, h=0.3, n=11):
+    """a dwarf fan palm (Chamaerops humilis): short fibrous stems, stiff petioles, pleated fan leaves"""
+    rng = np.random.default_rng(seed)
+    m.add("trunk", lathe([(0.0, y0), (0.09, y0), (0.08, y0 + h * 0.5), (0.05, y0 + h), (0.0, y0 + h)], seg=8))
+    for k in range(n):
+        az = 2 * math.pi * k / n + rng.random() * 0.4
+        el = 0.35 + 0.7 * rng.random()                 # elevation of the petiole
+        L = 0.35 + 0.2 * rng.random()
+        ox, oz = math.cos(az), math.sin(az)
+        base = np.array((0.0, y0 + h * 0.9, 0.0))
+        tip = base + L * np.array((ox * math.cos(el), math.sin(el), oz * math.cos(el)))
+        m.add("trunk", tube([tuple(base), tuple(tip)], 0.008, 4))
+        R = 0.24 + 0.06 * rng.random()                 # the fan: a half disc of pleats around the tip, facing out
+        side = np.array((-oz, 0.0, ox)); up = np.array((-ox * math.sin(el), math.cos(el), -oz * math.sin(el)))
+        out = np.array((ox * math.cos(el), math.sin(el), oz * math.cos(el)))
+        verts, faces = [tuple(tip)], []
+        for j in range(9):
+            a = math.pi * (j / 8.0)
+            d = math.cos(a) * side + math.sin(a) * (0.55 * up + 0.85 * out)
+            verts.append(tuple(tip + R * d + (0.03 if j % 2 else -0.03) * up))
+            if j:
+                faces.append((0, j, j + 1))
+        m.add("palm_leaf", trimesh.Trimesh(vertices=np.array(verts), faces=np.array(faces), process=False))
+
+
+def planter_round_palm() -> Model:
+    """IMG_4345 (spartitraffico by Bar Napoleone): round concrete planter, 0.95 m across and 0.6 m high, slightly
+    tapered, a band near the rim, a dwarf fan palm in it. Origin at the centre on the ground."""
+    m = Model()
+    m.add("concrete_pot", lathe([(0.0, 0.0), (0.4, 0.0), (0.44, 0.05), (0.46, 0.44), (0.48, 0.46), (0.48, 0.6),
+                                 (0.42, 0.6), (0.41, 0.52), (0.0, 0.52)], seg=28))
+    m.add("concrete_pot", lathe([(0.465, 0.3), (0.475, 0.31), (0.475, 0.36), (0.465, 0.37)], seg=28, cap_top=False, cap_bottom=False))
+    m.add("grass", disc(0.41, 0.02, (0, 0.52, 0), seg=20))
+    _fan_palm(m, 0.53, seed=43)
+    return m
+
+
+def bench_stone_block() -> Model:
+    """IMG_4345: bench of the spartitraffico, a light concrete slab on two blocks, no backrest; 1.7 x 0.45 m, seat at
+    0.45 m. Origin at the centre on the ground, the long side along x."""
+    m = Model()
+    m.add("concrete_bench", box(1.7, 0.13, 0.46, (0, 0.385, 0)))
+    for sx in (-0.62, 0.62):
+        m.add("concrete_bench", box(0.34, 0.33, 0.4, (sx, 0.165, 0)))
+    return m
+
+
+def sign_keep_right() -> Model:
+    """IMG_4345: 'passaggio obbligatorio a destra' at the nose of the spartitraffico: grey pole, 60 cm blue disc at
+    2.2 m, a yellow reflective panel lower down. Origin at the foot of the pole, the sign faces -z."""
+    m = Model()
+    m.add("pole_grey", tube([(0, 0, 0), (0, 2.55, 0)], 0.03, 10))
+    m.add("sign_keep_right", uv_quad((-0.3, 1.9, -0.045), (0.3, 1.9, -0.045), (0.3, 2.5, -0.045), (-0.3, 2.5, -0.045),
+                                     uv=((1, 0), (0, 0), (0, 1), (1, 1))))
+    m.add("pole_grey", disc(0.3, 0.012, (0, 2.2, -0.035), axis="z", seg=24))
+    m.add("yellow_paint", box(0.22, 0.55, 0.06, (0, 0.9, -0.05)))
+    m.add("pole_grey", box(0.06, 0.08, 0.04, (0, 2.0, -0.02)), box(0.06, 0.08, 0.04, (0, 2.4, -0.02)))
+    return m
+
+
+def kerb_nose_striped() -> Model:
+    """IMG_4345: the painted nose of the spartitraffico, a half ring of kerb 0.15 m high, 0.2 m wide, yellow and
+    black. For a median 3.4 m wide; origin at the centre of the half circle, the nose towards -z."""
+    m = Model()
+    r0, r1, h, n = 1.5, 1.72, 0.16, 24
+    verts, faces = [], []
+    for k in range(n + 1):
+        a = math.pi * k / n
+        c, s_ = math.cos(a), -math.sin(a)
+        for r in (r0, r1):
+            verts += [(r * c, 0.0, r * s_), (r * c, h, r * s_)]
+    for k in range(n):
+        i = 4 * k
+        q = [(i + 1, i + 3, i + 7), (i + 1, i + 7, i + 5),        # top
+             (i + 2, i + 6, i + 7), (i + 2, i + 7, i + 3),        # outer face
+             (i, i + 1, i + 5), (i, i + 5, i + 4)]                # inner face
+        faces += q
+    mesh = trimesh.Trimesh(vertices=np.array(verts), faces=np.array(faces), process=False)
+    uv = np.array([((k // 4) / 3.0, (k % 2) * 0.3 + ((k // 2) % 2) * 0.1) for k in range(len(verts))])
+    mesh.metadata["uv"] = uv
+    m.add("stripes_yb", mesh)
+    return m
+
+
 ASSETS = {
+    "planter_round_palm": planter_round_palm,
+    "bench_stone_block": bench_stone_block,
+    "sign_keep_right": sign_keep_right,
+    "kerb_nose_striped": kerb_nose_striped,
     "lamp_lungomare_double": lamp_lungomare_double,
     "lamp_lungomare_swan": lamp_lungomare_swan,
     "lamp_piazza_four": lamp_piazza_four,
