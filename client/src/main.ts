@@ -640,6 +640,8 @@ async function main() {
     heightAt: (x, z) => terrain.heightAt(x, z),
     restartCar: (x, z, yaw) => driving.teleport(x, z, yaw),
     startCar: (x, z, yaw) => driving.raceStart(x, z, yaw),
+    navTo: (x, z, name) => { nav?.setAutopilotBlocked(true); void nav?.setDestination(x, z, name); },
+    navOff: () => { nav?.cancel(); nav?.setAutopilotBlocked(false); },
   });
   gunplay.peaceful = peaceful;
   // the navigator (navigator.ts): destination from the map/places, route line on the ground, autopilot

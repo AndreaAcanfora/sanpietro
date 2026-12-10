@@ -60,6 +60,12 @@ export class Navigator {
   get routePoints() { return this.route?.points ?? null; }
   get destination() { return this.dest; }
   get autopilotOn() { return this.autopilot.active; }
+  private autopilotBlocked = false;
+  /** Paolino's race: the ground line stays, the autopilot must not drive */
+  setAutopilotBlocked(v: boolean) {
+    this.autopilotBlocked = v;
+    if (v && this.autopilot.active) { this.autopilot.disengage(); this.d.walk(null); this.say('🤖 Autopilot disabilitato durante la gara'); }
+  }
   get hasRoute() { return !!this.route; }
 
   constructor(private d: NavigatorDeps) {
@@ -113,6 +119,7 @@ export class Navigator {
   }
 
   toggleAutopilot() {
+    if (this.autopilotBlocked) { this.say('🤖 Autopilot disabilitato durante la gara: guidi tu'); return; }
     if (this.autopilot.active) {
       this.autopilot.disengage();
       this.d.walk(null);
@@ -167,7 +174,7 @@ export class Navigator {
    * the autopilot's controls while it is engaged, null to drive manually.
    */
   driveControls(manual: AutoControls, dt: number): AutoControls | null {
-    if (!this.autopilot.active || !this.route) return null;
+    if (this.autopilotBlocked || !this.autopilot.active || !this.route) return null;
     const ctx = this.d.context();
     if (ctx.seat !== 'driver') { this.autopilot.disengage(); return null; }
     this.engageGrace = Math.max(0, this.engageGrace - dt);

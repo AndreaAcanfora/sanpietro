@@ -55,6 +55,9 @@ export interface MissionDeps {
   restartCar: (x: number, z: number, yaw: number) => boolean;
   /** accepting the race puts you straight in a car at the start */
   startCar: (x: number, z: number, yaw: number) => boolean;
+  /** ground navigator line to a point (autopilot blocked while racing), and off again */
+  navTo: (x: number, z: number, name: string) => void;
+  navOff: () => void;
 }
 
 export class RaceMission {
@@ -70,6 +73,8 @@ export class RaceMission {
   private readonly hud: HTMLDivElement;
   private readonly big: HTMLDivElement;
   private readonly tools: HTMLDivElement;
+  private readonly rings: THREE.Group;
+  private prevCar: { x: number; z: number } | null = null;
 
   constructor(private d: MissionDeps) {
     const ringGeo = new THREE.TorusGeometry(9, 0.45, 10, 40);
@@ -81,6 +86,16 @@ export class RaceMission {
       new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false }));
     this.beam.visible = false;
     d.scene.add(this.ring, this.beam);
+    this.rings = new THREE.Group();
+    const faint = new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.35 });
+    for (const cp of RACE_ROUTE) {
+      const r = new THREE.Mesh(new THREE.TorusGeometry(9, 0.35, 8, 36), faint);
+      r.rotation.x = Math.PI / 2;
+      r.position.set(cp.x, d.heightAt(cp.x, cp.z) + 1.2, cp.z);
+      this.rings.add(r);
+    }
+    this.rings.visible = false;
+    d.scene.add(this.rings);
 
     const mk = (id: string) => { const el = document.createElement('div'); el.id = id; el.hidden = true; document.body.appendChild(el); return el; };
     this.prompt = document.createElement('button');
@@ -125,8 +140,9 @@ export class RaceMission {
       this.showTarget(RACE_START);
       const cp = RACE_ROUTE[0];
       const yaw = Math.atan2(-(cp.x - RACE_START.x), -(cp.z - RACE_START.z));
+      this.rings.visible = true;
       if (this.d.startCar(RACE_START.x, RACE_START.z, yaw)) {
-        this.phase = 'countdown'; this.count = 3.999;
+        this.phase = 'countdown'; this.count = 3.999; this.navNext();
       } else {
         this.phase = 'toStart';
         this.say('🏁 Gara accettata: prendi una macchina e fermati nel cerchio giallo alla statua');
@@ -147,6 +163,10 @@ export class RaceMission {
   }
 
   private hideTarget() { this.ring.visible = this.beam.visible = false; }
+  private navNext() {
+    const cp = RACE_ROUTE[this.next];
+    if (cp) this.d.navTo(cp.x, cp.z, this.next >= RACE_ROUTE.length - 1 ? 'La Caletta' : `Checkpoint ${this.next + 1}`);
+  }
 
   update(dt: number) {
     const p = this.d.player(), npc = this.d.npcSpot(), car = this.d.car();
@@ -174,18 +194,26 @@ export class RaceMission {
       this.big.textContent = this.count > 0 ? String(n) : 'VIA! 🏁';
       if (this.count <= -0.8) {
         this.big.hidden = true;
-        this.phase = 'racing'; this.time = 0; this.next = 0;
-        this.showTarget(RACE_ROUTE[0]);
+        this.phase = 'racing'; this.time = 0; this.next = 0; this.prevCar = null;
+        this.showTarget(RACE_ROUTE[0]); this.navNext();
       }
     } else if (this.phase === 'racing') {
       this.time += dt;
       const cp = RACE_ROUTE[this.next];
       const at = car ?? p;
       const dist = Math.hypot(at.x - cp.x, at.z - cp.z);
-      if (car && dist < 24) {
+      let passed = dist < 32;
+      if (car && this.prevCar && !passed) {
+        const ax = this.prevCar.x, az = this.prevCar.z, bx = car.x - ax, bz = car.z - az;
+        const len2 = bx * bx + bz * bz;
+        const s = len2 > 0 ? Math.max(0, Math.min(1, ((cp.x - ax) * bx + (cp.z - az) * bz) / len2)) : 0;
+        passed = Math.hypot(cp.x - (ax + bx * s), cp.z - (az + bz * s)) < 32;
+      }
+      if (car) this.prevCar = { x: car.x, z: car.z };
+      if (car && passed) {
         this.next++;
         if (this.next >= RACE_ROUTE.length) { this.finish(); return; }
-        this.showTarget(RACE_ROUTE[this.next]);
+        this.showTarget(RACE_ROUTE[this.next]); this.navNext();
       }
       const target = RACE_ROUTE[this.next];
       this.say(`⏱️ <b>${formatTime(this.time)}</b> · checkpoint ${this.next}/${RACE_ROUTE.length} · ` +
@@ -203,16 +231,18 @@ export class RaceMission {
       this.phase = 'toStart'; this.showTarget(RACE_START);
       return;
     }
-    this.phase = 'countdown'; this.count = 3.999; this.next = 0; this.time = 0;
-    this.showTarget(RACE_START);
+    this.phase = 'countdown'; this.count = 3.999; this.next = 0; this.time = 0; this.prevCar = null;
+    this.rings.visible = true;
+    this.showTarget(RACE_START); this.navNext();
   }
   private cancel() {
     this.phase = 'idle'; this.big.hidden = true; this.hud.hidden = true; this.hideTarget();
+    this.rings.visible = false; this.d.navOff();
   }
 
   private finish() {
     this.phase = 'done';
-    this.hideTarget();
+    this.hideTarget(); this.rings.visible = false; this.d.navOff();
     const record = saveBest(this.time);
     const best = loadBest();
     this.big.hidden = false;
