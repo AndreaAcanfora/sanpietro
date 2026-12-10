@@ -38,7 +38,7 @@ import { cycleAt, sunMarks } from './cycle';
 import { Terrain } from './terrain';
 import { createWater } from './water';
 import { Ferry } from './ferry';
-import { Gozzo, GozzoDrive, BOAT_AT } from './boat';
+import { Gozzo, GozzoDrive, BOAT_AT, quayWall } from './boat';
 import { Fleet } from './car/fleet';
 import { Driving } from './car/drive';
 import { Navigator } from './navigator';
@@ -208,6 +208,7 @@ async function main() {
   const gozzo = new Gozzo();
   let boatDrive: GozzoDrive | undefined;
   scene.add(gozzo.group);
+  scene.add(quayWall());
   terrain.decks.set('gozzo', gozzo.floors);
   terrain.colliders.set('gozzo', [...gozzo.walls, ...gozzo.circles]);
   const boats = new Boats((await loadJSON<Boat[]>('boats.json')).filter(

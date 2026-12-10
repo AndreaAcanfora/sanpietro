@@ -337,3 +337,19 @@ export class GozzoDrive {
     this.deps.sync(b);
   }
 }
+
+/**
+ * The quay face in front of the gozzo, rebuilt as a proper vertical wall: the terrain under the
+ * port texture slopes, so the waterline showed a ramp instead of a 90-degree quay wall.
+ */
+export function quayWall(): THREE.Group {
+  const g = new THREE.Group();
+  const yaw = Math.atan2(-55, -12.2);
+  g.position.set(3490, 0, -631.5); g.rotation.y = yaw; g.name = 'quay-wall';
+  const concrete = mat(0xb9b3a8, 0.9), dark = mat(0x6e6a62, 0.95), coping = mat(0xcac3b6, 0.85);
+  box(g, 1.2, 4.6, 96, 0, -0.95, 0, concrete);            // vertical face, from below water to the deck
+  box(g, 1.26, 0.55, 96, 0, -0.18, 0, dark);              // waterline band
+  box(g, 1.7, 0.22, 96, 0, 1.42, 0, coping);              // coping stones along the edge
+  for (let i = -5; i <= 5; i++) box(g, 1.24, 4.6, 0.09, 0, -0.95, i * 8.7, dark);  // expansion joints
+  return g;
+}
