@@ -87,12 +87,11 @@ def colonne() -> Builder:
 
 
 # OSM amenity=bench nodes (backrest=yes), x/z local, ground y from the terrain tiles.
-# North cluster in a line along the promenade, south cluster on the forecourt.
+# The north cluster (nodes 14204740403-05, a line on the spartitraffico by Bar Napoleone) is now the stone block
+# benches of that island in the hero piazza_carlo_emanuele (the owner's video IMG_4345 shows no backrest); the
+# south cluster on the forecourt stays here.
 BENCHES = [
     # (x, z, ground y, yaw)  bench_lungomare faces -z; yaw -2.03 faces ESE, -pi/2 faces east
-    (3443.8, -687.1, 0.95, -2.03),   # osm node 14204740405
-    (3446.4, -692.5, 0.94, -2.03),   # osm node 14204740404
-    (3449.1, -697.9, 0.94, -2.03),   # osm node 14204740403
     (3435.4, -550.6, 1.11, -math.pi / 2),  # osm node 5400319913
     (3414.7, -562.8, 0.76, -math.pi / 2),  # osm node 5400319910
     (3439.8, -567.2, 1.12, -math.pi / 2),  # osm node 5400319912
