@@ -10,7 +10,7 @@ import type { Pt, Surface } from './decks';
  * step aboard from the pier and walk around her.
  * Local frame: x across, z along (bow at -z), y up from the waterline.
  */
-export const BOAT_AT = { x: 3492, z: -619, yaw: Math.atan2(-55, -12.2) };  // behind the ferry, on the far side of its pier
+export const BOAT_AT = { x: 3492, z: -637, yaw: Math.atan2(-55, -12.2) };  // behind the ferry, on the far side of its pier
 const DECK = 1.02, QUAY = 1.3;
 
 // hull sections from stern (z=L/2) to bow (z=-L/2): half-beam at deck, sheer height, keel depth
