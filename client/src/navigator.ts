@@ -144,7 +144,7 @@ export class Navigator {
     this.say(ctx.seat === 'driver' ? '🤖 Autopilot attivo: tocca un comando per riprendere il controllo' : '🚶 Camminata automatica attiva: muoviti per fermarla');
   }
 
-  private say(msg: string) { this.note = msg; this.noteT = 6; this.d.say(msg); }
+  private say(msg: string) { if (this.autopilotBlocked) return; this.note = msg; this.noteT = 6; this.d.say(msg); }   // race: no chat messages, no panel
 
   private modeFor(seat: NavContext['seat']): NavMode {
     return seat === 'driver' || seat === 'passenger' ? 'car' : 'foot';
@@ -284,7 +284,7 @@ export class Navigator {
   }
 
   private refreshHud(ctx: NavContext) {
-    if (!this.dest) { this.hud.show(null); return; }
+    if (!this.dest || this.autopilotBlocked) { this.hud.show(null); return; }
     if (!this.route) {
       this.hud.show({
         dest: this.dest.name, instruction: '🧭 Nessun percorso', summary: '',
