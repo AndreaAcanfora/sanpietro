@@ -158,6 +158,7 @@ export class Gozzo {
     SEC.forEach(([z, hb]) => outline.push(w(-(hb - 0.2), z)));
     [...SEC].reverse().forEach(([z, hb]) => outline.push(w(hb - 0.2, z)));
     this.floors.push({ ring: outline, y: DECK });
+    this.floors.push({ ring: [w(-1.3, 5.6), w(1.3, 5.6), w(1.3, 6.3), w(-1.3, 6.3)], y: 0.36 });  // swim platform
     // gangway ramp: from the quay edge to the deck
     this.floors.push({
       ring: [w(4.25, 0.89), w(1.65, 0.89), w(1.65, 1.51), w(4.25, 1.51)],
@@ -216,7 +217,7 @@ export class GozzoDrive {
     this.prompt.textContent = '⚓ Guida la barca (F)';
     this.prompt.style.cssText = 'position:fixed;left:50%;bottom:176px;transform:translateX(-50%);z-index:30;display:none;' +
       'padding:10px 16px;border-radius:999px;border:0;background:rgba(10,40,70,.85);color:#fff;font-size:16px';
-    this.prompt.onclick = () => this.toggle();
+    this.prompt.onclick = () => { if (!this.driving && !this.nearHelm() && this.inWaterNearBoat()) this.climbAboard(); else this.toggle(); };
     document.body.append(this.prompt);
     this.hud = mk('position:fixed;left:50%;bottom:120px;transform:translateX(-50%);z-index:30;display:none;' +
       'padding:6px 14px;border-radius:999px;background:rgba(0,0,0,.55);color:#fff;font-size:15px');
@@ -231,7 +232,9 @@ export class GozzoDrive {
     }
     addEventListener('keydown', (e) => {
       this.keys.add(e.code);
-      if (e.code === 'KeyF' && (this.driving || this.nearHelm())) this.toggle();
+      if (e.code === 'KeyF' && this.driving) this.toggle();
+      else if (e.code === 'KeyF' && this.nearHelm()) this.toggle();
+      else if (e.code === 'KeyF' && this.inWaterNearBoat()) this.climbAboard();
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
   }
@@ -239,6 +242,19 @@ export class GozzoDrive {
   private helmWorld(): [number, number] {
     const { x, z, yaw } = this.boat.at, c = Math.cos(yaw), s = Math.sin(yaw);
     return [x + 0.75 * c + 0.55 * s, z - 0.75 * s + 0.55 * c];
+  }
+  /** swimming beside the hull: close enough to grab the rail and climb aboard */
+  private inWaterNearBoat() {
+    const p = this.deps.player.pos, b = this.boat.at;
+    return p.y < 0.7 && Math.hypot(p.x - b.x, p.z - b.z) < 7.5;
+  }
+  private climbAboard() {
+    const b = this.boat.at, c = Math.cos(b.yaw), s = Math.sin(b.yaw), p = this.deps.player;
+    // onto the aft deck, by the swim platform ladder
+    p.pos.x = b.x + 0.8 * c + 4.6 * s;
+    p.pos.z = b.z - 0.8 * s + 4.6 * c;
+    p.pos.y = DECK + 0.1;
+    p.yaw = b.yaw;
   }
   private nearHelm() {
     const [hx, hz] = this.helmWorld(), p = this.deps.player.pos;
@@ -268,7 +284,9 @@ export class GozzoDrive {
   update(dt: number) {
     this.t += dt;
     const b = this.boat;
-    this.prompt.style.display = !this.driving && this.nearHelm() ? 'block' : 'none';
+    const board = !this.driving && !this.nearHelm() && this.inWaterNearBoat();
+    this.prompt.textContent = board ? '🧗 Sali a bordo (F)' : '⚓ Guida la barca (F)';
+    this.prompt.style.display = !this.driving && (this.nearHelm() || board) ? 'block' : 'none';
     if (this.driving) {
       const fwd = this.keys.has('KeyW') || this.keys.has('ArrowUp') || this.touch.fwd;
       const back = this.keys.has('KeyS') || this.keys.has('ArrowDown') || this.touch.back;
