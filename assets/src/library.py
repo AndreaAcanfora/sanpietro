@@ -169,16 +169,39 @@ def _sign_keep_right(n=256):
 
 
 
-def _granite_speckle(n=256):
-    """speckled grey granite (the bench blocks of IMG_4345): light grey with black and white grains"""
-    from PIL import Image
+def _granite_speckle(n=512):
+    """speckled grey granite (IMG_4349): light grey ground, grains of black mica, dark grey and white quartz a few
+    millimetres across (the texture covers 0.6 m)"""
+    from PIL import Image, ImageFilter
     rng = np.random.default_rng(21)
-    a = np.full((n, n, 3), 168.0) + rng.normal(0, 7, (n, n, 1))
-    g = rng.random((n, n))
-    a[g < 0.10] *= 0.45
-    a[(g > 0.10) & (g < 0.16)] *= 0.7
-    a[g > 0.94] = np.minimum(255, a[g > 0.94] * 1.25)
-    return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+    a = np.full((n, n, 3), 172.0) + rng.normal(0, 6, (n, n, 1))
+    for colour, count, r in (((40, 40, 42), 2600, (1.0, 2.6)), ((105, 104, 102), 3200, (1.0, 3.0)),
+                             ((222, 220, 214), 1800, (1.0, 2.2)), ((150, 140, 128), 1500, (1.0, 2.5))):
+        for _ in range(count):
+            x, y = rng.integers(0, n, 2); rr = rng.uniform(*r)
+            x0, x1, y0, y1 = int(x - rr), int(x + rr) + 1, int(y - rr), int(y + rr) + 1
+            yy, xx = np.mgrid[y0:y1, x0:x1]
+            m_ = (xx - x) ** 2 + (yy - y) ** 2 <= rr * rr
+            a[yy[m_] % n, xx[m_] % n] = colour
+    im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(0.5))
+    return im
+
+
+def _wood_weathered(n=512):
+    """weathered bench boards (IMG_4349): grey-brown, the grain in long streaks along the board, darker joints"""
+    from PIL import Image, ImageFilter
+    rng = np.random.default_rng(8)
+    rows = np.cumsum(rng.normal(0, 1, n)) * 0.6
+    base = np.array([132, 120, 104], float)
+    a = np.empty((n, n, 3))
+    for y in range(n):
+        streak = 1 + 0.08 * np.sin(np.arange(n) * 0.02 + rows[y]) + rng.normal(0, 0.035, n)
+        a[y] = base[None, :] * streak[:, None] * (0.92 + 0.08 * np.sin(y * 0.9 + rows[y]))
+    for _ in range(40):                                       # dark checks and knots
+        x, y = rng.integers(0, n, 2); L_ = rng.integers(20, 120)
+        a[y % n, x:x + L_] *= 0.7
+    return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(0.6))
+
 
 def _stripes_yb(n=256, k=8):
     """yellow and black diagonal stripes of a painted kerb nose"""
@@ -195,7 +218,7 @@ MATERIALS.update({
     "sign_keep_right": PBRMaterial(name="sign_keep_right", baseColorTexture=_sign_keep_right(), alphaMode="MASK", alphaCutoff=0.5,
                                    metallicFactor=0.0, roughnessFactor=0.6, doubleSided=True),
     "stripes_yb": PBRMaterial(name="stripes_yb", baseColorTexture=_stripes_yb(), metallicFactor=0.0, roughnessFactor=0.7),
-    "wood_weathered": PBRMaterial(name="wood_weathered", baseColorFactor=[128, 116, 100, 255], metallicFactor=0.0, roughnessFactor=0.9),
+    "wood_weathered": PBRMaterial(name="wood_weathered", baseColorTexture=_wood_weathered(), metallicFactor=0.0, roughnessFactor=0.9),
     "granite_speckle": PBRMaterial(name="granite_speckle", baseColorTexture=_granite_speckle(), metallicFactor=0.0, roughnessFactor=0.8),
     "pole_grey": PBRMaterial(name="pole_grey", baseColorFactor=[150, 154, 156, 255], metallicFactor=0.5, roughnessFactor=0.45),
     "palm_leaf": PBRMaterial(name="palm_leaf", baseColorFactor=[74, 104, 52, 255], metallicFactor=0.0, roughnessFactor=0.8, doubleSided=True),
@@ -1404,30 +1427,33 @@ def planter_round_palm() -> Model:
 
 
 def bench_stone_block() -> Model:
-    """IMG_4345, IMG_4349: bench of the spartitraffico by Bar Napoleone. Two blocks of speckled grey granite at the
-    ends (0.55 x 0.45 x 0.45 m, a dark bolt hole on the long faces), five boards of weathered wood between them, and
-    on each long side a dark steel tube frame: a rail along the seat's edge that bends up and over the top of one block,
-    a second rail lower down. No backrest; 2.0 m. Origin at the centre on the ground, the long side along x."""
+    """IMG_4345, IMG_4349: bench of the spartitraffico by Bar Napoleone. A low wall of speckled grey granite at each end
+    (0.55 x 0.45 x 0.45 m, a dark bolt hole on the long faces) and between them a seat of seven weathered wooden boards
+    side by side over its whole depth; on each long side a dark steel tube rail along the seat that bends up and over
+    one block, a second rail lower down. No backrest; 2.0 m. Origin at the centre on the ground, long side along x."""
     m = Model()
     L, D, H, B = 2.0, 0.45, 0.45, 0.55
     xi = L / 2 - B                                           # inner faces of the blocks at x = +/- xi
+
+    def tiled(mesh, tile):
+        mesh.metadata["tile"] = tile
+        return mesh
     for sx in (-1, 1):
         cx = sx * (L / 2 - B / 2)
-        m.add("granite_speckle", box(B, H - 0.015, D, (cx, (H - 0.015) / 2, 0)))
-        m.add("granite_speckle", box(B - 0.015, 0.015, D - 0.015, (cx, H - 0.0075, 0)))       # the top edge eased
+        m.add("granite_speckle", tiled(box(B, H - 0.015, D, (cx, (H - 0.015) / 2, 0)), 0.6))
+        m.add("granite_speckle", tiled(box(B - 0.015, 0.015, D - 0.015, (cx, H - 0.0075, 0)), 0.6))   # eased top edge
         for sz in (-1, 1):                                   # bolt holes on the long faces
             m.add("black_steel", disc(0.03, 0.006, (cx - sx * 0.12, H * 0.62, sz * (D / 2 + 0.002)), axis="z", seg=10))
-    for k in range(5):                                       # weathered boards, slightly below the blocks' top
-        z = -0.17 + k * 0.085
-        m.add("wood_weathered", box(2 * xi + 0.08, 0.035, 0.072, (0, 0.415, z)))
-    for sx in (-1, 1):                                       # bearers under the boards, set into the stone
-        m.add("wood_weathered", box(0.06, 0.05, D - 0.08, (sx * (xi - 0.08), 0.37, 0)))
+    w, gap = 0.058, 0.007                                    # seven boards over the whole depth
+    for k in range(7):
+        z = -D / 2 + w / 2 + k * (w + gap)
+        m.add("wood_weathered", tiled(box(2 * xi + 0.1, 0.035, w, (0, 0.4225, z)), 0.9))
     for sz, end in ((-1, -1), (1, 1)):                       # the steel frame on both long sides (mirrored)
-        z = sz * (D / 2 - 0.015)
+        z = sz * (D / 2 + 0.012)
         x0, x1 = -end * xi, end * xi                         # from the plain end to the bent one
-        m.add("dark_iron", tube([(x0, 0.395, z), (x1 - end * 0.06, 0.395, z), (x1 - end * 0.01, 0.43, z),
-                                 (x1 + end * 0.02, 0.475, z), (x1 + end * 0.22, 0.475, z)], 0.017, 8))
-        m.add("dark_iron", tube([(x0, 0.31, z), (x1, 0.31, z)], 0.015, 8))
+        m.add("dark_iron", tube([(x0, 0.40, z), (x1 - end * 0.06, 0.40, z), (x1 - end * 0.01, 0.435, z),
+                                 (x1 + end * 0.02, 0.47, z), (x1 + end * 0.22, 0.47, z)], 0.016, 8))
+        m.add("dark_iron", tube([(x0, 0.31, z), (x1, 0.31, z)], 0.014, 8))
     return m
 
 
