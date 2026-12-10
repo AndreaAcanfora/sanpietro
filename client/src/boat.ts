@@ -187,7 +187,7 @@ export class Gozzo {
 }
 
 interface BoatDeps {
-  player: { pos: THREE.Vector3; yaw: number };
+  player: { pos: THREE.Vector3; yaw: number; stick: { x: number; y: number } };
   heightAt: (x: number, z: number) => number;
   sync: (b: Gozzo) => void;          // publish decks + colliders at the new position
   camera: THREE.PerspectiveCamera;
@@ -205,7 +205,6 @@ export class GozzoDrive {
   private throttle = 0;
   private rudder = 0;
   private keys = new Set<string>();
-  private touch = { fwd: false, back: false, left: false, right: false };
   private t = 0;
   private prompt: HTMLButtonElement;
   private hud: HTMLDivElement;
@@ -222,15 +221,12 @@ export class GozzoDrive {
     document.body.append(this.prompt);
     this.hud = mk('position:fixed;left:50%;bottom:120px;transform:translateX(-50%);z-index:30;display:none;' +
       'padding:6px 14px;border-radius:999px;background:rgba(0,0,0,.55);color:#fff;font-size:15px');
-    this.pads = mk('position:fixed;right:14px;bottom:150px;z-index:30;display:none;gap:8px');
-    for (const [label, key] of [['◀', 'left'], ['▶', 'right'], ['▲', 'fwd'], ['▼', 'back']] as const) {
-      const b = document.createElement('button');
-      b.textContent = label;
-      b.style.cssText = 'width:52px;height:52px;border-radius:50%;border:0;background:rgba(10,40,70,.7);color:#fff;font-size:20px';
-      b.ontouchstart = (e) => { e.preventDefault(); this.touch[key] = true; };
-      b.ontouchend = () => { this.touch[key] = false; };
-      this.pads.append(b);
-    }
+    this.pads = mk('position:fixed;right:14px;bottom:150px;z-index:30;display:none');
+    const exit = document.createElement('button');
+    exit.textContent = '🚪';
+    exit.style.cssText = 'width:52px;height:52px;border-radius:50%;border:0;background:rgba(10,40,70,.7);color:#fff;font-size:22px';
+    exit.onclick = () => { if (this.driving) this.toggle(); };
+    this.pads.append(exit);
     addEventListener('keydown', (e) => {
       this.keys.add(e.code);
       if (e.code === 'KeyF' && this.driving) this.toggle();
@@ -289,12 +285,20 @@ export class GozzoDrive {
     this.prompt.textContent = board ? '🧗 Sali a bordo (F)' : '⚓ Guida la barca (F)';
     this.prompt.style.display = !this.driving && (this.nearHelm() || board) ? 'block' : 'none';
     if (this.driving) {
-      const fwd = this.keys.has('KeyW') || this.keys.has('ArrowUp') || this.touch.fwd;
-      const back = this.keys.has('KeyS') || this.keys.has('ArrowDown') || this.touch.back;
-      const left = this.keys.has('KeyA') || this.keys.has('ArrowLeft') || this.touch.left;
-      const right = this.keys.has('KeyD') || this.keys.has('ArrowRight') || this.touch.right;
-      this.throttle += ((fwd ? 1 : back ? -0.55 : 0) - this.throttle) * Math.min(1, dt * 2.4);
-      this.rudder += ((left ? 1 : right ? -1 : 0) - this.rudder) * Math.min(1, dt * 3);
+      // the same inputs as the car (car/drive.ts controls()): joystick up = throttle, down = brake
+      // and astern, sideways = rudder, all analogue with the same dead zones
+      const st = this.deps.player.stick;
+      const accel = Math.max(this.keys.has('KeyW') || this.keys.has('ArrowUp') ? 1 : 0,
+        st.y < -0.15 ? Math.min(1, (-st.y - 0.15) / 0.7) : 0);
+      const brake = Math.max(this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0,
+        st.y > 0.2 ? Math.min(1, (st.y - 0.2) / 0.6) : 0);
+      this.throttle += ((accel - brake * 0.55) - this.throttle) * Math.min(1, dt * 2.4);
+      if (Math.abs(st.x) > 0.08) this.rudder = -Math.sign(st.x) * Math.min(1, (Math.abs(st.x) - 0.08) / 0.8) ** 1.3;
+      else {
+        const want = (this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0)
+          - (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0);
+        this.rudder += Math.max(-dt * (want === 0 ? 5 : 3.2), Math.min(dt * (want === 0 ? 5 : 3.2), want - this.rudder));
+      }
       // thrust, hull drag, and a turn that needs way on (like the car, but on water)
       this.speed += (this.throttle * 4.2 - this.speed * 0.14 - Math.sign(this.speed) * this.speed * this.speed * 0.010) * dt;
       this.speed = Math.max(-2.2, Math.min(9.5, this.speed));
@@ -311,7 +315,7 @@ export class GozzoDrive {
       const [hx, hz] = this.helmWorld(), p = this.deps.player;
       p.pos.x = hx; p.pos.z = hz; p.pos.y = DECK + 0.1; p.yaw = b.at.yaw;
       const knots = Math.abs(this.speed) * 1.944;
-      this.hud.textContent = `⚓ ${knots.toFixed(1)} nodi · W/S gas · A/D timone · F scendi`;
+      this.hud.textContent = `⚓ ${knots.toFixed(1)} nodi · joystick: su gas, giù freno/retro, ai lati timone · 🚪 scendi`;
       if (this.audio) this.audio.osc.frequency.value = 55 + Math.abs(this.throttle) * 85 + Math.abs(this.speed) * 4;
     } else {
       this.speed *= Math.max(0, 1 - dt * 0.25);   // coast to a stop when you step off
