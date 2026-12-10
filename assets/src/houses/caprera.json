@@ -50,14 +50,14 @@
       "fronts": [
         {
           "edge": [
-            6,
-            0
+            5,
+            6
           ],
           "s0": 0.0,
-          "s1": 12.84,
+          "s1": 6.94,
           "y0": 0.0,
           "y1": 7.2,
-          "clean_texture": "caprera_51a_clean.jpg.b64",
+          "clean_texture": "caprera_51a_left_clean.jpg.b64",
           "openings": [
             {
               "kind": "window",
@@ -77,27 +77,11 @@
             },
             {
               "kind": "window",
-              "s": 10.33,
+              "s": 6.03,
               "w": 1.1,
               "y": 4.18,
               "h": 1.54,
               "depth": 0.2
-            },
-            {
-              "kind": "door",
-              "s": 9.87,
-              "w": 1.27,
-              "y": 0.0,
-              "h": 2.88,
-              "depth": 0.25
-            },
-            {
-              "kind": "door",
-              "s": 11.18,
-              "w": 0.85,
-              "y": 0.0,
-              "h": 2.88,
-              "depth": 0.25
             }
           ],
           "bands": [
@@ -123,22 +107,59 @@
               "rail": "#3f4448"
             }
           ]
+        },
+        {
+          "edge": [
+            6,
+            0
+          ],
+          "s0": 0.0,
+          "s1": 12.84,
+          "y0": 0.0,
+          "y1": 7.2,
+          "clean_texture": "caprera_51a_right_clean.jpg.b64",
+          "openings": [
+            {
+              "kind": "door",
+              "s": 9.87,
+              "w": 1.27,
+              "y": 0.0,
+              "h": 2.88,
+              "depth": 0.25
+            },
+            {
+              "kind": "door",
+              "s": 11.18,
+              "w": 0.85,
+              "y": 0.0,
+              "h": 2.88,
+              "depth": 0.25
+            }
+          ],
+          "bands": [
+            {
+              "y": 3.86,
+              "h": 0.12,
+              "d": 0.06,
+              "color": "#e2bc8a"
+            }
+          ]
         }
       ],
       "sources": [
         {
           "photo": "own:Danilo, four night photos of Via Caprera 51a, Carloforte, 10 December 2026 (900 px WhatsApp copies, no EXIF), CC BY-SA 4.0",
-          "note": "front, entrance close-up and the salmon neighbour to the east. The clean texture is composited from the rectified entrance, the two upper windows and the ground-floor window over reconstructed ochre plaster; the laundry on the balcony, the person and purple light in the ground-floor window, the car and the night cyan glow of the blinds are removed or toned down, and the balcony slab and railing are modelled in 3D. The granite frame, red-brick pillar, black mailbox, diamond-panel door and downpipe at the east corner are as photographed. Originals could not be committed as binary files from the contributor's tooling, so the derived clean texture is stored base64 beside this spec, as for Via Solferino."
+          "note": "The house wraps the corner at footprint vertex 6: Danilo corrected the first model on site (10 December 2026) - the two granite-framed doors are on the right (south-west) facade, edge 6-0, near the salmon neighbour, and everything else (balcony, its upper window, the ground-floor window and the small upper window near the corner) is on the left (west) facade, edge 5-6. The two clean textures are split from the earlier single-front composite accordingly: left texture carries the balcony/window group with the small window moved to s 6.03 by the corner; right texture keeps the doors, brick pillar, mailbox and downpipe with the window group painted out. Laundry, the person and purple light in the ground-floor window, the car and the night cyan glow are removed or toned down; the balcony slab and railing are modelled in 3D. Originals could not be committed as binary files from the contributor's tooling, so the derived clean textures are stored base64 beside this spec, as for Via Solferino."
         },
         {
           "photo": "osm:OpenStreetMap way 1571752562 and address node 4492705675 (Via Caprera 51), ODbL",
-          "note": "footprint and front line: the address node lies on the south-west front, 2.0 m from its east corner; the front edge is 12.84 m. The salmon building to the east is the separate OSM way 1571752564."
+          "note": "footprint and front lines: the address node lies on the south-west front (edge 6-0), 2.0 m from its east corner, by the doors; the west front (edge 5-6) is 6.94 m. The salmon building to the east is the separate OSM way 1571752564."
         }
       ],
       "confidence": {
         "position": "high: OSM building outline with the civic 51 node on the photographed front",
         "height": "medium: 7.2 m eave estimated from the door and floor proportions in the photos; no LiDAR height was available to the contributor",
-        "front": "medium: night photos, left end of the front out of frame and reconstructed in plaster; openings measured on the clean texture",
+        "front": "medium: night photos; the corner split (doors right, balcony/windows left) is Danilo's on-site correction of the first single-front model; openings measured on the clean textures, the small upper window placed by the corner on the west front",
         "sides_back": "low: not photographed, plaster colour of the front",
         "roof": "low: flat with parapet, as the photos' skyline; not seen from above"
       }

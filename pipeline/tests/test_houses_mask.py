@@ -47,3 +47,23 @@ def test_front_frame_s_runs_left_to_right():
     square = Polygon([(-5, -5), (5, -5), (5, 5), (-5, 5)])
     a, b, u, n = houses.front_frame(square, (-5, -5), (5, -5))
     assert a == (5, -5) and u[0] < 0 and n[1] < 0
+
+
+def test_caprera_house_wraps_the_corner():
+    # Danilo's on-site correction: the two doors are on the right (south-west) facade, edge [6, 0];
+    # balcony and windows are on the left (west) facade, edge [5, 6], around the corner at vertex 6
+    import json
+    spec = json.loads((ROOT / "assets" / "src" / "houses" / "caprera.json").read_text())
+    house = spec["houses"][0]
+    fronts = {tuple(f["edge"]): f for f in house["fronts"]}
+    assert set(fronts) == {(5, 6), (6, 0)}
+    left, right = fronts[(5, 6)], fronts[(6, 0)]
+    assert [o["kind"] for o in right["openings"]] == ["door", "door"]
+    assert not right.get("balconies")
+    assert [o["kind"] for o in left["openings"]] == ["window", "window", "window"]
+    assert len(left["balconies"]) == 1
+    for front in (left, right):
+        for o in front["openings"]:
+            assert front["s0"] <= o["s"] - o["w"] / 2 and o["s"] + o["w"] / 2 <= front["s1"]
+        img = houses.front_texture(front, house["walls"])
+        assert img.width > 0 and img.height > 0
