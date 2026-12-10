@@ -21,6 +21,7 @@ import { storeAdminKey, Sync } from './sync';
 import { RemotePlayers } from './players';
 import { Npcs } from './npc';
 import { RaceMission } from './mission';
+import { bugPanel } from './bugreport';
 import { Chat } from './chat';
 import { Gunplay } from './gunplay';
 import { GunAudio, ShotFx } from './weapon';
@@ -815,6 +816,15 @@ async function main() {
       chat?.add('Foto salvata 📷');
     }, 'image/png');
   };
+  const bugs = bugPanel(syncUrl && syncUrl !== 'off' ? httpBase(syncUrl) : undefined, () => {
+    renderer.render(scene, camera);
+    const c = document.createElement('canvas');
+    const scale = Math.min(1, 960 / canvas.width);
+    c.width = Math.round(canvas.width * scale); c.height = Math.round(canvas.height * scale);
+    c.getContext('2d')!.drawImage(canvas, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.72);
+  }, () => ({ x: player.pos.x, z: player.pos.z, yaw: player.yaw, hours: daynight.clock.hours, name: startScreen.profile?.name ?? '' }),
+  (m) => chat?.add(m));
   const setPeaceful = (on: boolean) => {
     peaceful = on;
     gunplay.peaceful = on;
@@ -827,7 +837,7 @@ async function main() {
   emoteMenu.id = 'emote-menu';
   emoteMenu.hidden = true;
   emoteMenu.innerHTML = [['wave', '👋 Saluta'], ['point', '👉 Indica'], ['sit', '🪑 Siediti'], ['dance', '💃 Balla'],
-    ['photo', '📷 Foto'], ['peace', '🕊 Pacifico']]
+    ['photo', '📷 Foto'], ['peace', '🕊 Pacifico'], ['bug', '🐞 Segnala']]
     .map(([k, label]) => `<button type="button" data-emote="${k}">${label}</button>`).join('');
   document.body.appendChild(emoteMenu);
   const toggleEmoteMenu = (show?: boolean) => { emoteMenu.hidden = show === undefined ? !emoteMenu.hidden : !show; };
@@ -835,6 +845,7 @@ async function main() {
     const b = (e.target as HTMLElement).closest('button');
     if (!b) return;
     toggleEmoteMenu(false);
+    if (b.dataset.emote === 'bug') { if (document.pointerLockElement) document.exitPointerLock(); bugs.open(); return; }
     if (b.dataset.emote === 'photo') takePhoto();
     else if (b.dataset.emote === 'peace') setPeaceful(!peaceful);
     else startEmote(b.dataset.emote as EmoteKind);

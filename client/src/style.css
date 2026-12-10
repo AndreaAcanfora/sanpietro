@@ -377,3 +377,11 @@ body.touch #p-social .hint2, body.touch #p-social button[data-soc="peace"] { dis
 #race-tools { position: fixed; right: calc(14px + env(safe-area-inset-right)); top: 118px; z-index: 26; display: flex; flex-direction: column; gap: 8px; }
 #race-tools[hidden] { display: none; }
 #race-tools button { width: 40px; height: 40px; border: 0; border-radius: 50%; background: rgba(10,25,40,.85); color: #fff; font: 700 19px system-ui; cursor: pointer; box-shadow: 0 3px 12px rgba(0,0,0,.35); }
+
+#bug-panel { position: fixed; left: 50%; top: 50%; transform: translate(-50%,-50%); z-index: 40; width: min(92vw, 420px); background: rgba(10,25,40,.95); color: #fff; border-radius: 16px; padding: 16px; font: 15px system-ui; box-shadow: 0 8px 32px rgba(0,0,0,.5); }
+#bug-panel[hidden] { display: none; }
+#bug-panel h3 { margin: 0 0 6px; }
+#bug-panel textarea { width: 100%; box-sizing: border-box; border-radius: 10px; border: 0; padding: 10px; font: 15px system-ui; }
+#bug-panel .row { display: flex; gap: 8px; margin-top: 10px; }
+#bug-panel button { flex: 1; border: 0; border-radius: 10px; padding: 11px; font: 600 15px system-ui; cursor: pointer; }
+#bug-send { background: #ffd23f; }

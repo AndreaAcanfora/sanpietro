@@ -24,6 +24,9 @@
  *                                there by the server (the seat it assigned), never taken from the client.
  *                                Presence (players, poses with the character picked `c`, carried objects) and chat are relayed, not stored.
  * GET  /state                    current edits (JSON)
+ * POST /bug-report               { text, x, z, yaw, hours, name, ua, screen, shot } (roadmap 13): stored in
+ *                                table bug_reports; GET /admin/bug-reports lists them (admin token), and
+ *                                scripts/fetch_bug_reports.mjs downloads them into a bug-reports/ folder.
  * POST /auth/google              { credential } (a Google ID token, client/src/account.ts) → { token, profile }: a session
  *                                for this device and the account's profile (null if it has none yet). Needs GOOGLE_CLIENT_ID.
  * GET  /profile, PUT /profile    { name, character } of the signed-in account (header Authorization: Bearer <token>)
@@ -155,6 +158,7 @@ export class Island extends DurableObject<Env> {
   private ipAdds = new Map<string, number[]>();
   private ipSignIns = new Map<string, number[]>();
   private profileSaves = new Map<string, number[]>();
+  private ipBugs = new Map<string, number[]>();
   private keys?: KeyLookup;
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -166,6 +170,7 @@ export class Island extends DurableObject<Env> {
       // sessions by the hash of their token (a copy of the database cannot be used to sign in)
       ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS accounts (uid TEXT PRIMARY KEY, name TEXT, character TEXT, updated INTEGER)`);
       ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, uid TEXT, created INTEGER, seen INTEGER)`);
+      ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS bug_reports (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, ip TEXT, report TEXT)`);
       const cols = [...ctx.storage.sql.exec<{ name: string }>(`PRAGMA table_info(ops)`)].map((c) => c.name);
       if (!cols.includes('ip')) ctx.storage.sql.exec(`ALTER TABLE ops ADD COLUMN ip TEXT`);
       for (const r of ctx.storage.sql.exec<{ v: string }>(`SELECT v FROM kv WHERE k = 'time'`)) this.time = JSON.parse(r.v);
@@ -213,6 +218,22 @@ export class Island extends DurableObject<Env> {
       return new Response(null, { status: 101, webSocket: client });
     }
     if (url.pathname === '/state') return Response.json(this.edits, { headers: cors });
+    if (url.pathname === '/bug-report' && req.method === 'POST') {
+      const ip = await ipHash(req, this.env.IP_SALT ?? 'sanpietro');
+      if (!take(this.ipBugs, ip, 3600000, 10, Date.now())) return reply({ error: 'rate' }, 429);
+      const raw = await req.text().catch(() => '');
+      if (raw.length > 700_000) return reply({ error: 'too large' }, 413);
+      let r: Record<string, unknown>;
+      try { r = JSON.parse(raw) as Record<string, unknown>; } catch { return reply({ error: 'json' }, 400); }
+      const clean = {
+        text: clip(r.text, 1000), x: fin(r.x, 30000) ? r.x : null, z: fin(r.z, 30000) ? r.z : null,
+        yaw: fin(r.yaw, 100) ? r.yaw : null, hours: fin(r.hours, 24) ? r.hours : null,
+        name: clip(r.name, 40), ua: clip(r.ua, 200), screen: clip(r.screen, 20),
+        shot: typeof r.shot === 'string' && r.shot.startsWith('data:image/jpeg;base64,') ? r.shot : '',
+      };
+      this.ctx.storage.sql.exec('INSERT INTO bug_reports (ts, ip, report) VALUES (?, ?, ?)', Date.now(), ip, JSON.stringify(clean));
+      return reply({ ok: true });
+    }
     if (url.pathname === '/auth/google' && req.method === 'POST') return this.signIn(req);
     if (url.pathname === '/auth/logout' && req.method === 'POST') {
       const s = await this.session(req);
@@ -231,6 +252,13 @@ export class Island extends DurableObject<Env> {
     }
     if (url.pathname.startsWith('/admin/')) {
       if (!isAdmin(bearer(req), this.env.ADMIN_TOKEN)) return new Response('forbidden', { status: 403, headers: cors });
+      if (url.pathname === '/admin/bug-reports') {
+        const limit = Math.min(Number(url.searchParams.get('limit') ?? 200), 1000);
+        const rows = [...this.ctx.storage.sql.exec<{ id: number; ts: number; report: string }>(
+          'SELECT id, ts, report FROM bug_reports ORDER BY id DESC LIMIT ?', limit)]
+          .map((r) => ({ id: r.id, ts: r.ts, ...JSON.parse(r.report) }));
+        return Response.json(rows, { headers: cors });
+      }
       if (url.pathname === '/admin/log') {
         const limit = Math.min(Number(url.searchParams.get('limit') ?? 200), 5000);
         const rows = [...this.ctx.storage.sql.exec('SELECT id, ts, name, ip, op FROM ops ORDER BY id DESC LIMIT ?', limit)];
