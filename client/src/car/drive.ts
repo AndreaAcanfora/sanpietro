@@ -858,20 +858,32 @@ export class Driving {
   }
 
   // ---------------------------------------------------------------------------------------------- phones
+  private gyroSeen = 0;
   private async toggleGyro(btn: HTMLButtonElement) {
-    if (!this.gyro) {
-      const dm = DeviceMotionEvent as unknown as { requestPermission?: () => Promise<string> };
-      if (dm.requestPermission) {
-        try { if (await dm.requestPermission() !== 'granted') { this.flash('Giroscopio: permesso negato'); return; } }
-        catch { this.flash('Giroscopio non disponibile'); return; }
-      }
-      this.gyro = true; this.gyroTilt = 0;
-      this.flash('📱 Giroscopio attivo: inclina il telefono per sterzare, joystick solo gas e freno');
-    } else {
+    if (this.gyro) {
       this.gyro = false; this.steerIn = 0;
+      btn.classList.remove('active');
       this.flash('Giroscopio spento: sterzi col joystick');
+      return;
     }
-    btn.classList.toggle('active', this.gyro);
+    // iOS asks permission from a tap; some browsers expose it on orientation, some on motion, some not at all
+    for (const ev of [DeviceOrientationEvent, DeviceMotionEvent] as unknown as { requestPermission?: () => Promise<string> }[]) {
+      if (typeof ev?.requestPermission === 'function') {
+        try {
+          if (await ev.requestPermission() !== 'granted') { this.flash('Giroscopio: permesso negato nelle impostazioni del browser'); return; }
+          break;
+        } catch { /* try the other one, then just listen */ }
+      }
+    }
+    this.gyro = true; this.gyroTilt = 0; this.gyroSeen = 0;
+    btn.classList.add('active');
+    this.flash('📱 Giroscopio attivo: inclina il telefono per sterzare, joystick solo gas e freno');
+    setTimeout(() => {
+      if (this.gyro && this.gyroSeen === 0) {
+        this.gyro = false; btn.classList.remove('active');
+        this.flash('Giroscopio non disponibile in questo browser: prova Safari/Chrome aggiornati');
+      }
+    }, 2500);
   }
 
   private touchUi() {
@@ -889,12 +901,27 @@ export class Driving {
     b('t-hb', 'Ⓟ', () => { this.handHeld = true; }, () => { this.handHeld = false; });
     b('t-horn', '📯', () => { this.horn = true; }, () => { this.horn = false; });
     b('t-lights', '💡', () => { if (this.seated) this.toggleLights(); });
-    const gyroBtn = b('t-gyro', '📱', () => { void this.toggleGyro(gyroBtn); });
+    const gyroBtn = document.createElement('button');
+    gyroBtn.id = 't-gyro'; gyroBtn.className = 'tb'; gyroBtn.textContent = '📱';
+    gyroBtn.addEventListener('click', () => { this.audio.resume(); void this.toggleGyro(gyroBtn); });
+    document.body.appendChild(gyroBtn);
+    this.ui.gyro = gyroBtn;
     addEventListener('devicemotion', (e) => {
       if (!this.gyro) return;
       const a = e.accelerationIncludingGravity;
-      if (a && a.x !== null && a.y !== null)
+      if (a && a.x !== null && a.y !== null) {
+        this.gyroSeen++;
         this.gyroTilt = gyroSteer(a.x, a.y, screen.orientation?.angle ?? 0);
+      }
+    });
+    addEventListener('deviceorientation', (e) => {
+      if (!this.gyro || e.gamma === null || e.beta === null) return;
+      this.gyroSeen++;
+      const angle = screen.orientation?.angle ?? 0;
+      const tiltDeg = angle === 90 ? -e.beta : angle === 270 || angle === -90 ? e.beta : angle === 180 ? -e.gamma : e.gamma;
+      const tilt = tiltDeg * Math.PI / 180;
+      const s = Math.sign(tilt) * Math.max(0, (Math.abs(tilt) - 0.05) / 0.44);
+      this.gyroTilt = Math.max(-1, Math.min(1, -s)) || 0;
     });
   }
 }
