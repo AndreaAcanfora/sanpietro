@@ -168,6 +168,241 @@ def _sign_keep_right(n=256):
     return im
 
 
+def _arrow(d, pts, width, color):
+    """Freccia a linea spessa lungo pts, punta orientata sull'ultimo tratto."""
+    d.line(pts, fill=color, width=width, joint="curve")
+    (x0, y0), (x1, y1) = pts[-2], pts[-1]
+    ang = math.atan2(y1 - y0, x1 - x0)
+    L, W = width * 2.2, width * 1.1
+    tip = (x1 + L * 0.45 * math.cos(ang), y1 + L * 0.45 * math.sin(ang))
+    base = (x1 - L * 0.45 * math.cos(ang), y1 - L * 0.45 * math.sin(ang))
+    px, py = -math.sin(ang), math.cos(ang)
+    d.polygon([tip, (base[0] + W * px, base[1] + W * py), (base[0] - W * px, base[1] - W * py)], fill=color)
+
+
+def _centred_text(d, n, txt, f, fill, y=None):
+    w = d.textlength(txt, font=f)
+    d.text(((n - w) / 2, (n / 2 - f.size / 2) if y is None else y), txt, font=f, fill=fill)
+
+
+def _blue_disc(n=256):
+    """Disco blu con bordo bianco (segnali di obbligo)."""
+    im = Image.new("RGBA", (n, n), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.ellipse([1, 1, n - 2, n - 2], fill=(240, 240, 236, 255))
+    d.ellipse([10, 10, n - 11, n - 11], fill=(24, 74, 160, 255))
+    return im, d
+
+
+def _white_disc_red_ring(n=256):
+    """Disco bianco con anello rosso (divieti / limiti)."""
+    im = Image.new("RGBA", (n, n), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.ellipse([1, 1, n - 2, n - 2], fill=(200, 28, 28, 255))
+    d.ellipse([24, 24, n - 25, n - 25], fill=(245, 245, 242, 255))
+    return im, d
+
+
+def _blue_square(n=256):
+    """Quadrato blu con bordo bianco (segnali di indicazione)."""
+    im = Image.new("RGBA", (n, n), (24, 74, 160, 255))
+    d = ImageDraw.Draw(im)
+    d.rectangle([5, 5, n - 6, n - 6], outline=(245, 245, 242, 255), width=4)
+    return im, d
+
+
+def _sign_stop(n=256):
+    """STOP (Fig. II 37): ottagono rosso, scritta bianca."""
+    im = Image.new("RGBA", (n, n), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    c, r = n / 2, n * 0.47
+    pts = [(c + r * math.cos(math.pi / 8 + k * math.pi / 4), c + r * math.sin(math.pi / 8 + k * math.pi / 4)) for k in range(8)]
+    d.polygon(pts, fill=(200, 28, 28, 255))
+    pts2 = [(c + r * 0.88 * math.cos(math.pi / 8 + k * math.pi / 4), c + r * 0.88 * math.sin(math.pi / 8 + k * math.pi / 4)) for k in range(8)]
+    d.polygon(pts2, outline=(245, 245, 242, 255), width=3)
+    _centred_text(d, n, "STOP", _font("LiberationSans-Bold.ttf", int(n * 0.22)), (245, 245, 242, 255))
+    return im
+
+
+def _sign_give_way(n=256):
+    """Dare precedenza (Fig. II 36): triangolo rovesciato, bordo rosso, centro bianco."""
+    im = Image.new("RGBA", (n, n), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.polygon([(n * 0.06, n * 0.08), (n * 0.94, n * 0.08), (n * 0.5, n * 0.92)], fill=(200, 28, 28, 255))
+    d.polygon([(n * 0.16, n * 0.16), (n * 0.84, n * 0.16), (n * 0.5, n * 0.84)], fill=(245, 245, 242, 255))
+    return im
+
+
+def _sign_no_entry(n=256):
+    """Divieto di accesso (Fig. II 47): disco rosso, barra bianca."""
+    im = Image.new("RGBA", (n, n), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.ellipse([2, 2, n - 3, n - 3], fill=(200, 28, 28, 255))
+    d.rectangle([n * 0.18, n * 0.44, n * 0.82, n * 0.56], fill=(245, 245, 242, 255))
+    return im
+
+
+def _sign_no_transit(n=256):
+    """Divieto di transito (Fig. II 46): disco bianco, anello rosso."""
+    return _white_disc_red_ring(n)[0]
+
+
+def _sign_no_parking(n=256):
+    """Divieto di sosta (Fig. II 74): disco blu, anello rosso, una barra rossa."""
+    im, d = _blue_disc(n)
+    d.ellipse([1, 1, n - 2, n - 2], outline=(200, 28, 28, 255), width=int(n * 0.09))
+    d.line([(n * 0.2, n * 0.2), (n * 0.8, n * 0.8)], fill=(200, 28, 28, 255), width=int(n * 0.09))
+    return im
+
+
+def _sign_no_stopping(n=256):
+    """Divieto di fermata (Fig. II 75): disco blu, anello rosso, croce rossa."""
+    im, d = _blue_disc(n)
+    d.ellipse([1, 1, n - 2, n - 2], outline=(200, 28, 28, 255), width=int(n * 0.09))
+    d.line([(n * 0.2, n * 0.2), (n * 0.8, n * 0.8)], fill=(200, 28, 28, 255), width=int(n * 0.09))
+    d.line([(n * 0.8, n * 0.2), (n * 0.2, n * 0.8)], fill=(200, 28, 28, 255), width=int(n * 0.09))
+    return im
+
+
+def _sign_speed(txt, n=256):
+    """Limite massimo di velocità (Fig. II 50): numero nero su disco bianco con anello rosso."""
+    im, d = _white_disc_red_ring(n)
+    _centred_text(d, n, txt, _font("LiberationSans-Bold.ttf", int(n * 0.34)), (20, 20, 20, 255))
+    return im
+
+
+def _sign_speed_30(n=256):
+    return _sign_speed("30", n)
+
+
+def _sign_speed_50(n=256):
+    return _sign_speed("50", n)
+
+
+def _sign_keep_left(n=256):
+    """Passaggio obbligatorio a sinistra (speculare di sign_keep_right, Fig. II 82/a)."""
+    im, d = _blue_disc(n)
+    c = n / 2
+    _arrow(d, [(c + n * 0.16, c - n * 0.2), (c - n * 0.16, c + n * 0.16)], int(n * 0.075), (245, 245, 242, 255))
+    return im
+
+
+def _sign_ahead_only(n=256):
+    """Passaggio obbligatorio dritto (Fig. II 81): freccia bianca verso l'alto."""
+    im, d = _blue_disc(n)
+    c = n / 2
+    _arrow(d, [(c, c + n * 0.28), (c, c - n * 0.28)], int(n * 0.075), (245, 245, 242, 255))
+    return im
+
+
+def _sign_turn_left(n=256):
+    """Svolta obbligatoria a sinistra (Fig. II 80/a)."""
+    im, d = _blue_disc(n)
+    c = n / 2
+    _arrow(d, [(c, c + n * 0.3), (c, c - n * 0.05), (c - n * 0.28, c - n * 0.05)], int(n * 0.07), (245, 245, 242, 255))
+    return im
+
+
+def _sign_turn_right(n=256):
+    """Svolta obbligatoria a destra (Fig. II 80/b)."""
+    im, d = _blue_disc(n)
+    c = n / 2
+    _arrow(d, [(c, c + n * 0.3), (c, c - n * 0.05), (c + n * 0.28, c - n * 0.05)], int(n * 0.07), (245, 245, 242, 255))
+    return im
+
+
+def _sign_no_turn(left, n=256):
+    """Divieto di svolta (Fig. II 62/63): freccia nera su disco bianco, barra rossa."""
+    im, d = _white_disc_red_ring(n)
+    c = n / 2
+    s = -1 if left else 1
+    _arrow(d, [(c, c + n * 0.24), (c, c - n * 0.02), (c + s * n * 0.2, c - n * 0.02)], int(n * 0.055), (20, 20, 20, 255))
+    d.line([(n * 0.2, n * 0.2), (n * 0.8, n * 0.8)], fill=(200, 28, 28, 255), width=int(n * 0.07))
+    return im
+
+
+def _sign_no_left_turn(n=256):
+    return _sign_no_turn(True, n)
+
+
+def _sign_no_right_turn(n=256):
+    return _sign_no_turn(False, n)
+
+
+def _sign_danger_bend(n=256):
+    """Pericolo: svolta / curve (Fig. II 1): triangolo rosso, freccia nera piegata."""
+    im = Image.new("RGBA", (n, n), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.polygon([(n * 0.5, n * 0.06), (n * 0.94, n * 0.88), (n * 0.06, n * 0.88)], fill=(200, 28, 28, 255))
+    d.polygon([(n * 0.5, n * 0.2), (n * 0.82, n * 0.8), (n * 0.18, n * 0.8)], fill=(245, 245, 242, 255))
+    c = n / 2
+    _arrow(d, [(c - n * 0.12, c + n * 0.26), (c - n * 0.12, c - n * 0.02), (c + n * 0.18, c - n * 0.02)], int(n * 0.055), (20, 20, 20, 255))
+    return im
+
+
+def _sign_parking(n=256):
+    """Parcheggio (Fig. II 76): P bianca su quadrato blu."""
+    im, d = _blue_square(n)
+    _centred_text(d, n, "P", _font("LiberationSans-Bold.ttf", int(n * 0.55)), (245, 245, 242, 255))
+    return im
+
+
+def _sign_pedestrian_crossing(n=256):
+    """Attraversamento pedonale (Fig. II 84): pedone stilizzato e strisce, su quadrato blu."""
+    im, d = _blue_square(n)
+    for k in range(4):
+        x = n * (0.22 + k * 0.16)
+        d.rectangle([x, n * 0.68, x + n * 0.08, n * 0.86], fill=(245, 245, 242, 255))
+    c = n * 0.5
+    d.ellipse([c - n * 0.05, n * 0.2, c + n * 0.05, n * 0.3], fill=(20, 20, 20, 255))
+    d.line([(c, n * 0.3), (c, n * 0.52)], fill=(20, 20, 20, 255), width=int(n * 0.04))
+    d.line([(c, n * 0.36), (c - n * 0.09, n * 0.48)], fill=(20, 20, 20, 255), width=int(n * 0.035))
+    d.line([(c, n * 0.36), (c + n * 0.09, n * 0.44)], fill=(20, 20, 20, 255), width=int(n * 0.035))
+    d.line([(c, n * 0.52), (c - n * 0.08, n * 0.66)], fill=(20, 20, 20, 255), width=int(n * 0.035))
+    d.line([(c, n * 0.52), (c + n * 0.08, n * 0.66)], fill=(20, 20, 20, 255), width=int(n * 0.035))
+    return im
+
+
+def _sign_one_way(w=512, h=256):
+    """Senso unico (Fig. II 83): freccia bianca su rettangolo blu, 2:1."""
+    im = Image.new("RGBA", (w, h), (24, 74, 160, 255))
+    d = ImageDraw.Draw(im)
+    d.rectangle([5, 5, w - 6, h - 6], outline=(245, 245, 242, 255), width=4)
+    _arrow(d, [(w * 0.18, h / 2), (w * 0.82, h / 2)], int(h * 0.19), (245, 245, 242, 255))
+    return im
+
+
+def _sign_dead_end(n=256):
+    """Strada senza uscita (Fig. II 89): strada bianca a T con barra rossa in cima."""
+    im, d = _blue_square(n)
+    d.rectangle([n * 0.46, n * 0.3, n * 0.54, n * 0.82], fill=(245, 245, 242, 255))
+    d.rectangle([n * 0.22, n * 0.22, n * 0.78, n * 0.3], fill=(200, 28, 28, 255))
+    return im
+
+
+def _sign_ztl(n=256):
+    """Zona traffico limitato: pannello bianco con bordo rosso e scritta ZTL."""
+    im = Image.new("RGBA", (n, n), (245, 245, 242, 255))
+    d = ImageDraw.Draw(im)
+    d.rectangle([4, 4, n - 5, n - 5], outline=(200, 28, 28, 255), width=7)
+    _centred_text(d, n, "ZTL", _font("LiberationSans-Bold.ttf", int(n * 0.3)), (20, 20, 20, 255), y=n * 0.22)
+    _centred_text(d, n, "ZONA TRAFFICO", _font("LiberationSans-Bold.ttf", int(n * 0.09)), (20, 20, 20, 255), y=n * 0.58)
+    _centred_text(d, n, "LIMITATO", _font("LiberationSans-Bold.ttf", int(n * 0.09)), (20, 20, 20, 255), y=n * 0.68)
+    return im
+
+
+def _sign_bus_stop(n=256):
+    """Fermata autobus: autobus stilizzato bianco e scritta BUS, su quadrato blu."""
+    im, d = _blue_square(n)
+    d.rounded_rectangle([n * 0.2, n * 0.24, n * 0.8, n * 0.62], radius=10, fill=(245, 245, 242, 255))
+    d.rectangle([n * 0.26, n * 0.3, n * 0.74, n * 0.44], fill=(24, 74, 160, 255))
+    d.ellipse([n * 0.28, n * 0.56, n * 0.36, n * 0.64], fill=(20, 20, 20, 255))
+    d.ellipse([n * 0.64, n * 0.56, n * 0.72, n * 0.64], fill=(20, 20, 20, 255))
+    _centred_text(d, n, "BUS", _font("LiberationSans-Bold.ttf", int(n * 0.16)), (245, 245, 242, 255), y=n * 0.68)
+    return im
+
+
+
 
 def _granite_speckle(n=512):
     """speckled grey granite (IMG_4349): light grey ground, grains of black mica, dark grey and white quartz a few
@@ -217,6 +452,48 @@ MATERIALS.update({
     "concrete_bench": PBRMaterial(name="concrete_bench", baseColorFactor=[196, 192, 184, 255], metallicFactor=0.0, roughnessFactor=0.9),
     "sign_keep_right": PBRMaterial(name="sign_keep_right", baseColorTexture=_sign_keep_right(), alphaMode="MASK", alphaCutoff=0.5,
                                    metallicFactor=0.0, roughnessFactor=0.6, doubleSided=True),
+   "sign_stop": PBRMaterial(name="sign_stop", baseColorTexture=_sign_stop(), alphaMode="MASK", alphaCutoff=0.5,
+                            metallicFactor=0.0, roughnessFactor=0.6, doubleSided=True),
+   "sign_give_way": PBRMaterial(name="sign_give_way", baseColorTexture=_sign_give_way(), alphaMode="MASK", alphaCutoff=0.5,
+                                 metallicFactor=0.0, roughnessFactor=0.6, doubleSided=True),
+   "sign_no_entry": PBRMaterial(name="sign_no_entry", baseColorTexture=_sign_no_entry(), alphaMode="MASK", alphaCutoff=0.5,
+                                metallicFactor=0.0, roughnessFactor=0.6, doubleSided=True),
+   "sign_no_transit": PBRMaterial(name="sign_no_transit", baseColorTexture=_sign_no_transit(), alphaMode="MASK", alphaCutoff=0.5,
+                                  metallicFactor=0.0, roughnessFactor=0.6, doubleSided=True),
+   "sign_no_parking": PBRMaterial(name="sign_no_parking", baseColorTexture=_sign_no_parking(), alphaMode="MASK", alphaCutoff=0.5,
+                                  metallicFactor=0.0, roughnessFactor=0.6, doubleSided=True),
+   "sign_no_stopping": PBRMaterial(name="sign_no_stopping", baseColorTexture=_sign_no_stopping(), alphaMode="MASK", alphaCutoff=0.5,
+                                   metallicFactor=0.0, roughnessFactor=0.6, doubleSided=True),
+   "sign_speed_30": PBRMaterial(name="sign_speed_30", baseColorTexture=_sign_speed_30(), alphaMode="MASK", alphaCutoff=0.5,
+                                metallicFactor=0.0, roughnessFactor=0.6, doubleSided=True),
+   "sign_speed_50": PBRMaterial(name="sign_speed_50", baseColorTexture=_sign_speed_50(), alphaMode="MASK", alphaCutoff=0.5,
+                                metallicFactor=0.0, roughnessFactor=0.6, doubleSided=True),
+   "sign_keep_left": PBRMaterial(name="sign_keep_left", baseColorTexture=_sign_keep_left(), alphaMode="MASK", alphaCutoff=0.5,
+                                 metallicFactor=0.0, roughnessFactor=0.6, doubleSided=True),
+   "sign_ahead_only": PBRMaterial(name="sign_ahead_only", baseColorTexture=_sign_ahead_only(), alphaMode="MASK", alphaCutoff=0.5,
+                                  metallicFactor=0.0, roughnessFactor=0.6, doubleSided=True),
+   "sign_turn_left": PBRMaterial(name="sign_turn_left", baseColorTexture=_sign_turn_left(), alphaMode="MASK", alphaCutoff=0.5,
+                                 metallicFactor=0.0, roughnessFactor=0.6, doubleSided=True),
+   "sign_turn_right": PBRMaterial(name="sign_turn_right", baseColorTexture=_sign_turn_right(), alphaMode="MASK", alphaCutoff=0.5,
+                                  metallicFactor=0.0, roughnessFactor=0.6, doubleSided=True),
+   "sign_no_left_turn": PBRMaterial(name="sign_no_left_turn", baseColorTexture=_sign_no_left_turn(), alphaMode="MASK", alphaCutoff=0.5,
+                                    metallicFactor=0.0, roughnessFactor=0.6, doubleSided=True),
+   "sign_no_right_turn": PBRMaterial(name="sign_no_right_turn", baseColorTexture=_sign_no_right_turn(), alphaMode="MASK", alphaCutoff=0.5,
+                                     metallicFactor=0.0, roughnessFactor=0.6, doubleSided=True),
+   "sign_danger_bend": PBRMaterial(name="sign_danger_bend", baseColorTexture=_sign_danger_bend(), alphaMode="MASK", alphaCutoff=0.5,
+                                   metallicFactor=0.0, roughnessFactor=0.6, doubleSided=True),
+   "sign_parking": PBRMaterial(name="sign_parking", baseColorTexture=_sign_parking(), alphaMode="MASK", alphaCutoff=0.5,
+                               metallicFactor=0.0, roughnessFactor=0.6, doubleSided=True),
+   "sign_pedestrian_crossing": PBRMaterial(name="sign_pedestrian_crossing", baseColorTexture=_sign_pedestrian_crossing(), alphaMode="MASK", alphaCutoff=0.5,
+                                           metallicFactor=0.0, roughnessFactor=0.6, doubleSided=True),
+   "sign_one_way": PBRMaterial(name="sign_one_way", baseColorTexture=_sign_one_way(), alphaMode="MASK", alphaCutoff=0.5,
+                               metallicFactor=0.0, roughnessFactor=0.6, doubleSided=True),
+   "sign_dead_end": PBRMaterial(name="sign_dead_end", baseColorTexture=_sign_dead_end(), alphaMode="MASK", alphaCutoff=0.5,
+                                metallicFactor=0.0, roughnessFactor=0.6, doubleSided=True),
+   "sign_ztl": PBRMaterial(name="sign_ztl", baseColorTexture=_sign_ztl(), alphaMode="MASK", alphaCutoff=0.5,
+                           metallicFactor=0.0, roughnessFactor=0.6, doubleSided=True),
+   "sign_bus_stop": PBRMaterial(name="sign_bus_stop", baseColorTexture=_sign_bus_stop(), alphaMode="MASK", alphaCutoff=0.5,
+                                metallicFactor=0.0, roughnessFactor=0.6, doubleSided=True),
     "stripes_yb": PBRMaterial(name="stripes_yb", baseColorTexture=_stripes_yb(), metallicFactor=0.0, roughnessFactor=0.7),
     "wood_weathered": PBRMaterial(name="wood_weathered", baseColorTexture=_wood_weathered(), metallicFactor=0.0, roughnessFactor=0.9),
     "canvas_brown": PBRMaterial(name="canvas_brown", baseColorFactor=[70, 58, 48, 255], metallicFactor=0.0, roughnessFactor=0.9, doubleSided=True),
@@ -1480,6 +1757,126 @@ def sign_keep_right() -> Model:
     m.add("pole_grey", box(0.06, 0.08, 0.04, (0, 2.0, -0.02)), box(0.06, 0.08, 0.04, (0, 2.4, -0.02)))
     return m
 
+def _pole_sign(mat, w=0.6, h=0.6, y0=1.9, backing="disc"):
+    """Cartello su palo grigio 2,55 m, faccia verso -z, come sign_keep_right.
+    backing "disc": disco grigio dietro il pannello; "box": scatola sottile."""
+    m = Model()
+    m.add("pole_grey", tube([(0, 0, 0), (0, 2.55, 0)], 0.03, 10))
+    y1 = y0 + h
+    m.add(mat, uv_quad((-w / 2, y0, -0.045), (w / 2, y0, -0.045), (w / 2, y1, -0.045), (-w / 2, y1, -0.045),
+                       uv=((1, 0), (0, 0), (0, 1), (1, 1))))
+    if backing == "disc":
+        m.add("pole_grey", disc(w / 2, 0.012, (0, (y0 + y1) / 2, -0.035), axis="z", seg=24))
+    else:
+        m.add("pole_grey", box(w + 0.02, h + 0.02, 0.02, (0, (y0 + y1) / 2, -0.03)))
+    return m
+
+
+def sign_stop() -> Model:
+    """STOP, ottagono 0,60 m a 2,2 m."""
+    return _pole_sign("sign_stop")
+
+
+def sign_give_way() -> Model:
+    """Dare precedenza, triangolo 0,60 m a 2,2 m."""
+    return _pole_sign("sign_give_way")
+
+
+def sign_no_entry() -> Model:
+    """Divieto di accesso."""
+    return _pole_sign("sign_no_entry")
+
+
+def sign_no_transit() -> Model:
+    """Divieto di transito."""
+    return _pole_sign("sign_no_transit")
+
+
+def sign_no_parking() -> Model:
+    """Divieto di sosta."""
+    return _pole_sign("sign_no_parking")
+
+
+def sign_no_stopping() -> Model:
+    """Divieto di fermata."""
+    return _pole_sign("sign_no_stopping")
+
+
+def sign_speed_30() -> Model:
+    """Limite 30 km/h."""
+    return _pole_sign("sign_speed_30")
+
+
+def sign_speed_50() -> Model:
+    """Limite 50 km/h."""
+    return _pole_sign("sign_speed_50")
+
+
+def sign_keep_left() -> Model:
+    """Passaggio obbligatorio a sinistra."""
+    return _pole_sign("sign_keep_left")
+
+
+def sign_ahead_only() -> Model:
+    """Passaggio obbligatorio dritto."""
+    return _pole_sign("sign_ahead_only")
+
+
+def sign_turn_left() -> Model:
+    """Svolta obbligatoria a sinistra."""
+    return _pole_sign("sign_turn_left")
+
+
+def sign_turn_right() -> Model:
+    """Svolta obbligatoria a destra."""
+    return _pole_sign("sign_turn_right")
+
+
+def sign_no_left_turn() -> Model:
+    """Divieto di svolta a sinistra."""
+    return _pole_sign("sign_no_left_turn")
+
+
+def sign_no_right_turn() -> Model:
+    """Divieto di svolta a destra."""
+    return _pole_sign("sign_no_right_turn")
+
+
+def sign_danger_bend() -> Model:
+    """Pericolo: svolta / curve."""
+    return _pole_sign("sign_danger_bend")
+
+
+def sign_parking() -> Model:
+    """Parcheggio, quadrato 0,60 m."""
+    return _pole_sign("sign_parking", backing="box")
+
+
+def sign_pedestrian_crossing() -> Model:
+    """Attraversamento pedonale, quadrato 0,60 m."""
+    return _pole_sign("sign_pedestrian_crossing", backing="box")
+
+
+def sign_one_way() -> Model:
+    """Senso unico, rettangolo 0,80 x 0,40 m."""
+    return _pole_sign("sign_one_way", w=0.8, h=0.4, y0=2.05, backing="box")
+
+
+def sign_dead_end() -> Model:
+    """Strada senza uscita, quadrato 0,60 m."""
+    return _pole_sign("sign_dead_end", backing="box")
+
+
+def sign_ztl() -> Model:
+    """Zona traffico limitato, quadrato 0,60 m."""
+    return _pole_sign("sign_ztl", backing="box")
+
+
+def sign_bus_stop() -> Model:
+    """Fermata autobus, quadrato 0,60 m."""
+    return _pole_sign("sign_bus_stop", backing="box")
+
+
 
 def kerb_nose_striped() -> Model:
     """IMG_4345: the painted nose of the spartitraffico, a half ring of kerb 0.15 m high, 0.2 m wide, yellow and
@@ -1635,6 +2032,27 @@ ASSETS = {
     "planter_round_palm": planter_round_palm,
     "bench_stone_block": bench_stone_block,
     "sign_keep_right": sign_keep_right,
+   "sign_stop": sign_stop,
+   "sign_give_way": sign_give_way,
+   "sign_no_entry": sign_no_entry,
+   "sign_no_transit": sign_no_transit,
+   "sign_no_parking": sign_no_parking,
+   "sign_no_stopping": sign_no_stopping,
+   "sign_speed_30": sign_speed_30,
+   "sign_speed_50": sign_speed_50,
+   "sign_keep_left": sign_keep_left,
+   "sign_ahead_only": sign_ahead_only,
+   "sign_turn_left": sign_turn_left,
+   "sign_turn_right": sign_turn_right,
+   "sign_no_left_turn": sign_no_left_turn,
+   "sign_no_right_turn": sign_no_right_turn,
+   "sign_danger_bend": sign_danger_bend,
+   "sign_parking": sign_parking,
+   "sign_pedestrian_crossing": sign_pedestrian_crossing,
+   "sign_one_way": sign_one_way,
+   "sign_dead_end": sign_dead_end,
+   "sign_ztl": sign_ztl,
+   "sign_bus_stop": sign_bus_stop,
     "kerb_nose_striped": kerb_nose_striped,
     "lamp_lungomare_double": lamp_lungomare_double,
     "lamp_lungomare_swan": lamp_lungomare_swan,
