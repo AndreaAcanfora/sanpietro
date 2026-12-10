@@ -100,7 +100,7 @@ export class RaceMission {
     const mk = (id: string) => { const el = document.createElement('div'); el.id = id; el.hidden = true; document.body.appendChild(el); return el; };
     this.prompt = document.createElement('button');
     this.prompt.id = 'npc-prompt'; this.prompt.hidden = true;
-    this.prompt.textContent = '💬 Parla con Paolino';
+    this.prompt.textContent = matchMedia('(pointer: coarse)').matches ? '💬 Parla con Paolino' : '💬 Premi E per parlare con Paolino';
     this.prompt.onclick = () => this.talk();
     document.body.appendChild(this.prompt);
     this.panel = mk('npc-panel');
@@ -113,6 +113,10 @@ export class RaceMission {
     this.tools.querySelector('#race-cancel')!.addEventListener('click', () => this.cancel());
     addEventListener('keydown', (e) => {
       if (e.code === 'KeyE' && this.nearNpc && this.panel.hidden) this.talk();
+      else if (!this.panel.hidden && (e.code === 'Enter' || e.code === 'Space')) {
+        e.preventDefault();
+        (this.panel.querySelector('#npc-accept') as HTMLButtonElement | null)?.click();
+      }
       if (e.code === 'Escape') this.panel.hidden = true;
     });
   }
@@ -123,6 +127,7 @@ export class RaceMission {
   }
 
   private talk() {
+    if (document.pointerLockElement) document.exitPointerLock();   // mouse back, to click Accetta (or Enter)
     const racing = this.phase === 'racing' || this.phase === 'countdown' || this.phase === 'toStart';
     this.panel.innerHTML =
       `<h3>Paolino</h3>` +
@@ -130,7 +135,7 @@ export class RaceMission {
       `Parti dalla <b>statua</b> in piazza Carlo Emanuele, prendi tutti i <b>checkpoint</b> sulla strada ` +
       `e arrivi a <b>La Caletta</b> nel minor tempo possibile. Al via conto io: tre, due, uno…»</p>` +
       `<p>${this.bestText()}</p>` +
-      `<div class="row"><button id="npc-accept">${racing ? 'Ricomincia la gara' : 'Accetta la gara 🏁'}</button>` +
+      `<div class="row"><button id="npc-accept">${racing ? 'Ricomincia la gara' : 'Accetta la gara 🏁'} (Invio)</button>` +
       `<button id="npc-close">Chiudi</button></div>`;
     this.panel.hidden = false;
     this.panel.querySelector('#npc-close')!.addEventListener('click', () => { this.panel.hidden = true; });
