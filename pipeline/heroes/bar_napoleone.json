@@ -1,0 +1,375 @@
+{
+ "id": "bar_napoleone",
+ "name": "Bar Napoleone",
+ "centre": [
+  3423.53,
+  -694.65
+ ],
+ "street": {
+  "line": [
+   [
+    3419.66,
+    -683.74
+   ],
+   [
+    3426.89,
+    -704.14
+   ]
+  ],
+  "width": 6.0
+ },
+ "radius": 0,
+ "exclude": 0,
+ "balcony_share": 0.0,
+ "benches": false,
+ "wall_lanterns": true,
+ "lantern_points": [
+  [
+   3416.7,
+   -684.37
+  ],
+  [
+   3424.7,
+   -706.93
+  ]
+ ],
+ "osm_names": [],
+ "trees": [],
+ "props": [
+  {
+   "asset": "parasol_square_dark",
+   "x": 3422.18,
+   "z": -688.15,
+   "yaw": -0.341
+  },
+  {
+   "asset": "table_round_beige",
+   "x": 3421.86,
+   "z": -687.26,
+   "yaw": 0.0
+  },
+  {
+   "asset": "chair_textilene_grey",
+   "x": 3421.22,
+   "z": -687.48,
+   "yaw": -1.911
+  },
+  {
+   "asset": "chair_textilene_grey",
+   "x": 3422.5,
+   "z": -687.03,
+   "yaw": 1.23
+  },
+  {
+   "asset": "chair_textilene_grey",
+   "x": 3421.66,
+   "z": -686.67,
+   "yaw": -0.341
+  },
+  {
+   "asset": "table_round_beige",
+   "x": 3422.5,
+   "z": -689.05,
+   "yaw": 0.0
+  },
+  {
+   "asset": "chair_textilene_grey",
+   "x": 3421.86,
+   "z": -689.28,
+   "yaw": -1.911
+  },
+  {
+   "asset": "chair_textilene_grey",
+   "x": 3423.14,
+   "z": -688.82,
+   "yaw": 1.23
+  },
+  {
+   "asset": "chair_textilene_grey",
+   "x": 3422.7,
+   "z": -689.63,
+   "yaw": 2.801
+  },
+  {
+   "asset": "parasol_square_dark",
+   "x": 3423.52,
+   "z": -691.92,
+   "yaw": -0.341
+  },
+  {
+   "asset": "table_round_beige",
+   "x": 3423.2,
+   "z": -691.03,
+   "yaw": 0.0
+  },
+  {
+   "asset": "chair_textilene_grey",
+   "x": 3422.56,
+   "z": -691.25,
+   "yaw": -1.911
+  },
+  {
+   "asset": "chair_textilene_grey",
+   "x": 3423.84,
+   "z": -690.8,
+   "yaw": 1.23
+  },
+  {
+   "asset": "chair_textilene_grey",
+   "x": 3422.99,
+   "z": -690.44,
+   "yaw": -0.341
+  },
+  {
+   "asset": "table_round_beige",
+   "x": 3423.83,
+   "z": -692.82,
+   "yaw": 0.0
+  },
+  {
+   "asset": "chair_textilene_grey",
+   "x": 3423.19,
+   "z": -693.05,
+   "yaw": -1.911
+  },
+  {
+   "asset": "chair_textilene_grey",
+   "x": 3424.47,
+   "z": -692.59,
+   "yaw": 1.23
+  },
+  {
+   "asset": "chair_textilene_grey",
+   "x": 3424.04,
+   "z": -693.4,
+   "yaw": 2.801
+  },
+  {
+   "asset": "parasol_square_dark",
+   "x": 3424.85,
+   "z": -695.69,
+   "yaw": -0.341
+  },
+  {
+   "asset": "table_round_beige",
+   "x": 3424.54,
+   "z": -694.8,
+   "yaw": 0.0
+  },
+  {
+   "asset": "chair_textilene_grey",
+   "x": 3423.89,
+   "z": -695.02,
+   "yaw": -1.911
+  },
+  {
+   "asset": "chair_textilene_grey",
+   "x": 3425.18,
+   "z": -694.57,
+   "yaw": 1.23
+  },
+  {
+   "asset": "chair_textilene_grey",
+   "x": 3424.33,
+   "z": -694.21,
+   "yaw": -0.341
+  },
+  {
+   "asset": "table_round_beige",
+   "x": 3425.17,
+   "z": -696.59,
+   "yaw": 0.0
+  },
+  {
+   "asset": "chair_textilene_grey",
+   "x": 3424.53,
+   "z": -696.82,
+   "yaw": -1.911
+  },
+  {
+   "asset": "chair_textilene_grey",
+   "x": 3425.81,
+   "z": -696.36,
+   "yaw": 1.23
+  },
+  {
+   "asset": "chair_textilene_grey",
+   "x": 3425.38,
+   "z": -697.17,
+   "yaw": 2.801
+  },
+  {
+   "asset": "parasol_square_dark",
+   "x": 3426.19,
+   "z": -699.46,
+   "yaw": -0.341
+  },
+  {
+   "asset": "table_round_beige",
+   "x": 3425.87,
+   "z": -698.57,
+   "yaw": 0.0
+  },
+  {
+   "asset": "chair_textilene_grey",
+   "x": 3425.23,
+   "z": -698.79,
+   "yaw": -1.911
+  },
+  {
+   "asset": "chair_textilene_grey",
+   "x": 3426.51,
+   "z": -698.34,
+   "yaw": 1.23
+  },
+  {
+   "asset": "chair_textilene_grey",
+   "x": 3425.66,
+   "z": -697.98,
+   "yaw": -0.341
+  },
+  {
+   "asset": "table_round_beige",
+   "x": 3426.51,
+   "z": -700.36,
+   "yaw": 0.0
+  },
+  {
+   "asset": "chair_textilene_grey",
+   "x": 3425.87,
+   "z": -700.59,
+   "yaw": -1.911
+  },
+  {
+   "asset": "chair_textilene_grey",
+   "x": 3427.15,
+   "z": -700.13,
+   "yaw": 1.23
+  },
+  {
+   "asset": "chair_textilene_grey",
+   "x": 3426.71,
+   "z": -700.94,
+   "yaw": 2.801
+  },
+  {
+   "asset": "planter_box_hedge",
+   "x": 3424.45,
+   "z": -685.86,
+   "yaw": 1.23
+  },
+  {
+   "asset": "planter_box_hedge",
+   "x": 3424.85,
+   "z": -687.0,
+   "yaw": 1.23
+  },
+  {
+   "asset": "planter_box_hedge",
+   "x": 3425.25,
+   "z": -688.13,
+   "yaw": 1.23
+  },
+  {
+   "asset": "planter_box_hedge",
+   "x": 3428.05,
+   "z": -696.04,
+   "yaw": 1.23
+  },
+  {
+   "asset": "planter_box_hedge",
+   "x": 3428.45,
+   "z": -697.17,
+   "yaw": 1.23
+  },
+  {
+   "asset": "planter_box_hedge",
+   "x": 3428.86,
+   "z": -698.31,
+   "yaw": 1.23
+  },
+  {
+   "asset": "planter_box_hedge",
+   "x": 3429.26,
+   "z": -699.44,
+   "yaw": 1.23
+  },
+  {
+   "asset": "planter_box_hedge",
+   "x": 3429.66,
+   "z": -700.57,
+   "yaw": 1.23
+  },
+  {
+   "asset": "planter_box_hedge",
+   "x": 3419.91,
+   "z": -686.84,
+   "yaw": -0.341
+  },
+  {
+   "asset": "planter_box_hedge",
+   "x": 3425.56,
+   "z": -702.76,
+   "yaw": -0.341
+  },
+  {
+   "asset": "planter_box_hedge",
+   "x": 3421.04,
+   "z": -686.43,
+   "yaw": -0.341
+  },
+  {
+   "asset": "planter_box_hedge",
+   "x": 3426.69,
+   "z": -702.36,
+   "yaw": -0.341
+  },
+  {
+   "asset": "planter_box_hedge",
+   "x": 3422.17,
+   "z": -686.03,
+   "yaw": -0.341
+  },
+  {
+   "asset": "planter_box_hedge",
+   "x": 3427.82,
+   "z": -701.96,
+   "yaw": -0.341
+  },
+  {
+   "asset": "planter_box_hedge",
+   "x": 3423.3,
+   "z": -685.63,
+   "yaw": -0.341
+  },
+  {
+   "asset": "planter_box_hedge",
+   "x": 3428.95,
+   "z": -701.56,
+   "yaw": -0.341
+  },
+  {
+   "asset": "menu_board_black",
+   "x": 3427.39,
+   "z": -692.67,
+   "yaw": 1.23
+  },
+  {
+   "asset": "menu_board_black",
+   "x": 3420.04,
+   "z": -691.99,
+   "yaw": 1.23
+  }
+ ],
+ "surfaces": [],
+ "sources": [
+  {
+   "photo": "survey:video by the repository owner, Bar Napoleone, 2026-12-10 (reference/to-generate-3d-models/bar-napoleone)",
+   "note": "front of the palazzo (bays, ground floor in stone with arched doors, balustrade balconies, shutters), dehors furniture"
+  },
+  {
+   "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",
+   "note": "the front line and the eave (16 m)"
+  }
+ ]
+}

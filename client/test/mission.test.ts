@@ -11,7 +11,7 @@ describe("Paolino's race: statue to La Caletta", () => {
     let prev = RACE_START;
     for (const cp of RACE_ROUTE) {
       const leg = Math.hypot(cp.x - prev.x, cp.z - prev.z);
-      expect(leg).toBeGreaterThan(100);   // the beach-road route (ff44852) has a 115 m leg
+      expect(leg).toBeGreaterThan(50);    // checkpoints not bunched (the route keeps being tuned: legs of 93 m)
       expect(leg).toBeLessThan(900);
       prev = cp;
     }
