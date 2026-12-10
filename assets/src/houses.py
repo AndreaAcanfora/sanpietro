@@ -280,6 +280,17 @@ def wall_strip(B: Builder, name, a, b, y0, y1, n):
     B.add(name, me)
 
 
+def front_frame(poly, a, b):
+    """The front's corners and axes with s running from the left to the right of someone in the street
+    looking at the front (as in the photo): the spec's edge a->b, swapped when it runs the other way
+    (facing south at a north front, the right hand points west)."""
+    u, n = outward(poly, a, b)
+    if u[0] * n[1] - u[1] * n[0] < 0:
+        a, b = b, a
+        u, n = outward(poly, a, b)
+    return a, b, u, n
+
+
 def build_front(B: Builder, h: dict, f: dict, a, b, u, n, top_at, tex_name, plaster):
     """The surveyed front between footprint corners a and b: textured rectangle with openings cut in, the photo
     continuing on their backs, balconies, bands. Walls outside the photo's rectangle are plaster."""
@@ -452,12 +463,7 @@ def build_house(h: dict, out_dir: Path) -> dict:
             continue
         f = fronts[key]
         a, b = (orig[key[0]], orig[key[1]])
-        # s runs from the left to the right of someone looking at the front (as in the photo): from a to b, or from
-        # b to a if the spec's edge runs the other way
-        u, n = outward(rpoly, a, b)
-        if u[0] * n[1] - u[1] * n[0] < 0:     # facing south at a north front, the right hand points west
-            a, b = b, a
-            u, n = outward(rpoly, a, b)
+        a, b, u, n = front_frame(rpoly, a, b)
         L = float(np.hypot(b[0] - a[0], b[1] - a[1]))
         tex_name = f"facade_{len(textures)}"
         img = front_texture(f, h["walls"])
