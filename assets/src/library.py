@@ -168,6 +168,18 @@ def _sign_keep_right(n=256):
     return im
 
 
+
+def _granite_speckle(n=256):
+    """speckled grey granite (the bench blocks of IMG_4345): light grey with black and white grains"""
+    from PIL import Image
+    rng = np.random.default_rng(21)
+    a = np.full((n, n, 3), 168.0) + rng.normal(0, 7, (n, n, 1))
+    g = rng.random((n, n))
+    a[g < 0.10] *= 0.45
+    a[(g > 0.10) & (g < 0.16)] *= 0.7
+    a[g > 0.94] = np.minimum(255, a[g > 0.94] * 1.25)
+    return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+
 def _stripes_yb(n=256, k=8):
     """yellow and black diagonal stripes of a painted kerb nose"""
     from PIL import Image
@@ -183,6 +195,7 @@ MATERIALS.update({
     "sign_keep_right": PBRMaterial(name="sign_keep_right", baseColorTexture=_sign_keep_right(), alphaMode="MASK", alphaCutoff=0.5,
                                    metallicFactor=0.0, roughnessFactor=0.6, doubleSided=True),
     "stripes_yb": PBRMaterial(name="stripes_yb", baseColorTexture=_stripes_yb(), metallicFactor=0.0, roughnessFactor=0.7),
+    "granite_speckle": PBRMaterial(name="granite_speckle", baseColorTexture=_granite_speckle(), metallicFactor=0.0, roughnessFactor=0.8),
     "pole_grey": PBRMaterial(name="pole_grey", baseColorFactor=[150, 154, 156, 255], metallicFactor=0.5, roughnessFactor=0.45),
     "palm_leaf": PBRMaterial(name="palm_leaf", baseColorFactor=[74, 104, 52, 255], metallicFactor=0.0, roughnessFactor=0.8, doubleSided=True),
 })
@@ -1388,12 +1401,22 @@ def planter_round_palm() -> Model:
 
 
 def bench_stone_block() -> Model:
-    """IMG_4345: bench of the spartitraffico, a light concrete slab on two blocks, no backrest; 1.7 x 0.45 m, seat at
-    0.45 m. Origin at the centre on the ground, the long side along x."""
+    """IMG_4345: bench of the spartitraffico by Bar Napoleone: two blocks of speckled grey granite at the ends
+    (0.5 x 0.46 x 0.45 m, a bolt cap on the outer face) and between them a seat of seven grey steel slats on two
+    cross bars, no backrest; 2.0 m long. Origin at the centre on the ground, the long side along x."""
     m = Model()
-    m.add("concrete_bench", box(1.7, 0.13, 0.46, (0, 0.385, 0)))
-    for sx in (-0.62, 0.62):
-        m.add("concrete_bench", box(0.34, 0.33, 0.4, (sx, 0.165, 0)))
+    L, D, H, B = 2.0, 0.46, 0.45, 0.5
+    for sx in (-1, 1):
+        cx = sx * (L / 2 - B / 2)
+        m.add("granite_speckle", box(B, H - 0.02, D, (cx, (H - 0.02) / 2, 0)))
+        m.add("granite_speckle", box(B - 0.02, 0.02, D - 0.02, (cx, H - 0.01, 0)))          # the top edge eased
+        m.add("dark_iron", disc(0.03, 0.01, (sx * (L / 2 + 0.004), H * 0.55, 0), axis="x", seg=10))
+    inner = L - 2 * B                                       # the steel seat between the blocks
+    for k in range(7):
+        z = -0.18 + k * 0.06
+        m.add("pole_grey", box(inner + 0.06, 0.025, 0.045, (0, 0.405, z)))
+    for sx in (-1, 1):
+        m.add("pole_grey", box(0.05, 0.05, D - 0.06, (sx * (inner / 2 - 0.06), 0.37, 0)))  # cross bars, set into the stone
     return m
 
 

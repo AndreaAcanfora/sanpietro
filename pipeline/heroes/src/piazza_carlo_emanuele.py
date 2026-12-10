@@ -138,7 +138,7 @@ surfaces.append({"material": "basalt", "color": "#4f4c4a", "polygon": [(road_e(z
 # zebra crossings, measured on the orthophoto
 surfaces.append({"material": "zebra", "color": "#e9e8e2", "polygon": [(curb(-630.4), -630.4), (3427.0, -630.4), (3427.0, -624.6), (curb(-624.6), -624.6)]})
 surfaces.append({"material": "zebra", "color": "#e9e8e2", "polygon": [(curb(-669.8), -669.8), (3445.0, -669.8), (3445.0, -664.6), (curb(-664.6), -664.6)]})
-surfaces.append({"material": "zebra", "color": "#e9e8e2", "angle": 90, "polygon": [(3435.6, -680.5), (3440.6, -680.5), (3440.6, -669.8), (3435.6, -669.8)]})
+# (a crossing drawn along the road at x 3436-3441, z -680..-670 does not exist: the owner, December 2026)
 surfaces.append({"material": "zebra", "color": "#e9e8e2", "angle": -17,
                  "polygon": [(3447.5, -724.5), (3466.0, -719.0), (3466.0, -713.5), (3447.5, -719.0)]})
 # flower bed with palms (photos 6, 10, 11): grass oval

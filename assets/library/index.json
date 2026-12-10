@@ -10,9 +10,9 @@
  },
  {
   "name": "bench_stone_block",
-  "triangles": 36,
+  "triangles": 236,
   "size_m": [
-   1.7,
+   2.02,
    0.45,
    0.46
   ]

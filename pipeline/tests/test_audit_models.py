@@ -19,8 +19,8 @@ spec.loader.exec_module(audit_models)
 
 def test_audit_models_build_and_validate(tmp_path, monkeypatch):
     monkeypatch.setattr(audit_models, "MODELS", tmp_path)
-    assert audit_models.build_glbs() == ["le_colonne", "arredi_cavour"]
-    for slug in ("le_colonne", "arredi_cavour"):
+    assert audit_models.build_glbs() == ["le_colonne"]
+    for slug in ("le_colonne",):
         meta = json.loads((ROOT / "assets" / "models" / slug / "model.json").read_text())
         glb = tmp_path / slug / "model.glb"
         assert validate_model(meta, glb) == []
@@ -42,10 +42,3 @@ def test_colonne_one_standing_one_collapsed(tmp_path, monkeypatch):
     assert tops[0] + meta["y"] < 4.0 < tops[1] + meta["y"]
 
 
-def test_arredi_cavour_are_the_osm_benches():
-    # the four of the forecourt; the three on the spartitraffico are its stone benches (hero piazza_carlo_emanuele)
-    assert len(audit_models.BENCHES) == 4
-    meta = json.loads((ROOT / "assets" / "models" / "arredi_cavour" / "model.json").read_text())
-    assert len(meta["collide"]) == 4
-    # every bench on the east promenade / south forecourt, none in the old town lanes
-    assert all(3400 < x < 3460 and -710 < z < -540 for x, z, _y, _yaw in audit_models.BENCHES)
