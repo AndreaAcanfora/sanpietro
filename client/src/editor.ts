@@ -245,6 +245,9 @@ export class Editor {
       shapes.push({ ...local(0, 0), r: 0.36, top });
     } else if (it.asset === 'planter_round_palm') {          // the pot, not the fronds above it
       shapes.push({ ...local(0, 0), r: 0.5, top: p.y + 0.6 });
+    } else if (it.asset === 'monument_carlo_emanuele') {    // the basin ring and the pedestal, not the statue
+      shapes.push({ ...local(0, 0), r: 3.3, top: p.y + 0.47 });
+      shapes.push(...boxSegments(p.x, p.z, p.yaw, [-1.4, -1.4], [1.4, 1.4], p.y + 3.7));
     } else if (it.asset === 'gazebo') {                     // only its four posts
       for (const [u, w] of [[b.min.x, b.min.z], [b.max.x, b.min.z], [b.max.x, b.max.z], [b.min.x, b.max.z]]) {
         const cu = u * 0.97, cw = w * 0.97;

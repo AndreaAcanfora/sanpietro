@@ -225,7 +225,12 @@ async function main() {
       fixed.push({ x: t.x, z: t.z, r: 0.3, top: t.y + 6 });                            // trunk
       if (h.benches && t.bench !== 0) fixed.push({ x: t.x, z: t.z, r: (t.bench ?? 3.3) + 0.25, top: t.y + 0.5 });   // ring bench
     }
-    for (const p of h.props ?? []) {
+    const props = h.props ?? [];
+    props.forEach((p, i) => {                                                        // the chain between two bollards
+      const next = props[i + 1];
+      if (p.chain_to_next && next) fixed.push({ x0: p.x, z0: p.z, x1: next.x, z1: next.z, top: Math.max(p.y, next.y) + 0.8 });
+    });
+    for (const p of props) {
       if (p.kind !== 'flower_bed') continue;                                         // stone kerb of the bed, 0.45 m
       const rx = p.rx ?? 4, rz = p.rz ?? 3, n = 20;
       for (let k = 0; k < n; k++) {
@@ -267,6 +272,7 @@ async function main() {
   editor.setColliders(terrain.colliders);
   buildingStream.colliders = terrain.colliders;
   trees.colliders = terrain.colliders;
+  walls.colliders = terrain.colliders;   // dry-stone walls, fences and hedges of the loaded chunks
   // the others see the player once in the game (Entra), under the name confirmed on the start screen
   let entered = params.has('nointro');
   const sync = syncUrl && syncUrl !== 'off'

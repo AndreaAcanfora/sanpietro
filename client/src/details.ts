@@ -1,4 +1,4 @@
-import type { Circle, Colliders } from './colliders';
+import type { Circle, Colliders, Segment } from './colliders';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -197,11 +197,55 @@ diffuseColor.a = 1.0;
   return mat;
 }
 
+/**
+ * The solid faces of a walls chunk, read back from its geometry (pipeline/build_details.py): every
+ * vertical quad of a dry-stone wall, a masonry wall, a fence or a hedge becomes a segment along its
+ * foot, with the quad's top — so what is drawn is what a walker, and a car, runs into. The concrete
+ * and rock of the port structures are left out: a quay or a pier is a floor with a drop to the sea,
+ * not a wall, and its edge stays open for swimmers climbing out. The kind is COLOR_0.a (see above).
+ * Positions are chunk-local; (ox, oz) is where the chunk sits in the world.
+ */
+export function wallSegments(pos: THREE.BufferAttribute, col: THREE.BufferAttribute | undefined,
+  index: THREE.BufferAttribute | null, ox: number, oz: number): Segment[] {
+  const solid = (a: number) => a > 0.99 || (a > 0.74 && a < 0.82) || (a > 0.47 && a < 0.53) || a < 0.3;
+  const byEnds = new Map<string, Segment>();
+  const n = index ? index.count : pos.count;
+  const at = (k: number) => (index ? index.getX(k) : k);
+  for (let t = 0; t + 2 < n; t += 3) {
+    const vs = [at(t), at(t + 1), at(t + 2)];
+    if (col) {
+      let a = col.getW(vs[0]);
+      if (a > 1.5) a /= 255;                       // COLOR_0 is stored as bytes, normalised in the shader
+      if (!solid(a)) continue;
+    }
+    const ys = vs.map((v) => pos.getY(v));
+    const top = Math.max(...ys);
+    if (top - Math.min(...ys) < 0.3) continue;     // the flat top of a wall, not a face
+    // a face's triangle has two corners over the same (x, z) (bottom and top of one end): two
+    // distinct plan points, the segment. A sloped top has three and is not a face.
+    const plan = new Map<string, [number, number]>();
+    for (const v of vs) {
+      const x = pos.getX(v) + ox, z = pos.getZ(v) + oz;
+      plan.set(`${x.toFixed(2)},${z.toFixed(2)}`, [x, z]);
+    }
+    if (plan.size !== 2) continue;
+    const [[x0, z0], [x1, z1]] = [...plan.values()];
+    if (Math.hypot(x1 - x0, z1 - z0) < 0.05) continue;
+    const key = x0 < x1 || (x0 === x1 && z0 <= z1) ? `${x0},${z0}|${x1},${z1}` : `${x1},${z1}|${x0},${z0}`;
+    const have = byEnds.get(key);
+    if (have) have.top = Math.max(have.top, top);  // the quad's two triangles: the higher end wins
+    else byEnds.set(key, { x0, z0, x1, z1, top });
+  }
+  return [...byEnds.values()];
+}
+
 export class Walls {
   readonly group = new THREE.Group();
   private loaded = new Map<string, THREE.Object3D | 'loading'>();
   private loader = new GLTFLoader();
   radius = 1100;
+  /** when set, the walls, fences and hedges of the loaded chunks are solid (wallSegments) */
+  colliders?: Colliders;
 
   constructor(private index: DetailsIndex, private mat: THREE.Material) {}
 
@@ -226,11 +270,21 @@ export class Walls {
           g.scene.traverse((o) => { o.matrixAutoUpdate = false; o.updateMatrix(); });
           this.group.add(g.scene);
           this.loaded.set(key, g.scene);
+          if (this.colliders) {
+            const segs: Segment[] = [];
+            g.scene.traverse((o) => {
+              const m = o as THREE.Mesh;
+              if (m.isMesh) segs.push(...wallSegments(m.geometry.getAttribute('position') as THREE.BufferAttribute,
+                m.geometry.getAttribute('color') as THREE.BufferAttribute | undefined, m.geometry.getIndex(), c.x * C, -c.y * C));
+            });
+            this.colliders.set(`wall:${key}`, segs);
+          }
         }).catch(() => this.loaded.delete(key));
       } else if (!near && have && have !== 'loading') {
         this.group.remove(have);
         have.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); });
         this.loaded.delete(key);
+        this.colliders?.remove(`wall:${key}`);
       } else if (!near && have === 'loading') {
         this.loaded.delete(key);
       }
