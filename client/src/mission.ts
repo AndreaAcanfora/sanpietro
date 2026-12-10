@@ -15,16 +15,16 @@ export interface Checkpoint { x: number; z: number; name?: string }
 
 /** the start, on the road beside the statue (Piazza Carlo Emanuele III) */
 export const RACE_START: Checkpoint = { x: 3429.2, z: -614.4, name: 'Statua di Carlo Emanuele III' };
-/** the beach road (via delle spiagge): Giunco, Guidi, La Bobba, then straight on to La Caletta, about every 350 m */
+/** the beach road (via delle spiagge): Giunco, Guidi, La Bobba, then straight on to La Caletta, about every 300 m, on the coastal road itself east of the salt pans */
 export const RACE_CHECKPOINTS: Checkpoint[] = [
-  { x: 3446.8, z: -263.9 }, { x: 3666.5, z: 25.9 }, { x: 3567.1, z: 354.4 }, { x: 3481.7, z: 695.4 },
-  { x: 3341.5, z: 1020.5 }, { x: 3159.9, z: 1338.6 }, { x: 3133.1, z: 1690.8 }, { x: 3116.1, z: 2052.1 },
-  { x: 3197.9, z: 2393.1 }, { x: 3085.6, z: 2716.2 }, { x: 3090.7, z: 3049.9 }, { x: 3006.1, z: 3294.7 },
-  { x: 2899.2, z: 3586.2 }, { x: 2586.9, z: 3777.2 }, { x: 2345.8, z: 4056 }, { x: 2168.2, z: 4364.1 },
-  { x: 1958.4, z: 4654.4 }, { x: 2124, z: 4821.8 }, { x: 2066, z: 4721.9 }, { x: 1754.3, z: 4687.3 },
-  { x: 1462, z: 4501.1 }, { x: 1156.6, z: 4301.9 }, { x: 835.2, z: 4101 }, { x: 578, z: 3880.4 },
-  { x: 309.1, z: 3639.6 }, { x: 74, z: 3373.1 }, { x: -199, z: 3141.1 }, { x: -444.3, z: 2864.8 },
-  { x: -624.3, z: 2553.2 },
+  { x: 3428.0, z: -307.2 }, { x: 3604.4, z: -50.0 }, { x: 3655.7, z: 231.0 }, { x: 3487.6, z: 498.1 },
+  { x: 3445.2, z: 804.3 }, { x: 3308.3, z: 1077.6 }, { x: 3159.9, z: 1338.6 }, { x: 3140.2, z: 1658.4 },
+  { x: 3113.3, z: 1985.3 }, { x: 3216.3, z: 2276.6 }, { x: 3334.9, z: 2575.7 }, { x: 3313.5, z: 2873.4 },
+  { x: 3291.7, z: 3186.9 }, { x: 3186.6, z: 3463.8 }, { x: 2923.9, z: 3574.7 }, { x: 2634.6, z: 3717.1 },
+  { x: 2453.9, z: 3979.5 }, { x: 2246.7, z: 4215.7 }, { x: 2092.4, z: 4503.0 }, { x: 1976.1, z: 4652.5 },
+  { x: 1823.2, z: 4692.3 }, { x: 1543.8, z: 4566.9 }, { x: 1289.8, z: 4375.7 }, { x: 1014.9, z: 4219.6 },
+  { x: 764.1, z: 4040.3 }, { x: 536.7, z: 3846.2 }, { x: 309.1, z: 3639.6 }, { x: 95.5, z: 3396.6 },
+  { x: -152.6, z: 3204.5 }, { x: -356.8, z: 2956.7 }, { x: -535.4, z: 2708.5 }, { x: -708.8, z: 2474.3 },
 ];
 export const RACE_FINISH: Checkpoint = { x: -772.9, z: 2407.3, name: 'La Caletta' };
 export const RACE_ROUTE: Checkpoint[] = [...RACE_CHECKPOINTS, RACE_FINISH];
