@@ -43,8 +43,9 @@ def test_colonne_one_standing_one_collapsed(tmp_path, monkeypatch):
 
 
 def test_arredi_cavour_are_the_osm_benches():
-    assert len(audit_models.BENCHES) == 7
+    # the four of the forecourt; the three on the spartitraffico are its stone benches (hero piazza_carlo_emanuele)
+    assert len(audit_models.BENCHES) == 4
     meta = json.loads((ROOT / "assets" / "models" / "arredi_cavour" / "model.json").read_text())
-    assert len(meta["collide"]) == 7
+    assert len(meta["collide"]) == 4
     # every bench on the east promenade / south forecourt, none in the old town lanes
     assert all(3400 < x < 3460 and -710 < z < -540 for x, z, _y, _yaw in audit_models.BENCHES)
