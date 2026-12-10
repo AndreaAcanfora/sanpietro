@@ -173,6 +173,23 @@ export class Driving {
   }
   get driving() { return this.step === STEP.drive; }
   /** put the driven car back at (x, z) facing yaw, stopped, engine on (Paolino's race restart) */
+  /** Paolino's race accepted: straight into the nearest parked car, already at the start, engine on */
+  raceStart(x: number, z: number, yaw: number) {
+    if (this.driving) return this.teleport(x, z, yaw);
+    if (this.busy) return false;
+    let best: { car: Parked; at: Moved } | undefined, bd = Infinity;
+    for (const c of this.d.fleet.cars) {
+      const at = this.d.fleet.where(c.id);
+      if (!at) continue;
+      const d = Math.hypot(at.x - x, at.z - z);
+      if (d < bd) { bd = d; best = { car: c, at }; }
+    }
+    if (!best) return false;
+    this.begin(best.car, { ...best.at, broken: true, hot: true }, 'l');
+    this.queue = [STEP.drive];
+    this.next();
+    return this.teleport(x, z, yaw);
+  }
   teleport(x: number, z: number, yaw: number) {
     if (!this.car || this.step !== STEP.drive) return false;
     this.car.place(x, z, yaw, this.d.world);

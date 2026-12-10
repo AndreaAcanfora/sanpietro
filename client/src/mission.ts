@@ -53,6 +53,8 @@ export interface MissionDeps {
   heightAt: (x: number, z: number) => number;
   /** put the driven car back at the start, facing the first checkpoint */
   restartCar: (x: number, z: number, yaw: number) => boolean;
+  /** accepting the race puts you straight in a car at the start */
+  startCar: (x: number, z: number, yaw: number) => boolean;
 }
 
 export class RaceMission {
@@ -119,9 +121,16 @@ export class RaceMission {
     this.panel.querySelector('#npc-close')!.addEventListener('click', () => { this.panel.hidden = true; });
     this.panel.querySelector('#npc-accept')!.addEventListener('click', () => {
       this.panel.hidden = true;
-      this.phase = 'toStart'; this.next = 0; this.time = 0;
+      this.next = 0; this.time = 0;
       this.showTarget(RACE_START);
-      this.say('🏁 Gara accettata: prendi una macchina e fermati nel cerchio giallo alla statua');
+      const cp = RACE_ROUTE[0];
+      const yaw = Math.atan2(-(cp.x - RACE_START.x), -(cp.z - RACE_START.z));
+      if (this.d.startCar(RACE_START.x, RACE_START.z, yaw)) {
+        this.phase = 'countdown'; this.count = 3.999;
+      } else {
+        this.phase = 'toStart';
+        this.say('🏁 Gara accettata: prendi una macchina e fermati nel cerchio giallo alla statua');
+      }
     });
   }
 
