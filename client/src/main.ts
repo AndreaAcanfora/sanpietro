@@ -315,15 +315,30 @@ async function main() {
   // start: one of the five spawn points in Carloforte (combat.ts), at random among those with nobody near (or
   // ?x=&z=&yaw= for tests)
   const start = SPAWNS[pickSpawn([...(sync?.players.values() ?? [])].filter((p) => p.x !== undefined && !p.dead) as { x: number; z: number }[])];
-  const sx = Number(params.get('x') ?? start.x);
-  const sz = Number(params.get('z') ?? start.z);
+  // where you left off last time on this device (unless ?x=&z= says otherwise)
+  let saved: { x: number; z: number; yaw: number; pitch: number } | null = null;
+  try { saved = JSON.parse(localStorage.getItem('sanpietro-last-pos') ?? 'null'); } catch { /* private mode */ }
+  if (saved && (!Number.isFinite(saved.x) || !Number.isFinite(saved.z))) saved = null;
+  const sx = Number(params.get('x') ?? saved?.x ?? start.x);
+  const sz = Number(params.get('z') ?? saved?.z ?? start.z);
   terrain.update(sx, sz);
   walls.update(sx, sz);
   if (params.has('fly')) player.fly = true;
   // ?y= absolute height, ?above= metres above the ground (used by the contribution tools)
   const sy = params.has('y') ? Number(params.get('y')) : params.has('above') ? terrain.heightAt(sx, sz) + Number(params.get('above')) : undefined;
-  player.place(sx, sz, Number(params.get('yaw') ?? (params.has('x') ? 1.9 : start.yaw)), sy);
-  player.pitch = Number(params.get('pitch') ?? 0);
+  player.place(sx, sz, Number(params.get('yaw') ?? saved?.yaw ?? (params.has('x') ? 1.9 : start.yaw)), sy);
+  player.pitch = Number(params.get('pitch') ?? saved?.pitch ?? 0);
+  // remember where you are, so closing and reopening the game brings you back to the same spot
+  const savePos = () => {
+    try {
+      localStorage.setItem('sanpietro-last-pos', JSON.stringify(
+        { x: Math.round(player.pos.x * 10) / 10, z: Math.round(player.pos.z * 10) / 10,
+          yaw: Math.round(player.yaw * 1000) / 1000, pitch: Math.round(player.pitch * 1000) / 1000 }));
+    } catch { /* private mode */ }
+  };
+  setInterval(savePos, 2000);
+  addEventListener('pagehide', savePos);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) savePos(); });
   // third-person character (GTA-style); ?fp starts in first person
   const character = new Character(player, camera, terrain);
   scene.add(character.root);
