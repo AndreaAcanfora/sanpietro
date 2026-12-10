@@ -243,6 +243,8 @@ export class Editor {
       for (const [u0, w0, u1, w1] of st.walls) { const a = local(u0, w0), b = local(u1, w1); shapes.push({ x0: a.x, z0: a.z, x1: b.x, z1: b.z, top }); }
     } else if (it.asset.startsWith('pot_')) {
       shapes.push({ ...local(0, 0), r: 0.36, top });
+    } else if (it.asset === 'planter_round_palm') {          // the pot, not the fronds above it
+      shapes.push({ ...local(0, 0), r: 0.5, top: p.y + 0.6 });
     } else if (it.asset === 'gazebo') {                     // only its four posts
       for (const [u, w] of [[b.min.x, b.min.z], [b.max.x, b.min.z], [b.max.x, b.max.z], [b.min.x, b.max.z]]) {
         const cu = u * 0.97, cw = w * 0.97;

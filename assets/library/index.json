@@ -1,5 +1,41 @@
 [
  {
+  "name": "planter_round_palm",
+  "triangles": 1024,
+  "size_m": [
+   1.06,
+   1.51,
+   1.03
+  ]
+ },
+ {
+  "name": "bench_stone_block",
+  "triangles": 36,
+  "size_m": [
+   1.7,
+   0.45,
+   0.46
+  ]
+ },
+ {
+  "name": "sign_keep_right",
+  "triangles": 174,
+  "size_m": [
+   0.6,
+   2.55,
+   0.11
+  ]
+ },
+ {
+  "name": "kerb_nose_striped",
+  "triangles": 144,
+  "size_m": [
+   3.44,
+   0.16,
+   1.72
+  ]
+ },
+ {
   "name": "lamp_lungomare_double",
   "triangles": 7984,
   "size_m": [
