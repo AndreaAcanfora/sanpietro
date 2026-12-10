@@ -38,6 +38,7 @@ import { cycleAt, sunMarks } from './cycle';
 import { Terrain } from './terrain';
 import { createWater } from './water';
 import { Ferry } from './ferry';
+import { Gozzo, BOAT_AT } from './boat';
 import { Fleet } from './car/fleet';
 import { Driving } from './car/drive';
 import { Navigator } from './navigator';
@@ -203,7 +204,13 @@ async function main() {
   terrain.decks.set('ferry', ferry.floors);
   terrain.colliders.set('ferry', [...ferry.walls, ...ferry.circles]);
   terrain.addBasin(ferry.basin(), -5.5, 10);
-  const boats = new Boats((await loadJSON<Boat[]>('boats.json')).filter((b) => !ferry.covers(b.x, b.z, 4)));
+  // a gozzo moored on the other side of the pier from the ferry, with a gangway: you can step aboard
+  const gozzo = new Gozzo();
+  scene.add(gozzo.group);
+  terrain.decks.set('gozzo', gozzo.floors);
+  terrain.colliders.set('gozzo', [...gozzo.walls, ...gozzo.circles]);
+  const boats = new Boats((await loadJSON<Boat[]>('boats.json')).filter(
+    (b) => !ferry.covers(b.x, b.z, 4) && Math.hypot(b.x - BOAT_AT.x, b.z - BOAT_AT.z) > 9));
   scene.add(walls.group, trees.group, boats.group);
   const heroes = new Heroes(wallMat, daynight.lamps);
   await heroes.init();
