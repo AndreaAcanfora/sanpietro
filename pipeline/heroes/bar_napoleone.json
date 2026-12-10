@@ -40,325 +40,386 @@
    "asset": "parasol_square_dark",
    "x": 3422.18,
    "z": -688.15,
-   "yaw": -0.341
+   "yaw": -0.341,
+   "dy": 0.107
   },
   {
    "asset": "table_round_beige",
    "x": 3421.86,
    "z": -687.26,
-   "yaw": 0.0
+   "yaw": 0.0,
+   "dy": 0.087
   },
   {
    "asset": "chair_textilene_grey",
    "x": 3421.22,
    "z": -687.48,
-   "yaw": -1.911
+   "yaw": -1.911,
+   "dy": 0.082
   },
   {
    "asset": "chair_textilene_grey",
    "x": 3422.5,
    "z": -687.03,
-   "yaw": 1.23
+   "yaw": 1.23,
+   "dy": 0.108
   },
   {
    "asset": "chair_textilene_grey",
    "x": 3421.66,
    "z": -686.67,
-   "yaw": -0.341
+   "yaw": -0.341,
+   "dy": 0.088
   },
   {
    "asset": "table_round_beige",
    "x": 3422.5,
    "z": -689.05,
-   "yaw": 0.0
+   "yaw": 0.0,
+   "dy": 0.108
   },
   {
    "asset": "chair_textilene_grey",
    "x": 3421.86,
    "z": -689.28,
-   "yaw": -1.911
+   "yaw": -1.911,
+   "dy": 0.101
   },
   {
    "asset": "chair_textilene_grey",
    "x": 3423.14,
    "z": -688.82,
-   "yaw": 1.23
+   "yaw": 1.23,
+   "dy": 0.108
   },
   {
    "asset": "chair_textilene_grey",
    "x": 3422.7,
    "z": -689.63,
-   "yaw": 2.801
+   "yaw": 2.801,
+   "dy": 0.104
   },
   {
    "asset": "parasol_square_dark",
    "x": 3423.52,
    "z": -691.92,
-   "yaw": -0.341
+   "yaw": -0.341,
+   "dy": 0.112
   },
   {
    "asset": "table_round_beige",
    "x": 3423.2,
    "z": -691.03,
-   "yaw": 0.0
+   "yaw": 0.0,
+   "dy": 0.119
   },
   {
    "asset": "chair_textilene_grey",
    "x": 3422.56,
    "z": -691.25,
-   "yaw": -1.911
+   "yaw": -1.911,
+   "dy": 0.108
   },
   {
    "asset": "chair_textilene_grey",
    "x": 3423.84,
    "z": -690.8,
-   "yaw": 1.23
+   "yaw": 1.23,
+   "dy": 0.12
   },
   {
    "asset": "chair_textilene_grey",
    "x": 3422.99,
    "z": -690.44,
-   "yaw": -0.341
+   "yaw": -0.341,
+   "dy": 0.124
   },
   {
    "asset": "table_round_beige",
    "x": 3423.83,
    "z": -692.82,
-   "yaw": 0.0
+   "yaw": 0.0,
+   "dy": 0.115
   },
   {
    "asset": "chair_textilene_grey",
    "x": 3423.19,
    "z": -693.05,
-   "yaw": -1.911
+   "yaw": -1.911,
+   "dy": 0.113
   },
   {
    "asset": "chair_textilene_grey",
    "x": 3424.47,
    "z": -692.59,
-   "yaw": 1.23
+   "yaw": 1.23,
+   "dy": 0.102
   },
   {
    "asset": "chair_textilene_grey",
    "x": 3424.04,
    "z": -693.4,
-   "yaw": 2.801
+   "yaw": 2.801,
+   "dy": 0.125
   },
   {
    "asset": "parasol_square_dark",
    "x": 3424.85,
    "z": -695.69,
-   "yaw": -0.341
+   "yaw": -0.341,
+   "dy": 0.067
   },
   {
    "asset": "table_round_beige",
    "x": 3424.54,
    "z": -694.8,
-   "yaw": 0.0
+   "yaw": 0.0,
+   "dy": 0.088
   },
   {
    "asset": "chair_textilene_grey",
    "x": 3423.89,
    "z": -695.02,
-   "yaw": -1.911
+   "yaw": -1.911,
+   "dy": 0.085
   },
   {
    "asset": "chair_textilene_grey",
    "x": 3425.18,
    "z": -694.57,
-   "yaw": 1.23
+   "yaw": 1.23,
+   "dy": 0.08
   },
   {
    "asset": "chair_textilene_grey",
    "x": 3424.33,
    "z": -694.21,
-   "yaw": -0.341
+   "yaw": -0.341,
+   "dy": 0.101
   },
   {
    "asset": "table_round_beige",
    "x": 3425.17,
    "z": -696.59,
-   "yaw": 0.0
+   "yaw": 0.0,
+   "dy": 0.063
   },
   {
    "asset": "chair_textilene_grey",
    "x": 3424.53,
    "z": -696.82,
-   "yaw": -1.911
+   "yaw": -1.911,
+   "dy": 0.086
   },
   {
    "asset": "chair_textilene_grey",
    "x": 3425.81,
    "z": -696.36,
-   "yaw": 1.23
+   "yaw": 1.23,
+   "dy": 0.054
   },
   {
    "asset": "chair_textilene_grey",
    "x": 3425.38,
    "z": -697.17,
-   "yaw": 2.801
+   "yaw": 2.801,
+   "dy": 0.072
   },
   {
    "asset": "parasol_square_dark",
    "x": 3426.19,
    "z": -699.46,
-   "yaw": -0.341
+   "yaw": -0.341,
+   "dy": 0.063
   },
   {
    "asset": "table_round_beige",
    "x": 3425.87,
    "z": -698.57,
-   "yaw": 0.0
+   "yaw": 0.0,
+   "dy": 0.075
   },
   {
    "asset": "chair_textilene_grey",
    "x": 3425.23,
    "z": -698.79,
-   "yaw": -1.911
+   "yaw": -1.911,
+   "dy": 0.071
   },
   {
    "asset": "chair_textilene_grey",
    "x": 3426.51,
    "z": -698.34,
-   "yaw": 1.23
+   "yaw": 1.23,
+   "dy": 0.07
   },
   {
    "asset": "chair_textilene_grey",
    "x": 3425.66,
    "z": -697.98,
-   "yaw": -0.341
+   "yaw": -0.341,
+   "dy": 0.074
   },
   {
    "asset": "table_round_beige",
    "x": 3426.51,
    "z": -700.36,
-   "yaw": 0.0
+   "yaw": 0.0,
+   "dy": 0.061
   },
   {
    "asset": "chair_textilene_grey",
    "x": 3425.87,
    "z": -700.59,
-   "yaw": -1.911
+   "yaw": -1.911,
+   "dy": 0.067
   },
   {
    "asset": "chair_textilene_grey",
    "x": 3427.15,
    "z": -700.13,
-   "yaw": 1.23
+   "yaw": 1.23,
+   "dy": 0.063
   },
   {
    "asset": "chair_textilene_grey",
    "x": 3426.71,
    "z": -700.94,
-   "yaw": 2.801
+   "yaw": 2.801,
+   "dy": 0.059
   },
   {
-   "asset": "planter_box_hedge",
-   "x": 3424.45,
-   "z": -685.86,
-   "yaw": 1.23
+   "asset": "banner_screen_napoleone",
+   "x": 3424.55,
+   "z": -686.15,
+   "yaw": 1.23,
+   "dy": 0.104
   },
   {
-   "asset": "planter_box_hedge",
-   "x": 3424.85,
-   "z": -687.0,
-   "yaw": 1.23
+   "asset": "planter_rect_ficus",
+   "x": 3425.11,
+   "z": -687.75,
+   "yaw": 1.23,
+   "dy": 0.132
   },
   {
-   "asset": "planter_box_hedge",
-   "x": 3425.25,
-   "z": -688.13,
-   "yaw": 1.23
+   "asset": "banner_screen_napoleone",
+   "x": 3425.62,
+   "z": -689.16,
+   "yaw": 1.23,
+   "dy": 0.147
   },
   {
-   "asset": "planter_box_hedge",
-   "x": 3428.05,
-   "z": -696.04,
-   "yaw": 1.23
+   "asset": "planter_rect_ficus",
+   "x": 3426.12,
+   "z": -690.58,
+   "yaw": 1.23,
+   "dy": 0.049
   },
   {
-   "asset": "planter_box_hedge",
-   "x": 3428.45,
-   "z": -697.17,
-   "yaw": 1.23
+   "asset": "planter_rect_ficus",
+   "x": 3427.72,
+   "z": -695.1,
+   "yaw": 1.23,
+   "dy": 0.077
   },
   {
-   "asset": "planter_box_hedge",
-   "x": 3428.86,
-   "z": -698.31,
-   "yaw": 1.23
+   "asset": "banner_screen_napoleone",
+   "x": 3428.22,
+   "z": -696.51,
+   "yaw": 1.23,
+   "dy": 0.075
   },
   {
-   "asset": "planter_box_hedge",
-   "x": 3429.26,
-   "z": -699.44,
-   "yaw": 1.23
+   "asset": "planter_rect_ficus",
+   "x": 3428.72,
+   "z": -697.93,
+   "yaw": 1.23,
+   "dy": 0.068
   },
   {
-   "asset": "planter_box_hedge",
-   "x": 3429.66,
-   "z": -700.57,
-   "yaw": 1.23
+   "asset": "banner_screen_napoleone",
+   "x": 3429.22,
+   "z": -699.34,
+   "yaw": 1.23,
+   "dy": 0.06
+  },
+  {
+   "asset": "planter_rect_ficus",
+   "x": 3429.72,
+   "z": -700.76,
+   "yaw": 1.23,
+   "dy": 0.051
   },
   {
    "asset": "planter_box_hedge",
    "x": 3419.91,
    "z": -686.84,
-   "yaw": -0.341
+   "yaw": -0.341,
+   "dy": 0.12
   },
   {
    "asset": "planter_box_hedge",
    "x": 3425.56,
    "z": -702.76,
-   "yaw": -0.341
+   "yaw": -0.341,
+   "dy": 0.066
   },
   {
    "asset": "planter_box_hedge",
    "x": 3421.04,
    "z": -686.43,
-   "yaw": -0.341
+   "yaw": -0.341,
+   "dy": 0.098
   },
   {
    "asset": "planter_box_hedge",
    "x": 3426.69,
    "z": -702.36,
-   "yaw": -0.341
+   "yaw": -0.341,
+   "dy": 0.063
   },
   {
    "asset": "planter_box_hedge",
    "x": 3422.17,
    "z": -686.03,
-   "yaw": -0.341
+   "yaw": -0.341,
+   "dy": 0.105
   },
   {
    "asset": "planter_box_hedge",
    "x": 3427.82,
    "z": -701.96,
-   "yaw": -0.341
+   "yaw": -0.341,
+   "dy": 0.056
   },
   {
    "asset": "planter_box_hedge",
    "x": 3423.3,
    "z": -685.63,
-   "yaw": -0.341
+   "yaw": -0.341,
+   "dy": 0.089
   },
   {
    "asset": "planter_box_hedge",
    "x": 3428.95,
    "z": -701.56,
-   "yaw": -0.341
+   "yaw": -0.341,
+   "dy": 0.052
   },
   {
    "asset": "menu_board_black",
    "x": 3427.39,
    "z": -692.67,
-   "yaw": 1.23
+   "yaw": 1.23,
+   "dy": 0.088
   },
   {
    "asset": "menu_board_black",
    "x": 3420.04,
    "z": -691.99,
-   "yaw": 1.23
+   "yaw": 1.23,
+   "dy": 0.067
   }
  ],
  "surfaces": [],

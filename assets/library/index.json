@@ -1,5 +1,32 @@
 [
  {
+  "name": "lamp_double_bell_grey",
+  "triangles": 8448,
+  "size_m": [
+   2.25,
+   6.42,
+   0.75
+  ]
+ },
+ {
+  "name": "bollard_chain_grey",
+  "triangles": 416,
+  "size_m": [
+   0.22,
+   0.8,
+   0.22
+  ]
+ },
+ {
+  "name": "banner_screen_napoleone",
+  "triangles": 228,
+  "size_m": [
+   1.96,
+   1.15,
+   0.32
+  ]
+ },
+ {
   "name": "parasol_square_dark",
   "triangles": 916,
   "size_m": [
@@ -30,9 +57,9 @@
   "name": "planter_box_hedge",
   "triangles": 344,
   "size_m": [
-   1.32,
-   1.16,
-   0.48
+   1.0,
+   1.15,
+   0.4
   ]
  },
  {

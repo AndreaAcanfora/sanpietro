@@ -43,13 +43,40 @@ for s in (6.0, 10.0, 14.0, 18.0):                   # four umbrellas in a row, t
                 continue                              # no chair between the two tables of an umbrella
             yaw = math.atan2(-(-cs * U[0] - cd * N[0]), -(-cs * U[1] - cd * N[1]))   # facing the table
             put("chair_textilene_grey", s + ds + cs, 3.9 + cd, yaw)
-for s in (4.6, 5.8, 7.0, 15.4, 16.6, 17.8, 19.0, 20.2):   # hedge planters on the harbour side, a gap at the entrance
-    put("planter_box_hedge", s, 6.8, ALONG + math.pi / 2)
+# the harbour side: grey banners with the bar's name between planters with small ficus, a gap at the entrance (video)
+for s, asset in ((4.9, "banner_screen_napoleone"), (6.6, "planter_rect_ficus"), (8.1, "banner_screen_napoleone"),
+                 (9.6, "planter_rect_ficus"), (14.4, "planter_rect_ficus"), (15.9, "banner_screen_napoleone"),
+                 (17.4, "planter_rect_ficus"), (18.9, "banner_screen_napoleone"), (20.4, "planter_rect_ficus")):
+    put(asset, s, 6.8, ALONG + math.pi / 2)
 for d in (2.2, 3.4, 4.6, 5.8):                       # and across both ends
     put("planter_box_hedge", 4.0, d, ALONG)
     put("planter_box_hedge", 20.9, d, ALONG)
 put("menu_board_black", 12.0, 7.3, FACE + math.pi)     # at the entrance of the dehors, facing the street
 put("menu_board_black", 8.9, 0.6, FACE + math.pi)      # by the bar's door
+
+# everything stands on the raised pavement in front of the bar (piazza_carlo_emanuele, "napoleone_pavement")
+_pce = json.loads((Path(__file__).resolve().parent.parent / "piazza_carlo_emanuele.json").read_text())
+_pl = next(p_ for p_ in _pce["planes"] if p_.get("name") == "napoleone_pavement")
+
+
+def _top(x, z):
+    (ax, az), (bx, bz) = _pl["a"], _pl["b"]
+    t = min(1.0, max(0.0, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2)))
+    return _pl["ya"] + (_pl["yb"] - _pl["ya"]) * t
+
+
+def _ground():
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
+    from build_buildings import Rasters
+    from common import ORIGIN
+    R = Rasters()
+    return lambda x, z: float(R.ground_at([ORIGIN[0] + x], [ORIGIN[1] - z])[0])   # noqa: E731
+
+
+_g = _ground()
+for p_ in props:
+    p_["dy"] = round(_top(p_["x"], p_["z"]) + 0.02 - _g(p_["x"], p_["z"]), 3)
 
 hero = {
     "id": "bar_napoleone",

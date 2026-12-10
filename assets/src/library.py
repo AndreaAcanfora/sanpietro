@@ -226,6 +226,10 @@ MATERIALS.update({
     "planter_black": PBRMaterial(name="planter_black", baseColorFactor=[38, 38, 40, 255], metallicFactor=0.1, roughnessFactor=0.7),
     "chalkboard": PBRMaterial(name="chalkboard", baseColorFactor=[34, 38, 36, 255], metallicFactor=0.0, roughnessFactor=0.9),
     "chalk": PBRMaterial(name="chalk", baseColorFactor=[226, 224, 214, 255], metallicFactor=0.0, roughnessFactor=0.9),
+    "silver_iron": PBRMaterial(name="silver_iron", baseColorFactor=[176, 178, 176, 255], metallicFactor=0.55, roughnessFactor=0.45),
+    "banner_napoleone": PBRMaterial(name="banner_napoleone", baseColorTexture=_fabric_text("Bar Napoleone", w=1024, h=512, size=120,
+                                    color=(236, 234, 228), bg=(96, 98, 102)), metallicFactor=0.0, roughnessFactor=0.9, doubleSided=True),
+    "steel_satin": PBRMaterial(name="steel_satin", baseColorFactor=[196, 198, 200, 255], metallicFactor=0.8, roughnessFactor=0.3),
     "granite_speckle": PBRMaterial(name="granite_speckle", baseColorTexture=_granite_speckle(), metallicFactor=0.0, roughnessFactor=0.8),
     "pole_grey": PBRMaterial(name="pole_grey", baseColorFactor=[150, 154, 156, 255], metallicFactor=0.5, roughnessFactor=0.45),
     "palm_leaf": PBRMaterial(name="palm_leaf", baseColorFactor=[74, 104, 52, 255], metallicFactor=0.0, roughnessFactor=0.8, doubleSided=True),
@@ -1578,7 +1582,51 @@ def menu_board_black() -> Model:
     return m
 
 
+
+def lamp_double_bell_grey() -> Model:
+    """Bar Napoleone (owner's video, December 2026): the street lamp of the ficus row there, light grey cast iron: ornate
+    base, fluted shaft, two scroll arms with bell lamps, a finial. ~6.4 m."""
+    m = Model()
+    top = ornate_base(m)
+    fluted_shaft(m, top, 5.2, 0.085, 0.065, rings=(2.9, 5.2))
+    m.add("cast_iron", lathe([(0.06, 5.25), (0.05, 6.0)], seg=16, cap_top=False, cap_bottom=False))
+    finial(m, 6.0, 0.4)
+    for ang in (0.0, math.pi):
+        scroll_arm(m, ang, 5.85, 0.75, lamp_drop=0.1, radius=0.026, root_drop=0.6)
+    m.parts["silver_iron"] = m.parts.pop("cast_iron")
+    return m
+
+
+def bollard_chain_grey() -> Model:
+    """Bar Napoleone: grey cast bollard 0.8 m along the parking by the ficus row, a ring near the top for the chain."""
+    m = Model()
+    m.add("silver_iron", lathe([(0.0, 0.0), (0.11, 0.0), (0.11, 0.05), (0.08, 0.09), (0.075, 0.68), (0.085, 0.71), (0.085, 0.74),
+                                (0.06, 0.78), (0.0, 0.8)], seg=16))
+    ring = trimesh.creation.torus(0.085, 0.01, major_sections=16, minor_sections=5)
+    ring.apply_translation((0, 0.7, 0))
+    m.add("silver_iron", ring)
+    return m
+
+
+def banner_screen_napoleone() -> Model:
+    """Bar Napoleone: the dehors' screen, a grey fabric banner 1.6 x 0.8 m with the bar's name in white, stretched
+    between two satin steel posts on round feet. Long side along x, the name on both faces."""
+    m = Model()
+    for sx in (-0.82, 0.82):
+        m.add("steel_satin", tube([(sx, 0.0, 0), (sx, 1.15, 0)], 0.025, 10), disc(0.16, 0.025, (sx, 0.012, 0), seg=18))
+    # each face in front of the other's back (the quad's front is the side its corners turn anticlockwise on)
+    # (v from 0 at the bottom, as the Cipollina sign)
+    m.add("banner_napoleone", uv_quad((-0.8, 0.3, 0.004), (0.8, 0.3, 0.004), (0.8, 1.1, 0.004), (-0.8, 1.1, 0.004),
+                                      uv=((0, 0), (1, 0), (1, 1), (0, 1))))
+    m.add("banner_napoleone", uv_quad((0.8, 0.3, -0.004), (-0.8, 0.3, -0.004), (-0.8, 1.1, -0.004), (0.8, 1.1, -0.004),
+                                      uv=((0, 0), (1, 0), (1, 1), (0, 1))))
+    return m
+
+
 ASSETS = {
+    "lamp_double_bell_grey": lamp_double_bell_grey,
+    "bollard_chain_grey": bollard_chain_grey,
+    "banner_screen_napoleone": banner_screen_napoleone,
     "parasol_square_dark": parasol_square_dark,
     "chair_textilene_grey": chair_textilene_grey,
     "table_round_beige": table_round_beige,

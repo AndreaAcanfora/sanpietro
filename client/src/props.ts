@@ -380,7 +380,9 @@ function cards(count: number, size: number, tex: THREE.Texture, place: (i: numbe
 
 // ----------------------------------------------------------------------------- trees
 
-export interface PlantSpec { x: number; z: number; y: number; r: number; h: number; species?: string; crown?: number; dy?: number }
+export interface PlantSpec { x: number; z: number; y: number; r: number; h: number; species?: string; crown?: number; dy?: number;
+  /** lean of the whole tree, degrees from upright, towards lean_dir (radians from +x towards +z) */
+  lean?: number; lean_dir?: number }
 
 /** Ficus microcarpa of the waterfront row (photos 5, 6, 9): two or three smooth pale-grey trunks
  * forking low into many limbs, dense crown of small leaves, flat-ish dome. */
@@ -426,6 +428,11 @@ export function ficusMicrocarpa(t: PlantSpec, seed: number): THREE.Group {
     n.copy(o).sub(crownC).normalize(); n.y += 0.4;
   }, seed + 1, { roughness: 0.6, shadeIn: 0.55 }));
   g.position.set(t.x, t.y - 0.05, t.z);
+  if (t.lean) {                // leaning trunks (the row by Bar Napoleone): a shear, the base stays where it is
+    const k = Math.tan(THREE.MathUtils.degToRad(t.lean)), d = t.lean_dir ?? 0;
+    g.matrixAutoUpdate = false;
+    g.matrix.compose(g.position, g.quaternion, g.scale).multiply(new THREE.Matrix4().makeShear(0, 0, k * Math.cos(d), k * Math.sin(d), 0, 0));
+  }
   return g;
 }
 
