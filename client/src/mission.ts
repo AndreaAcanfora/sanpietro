@@ -6,7 +6,7 @@ import * as THREE from 'three';
  * Paolino (npc.ts, in front of the ferry) is the man for car runs. Talk to him (E, or tap the prompt)
  * and he offers the race and shows your best time; accept, take a car to the start by the statue of
  * Carlo Emanuele III, stop in the ring and the countdown runs 3, 2, 1, VIA. Then every checkpoint
- * ring on the road to La Caletta (SP103, then SP102, the route the navigator itself would take),
+ * ring on the beach road — Giunco, Guidi, La Bobba — then straight on to La Caletta,
  * in order, against the clock. The best time is kept in localStorage and Paolino shows it whenever
  * you talk to him.
  */
@@ -15,13 +15,16 @@ export interface Checkpoint { x: number; z: number; name?: string }
 
 /** the start, on the road beside the statue (Piazza Carlo Emanuele III) */
 export const RACE_START: Checkpoint = { x: 3429.2, z: -614.4, name: 'Statua di Carlo Emanuele III' };
-/** on the road to La Caletta, about every 350 m (nav.json route: Via Roma, Berlinguer, SP103, SP102) */
+/** the beach road (via delle spiagge): Giunco, Guidi, La Bobba, then straight on to La Caletta, about every 350 m */
 export const RACE_CHECKPOINTS: Checkpoint[] = [
-  { x: 3286.1, z: -378.9 }, { x: 3077.5, z: -148.4 }, { x: 2927.6, z: 189.4 }, { x: 2811, z: 533 },
-  { x: 2745.3, z: 880.7 }, { x: 2701.5, z: 1235 }, { x: 2470.6, z: 1462.4 }, { x: 2211.8, z: 1708.9 },
-  { x: 1879.3, z: 1856.5 }, { x: 1664, z: 2122.8 }, { x: 1356.7, z: 2220.3 }, { x: 1002, z: 2183.9 },
-  { x: 686.7, z: 2309.4 }, { x: 358.8, z: 2212.3 }, { x: 42.1, z: 2154.5 }, { x: -152.3, z: 2369.9 },
-  { x: -283.4, z: 2690 }, { x: -462.3, z: 2844.7 }, { x: -644.5, z: 2544.8 },
+  { x: 3446.8, z: -263.9 }, { x: 3666.5, z: 25.9 }, { x: 3567.1, z: 354.4 }, { x: 3481.7, z: 695.4 },
+  { x: 3341.5, z: 1020.5 }, { x: 3159.9, z: 1338.6 }, { x: 3133.1, z: 1690.8 }, { x: 3116.1, z: 2052.1 },
+  { x: 3197.9, z: 2393.1 }, { x: 3085.6, z: 2716.2 }, { x: 3090.7, z: 3049.9 }, { x: 3006.1, z: 3294.7 },
+  { x: 2899.2, z: 3586.2 }, { x: 2586.9, z: 3777.2 }, { x: 2345.8, z: 4056 }, { x: 2168.2, z: 4364.1 },
+  { x: 1958.4, z: 4654.4 }, { x: 2124, z: 4821.8 }, { x: 2066, z: 4721.9 }, { x: 1754.3, z: 4687.3 },
+  { x: 1462, z: 4501.1 }, { x: 1156.6, z: 4301.9 }, { x: 835.2, z: 4101 }, { x: 578, z: 3880.4 },
+  { x: 309.1, z: 3639.6 }, { x: 74, z: 3373.1 }, { x: -199, z: 3141.1 }, { x: -444.3, z: 2864.8 },
+  { x: -624.3, z: 2553.2 },
 ];
 export const RACE_FINISH: Checkpoint = { x: -772.9, z: 2407.3, name: 'La Caletta' };
 export const RACE_ROUTE: Checkpoint[] = [...RACE_CHECKPOINTS, RACE_FINISH];
