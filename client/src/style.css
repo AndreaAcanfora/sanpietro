@@ -253,11 +253,13 @@ body.touch.riding #t-exit { display: block; right: calc(24px + env(safe-area-ins
 body.touch.riding #t-jump, body.touch.riding #t-down, body.touch.riding #t-fire, body.touch.riding #t-aim,
 body.touch.riding #t-reload, body.touch.riding #t-car { display: none; }
 #t-car { right: calc(118px + env(safe-area-inset-right)); bottom: 196px; width: 70px; height: 70px; font-size: 32px; }
-#t-exit, #t-hb, #t-horn, #t-lights { display: none; }
+#t-exit, #t-hb, #t-horn, #t-lights, #t-gyro { display: none; }
 body.touch.driving #t-exit { display: block; right: calc(24px + env(safe-area-inset-right)); bottom: 196px; }
 body.touch.driving #t-hb { display: block; right: calc(24px + env(safe-area-inset-right)); bottom: 28px; width: 84px; height: 84px; font-size: 34px; }
 body.touch.driving #t-horn { display: block; right: calc(124px + env(safe-area-inset-right)); bottom: 36px; }
 body.touch.driving #t-lights { display: block; right: calc(124px + env(safe-area-inset-right)); bottom: 108px; }
+body.touch.driving #t-gyro { display: block; right: calc(124px + env(safe-area-inset-right)); bottom: 176px; }
+#t-gyro.active { background: rgba(255,210,63,.9); }
 body.touch.driving #t-jump, body.touch.driving #t-down, body.touch.driving #t-fire, body.touch.driving #t-aim,
 body.touch.driving #t-reload, body.touch.driving #t-car { display: none; }
 
