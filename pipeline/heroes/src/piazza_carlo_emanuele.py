@@ -200,11 +200,11 @@ for gx in (3397.9, 3402.3):
 
 # the spartitraffico in front of Bar Napoleone, between Via Porcile and Via Garibaldi (owner's video IMG_4345,
 # December 2026; its light paving and the dots of its planters on the 2022 orthophoto, between the two dark lanes): a
-# raised island 3.4 m wide from z -700 to -670, a kerb step of 15 cm along its sides, light stone setts on top. On
+# raised island 3.4 m wide from z -703 to -670 (its benches are OSM nodes 14204740403-05), a kerb step of 15 cm along its sides, light stone setts on top. On
 # it: at the north nose a yellow-black painted kerb (the south nose too), the keep-right sign with its yellow panel,
 # two round concrete planters with dwarf fan palms and the double lamp of the waterfront; then stone block benches
 # and planters in turn, a second lamp half way. Props are appended at the end (the shared map keys them by index).
-MEDIAN_Z = (-698.5, -671.5)        # centres of its rounded ends
+MEDIAN_Z = (-701.0, -671.5)        # centres of its rounded ends (north: the first bench, OSM 14204740403, 3.4 m in)
 MEDIAN_W, MEDIAN_H = 3.4, 0.15
 
 
@@ -221,34 +221,45 @@ def spartitraffico():
 
 _m_line, _m_poly = spartitraffico()
 _m_ring = [(round(x, 2), round(z, 2)) for x, z in _m_poly.exterior.coords[:-1]]
-_s, _n = median_axis(-660.0), median_axis(-662.0)     # rise: 0.15 m everywhere north of z -662 (the whole island)
-surfaces.append({"material": "cubetti", "color": "#b3afa7", "polygon": _m_ring,
-                 "rise": {"a": [round(_s[0], 2), round(_s[1], 2)], "b": [round(_n[0], 2), round(_n[1], 2)], "h": MEDIAN_H}})
+surfaces.append({"material": "cubetti", "color": "#b3afa7", "polygon": _m_ring})
 
 
-def _median_kerbs():
-    """the kerb step along both long sides: granite faces from the road up to the island's top (the noses are the
-    painted kerbs)"""
+def _ground():
     import sys
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
     from build_buildings import Rasters
     from common import ORIGIN
     R = Rasters()
-    ground = lambda x, z: float(R.ground_at([ORIGIN[0] + x], [ORIGIN[1] - z])[0])   # noqa: E731
-    (ax, az), (bx, bz) = _m_line.coords
-    L = math.hypot(bx - ax, bz - az)
-    ux, uz = (bx - ax) / L, (bz - az) / L
-    out = []
-    for side in (-1, 1):
-        nx, nz = -uz * side * MEDIAN_W / 2, ux * side * MEDIAN_W / 2
-        pts = []
-        for i in range(int(L // 2) + 2):
-            t = min(i * 2.0, L)
-            x, z = ax + ux * t + nx, az + uz * t + nz
-            g = ground(x, z)
-            pts.append([round(x, 2), round(z, 2), round(g - 0.1, 2), round(g + MEDIAN_H + 0.045, 2)])
-        out.append({"kind": "wall", "x": pts[0][0], "z": pts[0][1], "style": "granite", "pts": pts})
-    return out
+    return lambda x, z: float(R.ground_at([ORIGIN[0] + x], [ORIGIN[1] - z])[0])   # noqa: E731
+
+
+ground = _ground()
+# its top: a hard plane 15 cm above the road, sloping with it from end to end. The paving and the walker both stand
+# on the plane (a raise on the DTM left the walker a few cm inside the paving), and its edge is a step
+(_ax, _az), (_bx, _bz) = _m_line.coords
+MEDIAN_PLANE = {"ring": _m_ring, "a": [round(_ax, 2), round(_az, 2)], "b": [round(_bx, 2), round(_bz, 2)],
+                "ya": round(ground(_ax, _az) + MEDIAN_H, 3), "yb": round(ground(_bx, _bz) + MEDIAN_H, 3), "hard": True}
+
+
+def median_top(x, z):
+    """the island's top at (x, z): the plane, as build_hero lays the paving on it"""
+    L2 = (_bx - _ax) ** 2 + (_bz - _az) ** 2
+    t = min(1.0, max(0.0, ((x - _ax) * (_bx - _ax) + (z - _az) * (_bz - _az)) / L2))
+    return MEDIAN_PLANE["ya"] + (MEDIAN_PLANE["yb"] - MEDIAN_PLANE["ya"]) * t
+
+
+def _median_kerbs():
+    """the kerb step all round the island: a granite face from below the road up to the island's top, along both
+    sides and round both noses (the north nose is painted yellow and black over it)"""
+    pts = []
+    ring = list(_m_poly.exterior.coords)
+    for (x0, z0), (x1, z1) in zip(ring, ring[1:]):
+        n = max(1, int(math.hypot(x1 - x0, z1 - z0) // 2.0))
+        for k in range(n):
+            x, z = x0 + (x1 - x0) * k / n, z0 + (z1 - z0) * k / n
+            pts.append([round(x, 2), round(z, 2), round(ground(x, z) - 0.1, 3), round(median_top(x, z) + 0.025, 3)])
+    pts.append(list(pts[0]))
+    return [{"kind": "wall", "x": pts[0][0], "z": pts[0][1], "style": "granite", "pts": pts}]
 
 
 def _along(d):
@@ -271,14 +282,16 @@ for d, off in ((0.6, -0.8), (0.6, 0.8)):              # the two planters either 
     x, z, yaw = _along(d)
     median_props.append({"asset": "planter_round_palm", "x": round(x + off * math.cos(yaw), 2), "z": round(z - off * math.sin(yaw), 2),
                          "yaw": 0.0, "dy": MEDIAN_H})
-for d, asset in ((1.9, "lamp_lungomare_double"), (5.0, "bench_stone_block"), (8.5, "planter_round_palm"),
-                 (12.0, "bench_stone_block"), (15.0, "lamp_lungomare_double"), (17.5, "planter_round_palm"),
-                 (21.0, "bench_stone_block"), (24.5, "planter_round_palm")):
+for d, asset in ((1.9, "lamp_lungomare_double"), (3.4, "bench_stone_block"), (6.3, "planter_round_palm"),
+                 (9.3, "bench_stone_block"), (12.2, "planter_round_palm"), (15.2, "bench_stone_block"),
+                 (18.2, "lamp_lungomare_double"), (20.6, "planter_round_palm"), (24.0, "bench_stone_block"),
+                 (27.4, "planter_round_palm")):
     x, z, yaw = _along(d)
     median_props.append({"asset": asset, "x": round(x, 2), "z": round(z, 2),
                          "yaw": round(yaw + (math.pi / 2 if asset == "bench_stone_block" else 0.0), 3), "dy": MEDIAN_H})
-_x, _z, _yaw = _along(_m_line.length)
-median_props.append({"asset": "kerb_nose_striped", "x": round(_x, 2), "z": round(_z, 2), "yaw": round(_yaw, 3), "dy": 0.0})
+for q in median_props:                                 # on the island's top, not on the road under it
+    if q["asset"] != "kerb_nose_striped":
+        q["dy"] = round(median_top(q["x"], q["z"]) + 0.02 - ground(q["x"], q["z"]), 3)
 median_props += _median_kerbs()
 props += median_props
 
@@ -295,6 +308,7 @@ hero = {
     "trees": trees,
     "props": props,
     "surfaces": surfaces,
+    "planes": [MEDIAN_PLANE],
     "sources": SRC,
 }
 out = Path(__file__).resolve().parent.parent / "piazza_carlo_emanuele.json"

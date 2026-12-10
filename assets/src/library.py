@@ -1414,7 +1414,7 @@ def kerb_nose_striped() -> Model:
     """IMG_4345: the painted nose of the spartitraffico, a half ring of kerb 0.15 m high, 0.2 m wide, yellow and
     black. For a median 3.4 m wide; origin at the centre of the half circle, the nose towards -z."""
     m = Model()
-    r0, r1, h, n = 1.5, 1.72, 0.16, 24
+    r0, r1, h, n = 1.69, 1.725, 0.185, 24     # a painted skin over the granite kerb of the nose
     verts, faces = [], []
     for k in range(n + 1):
         a = math.pi * k / n

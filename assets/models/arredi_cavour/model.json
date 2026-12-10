@@ -1,172 +1,105 @@
 {
- "name": "Benches on the east promenade and south forecourt of Piazza Carlo Emanuele III (OSM)",
- "x": 3440.0,
- "z": -620.0,
- "y": 0.95,
- "yaw": 0.0,
- "collide": [
-  {
-   "poly": [
-    [
-     4.53,
-     -67.8
-    ],
-    [
-     3.69,
-     -66.09
-    ],
-    [
-     3.07,
-     -66.4
-    ],
-    [
-     3.91,
-     -68.11
-    ]
-   ],
-   "top": 0.95
-  },
-  {
-   "poly": [
-    [
-     7.13,
-     -73.2
-    ],
-    [
-     6.29,
-     -71.49
-    ],
-    [
-     5.67,
-     -71.8
-    ],
-    [
-     6.51,
-     -73.51
-    ]
-   ],
-   "top": 0.95
-  },
-  {
-   "poly": [
-    [
-     9.83,
-     -78.6
-    ],
-    [
-     8.99,
-     -76.89
-    ],
-    [
-     8.37,
-     -77.2
-    ],
-    [
-     9.21,
-     -78.91
-    ]
-   ],
-   "top": 0.95
-  },
-  {
-   "poly": [
-    [
-     -4.25,
-     68.45
-    ],
-    [
-     -4.25,
-     70.35
-    ],
-    [
-     -4.95,
-     70.35
-    ],
-    [
-     -4.95,
-     68.45
-    ]
-   ],
-   "top": 0.95
-  },
-  {
-   "poly": [
-    [
-     -24.95,
-     56.25
-    ],
-    [
-     -24.95,
-     58.15
-    ],
-    [
-     -25.65,
-     58.15
-    ],
-    [
-     -25.65,
-     56.25
-    ]
-   ],
-   "top": 0.95
-  },
-  {
-   "poly": [
-    [
-     0.15,
-     51.85
-    ],
-    [
-     0.15,
-     53.75
-    ],
-    [
-     -0.55,
-     53.75
-    ],
-    [
-     -0.55,
-     51.85
-    ]
-   ],
-   "top": 0.95
-  },
-  {
-   "poly": [
-    [
-     3.35,
-     36.85
-    ],
-    [
-     3.35,
-     38.75
-    ],
-    [
-     2.65,
-     38.75
-    ],
-    [
-     2.65,
-     36.85
-    ]
-   ],
-   "top": 0.95
-  }
- ],
- "sources": [
-  {
-   "photo": "osm:node 14204740403, 14204740404, 14204740405 (amenity=bench, backrest=yes)",
-   "note": "three benches in a line on the east promenade north of the square, about 6 m apart, facing the sea"
-  },
-  {
-   "photo": "osm:node 5400319910, 5400319911, 5400319912, 5400319913 (amenity=bench, backrest=yes)",
-   "note": "four benches on the south forecourt / quay side of the square"
-  },
-  {
-   "photo": "survey:owner's photos IMG_4155, IMG_4159 (library bench_lungomare)",
-   "note": "bench shape: wooden boards on a cast frame; here light wood on a dark frame. Positions converted UTM 32N to local x/z, ground heights from the published terrain tiles"
-  }
- ],
- "license": "CC BY-SA 4.0",
- "author": "AndreaAcanfora"
+  "name": "Benches on the east promenade and south forecourt of Piazza Carlo Emanuele III (OSM)",
+  "x": 3440.0,
+  "z": -620.0,
+  "y": 0.95,
+  "yaw": 0.0,
+  "collide": [
+    {
+      "poly": [
+        [
+          -4.25,
+          68.45
+        ],
+        [
+          -4.25,
+          70.35
+        ],
+        [
+          -4.95,
+          70.35
+        ],
+        [
+          -4.95,
+          68.45
+        ]
+      ],
+      "top": 0.95
+    },
+    {
+      "poly": [
+        [
+          -24.95,
+          56.25
+        ],
+        [
+          -24.95,
+          58.15
+        ],
+        [
+          -25.65,
+          58.15
+        ],
+        [
+          -25.65,
+          56.25
+        ]
+      ],
+      "top": 0.95
+    },
+    {
+      "poly": [
+        [
+          0.15,
+          51.85
+        ],
+        [
+          0.15,
+          53.75
+        ],
+        [
+          -0.55,
+          53.75
+        ],
+        [
+          -0.55,
+          51.85
+        ]
+      ],
+      "top": 0.95
+    },
+    {
+      "poly": [
+        [
+          3.35,
+          36.85
+        ],
+        [
+          3.35,
+          38.75
+        ],
+        [
+          2.65,
+          38.75
+        ],
+        [
+          2.65,
+          36.85
+        ]
+      ],
+      "top": 0.95
+    }
+  ],
+  "sources": [
+    {
+      "photo": "osm:node 5400319910, 5400319911, 5400319912, 5400319913 (amenity=bench, backrest=yes)",
+      "note": "four benches on the south forecourt / quay side of the square"
+    },
+    {
+      "photo": "survey:owner's photos IMG_4155, IMG_4159 (library bench_lungomare)",
+      "note": "bench shape: wooden boards on a cast frame; here light wood on a dark frame. Positions converted UTM 32N to local x/z, ground heights from the published terrain tiles"
+    }
+  ],
+  "license": "CC BY-SA 4.0",
+  "author": "AndreaAcanfora"
 }
