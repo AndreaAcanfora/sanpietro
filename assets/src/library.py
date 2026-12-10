@@ -195,6 +195,7 @@ MATERIALS.update({
     "sign_keep_right": PBRMaterial(name="sign_keep_right", baseColorTexture=_sign_keep_right(), alphaMode="MASK", alphaCutoff=0.5,
                                    metallicFactor=0.0, roughnessFactor=0.6, doubleSided=True),
     "stripes_yb": PBRMaterial(name="stripes_yb", baseColorTexture=_stripes_yb(), metallicFactor=0.0, roughnessFactor=0.7),
+    "wood_weathered": PBRMaterial(name="wood_weathered", baseColorFactor=[128, 116, 100, 255], metallicFactor=0.0, roughnessFactor=0.9),
     "granite_speckle": PBRMaterial(name="granite_speckle", baseColorTexture=_granite_speckle(), metallicFactor=0.0, roughnessFactor=0.8),
     "pole_grey": PBRMaterial(name="pole_grey", baseColorFactor=[150, 154, 156, 255], metallicFactor=0.5, roughnessFactor=0.45),
     "palm_leaf": PBRMaterial(name="palm_leaf", baseColorFactor=[74, 104, 52, 255], metallicFactor=0.0, roughnessFactor=0.8, doubleSided=True),
@@ -1389,34 +1390,44 @@ def _fan_palm(m: Model, y0: float, seed: int, h=0.3, n=11):
 
 
 def planter_round_palm() -> Model:
-    """IMG_4345 (spartitraffico by Bar Napoleone): round concrete planter, 0.95 m across and 0.6 m high, slightly
-    tapered, a band near the rim, a dwarf fan palm in it. Origin at the centre on the ground."""
+    """IMG_4345, IMG_4349 (spartitraffico by Bar Napoleone): round planter of speckled concrete, a drum 0.86 m across
+    with a dark band half way up and a wider bowl with a rounded rim on top, 0.62 m high; a dwarf fan palm in it.
+    Origin at the centre on the ground."""
     m = Model()
-    m.add("concrete_pot", lathe([(0.0, 0.0), (0.4, 0.0), (0.44, 0.05), (0.46, 0.44), (0.48, 0.46), (0.48, 0.6),
-                                 (0.42, 0.6), (0.41, 0.52), (0.0, 0.52)], seg=28))
-    m.add("concrete_pot", lathe([(0.465, 0.3), (0.475, 0.31), (0.475, 0.36), (0.465, 0.37)], seg=28, cap_top=False, cap_bottom=False))
-    m.add("grass", disc(0.41, 0.02, (0, 0.52, 0), seg=20))
-    _fan_palm(m, 0.53, seed=43)
+    m.add("granite_speckle", lathe([(0.0, 0.0), (0.41, 0.0), (0.43, 0.02), (0.43, 0.3), (0.0, 0.3)], seg=28))
+    m.add("dark_iron", lathe([(0.0, 0.3), (0.435, 0.3), (0.435, 0.36), (0.0, 0.36)], seg=28))
+    m.add("granite_speckle", lathe([(0.0, 0.36), (0.44, 0.36), (0.47, 0.42), (0.49, 0.5), (0.49, 0.56), (0.47, 0.605),
+                                    (0.43, 0.62), (0.39, 0.6), (0.38, 0.56), (0.0, 0.56)], seg=28))
+    m.add("grass", disc(0.38, 0.02, (0, 0.56, 0), seg=20))
+    _fan_palm(m, 0.57, seed=43)
     return m
 
 
 def bench_stone_block() -> Model:
-    """IMG_4345: bench of the spartitraffico by Bar Napoleone: two blocks of speckled grey granite at the ends
-    (0.5 x 0.46 x 0.45 m, a bolt cap on the outer face) and between them a seat of seven grey steel slats on two
-    cross bars, no backrest; 2.0 m long. Origin at the centre on the ground, the long side along x."""
+    """IMG_4345, IMG_4349: bench of the spartitraffico by Bar Napoleone. Two blocks of speckled grey granite at the
+    ends (0.55 x 0.45 x 0.45 m, a dark bolt hole on the long faces), five boards of weathered wood between them, and
+    on each long side a dark steel tube frame: a rail along the seat's edge that bends up and over the top of one block,
+    a second rail lower down. No backrest; 2.0 m. Origin at the centre on the ground, the long side along x."""
     m = Model()
-    L, D, H, B = 2.0, 0.46, 0.45, 0.5
+    L, D, H, B = 2.0, 0.45, 0.45, 0.55
+    xi = L / 2 - B                                           # inner faces of the blocks at x = +/- xi
     for sx in (-1, 1):
         cx = sx * (L / 2 - B / 2)
-        m.add("granite_speckle", box(B, H - 0.02, D, (cx, (H - 0.02) / 2, 0)))
-        m.add("granite_speckle", box(B - 0.02, 0.02, D - 0.02, (cx, H - 0.01, 0)))          # the top edge eased
-        m.add("dark_iron", disc(0.03, 0.01, (sx * (L / 2 + 0.004), H * 0.55, 0), axis="x", seg=10))
-    inner = L - 2 * B                                       # the steel seat between the blocks
-    for k in range(7):
-        z = -0.18 + k * 0.06
-        m.add("pole_grey", box(inner + 0.06, 0.025, 0.045, (0, 0.405, z)))
-    for sx in (-1, 1):
-        m.add("pole_grey", box(0.05, 0.05, D - 0.06, (sx * (inner / 2 - 0.06), 0.37, 0)))  # cross bars, set into the stone
+        m.add("granite_speckle", box(B, H - 0.015, D, (cx, (H - 0.015) / 2, 0)))
+        m.add("granite_speckle", box(B - 0.015, 0.015, D - 0.015, (cx, H - 0.0075, 0)))       # the top edge eased
+        for sz in (-1, 1):                                   # bolt holes on the long faces
+            m.add("black_steel", disc(0.03, 0.006, (cx - sx * 0.12, H * 0.62, sz * (D / 2 + 0.002)), axis="z", seg=10))
+    for k in range(5):                                       # weathered boards, slightly below the blocks' top
+        z = -0.17 + k * 0.085
+        m.add("wood_weathered", box(2 * xi + 0.08, 0.035, 0.072, (0, 0.415, z)))
+    for sx in (-1, 1):                                       # bearers under the boards, set into the stone
+        m.add("wood_weathered", box(0.06, 0.05, D - 0.08, (sx * (xi - 0.08), 0.37, 0)))
+    for sz, end in ((-1, -1), (1, 1)):                       # the steel frame on both long sides (mirrored)
+        z = sz * (D / 2 - 0.015)
+        x0, x1 = -end * xi, end * xi                         # from the plain end to the bent one
+        m.add("dark_iron", tube([(x0, 0.395, z), (x1 - end * 0.06, 0.395, z), (x1 - end * 0.01, 0.43, z),
+                                 (x1 + end * 0.02, 0.475, z), (x1 + end * 0.22, 0.475, z)], 0.017, 8))
+        m.add("dark_iron", tube([(x0, 0.31, z), (x1, 0.31, z)], 0.015, 8))
     return m
 
 
