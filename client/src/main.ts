@@ -661,7 +661,7 @@ async function main() {
   });
   const driving = drive;
   boatDrive = new GozzoDrive(gozzo, {
-    player, heightAt: (x, z) => terrain.heightAt(x, z),
+    player, camera, heightAt: (x, z) => terrain.heightAt(x, z),
     sync: (b) => { terrain.decks.set('gozzo', b.floors); terrain.colliders.set('gozzo', [...b.walls, ...b.circles]); },
   });
   // Paolino's race (mission.ts): talk to him by the ferry, statue -> La Caletta against the clock
@@ -1117,9 +1117,9 @@ async function main() {
     gunplay.update(dt);
     player.update(dt);
     driving.update(dt);
-    boatDrive?.update(dt);
     nav?.update(dt, t);
     character.update(dt);
+    boatDrive?.update(dt);
     fleet.update(dt, player.pos.x, player.pos.z);
     editor.update();
     lampLights.update(dt, editor, player.pos.x, player.pos.z, community.lights);
