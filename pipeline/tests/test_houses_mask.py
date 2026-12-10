@@ -50,8 +50,9 @@ def test_front_frame_s_runs_left_to_right():
 
 
 def test_caprera_house_wraps_the_corner():
-    # Danilo's on-site correction: the two doors are on the right (south-west) facade, edge [6, 0];
-    # balcony and windows are on the left (west) facade, edge [5, 6], around the corner at vertex 6
+    # Danilo's on-site corrections: the two doors are on the right (south-west) facade, edge [6, 0],
+    # by the corner at vertex 6 (his annotated screenshot arrow), not at the far end; balcony and
+    # windows are on the left (west) facade, edge [5, 6], around the same corner
     import json
     spec = json.loads((ROOT / "assets" / "src" / "houses" / "caprera.json").read_text())
     house = spec["houses"][0]
@@ -59,6 +60,9 @@ def test_caprera_house_wraps_the_corner():
     assert set(fronts) == {(5, 6), (6, 0)}
     left, right = fronts[(5, 6)], fronts[(6, 0)]
     assert [o["kind"] for o in right["openings"]] == ["door", "door"]
+    # s runs from the corner (vertex 6) to vertex 0: both doors sit in the first third, wide then narrow
+    assert [o["s"] for o in right["openings"]] == [1.55, 2.86]
+    assert right["openings"][0]["w"] > right["openings"][1]["w"]
     assert not right.get("balconies")
     assert [o["kind"] for o in left["openings"]] == ["window", "window", "window"]
     assert len(left["balconies"]) == 1
