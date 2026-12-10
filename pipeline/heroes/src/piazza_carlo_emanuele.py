@@ -198,24 +198,24 @@ for gx in (3397.9, 3402.3):
         for cx, cz, yaw in ((0, -0.62, 0.0), (0, 0.62, math.pi)):
             props.append({"asset": "cafe_chair", "x": round(gx + dx + cx, 2), "z": round(-618.2 + dz + cz, 2), "yaw": yaw})
 
-# the spartitraffico in front of Bar Napoleone (owner's video IMG_4345, December 2026; 2022 orthophoto): a raised island
-# 3.4 m wide in the middle of the carriageway, from the crossing at z -712 towards the harbour flower bed, kerbed in
-# granite, paved with light stone setts. On it: at the north nose a yellow-black painted kerb, the keep-right sign
-# with its yellow panel, two round concrete planters with dwarf fan palms and the double lamp of the waterfront;
-# then stone block benches and planters in turn, a second lamp half way. Props are appended at the end (the shared
-# map keys them by index).
-MEDIAN_Z = (-707.5, -671.5)        # centres of its rounded ends
-MEDIAN_W = 3.4
+# the spartitraffico in front of Bar Napoleone, between Via Porcile and Via Garibaldi (owner's video IMG_4345,
+# December 2026; its light paving and the dots of its planters on the 2022 orthophoto, between the two dark lanes): a
+# raised island 3.4 m wide from z -700 to -670, a kerb step of 15 cm along its sides, light stone setts on top. On
+# it: at the north nose a yellow-black painted kerb (the south nose too), the keep-right sign with its yellow panel,
+# two round concrete planters with dwarf fan palms and the double lamp of the waterfront; then stone block benches
+# and planters in turn, a second lamp half way. Props are appended at the end (the shared map keys them by index).
+MEDIAN_Z = (-698.5, -671.5)        # centres of its rounded ends
+MEDIAN_W, MEDIAN_H = 3.4, 0.15
 
 
 def median_axis(z):
-    """centre of the spartitraffico at z: half way between the curb of the ficus row and the forecourt's kerb"""
-    return ((curb(z) + road_e(z)) / 2, z)
+    """centre of the spartitraffico at z: the middle of its light strip on the orthophoto, measured every 3 m"""
+    return (3139.89 - 0.4417 * z, z)
 
 
 def spartitraffico():
     from shapely.geometry import LineString
-    line = LineString([median_axis(z) for z in [MEDIAN_Z[0] + i * 2.0 for i in range(int((MEDIAN_Z[1] - MEDIAN_Z[0]) / 2) + 1)]])
+    line = LineString([median_axis(MEDIAN_Z[0]), median_axis(MEDIAN_Z[1])])
     return line, line.buffer(MEDIAN_W / 2, quad_segs=8)
 
 
@@ -223,7 +223,32 @@ _m_line, _m_poly = spartitraffico()
 _m_ring = [(round(x, 2), round(z, 2)) for x, z in _m_poly.exterior.coords[:-1]]
 _s, _n = median_axis(-660.0), median_axis(-662.0)     # rise: 0.15 m everywhere north of z -662 (the whole island)
 surfaces.append({"material": "cubetti", "color": "#b3afa7", "polygon": _m_ring,
-                 "rise": {"a": [round(_s[0], 2), round(_s[1], 2)], "b": [round(_n[0], 2), round(_n[1], 2)], "h": 0.15}})
+                 "rise": {"a": [round(_s[0], 2), round(_s[1], 2)], "b": [round(_n[0], 2), round(_n[1], 2)], "h": MEDIAN_H}})
+
+
+def _median_kerbs():
+    """the kerb step along both long sides: granite faces from the road up to the island's top (the noses are the
+    painted kerbs)"""
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
+    from build_buildings import Rasters
+    from common import ORIGIN
+    R = Rasters()
+    ground = lambda x, z: float(R.ground_at([ORIGIN[0] + x], [ORIGIN[1] - z])[0])   # noqa: E731
+    (ax, az), (bx, bz) = _m_line.coords
+    L = math.hypot(bx - ax, bz - az)
+    ux, uz = (bx - ax) / L, (bz - az) / L
+    out = []
+    for side in (-1, 1):
+        nx, nz = -uz * side * MEDIAN_W / 2, ux * side * MEDIAN_W / 2
+        pts = []
+        for i in range(int(L // 2) + 2):
+            t = min(i * 2.0, L)
+            x, z = ax + ux * t + nx, az + uz * t + nz
+            g = ground(x, z)
+            pts.append([round(x, 2), round(z, 2), round(g - 0.1, 2), round(g + MEDIAN_H + 0.045, 2)])
+        out.append({"kind": "wall", "x": pts[0][0], "z": pts[0][1], "style": "granite", "pts": pts})
+    return out
 
 
 def _along(d):
@@ -240,21 +265,21 @@ median_props = [
     {"asset": "kerb_nose_striped", "x": round(_x, 2), "z": round(_z, 2), "yaw": round(_yaw + math.pi, 3), "dy": 0.0},
     # the sign 0.9 m out on the nose (towards the oncoming traffic, north)
     {"asset": "sign_keep_right", "x": round(_x + 0.9 * math.sin(_yaw), 2), "z": round(_z + 0.9 * math.cos(_yaw), 2),
-     "yaw": round(_yaw + math.pi, 3), "dy": 0.15},     # facing the traffic coming from the north
+     "yaw": round(_yaw + math.pi, 3), "dy": MEDIAN_H},     # facing the traffic coming from the north
 ]
 for d, off in ((0.6, -0.8), (0.6, 0.8)):              # the two planters either side behind the sign
     x, z, yaw = _along(d)
     median_props.append({"asset": "planter_round_palm", "x": round(x + off * math.cos(yaw), 2), "z": round(z - off * math.sin(yaw), 2),
-                         "yaw": 0.0, "dy": 0.15})
+                         "yaw": 0.0, "dy": MEDIAN_H})
 for d, asset in ((1.9, "lamp_lungomare_double"), (5.0, "bench_stone_block"), (8.5, "planter_round_palm"),
-                 (12.0, "bench_stone_block"), (15.5, "planter_round_palm"), (18.0, "lamp_lungomare_double"),
-                 (20.5, "planter_round_palm"), (24.0, "bench_stone_block"), (27.5, "planter_round_palm"),
-                 (31.0, "bench_stone_block"), (34.5, "planter_round_palm")):
+                 (12.0, "bench_stone_block"), (15.0, "lamp_lungomare_double"), (17.5, "planter_round_palm"),
+                 (21.0, "bench_stone_block"), (24.5, "planter_round_palm")):
     x, z, yaw = _along(d)
     median_props.append({"asset": asset, "x": round(x, 2), "z": round(z, 2),
-                         "yaw": round(yaw + (math.pi / 2 if asset == "bench_stone_block" else 0.0), 3), "dy": 0.15})
+                         "yaw": round(yaw + (math.pi / 2 if asset == "bench_stone_block" else 0.0), 3), "dy": MEDIAN_H})
 _x, _z, _yaw = _along(_m_line.length)
 median_props.append({"asset": "kerb_nose_striped", "x": round(_x, 2), "z": round(_z, 2), "yaw": round(_yaw, 3), "dy": 0.0})
+median_props += _median_kerbs()
 props += median_props
 
 hero = {
