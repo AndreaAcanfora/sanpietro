@@ -1,0 +1,147 @@
+{
+  "area": "Via Caprera",
+  "houses": [
+    {
+      "id": "CAP-051A",
+      "slug": "via_caprera_51a",
+      "name": "Via Caprera 51a, the ochre house with the granite entrance",
+      "street": "Via Caprera",
+      "civic": [
+        "51a"
+      ],
+      "footprint": [
+        [
+          3340.13,
+          -810.88
+        ],
+        [
+          3344.4,
+          -813.52
+        ],
+        [
+          3336.44,
+          -820.21
+        ],
+        [
+          3330.16,
+          -825.43
+        ],
+        [
+          3328.81,
+          -826.56
+        ],
+        [
+          3326.93,
+          -824.9
+        ],
+        [
+          3329.87,
+          -818.61
+        ]
+      ],
+      "walls": "#d9ad72",
+      "eave": 7.2,
+      "roof": {
+        "type": "flat",
+        "parapet": 0.25,
+        "color": "#9a8d7d"
+      },
+      "author": "Danilo",
+      "fronts": [
+        {
+          "edge": [
+            6,
+            0
+          ],
+          "s0": 0.0,
+          "s1": 12.84,
+          "y0": 0.0,
+          "y1": 7.2,
+          "clean_texture": "caprera_51a_clean.jpg.b64",
+          "openings": [
+            {
+              "kind": "window",
+              "s": 2.25,
+              "w": 1.6,
+              "y": 1.55,
+              "h": 1.13,
+              "depth": 0.2
+            },
+            {
+              "kind": "window",
+              "s": 2.3,
+              "w": 1.36,
+              "y": 3.98,
+              "h": 1.6,
+              "depth": 0.2
+            },
+            {
+              "kind": "window",
+              "s": 10.33,
+              "w": 1.1,
+              "y": 4.18,
+              "h": 1.54,
+              "depth": 0.2
+            },
+            {
+              "kind": "door",
+              "s": 9.87,
+              "w": 1.27,
+              "y": 0.0,
+              "h": 2.88,
+              "depth": 0.25
+            },
+            {
+              "kind": "door",
+              "s": 11.18,
+              "w": 0.85,
+              "y": 0.0,
+              "h": 2.88,
+              "depth": 0.25
+            }
+          ],
+          "bands": [
+            {
+              "y": 3.86,
+              "h": 0.12,
+              "d": 0.06,
+              "color": "#e2bc8a"
+            }
+          ],
+          "balconies": [
+            {
+              "s0": 0.95,
+              "s1": 3.85,
+              "y": 3.92,
+              "depth": 0.75,
+              "thick": 0.14,
+              "corbels": 4,
+              "corbel_h": 0.35,
+              "rail_h": 0.95,
+              "bar_step": 0.12,
+              "color": "#cbb59a",
+              "rail": "#3f4448"
+            }
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "photo": "own:Danilo, four night photos of Via Caprera 51a, Carloforte, 10 December 2026 (900 px WhatsApp copies, no EXIF), CC BY-SA 4.0",
+          "note": "front, entrance close-up and the salmon neighbour to the east. The clean texture is composited from the rectified entrance, the two upper windows and the ground-floor window over reconstructed ochre plaster; the laundry on the balcony, the person and purple light in the ground-floor window, the car and the night cyan glow of the blinds are removed or toned down, and the balcony slab and railing are modelled in 3D. The granite frame, red-brick pillar, black mailbox, diamond-panel door and downpipe at the east corner are as photographed. Originals could not be committed as binary files from the contributor's tooling, so the derived clean texture is stored base64 beside this spec, as for Via Solferino."
+        },
+        {
+          "photo": "osm:OpenStreetMap way 1571752562 and address node 4492705675 (Via Caprera 51), ODbL",
+          "note": "footprint and front line: the address node lies on the south-west front, 2.0 m from its east corner; the front edge is 12.84 m. The salmon building to the east is the separate OSM way 1571752564."
+        }
+      ],
+      "confidence": {
+        "position": "high: OSM building outline with the civic 51 node on the photographed front",
+        "height": "medium: 7.2 m eave estimated from the door and floor proportions in the photos; no LiDAR height was available to the contributor",
+        "front": "medium: night photos, left end of the front out of frame and reconstructed in plaster; openings measured on the clean texture",
+        "sides_back": "low: not photographed, plaster colour of the front",
+        "roof": "low: flat with parapet, as the photos' skyline; not seen from above"
+      }
+    }
+  ]
+}

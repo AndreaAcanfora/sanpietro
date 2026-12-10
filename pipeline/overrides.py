@@ -359,7 +359,8 @@ def validate_roads(o: dict) -> list[str]:
     return errors
 
 
-GENERATED_MODELS = {"fontana_piazza", "faro_capo_sandalo", "via_solferino_palazzo_rosa", "via_porcile_arredi",
+GENERATED_MODELS = {"fontana_piazza", "faro_capo_sandalo", "via_solferino_palazzo_rosa", "via_caprera_51a",
+                    "via_porcile_arredi",
                     "le_colonne", "cineteatro_cavallera"}   # built from code/photos at publish time
 
 
@@ -373,15 +374,17 @@ def build_generated_models() -> None:
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     module.build_glbs()
-    # the pink palazzo of Via Solferino: rebuilt from its spec and survey photos, overwriting the committed GLB
+    # houses whose clean texture is stored base64 beside the spec (binary files cannot be pushed
+    # from the contributor tooling): rebuilt from their spec at publish time
     houses_src = MODELS.parent / "src" / "houses.py"
     spec = importlib.util.spec_from_file_location("houses", houses_src)
     houses = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(houses)
-    solferino = json.loads((houses.SPECS / "solferino.json").read_text())
-    for house in solferino["houses"]:
-        if house["slug"] == "via_solferino_palazzo_rosa":
-            houses.build_house(house, MODELS)
+    for area, slug in (("solferino", "via_solferino_palazzo_rosa"), ("caprera", "via_caprera_51a")):
+        area_spec = json.loads((houses.SPECS / f"{area}.json").read_text())
+        for house in area_spec["houses"]:
+            if house["slug"] == slug:
+                houses.build_house(house, MODELS)
     # Via Porcile/Solferino street furniture (chair and plant at no. 8), likewise rebuilt from code
     porcile_src = MODELS.parent / "src" / "porcile.py"
     spec = importlib.util.spec_from_file_location("porcile", porcile_src)
