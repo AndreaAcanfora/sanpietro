@@ -8,7 +8,9 @@ Each house gets:
   the texture, with real depth: the openings are cut into the wall and the photo continues on their back, 20-30 cm
   in; balconies are slabs on corbels with iron railings, string courses and cornices stand out of the wall;
 - the walls nobody photographed in their plaster colour, flagged "low confidence" in the inventory;
-- walker collisions (its outline, up to the eave) and carve: true, so the generated block around it keeps the rest.
+- walker collisions (its outline, up to the eave), carve strips in front of the photographed fronts, so the
+  generated block around it keeps the rest at the next world build, and hide boxes over its footprint, so the
+  generated building still in the published world does not cover the modelled facade meanwhile.
 
 Run: .venv/bin/python assets/src/houses.py [area ...]  ->  assets/models/<slug>/model.{glb,json}
 """
@@ -369,6 +371,29 @@ def build_front(B: Builder, h: dict, f: dict, a, b, u, n, top_at, tex_name, plas
             k += 1
 
 
+def hide_boxes(ring, max_boxes=16):
+    """Axis-aligned boxes [x0, z0, x1, z1] (model frame) covering a footprint ring, sliced along its longer
+    side: the client drops generated-building triangles whose centre lies in a box, so these hide the
+    generated copy of the house (still in the published world until the next world release carves it away)
+    without hiding the neighbours a single bounding box would catch."""
+    poly = Polygon(ring).buffer(0)
+    minx, minz, maxx, maxz = poly.bounds
+    along_x = maxx - minx >= maxz - minz
+    lo, hi = (minx, maxx) if along_x else (minz, maxz)
+    n = min(max_boxes, max(1, math.ceil(hi - lo)))
+    boxes = []
+    for i in range(n):
+        a, b = lo + (hi - lo) * i / n, lo + (hi - lo) * (i + 1) / n
+        strip = sbox(a, minz - 1, b, maxz + 1) if along_x else sbox(minx - 1, a, maxx + 1, b)
+        inter = poly.intersection(strip)
+        if inter.is_empty:
+            continue
+        x0, z0, x1, z1 = inter.bounds
+        boxes.append([math.floor((x0 - 0.05) * 100) / 100, math.floor((z0 - 0.05) * 100) / 100,
+                      math.ceil((x1 + 0.05) * 100) / 100, math.ceil((z1 + 0.05) * 100) / 100])
+    return boxes
+
+
 def build_house(h: dict, out_dir: Path) -> dict:
     fp = [tuple(p) for p in h["footprint"]]
     poly = Polygon(fp).buffer(0)
@@ -486,7 +511,7 @@ def build_house(h: dict, out_dir: Path) -> dict:
         strips.append([[round(p[0] + n[0] * d, 2), round(p[1] + n[1] * d, 2)] for p, d in ((a, 0), (b, 0), (b, 1.8), (a, 1.8))])
     meta = {
         "name": h["name"], "x": round(ox, 2), "z": round(oz, 2),
-        "yaw": 0.0, "carve": strips or True,
+        "yaw": 0.0, "carve": strips or True, "hide": hide_boxes(ring),
         "collide": [{"poly": [[round(x, 2), round(z, 2)] for x, z in list(rpoly.exterior.coords)[:-1]], "top": round(eave, 2)}],
         "license": "CC BY-SA 4.0", "author": h.get("author", "Francesco"), "sources": h["sources"],
     }
