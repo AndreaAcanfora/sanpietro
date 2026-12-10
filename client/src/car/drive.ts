@@ -42,6 +42,16 @@ export interface DriveDeps {
   autopilot?: (manual: Controls, dt: number) => Controls | null;
 }
 
+/** gyro steering from gravity (devicemotion): tilt the phone like a wheel; +1 full left, -1 full right.
+ *  ax/ay are accelerationIncludingGravity in device axes, angle the screen orientation. */
+export function gyroSteer(ax: number, ay: number, angle: number): number {
+  const right = angle === 90 ? -ay : angle === 270 || angle === -90 ? ay : angle === 180 ? -ax : ax;
+  const tilt = Math.asin(Math.max(-1, Math.min(1, right / 9.81)));   // radians, + tilting left
+  const dead = 0.05, full = 0.49;                                     // ~3° dead zone, full lock ~28°
+  const s = Math.sign(tilt) * Math.max(0, (Math.abs(tilt) - dead) / (full - dead));
+  return Math.max(-1, Math.min(1, s)) || 0;
+}
+
 /** slow enough to get out (m/s) */
 const STOPPED = 0.7;
 /** room beside a door (m) to stand and open it a little; the stand point (spec.stand) is this far from the door, or
@@ -49,7 +59,7 @@ const STOPPED = 0.7;
 const ROOM_MIN = 0.5, STAND_GAP = 0.55;
 const CONTROLS_HINT = '<kbd>W</kbd><kbd>S</kbd> gas e freno (retro) · <kbd>A</kbd><kbd>D</kbd> sterzo · <kbd>Spazio</kbd> freno a mano · ' +
    '<kbd>L</kbd> fari · <kbd>B</kbd> clacson · <kbd>V</kbd> visuale · <kbd>J</kbd> autopilot · <kbd>F</kbd> scendi';
-const CONTROLS_HINT_TOUCH = 'Joystick: su gas, giù freno e retro, ai lati sterzo · Ⓟ freno a mano · 🤖 autopilot nel pannello navigatore · 🚪 scendi';
+const CONTROLS_HINT_TOUCH = 'Joystick: su gas, giù freno e retro, ai lati sterzo · 📱 giroscopio: sterzi inclinando il telefono, joystick solo gas/freno · Ⓟ freno a mano · 🚪 scendi';
 const CONTROLS_HINT_PAD = 'Stick sinistro sterzo · <kbd>RT</kbd> gas · <kbd>LT</kbd> freno (fermo: retro) · <kbd>A</kbd> freno a mano · ' +
   'stick destro camera · <kbd>Y</kbd> visuale · D-pad su autopilot · <kbd>X</kbd>/<kbd>B</kbd> scendi';
 const CONTROLS_HINT_WHEEL = 'Volante sterzo · pedali gas e freno (fermo: retro) · pulsante 0 freno a mano · ' +
@@ -110,6 +120,8 @@ export class Driving {
   private ownPassengers = -1;
   private keys = new Set<string>();
   private steerIn = 0;
+  private gyro = false;
+  private gyroTilt = 0;
   private crank = { for: 1, fail: false, pause: 0 };
   private camYaw = 0; private orbit = 0; private orbitPitch = -0.12; private lastYaw = 0; private lastPitch = 0; private lookT = 99;
   private shake = 0;
@@ -390,6 +402,7 @@ export class Driving {
     const want = (k('KeyA') || k('ArrowLeft') ? 1 : 0) - (k('KeyD') || k('ArrowRight') ? 1 : 0);
     if (pad?.active) { this.steerIn = pad.steer; this.padSteered = true; }
     else if (this.padSteered) { this.steerIn = 0; this.padSteered = false; }
+    else if (this.gyro) this.steerIn += (this.gyroTilt - this.steerIn) * Math.min(1, dt * 10);
     else if (Math.abs(st.x) > 0.08) this.steerIn = -Math.sign(st.x) * Math.min(1, (Math.abs(st.x) - 0.08) / 0.8) ** 1.3;
     else this.steerIn += THREE.MathUtils.clamp(want - this.steerIn, -dt * (want === 0 ? 5 : 3.2), dt * (want === 0 ? 5 : 3.2));
     return { accel, brake, steer: this.steerIn, handbrake: k('Space') || this.handHeld || !!pad?.handbrake };
@@ -845,6 +858,34 @@ export class Driving {
   }
 
   // ---------------------------------------------------------------------------------------------- phones
+  private gyroSeen = 0;
+  private async toggleGyro(btn: HTMLButtonElement) {
+    if (this.gyro) {
+      this.gyro = false; this.steerIn = 0;
+      btn.classList.remove('active');
+      this.flash('Giroscopio spento: sterzi col joystick');
+      return;
+    }
+    // iOS asks permission from a tap; some browsers expose it on orientation, some on motion, some not at all
+    for (const ev of [DeviceOrientationEvent, DeviceMotionEvent] as unknown as { requestPermission?: () => Promise<string> }[]) {
+      if (typeof ev?.requestPermission === 'function') {
+        try {
+          if (await ev.requestPermission() !== 'granted') { this.flash('Giroscopio: permesso negato nelle impostazioni del browser'); return; }
+          break;
+        } catch { /* try the other one, then just listen */ }
+      }
+    }
+    this.gyro = true; this.gyroTilt = 0; this.gyroSeen = 0;
+    btn.classList.add('active');
+    this.flash('📱 Giroscopio attivo: inclina il telefono per sterzare, joystick solo gas e freno');
+    setTimeout(() => {
+      if (this.gyro && this.gyroSeen === 0) {
+        this.gyro = false; btn.classList.remove('active');
+        this.flash('Giroscopio non disponibile in questo browser: prova Safari/Chrome aggiornati');
+      }
+    }, 2500);
+  }
+
   private touchUi() {
     const b = (id: string, label: string, onDown: () => void, onUp?: () => void) => {
       const x = document.createElement('button'); x.id = id; x.className = 'tb'; x.textContent = label;
@@ -860,5 +901,27 @@ export class Driving {
     b('t-hb', 'Ⓟ', () => { this.handHeld = true; }, () => { this.handHeld = false; });
     b('t-horn', '📯', () => { this.horn = true; }, () => { this.horn = false; });
     b('t-lights', '💡', () => { if (this.seated) this.toggleLights(); });
+    const gyroBtn = document.createElement('button');
+    gyroBtn.id = 't-gyro'; gyroBtn.className = 'tb'; gyroBtn.textContent = '📱';
+    gyroBtn.addEventListener('click', () => { this.audio.resume(); void this.toggleGyro(gyroBtn); });
+    document.body.appendChild(gyroBtn);
+    this.ui.gyro = gyroBtn;
+    addEventListener('devicemotion', (e) => {
+      if (!this.gyro) return;
+      const a = e.accelerationIncludingGravity;
+      if (a && a.x !== null && a.y !== null) {
+        this.gyroSeen++;
+        this.gyroTilt = gyroSteer(a.x, a.y, screen.orientation?.angle ?? 0);
+      }
+    });
+    addEventListener('deviceorientation', (e) => {
+      if (!this.gyro || e.gamma === null || e.beta === null) return;
+      this.gyroSeen++;
+      const angle = screen.orientation?.angle ?? 0;
+      const tiltDeg = angle === 90 ? -e.beta : angle === 270 || angle === -90 ? e.beta : angle === 180 ? -e.gamma : e.gamma;
+      const tilt = tiltDeg * Math.PI / 180;
+      const s = Math.sign(tilt) * Math.max(0, (Math.abs(tilt) - 0.05) / 0.44);
+      this.gyroTilt = Math.max(-1, Math.min(1, -s)) || 0;
+    });
   }
 }
