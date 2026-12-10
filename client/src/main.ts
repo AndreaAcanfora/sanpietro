@@ -1250,7 +1250,7 @@ async function main() {
     readyToEnter();
   }
   frame();
-  (window as unknown as { __game: unknown }).__game = { player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, fleet, drive: driving, gamepads, navigator: nav, bigmap, npcs };
+  (window as unknown as { __game: unknown }).__game = { player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, fleet, drive: driving, boatDrive, gozzo, gamepads, navigator: nav, bigmap, npcs };
 }
 
 main().catch((e) => {

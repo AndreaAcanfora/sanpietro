@@ -292,19 +292,19 @@ export class GozzoDrive {
       const back = this.keys.has('KeyS') || this.keys.has('ArrowDown') || this.touch.back;
       const left = this.keys.has('KeyA') || this.keys.has('ArrowLeft') || this.touch.left;
       const right = this.keys.has('KeyD') || this.keys.has('ArrowRight') || this.touch.right;
-      this.throttle += ((fwd ? 1 : back ? -0.45 : 0) - this.throttle) * Math.min(1, dt * 1.6);
+      this.throttle += ((fwd ? 1 : back ? -0.55 : 0) - this.throttle) * Math.min(1, dt * 2.4);
       this.rudder += ((left ? 1 : right ? -1 : 0) - this.rudder) * Math.min(1, dt * 3);
       // thrust, hull drag, and a turn that needs way on (like the car, but on water)
-      this.speed += (this.throttle * 2.6 - this.speed * 0.16 - Math.sign(this.speed) * this.speed * this.speed * 0.012) * dt;
+      this.speed += (this.throttle * 4.2 - this.speed * 0.14 - Math.sign(this.speed) * this.speed * this.speed * 0.010) * dt;
       this.speed = Math.max(-2.2, Math.min(9.5, this.speed));
-      const turn = this.rudder * Math.min(1, Math.abs(this.speed) / 3) * 0.42 * Math.sign(this.speed || 1);
+      const turn = this.rudder * Math.min(1, Math.abs(this.speed) / 2.2) * 0.55 * Math.sign(this.speed || 1);
       b.at.yaw += turn * dt;
       const dx = -Math.sin(b.at.yaw) * this.speed * dt, dz = -Math.cos(b.at.yaw) * this.speed * dt;
       const nx = b.at.x + dx, nz = b.at.z + dz;
       // grounding: the bow and stern must stay in water deep enough
       const bow: [number, number] = [nx - Math.sin(b.at.yaw) * 5, nz - Math.cos(b.at.yaw) * 5];
       const stern: [number, number] = [nx + Math.sin(b.at.yaw) * 5, nz + Math.cos(b.at.yaw) * 5];
-      if (this.deps.heightAt(...bow) < -0.9 && this.deps.heightAt(...stern) < -0.9) { b.at.x = nx; b.at.z = nz; }
+      if (this.deps.heightAt(...bow) < 0.1 && this.deps.heightAt(...stern) < 0.1) { b.at.x = nx; b.at.z = nz; }
       else this.speed *= 0.4;
       // the helmsman stands at the wheel and looks where she points
       const [hx, hz] = this.helmWorld(), p = this.deps.player;
