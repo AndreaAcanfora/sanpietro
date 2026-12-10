@@ -219,6 +219,13 @@ MATERIALS.update({
                                    metallicFactor=0.0, roughnessFactor=0.6, doubleSided=True),
     "stripes_yb": PBRMaterial(name="stripes_yb", baseColorTexture=_stripes_yb(), metallicFactor=0.0, roughnessFactor=0.7),
     "wood_weathered": PBRMaterial(name="wood_weathered", baseColorTexture=_wood_weathered(), metallicFactor=0.0, roughnessFactor=0.9),
+    "canvas_brown": PBRMaterial(name="canvas_brown", baseColorFactor=[70, 58, 48, 255], metallicFactor=0.0, roughnessFactor=0.9, doubleSided=True),
+    "alu_light": PBRMaterial(name="alu_light", baseColorFactor=[188, 190, 190, 255], metallicFactor=0.6, roughnessFactor=0.4),
+    "textilene_grey": PBRMaterial(name="textilene_grey", baseColorFactor=[92, 94, 96, 255], metallicFactor=0.0, roughnessFactor=0.85, doubleSided=True),
+    "table_beige": PBRMaterial(name="table_beige", baseColorFactor=[214, 200, 172, 255], metallicFactor=0.0, roughnessFactor=0.6),
+    "planter_black": PBRMaterial(name="planter_black", baseColorFactor=[38, 38, 40, 255], metallicFactor=0.1, roughnessFactor=0.7),
+    "chalkboard": PBRMaterial(name="chalkboard", baseColorFactor=[34, 38, 36, 255], metallicFactor=0.0, roughnessFactor=0.9),
+    "chalk": PBRMaterial(name="chalk", baseColorFactor=[226, 224, 214, 255], metallicFactor=0.0, roughnessFactor=0.9),
     "granite_speckle": PBRMaterial(name="granite_speckle", baseColorTexture=_granite_speckle(), metallicFactor=0.0, roughnessFactor=0.8),
     "pole_grey": PBRMaterial(name="pole_grey", baseColorFactor=[150, 154, 156, 255], metallicFactor=0.5, roughnessFactor=0.45),
     "palm_leaf": PBRMaterial(name="palm_leaf", baseColorFactor=[74, 104, 52, 255], metallicFactor=0.0, roughnessFactor=0.8, doubleSided=True),
@@ -1494,7 +1501,89 @@ def kerb_nose_striped() -> Model:
     return m
 
 
+
+def parasol_square_dark() -> Model:
+    """Bar Napoleone (owner's video, December 2026): large square café umbrella, dark brown canvas 3.5 m across on a
+    grey centre pole, eight ribs, a short valance, two round lamps hanging under it. Origin at the foot of the pole."""
+    m = Model()
+    S, top, eave = 1.75, 2.95, 2.45
+    m.add("alu_light", tube([(0, 0, 0), (0, top + 0.12, 0)], 0.035, 10), box(0.5, 0.06, 0.5, (0, 0.03, 0)))
+    c = (0, top, 0)
+    corners = [(S, eave, S), (-S, eave, S), (-S, eave, -S), (S, eave, -S)]
+    mids = [(S, eave + 0.02, 0), (0, eave + 0.02, S), (-S, eave + 0.02, 0), (0, eave + 0.02, -S)]
+    for i in range(4):                                       # four canvas panels from the crown to the edges
+        p0, p1 = corners[i], corners[(i + 1) % 4]
+        mid = mids[(i + 1) % 4] if False else ((p0[0] + p1[0]) / 2, eave + 0.02, (p0[2] + p1[2]) / 2)
+        for a_, b_ in ((p0, mid), (mid, p1)):
+            m.add("canvas_brown", trimesh.Trimesh(vertices=np.array([c, a_, b_]), faces=np.array([[0, 1, 2], [0, 2, 1]]), process=False))
+        m.add("canvas_brown", trimesh.Trimesh(vertices=np.array([p0, p1, (p1[0], eave - 0.22, p1[2]), (p0[0], eave - 0.22, p0[2])]),
+                                            faces=np.array([[0, 1, 2], [0, 2, 3], [0, 2, 1], [0, 3, 2]]), process=False))
+    for k in range(8):                                       # ribs under the canvas
+        a_ = math.pi * k / 4
+        r = S / max(abs(math.cos(a_)), abs(math.sin(a_)))
+        m.add("alu_light", tube([(0, top - 0.05, 0), (r * 0.98 * math.cos(a_), eave - 0.03, r * 0.98 * math.sin(a_))], 0.012, 5))
+    for sx in (-1, 1):                                       # two hanging lamps
+        m.add("black_steel", tube([(sx * 0.7, top - 0.2, 0), (sx * 0.7, 2.15, 0)], 0.006, 4))
+        lamp = trimesh.creation.icosphere(subdivisions=2, radius=0.13)
+        lamp.apply_translation((sx * 0.7, 2.02, 0))
+        m.add("lamp_light", lamp)
+    return m
+
+
+def chair_textilene_grey() -> Model:
+    """Bar Napoleone: stacking café chair, light aluminium frame, dark grey textilene seat and back. Faces -z."""
+    m = Model()
+    for sx in (-0.22, 0.22):
+        m.add("alu_light", tube([(sx, 0, -0.22), (sx, 0.44, -0.2)], 0.014, 6), tube([(sx, 0, 0.22), (sx, 0.44, 0.2)], 0.014, 6),
+              tube([(sx, 0.44, -0.22), (sx, 0.44, 0.22), (sx, 0.88, 0.3)], 0.013, 6),
+              tube([(sx, 0.62, -0.2), (sx, 0.64, 0.08)], 0.012, 6))                      # arm rest
+    m.add("alu_light", tube([(-0.22, 0.44, -0.22), (0.22, 0.44, -0.22)], 0.012, 6), tube([(-0.22, 0.86, 0.29), (0.22, 0.86, 0.29)], 0.012, 6))
+    m.add("textilene_grey", box(0.42, 0.015, 0.42, (0, 0.445, 0)))
+    back = box(0.42, 0.4, 0.012)
+    back.apply_transform(trimesh.transformations.rotation_matrix(-0.2, [1, 0, 0]))
+    back.apply_translation((0, 0.66, 0.255))
+    m.add("textilene_grey", back)
+    return m
+
+
+def table_round_beige() -> Model:
+    """Bar Napoleone: round café table, light beige top 0.7 m across on a dark cast pedestal."""
+    m = Model()
+    m.add("table_beige", disc(0.35, 0.03, (0, 0.735, 0), seg=28))
+    m.add("black_steel", tube([(0, 0.02, 0), (0, 0.72, 0)], 0.035, 10), disc(0.24, 0.03, (0, 0.015, 0), seg=20))
+    return m
+
+
+def planter_box_hedge() -> Model:
+    """Bar Napoleone: black rectangular planter 1.0 x 0.4 m, 0.45 m high, a clipped hedge 0.65 m above it, the
+    dehors' fence. Long side along x."""
+    m = Model()
+    m.add("planter_black", box(1.0, 0.45, 0.4, (0, 0.225, 0)))
+    for k in range(4):
+        b_ = trimesh.creation.icosphere(subdivisions=1, radius=1.0)
+        b_.apply_scale((0.17, 0.3, 0.2))
+        b_.apply_translation((-0.33 + k * 0.22, 0.85, 0.0))
+        m.add("foliage" if k % 2 else "foliage_light", b_)
+    m.add("foliage", box(0.94, 0.5, 0.36, (0, 0.7, 0)))
+    return m
+
+
+def menu_board_black() -> Model:
+    """Bar Napoleone: black menu board on two feet, chalk lines on its face (-z). 0.6 x 1.1 m."""
+    m = Model()
+    m.add("black_steel", box(0.62, 0.9, 0.04, (0, 0.75, 0)), box(0.04, 0.3, 0.36, (-0.28, 0.15, 0)), box(0.04, 0.3, 0.36, (0.28, 0.15, 0)))
+    m.add("chalkboard", box(0.54, 0.8, 0.01, (0, 0.76, -0.022)))
+    for k in range(7):
+        m.add("chalk", box(0.22 + 0.18 * ((k * 7) % 3) / 2, 0.018, 0.004, (-0.08, 1.04 - k * 0.09, -0.028)))
+    return m
+
+
 ASSETS = {
+    "parasol_square_dark": parasol_square_dark,
+    "chair_textilene_grey": chair_textilene_grey,
+    "table_round_beige": table_round_beige,
+    "planter_box_hedge": planter_box_hedge,
+    "menu_board_black": menu_board_black,
     "planter_round_palm": planter_round_palm,
     "bench_stone_block": bench_stone_block,
     "sign_keep_right": sign_keep_right,

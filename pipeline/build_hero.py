@@ -105,7 +105,12 @@ def openings(B: Boxes, a, b, u, n, L, g, eave, gh, style, stone, trim, iron):
     ups = max(1, round((eave - 0.6 - gh) / 3.2))
     fh = (eave - 0.6 - gh) / ups
 
-    def at(x):                                   # local x -> position along the edge
+    ew = style.get("front", "N") in ("E", "W")   # an east or west front: positions are local z (south)
+
+    def at(x):                                   # local x (z on an E/W front) -> position along the edge
+        if ew:
+            nn = O[1] - x
+            return (nn - a[1]) / (b[1] - a[1]) * L if abs(b[1] - a[1]) > 1e-6 else None
         e = O[0] + x
         return (e - a[0]) / (b[0] - a[0]) * L if abs(b[0] - a[0]) > 1e-6 else None
 
@@ -270,7 +275,8 @@ def facade(B: Boxes, a, b, ground, eave, wall_rgb, rnd_key, balcony_share, style
             if s1 - s0 > 0.02:
                 B.box(a, u, n, s0, s1, 0, 0.04, g + 0.75, top - 0.1, band, band_code)
     front = style.get("front", "N")
-    if style.get("openings") and ((n[1] > 0.6) if front == "N" else (n[1] < -0.6)):
+    facing = {"N": n[1] > 0.6, "S": n[1] < -0.6, "E": n[0] > 0.6, "W": n[0] < -0.6}
+    if style.get("openings") and facing.get(front, False):
         if band is not None:
             top = g + min(gh, eave - 0.5)
             B.box(a, u, n, -0.04, L + 0.04, 0.0, 0.14, top - 0.1, top + 0.08, trim, PLASTER)

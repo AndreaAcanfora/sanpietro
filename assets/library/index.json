@@ -1,5 +1,50 @@
 [
  {
+  "name": "parasol_square_dark",
+  "triangles": 916,
+  "size_m": [
+   3.5,
+   3.07,
+   3.5
+  ]
+ },
+ {
+  "name": "chair_textilene_grey",
+  "triangles": 288,
+  "size_m": [
+   0.47,
+   0.88,
+   0.54
+  ]
+ },
+ {
+  "name": "table_round_beige",
+  "triangles": 232,
+  "size_m": [
+   0.7,
+   0.75,
+   0.7
+  ]
+ },
+ {
+  "name": "planter_box_hedge",
+  "triangles": 344,
+  "size_m": [
+   1.32,
+   1.16,
+   0.48
+  ]
+ },
+ {
+  "name": "menu_board_black",
+  "triangles": 132,
+  "size_m": [
+   0.62,
+   1.2,
+   0.36
+  ]
+ },
+ {
   "name": "planter_round_palm",
   "triangles": 1304,
   "size_m": [
