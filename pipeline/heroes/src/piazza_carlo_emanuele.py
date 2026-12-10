@@ -295,6 +295,112 @@ for q in median_props:                                 # on the island's top, no
 median_props += _median_kerbs()
 props += median_props
 
+# the pavement in front of Bar Napoleone (owner's video of 2026-12-10): from the palazzo's front to the curb, between the
+# mouths of Via Garibaldi and Via Porcile, large light stone slabs with grates round the ficus, 15 cm above the road
+# with a granite kerb all along its open sides (a hard plane: the walker steps up onto it). The square's paving is cut
+# out of it; the ficus there are taller and lean towards the harbour as in the video, the lamps are the light grey
+# double ones of the video, the granite cubes along the curb are grey bollards with chains.
+NAP_A, NAP_B = (3416.5, -683.8), (3424.9, -707.5)           # the palazzo's harbour front (building osmw1571752618~2)
+_nl = math.hypot(NAP_B[0] - NAP_A[0], NAP_B[1] - NAP_A[1])
+_nu = ((NAP_B[0] - NAP_A[0]) / _nl, (NAP_B[1] - NAP_A[1]) / _nl)
+
+
+def _front(s, d=0.0):
+    """s m along the front from the Via Garibaldi corner, d m out of the wall (east)"""
+    return (NAP_A[0] + _nu[0] * s - _nu[1] * d, NAP_A[1] + _nu[1] * s + _nu[0] * d)
+
+
+def napoleone_zone():
+    from shapely.geometry import Polygon
+    ss = [-0.4 + k * (_nl + 1.4) / 10 for k in range(11)]
+    wall = [_front(s, -0.3) for s in ss]
+    kerb = [(round(curb(z), 2), round(z, 2)) for _, z in reversed(wall)]
+    return Polygon(wall + kerb).buffer(0)
+
+
+NAP_ZONE = napoleone_zone()
+_zw = [(x, z) for x, z in NAP_ZONE.exterior.coords]
+_za = _front(-0.4, 4.0)
+_zb = _front(_nl + 1.0, 4.0)
+NAP_H = 0.15
+NAP_PLANE = {"ring": [[round(x, 2), round(z, 2)] for x, z in _zw[:-1]], "a": [round(_za[0], 2), round(_za[1], 2)],
+             "b": [round(_zb[0], 2), round(_zb[1], 2)],
+             "ya": round(ground(curb(_za[1]), _za[1]) + NAP_H, 3), "yb": round(ground(curb(_zb[1]), _zb[1]) + NAP_H, 3),
+             "hard": True, "name": "napoleone_pavement"}
+
+
+def nap_top(x, z):
+    (ax, az), (bx, bz) = NAP_PLANE["a"], NAP_PLANE["b"]
+    t = min(1.0, max(0.0, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2)))
+    return NAP_PLANE["ya"] + (NAP_PLANE["yb"] - NAP_PLANE["ya"]) * t
+
+
+def _cut_zone(srfs):
+    from shapely.geometry import Polygon
+    out = []
+    for s_ in srfs:
+        P_ = Polygon(s_["polygon"]).buffer(0)
+        if not P_.intersects(NAP_ZONE):
+            out.append(s_)
+            continue
+        for ring in simple_rings(P_.difference(NAP_ZONE)):
+            out.append({**s_, "polygon": ring})
+    return out
+
+
+from shapely.geometry import Point as _Pt
+surfaces = _cut_zone(surfaces)
+surfaces.append({"material": "granite_slabs", "color": "#cdc3ae", "angle": round(math.degrees(math.atan2(_nu[0], -_nu[1])), 1),
+                 "polygon": [(round(x, 2), round(z, 2)) for x, z in _zw[:-1]]})
+for t in trees:
+    if -721 < t["z"] < -677 and t.get("species") == "ficus_microcarpa":
+        # leaning out of the front, towards the harbour (lean_dir: radians from +x towards +z)
+        t.update({"h": 8.6, "r": 4.8, "crown": 3.3, "lean": 9.0, "lean_dir": round(math.atan2(_nu[0], -_nu[1]), 3)})
+        if NAP_ZONE.contains(_Pt(t["x"], t["z"])):
+            surfaces.append({"material": "grata", "color": "#6f6d69", "angle": 0,
+                             "polygon": [(round(t["x"] + dx, 2), round(t["z"] + dz, 2)) for dx, dz in ((-0.7, -0.7), (0.7, -0.7), (0.7, 0.7), (-0.7, 0.7))]})
+for i, p_ in enumerate(props):
+    if p_.get("asset") == "lamp_lungomare_swan" and p_["z"] in (-697, -679):
+        p_["asset"] = "lamp_double_bell_grey"
+    if p_.get("asset") == "granite_cube" and -705 < p_["z"] < -680:
+        p_["asset"] = "bollard_chain_grey"
+_bol = [i for i, p_ in enumerate(props) if p_.get("asset") == "bollard_chain_grey"]
+for i in _bol:
+    nxt = props[i + 1] if i + 1 < len(props) else None
+    if nxt and nxt.get("asset") == "bollard_chain_grey" and math.hypot(nxt["x"] - props[i]["x"], nxt["z"] - props[i]["z"]) < 4.0:
+        props[i]["chain_to_next"] = True
+for p_ in props:                                    # standing on the raised pavement
+    if "x" in p_ and p_.get("kind") is None and NAP_ZONE.buffer(0.3).contains(_Pt(p_["x"], p_["z"])):
+        p_["dy"] = round(nap_top(p_["x"], p_["z"]) + 0.02 - ground(p_["x"], p_["z"]), 3)
+
+
+def _nap_kerb():
+    """granite kerb faces on the open sides of the raised pavement: the curb and both street mouths"""
+    ring = [(x, z) for x, z in NAP_ZONE.exterior.coords]
+    pts = []
+    for (x0, z0), (x1, z1) in zip(ring, ring[1:]):
+        mx, mz = (x0 + x1) / 2, (z0 + z1) / 2
+        # skip the stretch along the palazzo (within 0.6 m of the front line)
+        d_wall = abs((mx - NAP_A[0]) * _nu[1] - (mz - NAP_A[1]) * _nu[0])
+        if d_wall < 0.6:
+            if pts:
+                yield pts
+                pts = []
+            continue
+        n = max(1, int(math.hypot(x1 - x0, z1 - z0) // 1.5))
+        for k in range(n + 1):
+            x, z = x0 + (x1 - x0) * k / n, z0 + (z1 - z0) * k / n
+            q = [round(x, 2), round(z, 2), round(ground(x, z) - 0.1, 3), round(nap_top(x, z) + 0.025, 3)]
+            if not pts or q[:2] != pts[-1][:2]:
+                pts.append(q)
+    if pts:
+        yield pts
+
+
+for pts in _nap_kerb():
+    if len(pts) >= 2:
+        props.append({"kind": "wall", "x": pts[0][0], "z": pts[0][1], "style": "granite", "pts": pts})
+
 hero = {
     "id": "piazza_carlo_emanuele",
     "name": "Piazza Carlo Emanuele III e lungomare",
@@ -308,7 +414,7 @@ hero = {
     "trees": trees,
     "props": props,
     "surfaces": surfaces,
-    "planes": [MEDIAN_PLANE],
+    "planes": [MEDIAN_PLANE, NAP_PLANE],
     "sources": SRC,
 }
 out = Path(__file__).resolve().parent.parent / "piazza_carlo_emanuele.json"
