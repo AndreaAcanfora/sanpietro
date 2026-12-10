@@ -49,7 +49,7 @@ export function gyroSteer(ax: number, ay: number, angle: number): number {
   const tilt = Math.asin(Math.max(-1, Math.min(1, right / 9.81)));   // radians, + tilting left
   const dead = 0.05, full = 0.49;                                     // ~3° dead zone, full lock ~28°
   const s = Math.sign(tilt) * Math.max(0, (Math.abs(tilt) - dead) / (full - dead));
-  return Math.max(-1, Math.min(1, s)) || 0;
+  return Math.max(-1, Math.min(1, -s)) || 0;   // sign checked on a real phone: tilt right must steer right
 }
 
 /** slow enough to get out (m/s) */
@@ -921,7 +921,7 @@ export class Driving {
       const tiltDeg = angle === 90 ? -e.beta : angle === 270 || angle === -90 ? e.beta : angle === 180 ? -e.gamma : e.gamma;
       const tilt = tiltDeg * Math.PI / 180;
       const s = Math.sign(tilt) * Math.max(0, (Math.abs(tilt) - 0.05) / 0.44);
-      this.gyroTilt = Math.max(-1, Math.min(1, -s)) || 0;
+      this.gyroTilt = Math.max(-1, Math.min(1, s)) || 0;
     });
   }
 }
