@@ -407,6 +407,7 @@ hero = {
     "centre": [3404.3, -631.5],
     "radius": 34.0,
     "exclude": 70.0,
+    "exclude_points": [[3430, -700, 25]],   # old low-poly trees in front of Bar Napoleone, duplicating the ficus row
     "balcony_share": 0.4,
     "benches": False,
     "wall_lanterns": False,

@@ -208,7 +208,9 @@ async function main() {
   const heroes = new Heroes(wallMat, daynight.lamps);
   await heroes.init();
   scene.add(heroes.group);
-  trees.setExclusions(heroes.exclusions);
+  // the old low-poly LiDAR trees in front of Bar Napoleone duplicate the detailed ficus row: not drawn
+  const napoleoneTrees = [{ x: 3430, z: -700, r: 25 }];
+  trees.setExclusions([...heroes.exclusions, ...napoleoneTrees]);
   terrain.addRaises(heroes.heroes.flatMap((h) => h.raises ?? []));
   const planes = heroes.heroes.flatMap((h) => h.planes ?? []);
   terrain.addPlanes(planes);
@@ -248,7 +250,7 @@ async function main() {
   // the buildings without it (the published world still has the old textured building under the model)
   buildingStream.hideBoxes = community.models.flatMap(modelHideBoxes);
   scene.add(community.group);
-  if (community.treeExclusions.length) trees.setExclusions([...heroes.exclusions, ...community.treeExclusions]);
+  if (community.treeExclusions.length) trees.setExclusions([...heroes.exclusions, ...napoleoneTrees, ...community.treeExclusions]);
   for (const m of community.models) {                                                // walls and steps of the models
     const { segments, raises, decks } = modelShapes(m);
     if (segments.length) terrain.colliders.set(`model:${m.slug}`, segments);

@@ -6519,5 +6519,12 @@
    "photo": "ortho:Regione Sardegna, volo costa 2022",
    "note": "positions of trees, statue, gazebos, crossings, curb lines"
   }
+ ],
+ "exclude_points": [
+  [
+   3430,
+   -700,
+   25
+  ]
  ]
 }
