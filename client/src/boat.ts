@@ -159,10 +159,20 @@ export class Gozzo {
     [...SEC].reverse().forEach(([z, hb]) => outline.push(w(hb - 0.2, z)));
     this.floors.push({ ring: outline, y: DECK });
     this.floors.push({ ring: [w(-1.3, 5.6), w(1.3, 5.6), w(1.3, 6.3), w(-1.3, 6.3)], y: 0.36 });  // swim platform
+    // the quay itself: a solid deck at the wall top and a solid face, so walking from the quay
+    // you step onto the gangway instead of sinking through the sloped terrain under the texture.
+    // s metres along the pier from (3490,-631.5), d metres towards the land (south).
+    const q = (s: number, d: number): Pt => [3490 + 0.9763 * s - 0.2166 * d, -631.5 + 0.2166 * s + 0.9763 * d];
+    this.floors.push({ ring: [q(-48, -0.6), q(48, -0.6), q(48, 14), q(-48, 14)], y: 1.45 });
+    const qseg = (s0: number, s1: number) => {
+      const [ax, az] = q(s0, -0.6), [bx, bz] = q(s1, -0.6);
+      this.walls.push({ x0: ax, z0: az, x1: bx, z1: bz, top: 1.45 });
+    };
+    qseg(-48, -2.2); qseg(2.2, 48);   // gap where the gangway lands
     // gangway ramp: from the quay edge to the deck
     this.floors.push({
-      ring: [w(4.25, 0.89), w(1.65, 0.89), w(1.65, 1.51), w(4.25, 1.51)],
-      a: w(4.25, 1.2), b: w(1.65, 1.2), ya: QUAY, yb: DECK, ceiling: false,
+      ring: [w(5.4, 0.82), w(1.65, 0.82), w(1.65, 1.58), w(5.4, 1.58)],
+      a: w(5.4, 1.2), b: w(1.65, 1.2), ya: 1.45, yb: DECK, ceiling: false,
     });
     // hull sides solid (gap where the gangway lands), transom, cabin, benches, table
     const seg = (x0: number, z0: number, x1: number, z1: number, top = 2.2) => {
