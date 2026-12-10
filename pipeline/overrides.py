@@ -359,7 +359,7 @@ def validate_roads(o: dict) -> list[str]:
 
 
 GENERATED_MODELS = {"fontana_piazza", "faro_capo_sandalo", "via_solferino_palazzo_rosa", "via_porcile_arredi",
-                    "le_colonne", "arredi_cavour", "cineteatro_cavallera"}   # built from code/photos at publish time
+                    "le_colonne", "cineteatro_cavallera"}   # built from code/photos at publish time
 
 
 def build_generated_models() -> None:

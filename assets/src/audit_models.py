@@ -8,11 +8,13 @@ its base remains (SardegnaTurismo / SardegnaForeste natural-monument notes, Comm
 by trolvag). Grey rhyolitic ignimbrite, near-horizontal strata, columnar fractures: rings
 with angular noise in three grey-brown bands.
 
-arredi_cavour (assets/models/arredi_cavour): the seven benches OpenStreetMap maps on the
+arredi_cavour (removed, December 2026): the seven benches OpenStreetMap maps on the
 east promenade / south forecourt of Piazza Carlo Emanuele III (amenity=bench,
 backrest=yes), which the game did not have (11 bench assets on the whole island). Geometry
 is the library bench_lungomare (owner's photos IMG_4155/4159) recoloured light wood on a
 dark frame; positions are the OSM nodes, heights from the published terrain tiles.
+The owner had them taken out (December 2026): four stood in the road and on the ferry forecourt, the three of
+the spartitraffico by Bar Napoleone are its stone benches (hero piazza_carlo_emanuele). Kept for reference.
 """
 from __future__ import annotations
 
@@ -133,7 +135,7 @@ def collide_benches() -> list[dict]:
 
 def build_glbs() -> list[str]:
     out = []
-    for slug, fn in (("le_colonne", colonne), ("arredi_cavour", arredi_cavour)):
+    for slug, fn in (("le_colonne", colonne),):
         tris = fn().save(MODELS / slug / "model.glb")
         print(f"{slug}: {tris} triangles")
         out.append(slug)
