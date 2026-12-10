@@ -61,13 +61,17 @@ function cyl(g: THREE.Group, r0: number, r1: number, h: number, x: number, y: nu
 
 export class Gozzo {
   group = new THREE.Group();
+  at = { ...BOAT_AT };
+  wheel?: THREE.Mesh;
+  prop?: THREE.Mesh;
+  wake?: THREE.Mesh;
   floors: Surface[] = [];
   walls: Segment[] = [];
   circles: Circle[] = [];
 
   constructor() {
     const g = this.group;
-    g.position.set(BOAT_AT.x, 0, BOAT_AT.z); g.rotation.y = BOAT_AT.yaw; g.name = 'gozzo';
+    g.position.set(this.at.x, 0, this.at.z); g.rotation.y = this.at.yaw; g.name = 'gozzo';
     const white = mat(0xf4f1ea, 0.35), navy = mat(0x14406e, 0.4), teak = mat(0xb08954, 0.8),
       cream = mat(0xe8ddc8, 0.7), glass = mat(0x1c2e3a, 0.15, 0.4), steel = mat(0xb9bec2, 0.35, 0.7),
       dark = mat(0x2b2f33, 0.6);
@@ -112,7 +116,7 @@ export class Gozzo {
     box(g, 1.5, 0.07, 0.9, 0, DECK + 0.72, 3.6, teak);
     cyl(g, 0.05, 0.07, 0.68, 0, DECK + 0.36, 3.6, steel);
     box(g, 0.62, 0.9, 0.55, 0.75, DECK + 0.45, 0.55, cream);                // helm seat
-    cyl(g, 0.26, 0.26, 0.05, 0.75, DECK + 1.05, 0.05, dark, 0, Math.PI / 3); // wheel
+    this.wheel = cyl(g, 0.26, 0.26, 0.05, 0.75, DECK + 1.05, 0.05, dark, 0, Math.PI / 3); // wheel
     // stainless rails round the foredeck and cockpit, stanchions
     for (const side of [-1, 1]) {
       const pts = SEC.slice(2).map(([z, hb, sheer]) => new THREE.Vector3(side * (hb - 0.14), sheer + 0.52, z));
@@ -127,6 +131,10 @@ export class Gozzo {
     // swim platform and ladder at the stern
     box(g, 2.6, 0.09, 0.7, 0, 0.32, 5.95, teak);
     for (const side of [-1, 1]) cyl(g, 0.02, 0.02, 0.75, 0.8 + side * 0.18, 0.0, 6.28, steel);
+    this.prop = cyl(g, 0.34, 0.34, 0.05, 0, -0.62, 5.75, mat(0x8a6a2e, 0.4, 0.6), 0, Math.PI / 2);
+    const wakeMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false });
+    this.wake = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 14), wakeMat);
+    this.wake.rotation.x = -Math.PI / 2; this.wake.position.set(0, 0.06, 12.5); g.add(this.wake);
     // gangway from the quay (starboard side, amidships) down to the deck
     const gang = box(g, 2.6, 0.06, 0.62, 2.95, (QUAY + DECK) / 2 + 0.03, 1.2, teak, 0, 0);
     gang.rotation.z = -Math.atan2(QUAY - DECK, 2.6);
@@ -136,9 +144,15 @@ export class Gozzo {
     }
 
     // ---- walkable surfaces and collisions, in world coordinates
+    this.refresh();
+  }
+
+  /** recompute walkable surfaces and collisions at the boat's current position */
+  refresh() {
+    this.floors = []; this.walls = []; this.circles = [];
     const w = (x: number, z: number): Pt => {
-      const c = Math.cos(BOAT_AT.yaw), s = Math.sin(BOAT_AT.yaw);
-      return [BOAT_AT.x + x * c + z * s, BOAT_AT.z - x * s + z * c];
+      const c = Math.cos(this.at.yaw), s = Math.sin(this.at.yaw);
+      return [this.at.x + x * c + z * s, this.at.z - x * s + z * c];
     };
     const outline: Pt[] = [];
     SEC.forEach(([z, hb]) => outline.push(w(-(hb - 0.2), z)));
@@ -168,5 +182,140 @@ export class Gozzo {
       const [cx, cz] = w(x, z); this.circles.push({ x: cx, z: cz, r, top });
     };
     circ(0, 3.6, 0.55, DECK + 0.76); circ(0.75, 0.55, 0.4, DECK + 0.92); circ(0, -4.1, 0.6, 1.4);
+  }
+}
+
+interface BoatDeps {
+  player: { pos: THREE.Vector3; yaw: number };
+  heightAt: (x: number, z: number) => number;
+  sync: (b: Gozzo) => void;          // publish decks + colliders at the new position
+}
+
+/**
+ * Driving the gozzo, modelled on the car logic: F (or the ⚓ button) at the helm to take her out,
+ * W/S throttle ahead/astern, A/D rudder, F again to step off. She accelerates and coasts like a
+ * boat, turns only with way on, lifts her bow, heels in a turn, bobs at rest, throws a wake, and
+ * the wheel and propeller turn with the engine, which you can hear.
+ */
+export class GozzoDrive {
+  driving = false;
+  speed = 0;                          // m/s, + ahead
+  private throttle = 0;
+  private rudder = 0;
+  private keys = new Set<string>();
+  private touch = { fwd: false, back: false, left: false, right: false };
+  private t = 0;
+  private prompt: HTMLButtonElement;
+  private hud: HTMLDivElement;
+  private pads: HTMLDivElement;
+  private audio?: { ctx: AudioContext; osc: OscillatorNode; gain: GainNode };
+
+  constructor(private boat: Gozzo, private deps: BoatDeps) {
+    const mk = (css: string) => { const el = document.createElement('div'); el.style.cssText = css; document.body.append(el); return el; };
+    this.prompt = document.createElement('button');
+    this.prompt.textContent = '⚓ Guida la barca (F)';
+    this.prompt.style.cssText = 'position:fixed;left:50%;bottom:176px;transform:translateX(-50%);z-index:30;display:none;' +
+      'padding:10px 16px;border-radius:999px;border:0;background:rgba(10,40,70,.85);color:#fff;font-size:16px';
+    this.prompt.onclick = () => this.toggle();
+    document.body.append(this.prompt);
+    this.hud = mk('position:fixed;left:50%;bottom:120px;transform:translateX(-50%);z-index:30;display:none;' +
+      'padding:6px 14px;border-radius:999px;background:rgba(0,0,0,.55);color:#fff;font-size:15px');
+    this.pads = mk('position:fixed;right:14px;bottom:150px;z-index:30;display:none;gap:8px');
+    for (const [label, key] of [['◀', 'left'], ['▶', 'right'], ['▲', 'fwd'], ['▼', 'back']] as const) {
+      const b = document.createElement('button');
+      b.textContent = label;
+      b.style.cssText = 'width:52px;height:52px;border-radius:50%;border:0;background:rgba(10,40,70,.7);color:#fff;font-size:20px';
+      b.ontouchstart = (e) => { e.preventDefault(); this.touch[key] = true; };
+      b.ontouchend = () => { this.touch[key] = false; };
+      this.pads.append(b);
+    }
+    addEventListener('keydown', (e) => {
+      this.keys.add(e.code);
+      if (e.code === 'KeyF' && (this.driving || this.nearHelm())) this.toggle();
+    });
+    addEventListener('keyup', (e) => this.keys.delete(e.code));
+  }
+
+  private helmWorld(): [number, number] {
+    const { x, z, yaw } = this.boat.at, c = Math.cos(yaw), s = Math.sin(yaw);
+    return [x + 0.75 * c + 0.55 * s, z - 0.75 * s + 0.55 * c];
+  }
+  private nearHelm() {
+    const [hx, hz] = this.helmWorld(), p = this.deps.player.pos;
+    return Math.hypot(p.x - hx, p.z - hz) < 2.2;
+  }
+  private toggle() {
+    this.driving = !this.driving;
+    if (this.driving) this.engine(true); else { this.throttle = 0; this.engine(false); }
+    this.pads.style.display = this.driving ? 'flex' : 'none';
+    this.hud.style.display = this.driving ? 'block' : 'none';
+  }
+  private engine(on: boolean) {
+    if (on && !this.audio) {
+      const ctx = new AudioContext();
+      const osc = ctx.createOscillator(); osc.type = 'sawtooth'; osc.frequency.value = 55;
+      const filter = ctx.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = 320;
+      const gain = ctx.createGain(); gain.gain.value = 0;
+      osc.connect(filter).connect(gain).connect(ctx.destination); osc.start();
+      this.audio = { ctx, osc, gain };
+    }
+    if (this.audio) {
+      void this.audio.ctx.resume();
+      this.audio.gain.gain.linearRampToValueAtTime(on ? 0.05 : 0, this.audio.ctx.currentTime + 0.4);
+    }
+  }
+
+  update(dt: number) {
+    this.t += dt;
+    const b = this.boat;
+    this.prompt.style.display = !this.driving && this.nearHelm() ? 'block' : 'none';
+    if (this.driving) {
+      const fwd = this.keys.has('KeyW') || this.keys.has('ArrowUp') || this.touch.fwd;
+      const back = this.keys.has('KeyS') || this.keys.has('ArrowDown') || this.touch.back;
+      const left = this.keys.has('KeyA') || this.keys.has('ArrowLeft') || this.touch.left;
+      const right = this.keys.has('KeyD') || this.keys.has('ArrowRight') || this.touch.right;
+      this.throttle += ((fwd ? 1 : back ? -0.45 : 0) - this.throttle) * Math.min(1, dt * 1.6);
+      this.rudder += ((left ? 1 : right ? -1 : 0) - this.rudder) * Math.min(1, dt * 3);
+      // thrust, hull drag, and a turn that needs way on (like the car, but on water)
+      this.speed += (this.throttle * 2.6 - this.speed * 0.16 - Math.sign(this.speed) * this.speed * this.speed * 0.012) * dt;
+      this.speed = Math.max(-2.2, Math.min(9.5, this.speed));
+      const turn = this.rudder * Math.min(1, Math.abs(this.speed) / 3) * 0.42 * Math.sign(this.speed || 1);
+      b.at.yaw += turn * dt;
+      const dx = -Math.sin(b.at.yaw) * this.speed * dt, dz = -Math.cos(b.at.yaw) * this.speed * dt;
+      const nx = b.at.x + dx, nz = b.at.z + dz;
+      // grounding: the bow and stern must stay in water deep enough
+      const bow: [number, number] = [nx - Math.sin(b.at.yaw) * 5, nz - Math.cos(b.at.yaw) * 5];
+      const stern: [number, number] = [nx + Math.sin(b.at.yaw) * 5, nz + Math.cos(b.at.yaw) * 5];
+      if (this.deps.heightAt(...bow) < -0.9 && this.deps.heightAt(...stern) < -0.9) { b.at.x = nx; b.at.z = nz; }
+      else this.speed *= 0.4;
+      // the helmsman stands at the wheel and looks where she points
+      const [hx, hz] = this.helmWorld(), p = this.deps.player;
+      p.pos.x = hx; p.pos.z = hz; p.pos.y = DECK + 0.1; p.yaw = b.at.yaw;
+      const knots = Math.abs(this.speed) * 1.944;
+      this.hud.textContent = `⚓ ${knots.toFixed(1)} nodi · W/S gas · A/D timone · F scendi`;
+      if (this.audio) this.audio.osc.frequency.value = 55 + Math.abs(this.throttle) * 85 + Math.abs(this.speed) * 4;
+    } else {
+      this.speed *= Math.max(0, 1 - dt * 0.25);   // coast to a stop when you step off
+      if (Math.abs(this.speed) > 0.05) {
+        b.at.x -= Math.sin(b.at.yaw) * this.speed * dt;
+        b.at.z -= Math.cos(b.at.yaw) * this.speed * dt;
+      }
+    }
+    // animation: bobbing and rolling at rest, bow up and heel in a turn under way
+    const way = Math.min(1, Math.abs(this.speed) / 6);
+    b.group.position.set(b.at.x, Math.sin(this.t * 0.9) * 0.05 * (1 - way * 0.6), b.at.z);
+    b.group.rotation.set(
+      Math.sin(this.t * 0.7) * 0.008 - way * 0.035,           // pitch: bow lifts with speed
+      b.at.yaw,
+      Math.sin(this.t * 0.55) * 0.012 + this.rudder * way * 0.06);  // roll: heel in the turn
+    if (b.wheel) b.wheel.rotation.z = -this.rudder * 1.6;
+    if (b.prop) b.prop.rotation.y += (this.driving ? this.throttle * 22 : this.speed * 3) * dt;
+    if (b.wake) {
+      const m = b.wake.material as THREE.MeshBasicMaterial;
+      m.opacity = way * 0.4;
+      b.wake.scale.set(1 + way, 0.4 + way * 1.6, 1);
+    }
+    b.refresh();
+    this.deps.sync(b);
   }
 }

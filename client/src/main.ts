@@ -38,7 +38,7 @@ import { cycleAt, sunMarks } from './cycle';
 import { Terrain } from './terrain';
 import { createWater } from './water';
 import { Ferry } from './ferry';
-import { Gozzo, BOAT_AT } from './boat';
+import { Gozzo, GozzoDrive, BOAT_AT } from './boat';
 import { Fleet } from './car/fleet';
 import { Driving } from './car/drive';
 import { Navigator } from './navigator';
@@ -206,6 +206,7 @@ async function main() {
   terrain.addBasin(ferry.basin(), -5.5, 10);
   // a gozzo moored on the other side of the pier from the ferry, with a gangway: you can step aboard
   const gozzo = new Gozzo();
+  let boatDrive: GozzoDrive | undefined;
   scene.add(gozzo.group);
   terrain.decks.set('gozzo', gozzo.floors);
   terrain.colliders.set('gozzo', [...gozzo.walls, ...gozzo.circles]);
@@ -658,6 +659,10 @@ async function main() {
     online: sync ? () => sync.connected : undefined,
   });
   const driving = drive;
+  boatDrive = new GozzoDrive(gozzo, {
+    player, heightAt: (x, z) => terrain.heightAt(x, z),
+    sync: (b) => { terrain.decks.set('gozzo', b.floors); terrain.colliders.set('gozzo', [...b.walls, ...b.circles]); },
+  });
   // Paolino's race (mission.ts): talk to him by the ferry, statue -> La Caletta against the clock
   const race = new RaceMission({
     scene,
@@ -1111,6 +1116,7 @@ async function main() {
     gunplay.update(dt);
     player.update(dt);
     driving.update(dt);
+    boatDrive?.update(dt);
     nav?.update(dt, t);
     character.update(dt);
     fleet.update(dt, player.pos.x, player.pos.z);
