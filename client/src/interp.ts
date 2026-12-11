@@ -55,6 +55,8 @@ export class Track {
   iv = STEP;
   /** how far in the past they are drawn (ms): DELAY, more when their poses come seldom (adapt()) */
   delay = DELAY;
+  /** the sender's clock on the newest pose: a pose that is not newer is a copy (voice.ts sends one straight) */
+  private lastTs?: number;
 
   get empty() { return this.snaps.length === 0; }
   get last(): PoseMsg | undefined { return this.snaps[this.snaps.length - 1]?.p; }
@@ -65,7 +67,14 @@ export class Track {
   /** a gap between two poses longer than this means they stood still */
   private get gap() { return Math.max(GAP, this.iv * 2.5); }
 
-  push(p: PoseMsg, arrival: number) {
+  /** a pose arrived; false if it was a copy of one we have (its details, the server's, replace that one's) or older */
+  push(p: PoseMsg, arrival: number): boolean {
+    if (typeof p.ts === 'number' && this.lastTs !== undefined && p.ts <= this.lastTs && this.lastTs - p.ts < 60000) {
+      const last = this.snaps[this.snaps.length - 1];
+      if (last && last.p.ts === p.ts) last.p = p;
+      return false;
+    }
+    if (typeof p.ts === 'number') this.lastTs = p.ts;
     let t = this.clock.map(p.ts, arrival);
     const prev = this.snaps[this.snaps.length - 1];
     if (prev) {
@@ -84,6 +93,7 @@ export class Track {
     // the old ones: keep two before the moment drawn, at least
     const old = arrival - this.delay - KEEP;
     while (this.snaps.length > 2 && this.snaps[1].t < old) this.snaps.shift();
+    return true;
   }
 
   /** move the delay towards what the poses' rate needs, slowly (time drawn runs at most 30% slower or faster) */

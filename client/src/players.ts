@@ -128,7 +128,7 @@ export class RemotePlayers {
     if (!r) return;
     const now = performance.now();
     const before = r.track.sample(now - r.track.delay);
-    r.track.push(p, now);
+    if (!r.track.push(p, now)) { this.dress(r, p.c); return; }      // a copy: the one straight from them came first
     if (!r.target) { r.target = p; r.cur = { x: p.x, y: p.y, z: p.z, h: p.h, s: p.s }; r.root.visible = true; }
     // a pose that came late changes where they are drawn now (they were carried on past their last one): the
     // difference fades out in update() instead of a jump
