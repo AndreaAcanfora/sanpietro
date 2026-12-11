@@ -206,7 +206,7 @@ export class Models {
         continue;
       }
       if (have || d > Models.LOAD) continue;
-      const entry: { obj?: THREE.Object3D; lights: THREE.Vector3[]; view: number } = { lights: [], view: 450 };
+      const entry: { obj?: THREE.Object3D; lights: THREE.Vector3[]; view: number; shown?: boolean } = { lights: [], view: 450 };
       this.loaded.set(m.slug, entry);
       const p = this.loader.loadAsync(`${BASE}models/${m.slug}.glb`).then((g) => {
         if (this.loaded.get(m.slug) !== entry) return undefined;   // dropped while loading
