@@ -26,7 +26,7 @@ export const CAPRERA = {
   // the interior model placement (caprera_interior.json): origin, floor height, room size
   origin: [3325, -825] as const,
   floorY: 17.619,   // house ground height (published via_caprera_51a y), not the sky
-  room: [13.53, 10.18] as const,
+  room: [9.82, 4.27] as const,   // Planner 5D wedge plan, about 29 m2
 };
 
 /** a point on the street in front of the doors, where the prompt shows and leaving puts you */
@@ -35,9 +35,11 @@ export function capreraDoorFront(): { x: number; z: number } {
   return { x: cx + ux * CAPRERA.doorS + nx * 1.1, z: cz + uz * CAPRERA.doorS + nz * 1.1 };
 }
 
-/** where entering puts the player: just inside the room's east door, facing west into the room */
+/** where entering puts the player: just inside the top-left door, facing
+ *  south-east: pendulum in front, black platform + bike behind it, rack on
+ *  the left and sofa further left, TV in front of the sofa (Danilo) */
 export function capreraSpawn(): { x: number; z: number; yaw: number; y: number } {
-  return { x: CAPRERA.origin[0] + 12.3, z: CAPRERA.origin[1] + 1.4, yaw: Math.PI / 2, y: CAPRERA.floorY + 1.7 };
+  return { x: CAPRERA.origin[0] + 1.05, z: CAPRERA.origin[1] + 0.75, yaw: Math.PI * 0.88, y: CAPRERA.floorY + 1.7 };
 }
 
 /** near enough to the doors (outside) or to the room's door (inside) to enter/leave */
@@ -64,7 +66,7 @@ export class CapreraInterior {
     this.prompt.addEventListener('click', () => void this.interact());
     document.body.appendChild(this.prompt);
     // ceiling lights for the room, created now (adding lights later rebuilds shaders) at zero
-    for (const [lx, lz] of [[3.5, 2.5], [7, 5], [11, 3], [11, 8]] as const) {
+    for (const [lx, lz] of [[1.8, 1.8], [4.5, 1.6], [6.8, 2.4], [9.1, 2.9]] as const) {
       const light = new THREE.PointLight(0xffe6c4, 0, 14, 1.6);
       light.position.set(CAPRERA.origin[0] + lx, CAPRERA.floorY + 2.45, CAPRERA.origin[1] + lz);
       d.scene.add(light);

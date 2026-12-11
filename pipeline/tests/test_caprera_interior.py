@@ -22,5 +22,23 @@ def test_caprera_interior_decodes_and_validates(tmp_path):
     # deck floor + walled perimeter keep the walker in, registered only while inside
     assert meta["interior"] is True and meta["y"] == 17.619
     kinds = [next(k for k in ("box", "poly", "floor", "deck") if k in sh) for sh in meta["collide"]]
-    assert kinds == ["deck", "box"]
-    assert meta["collide"][1]["bottom"] == 0 and meta["collide"][1]["top"] == 2.7
+    assert kinds == ["deck", "deck", "poly"]
+    assert meta["collide"][2]["bottom"] == 0 and meta["collide"][2]["top"] == 2.7
+    # Planner 5D wedge plan (Danilo's design, about 29 m2): long straight
+    # bottom side, short top, long diagonal descending right, short right
+    # side, narrow appendix bottom-left; not the old L or a rectangle
+    assert meta["collide"][2]["poly"] == [[0.35, 0], [3.30, 0], [4.05, 0.40],
+                                          [5.15, 0.83], [7.05, 1.41], [8.75, 1.96],
+                                          [9.82, 2.20], [9.82, 3.66], [1.92, 3.66],
+                                          [1.92, 4.27], [0, 4.27], [0, 0.37]]
+    # every wall of the wedge and the ceiling are real named meshes
+    import struct
+    b = glb.read_bytes()
+    gltf = json.loads(b[20:20 + struct.unpack("<I", b[12:16])[0]])
+    names = [n.get("name", "") for n in gltf.get("nodes", [])]
+    for wall in ("A02_parete_superiore", "A02_parete_diagonale_1",
+                 "A02_parete_diagonale_3", "A02_parete_diagonale_5",
+                 "A02_parete_destra_bagno", "A01_parete_inferiore_lilla",
+                 "A02_parete_appendice_sud", "A02_parete_sinistra",
+                 "A04_soffitto_planner", "A03_pavimento_planner"):
+        assert wall in names, wall
