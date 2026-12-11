@@ -39,6 +39,7 @@ import { detectTier, gpuName, storeChoice, storedChoice, TIER_NAMES, TierGuard, 
 import { Post } from './post';
 import { SkyEnvironment } from './skyenv';
 import { Cascades } from './cascades';
+import { relief } from './relief';
 import { FpsCounter } from './fps';
 import { blendHours, loadTimePreference, nextTimePreference, preferenceHours, storeTimePreference, TIME_MODES, type TimePreference } from './time-mode';
 import { cycleAt, sunMarks } from './cycle';
@@ -205,6 +206,7 @@ async function main() {
     renderer.shadowMap.needsUpdate = true;
   };
   useCascades(tierSpec(tier, coarse).cascades);
+  relief.value = tierSpec(tier, coarse).relief ? 1 : 0;
   if (params.has('speed')) { daynight.cycle = false; daynight.speed = Number(params.get('speed')); }
 
   const world = await loadJSON<World>('world.json');
@@ -1118,6 +1120,7 @@ async function main() {
     else if (!spec.post && post) { post.dispose(); post = undefined; }
     useSkyLight(spec.ibl);
     useCascades(spec.cascades);
+    relief.value = spec.relief ? 1 : 0;
     fit(true);
     renderPause();
   };
@@ -1357,7 +1360,7 @@ async function main() {
     readyToEnter();
   }
   frame();
-  (window as unknown as { __game: unknown }).__game = { post: () => post, cascades: () => cascades, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, fleet, drive: driving, boatDrive, gozzo, drivable, gamepads, navigator: nav, bigmap, npcs };
+  (window as unknown as { __game: unknown }).__game = { post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, fleet, drive: driving, boatDrive, gozzo, drivable, gamepads, navigator: nav, bigmap, npcs };
 }
 
 main().catch((e) => {

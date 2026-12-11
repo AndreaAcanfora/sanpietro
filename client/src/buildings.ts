@@ -2,6 +2,7 @@ import type { Colliders, Segment } from './colliders';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { BASE, type BuildingIndex } from './world';
+import { relief, RELIEF_GLSL } from './relief';
 
 /**
  * One shared material for every building. Windows, shutters and doors are drawn in the
@@ -32,6 +33,7 @@ export function buildingMaterial(night: { value: number } = { value: 0 }): THREE
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uNight = night;
     sh.uniforms.uPlaster = { value: plaster() };
+    sh.uniforms.uRelief = relief;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
 #ifndef USE_UV1
@@ -45,7 +47,10 @@ vWPos2 = (modelMatrix * vec4(position, 1.0)).xyz;`);
       .replace('#include <common>', `#include <common>
 varying vec2 vWall; varying vec2 vEdge; varying float vKind; varying vec3 vWPos2;
 uniform float uNight; uniform sampler2D uPlaster;
-float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }`)
+float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+// relief (relief.ts): the height of the ashlar's joints or the plaster's pebbles, and how strong near the camera
+float bH = 0.0, bK = 0.0;
+${RELIEF_GLSL}`)
       .replace('#include <color_fragment>', `// vertex colours are stored as sRGB bytes: convert to linear here
 diffuseColor.rgb *= pow(vColor.rgb, vec3(2.2));
 diffuseColor.a = 1.0;
@@ -67,6 +72,7 @@ if (ashlar) {
   float joint = smoothstep(0.0, 0.035, min(fx, 1.0 - fx) * blockLen) * smoothstep(0.0, 0.05, min(fy, 1.0 - fy) * 0.42);
   float tone = 0.82 + 0.3 * hash12(vec2(bi, course)) + 0.06 * hash12(floor(vWall * 23.0));
   diffuseColor.rgb *= tone * mix(0.55, 1.0, joint);
+  bH = joint * 0.8; bK = 2.0 * (1.0 - smoothstep(30.0, 90.0, length(vWPos2 - cameraPosition)));
 }
 if (vKind > 0.25 && !ashlar && hash12(vec2(vEdge.y * 13.1, 0.7)) < 0.5) {
   // rough pebble-dash plaster on half of the buildings (chosen by eave height: the same for every wall of a
@@ -74,6 +80,7 @@ if (vKind > 0.25 && !ashlar && hash12(vec2(vEdge.y * 13.1, 0.7)) < 0.5) {
   float relief = clamp(1.0 + (texture2D(uPlaster, vWall / 0.6).r - 0.87) * 3.2, 0.55, 1.25);
   float far = smoothstep(40.0, 110.0, length(vWPos2 - cameraPosition));
   diffuseColor.rgb *= mix(relief, 1.0, far);
+  bH = relief * 0.5; bK = 1.0 - smoothstep(20.0, 60.0, length(vWPos2 - cameraPosition));
 }
 if (vKind > 0.25) {
   // weathering: darker plinth, faint vertical streaks
@@ -164,7 +171,9 @@ if (frontSide || backSide) {
   }
 }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-roughnessFactor = clamp(roughnessFactor + wallRough, 0.15, 1.0);`);
+roughnessFactor = clamp(roughnessFactor + wallRough, 0.15, 1.0);`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+normal = reliefNormal(-vViewPosition, normal, bH, bK, faceDirection);   // outside any branch: it takes derivatives`);
   };
   return mat;
 }
