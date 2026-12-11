@@ -7,12 +7,13 @@ const results = [];
 const check = (name, ok, extra = '') => { results.push(`${ok ? 'PASS' : 'FAIL'} ${name} ${extra}`); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function open(name, admin, room) {
+function open(name, admin, room, bin) {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(room ? `${WS}?room=${room}` : WS);
+    ws.binaryType = 'arraybuffer';
     const msgs = [];
-    ws.onmessage = (e) => msgs.push(JSON.parse(e.data));
-    ws.onopen = () => { ws.send(JSON.stringify({ t: 'hello', name, dev: name, admin })); resolve({ ws, msgs }); };
+    ws.onmessage = (e) => msgs.push(typeof e.data === 'string' ? JSON.parse(e.data) : { t: 'bin', bytes: new Uint8Array(e.data) });
+    ws.onopen = () => { ws.send(JSON.stringify({ t: 'hello', name, dev: name, admin, ...(bin ? { bin: 1 } : {}) })); resolve({ ws, msgs }); };
     ws.onerror = () => reject(new Error('ws error'));
   });
 }
@@ -62,6 +63,25 @@ check('pose clock relayed', watcher.msgs.filter((m) => m.t === 'pose').pop()?.ts
 v.ws.send(JSON.stringify({ t: 'pose', x: 3, y: 2, z: 3, h: 0, s: 1, ts: -5 }));
 await sleep(300);
 check('bad pose clock dropped', watcher.msgs.filter((m) => m.t === 'pose').pop()?.ts === undefined);
+// binary poses (client/src/posewire.ts): a binary game's pose reaches older games as JSON, binary games as bytes
+{
+  const bv = await open('binwalker', undefined, undefined, true), bw = await open('binwatch', undefined, undefined, true);
+  await sleep(300);
+  const b = new DataView(new ArrayBuffer(23));
+  b.setUint8(0, 1); b.setUint32(1, 501, true); b.setFloat32(5, 10.5, true); b.setFloat32(9, 2, true); b.setFloat32(13, -4.25, true);
+  b.setInt16(17, 15708, true); b.setUint16(19, 150, true); b.setUint16(21, 0, true);
+  bv.ws.send(b.buffer);
+  await sleep(300);
+  const j = watcher.msgs.filter((m) => m.t === 'pose').pop();
+  check('binary pose relayed as JSON', j && j.x === 10.5 && j.z === -4.25 && j.ts === 500 && Math.abs(j.h - 1.5708) < 1e-4 && j.s === 1.5, JSON.stringify(j));
+  const got = bw.msgs.filter((m) => m.t === 'bin').pop();
+  check('binary pose relayed as bytes', got && got.bytes[0] === 1 && got.bytes.length >= 23, got?.bytes?.length);
+  bv.ws.send(new Uint8Array([1, 2, 3]).buffer);           // broken: ignored, the connection stays
+  await sleep(200);
+  check('broken binary pose ignored', bv.ws.readyState === 1);
+  bv.ws.close(); bw.ws.close();
+  await sleep(300);
+}
 const before = watcher.msgs.filter((m) => m.t === 'pose').length;
 for (let i = 0; i < 50; i++) v.ws.send(JSON.stringify({ t: 'pose', x: i, y: 2, z: 3, h: 0, s: 1 }));
 await sleep(500);
