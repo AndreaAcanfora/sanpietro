@@ -69,7 +69,8 @@ export class Gozzo {
   walls: Segment[] = [];
   circles: Circle[] = [];
 
-  constructor() {
+  constructor(at?: { x: number; z: number; yaw: number }) {
+    if (at) this.at = { ...at };
     const g = this.group;
     g.position.set(this.at.x, 0, this.at.z); g.rotation.y = this.at.yaw; g.name = 'gozzo';
     const white = mat(0xf4f1ea, 0.35), navy = mat(0x14406e, 0.4), teak = mat(0xb08954, 0.8),

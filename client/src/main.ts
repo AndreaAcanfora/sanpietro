@@ -211,8 +211,17 @@ async function main() {
   scene.add(quayWall());
   terrain.decks.set('gozzo', gozzo.floors);
   terrain.colliders.set('gozzo', [...gozzo.walls, ...gozzo.circles]);
-  const boats = new Boats((await loadJSON<Boat[]>('boats.json')).filter(
-    (b) => !ferry.covers(b.x, b.z, 4) && Math.hypot(b.x - BOAT_AT.x, b.z - BOAT_AT.z) > 9));
+  // no generic boats: a dozen gozzi moored around the port instead
+  const boats = new Boats([]);
+  for (const [gx, gz, gy] of [
+    [3462, -552, 0.4], [3436, -528, -0.3], [3552, -612, 1.2], [3586, -656, 1.0], [3402, -496, 0.2],
+    [3524, -496, -0.5], [3608, -552, 0.9], [3376, -612, 1.4], [3652, -704, 1.1], [3446, -706, -1.2],
+    [3568, -724, 0.3], [3348, -548, 0.8],
+  ] as const) {
+    const extra = new Gozzo({ x: gx, z: gz, yaw: gy });
+    scene.add(extra.group);
+    terrain.colliders.set(`gozzo-${gx}`, [...extra.walls, ...extra.circles]);
+  }
   scene.add(walls.group, trees.group, boats.group);
   const heroes = new Heroes(wallMat, daynight.lamps);
   await heroes.init();
