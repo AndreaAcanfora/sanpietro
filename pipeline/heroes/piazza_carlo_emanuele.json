@@ -3645,6 +3645,166 @@
      1.438
     ]
    ]
+  },
+  {
+   "asset": "sign_bus_stop",
+   "x": 3429.33,
+   "z": -663.02,
+   "yaw": 5.909,
+   "dy": 0,
+   "osm_sign": true
+  },
+  {
+   "asset": "sign_bus_stop",
+   "x": 3430.83,
+   "z": -670.87,
+   "yaw": 0.044,
+   "dy": 0,
+   "osm_sign": true
+  },
+  {
+   "asset": "sign_give_way",
+   "x": 3452.59,
+   "z": -707.1,
+   "yaw": 4.282,
+   "dy": 0,
+   "osm_sign": true
+  },
+  {
+   "asset": "sign_one_way",
+   "x": 3400.12,
+   "z": -539.98,
+   "yaw": 4.622,
+   "dy": 0,
+   "osm_sign": true
+  },
+  {
+   "asset": "sign_one_way",
+   "x": 3432.71,
+   "z": -682.23,
+   "yaw": 4.625,
+   "dy": 0,
+   "osm_sign": true
+  },
+  {
+   "asset": "sign_one_way",
+   "x": 3454.54,
+   "z": -706.21,
+   "yaw": 4.282,
+   "dy": 0,
+   "osm_sign": true
+  },
+  {
+   "asset": "sign_parking",
+   "x": 3411.13,
+   "z": -567.86,
+   "yaw": 1.398,
+   "dy": 0,
+   "osm_sign": true
+  },
+  {
+   "asset": "sign_pedestrian_crossing",
+   "x": 3392.11,
+   "z": -576.04,
+   "yaw": 4.481,
+   "dy": 0,
+   "osm_sign": true
+  },
+  {
+   "asset": "sign_pedestrian_crossing",
+   "x": 3393.92,
+   "z": -583.73,
+   "yaw": 4.481,
+   "dy": 0,
+   "osm_sign": true
+  },
+  {
+   "asset": "sign_pedestrian_crossing",
+   "x": 3409.01,
+   "z": -562.16,
+   "yaw": 2.995,
+   "dy": 0,
+   "osm_sign": true
+  },
+  {
+   "asset": "sign_pedestrian_crossing",
+   "x": 3417.06,
+   "z": -628.54,
+   "yaw": 6.032,
+   "dy": 0,
+   "osm_sign": true
+  },
+  {
+   "asset": "sign_pedestrian_crossing",
+   "x": 3424.71,
+   "z": -626.57,
+   "yaw": 2.89,
+   "dy": 0,
+   "osm_sign": true
+  },
+  {
+   "asset": "sign_pedestrian_crossing",
+   "x": 3431.29,
+   "z": -668.01,
+   "yaw": 5.909,
+   "dy": 0,
+   "osm_sign": true
+  },
+  {
+   "asset": "sign_pedestrian_crossing",
+   "x": 3431.32,
+   "z": -706.06,
+   "yaw": 4.548,
+   "dy": 0,
+   "osm_sign": true
+  },
+  {
+   "asset": "sign_pedestrian_crossing",
+   "x": 3432.36,
+   "z": -712.38,
+   "yaw": 4.548,
+   "dy": 0,
+   "osm_sign": true
+  },
+  {
+   "asset": "sign_pedestrian_crossing",
+   "x": 3451.27,
+   "z": -718.56,
+   "yaw": 5.854,
+   "dy": 0,
+   "osm_sign": true
+  },
+  {
+   "asset": "sign_pedestrian_crossing",
+   "x": 3458.45,
+   "z": -715.27,
+   "yaw": 2.713,
+   "dy": 0,
+   "osm_sign": true
+  },
+  {
+   "asset": "sign_speed_50",
+   "x": 3408.65,
+   "z": -580.14,
+   "yaw": 4.473,
+   "dy": 0,
+   "osm_sign": true
+  },
+  {
+   "asset": "sign_speed_50",
+   "x": 3411.54,
+   "z": -575.32,
+   "yaw": 2.89,
+   "dy": 0,
+   "osm_sign": true
+  },
+  {
+   "asset": "sign_speed_50",
+   "x": 3444.07,
+   "z": -707.59,
+   "yaw": 5.828,
+   "dy": 0,
+   "osm_sign": true
   }
  ],
  "surfaces": [
@@ -9523,6 +9683,10 @@
   {
    "photo": "ortho:Regione Sardegna, volo costa 2022",
    "note": "positions of trees, statue, gazebos, crossings, curb lines"
+  },
+  {
+   "photo": "osm:OpenStreetMap contributors",
+   "note": "road sign positions derived from OSM road data (junctions, crossings, one-way streets, speed limits, parking, bus stops); not surveyed on site"
   }
  ]
 }

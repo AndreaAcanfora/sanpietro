@@ -54,6 +54,14 @@
    "x": 3246.6,
    "z": -654.0,
    "yaw": 0.0
+  },
+  {
+   "asset": "sign_give_way",
+   "x": 3251.25,
+   "z": -616.96,
+   "yaw": 0.006,
+   "dy": 0,
+   "osm_sign": true
   }
  ],
  "surfaces": [
@@ -201,6 +209,10 @@
   {
    "photo": "ortho:Regione Sardegna, volo costa 2022",
    "note": "outline of the square and of the lanes"
+  },
+  {
+   "photo": "osm:OpenStreetMap contributors",
+   "note": "road sign positions derived from OSM road data (junctions, crossings, one-way streets, speed limits, parking, bus stops); not surveyed on site"
   }
  ]
 }
