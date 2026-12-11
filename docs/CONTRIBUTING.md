@@ -105,6 +105,14 @@ assets/models/<slug>/model.{glb,json}    models
 reference/photos/own-*.{jpg,json}        your photos
 ```
 
+### Performance budgets
+
+Every model must stay within its budget, checked by the tests (`pipeline/tests/test_model_budgets.py`, run by the
+CI): a community model (`assets/models/*/model.glb`) at most 150,000 triangles, 64 materials, textures up to
+2048 px and 6 MB; a library asset (`assets/library/*.glb`) at most 20,000 triangles, 16 materials, textures up to
+1024 px and 1.5 MB, its light copy (`_lo`) lighter than it. `python pipeline/model_budgets.py` lists the heaviest
+models. Over budget: split the model, give distant copies fewer triangles, merge materials, shrink textures.
+
 ### Walking into models
 
 A model is only a picture unless its `model.json` says where it is solid. `collide` is a list of shapes in
