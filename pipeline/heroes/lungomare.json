@@ -3674,6 +3674,38 @@
    "z": -645.23,
    "yaw": 1.15,
    "dy": 0.19
+  },
+  {
+   "asset": "sign_one_way",
+   "x": 3466.48,
+   "z": -747.3,
+   "yaw": 4.318,
+   "dy": 0,
+   "osm_sign": true
+  },
+  {
+   "asset": "sign_pedestrian_crossing",
+   "x": 3481.15,
+   "z": -783.66,
+   "yaw": 5.853,
+   "dy": 0,
+   "osm_sign": true
+  },
+  {
+   "asset": "sign_pedestrian_crossing",
+   "x": 3488.33,
+   "z": -780.36,
+   "yaw": 2.711,
+   "dy": 0,
+   "osm_sign": true
+  },
+  {
+   "asset": "sign_speed_50",
+   "x": 3533.64,
+   "z": -898.03,
+   "yaw": 5.853,
+   "dy": 0,
+   "osm_sign": true
   }
  ],
  "surfaces": [
@@ -8258,6 +8290,10 @@
   {
    "photo": "survey:photos by the repository owner, Lungomare di Carloforte, December 2026 (IMG_4153-4159)",
    "note": "porphyry and granite paving, Washingtonia palms in raised planters, cast-iron railing, benches, lamps, bollards"
+  },
+  {
+   "photo": "osm:OpenStreetMap contributors",
+   "note": "road sign positions derived from OSM road data (junctions, crossings, one-way streets, speed limits, parking, bus stops); not surveyed on site"
   }
  ]
 }
