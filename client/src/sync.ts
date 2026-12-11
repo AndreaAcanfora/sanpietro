@@ -1,6 +1,7 @@
 import type { Edits, Op } from './edits';
 import { cleanLeft, type CarPose, type LeftCar } from './car/steal';
 import { cleanRide, type BoardRefusal, type RidePose, type Seat } from './car/seats';
+import { decodePose, encodePose } from './posewire';
 
 /** what a player shows to the others: feet position, heading, speed (animation), flying, carried object, voice on,
  * character picked (c), what they are doing (m: 0 ground, 1 air, 2 swimming, 3 under water), the pistol aimed
@@ -136,6 +137,7 @@ export class Sync {
   private connect() {
     const gen = this.generation;
     const ws = new WebSocket(this.url);
+    ws.binaryType = 'arraybuffer';
     this.ws = ws;
     ws.onopen = () => {
       if (gen !== this.generation) return;
@@ -147,7 +149,11 @@ export class Sync {
     ws.onmessage = (ev) => {
       if (gen !== this.generation) return;
       let m: Record<string, unknown> & { t: string };
-      try { m = JSON.parse(ev.data); } catch { return; }
+      if (typeof ev.data !== 'string') {                 // a pose in binary (posewire.ts)
+        const p = decodePose(ev.data as ArrayBuffer, true);
+        if (!p?.id) return;
+        m = { t: 'pose', ...p };
+      } else try { m = JSON.parse(ev.data); } catch { return; }
       switch (m.t) {
         case 'welcome':
           this.id = m.id as string;
@@ -220,14 +226,15 @@ export class Sync {
   hello() {
     if (!this.connected || !this.name()) return;
     const admin = adminKeyFor(localStorage.getItem(ADMIN_STORE), this.url, this.official);
-    this.ws!.send(JSON.stringify({ t: 'hello', name: this.name(), dev: this.dev(), admin, peace: this.peaceful }));
+    this.ws!.send(JSON.stringify({ t: 'hello', name: this.name(), dev: this.dev(), admin, peace: this.peaceful, bin: 1 }));
   }
 
   send(op: Op) {
     const m = JSON.stringify({ t: 'op', op });
     if (this.connected) this.ws!.send(m); else this.queue.push(m);
   }
-  pose(p: PoseMsg) { if (this.connected) this.ws!.send(JSON.stringify({ t: 'pose', ...p })); }
+  /** our pose, in binary (posewire.ts): a quarter to a third of the JSON */
+  pose(p: PoseMsg) { if (this.connected) this.ws!.send(encodePose(p)); }
   /** the admin, or anybody in a private server (the server ignores everybody else) */
   setTime(mode: 'real' | 'fixed', hours?: number) { if (this.connected) this.ws!.send(JSON.stringify({ t: 'time', mode, hours })); }
   /** peaceful: the server will not let us shoot or be shot */

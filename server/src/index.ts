@@ -6,7 +6,8 @@
  *                                there anybody may set the time. Accounts stay on the global island.
  *                                Client: { t:'hello', name, dev, peace }, { t:'op', op }, { t:'pose', … }, { t:'chat', text },
  *                                { t:'peace', on } (peaceful: cannot shoot or be shot). A pose may carry an emote
- *                                (e 1..5, q its sequence) and peace.
+ *                                (e 1..5, q its sequence) and peace. A game that says bin: 1 on hello sends and receives
+ *                                poses in binary (client/src/posewire.ts) instead; JSON poses still work for older games.
  *                                Server: { t:'welcome', id }, { t:'state', edits }, { t:'op', op, by }, { t:'online', n },
  *                                { t:'players', list }, { t:'join'|'leave', id, name }, { t:'pose', id, … }, { t:'chat', name, text },
  *                                { t:'time', mode, hours }, { t:'admin', ok }, { t:'rtc', from, data }, { t:'error', msg }
@@ -46,6 +47,7 @@ import { applyOp, emptyEdits, invalid, type Edits, type Op } from '../../client/
 import { applyHit, canRespawn, canShoot, newFighter, pickSpawn, regen, respawn, type Fighter } from '../../client/src/combat';
 import { cleanCar, cleanLeft, type CarPose, type LeftCar } from '../../client/src/car/steal';
 import { boardRefusal, SeatBook, type RidePose } from '../../client/src/car/seats';
+import { decodePose, encodePose, POSE, type WirePose } from '../../client/src/posewire';
 import { cleanProfile, GOOGLE_CERTS, googleKeys, newSession, sessionHash, verifyIdToken, type KeyLookup, type Profile } from './google';
 
 /** GOOGLE_CLIENT_ID: the OAuth client id of the game (the same as the game's VITE_GOOGLE_CLIENT_ID; several, comma
@@ -96,6 +98,8 @@ interface Att {
   ip: string; poseAt?: number; carAt?: number;
   /** the health last told to everybody (regeneration is told when its whole number changes) */
   hpSent?: number;
+  /** the game reads poses in binary (client/src/posewire.ts); older games only JSON */
+  bin?: boolean;
   /** the shoot-out: health, deaths, birth (client/src/combat.ts) */
   f: Fighter;
 }
@@ -193,6 +197,24 @@ export class Island extends DurableObject<Env> {
   private broadcast(msg: unknown, except?: WebSocket) {
     const s = JSON.stringify(msg);
     for (const ws of this.ctx.getWebSockets()) if (ws !== except) { try { ws.send(s); } catch { /* closed */ } }
+  }
+  /** who reads poses in binary, remembered in memory (asked to the connection once after waking up) */
+  private bins = new WeakMap<WebSocket, boolean>();
+  private wantsBin(ws: WebSocket) {
+    let b = this.bins.get(ws);
+    if (b === undefined) { b = !!(ws.deserializeAttachment() as Att | null)?.bin; this.bins.set(ws, b); }
+    return b;
+  }
+  /** a player's pose to everybody else: in binary to the games that read it, as JSON to the older ones */
+  private broadcastPose(att: Att, except?: WebSocket) {
+    const pose = att.pose!;
+    let json: string | undefined, bin: ArrayBuffer | undefined;
+    for (const ws of this.ctx.getWebSockets()) if (ws !== except) {
+      try {
+        if (this.wantsBin(ws)) ws.send(bin ??= encodePose(pose as WirePose, att.id));
+        else ws.send(json ??= JSON.stringify({ t: 'pose', id: att.id, ...pose }));
+      } catch { /* closed */ }
+    }
   }
   private online() { this.broadcast({ t: 'online', n: this.ctx.getWebSockets().filter((w) => w.readyState === WebSocket.OPEN).length }); }
 
@@ -332,12 +354,16 @@ export class Island extends DurableObject<Env> {
   async webSocketMessage(ws: WebSocket, data: string | ArrayBuffer) {
     if ((typeof data === 'string' ? data.length : data.byteLength) > MAX_MSG) return;
     let msg: { t?: string; name?: string; op?: Op };
-    try { msg = JSON.parse(typeof data === 'string' ? data : new TextDecoder().decode(data)); } catch { return; }
+    const pose = typeof data !== 'string' && new Uint8Array(data)[0] === POSE ? decodePose(data, false) : undefined;
+    if (pose) msg = { t: 'pose', ...pose };
+    else try { msg = JSON.parse(typeof data === 'string' ? data : new TextDecoder().decode(data)); } catch { return; }
     const att = ws.deserializeAttachment() as Att;
     att.f ??= newFighter(Date.now());               // a connection from before the shoot-out
     if (msg.t === 'hello') {
-      const m = msg as { name?: string; dev?: string; admin?: string; peace?: boolean };
+      const m = msg as { name?: string; dev?: string; admin?: string; peace?: boolean; bin?: number };
       att.peace = !!m.peace;
+      att.bin = m.bin === 1;
+      this.bins.set(ws, att.bin);
       if (isAdmin(m.admin, this.env.ADMIN_TOKEN)) { att.admin = true; ws.send(JSON.stringify({ t: 'admin', ok: true })); }
       const first = !att.joined;
       att.name = clip(m.name, 20) || 'ospite';
@@ -373,7 +399,7 @@ export class Island extends DurableObject<Env> {
       const hpChanged = att.joined && hpNow !== (att.hpSent ?? hpNow);
       if (hpChanged) att.hpSent = hpNow;
       ws.serializeAttachment(att);
-      if (att.joined) this.broadcast({ t: 'pose', id: att.id, ...att.pose }, ws);
+      if (att.joined) this.broadcastPose(att, ws);
       if (hpChanged) this.broadcast({ t: 'hp', id: att.id, hp: att.f.hp, by: '' });
       return;
     }
@@ -381,7 +407,7 @@ export class Island extends DurableObject<Env> {
       att.peace = !!(msg as { on?: boolean }).on;
       if (att.pose) att.pose.peace = att.peace;
       ws.serializeAttachment(att);
-      if (att.joined && att.pose) this.broadcast({ t: 'pose', id: att.id, ...att.pose, peace: att.peace }, ws);
+      if (att.joined && att.pose) this.broadcastPose(att, ws);
       return;
     }
     if (msg.t === 'time') {                         // the admin sets the time of day; in a private server, anybody
