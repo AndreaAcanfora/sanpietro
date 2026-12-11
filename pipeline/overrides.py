@@ -88,7 +88,7 @@ MODEL_FIELDS = {
              "photographed front stands behind the block's outline",
     "license": "licence of the model: CC BY-SA 4.0 or CC BY 4.0 or CC0", "author": "who made it",
     "sources": "list of {photo, note} used as reference",
-    "interior": "optional true: a room interior placed above its building, drawn only while the player is "
+    "interior": "optional true: a room interior at ground level inside its building, drawn only while the player is "
                 "inside it (entered through the building's door, client/src/interior.ts)",
 }
 MAX_MODEL_BYTES = 6_000_000
