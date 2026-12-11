@@ -74,6 +74,16 @@ describe('Track', () => {
     for (let ts = 0, x = 0; ts <= 3000; ts += 1000, x += 30) t.push(pose(ts, x), ts + 40);
     expect(t.jumped).toBe(false);
   });
+  it('a copy of a pose (straight, then from the server) is drawn once, with the details from the server', () => {
+    const t = new Track();
+    const direct = pose(1000, 0), server = pose(1000, 0, { peace: true });
+    expect(t.push(direct, 1010)).toBe(true);
+    expect(t.push(pose(1066, 1), 1076)).toBe(true);
+    expect(t.push(pose(1066, 1, { peace: true }), 1100)).toBe(false);
+    expect(t.last!.peace).toBe(true);
+    expect(t.push(server, 1110)).toBe(false);                  // older than the newest: nothing changes
+    expect(t.sample(1043)!.x).toBeCloseTo(0.5);
+  });
   it('moves their car between its poses, and the rest of the pose comes from the earlier one', () => {
     const t = track(pose(1000, 0, { car: car(0, 0), e: 2 }), pose(1066, 0, { car: car(2, 0.2) }));
     const s = t.sample(1073)!;

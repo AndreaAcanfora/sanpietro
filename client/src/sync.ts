@@ -1,5 +1,5 @@
 import type { Edits, Op } from './edits';
-import { cleanLeft, type CarPose, type LeftCar } from './car/steal';
+import { cleanCar, cleanLeft, type CarPose, type LeftCar } from './car/steal';
 import { cleanRide, type BoardRefusal, type RidePose, type Seat } from './car/seats';
 import { decodePose, encodePose } from './posewire';
 
@@ -19,6 +19,30 @@ export function cleanEmote(e: unknown, q: unknown): { e?: number; q?: number } {
   return { e: e as number, q: Number.isInteger(q) && (q as number) >= 0 && (q as number) <= 1_000_000 ? q as number : 0 };
 }
 export interface PlayerInfo extends Partial<PoseMsg> { id: string; name: string; hp?: number; dead?: boolean }
+
+const finite = (v: unknown, lim: number): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= lim;
+/**
+ * A pose straight from another player (the voice link's data channel, voice.ts), checked as the server checks
+ * one; what only the server decides (the passenger seat, peaceful) comes from the server's last word on that
+ * player. Without the sender's clock it could not be matched with the server's copy: dropped.
+ */
+export function peerPose(raw: Record<string, unknown>, known: PlayerInfo | undefined): PoseMsg | undefined {
+  if (!known || !finite(raw.ts, 2 ** 31) || !finite(raw.x, 30000) || !finite(raw.y, 2000) || !finite(raw.z, 30000)
+    || !finite(raw.h, 1000) || !finite(raw.s, 1000)) return undefined;
+  const c = raw.carry as Record<string, unknown> | null | undefined;
+  const carry = c && [c.x, c.y, c.z, c.yaw].every((v) => finite(v, 30000))
+    ? { x: c.x as number, y: c.y as number, z: c.z as number, yaw: c.yaw as number,
+      key: typeof c.key === 'string' && c.key.length <= 80 ? c.key : undefined,
+      asset: typeof c.asset === 'string' && /^[a-z0-9_]{1,40}$/.test(c.asset) ? c.asset : undefined }
+    : null;
+  return {
+    x: raw.x, y: raw.y, z: raw.z, h: raw.h, s: raw.s, fly: !!raw.fly, v: !!raw.v, carry,
+    c: typeof raw.c === 'string' ? raw.c.slice(0, 24) : undefined,
+    m: Number.isInteger(raw.m) && (raw.m as number) >= 0 && (raw.m as number) <= 3 ? raw.m as number : undefined,
+    a: raw.a === 1 ? 1 : undefined, p: finite(raw.p, 1.6) ? raw.p : undefined, car: cleanCar(raw.car),
+    ...cleanEmote(raw.e, raw.q), ride: known.ride, peace: !!known.peace, ts: Math.round(raw.ts),
+  };
+}
 type V3 = [number, number, number];
 
 const ADMIN_STORE = 'sanpietro-admin';

@@ -20,7 +20,7 @@ import { inviteUrl, newRoomCode, roomFromSearch, ServerBar, showRoomCode, syncUr
 import { EMOTE_DURATIONS, EMOTES, type EmoteId } from './anims';
 import { BigMap } from './bigmap';
 import { Editor, LampLights } from './editor';
-import { storeAdminKey, Sync } from './sync';
+import { peerPose, storeAdminKey, Sync } from './sync';
 import { RemotePlayers } from './players';
 import { Npcs } from './npc';
 import { RaceMission } from './mission';
@@ -786,6 +786,7 @@ async function main() {
   const voice = sync ? new Voice(sync, (id) => others.head(id), camera, () => player.pos) : undefined;
   if (voice) {
     voice.onMessage = (m) => chat?.add(m);
+    voice.onPose = (id, raw) => { const p = peerPose(raw, sync?.players.get(id)); if (p) others.pose(id, p); };
     addEventListener('keydown', (e) => { if (e.code === 'KeyT' && !devMode && !(e.target instanceof HTMLInputElement)) voice.toggle().then(() => micBtn?.classList.toggle('active', voice.enabled)); });
   }
   let micBtn: HTMLButtonElement | undefined;
@@ -1174,7 +1175,7 @@ async function main() {
         a: gunplay.stance ? 1 : undefined, p: gunplay.stance || emote?.id === EMOTES.point ? +player.pitch.toFixed(2) : undefined,
         car: driving.pose(), e: emote?.id, q: emote?.seq, peace: peaceful || undefined };
       const k = JSON.stringify(p);
-      if (k !== lastPose) { lastPose = k; sync.pose({ ...p, ts: Math.round(performance.now()) }); }
+      if (k !== lastPose) { lastPose = k; const wire = { ...p, ts: Math.round(performance.now()) }; sync.pose(wire); voice?.sendPose(wire); }
     }
     mapT += dt;
     const onMap = sync ? [...sync.players.values()] : [];
