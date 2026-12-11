@@ -260,7 +260,7 @@ export class GozzoDrive {
     // onto the aft deck, by the swim platform ladder
     p.pos.x = b.x + 0.8 * c + 4.6 * s;
     p.pos.z = b.z - 0.8 * s + 4.6 * c;
-    p.pos.y = DECK + 0.1;
+    p.pos.y = DECK + 1.8;
     p.yaw = b.yaw;
   }
   private nearHelm() {
@@ -323,7 +323,7 @@ export class GozzoDrive {
       else this.speed *= 0.4;
       // the helmsman stands at the wheel and looks where she points
       const [hx, hz] = this.helmWorld(), p = this.deps.player;
-      p.pos.x = hx; p.pos.z = hz; p.pos.y = DECK + 0.1; p.yaw = b.at.yaw;
+      p.pos.x = hx; p.pos.z = hz; p.pos.y = DECK + 1.8; p.yaw = b.at.yaw;
       const knots = Math.abs(this.speed) * 1.944;
       this.hud.textContent = `⚓ ${knots.toFixed(1)} nodi · joystick: su gas, giù freno/retro, ai lati timone · 🚪 scendi`;
       if (this.audio) this.audio.osc.frequency.value = 55 + Math.abs(this.throttle) * 85 + Math.abs(this.speed) * 4;
