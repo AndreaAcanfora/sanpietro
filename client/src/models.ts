@@ -19,6 +19,8 @@ export interface PlacedModel {
   /** boxes [x0, z0, x1, z1] in the model's frame where generated building geometry and outlines are hidden:
    * the building this model replaces, still in the published world until the next world release */
   hide?: [number, number, number, number][];
+  /** a room interior placed above its building: drawn only while the player is inside (interior.ts) */
+  interior?: boolean;
   /** radius (m) around the origin where the trees found in the LiDAR are not drawn */
   clear_trees?: number;
   /** lamps of the model: where their light is, [x, y, z] in the model's frame (glass of material `lamp_light`) */
@@ -154,7 +156,13 @@ export class Models {
   static LOAD = 450;
   static DROP = 800;   // beyond this the model is unloaded and freed (it reloads on return)
   private loader = new GLTFLoader();
-  private loaded = new Map<string, { obj?: THREE.Object3D; lights: THREE.Vector3[]; view: number }>();
+  private loaded = new Map<string, { obj?: THREE.Object3D; lights: THREE.Vector3[]; view: number; shown?: boolean }>();
+
+  /** show or hide an interior model (interior.ts: shown only while the player is inside) */
+  setShown(slug: string, on: boolean): void {
+    const entry = this.loaded.get(slug);
+    if (entry) { entry.shown = on; if (entry.obj) entry.obj.visible = on; }
+  }
   /** world positions of the lamps of the models that are loaded */
   lights: THREE.Vector3[] = [];
 
@@ -184,7 +192,7 @@ export class Models {
       const have = this.loaded.get(m.slug);
       // small models (cars, furniture) stop being drawn a few hundred metres away; big ones
       // (the lighthouse, whole buildings) stay visible across the bay
-      if (have?.obj) have.obj.visible = d < have.view;
+      if (have?.obj) have.obj.visible = m.interior ? !!have.shown : d < have.view;
       if (have && d > Models.DROP) {
         this.loaded.delete(m.slug);
         if (have.obj) {
@@ -205,7 +213,8 @@ export class Models {
         g.scene.position.set(m.x, m.y, m.z);
         g.scene.rotation.y = m.yaw;
         g.scene.scale.setScalar(m.scale);
-        g.scene.traverse((o) => { const mesh = o as THREE.Mesh; if (mesh.isMesh) { mesh.castShadow = true; mesh.receiveShadow = true; } });
+        g.scene.traverse((o) => { const mesh = o as THREE.Mesh; if (mesh.isMesh) { mesh.castShadow = !m.interior; mesh.receiveShadow = true; } });
+        if (m.interior) g.scene.visible = !!entry.shown;
         glowLampGlass(g.scene, this.lamps);
         carFinish(g.scene, this.lamps);
         entry.lights = modelLights(m);

@@ -6,6 +6,7 @@ import { DayNight, loadLamps } from './daynight';
 import { Heroes } from './hero';
 import type { Circle, Segment } from './colliders';
 import { Models, modelHideBoxes, modelShapes } from './models';
+import { CapreraInterior } from './interior';
 import { enterLandscape, isTouch, setupTouch, toSettings } from './touch';
 import { Character } from './character';
 import { characterById, characterThumb, characterUrl, loadTemplate } from './characters';
@@ -669,6 +670,8 @@ async function main() {
     online: sync ? () => sync.connected : undefined,
   });
   const driving = drive;
+  // Via Caprera 51a: F by the doors enters Danilo's room, F by its door leaves (interior.ts)
+  const interior = new CapreraInterior({ player, models: community, scene, touch });
   boatDrive = new GozzoDrive(gozzo, {
     player, camera, heightAt: (x, z) => terrain.heightAt(x, z),
     sync: (b) => { terrain.decks.set('gozzo', b.floors); terrain.colliders.set('gozzo', [...b.walls, ...b.circles]); },
@@ -969,7 +972,9 @@ async function main() {
   const padAction = (a: PadAction) => {
     gunAudio.resume(); driving.audio.resume();
     if (a === 'interact') {
-      if (!driving.interact() && editor.active) dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyG' }));
+      void interior.interact().then((took) => {
+        if (!took && !driving.interact() && editor.active) dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyG' }));
+      });
     } else if (a === 'reload') gunplay.reload();
     else if (a === 'view') character.toggleView();
     else if (a === 'map') toggleMenu();
@@ -1125,6 +1130,7 @@ async function main() {
     updateEmote();
     gunplay.update(dt);
     player.update(dt);
+    interior.update();
     driving.update(dt);
     nav?.update(dt, t);
     character.update(dt);
