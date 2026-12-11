@@ -10,45 +10,69 @@
       "deck": [
         0,
         0,
-        13.3,
-        2.75
+        9.82,
+        3.66
       ],
       "y": 0
     },
     {
       "deck": [
-        10.55,
-        2.75,
-        13.3,
-        9.85
+        0,
+        3.66,
+        1.92,
+        4.27
       ],
       "y": 0
     },
     {
       "poly": [
         [
-          0,
+          0.35,
           0
         ],
         [
-          13.3,
+          3.3,
           0
         ],
         [
-          13.3,
-          9.85
+          4.05,
+          0.4
         ],
         [
-          10.55,
-          9.85
+          5.15,
+          0.83
         ],
         [
-          10.55,
-          2.75
+          7.05,
+          1.41
+        ],
+        [
+          8.75,
+          1.96
+        ],
+        [
+          9.82,
+          2.2
+        ],
+        [
+          9.82,
+          3.66
+        ],
+        [
+          1.92,
+          3.66
+        ],
+        [
+          1.92,
+          4.27
         ],
         [
           0,
-          2.75
+          4.27
+        ],
+        [
+          0,
+          0.37
         ]
       ],
       "top": 2.7,
@@ -60,7 +84,7 @@
   "sources": [
     {
       "photo": "own:Danilo, five videos of the room, 10 December 2026, CC BY-SA 4.0",
-      "note": "Interior modelled from Danilo's videos (gym/gaming, power rack/sofa, kitchen, machines), reassembled from the V2-V5 step models with his layout corrections: door left of the rack, shoe rack/hoodies, power rack and bench left of the red sofa on the same straight wall, posters on the other wall, shelves above the TV flush to the straight TV/left/fridge wall. Sofa-zone detail from Danilo's floor-plan image where it does not conflict with the videos (rounded sofa/chaise with seams, white full-face helmet, orange-grey striped cushion, grey bolster with blue ends diagonal on the chaise, white controller on the seat); video objects such as the bench, floral cushion and orange bolster are kept. Stored base64 beside the house spec because binary files cannot be pushed from the contributor tooling, like the clean textures; decoded at publish time. Enclosed L-shaped floor plan (Danilo: the room had only two walls and the wrong shape): north strip with the straight TV/left/fridge wall and east strip with door left of the rack, rack and bench left of the sofa, posters on the south wall; six full-height walls (north, east, south, west and the two inner walls around the south-west block), ceiling over both strips, bathroom doorway in the inner wall. Optimised for the game (about 128k triangles, textures capped at 512 px) from the detailed model. Placed at ground level inside the house footprint (floor y=17.619, the house model's ground height), drawn only while the player is inside, entered through the Via Caprera 51a doors; not in the sky."
+      "note": "Interior assembled from Danilo's V1-V5 step models (reused as-is, only transformed) into his Planner 5D floor plan: elongated irregular wedge about 29 m2, long straight bottom side, short top side, long diagonal side descending right, short right side, narrow appendix bottom-left. Entry layout per Danilo: entering, pendulum machine directly in front of the door, black platform with spin bike behind it, rack on the left and sofa further left (entry facing south-east, so rack/sofa are east of the entry axis, sofa centre-right parallel to the diagonal as in Planner), TV on the bottom wall in front of the sofa with collection shelves above it. Trapezoidal bathroom at right with V1 fixtures behind a plant divider; kitchen/fridge and machines from the videos kept along the bottom/top zones although absent in Planner; posters on the diagonal wall behind the sofa; bench kept. Stored base64 beside the house spec, decoded at publish time. Ground level floor y=17.619, drawn only while inside, entered through the Via Caprera 51a doors. Optimised about 143k triangles, textures capped at 512 px."
     }
   ]
 }
