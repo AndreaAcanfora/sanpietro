@@ -48,6 +48,8 @@ export class DayNight {
   phase: Phase = 'day';
   private marks: SunMarks = sunMarks();
   readonly night = { value: 0 };
+  /** the hemisphere light's share (less when the sky lights the scene itself: skyenv.ts) */
+  hemiScale = 1;
   /** street lights: switch on when the sun goes LAMPS_ON degrees below the horizon (dusk), off at dawn, with a
    * short warm-up; separate from `night` (which follows the sky) so lamps are either on or off */
   readonly lamps = { value: 0 };
@@ -166,7 +168,7 @@ export class DayNight {
     this.sun.castShadow = this.sun.intensity > 0.25;
     this.hemi.color.copy(keyed(el, HEMI_SKY, mixColor));
     this.hemi.groundColor.copy(HEMI_GROUND_NIGHT).lerp(HEMI_GROUND_DAY, light);
-    this.hemi.intensity = THREE.MathUtils.lerp(0.28, 2.1, smooth(-8, 12, el));
+    this.hemi.intensity = THREE.MathUtils.lerp(0.28, 2.1, smooth(-8, 12, el)) * this.hemiScale;
     this.renderer.toneMappingExposure = THREE.MathUtils.lerp(1.0, 1.7, night);
 
     // stars follow the camera and fade in after dusk
