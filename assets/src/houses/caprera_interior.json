@@ -10,17 +10,46 @@
       "deck": [
         0,
         0,
-        13.53,
-        10.18
+        13.3,
+        2.75
       ],
       "y": 0
     },
     {
-      "box": [
-        0,
-        0,
-        13.53,
-        10.18
+      "deck": [
+        10.55,
+        2.75,
+        13.3,
+        9.85
+      ],
+      "y": 0
+    },
+    {
+      "poly": [
+        [
+          0,
+          0
+        ],
+        [
+          13.3,
+          0
+        ],
+        [
+          13.3,
+          9.85
+        ],
+        [
+          10.55,
+          9.85
+        ],
+        [
+          10.55,
+          2.75
+        ],
+        [
+          0,
+          2.75
+        ]
       ],
       "top": 2.7,
       "bottom": 0
@@ -31,7 +60,7 @@
   "sources": [
     {
       "photo": "own:Danilo, five videos of the room, 10 December 2026, CC BY-SA 4.0",
-      "note": "Interior modelled from Danilo's videos (gym/gaming, power rack/sofa, kitchen, machines), reassembled from the V2-V5 step models with his layout corrections: door left of the rack, shoe rack/hoodies, power rack and bench left of the red sofa on the same straight wall, posters on the other wall, shelves above the TV flush to the straight TV/left/fridge wall. Sofa-zone detail from Danilo's floor-plan image where it does not conflict with the videos (rounded sofa/chaise with seams, white full-face helmet, orange-grey striped cushion, grey bolster with blue ends diagonal on the chaise, white controller on the seat); video objects such as the bench, floral cushion and orange bolster are kept. Stored base64 beside the house spec because binary files cannot be pushed from the contributor tooling, like the clean textures; decoded at publish time. Optimised for the game (about 128k triangles, textures capped at 512 px) from the detailed model. Placed at ground level inside the house footprint (floor y=17.619, the house model's ground height), drawn only while the player is inside, entered through the Via Caprera 51a doors; not in the sky."
+      "note": "Interior modelled from Danilo's videos (gym/gaming, power rack/sofa, kitchen, machines), reassembled from the V2-V5 step models with his layout corrections: door left of the rack, shoe rack/hoodies, power rack and bench left of the red sofa on the same straight wall, posters on the other wall, shelves above the TV flush to the straight TV/left/fridge wall. Sofa-zone detail from Danilo's floor-plan image where it does not conflict with the videos (rounded sofa/chaise with seams, white full-face helmet, orange-grey striped cushion, grey bolster with blue ends diagonal on the chaise, white controller on the seat); video objects such as the bench, floral cushion and orange bolster are kept. Stored base64 beside the house spec because binary files cannot be pushed from the contributor tooling, like the clean textures; decoded at publish time. Enclosed L-shaped floor plan (Danilo: the room had only two walls and the wrong shape): north strip with the straight TV/left/fridge wall and east strip with door left of the rack, rack and bench left of the sofa, posters on the south wall; six full-height walls (north, east, south, west and the two inner walls around the south-west block), ceiling over both strips, bathroom doorway in the inner wall. Optimised for the game (about 128k triangles, textures capped at 512 px) from the detailed model. Placed at ground level inside the house footprint (floor y=17.619, the house model's ground height), drawn only while the player is inside, entered through the Via Caprera 51a doors; not in the sky."
     }
   ]
 }

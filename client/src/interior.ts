@@ -26,7 +26,7 @@ export const CAPRERA = {
   // the interior model placement (caprera_interior.json): origin, floor height, room size
   origin: [3325, -825] as const,
   floorY: 17.619,   // house ground height (published via_caprera_51a y), not the sky
-  room: [13.53, 10.18] as const,
+  room: [13.53, 10.18] as const,   // L-shaped plan bounds; inner corner at (10.55, 2.75)
 };
 
 /** a point on the street in front of the doors, where the prompt shows and leaving puts you */
@@ -64,7 +64,7 @@ export class CapreraInterior {
     this.prompt.addEventListener('click', () => void this.interact());
     document.body.appendChild(this.prompt);
     // ceiling lights for the room, created now (adding lights later rebuilds shaders) at zero
-    for (const [lx, lz] of [[3.5, 2.5], [7, 5], [11, 3], [11, 8]] as const) {
+    for (const [lx, lz] of [[3.5, 1.4], [8, 1.4], [11.9, 3.5], [11.9, 7.5]] as const) {
       const light = new THREE.PointLight(0xffe6c4, 0, 14, 1.6);
       light.position.set(CAPRERA.origin[0] + lx, CAPRERA.floorY + 2.45, CAPRERA.origin[1] + lz);
       d.scene.add(light);
