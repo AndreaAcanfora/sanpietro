@@ -77,3 +77,11 @@ survey, single-photo rectification on measured geometry is the more accurate met
 | `bands[]` | string courses and cornices: `y`, `h`, `d` (how far out), `color` |
 | `balconies[]` | `s0`, `s1` (ends), `y` (top of the slab), `depth`, `thick`, `corbels` (count), `corbel_h`, `rail_h`, `bar_step`, `color` (stone), `rail` (iron colour) |
 | `sources`, `confidence` | copied to the model / the inventory |
+
+## Via Caprera 51a interior
+
+`caprera_interior.glb.b64` and `caprera_interior.json` are Danilo's room behind the Via Caprera 51a doors, published
+as the interior model `via_caprera_51a_interno` (pipeline/overrides.py). `caprera_relayout.py` laid it out on his
+Planner 5D plan: shell rebuilt on the plan (main room, stanzino alcove, bathroom behind the partition), his furniture
+groups moved unchanged where the plan and his videos put them, collision recomputed. It refuses to run twice; to
+change the layout again, edit its placements and run it over the asset from before (git history).

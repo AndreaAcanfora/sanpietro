@@ -36,7 +36,7 @@ export const CAPRERA = {
   // the interior model placement (caprera_interior.json): origin, floor height, room size
   origin: [3325, -825] as const,
   floorY: 17.619,   // house ground height (published via_caprera_51a y), not the sky
-  room: [9.82, 4.27] as const,   // Planner 5D wedge plan, about 29 m2
+  room: [8.40, 4.24] as const,   // Planner 5D plan (Danilo's, about 29 m2): x from -1.53 (stanzino) to 8.40
 };
 
 /** a point on the street in front of the doors, where the prompt shows and leaving puts you */
@@ -45,11 +45,11 @@ export function capreraDoorFront(): { x: number; z: number } {
   return { x: cx + ux * CAPRERA.doorS + nx * 1.1, z: cz + uz * CAPRERA.doorS + nz * 1.1 };
 }
 
-/** where entering puts the player: just inside the top-left door, facing
- *  south-east: pendulum in front, black platform + bike behind it, rack on
- *  the left and sofa further left, TV in front of the sofa (Danilo) */
+/** where entering puts the player: just inside the door, past the leg-extension bench by the west wall,
+ *  facing south-east: the rack and the sofa on the left, the TV ahead on the south wall, the pendulum and the
+ *  spin bike's platform on the right (caprera_relayout.py, on Danilo's Planner plan) */
 export function capreraSpawn(): { x: number; z: number; yaw: number; y: number } {
-  return { x: CAPRERA.origin[0] + 1.05, z: CAPRERA.origin[1] + 0.75, yaw: Math.PI * 0.88, y: CAPRERA.floorY + 1.7 };
+  return { x: CAPRERA.origin[0] + 1.85, z: CAPRERA.origin[1] + 0.85, yaw: -Math.PI * 0.78, y: CAPRERA.floorY + 1.7 };
 }
 
 /** near enough to the doors (outside) or to the room's door (inside) to enter/leave */
@@ -70,7 +70,11 @@ export class CapreraInterior {
 
   constructor(private d: { player: Player; models: Models; scene: THREE.Scene; touch: boolean;
     terrain: { colliders: Colliders; decks: Decks };
-    character?: { indoor: boolean; indoorCeilingY: number } }) {
+    character?: { indoor: boolean; indoorCeilingY: number };
+    /** what stays outside: hidden while inside. The house stands on a slope (the ground rises up to 0.9 m
+     *  above the room's floor to the west) and the room is larger than its footprint, so terrain, paving,
+     *  neighbouring buildings and street objects would come through the floor and the walls */
+    outside?: () => THREE.Object3D[] }) {
     this.prompt = document.createElement('button');
     this.prompt.id = 'interior-prompt';
     this.prompt.hidden = true;
@@ -82,9 +86,9 @@ export class CapreraInterior {
     // room, cooler bathroom, dimmer stanzino, plus a soft TV glow.
     const spots: [number, number, number, number, number][] = [
       // x, z, height, colour, intensity while inside
-      [1.8, 1.8, 2.5, 0xffe2b8, 16], [4.5, 1.6, 2.5, 0xffe2b8, 16],
-      [6.8, 2.4, 2.5, 0xffdfae, 15], [9.1, 2.9, 2.5, 0xe8f0ff, 13],
-      [0.96, 3.97, 2.5, 0xffd9a0, 8], [6.55, 3.0, 1.3, 0x9fc4e8, 5],
+      [1.85, 1.75, 2.5, 0xffe2b8, 16], [4.15, 1.95, 2.5, 0xffe2b8, 15],
+      [5.15, 3.05, 2.5, 0xffdfae, 15], [7.6, 3.05, 2.5, 0xe8f0ff, 13],
+      [-0.55, 3.78, 2.3, 0xffd9a0, 8], [4.15, 3.75, 1.3, 0x9fc4e8, 5],
     ];
     for (const [lx, lz, lh, colour, power] of spots) {
       const light = new THREE.PointLight(colour, 0, 11, 1.7);
@@ -145,6 +149,7 @@ export class CapreraInterior {
         this.setCollision(false);
         this.d.models.setShown(CAPRERA.slug, false);
         this.d.models.setShown('via_caprera_51a', true);
+        for (const o of this.d.outside?.() ?? []) o.visible = true;
         for (const l of this.lights) l.intensity = 0;
         // back on the street, facing the doors
         this.d.player.fly = false;
@@ -162,6 +167,7 @@ export class CapreraInterior {
         this.setCollision(true);
         this.d.models.setShown(CAPRERA.slug, true);
         this.d.models.setShown('via_caprera_51a', false);   // exterior shell would occlude the room
+        for (const o of this.d.outside?.() ?? []) o.visible = false;
         for (const l of this.lights) l.intensity = l.userData.power as number;
         const s = capreraSpawn();
         this.d.player.fly = false;
