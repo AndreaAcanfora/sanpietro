@@ -10,8 +10,9 @@ import { carClass, CarModel } from './car/model';
 import { rider, STEP, type CarPose, type Step } from './car/steal';
 import { passengerClip, passengerRoot, type RidePose } from './car/seats';
 import type { Fleet } from './car/fleet';
+import { DELAY, Track, type CarAt } from './interp';
 
-/** another player's car while they steal it, drive it or get out: its model, smoothed towards the last pose */
+/** another player's car while they steal it, drive it or get out: its model, where their poses put it (interp.ts) */
 interface RemoteCar {
   id: string; kind: string; model?: CarModel; loading?: boolean;
   cur: { x: number; y: number; z: number; yaw: number };
@@ -26,11 +27,14 @@ interface Remote {
   c?: string; model?: THREE.Object3D; t?: CharacterTemplate;
   anim?: Animator;
   cur: { x: number; y: number; z: number; h: number; s: number };
-  /** vertical speed, from the smoothed height (jumps, dives) */
+  /** vertical speed, from the drawn height (jumps, dives) */
   vy: number;
+  /** the pose in force at the moment drawn (DELAY ago) */
   target?: PoseMsg;
-  /** jump to the next pose instead of gliding to it (born again) */
-  snap?: boolean;
+  /** their poses, drawn a little in the past between two of them (interp.ts) */
+  track: Track;
+  /** what a late pose moved them by, faded out instead of a jump: the body and their car */
+  err: { x: number; y: number; z: number }; carErr: { x: number; y: number; z: number };
   /** the pistol in their hand, health (and its bar over the name), dead */
   gun: THREE.Group;
   hp: number; dead: boolean;
@@ -83,6 +87,7 @@ export class RemotePlayers {
     gun.matrixAutoUpdate = false;
     const pi = p as PlayerInfo & { hp?: number; dead?: boolean };
     const r: Remote = { id: p.id, name: p.name, root, label, cur: { x: 0, y: 0, z: 0, h: 0, s: 0 }, vy: 0, gun,
+      track: new Track(), err: { x: 0, y: 0, z: 0 }, carErr: { x: 0, y: 0, z: 0 },
       hp: pi.hp ?? MAX_HP, dead: !!pi.dead, bar, barDrawn: -1 };
     this.list.set(p.id, r);
     this.group.add(root);
@@ -121,8 +126,17 @@ export class RemotePlayers {
   pose(id: string, p: PoseMsg) {
     const r = this.list.get(id);
     if (!r) return;
-    if (!r.target) { r.cur = { x: p.x, y: p.y, z: p.z, h: p.h, s: p.s }; r.root.visible = true; }
-    r.target = p;
+    const now = performance.now();
+    const before = r.track.sample(now - DELAY);
+    r.track.push(p, now);
+    if (!r.target) { r.target = p; r.cur = { x: p.x, y: p.y, z: p.z, h: p.h, s: p.s }; r.root.visible = true; }
+    // a pose that came late changes where they are drawn now (they were carried on past their last one): the
+    // difference fades out in update() instead of a jump
+    const after = r.track.sample(now - DELAY);
+    if (before && after && !r.track.jumped) {
+      r.err.x += before.x - after.x; r.err.y += before.y - after.y; r.err.z += before.z - after.z;
+      if (before.car && after.car) { r.carErr.x += before.car.x - after.car.x; r.carErr.y += before.car.y - after.car.y; r.carErr.z += before.car.z - after.car.z; }
+    }
     this.dress(r, p.c);
   }
 
@@ -132,7 +146,7 @@ export class RemotePlayers {
    * wheel, the wheels and the lights as they are, the body in the seat with its hands on the controls. False while the
    * car's model is loading (the body is drawn as usual meanwhile).
    */
-  private drive(r: Remote, cp: CarPose, dt: number): boolean {
+  private drive(r: Remote, cp: CarPose, at: CarAt, dt: number): boolean {
     const fleet = this.fleet!;
     if (r.car && r.car.id !== cp.id) this.park(r);
     if (!r.car) {
@@ -150,16 +164,13 @@ export class RemotePlayers {
       }).catch((e) => console.warn('car', cp.k, e));
     }
     if (c.last !== cp) { c.last = cp; c.t = cp.t; } else c.t += dt;
-    const k = Math.min(1, dt * 10);
-    const big = Math.hypot(cp.x - c.cur.x, cp.z - c.cur.z) > 15;
-    c.cur.x += (cp.x - c.cur.x) * (big ? 1 : k); c.cur.y += (cp.y - c.cur.y) * (big ? 1 : k); c.cur.z += (cp.z - c.cur.z) * (big ? 1 : k);
-    c.cur.yaw += Math.atan2(Math.sin(cp.yaw - c.cur.yaw), Math.cos(cp.yaw - c.cur.yaw)) * (big ? 1 : k);
+    c.cur = { x: at.x + r.carErr.x, y: at.y + r.carErr.y, z: at.z + r.carErr.z, yaw: at.yaw };
     fleet.obstacle(`rcar:${r.id}`, c.cur, c.kind);
     const m = c.model;
     if (!m) return false;
     const s = m.spec;
     c.spinF += (cp.v / s.wheel_radius) * dt; c.spinR += (cp.v / s.wheel_radius) * dt;
-    m.place(c.cur.x, c.cur.y, c.cur.z, c.cur.yaw, cp.pi, cp.ro);
+    m.place(c.cur.x, c.cur.y, c.cur.z, c.cur.yaw, at.pi, at.ro);
     m.smashed = cp.br;
     const step = cp.st as Step;
     const hips = r.t?.hips ?? [0, 0.95, 0];
@@ -279,32 +290,42 @@ export class RemotePlayers {
     const r = this.list.get(id);
     if (!r) return;
     r.dead = dead;
-    if (!dead) { r.hp = MAX_HP; r.snap = true; }
+    if (!dead) { r.hp = MAX_HP; r.track.reset(); }
   }
 
   private animT = 0;
   /** dt, and where the local player is: far players animate at 10 Hz, near ones every frame */
   update(dt: number, px = 0, pz = 0) {
     this.animT += dt;
-    const k = 1 - Math.exp(-dt * 14);   // frame-rate independent smoothing towards the last pose
+    const k = 1 - Math.exp(-dt * 14);   // frame-rate independent smoothing of the speed (animation)
+    const fade = Math.exp(-dt * 10);    // a late pose's correction, gone in a few tenths of a second
+    const rt = performance.now() - DELAY;
     for (const r of this.list.values()) {
-      const p = r.target;
-      if (!p) continue;
+      const at = r.track.sample(rt);
+      if (!at) continue;
+      const p = at.pose;
+      r.target = p;
       // born again somewhere else, or a long jump (teleport): there at once, not sliding across the island
-      if (r.snap || Math.hypot(p.x - r.cur.x, p.z - r.cur.z) > 15) { r.cur = { x: p.x, y: p.y, z: p.z, h: p.h, s: 0 }; r.snap = false; }
+      if (r.track.jumped) {
+        r.track.jumped = false;
+        r.err = { x: 0, y: 0, z: 0 }; r.carErr = { x: 0, y: 0, z: 0 };
+        r.cur = { x: at.x, y: at.y, z: at.z, h: at.h, s: 0 }; r.vy = 0;
+      }
+      for (const e of [r.err, r.carErr]) {
+        if (Math.hypot(e.x, e.y, e.z) > 3) { e.x = e.y = e.z = 0; } else { e.x *= fade; e.y *= fade; e.z *= fade; }
+      }
       const x0 = r.cur.x, z0 = r.cur.z;
       const y0 = r.cur.y;
-      r.cur.x += (p.x - r.cur.x) * k; r.cur.y += (p.y - r.cur.y) * k; r.cur.z += (p.z - r.cur.z) * k;
+      r.cur.x = at.x + r.err.x; r.cur.y = at.y + r.err.y; r.cur.z = at.z + r.err.z; r.cur.h = at.h;
       if (dt > 0) r.vy += ((r.cur.y - y0) / dt - r.vy) * Math.min(1, dt * 6);
-      const dh = Math.atan2(Math.sin(p.h - r.cur.h), Math.cos(p.h - r.cur.h));
-      r.cur.h += dh * k; r.cur.s += (p.s - r.cur.s) * k;
+      r.cur.s += (p.s - r.cur.s) * k;
       // their health comes back slowly after a while without hits (the server's number, same rule)
       r.sinceHurt = (r.sinceHurt ?? Infinity) + dt;
       if (!r.dead && r.hp > 0 && r.hp < MAX_HP && r.sinceHurt > REGEN_DELAY)
         r.hp = Math.min(MAX_HP, r.hp + REGEN_RATE * dt);
       if (Math.round(r.barDrawn) !== Math.round(r.hp)) { drawBar(r.bar, r.hp); r.barDrawn = r.hp; }
       // in a car: the car drawn where it is, the body in it (car/steal.ts)
-      if (p.car && this.fleet) { if (this.drive(r, p.car, dt)) continue; } else if (r.car) this.park(r);
+      if (p.car && at.car && this.fleet) { if (this.drive(r, p.car, at.car, dt)) continue; } else if (r.car) this.park(r);
       // a passenger in somebody else's car: seated in it, following it (car/seats.ts)
       if (p.ride && this.fleet) { if (this.ride(r, p.ride)) continue; }
       if (r.model && r.model.position.lengthSq() > 0) r.model.position.set(0, 0, 0);

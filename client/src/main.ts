@@ -1174,7 +1174,7 @@ async function main() {
         a: gunplay.stance ? 1 : undefined, p: gunplay.stance || emote?.id === EMOTES.point ? +player.pitch.toFixed(2) : undefined,
         car: driving.pose(), e: emote?.id, q: emote?.seq, peace: peaceful || undefined };
       const k = JSON.stringify(p);
-      if (k !== lastPose) { lastPose = k; sync.pose(p); }
+      if (k !== lastPose) { lastPose = k; sync.pose({ ...p, ts: Math.round(performance.now()) }); }
     }
     mapT += dt;
     const onMap = sync ? [...sync.players.values()] : [];

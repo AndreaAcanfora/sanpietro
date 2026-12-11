@@ -94,6 +94,8 @@ interface Att {
   room?: string; peace?: boolean;
   /** hash of the network address (never stored in clear) */
   ip: string; poseAt?: number; carAt?: number;
+  /** the health last told to everybody (regeneration is told when its whole number changes) */
+  hpSent?: number;
   /** the shoot-out: health, deaths, birth (client/src/combat.ts) */
   f: Fighter;
 }
@@ -101,7 +103,7 @@ interface Att {
  * fixed hour set by the admin */
 interface TimeState { mode: 'real' | 'fixed'; hours?: number }
 interface Pose { x: number; y: number; z: number; h: number; s: number; fly?: boolean; carry?: unknown; v?: boolean; c?: string; m?: number; a?: number; p?: number; car?: CarPose; ride?: RidePose;
-  e?: number; q?: number; peace?: boolean }
+  e?: number; q?: number; peace?: boolean; ts?: number }
 /** constant-time comparison with the admin token (no early exit that would leak how much of a guess is right) */
 function isAdmin(given: unknown, token: string | undefined): boolean {
   if (!token || typeof given !== 'string' || !given) return false;
@@ -354,7 +356,8 @@ export class Island extends DurableObject<Env> {
       att.pose = { x: p.x, y: p.y, z: p.z, h: p.h, s: p.s, fly: !!p.fly, carry: cleanCarry(p.carry), v: !!p.v,
         c: clip(p.c, 24) || undefined, m: Number.isInteger(p.m) && p.m! >= 0 && p.m! <= 3 ? p.m : undefined,
         a: p.a === 1 ? 1 : undefined, p: typeof p.p === 'number' && Number.isFinite(p.p) ? Math.max(-1.6, Math.min(1.6, p.p)) : undefined,
-        car: cleanCar(p.car), peace: !!att.peace };
+        car: cleanCar(p.car), peace: !!att.peace,
+        ts: typeof p.ts === 'number' && Number.isFinite(p.ts) && p.ts >= 0 && p.ts < 2 ** 31 ? Math.round(p.ts) : undefined };
       // an emote (anims.ts) only on foot, still, not carrying, not aiming, alive: anything else drops it
       const emoteOk = Number.isInteger(p.e) && p.e! >= 1 && p.e! <= 5 && !att.pose.car && !p.fly && (p.m === undefined || p.m === 0)
         && !att.pose.carry && p.a !== 1 && p.s <= 1.2 && !att.f.deadAt;
