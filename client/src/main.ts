@@ -724,7 +724,8 @@ async function main() {
   });
   const driving = drive;
   // Via Caprera 51a: F by the doors enters Danilo's room, F by its door leaves (interior.ts)
-  const interior = new CapreraInterior({ player, models: community, scene, touch, terrain, character });
+  const interior = new CapreraInterior({ player, models: community, scene, touch, terrain, character,
+    outside: () => [terrain.group, buildings, walls.group, trees.group, heroes.group, propInstances.group, islandLamps.group, fleet.group] });
   boatDrive = new GozzoDrive(drivable, {
     player, camera, heightAt: (x, z) => terrain.heightAt(x, z),
     sync: (b) => { terrain.decks.set(b.name, b.floors); terrain.colliders.set(b.name, [...b.walls, ...b.circles]); },
