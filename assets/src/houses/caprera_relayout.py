@@ -460,12 +460,30 @@ def main():
     # Danilo's machine stands with its back (the slatted panel, z = 1.15) to the north: turn it to the west
     m = xz_matrix(-90, ((x0 + x1) / 2, z0), (0.0, 0.0))
     pb = bbox(nodes("G01_", "G13_"), m)
-    move(pend, -90, ((x0 + x1) / 2, z0), (WEST + T / 2 + 0.03 - pb[0], ALC[1] - 0.09 - pb[3]))
+    # the west wall has 2.95 m from the door's corner to the stanzino's opening: the leg bench (1.50 m, side to the
+    # wall) takes the north end, the pendulum (1.45 m) the rest; its slatted panel stops at the wall's end
+    gb = bbox(nodes("G01_"), xz_matrix(-90, ((x0 + x1) / 2, z0), (0.0, 0.0)))
+    move(pend, -90, ((x0 + x1) / 2, z0), (WEST + T / 2 + 0.03 - pb[0], ALC[1] - gb[3]))
+    panel_end = bbox(nodes("G13_"), matrices[nodes("G13_")[0]])[3]
+    for i in nodes("G13_"):
+        m = list(matrices[i])
+        m[14] -= max(0.0, panel_end - ALC[1])
+        matrices[i] = m
+    # the leg-extension bench against the west wall, its side to the wall (Andrea): Danilo's stood 27 degrees off
+    # its own axis, so its long axis (the seat's beam) is turned onto the wall's, the leg pad with the towel towards
+    # the door (video V1), the backrest to the south
     leg = nodes("G09_", "G10_", "G11_")
-    x0, x1, z0, z1 = bbox(leg)
-    m = xz_matrix(90, ((x0 + x1) / 2, (z0 + z1) / 2), (0.0, 0.0))
-    lb = bbox(leg, m)
-    move(leg, 90, ((x0 + x1) / 2, (z0 + z1) / 2), (WEST + T / 2 + 0.03 - lb[0], 0.35 - lb[2]))
+    beam = pts(nodes("G09_longherone_sedile"))[:, [0, 2]]
+    v = np.linalg.svd(beam - beam.mean(0))[2][0]
+    a_beam = math.degrees(math.atan2(v[1], v[0]))
+    piv = tuple(beam.mean(0))
+    pad = pts(nodes("G09_rullo_gambe"))[:, [0, 2]].mean(0)
+    for r in (90 - a_beam, 270 - a_beam):
+        if apply(xz_matrix(r, piv, (0.0, 0.0)), np.array([[pad[0], 0, pad[1]]]))[0, 2] < 0:   # pad to the north
+            rot_l = r
+            break
+    lb = bbox(leg, xz_matrix(rot_l, piv, (0.0, 0.0)))
+    move(leg, rot_l, piv, (WEST + T / 2 + 0.005 - lb[0], 0.36 - lb[2]))
 
     # --- north wall: shoe bench, hooks, hoodies, fitness ball, shelf with supplements, right of the door, turned to
     # face south; the bar holder and bands next; the rack under the window
