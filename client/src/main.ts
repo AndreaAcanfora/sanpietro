@@ -37,6 +37,7 @@ import { Gamepads, mountPadSettings, type PadAction } from './gamepad';
 import { DynamicResolution } from './perf';
 import { detectTier, gpuName, storeChoice, storedChoice, TIER_NAMES, TierGuard, TIERS, tierSpec, type Choice, type Tier } from './quality';
 import { Post } from './post';
+import { SkyEnvironment } from './skyenv';
 import { FpsCounter } from './fps';
 import { blendHours, loadTimePreference, nextTimePreference, preferenceHours, storeTimePreference, TIME_MODES, type TimePreference } from './time-mode';
 import { cycleAt, sunMarks } from './cycle';
@@ -183,6 +184,14 @@ async function main() {
   }
   if (devMode && params.has('time')) clockStart.hours = Number(params.get('time'));
   const daynight = new DayNight(scene, sky, sun, hemi, renderer, fog, clockStart);
+  // the sky's own light on the high tier (skyenv.ts)
+  let skyEnv: SkyEnvironment | undefined;
+  const useSkyLight = (on: boolean) => {
+    if (on && !skyEnv) skyEnv = new SkyEnvironment(renderer, sky);
+    else if (!on && skyEnv) { skyEnv.dispose(scene); skyEnv = undefined; }
+    daynight.hemiScale = skyEnv ? SkyEnvironment.HEMI : 1;
+  };
+  useSkyLight(tierSpec(tier, coarse).ibl);
   if (params.has('speed')) { daynight.cycle = false; daynight.speed = Number(params.get('speed')); }
 
   const world = await loadJSON<World>('world.json');
@@ -1094,6 +1103,7 @@ async function main() {
     }
     if (spec.post && !post) post = new Post(renderer, scene, camera);
     else if (!spec.post && post) { post.dispose(); post = undefined; }
+    useSkyLight(spec.ibl);
     fit(true);
     renderPause();
   };
@@ -1257,6 +1267,7 @@ async function main() {
       if ((timePref === 'auto' || inPrivate()) && delta < 0.02) { timeBlend = false; applyShared(); }
     }
     daynight.update(dt, t, camera);
+    skyEnv?.update(daynight.sunDir, scene);
     water.mesh.position.set(Math.round(player.pos.x / 2) * 2, 0, Math.round(player.pos.z / 2) * 2);   // the grid's step
     water.update(t, daynight.lightDir, daynight.horizon, sun.intensity / 2.4, daynight.night.value);
     // under water: blue-green haze instead of the sky, darker at night and deeper down
@@ -1331,7 +1342,7 @@ async function main() {
     readyToEnter();
   }
   frame();
-  (window as unknown as { __game: unknown }).__game = { post: () => post, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, fleet, drive: driving, boatDrive, gozzo, drivable, gamepads, navigator: nav, bigmap, npcs };
+  (window as unknown as { __game: unknown }).__game = { post: () => post, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, fleet, drive: driving, boatDrive, gozzo, drivable, gamepads, navigator: nav, bigmap, npcs };
 }
 
 main().catch((e) => {
