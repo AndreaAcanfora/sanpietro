@@ -167,12 +167,12 @@ export class Gozzo implements DrivableBoat {
     // you step onto the gangway instead of sinking through the sloped terrain under the texture.
     // s metres along the pier from (3490,-631.5), d metres towards the land (south).
     const q = (s: number, d: number): Pt => [3489.2 + 0.9763 * s - 0.2166 * d, -627.7 + 0.2166 * s + 0.9763 * d];
-    this.floors.push({ ring: [q(-70, -0.6), q(175, -0.6), q(175, 14), q(-70, 14)], y: 1.45 });
+    this.floors.push({ ring: [q(-48, -0.6), q(48, -0.6), q(48, 14), q(-48, 14)], y: 1.45 });
     const qseg = (s0: number, s1: number) => {
       const [ax, az] = q(s0, -0.6), [bx, bz] = q(s1, -0.6);
       this.walls.push({ x0: ax, z0: az, x1: bx, z1: bz, top: 1.45 });
     };
-    for(const [a,b] of [[-70,-59],[-53,-45],[-39,-31],[-25,-17],[-11,-3],[3,11],[17,25],[31,39],[45,53],[59,67],[73,81],[87,95],[101,109],[115,123],[129,137],[143,151],[157,165],[168,175]] as const) qseg(a,b); // gaps at gangways
+    qseg(-48,-2.2); qseg(2.2,48); // gap at the gozzo gangway
     // gangway ramp: from the quay edge to the deck
     this.floors.push({
       ring: [w(5.8, -0.5), w(1.2, -0.5), w(1.2, 0.9), w(5.8, 0.9)],
@@ -415,16 +415,16 @@ export class GozzoDrive {
 /** water-side ring along the quay wall, to carve protruding terrain/texture below water */
 export function quayBasin(): Pt[] {
   const q=(s:number,d:number):Pt=>[3489.2+0.9763*s-0.2166*d,-627.7+0.2166*s+0.9763*d];
-  return [q(-70,-0.35),q(175,-0.35),q(175,-20),q(-70,-20)];
+  return [q(-48,-0.35),q(48,-0.35),q(48,-20),q(-48,-20)];
 }
 export function quayWall(): THREE.Group {
   const g = new THREE.Group();
   const yaw = Math.atan2(-55, -12.2);
-  g.position.set(3540.4, 0, -616.4); g.rotation.y = yaw; g.name = 'quay-wall';
+  g.position.set(3489.2, 0, -627.7); g.rotation.y = yaw; g.name = 'quay-wall';
   const concrete = mat(0xb9b3a8, 0.9), dark = mat(0x6e6a62, 0.95), coping = mat(0xcac3b6, 0.85);
-  box(g, 0.6, 4.6, 245, 0, -0.95, 0, concrete);            // vertical face, from below water to the deck
-  box(g, 0.66, 0.55, 245, 0, -0.18, 0, dark);              // waterline band
-  box(g, 0.85, 0.22, 245, 0, 1.42, 0, coping);              // coping stones along the edge
-  for (let i = -9; i <= 9; i++) box(g, 0.64, 4.6, 0.09, 0, -0.95, i * 8.7, dark);  // expansion joints
+  box(g, 0.6, 4.6, 96, 0, -0.95, 0, concrete);            // vertical face, from below water to the deck
+  box(g, 0.66, 0.55, 96, 0, -0.18, 0, dark);              // waterline band
+  box(g, 0.85, 0.22, 96, 0, 1.42, 0, coping);              // coping stones along the edge
+  for (let i = -5; i <= 5; i++) box(g, 0.64, 4.6, 0.09, 0, -0.95, i * 8.7, dark);  // expansion joints
   return g;
 }

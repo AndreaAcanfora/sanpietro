@@ -1,4 +1,3 @@
-import { propInstances } from './instances';
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { buildingMaterial, Buildings } from './buildings';
@@ -214,37 +213,36 @@ async function main() {
   terrain.addBasin(quayBasin(), -5.5, 2, 1.4);
   terrain.decks.set('gozzo', gozzo.floors);
   terrain.colliders.set('gozzo', [...gozzo.walls, ...gozzo.circles]);
-  // no generic boats: a dozen gozzi moored around the port instead
+  // extra boats moored along the lungomare in front of the town, bow south, gangway to the quay
   const boats = new Boats([]);
   const drivable: DrivableBoat[] = [gozzo];
   for (const [gx, gz, gy] of [
-    [3436, -647, -1.35], [3669, -595, -1.35], [3463, -641, -1.35], [3477, -638, -1.35], [3559, -619, -1.35], [3573, -616, -1.35], [3586, -613, -1.35], [3600, -610, -1.35],
+    [3428, -440, 3.14], [3430, -454, 3.14], [3432, -468, 3.14], [3434, -482, 3.14], [3436, -496, 3.14], [3438, -510, 3.14], [3440, -524, 3.14], [3442, -538, 3.14],
   ] as const) {
     const extra = new Gozzo({ x: gx, z: gz, yaw: gy });
     scene.add(extra.group); drivable.push(extra);
   }
   // external GLB boats, all drivable like the gozzo; trawler/sailboat/speedboat by vinish.dev (CC BY 4.0),
-  // centre-console CC0. Moored bow-east along the quay (gangway to the quay) and around the port.
+  // centre-console CC0. Moored along the lungomare quay in front of the town.
   const EXT: [string, string, number, number, number, number, number, number][] = [
     // name, url, len, beam, deckY, waterline, x, z  (yaw east along quay for the first of each type)
-    ['peschereccio', 'boats/fishing-boat.glb.b64', 11.9, 4.55, 1.5, 1.3, 3504, -632],
-    ['peschereccio', 'boats/fishing-boat.glb.b64', 11.9, 4.55, 1.5, 1.3, 3518, -628],
-    ['vela', 'boats/sailboat.glb.b64', 8.45, 2.8, 1.1, 1.85, 3532, -625],
-    ['vela', 'boats/sailboat.glb.b64', 8.45, 2.8, 1.1, 1.85, 3545, -622],
-    ['motoscafo', 'boats/speedboat.glb.b64', 6.44, 2.3, 0.8, 0.55, 3614, -607],
-    ['motoscafo', 'boats/speedboat.glb.b64', 6.44, 2.3, 0.8, 0.55, 3627, -604],
-    ['console', 'boats/centre-console.glb.b64', 7.99, 2.57, 0.9, 0.5, 3641, -601],
-    ['console', 'boats/centre-console.glb.b64', 7.99, 2.57, 0.9, 0.5, 3655, -598],
+    ['peschereccio', 'boats/fishing-boat.glb.b64', 11.9, 4.55, 1.5, 1.3, 3444, -552],
+    ['peschereccio', 'boats/fishing-boat.glb.b64', 11.9, 4.55, 1.5, 1.3, 3446, -566],
+    ['vela', 'boats/sailboat.glb.b64', 8.45, 2.8, 1.1, 1.85, 3448, -580],
+    ['vela', 'boats/sailboat.glb.b64', 8.45, 2.8, 1.1, 1.85, 3496, -702],
+    ['motoscafo', 'boats/speedboat.glb.b64', 6.44, 2.3, 0.8, 0.55, 3500, -716],
+    ['motoscafo', 'boats/speedboat.glb.b64', 6.44, 2.3, 0.8, 0.55, 3504, -730],
+    ['console', 'boats/centre-console.glb.b64', 7.99, 2.57, 0.9, 0.5, 3508, -744],
+    ['console', 'boats/centre-console.glb.b64', 7.99, 2.57, 0.9, 0.5, 3512, -758],
   ];
   EXT.forEach(([name, url, len, beam, deckY, wl, x, z], i) => {
-    const b = new ExternalBoat(`${name}-${i}`, { x, z, yaw: -1.35 }, url, len, beam, deckY, wl);
+    const b = new ExternalBoat(`${name}-${i}`, { x, z, yaw: 3.14 }, url, len, beam, deckY, wl);
     scene.add(b.group); drivable.push(b);
   });
   scene.add(walls.group, trees.group, boats.group);
   const heroes = new Heroes(wallMat, daynight.lamps);
   await heroes.init();
   scene.add(heroes.group);
-  scene.add(propInstances.group);           // the detailed areas' library objects, drawn instanced
   // the old low-poly LiDAR trees in front of Bar Napoleone duplicate the detailed ficus row: not drawn
   const napoleoneTrees = [{ x: 3430, z: -700, r: 25 }];
   trees.setExclusions([...heroes.exclusions, ...napoleoneTrees]);
@@ -1128,7 +1126,6 @@ async function main() {
     const rawDt = timer.getDelta();
     const dt = Math.min(rawDt, 0.1);
     const t = timer.getElapsed();
-    propInstances.update(dt, camera.position);
     const pad = gamepads?.update();
     if (pad) {
       player.padStick = pad.move;
@@ -1284,7 +1281,7 @@ async function main() {
     readyToEnter();
   }
   frame();
-  (window as unknown as { __game: unknown }).__game = { propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, fleet, drive: driving, boatDrive, gozzo, drivable, gamepads, navigator: nav, bigmap, npcs };
+  (window as unknown as { __game: unknown }).__game = { player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, fleet, drive: driving, boatDrive, gozzo, drivable, gamepads, navigator: nav, bigmap, npcs };
 }
 
 main().catch((e) => {
