@@ -162,7 +162,7 @@ export class Gozzo {
     // the quay itself: a solid deck at the wall top and a solid face, so walking from the quay
     // you step onto the gangway instead of sinking through the sloped terrain under the texture.
     // s metres along the pier from (3490,-631.5), d metres towards the land (south).
-    const q = (s: number, d: number): Pt => [3489.6 + 0.9763 * s - 0.2166 * d, -629.6 + 0.2166 * s + 0.9763 * d];
+    const q = (s: number, d: number): Pt => [3489.2 + 0.9763 * s - 0.2166 * d, -627.7 + 0.2166 * s + 0.9763 * d];
     this.floors.push({ ring: [q(-48, -0.6), q(48, -0.6), q(48, 14), q(-48, 14)], y: 1.45 });
     const qseg = (s0: number, s1: number) => {
       const [ax, az] = q(s0, -0.6), [bx, bz] = q(s1, -0.6);
@@ -368,11 +368,11 @@ export class GozzoDrive {
 export function quayWall(): THREE.Group {
   const g = new THREE.Group();
   const yaw = Math.atan2(-55, -12.2);
-  g.position.set(3489.6, 0, -629.6); g.rotation.y = yaw; g.name = 'quay-wall';
+  g.position.set(3489.2, 0, -627.7); g.rotation.y = yaw; g.name = 'quay-wall';
   const concrete = mat(0xb9b3a8, 0.9), dark = mat(0x6e6a62, 0.95), coping = mat(0xcac3b6, 0.85);
-  box(g, 1.2, 4.6, 96, 0, -0.95, 0, concrete);            // vertical face, from below water to the deck
-  box(g, 1.26, 0.55, 96, 0, -0.18, 0, dark);              // waterline band
-  box(g, 1.7, 0.22, 96, 0, 1.42, 0, coping);              // coping stones along the edge
-  for (let i = -5; i <= 5; i++) box(g, 1.24, 4.6, 0.09, 0, -0.95, i * 8.7, dark);  // expansion joints
+  box(g, 0.6, 4.6, 96, 0, -0.95, 0, concrete);            // vertical face, from below water to the deck
+  box(g, 0.66, 0.55, 96, 0, -0.18, 0, dark);              // waterline band
+  box(g, 0.85, 0.22, 96, 0, 1.42, 0, coping);              // coping stones along the edge
+  for (let i = -5; i <= 5; i++) box(g, 0.64, 4.6, 0.09, 0, -0.95, i * 8.7, dark);  // expansion joints
   return g;
 }
