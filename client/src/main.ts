@@ -50,6 +50,7 @@ import { Driving } from './car/drive';
 import { Navigator } from './navigator';
 import { shipMesh } from './ferry/model';
 import { loadJSON, toUTM, type BuildingIndex, type Place, type World } from './world';
+import { watchForNewVersion } from './version';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const params = new URLSearchParams(location.search);
@@ -77,6 +78,9 @@ async function main() {
   let roomChoice = roomFromSearch(location.search);
   let syncCreated = false;
   let enteredGame = params.has('nointro');
+  // a newer deploy goes live while this page sits in the browser cache: reload onto it before
+  // entering, offer it with a banner during play (version.ts)
+  watchForNewVersion(() => enteredGame);
   let editorRef: Editor | undefined;
   let chat: Chat | undefined;
   const serverSay = (msg: string) => { startScreen.status(msg); chat?.add(msg); };

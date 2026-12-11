@@ -17,7 +17,9 @@ export interface BuildingIndex { chunk: number; chunks: { x: number; y: number; 
 export const BASE = './world/';
 
 export async function loadJSON<T>(name: string): Promise<T> {
-  const r = await fetch(BASE + name);
+  // no-cache: revalidate these small indexes instead of serving the previous deploy's copy
+  // from the ten-minute browser cache (the big .bin/.glb data keeps the ordinary cache)
+  const r = await fetch(BASE + name, { cache: 'no-cache' });
   if (!r.ok) throw new Error(`${name}: HTTP ${r.status}`);
   return r.json() as Promise<T>;
 }

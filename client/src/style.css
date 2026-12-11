@@ -389,3 +389,6 @@ body.touch #p-social .hint2, body.touch #p-social button[data-soc="peace"] { dis
 #bug-panel .row { display: flex; gap: 8px; margin-top: 10px; }
 #bug-panel button { flex: 1; border: 0; border-radius: 10px; padding: 11px; font: 600 15px system-ui; cursor: pointer; }
 #bug-send { background: #ffd23f; }
+/* the new-version banner (version.ts): shown during play when a newer deploy is live */
+#new-version { position: fixed; z-index: 45; top: 64px; left: 50%; transform: translateX(-50%); padding: 8px 16px; border: 1px solid rgba(240,194,122,.7); border-radius: 999px; background: rgba(10,25,40,.88); color: #fff; font: 600 14px system-ui; cursor: pointer; box-shadow: 0 2px 12px rgba(0,0,0,.45); }
+#new-version:hover, #new-version:focus-visible { background: rgba(40,60,80,.92); outline: none; }

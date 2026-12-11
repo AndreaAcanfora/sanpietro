@@ -171,7 +171,7 @@ export class Models {
 
   async init() {
     try {
-      const r = await fetch(`${BASE}models.json`);
+      const r = await fetch(`${BASE}models.json`, { cache: 'no-cache' });
       if (r.ok) this.models = await r.json();
     } catch { /* no models yet */ }
   }

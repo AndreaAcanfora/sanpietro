@@ -22,9 +22,27 @@ function desktopCharacter(): Plugin {
   };
 }
 
+// The build id (the commit on GitHub Actions, the build time elsewhere) is embedded in the game
+// and published as version.json, so a running copy can tell a newer deploy is live and reload
+// onto it instead of staying in the browser's ten-minute cache (src/version.ts).
+const BUILD_ID = process.env.GITHUB_SHA?.slice(0, 12) ?? `build-${Date.now().toString(36)}`;
+
+function versionFile(): Plugin {
+  let outDir = '';
+  return {
+    name: 'version-file',
+    apply: 'build',
+    configResolved(config) { outDir = resolve(config.root, config.build.outDir); },
+    closeBundle() {
+      writeFileSync(resolve(outDir, 'version.json'), JSON.stringify({ build: BUILD_ID }) + '\n');
+    },
+  };
+}
+
 export default defineConfig({
   base: './',
   server: { host: true },
+  define: { 'import.meta.env.VITE_BUILD_ID': JSON.stringify(BUILD_ID) },
   build: { target: 'es2022', chunkSizeWarningLimit: 1500 },
-  plugins: [desktopCharacter()],
+  plugins: [desktopCharacter(), versionFile()],
 });
