@@ -77,6 +77,24 @@
       ],
       "top": 2.7,
       "bottom": 0
+    },
+    {
+      "box": [
+        0,
+        3.62,
+        0.65,
+        3.7
+      ],
+      "top": 2.7
+    },
+    {
+      "box": [
+        1.35,
+        3.62,
+        1.92,
+        3.7
+      ],
+      "top": 2.7
     }
   ],
   "license": "CC BY-SA 4.0",
@@ -84,7 +102,7 @@
   "sources": [
     {
       "photo": "own:Danilo, five videos of the room, 10 December 2026, CC BY-SA 4.0",
-      "note": "Interior assembled from Danilo's V1-V5 step models (reused as-is, only transformed) into his Planner 5D floor plan: elongated irregular wedge about 29 m2, long straight bottom side, short top side, long diagonal side descending right, short right side, narrow appendix bottom-left. Entry layout per Danilo: entering, pendulum machine directly in front of the door, black platform with spin bike behind it, rack on the left and sofa further left (entry facing south-east, so rack/sofa are east of the entry axis, sofa centre-right parallel to the diagonal as in Planner), TV on the bottom wall in front of the sofa with collection shelves above it. Trapezoidal bathroom at right with V1 fixtures behind a plant divider; kitchen/fridge and machines from the videos kept along the bottom/top zones although absent in Planner; posters on the diagonal wall behind the sofa; bench kept. Stored base64 beside the house spec, decoded at publish time. Ground level floor y=17.619, drawn only while inside, entered through the Via Caprera 51a doors. Optimised about 143k triangles, textures capped at 512 px."
+      "note": "Interior assembled from Danilo's V1-V5 step models (reused as-is, only transformed) into his Planner 5D floor plan: elongated irregular wedge about 29 m2, long straight bottom side, short top side, long diagonal side descending right, short right side, narrow appendix bottom-left. Entry layout per Danilo: entering, pendulum machine directly in front of the door, black platform with spin bike behind it, rack on the left and sofa further left (entry facing south-east, so rack/sofa are east of the entry axis, sofa centre-right parallel to the diagonal as in Planner), TV on the bottom wall in front of the sofa with collection shelves above it. Trapezoidal bathroom at right with V1 fixtures, no door: open entry in the plant divider as in Danilo's video. The small Planner appendix (1.92x0.61 m, about 1 m2, far right on entry and right of the TV when facing it) is the stanzino with the V4 burners/stove, kitchen and fridge, enclosed by a wall with an open doorway; ceiling underside and walls 2.70 m. Machines from the videos kept although absent in Planner; posters on the diagonal wall behind the sofa; bench kept. Stored base64 beside the house spec, decoded at publish time. Ground level floor y=17.619, drawn only while inside, entered through the Via Caprera 51a doors. Optimised about 145k triangles, textures capped at 512 px."
     }
   ]
 }
