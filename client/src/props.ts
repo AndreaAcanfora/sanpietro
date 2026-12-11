@@ -3,6 +3,7 @@ import { partsOf, propInstances, type InstancedTemplate } from './instances';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { BASE } from './world';
+import { relief, RELIEF_GLSL } from './relief';
 
 /** Deterministic random numbers. */
 export function rng(seed: number) {
@@ -61,6 +62,7 @@ export function pavingMaterial(): THREE.MeshStandardMaterial {
     sh.uniforms.uLastreS = { value: photoTex('lastre_solferino.jpg') };
     sh.uniforms.uFasciaG = { value: photoTex('fascia_granito.jpg') };
     sh.uniforms.uGrata = { value: photoTex('grata.jpg') };
+    sh.uniforms.uRelief = relief;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vPv; varying float vPk; varying vec3 vPw;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPv = uv; vPk = color.a; vPw = (modelMatrix * vec4(position, 1.0)).xyz;');
@@ -76,6 +78,9 @@ float ph(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 
 float pn(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
   return mix(mix(ph(i), ph(i + vec2(1, 0)), u.x), mix(ph(i + vec2(0, 1)), ph(i + vec2(1, 1)), u.x), u.y); }
 float gAA = 0.0; // pattern metres per pixel, set once per fragment (outside the branches)
+// relief (relief.ts): the pattern's joints (0 in the joint, 1 on the stone) and a photo's brightness (-1: none)
+float gJ = 1.0, gPhoto = -1.0, gFine = 1.0;
+${RELIEF_GLSL}
 // tile joints, anti-aliased: widened to the pixel footprint and faded out once thinner than a pixel
 float joints(vec2 f, vec2 size, float w) {
   vec2 d = min(f, 1.0 - f) * size;
@@ -96,22 +101,30 @@ diffuseColor.a = 1.0;
   // as they are for the colour #808080; v = 0 on the strip's edge given by the surface offset
   if (abs(k - 0.1333) < 0.002) {         // river cobbles in mortar (34): 2.08 m along, 2.27 m across (east edge at v = 0)
     diffuseColor.rgb = texture2D(uCiottoli, vec2(p.x / 2.08, 1.0 - across(p.y, 2.27))).rgb * (diffuseColor.rgb / vec3(0.2195));
+    gPhoto = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)) / 0.2195;
   } else if (abs(k - 0.1804) < 0.002) {  // grey stone slabs (46): 2.98 m along, 1.27 m from the granite band (v = 0)
     diffuseColor.rgb = texture2D(uLastreS, vec2(p.x / 2.98, across(p.y, 1.267))).rgb * (diffuseColor.rgb / vec3(0.2195));
+    gPhoto = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)) / 0.2195;
   } else if (abs(k - 0.1961) < 0.002) {  // granite band (50): slabs of 0.9 m, 4.28 m along, 21 cm (pavement side at v = 0)
     diffuseColor.rgb = texture2D(uFasciaG, vec2(p.x / 4.28, 1.0 - across(p.y, 0.21))).rgb * (diffuseColor.rgb / vec3(0.2195));
+    gPhoto = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)) / 0.2195;
   } else if (abs(k - 0.3608) < 0.002) {  // steel drain grate (92): 0.55 m modules of bars, 0.665 m deep (north edge at v = 0)
     diffuseColor.rgb = texture2D(uGrata, vec2(p.x / 1.1, 1.0 - across(p.y, 0.665))).rgb * (diffuseColor.rgb / vec3(0.2195));
+    gPhoto = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)) / 0.2195;
   } else if (abs(k - 0.2588) < 0.002) {  // old-town pavement (66): rectangular porphyry setts, the contributor's photo
     // (December 2026), one tile 1.1 m along the street x 1.0 m across; v = 0 on the house front, so the courses
     // run from the wall to the kerb; tinted by the surface colour relative to #8f8b86 (the photo as it is). Where a
     // house front is not parallel to the street, v leaves 0..1: mirrored, not clamped (clamping smears the edge row)
     vec2 t = vec2(p.x / 1.1, 1.0 - clamp(1.0 - abs(mod(p.y, 2.0) - 1.0), 0.002, 0.998));
-    diffuseColor.rgb = texture2D(uMarciapiede, t).rgb * (diffuseColor.rgb / vec3(0.2801, 0.2632, 0.2428));
+    vec3 ph0 = texture2D(uMarciapiede, t).rgb;
+    diffuseColor.rgb = ph0 * (diffuseColor.rgb / vec3(0.2801, 0.2632, 0.2428));
+    gPhoto = dot(ph0, vec3(0.3, 0.59, 0.11)) / 0.265;
   } else if (abs(k - 0.2745) < 0.002) {  // granite kerb strip (70) between the pavement and the cubetti, same photo;
     // one tile 1.8 m along x 0.15 m across, v = 0 on the pavement side
     vec2 t = vec2(p.x / 1.8, 1.0 - clamp(1.0 - abs(mod(p.y / 0.15, 2.0) - 1.0), 0.01, 0.99));
-    diffuseColor.rgb = texture2D(uCordolo, t).rgb * (diffuseColor.rgb / vec3(0.2801, 0.2632, 0.2428));
+    vec3 ph0 = texture2D(uCordolo, t).rgb;
+    diffuseColor.rgb = ph0 * (diffuseColor.rgb / vec3(0.2801, 0.2632, 0.2428));
+    gPhoto = dot(ph0, vec3(0.3, 0.59, 0.11)) / 0.265;
   } else if (abs(k - 0.102) < 0.002) {   // sanpietrini (26): porphyry cubes of about 10 cm in fan arcs, as in the same
     // photo: rounded and slightly uneven stones, some redder, in a wide light-grey mortar
     vec2 c = p / 1.6; vec2 ci = floor(c); vec2 cf = (fract(c) - vec2(0.5, 0.0)) * 1.6;
@@ -136,7 +149,9 @@ diffuseColor.a = 1.0;
     if (min(b.x, b.y) < 0.06) { diffuseColor.rgb *= vec3(0.45); j = 1.0; }
   } else if (k > 0.86) {     // porphyry setts: the owner's photo (IMG_4126) as a seamless texture, 0.85 m tile
     // tinted by the surface colour relative to #8f8b86 (the photo as it is)
-    diffuseColor.rgb = texture2D(uPorfido, p / 0.85).rgb * (diffuseColor.rgb / vec3(0.2801, 0.2632, 0.2428));
+    vec3 ph0 = texture2D(uPorfido, p / 0.85).rgb;
+    diffuseColor.rgb = ph0 * (diffuseColor.rgb / vec3(0.2801, 0.2632, 0.2428));
+    gPhoto = dot(ph0, vec3(0.3, 0.59, 0.11)) / 0.265;
   } else if (k > 0.72) {     // cubetti 10 cm, slightly irregular courses, light mortar; basalt bands every 2.6 m
     vec2 q = p / 0.1; q.x += 0.5 * ph(vec2(floor(q.y), 4.0)) + 0.06 * sin(q.y * 0.7);
     j = joints(fract(q), vec2(0.1), 0.011);
@@ -147,12 +162,20 @@ diffuseColor.a = 1.0;
   } else if (k > 0.6) {      // gravel
     tone = 0.85 + 0.25 * ph(floor(p * 60.0)) * fine + 0.1 * pn(p * 3.0);
   } else if (k > 0.57) {     // asphalt: ambientCG Asphalt031 (CC0), 3 m tile, tinted by the surface colour; slow patches
-    diffuseColor.rgb = texture2D(uAsfalto, p / 3.0).rgb * (diffuseColor.rgb / vec3(0.47, 0.47, 0.46));
+    vec3 ph0 = texture2D(uAsfalto, p / 3.0).rgb;
+    diffuseColor.rgb = ph0 * (diffuseColor.rgb / vec3(0.47, 0.47, 0.46));
+    gPhoto = dot(ph0, vec3(0.3, 0.59, 0.11)) / 0.47;
     tone = 0.94 + 0.08 * pn(p * 0.35);
-  } else if (k > 0.5) {      // concrete with joints every 4 m
+    // oil stains where cars stand, and in places a few hairline cracks (low: they take the relief too)
+    tone *= 1.0 - 0.3 * smoothstep(0.6, 0.82, pn(p * 0.45 + 13.0));
+    float crack = (1.0 - smoothstep(0.0, 0.01 + gAA, abs(pn(p * 0.8 + 5.0) - 0.5))) * step(0.6, pn(p * 0.15 + 3.0)) * fine;
+    tone *= 1.0 - 0.5 * crack;
+    j = 1.0 - crack;
+  } else if (k > 0.5) {      // concrete with joints every 4 m, stains and a few hairline cracks
     vec2 f = fract(p / 4.0);
-    j = joints(f, vec2(4.0), 0.02);
-    tone = 0.9 + 0.12 * pn(p * 0.7) + 0.05 * pn(p * 11.0) * fine;
+    float crack = (1.0 - smoothstep(0.0, 0.008 + gAA, abs(pn(p * 0.9 + 2.0) - 0.5))) * step(0.62, pn(p * 0.2 + 8.0)) * fine;
+    j = min(joints(f, vec2(4.0), 0.02), 1.0 - crack);
+    tone = (0.9 + 0.12 * pn(p * 0.7) + 0.05 * pn(p * 11.0) * fine) * (1.0 - 0.18 * smoothstep(0.62, 0.85, pn(p * 0.5 + 21.0)));
   } else if (k > 0.43) {     // basalt slabs 30 x 50 cm in rows (photo 4128)
     vec2 q = p / vec2(0.5, 0.3); q.x += 0.5 * ph(vec2(floor(q.y), 9.0));
     j = joints(fract(q), vec2(0.5, 0.3), 0.01);
@@ -172,7 +195,9 @@ diffuseColor.a = 1.0;
   } else if (k > 0.13) {     // terrazzo slabs 40 x 40: the owner's photo IMG_4125 (3 x 3 slabs = 1.2 m), tinted by the
                              // surface colour relative to the base terrazzo #ccb1a5 (rose and light grey rows)
     vec3 ref = vec3(0.604, 0.434, 0.381);
-    diffuseColor.rgb = texture2D(uGraniglia, p / 1.2).rgb * (diffuseColor.rgb / ref);
+    vec3 ph0 = texture2D(uGraniglia, p / 1.2).rgb;
+    diffuseColor.rgb = ph0 * (diffuseColor.rgb / ref);
+    gPhoto = dot(ph0, vec3(0.3, 0.59, 0.11)) / 0.48;
   } else if (k < 0.06) {     // cobbles: rounded dark stones of uneven size in grey mortar (photos 4106, 4109)
     vec2 q = p / 0.13;
     vec2 ci = floor(q), cf = fract(q);
@@ -197,12 +222,19 @@ diffuseColor.a = 1.0;
     tone = 0.75 + 0.4 * ph(floor(q) + ci * 13.0) + 0.08 * (ph(floor(p * 110.0)) - 0.5) * fine;
     mortar = vec3(0.62, 0.6, 0.57);
   }
+  gJ = j; gFine = fine;
   if (mortar.r > 0.0) {
     diffuseColor.rgb = mix(pow(mortar, vec3(2.2)), diffuseColor.rgb * tone, mix(1.0, j, fine));
     tone = 1.0; j = 1.0;
   }
   diffuseColor.rgb *= tone * mix(1.0, mix(0.45, 1.0, j), fine);
-}`);
+}`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+// mortar and cracks rougher, the top of worn stones a little smoother
+roughnessFactor = clamp(roughnessFactor + 0.1 * (1.0 - gJ) - (gPhoto >= 0.0 ? 0.12 * (gPhoto - 1.0) : 0.0), 0.35, 1.0);`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+// relief (relief.ts): joints a couple of centimetres down, a photo's dark gaps lower than its light stones
+normal = reliefNormal(-vViewPosition, normal, gJ * 0.6 + max(gPhoto, 0.0) * 0.9, gFine * 3.0, faceDirection);`);
   };
   return mat;
 }

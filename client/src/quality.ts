@@ -23,13 +23,15 @@ export interface TierSpec {
   ibl: boolean;
   /** three shadow maps over the view instead of one around the player (cascades.ts) */
   cascades: boolean;
+  /** the relief of pavements and walls (relief.ts) */
+  relief: boolean;
 }
 
 export function tierSpec(t: Tier, coarse: boolean): TierSpec {
   switch (t) {
-    case 'low': return { shadowMap: 1024, pixelCap: 1.25, post: false, ibl: false, cascades: false };
-    case 'medium': return { shadowMap: coarse ? 1024 : 1536, pixelCap: coarse ? 1.5 : 1.75, post: false, ibl: false, cascades: false };
-    case 'high': return { shadowMap: coarse ? 1536 : 2048, pixelCap: coarse ? 1.5 : 1.75, post: true, ibl: true, cascades: !coarse };
+    case 'low': return { shadowMap: 1024, pixelCap: 1.25, post: false, ibl: false, cascades: false, relief: false };
+    case 'medium': return { shadowMap: coarse ? 1024 : 1536, pixelCap: coarse ? 1.5 : 1.75, post: false, ibl: false, cascades: false, relief: true };
+    case 'high': return { shadowMap: coarse ? 1536 : 2048, pixelCap: coarse ? 1.5 : 1.75, post: true, ibl: true, cascades: !coarse, relief: true };
   }
 }
 
