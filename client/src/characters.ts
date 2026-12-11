@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { gltfLoader } from './gltf';
 import { extraClips, gripMatrix, restOf, type Moves } from './anims';
 import { rigFingers, type HandRig } from './fingers';
 import { holding, solveGrip } from './hold';
@@ -40,7 +40,7 @@ const cache = new Map<string, Promise<CharacterTemplate>>();
 export function loadTemplate(url: string): Promise<CharacterTemplate> {
   let p = cache.get(url);
   if (!p) {
-    p = new GLTFLoader().loadAsync(url).then((g) => {
+    p = gltfLoader().loadAsync(url).then((g) => {
       const model = g.scene;
       model.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; } });
       const clips: Record<string, THREE.AnimationClip> = {};

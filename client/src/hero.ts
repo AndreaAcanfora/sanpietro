@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { gltfLoader } from './gltf';
 import { BASE } from './world';
 import { chain, chamaeropsClump, ficusMicrocarpa, washingtonia, flowerBed, libraryAsset, libraryInstance, pavingMaterial, phoenixPalm } from './props';
 
@@ -428,7 +428,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.45, 0.36, 0.2), step(0.93, sh2(f
   return g;
 }
 
-const heroLoader = new GLTFLoader();
+const heroLoader = gltfLoader();
 
 /** Everything of one hero area: facade details, paving, props, trees, benches, lanterns. */
 async function buildHero(h: Hero, wallMat: THREE.Material, night: { value: number }): Promise<THREE.Group> {

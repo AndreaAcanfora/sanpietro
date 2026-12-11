@@ -1,6 +1,6 @@
 import type { Colliders, Segment } from './colliders';
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { gltfLoader } from './gltf';
 import { BASE, type BuildingIndex } from './world';
 import { relief, RELIEF_GLSL } from './relief';
 
@@ -227,7 +227,7 @@ export function hideSegments(segs: Segment[], boxes: HideRing[]): Segment[] {
 export class Buildings {
   group = new THREE.Group();
   static RADIUS = 1700;   // chunk centres: the town chunk and its neighbours, not half the island
-  private loader = new GLTFLoader();
+  private loader = gltfLoader();
   private chunks = new Map<string, THREE.Object3D | 'loading'>();
   constructor(private index: BuildingIndex, private mat: THREE.Material) {}
   /** when set, each chunk's building outlines (collide/<chunk>.json) are solid while the chunk is loaded */
