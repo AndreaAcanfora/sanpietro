@@ -58,7 +58,7 @@ def test_caprera_interior_decodes_and_validates(tmp_path):
                  "B44_ingresso_aperto_bagno_senza_porta", "A14_piastrelle_bagno_est", "A14_pavimento_bagno",
                  # red sofa, plafoniere, contact shadows
                  "E01_divano_base", "A11_plafoniera_1", "A11_plafoniera_5",
-                 "A12_ombra_divano", "A02_finestra_telaio_sopra"):
+                 "A12_ombra_divano", "D15_finestra_infisso"):
         assert wall in names, wall
 
     # no bathroom door leaf; ceiling underside at 2.70 m (Danilo)
