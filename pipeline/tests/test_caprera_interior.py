@@ -22,7 +22,8 @@ def test_caprera_interior_decodes_and_validates(tmp_path):
     # deck floor + walled perimeter keep the walker in, registered only while inside
     assert meta["interior"] is True and meta["y"] == 17.619
     kinds = [next(k for k in ("box", "poly", "floor", "deck") if k in sh) for sh in meta["collide"]]
-    assert kinds == ["deck", "deck", "poly", "box", "box"]  # + stanzino wall segments
+    assert kinds == ["deck", "deck", "poly", "box", "box",
+                     "box", "box", "box", "poly", "box"]  # + stanzino walls + furniture
     assert meta["collide"][2]["bottom"] == 0 and meta["collide"][2]["top"] == 2.7
     # Planner 5D wedge plan (Danilo's design, about 29 m2): long straight
     # bottom side, short top, long diagonal descending right, short right
@@ -49,7 +50,10 @@ def test_caprera_interior_decodes_and_validates(tmp_path):
                  "A10_stanzino_fornelli_soffitto",
                  "F08_piano_cottura_corpo", "F08_bruciatore",
                  # bathroom has no door (Danilo's video): open entry only
-                 "B44_ingresso_aperto_bagno_senza_porta"):
+                 "B44_ingresso_aperto_bagno_senza_porta",
+                 # red sofa, plafoniere, contact shadows (improvements)
+                 "E01_divano_base", "A11_plafoniera_1", "A11_plafoniera_5",
+                 "A12_ombra_divano", "A02_finestra_telaio_sopra"):
         assert wall in names, wall
 
     # no bathroom door leaf; ceiling underside at 2.70 m (Danilo)

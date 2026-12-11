@@ -5,6 +5,7 @@ import { MUZZLE, pistol } from './weapon';
 import { Mode } from './player';
 import { loadTemplate, type CharacterTemplate } from './characters';
 import type { Ground, Player } from './player';
+import { camDistFor } from './interior';
 
 const EYE = 1.7;
 
@@ -27,6 +28,9 @@ export class Character {
   /** current horizontal speed (m/s), sent to the others */
   get moveSpeed() { return this.speed; }
   heading = 0;
+  /** inside a building: the camera comes closer (interior.ts sets this) */
+  indoor = false;
+  indoorCeilingY = Infinity;
   private last = new THREE.Vector3();
   private speed = 0;
   private camDist = 3.4;
@@ -121,13 +125,13 @@ export class Character {
     // aimed: the camera comes in over the right shoulder and zooms (in first person too); dead: it backs off
     const aimed = stance && this.aiming;
     const kz = Math.min(1, dt * 10);
-    const fov = aimed ? this.baseFov * 0.72 : this.baseFov;
+    const fov = aimed ? this.baseFov * 0.72 : this.indoor ? this.baseFov * 1.06 : this.baseFov;
     if (Math.abs(this.camera.fov - fov) > 0.01) { this.camera.fov += (fov - this.camera.fov) * kz; this.camera.updateProjectionMatrix(); }
     if (!show) return;
-    this.camDist += ((this.dead ? 4.6 : aimed ? 2.2 : 3.4) - this.camDist) * kz;
-    this.shoulder += ((aimed ? 0.72 : 0.45) - this.shoulder) * kz;
+    this.camDist += (camDistFor(this.indoor, aimed, this.dead) - this.camDist) * kz;
+    this.shoulder += ((aimed ? 0.72 : this.indoor ? 0.32 : 0.45) - this.shoulder) * kz;
     // camera: orbit behind the shoulders, a little to the right, never under the ground
-    const pitch = THREE.MathUtils.clamp(p.pitch, -1.1, aimed ? 0.9 : 0.55);
+    const pitch = THREE.MathUtils.clamp(p.pitch, this.indoor ? -0.7 : -1.1, aimed ? 0.9 : this.indoor ? 0.4 : 0.55);
     const yaw = p.yaw;
     const seated = this.anim?.emote?.id === 3 || this.anim?.emote?.id === 5;
     const tgt = new THREE.Vector3(p.pos.x, feet + (this.dead ? 0.5 : seated ? 1.15 : 1.55), p.pos.z);
@@ -145,6 +149,7 @@ export class Character {
     }
     const gmin = this.ground.heightAt(cam.x, cam.z) + 0.35;
     if (cam.y < gmin) cam.y = gmin;
+    if (this.indoor) cam.y = Math.min(cam.y, this.indoorCeilingY - 0.25);   // never through the ceiling
     this.camera.position.copy(cam);
     this.camera.lookAt(tgt.clone().addScaledVector(right, this.shoulder));
   }

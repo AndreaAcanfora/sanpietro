@@ -95,6 +95,63 @@
         3.7
       ],
       "top": 2.7
+    },
+    {
+      "box": [
+        0.95,
+        1.35,
+        2.35,
+        2.45
+      ],
+      "top": 1.0
+    },
+    {
+      "box": [
+        1.55,
+        2.55,
+        3.15,
+        3.5
+      ],
+      "top": 0.55
+    },
+    {
+      "box": [
+        2.7,
+        0.05,
+        4.5,
+        1.55
+      ],
+      "top": 2.2
+    },
+    {
+      "poly": [
+        [
+          5.55,
+          3.06
+        ],
+        [
+          6.77,
+          0.76
+        ],
+        [
+          7.75,
+          1.28
+        ],
+        [
+          6.53,
+          3.58
+        ]
+      ],
+      "top": 0.85
+    },
+    {
+      "box": [
+        5.45,
+        3.2,
+        7.65,
+        3.62
+      ],
+      "top": 0.75
     }
   ],
   "license": "CC BY-SA 4.0",
@@ -102,7 +159,7 @@
   "sources": [
     {
       "photo": "own:Danilo, five videos of the room, 10 December 2026, CC BY-SA 4.0",
-      "note": "Interior assembled from Danilo's V1-V5 step models (reused as-is, only transformed) into his Planner 5D floor plan: elongated irregular wedge about 29 m2, long straight bottom side, short top side, long diagonal side descending right, short right side, narrow appendix bottom-left. Entry layout per Danilo: entering, pendulum machine directly in front of the door, black platform with spin bike behind it, rack on the left and sofa further left (entry facing south-east, so rack/sofa are east of the entry axis, sofa centre-right parallel to the diagonal as in Planner), TV on the bottom wall in front of the sofa with collection shelves above it. Trapezoidal bathroom at right with V1 fixtures, no door: open entry in the plant divider as in Danilo's video. The small Planner appendix (1.92x0.61 m, about 1 m2, far right on entry and right of the TV when facing it) is the stanzino with the V4 burners/stove, kitchen and fridge, enclosed by a wall with an open doorway; ceiling underside and walls 2.70 m. Machines from the videos kept although absent in Planner; posters on the diagonal wall behind the sofa; bench kept. Stored base64 beside the house spec, decoded at publish time. Ground level floor y=17.619, drawn only while inside, entered through the Via Caprera 51a doors. Optimised about 145k triangles, textures capped at 512 px."
+      "note": "Interior assembled from Danilo's V1-V5 step models (reused as-is, only transformed) into his Planner 5D floor plan: elongated irregular wedge about 29 m2, long straight bottom side, short top side, long diagonal side descending right, short right side, narrow appendix bottom-left. Entry layout per Danilo: entering, pendulum machine directly in front of the door, black platform with spin bike behind it, rack on the left and sofa further left (entry facing south-east, so rack/sofa are east of the entry axis, sofa centre-right parallel to the diagonal as in Planner), TV on the bottom wall in front of the sofa with collection shelves above it. Trapezoidal bathroom at right with V1 fixtures, no door: open entry in the plant divider as in Danilo's video. The small Planner appendix (1.92x0.61 m, about 1 m2, far right on entry and right of the TV when facing it) is the stanzino with the V4 burners/stove, kitchen and fridge, enclosed by a wall with an open doorway; ceiling underside and walls 2.70 m. Machines from the videos kept although absent in Planner; posters on the diagonal wall behind the sofa; bench kept. Stored base64 beside the house spec, decoded at publish time. Ground level floor y=17.619, drawn only while inside, entered through the Via Caprera 51a doors. Optimised about 145k triangles, textures capped at 512 px. Sofa bright red fabric (Danilo: il divano e' rosso), plaster-textured walls, visible ceiling plafoniere matching the client lights, soft contact shadows under the main furniture, window frame detail, and collision for pendulum/platform/rack/sofa/TV console. Indoor third-person camera closer to the character, restored outdoors."
     }
   ]
 }

@@ -16,6 +16,16 @@ import type { Player } from './player';
  * deck/perimeter collision replaces the house outline collision (registered only while inside, so
  * the street outside is unaffected); leaving restores both.
  */
+/** third-person camera distances (m): inside a building the view comes
+ *  much closer to the character (Danilo), so walls/ceiling of a 2.70 m
+ *  room do not swallow the camera; outdoors it goes back to normal */
+export const CAM_DIST = { outdoor: 3.4, indoor: 1.9, aimed: 2.2, aimedIndoor: 1.6, dead: 4.6 } as const;
+export function camDistFor(indoor: boolean, aimed: boolean, dead: boolean): number {
+  if (dead) return CAM_DIST.dead;
+  return aimed ? (indoor ? CAM_DIST.aimedIndoor : CAM_DIST.aimed)
+               : (indoor ? CAM_DIST.indoor : CAM_DIST.outdoor);
+}
+
 export const CAPRERA = {
   slug: 'via_caprera_51a_interno',
   // corner vertex 6 and the unit vector along the right facade towards vertex 0 (caprera.json)
@@ -59,16 +69,27 @@ export class CapreraInterior {
   private busy = false;
 
   constructor(private d: { player: Player; models: Models; scene: THREE.Scene; touch: boolean;
-    terrain: { colliders: Colliders; decks: Decks } }) {
+    terrain: { colliders: Colliders; decks: Decks };
+    character?: { indoor: boolean; indoorCeilingY: number } }) {
     this.prompt = document.createElement('button');
     this.prompt.id = 'interior-prompt';
     this.prompt.hidden = true;
     this.prompt.addEventListener('click', () => void this.interact());
     document.body.appendChild(this.prompt);
-    // ceiling lights for the room (ceiling underside 2.70 m, Danilo; last one in the stanzino fornelli), created now (adding lights later rebuilds shaders) at zero
-    for (const [lx, lz] of [[1.8, 1.8], [4.5, 1.6], [6.8, 2.4], [9.1, 2.9], [0.96, 3.97]] as const) {
-      const light = new THREE.PointLight(0xffe6c4, 0, 14, 1.6);
-      light.position.set(CAPRERA.origin[0] + lx, CAPRERA.floorY + 2.55, CAPRERA.origin[1] + lz);
+    // ceiling lights for the room (ceiling underside 2.70 m, Danilo; the
+    // visible plafoniere in the model sit at these spots), created now
+    // (adding lights later rebuilds shaders) at zero intensity. Warm main
+    // room, cooler bathroom, dimmer stanzino, plus a soft TV glow.
+    const spots: [number, number, number, number, number][] = [
+      // x, z, height, colour, intensity while inside
+      [1.8, 1.8, 2.5, 0xffe2b8, 16], [4.5, 1.6, 2.5, 0xffe2b8, 16],
+      [6.8, 2.4, 2.5, 0xffdfae, 15], [9.1, 2.9, 2.5, 0xe8f0ff, 13],
+      [0.96, 3.97, 2.5, 0xffd9a0, 8], [6.55, 3.0, 1.3, 0x9fc4e8, 5],
+    ];
+    for (const [lx, lz, lh, colour, power] of spots) {
+      const light = new THREE.PointLight(colour, 0, 11, 1.7);
+      light.position.set(CAPRERA.origin[0] + lx, CAPRERA.floorY + lh, CAPRERA.origin[1] + lz);
+      light.userData.power = power;
       d.scene.add(light);
       this.lights.push(light);
     }
@@ -120,6 +141,7 @@ export class CapreraInterior {
       if (this.inside) {
         const d = capreraDoorFront();
         this.inside = false;
+        if (this.d.character) this.d.character.indoor = false;   // normal outdoor camera again
         this.setCollision(false);
         this.d.models.setShown(CAPRERA.slug, false);
         this.d.models.setShown('via_caprera_51a', true);
@@ -133,10 +155,14 @@ export class CapreraInterior {
         if (!m) return false;
         await this.d.models.update(m.x, m.z);
         this.inside = true;
+        if (this.d.character) {   // closer camera inside the building (Danilo)
+          this.d.character.indoor = true;
+          this.d.character.indoorCeilingY = CAPRERA.floorY + 2.7;
+        }
         this.setCollision(true);
         this.d.models.setShown(CAPRERA.slug, true);
         this.d.models.setShown('via_caprera_51a', false);   // exterior shell would occlude the room
-        for (const l of this.lights) l.intensity = 18;
+        for (const l of this.lights) l.intensity = l.userData.power as number;
         const s = capreraSpawn();
         this.d.player.fly = false;
         this.d.player.place(s.x, s.z, s.yaw, s.y);
