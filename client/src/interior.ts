@@ -69,7 +69,8 @@ export class CapreraInterior {
   private busy = false;
 
   constructor(private d: { player: Player; models: Models; scene: THREE.Scene; touch: boolean;
-    terrain: { colliders: Colliders; decks: Decks };
+    terrain: { colliders: Colliders; decks: Decks;
+      setRoom?: (key: string, floors: { ring: [number, number][]; y: number }[] | null) => void };
     character?: { indoor: boolean; indoorCeilingY: number };
     /** what stays outside: hidden while inside. The house stands on a slope (the ground rises up to 0.9 m
      *  above the room's floor to the west) and the room is larger than its footprint, so terrain, paving,
@@ -117,11 +118,14 @@ export class CapreraInterior {
         const { segments, decks } = modelShapes(room);
         this.d.terrain.colliders.set(`model:${CAPRERA.slug}`, segments);
         this.d.terrain.decks.set(`model:${CAPRERA.slug}`, decks);
+        // the room's floor is the ground in there: the hidden street outside would lift the player up to 0.9 m
+        this.d.terrain.setRoom?.(CAPRERA.slug, decks.map((dk) => ({ ring: dk.ring, y: dk.y ?? CAPRERA.floorY })));
       }
       this.d.terrain.colliders.remove('model:via_caprera_51a');
     } else {
       this.d.terrain.colliders.remove(`model:${CAPRERA.slug}`);
       this.d.terrain.decks.remove(`model:${CAPRERA.slug}`);
+      this.d.terrain.setRoom?.(CAPRERA.slug, null);
       if (house) this.d.terrain.colliders.set('model:via_caprera_51a', modelShapes(house).segments);
     }
   }

@@ -62,6 +62,8 @@ SOUTH = ROOM[6][1]                    # 4.227: south wall
 EAST = ROOM[5][0]                     # 8.402: outer wall of the bathroom
 ALC = (ROOM[8][0], ROOM[9][1])        # alcove (stanzino): x from -1.534, z from 3.314
 PART_X = 6.80                         # bathroom partition (Planner x 350)
+DOOR_X = (0.51, 1.59)                 # the entrance door's opening in the north wall (Danilo's door and jambs)
+DOOR_TOP = 2.26
 DOOR_Z = (2.80, 3.55)                 # its doorway, 0.75 m (Planner y 349..424, moved 20 cm south: the poster
                                       # wall on the partition is 1.5 m long)
 
@@ -334,7 +336,7 @@ def main():
 
     # shell pieces rebuilt below, dropped
     drop = set(nodes("A01_", "A02_parete", "A02_battiscopa", "A03_", "A04_", "A10_", "B44_", "F01_", "F23_",
-                     "E23_divisorio", "A11_"))
+                     "E23_divisorio", "A11_", "A07_porta_legno_scuro"))
 
     # --- sofa, ottoman, cushions, things on and behind it: its backrest along the diagonal's inner face
     sofa = nodes("E01_", "E02_", "E03_", "E04_", "E05_", "E06_", "E07_", "E08_", "E12_", "E13_", "E14_", "E15_",
@@ -401,28 +403,52 @@ def main():
     move(side, rot_p - 90, ((x0 + x1) / 2, (z0 + z1) / 2),
          (PART_X - T / 2 - 0.05 - sb[1], max(sofa_end + 0.03, DOOR_Z[0] - 0.05 - (sb[3] - sb[2])) - sb[2]))
 
-    # --- the corner by the TV and the bathroom doorway: corner shelves on the TV wall, the rattan table below
+    # --- the corner by the TV and the bathroom doorway: the corner shelves on the white partition south of the
+    # doorway, facing west (video V4: figures and controllers on the white wall, the long shelves on the lilac one),
+    # shortened from Danilo's 1.0 m to the 0.6 m of wall there; the rattan table in front of them
     corner = nodes("C27_", "C28_", "C29_", "C30_", "C31_", "C32_", "C33_", "C54_")
     x0, x1, z0, z1 = bbox(corner)
-    move(corner, 0, (x1, z1), (PART_X - T / 2 - 0.02, SOUTH - T / 2 - 0.01))
+    za, zb = DOOR_Z[1] + 0.02, SOUTH - T / 2 - 0.01
+    m = xz_matrix(-90, ((x0 + x1) / 2, z1), (0.0, 0.0))          # back (south) to the east, facing west
+    cb = bbox(corner, m)
+    k = min(1.0, (zb - za) / (cb[3] - cb[2]))
+    zc = (cb[2] + cb[3]) / 2
+    M = np.array(m).reshape(4, 4).T
+    S = np.eye(4)
+    S[2, 2], S[2, 3] = k, zc * (1 - k)                              # squeeze along z about the middle
+    Tm = np.eye(4)
+    Tm[0, 3], Tm[2, 3] = PART_X - T / 2 - 0.005 - cb[1], (za + zb) / 2 - zc
+    mm = (Tm @ S @ M).T.reshape(-1).tolist()
+    for i in corner:
+        matrices[i] = mm
     rattan = nodes("C25_", "C26_")
     x0, x1, z0, z1 = bbox(rattan)
     move(rattan, 0, ((x0 + x1) / 2, (z0 + z1) / 2), (PART_X - T / 2 - 0.42, SOUTH - T / 2 - 0.36))
 
     # --- TV wall: console, TV, PS5, laptop, keyboard, certificates, the shelves and collections above; ends before
     # the rattan table
+    ivy_tv = [i for i in nodes("C09_") if glb.positions(i)[:, 0].mean() > 3.0]   # the ivy under the long shelves
     tv = nodes("C17_", "C18_", "C19_", "C20_", "C21_", "C22_", "C23_", "C24_", "C34_", "C35_", "C36_", "C37_",
                "C38_", "C39_", "C40_", "C41_", "C42_", "C43_", "C44_", "C45_", "C46_", "C47_", "C48_", "C49_",
-               "C50_", "C51_", "C52_", "C53_", "A12_ombra_mobile_tv")
+               "C50_", "C51_", "C52_", "C53_", "A12_ombra_mobile_tv") + ivy_tv
+    # the console up to the rattan table in the corner (Andrea: the TV further towards the corner)
     x0, x1, z0, z1 = bbox(nodes("C18_"))
-    move(tv, 0, (x1, z1), (PART_X - T / 2 - 1.44, SOUTH - T / 2 - 0.01))
+    move(tv, 0, (x1, z1), (PART_X - T / 2 - 0.80, SOUTH - T / 2 - 0.01))
 
     # --- south wall, west part: black platform with the spin bike, slatted wall with rings, dip station, bamboo,
     # chalkboard, supplements, sword; starts at the west wall, by the stanzino's opening
-    gym_s = nodes("A05_", "C01_", "C03_", "C04_", "C05_", "C06_", "C07_", "C08_", "C09_", "C10_", "C11_", "C12_",
-                  "C13_", "C14_", "C15_", "C16_", "A12_ombra_piattaforma_bike")
+    # from the west: the spin bike on its black platform (30 cm clear of the stanzino's opening), then the slatted
+    # wall with the rings, the dip station and the bamboo pole, the chalkboard, the shelves with supplements and the
+    # sword, up to the TV console (Andrea; video V4 pans from the bike to the rings to the TV)
+    bike = nodes("C01_", "C03_", "C04_", "A12_ombra_piattaforma_bike")
+    x0, x1, z0, z1 = bbox(nodes("C01_"))
+    move(bike, 0, (x0, z1), (WEST + T / 2 + 0.31, SOUTH - T / 2 - 0.01))
+    slat = nodes("A05_", "C05_", "C06_", "C07_", "C08_", "C10_", "C11_", "C12_", "C13_", "C14_", "C15_", "C16_") + \
+        [i for i in nodes("C09_") if i not in ivy_tv]
+    sx0, sx1, _, _ = bbox(slat)
     x0, x1, z0, z1 = bbox(nodes("A05_"))
-    move(gym_s, 0, (x0, z1), (WEST + T / 2 + 0.06, SOUTH - T / 2 - 0.10))
+    console_x0 = bbox(nodes("C18_"), matrices[nodes("C18_")[0]])[0]
+    move(slat, 0, (sx1, z1), (console_x0 - 0.03, SOUTH - T / 2 - 0.10))
     mat = nodes("C02_")
     x0, x1, z0, z1 = bbox(mat)
     move(mat, 0, (x0, z0), (WEST + T / 2 + 0.05, 0.62))
@@ -468,6 +494,11 @@ def main():
     aw = aw - 180 if aw > 90 else aw + 180 if aw < -90 else aw
     on_wall(win, math.degrees(WALL_DIR) - aw, 0.50, -0.02, "mid", ref=nodes("D15_finestra_infisso"))
     on_wall(nodes("A06_"), math.degrees(WALL_DIR), 1.30, -0.005, "mid")
+
+    # --- the entrance door: its leaf, jambs, lock and handle, the keys and the weighted vest hung on it, set into the
+    # wall's opening (Danilo's stood behind the wall, out of sight)
+    door = nodes("A07_stipite", "A08_", "D34_", "D35_", "D36_")
+    move(door, 0, (0.0, 0.0), (0.0, 0.12))
 
     # --- stanzino: the counter on the alcove's back wall, facing its opening (Andrea), as in video V2: burners on the
     # left, bread, utensils, glasses and the coffee machine on the right, the fridge under the right end, the gas
@@ -527,7 +558,8 @@ def main():
 
     ring = ROOM
     walls = [  # name, a, b, side
-        ("A02_parete_superiore", ring[0], ring[1], "north"),
+        # the north wall in three pieces round the entrance door's opening (x 0.51..1.59, up to 2.26 m)
+        ("A02_parete_superiore", (DOOR_X[1], 0.0), ring[1], "north"),
         ("A02_parete_diagonale_1", ring[1], ring[2], "diag"),
         ("A02_parete_diagonale_2", ring[2], ring[3], "diag"),
         ("A02_parete_diagonale_3", ring[3], ring[4], "diag"),
@@ -543,8 +575,13 @@ def main():
     for name, a, b, side in walls:
         # the wall's inner half is the room's; walls of the bathroom get the stone tiles on that stretch
         mat = mat_lilac if lilac[side] else mat_white
+        if name == "A02_parete_superiore":                         # starts at the door's jamb, not before
+            a = (a[0] + T / 2, a[1])
         bld.box_along(name, mat, a, b, 0.0, H, T, 0.0, tile=0.94, ext=T / 2)
         bld.box_along(name.replace("parete", "battiscopa"), mat_base, a, b, 0.0, 0.09, T + 0.02, 0.0, ext=T / 2 - 0.01)
+    bld.box_along("A02_parete_superiore_ovest", mat_white, ring[0], (DOOR_X[0], 0.0), 0.0, H, T, 0.0, tile=0.94)
+    bld.box_along("A02_battiscopa_superiore_ovest", mat_base, ring[0], (DOOR_X[0], 0.0), 0.0, 0.09, T + 0.02, 0.0)
+    bld.box_along("A02_architrave_porta", mat_white, (DOOR_X[0], 0.0), (DOOR_X[1], 0.0), DOOR_TOP, H, T, 0.0, tile=0.94)
     # bathroom tiles: a skin on the inside of its walls (outer wall, south and diagonal stretches, partition)
     bx0, bx1 = PART_X + T / 2, EAST - T / 2
     skin = 0.012
@@ -574,6 +611,20 @@ def main():
     bath = [(bx0, inner(bx0)), (bx1, inner(bx1)), (bx1, SOUTH - T / 2), (bx0, SOUTH - T / 2)]
     bld.polygon("A14_pavimento_bagno", mat_btile, bath, 0.003, tile=0.6)
 
+    # the door leaf: Danilo's was a box of 8 shared vertices, so the room saw only the light strip of the transom at
+    # the top of its texture, stretched (a grey door); now the dark brown planks with the Z brace show whole on each
+    # face (glTF's v runs down the image)
+    k0 = len(bld.meshes)
+    bld.box_along("A07_porta_legno_scuro", 65, (0.58, 0.005), (1.52, 0.005), 0.0, 2.15, 0.07)
+    name, mat, pos, uv, idx = bld.meshes[k0]
+    uv = uv.copy()
+    for f in range(4):                                    # the four sides, 4 vertices each
+        q = slice(4 * f, 4 * f + 4)
+        w = max(uv[q, 0].max(), 1e-6)
+        uv[q, 0] = uv[q, 0] / w
+        uv[q, 1] = 1.0 - pos[q, 1] / 2.15
+    bld.meshes[k0] = (name, mat, pos, uv, idx)
+
     # ceiling lights: gym, living room, bathroom, stanzino (interior.ts lights the same spots)
     lights = [(1.85, 1.75), (4.15, 1.95), (5.15, 3.05), (7.60, 3.05), (-0.55, 3.78)]
     for k, (lx, lz) in enumerate(lights, 1):
@@ -587,6 +638,10 @@ def main():
 
 
 # --------------------------------------------------------------------------------------------------- GLB writing
+# black things that had the door's wood texture (and no texture coordinates): Danilo's gym mat and bath mats
+MATERIAL = {"C02_tappeto_nero_palestra": 13, "B43_tappeto_nero_bagno": 13}
+
+
 def write(glb: Glb, drop: set[int], matrices: dict[int, list[float]], bld: Builder, pngs: list[bytes]):
     g = glb.g
     out_bin = bytearray()
@@ -631,6 +686,9 @@ def write(glb: Glb, drop: set[int], matrices: dict[int, list[float]], bld: Build
             q["attributes"] = {k: copy_acc(v) for k, v in p["attributes"].items()}
             if "indices" in p:
                 q["indices"] = copy_acc(p["indices"])
+            for pre, mat in MATERIAL.items():
+                if n["name"].startswith(pre):
+                    q["material"] = mat
             prims.append(q)
         meshes.append({"name": mesh.get("name", n.get("name")), "primitives": prims})
         node = {"name": n["name"], "mesh": len(meshes) - 1}
@@ -658,7 +716,9 @@ def write(glb: Glb, drop: set[int], matrices: dict[int, list[float]], bld: Build
         im["bufferView"] = copy_view(im["bufferView"])
         images.append(im)
     textures = list(g.get("textures", []))
-    materials = list(g["materials"])
+    materials = [dict(m) for m in g["materials"]]
+    for i in (2, 3, 5):        # black and dark grey: the weighted vest on the door, now in sight, has faces wound inwards
+        materials[i]["doubleSided"] = True
     for k, (png, name, rough) in enumerate(zip(pngs, ("piastrelle_pietra_bagno", "pavimento_bagno_grigio"), (0.85, 0.5))):
         images.append({"bufferView": add_view(png), "mimeType": "image/png"})
         textures.append({"source": len(images) - 1, **({"sampler": textures[0]["sampler"]} if textures and "sampler" in textures[0] else {})})
@@ -726,10 +786,11 @@ def update_meta(glb: Glb, matrices):
             "and the five videos put them, with Andrea's answers where the videos left doubts (rack under the window in the "
             "corner of the diagonal, the sofa against the diagonal all along up to the partition, made 4% shorter to "
             "fit, the bar holder right of the door, the stanzino's counter on its back wall facing the opening, shortened "
-            "to the alcove's 0.80 m with one stack of bins as in video V2): pendulum and leg bench on the west wall, "
-            "shoe bench right of the door, spin bike platform and slatted wall at the south-west, TV console on the "
-            "south wall, corner shelves and rattan table in the TV corner by the bathroom doorway, poster wall on the "
-            "partition with the side table in front of it; Danilo's second window over the sofa left out (the plan "
+            "to the alcove's 0.80 m with one stack of bins as in video V2, along the south wall the spin bike, then "
+            "the rings, then the TV console up to the corner): pendulum and leg bench on the west wall, shoe bench "
+            "right of the door, the corner shelves on the white partition south of the bathroom doorway with the "
+            "rattan table in front, poster wall on the partition with the side table in front of it; the entrance "
+            "door set into an opening of the north wall (it stood behind it) with its brown planks mapped whole; Danilo's second window over the sofa left out (the plan "
             "has one); bathroom walls in dark split-stone tiles and a light grey tiled floor as in video V5.")
     if "Laid out again" not in src["note"]:
         src["note"] += note

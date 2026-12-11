@@ -408,6 +408,17 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
         if (l) l.push(i); else grid.set(k, [i]);
       }
   }
+  /** rooms the player is inside (interior.ts): there the room's floor is the ground, whatever the terrain outside
+   *  does (Via Caprera 51a stands on a slope: the street's ground rises up to 0.9 m above its floor) */
+  private rooms = new Map<string, { ring: [number, number][]; box: [number, number, number, number]; y: number }[]>();
+  setRoom(key: string, floors: { ring: [number, number][]; y: number }[] | null): void {
+    if (!floors) { this.rooms.delete(key); return; }
+    this.rooms.set(key, floors.map((f) => {
+      const xs = f.ring.map((q) => q[0]), zs = f.ring.map((q) => q[1]);
+      return { ...f, box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)] };
+    }));
+  }
+
   /** ramps and flat road strips (hero planes): the ground is the plane, the terrain is lowered under it */
   addPlanes(ps: RampPlane[]): void {
     for (const p of ps) {
@@ -494,6 +505,11 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
 
   /** Ground height at local (x, z): detailed tile when loaded, far grid otherwise; raised platforms on top. */
   heightAt(x: number, z: number): number {
+    if (this.rooms.size) {
+      for (const l of this.rooms.values()) for (const r of l) {
+        if (x >= r.box[0] && x <= r.box[2] && z >= r.box[1] && z <= r.box[3] && inRing(r.ring, x, z)) return r.y;
+      }
+    }
     const p = this.planeAt(x, z);
     if (p !== undefined) return p;
     const y = this.terrainAt(x, z);
