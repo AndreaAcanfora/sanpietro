@@ -154,9 +154,10 @@ export class Models {
   group = new THREE.Group();
   models: PlacedModel[] = [];
   static LOAD = 450;
+  static LOD_FAR = 120;   // beyond this a big model is drawn from its simplified copy (distantCopy)
   static DROP = 800;   // beyond this the model is unloaded and freed (it reloads on return)
   private loader = new GLTFLoader();
-  private loaded = new Map<string, { obj?: THREE.Object3D; lights: THREE.Vector3[]; view: number; shown?: boolean }>();
+  private loaded = new Map<string, { obj?: THREE.Object3D; lo?: THREE.Object3D; lights: THREE.Vector3[]; view: number; shown?: boolean; d?: number }>();
 
   /** show or hide an interior model (interior.ts: shown only while the player is inside) */
   setShown(slug: string, on: boolean): void {
@@ -190,13 +191,20 @@ export class Models {
     for (const m of this.models) {
       const d = Math.hypot(m.x - x, m.z - z);
       const have = this.loaded.get(m.slug);
+      if (have) have.d = d;
       // small models (cars, furniture) stop being drawn a few hundred metres away; big ones
       // (the lighthouse, whole buildings) stay visible across the bay
       if (have?.obj) have.obj.visible = m.interior ? !!have.shown : have.shown !== false && d < have.view;
+      if (have?.lo && have.obj) {                    // the distant copy takes over beyond LOD_FAR
+        const far = d > Models.LOD_FAR;
+        have.lo.visible = have.obj.visible && far;
+        have.obj.visible = have.obj.visible && !far;
+      }
       if (have && d > Models.DROP) {
         this.loaded.delete(m.slug);
         if (have.obj) {
           this.group.remove(have.obj);
+          if (have.lo) { this.group.remove(have.lo); have.lo.traverse((o) => { const mesh = o as THREE.Mesh; if (mesh.isMesh) mesh.geometry.dispose(); }); }
           have.obj.traverse((o) => {
             const mesh = o as THREE.Mesh;
             if (mesh.isMesh) { mesh.geometry.dispose(); (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach((mt) => mt.dispose()); }
@@ -206,7 +214,7 @@ export class Models {
         continue;
       }
       if (have || d > Models.LOAD) continue;
-      const entry: { obj?: THREE.Object3D; lights: THREE.Vector3[]; view: number; shown?: boolean } = { lights: [], view: 450 };
+      const entry: { obj?: THREE.Object3D; lo?: THREE.Object3D; lights: THREE.Vector3[]; view: number; shown?: boolean; d?: number } = { lights: [], view: 450, d };
       this.loaded.set(m.slug, entry);
       const p = this.loader.loadAsync(`${BASE}models/${m.slug}.glb`).then((g) => {
         if (this.loaded.get(m.slug) !== entry) return undefined;   // dropped while loading
@@ -224,10 +232,72 @@ export class Models {
         entry.view = THREE.MathUtils.clamp(sphere.radius * 45, 200, 2500);
         g.scene.traverse((o) => { o.matrixAutoUpdate = false; o.updateMatrix(); });
         this.group.add(g.scene);
+        if (!m.interior) void distantCopy(g.scene).then((lo) => {          // a lighter copy beyond LOD_FAR (worker)
+          if (!lo || this.loaded.get(m.slug) !== entry) return;
+          lo.traverse((o) => { o.matrixAutoUpdate = false; o.updateMatrix(); });
+          entry.lo = lo;
+          this.group.add(lo);
+          if (entry.obj) {                         // swap now: update() runs only when the player moves
+            const far = (entry.d ?? 0) > Models.LOD_FAR, shown = entry.obj.visible;
+            lo.visible = shown && far;
+            entry.obj.visible = shown && !far;
+          }
+        });
         return g.scene;
       }).catch((e) => { console.warn('model', m.slug, e); this.loaded.delete(m.slug); return undefined; });
       waits.push(p);
     }
     return Promise.all(waits);
   }
+}
+
+
+/** Simplified copies of the big community models (more than MIN_TRIS triangles), made in a worker
+ * (simplify.worker.ts, three's SimplifyModifier): the same materials, about KEEP of the vertices of each mesh. */
+const MIN_TRIS = 3000, KEEP = 0.3;
+let worker: Worker | undefined;
+let jobs = 0;
+const waiting = new Map<number, (g: THREE.BufferGeometry | undefined) => void>();
+
+function simplifyOff(geo: THREE.BufferGeometry): Promise<THREE.BufferGeometry | undefined> {
+  if (typeof Worker === 'undefined') return Promise.resolve(undefined);
+  worker ??= new Worker(new URL('./simplify.worker.ts', import.meta.url), { type: 'module' });
+  worker.onmessage = (e) => {
+    const r = e.data as { id: number; error?: string; position?: Float32Array; normal?: Float32Array; uv?: Float32Array; index?: Uint32Array };
+    const done = waiting.get(r.id); waiting.delete(r.id);
+    if (!done) return;
+    if (r.error || !r.position) { done(undefined); return; }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(r.position, 3));
+    if (r.normal) g.setAttribute('normal', new THREE.BufferAttribute(r.normal, 3)); else g.computeVertexNormals();
+    if (r.uv) g.setAttribute('uv', new THREE.BufferAttribute(r.uv, 2));
+    if (r.index) g.setIndex(new THREE.BufferAttribute(r.index, 1));
+    done(g);
+  };
+  const id = ++jobs;
+  const attr = (n: string) => (geo.getAttribute(n) as THREE.BufferAttribute | undefined)?.array.slice() as Float32Array | undefined;
+  return new Promise((resolve) => {
+    waiting.set(id, resolve);
+    worker!.postMessage({ id, position: attr('position'), normal: attr('normal'), uv: attr('uv'),
+      index: geo.getIndex()?.array.slice(), keep: KEEP });
+  });
+}
+
+function triangles(root: THREE.Object3D): number {
+  let n = 0;
+  root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) n += (m.geometry.getIndex()?.count ?? m.geometry.getAttribute('position').count) / 3; });
+  return n;
+}
+
+async function distantCopy(scene: THREE.Object3D): Promise<THREE.Object3D | undefined> {
+  if (triangles(scene) < MIN_TRIS) return undefined;
+  const lo = scene.clone(true);
+  const meshes: THREE.Mesh[] = [];
+  lo.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !(m as THREE.SkinnedMesh).isSkinnedMesh) meshes.push(m); });
+  await Promise.all(meshes.map(async (m) => {
+    if ((m.geometry.getIndex()?.count ?? m.geometry.getAttribute('position').count) / 3 < 200) return;   // small parts as they are
+    const g = await simplifyOff(m.geometry);
+    if (g) { m.geometry = g; m.castShadow = false; }
+  }));
+  return lo;
 }
