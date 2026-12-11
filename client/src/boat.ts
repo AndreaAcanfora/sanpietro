@@ -350,11 +350,11 @@ export class GozzoDrive {
     }
     if (this.driving) {
       // chase camera behind and above the boat, like the car: on a phone the helm view was unusable
-      const back = 17, up = 7.5;
+      const back = 24, up = 13;
       const cx = b.at.x + Math.sin(b.at.yaw) * back, cz = b.at.z + Math.cos(b.at.yaw) * back;
       const cam = this.deps.camera;
-      cam.position.lerp(new THREE.Vector3(cx, up, cz), Math.min(1, dt * 6));
-      cam.lookAt(b.at.x - Math.sin(b.at.yaw) * 6, 1.6, b.at.z - Math.cos(b.at.yaw) * 6);
+      cam.position.set(cx, up, cz);
+      cam.lookAt(b.at.x - Math.sin(b.at.yaw) * 4, 1.2, b.at.z - Math.cos(b.at.yaw) * 4);
     }
     b.refresh();
     this.deps.sync(b);
