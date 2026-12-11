@@ -8,7 +8,9 @@ import { cleanRide, type BoardRefusal, type RidePose, type Seat } from './car/se
 export interface Carry { key?: string; asset?: string; x: number; y: number; z: number; yaw: number }
 export interface PoseMsg { x: number; y: number; z: number; h: number; s: number; fly?: boolean; carry?: Carry | null; v?: boolean; c?: string; m?: number; a?: number; p?: number; car?: CarPose; ride?: RidePose;
   /** emote (anims.ts EMOTES) and its sequence, so the same one twice in a row restarts; peace: cannot shoot or be shot */
-  e?: number; q?: number; peace?: boolean }
+  e?: number; q?: number; peace?: boolean;
+  /** the sender's clock when sent (ms): the others time the pose by it (interp.ts) */
+  ts?: number }
 
 /** an emote from the network, checked: id 1..5 with its sequence, or nothing (q alone means nothing) */
 export function cleanEmote(e: unknown, q: unknown): { e?: number; q?: number } {

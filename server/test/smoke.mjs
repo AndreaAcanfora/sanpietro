@@ -54,6 +54,14 @@ v.ws.send(JSON.stringify({ t: 'pose', x: 1, y: 2, z: 3, h: 0, s: 1, carry: { x: 
 await sleep(300);
 const pose = watcher.msgs.filter((m) => m.t === 'pose').pop();
 check('carry cleaned', pose && pose.carry && pose.carry.asset === 'bitta' && !('junk' in pose.carry), JSON.stringify(pose?.carry));
+// the sender's clock goes through (the others time poses by it), a bad one does not
+await sleep(100);
+v.ws.send(JSON.stringify({ t: 'pose', x: 2, y: 2, z: 3, h: 0, s: 1, ts: 123456.7 }));
+await sleep(300);
+check('pose clock relayed', watcher.msgs.filter((m) => m.t === 'pose').pop()?.ts === 123457);
+v.ws.send(JSON.stringify({ t: 'pose', x: 3, y: 2, z: 3, h: 0, s: 1, ts: -5 }));
+await sleep(300);
+check('bad pose clock dropped', watcher.msgs.filter((m) => m.t === 'pose').pop()?.ts === undefined);
 const before = watcher.msgs.filter((m) => m.t === 'pose').length;
 for (let i = 0; i < 50; i++) v.ws.send(JSON.stringify({ t: 'pose', x: i, y: 2, z: 3, h: 0, s: 1 }));
 await sleep(500);
