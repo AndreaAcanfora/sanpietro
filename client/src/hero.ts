@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { BASE } from './world';
-import { chain, chamaeropsClump, ficusMicrocarpa, washingtonia, flowerBed, libraryAsset, pavingMaterial, phoenixPalm } from './props';
+import { chain, chamaeropsClump, ficusMicrocarpa, washingtonia, flowerBed, libraryAsset, libraryInstance, pavingMaterial, phoenixPalm } from './props';
 
 export interface HeroTree { x: number; z: number; y: number; r: number; h: number; bench?: number; crown?: number; dy?: number }
 export interface HeroProp {
@@ -451,7 +451,7 @@ async function buildHero(h: Hero, wallMat: THREE.Material, night: { value: numbe
   const props = h.props ?? [];
   await Promise.all(props.map(async (p, i) => {
     if (p.asset) {
-      const obj = await libraryAsset(p.asset, night);
+      const obj = await libraryInstance(p.asset, night);   // drawn instanced (instances.ts)
       obj.position.set(p.x, p.y, p.z);
       obj.rotation.y = p.yaw ?? 0;
       obj.userData.edit = { key: `${h.id}:p${i}`, asset: p.asset };

@@ -1,3 +1,4 @@
+import { propInstances } from './instances';
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { buildingMaterial, Buildings } from './buildings';
@@ -242,6 +243,7 @@ async function main() {
   const heroes = new Heroes(wallMat, daynight.lamps);
   await heroes.init();
   scene.add(heroes.group);
+  scene.add(propInstances.group);           // the detailed areas' library objects, drawn instanced
   // the old low-poly LiDAR trees in front of Bar Napoleone duplicate the detailed ficus row: not drawn
   const napoleoneTrees = [{ x: 3430, z: -700, r: 25 }];
   trees.setExclusions([...heroes.exclusions, ...napoleoneTrees]);
@@ -1121,6 +1123,7 @@ async function main() {
     const rawDt = timer.getDelta();
     const dt = Math.min(rawDt, 0.1);
     const t = timer.getElapsed();
+    propInstances.update(dt, camera.position);
     const pad = gamepads?.update();
     if (pad) {
       player.padStick = pad.move;
@@ -1275,7 +1278,7 @@ async function main() {
     readyToEnter();
   }
   frame();
-  (window as unknown as { __game: unknown }).__game = { player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, fleet, drive: driving, boatDrive, gozzo, drivable, gamepads, navigator: nav, bigmap, npcs };
+  (window as unknown as { __game: unknown }).__game = { propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, fleet, drive: driving, boatDrive, gozzo, drivable, gamepads, navigator: nav, bigmap, npcs };
 }
 
 main().catch((e) => {
