@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CAPRERA, capreraDoorFront, capreraNear, capreraSpawn } from './interior';
+import { CAM_DIST, CAPRERA, camDistFor, capreraDoorFront, capreraNear, capreraSpawn } from './interior';
 
 describe('Via Caprera 51a interior entry', () => {
   it('puts the door prompt on the street by the corner doors', () => {
@@ -27,5 +27,16 @@ describe('Via Caprera 51a interior entry', () => {
     expect(s.y).toBe(CAPRERA.floorY + 1.7);
     expect(capreraNear({ x: s.x, y: s.y, z: s.z }, true)).toBe(true);
     expect(capreraNear({ x: s.x - 8, y: s.y, z: s.z + 5 }, true)).toBe(false);
+  });
+});
+
+describe('interior camera', () => {
+  it('comes closer to the character inside a building, normal outdoors', () => {
+    expect(camDistFor(true, false, false)).toBe(CAM_DIST.indoor);
+    expect(CAM_DIST.indoor).toBeLessThan(CAM_DIST.outdoor);
+    expect(CAM_DIST.indoor).toBeLessThanOrEqual(2.0);   // fits a 2.70 m room/stanzino
+    expect(camDistFor(false, false, false)).toBe(CAM_DIST.outdoor);
+    expect(camDistFor(true, true, false)).toBeLessThan(camDistFor(false, true, false));
+    expect(camDistFor(true, false, true)).toBe(CAM_DIST.dead);
   });
 });
