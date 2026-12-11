@@ -124,6 +124,32 @@ def apply(m: list[float], p: np.ndarray) -> np.ndarray:
     return (np.c_[p, np.ones(len(p))] @ M.T)[:, :3]
 
 
+# the diagonal wall from the top wall's end to the partition, as one straight line (its Planner segments differ by
+# less than 2 degrees there): rack and sofa stand along it, one after the other (Danilo's videos)
+WALL_DIR = math.atan2(1.306 - 0.209, 6.723 - 3.796)                  # 20.55 degrees
+WU = np.array([math.cos(WALL_DIR), math.sin(WALL_DIR)])                # along it, towards the partition
+WN = np.array([WU[1], -WU[0]])                                         # towards the wall (north-east)
+
+
+def wall_point(a: float, gap: float = 0.0) -> np.ndarray:
+    """the inner face of the diagonal at `a` metres from the corner with the top wall, `gap` m into the room"""
+    face_off = T / 2 / math.cos(WALL_DIR)
+    z_at = lambda x: 0.209 + (x - 3.796) * math.tan(WALL_DIR) + face_off
+    x0 = 3.796 + (T / 2 - 0.209 - face_off) / math.tan(WALL_DIR)        # meets the top wall's inner face (z = 0.05)
+    p = np.array([x0, z_at(x0)]) + WU * a
+    return p - WN * gap
+
+
+def stz_matrix(cx: float, a: float, east: float = 0.0, scale: float = 1.0) -> list[float]:
+    """Danilo's stanzino frame (his counter along x, his back wall at z = 4.18) onto the alcove's back wall (x =
+    ALC[0], facing east): his x (minus cx, times `scale`) becomes `a` along the back wall (positive towards the south),
+    his distance from his back wall becomes the distance east of the alcove's"""
+    bx = ALC[0] + T / 2 + east
+    zm = (ALC[1] + SOUTH) / 2
+    # X = -z + (bx + 4.18) ;  Z = scale * x + (zm + a - scale * cx)
+    return [0, 0, scale, 0, 0, 1, 0, 0, -1, 0, 0, 0, bx + 4.18, 0, zm + a - scale * cx, 1]
+
+
 # --------------------------------------------------------------------------------------------- new shell geometry
 class Builder:
     def __init__(self):
@@ -288,37 +314,58 @@ def main():
             p = apply(m, p)
         return p[:, 0].min(), p[:, 0].max(), p[:, 2].min(), p[:, 2].max()
 
+    def on_wall(idx, rot, a, gap, end="start", ref=None, stretch=1.0):
+        """turn the group by rot and stand it with its back on the diagonal wall line, `gap` m off it; its
+        north-west end (end="start"), south-east end ("end") or middle ("mid") at `a` m along the wall from the
+        corner with the top wall; stretch scales it along the wall (about that point)"""
+        c, s = math.cos(math.radians(rot)), math.sin(math.radians(rot))
+        R2 = np.array([[c, -s], [s, c]])
+        q = pts(ref or idx)[:, [0, 2]] @ R2.T
+        al, bk = q @ WU, (q @ WN).max()
+        a_ref = {"start": al.min(), "end": al.max(), "mid": (al.min() + al.max()) / 2}[end]
+        anchor = WU * a_ref + WN * bk                              # rotated frame
+        S2 = np.eye(2) + (stretch - 1) * np.outer(WU, WU)
+        A = S2 @ R2
+        t = wall_point(a, gap) - S2 @ anchor
+        m = [A[0, 0], 0, A[1, 0], 0, 0, 1, 0, 0, A[0, 1], 0, A[1, 1], 0, t[0], 0, t[1], 1]
+        for i in idx:
+            matrices[i] = m
+        return m
+
     # shell pieces rebuilt below, dropped
     drop = set(nodes("A01_", "A02_parete", "A02_battiscopa", "A03_", "A04_", "A10_", "B44_", "F01_", "F23_",
                      "E23_divisorio", "A11_"))
 
     # --- sofa, ottoman, cushions, things on and behind it: its backrest along the diagonal's inner face
     sofa = nodes("E01_", "E02_", "E03_", "E04_", "E05_", "E06_", "E07_", "E08_", "E12_", "E13_", "E14_", "E15_",
-                 "E16_", "E17_", "E18_", "E19_", "E20_", "E32_", "E33_", "E34_", "E35_", "E36_", "A12_ombra_divano",
-                 "A02_finestra")
+                 "E16_", "E17_", "E18_", "E19_", "E20_", "E35_", "E36_", "A12_ombra_divano")
     back = pts(nodes("E01_divano_schienale"))
     ang0 = math.degrees(math.atan2(*np.linalg.svd(back[:, [0, 2]] - back[:, [0, 2]].mean(0))[2][0][::-1]))
     if ang0 < 0:
         ang0 += 180
     if ang0 > 90:
         ang0 -= 180
-    # Danilo's sofa is 2.66 m long, straight: from the rack to the side table by the partition it lies a little
-    # steeper than the wall (34 degrees against 21), as the plan's modules turn away from the wall at its south end;
-    # the side table stands in the wedge left behind that end
-    ang1 = 34.0
-    rot = ang1 - ang0
-    # reference: the backrest's back face, at its north-west end
+    # against the diagonal wall all along (Andrea), right after the rack: the rack takes the first 0.99 m from the
+    # top wall's corner, the wall has 3.77 m to the partition; Danilo's sofa is 2.85 m over its arms, 4% longer than
+    # what is left: made 4% shorter along the wall
+    rot = math.degrees(WALL_DIR) - ang0
+    avail = (PART_X - T / 2 - wall_point(0.0)[0]) / math.cos(WALL_DIR) - 1.01 - 0.01
     c, s = math.cos(math.radians(rot)), math.sin(math.radians(rot))
-    R = np.array([[c, -s], [s, c]])
-    b2 = back[:, [0, 2]] @ R.T
-    u = np.array([math.cos(math.radians(ang1)), math.sin(math.radians(ang1))])
-    nrm = np.array([u[1], -u[0]])                       # towards the wall (north-east)
-    far = b2 @ nrm
-    along = b2 @ u
-    src_rot = b2[np.argmax(far)] - u * (along[np.argmax(far)] - along.min())   # back face line, north-west end
-    src = tuple(np.linalg.solve(R, src_rot))
-    x_start = 3.86
-    move(sofa, rot, src, (x_start, inner(x_start) + 0.06))
+    body = pts(nodes("E01_"))[:, [0, 2]] @ np.array([[c, -s], [s, c]]).T
+    length = (body @ WU).max() - (body @ WU).min()
+    on_wall(sofa, rot, 1.01, 0.02, "start", ref=nodes("E01_"), stretch=min(1.0, avail / length))
+    for i in nodes("E15_", "E16_", "E17_", "E18_", "E19_", "E20_"):   # the shelf of model cars: off the partition
+        m = list(matrices[i])
+        m[12] -= 0.12 * WU[0]
+        m[14] -= 0.12 * WU[1]
+        matrices[i] = m
+    # Danilo's second window with dark curtains over the sofa: the plan has one window, at the start of the
+    # diagonal, over the rack (Andrea); that one stays
+    drop.update(nodes("A02_finestra"))
+    # the plant, the blue box and the little camera at the sofa's north-west end: in front of the rack's corner
+    corner_pl = nodes("E32_", "E33_", "E34_")
+    x0, x1, z0, z1 = bbox(corner_pl)
+    move(corner_pl, math.degrees(WALL_DIR) - ang0, ((x0 + x1) / 2, (z0 + z1) / 2), tuple(wall_point(0.92, 1.62)))
 
     # --- rug in front of the sofa, towards the TV (Planner rug centre)
     rug = nodes("E09_")
@@ -348,8 +395,11 @@ def main():
 
     side = nodes("E10_", "E11_")
     x0, x1, z0, z1 = bbox(side)
-    sx = PART_X - T / 2 - 0.33
-    move(side, rot_p - 90, ((x0 + x1) / 2, (z0 + z1) / 2), (sx, inner(sx) + 0.36))
+    m = xz_matrix(rot_p - 90, ((x0 + x1) / 2, (z0 + z1) / 2), (0.0, 0.0))
+    sb = bbox(side, m)
+    sofa_end = max(apply(matrices[i], glb.positions(i))[:, 2].max() for i in nodes("E01_divano_bracciolo_sud"))
+    move(side, rot_p - 90, ((x0 + x1) / 2, (z0 + z1) / 2),
+         (PART_X - T / 2 - 0.05 - sb[1], max(sofa_end + 0.03, DOOR_Z[0] - 0.05 - (sb[3] - sb[2])) - sb[2]))
 
     # --- the corner by the TV and the bathroom doorway: corner shelves on the TV wall, the rattan table below
     corner = nodes("C27_", "C28_", "C29_", "C30_", "C31_", "C32_", "C33_", "C54_")
@@ -401,33 +451,57 @@ def main():
     move(shoe, 90, (x0, (z0 + z1) / 2), (1.66 - sb[0], T / 2 + 0.02 - sb[2]))
     bars = nodes("D37_", "D38_", "D39_", "D40_", "D13_", "D14_")
     x0, x1, z0, z1 = bbox(bars)
-    move(bars, 0, (x0, z0), (2.76, T / 2 + 0.06))
-    rack = nodes("D01_", "D02_", "D03_", "D04_", "D05_", "D06_", "D07_", "D08_", "D09_", "D10_", "D11_", "D12_",
+    move(bars, 0, (x0, z0), (2.68, T / 2 + 0.06))
+    # the rack under the window (Andrea): its back along the diagonal from the corner with the top wall, its rubber
+    # platform under it and in front of it
+    rack = nodes("D01_", "D02_", "D03_", "D04_", "D05_", "D06_", "D07_", "D08_", "D10_", "D11_", "D12_",
                  "D41_", "D42_", "G12_", "A12_ombra_rack")
-    x0, x1, z0, z1 = bbox(nodes("D01_"))
-    move(rack, 0, (x0, z0), (2.10, 0.50))       # in front of the shoe bench's end and the bar holder, by the sofa
+    rot_r = math.degrees(WALL_DIR)                       # Danilo's rack has its back to the north
+    on_wall(rack, rot_r, 0.0, 0.01, "start", ref=nodes("D01_"))
+    on_wall(nodes("D09_"), rot_r, 0.99, 0.0, "end")      # its far end under the wall's corner: hidden in the walls
 
-    # --- the window with its sill things and the basketball hoop, and the dark slatted column: on the diagonal
+    # --- the window with its sill things and the basketball hoop above the rack; the dark slatted column with its
+    # LED behind the sofa's north-west end
     win = nodes("D15_", "D16_", "D17_", "D43_", "D44_")
     fr = pts(nodes("D15_finestra_infisso"))[:, [0, 2]]
     aw = math.degrees(math.atan2(*np.linalg.svd(fr - fr.mean(0))[2][0][::-1]))
     aw = aw - 180 if aw > 90 else aw + 180 if aw < -90 else aw
-    wx = 3.92
-    target = math.degrees(math.atan(diag_slope(wx)))
-    x0, x1, z0, z1 = bbox(nodes("D15_finestra_infisso"))
-    m = xz_matrix(target - aw, ((x0 + x1) / 2, z0), (0.0, 0.0))
-    wb = bbox(nodes("D15_finestra_infisso"), m)
-    move(win, target - aw, ((x0 + x1) / 2, z0), (wx, inner(wx) - (wb[2] + wb[3]) / 2 + 0.01))
-    col = nodes("A06_")
-    x0, x1, z0, z1 = bbox(col)
-    cx = 4.70
-    move(col, math.degrees(math.atan(diag_slope(cx))), ((x0 + x1) / 2, (z0 + z1) / 2), (cx, inner(cx) + 0.03))
+    on_wall(win, math.degrees(WALL_DIR) - aw, 0.50, -0.02, "mid", ref=nodes("D15_finestra_infisso"))
+    on_wall(nodes("A06_"), math.degrees(WALL_DIR), 1.30, -0.005, "mid")
 
-    # --- stanzino: counter, burners, coffee machine, fridge, gas bottle along the alcove's south wall, as Danilo had
-    # them along his; open to the east
-    stz = nodes("F02_", "F03_", "F04_", "F05_", "F06_", "F07_", "F08_", "F09_", "F10_", "F11_", "F12_", "F13_", "F14_",
-                "F15_", "F16_", "F17_", "F18_", "F19_", "F20_", "F21_", "F22_", "F24_", "F27_", "A12_ombra_stanzino")
-    move(stz, 0, (0.0, 4.20), (ALC[0] + T / 2 + 0.02, SOUTH - T / 2 - 0.01))
+    # --- stanzino: the counter on the alcove's back wall, facing its opening (Andrea), as in video V2: burners on the
+    # left, bread, utensils, glasses and the coffee machine on the right, the fridge under the right end, the gas
+    # bottle under the left with the grill box in front; one shelf above with the checked bag and a stack of two
+    # bins. Danilo's counter and shelf were 1.27 m, the alcove's back wall is 0.83 m: shortened to 0.80, the small
+    # things on the counter squeezed along it, his second stack of bins left out (one stack in the video)
+    zhalf = (SOUTH - ALC[1] - T) / 2 - 0.005
+
+    def stz(idx, a, east=0.0, scale=1.0):
+        if not idx:
+            return
+        x0, x1, _, _ = bbox(idx)
+        m = stz_matrix((x0 + x1) / 2, a, east, scale)
+        for i in idx:
+            matrices[i] = m
+
+    bins2 = [i for i in nodes("F04_") if glb.positions(i)[:, 0].min() < 1.08]
+    drop.update(bins2)
+    stz(nodes("F07_"), 0.0, scale=0.80 / 1.27)                          # counter
+    stz(nodes("F02_"), 0.0, scale=0.80 / 1.27)                          # shelf
+    stz(nodes("F03_"), 0.0, scale=0.80 / 0.87)                          # LED strip under it
+    stz(nodes("F22_"), 0.05, scale=0.55)                                # socket and cables
+    stz(nodes("F08_", "F09_"), zhalf - 0.245)                           # burners (south end)
+    stz(nodes("F10_", "F11_", "F12_", "F13_", "F14_", "F15_"), -zhalf + 0.20, scale=0.55)   # the rest, north
+    stz(nodes("F16_", "F17_", "F18_"), -zhalf + 0.235)                 # fridge under the north end
+    stz(nodes("F19_"), zhalf - 0.18)                                    # gas bottle under the south end
+    stz(nodes("F20_", "F21_"), zhalf - 0.19, east=0.40)                 # grill box and bag in front of it
+    stz(nodes("F27_"), -zhalf + 0.12, east=0.52)                        # cans on the floor
+    stz([i for i in nodes("F04_") if i not in bins2], -zhalf + 0.19)   # two bins, stacked
+    stz(nodes("F05_", "F06_"), zhalf - 0.17)                            # checked bag, jar
+    stz(nodes("A12_ombra_stanzino"), 0.0, scale=0.45)
+    jamb = nodes("F24_")                                                # the slatted panel's edge at the opening
+    x0, x1, z0, z1 = bbox(jamb)
+    move(jamb, 0, (x0, z1), (WEST + 0.005, SOUTH - T / 2))
 
     # --- bathroom: outer-wall fixtures, the tall cabinet and cleaning things in the south-east corner, the shower
     # by the partition's south end, the mats
@@ -488,10 +562,10 @@ def main():
     for nm, za, zb in (("nord", pz, DOOR_Z[0]), ("sud", DOOR_Z[1], SOUTH)):
         bld.box_along(f"A13_battiscopa_divisorio_{nm}", mat_base, (PART_X, za), (PART_X, zb), 0.0, 0.09, T * 0.8 + 0.02)
 
-    # stanzino: lintel over its opening, its own lower ceiling (Danilo's video: shelves up to a low slab)
+    # stanzino: lintel over its opening, its ceiling tiles (the stacked bins on its shelf reach 2.70)
     bld.box_along("A10_stanzino_fornelli_architrave", mat_white, (WEST, ALC[1]), (WEST, SOUTH), 2.10, H, T)
     alc = [(ALC[0] + T / 2, ALC[1] + T / 2), (WEST, ALC[1] + T / 2), (WEST, SOUTH - T / 2), (ALC[0] + T / 2, SOUTH - T / 2)]
-    bld.polygon("A10_stanzino_fornelli_soffitto", mat_ceil, alc, 2.48, tile=1.79, up=False)
+    bld.polygon("A10_stanzino_fornelli_soffitto", mat_ceil, alc, H - 0.005, tile=1.79, up=False)
 
     # floor and ceiling over the room's inner outline; bathroom floor tiles over its part
     inside = offset_ring(ROOM, T / 2)
@@ -649,11 +723,14 @@ def update_meta(glb: Glb, matrices):
             "project API) by assets/src/houses/caprera_relayout.py: main room 7.95 x 4.23 m to the bathroom "
             "partition (it was 9.82 x 3.66), stanzino as the plan's alcove off the west wall's south end, bathroom "
             "1.43 m wide entered through the partition's middle; the furniture groups moved unchanged where the plan "
-            "and the five videos put them (rack under the window, pendulum and leg bench on the west wall, shoe bench "
-            "right of the door, spin bike platform and slatted wall at the south-west, TV console on the south wall, "
-            "corner shelves and rattan table in the TV corner by the bathroom doorway, poster wall on the partition, "
-            "sofa along the diagonal with room between it and the TV); bathroom walls in dark split-stone tiles and a "
-            "light grey tiled floor as in video V5.")
+            "and the five videos put them, with Andrea's answers where the videos left doubts (rack under the window in the "
+            "corner of the diagonal, the sofa against the diagonal all along up to the partition, made 4% shorter to "
+            "fit, the bar holder right of the door, the stanzino's counter on its back wall facing the opening, shortened "
+            "to the alcove's 0.80 m with one stack of bins as in video V2): pendulum and leg bench on the west wall, "
+            "shoe bench right of the door, spin bike platform and slatted wall at the south-west, TV console on the "
+            "south wall, corner shelves and rattan table in the TV corner by the bathroom doorway, poster wall on the "
+            "partition with the side table in front of it; Danilo's second window over the sofa left out (the plan "
+            "has one); bathroom walls in dark split-stone tiles and a light grey tiled floor as in video V5.")
     if "Laid out again" not in src["note"]:
         src["note"] += note
     META.write_text(json.dumps(meta, indent=2, ensure_ascii=False) + "\n")
