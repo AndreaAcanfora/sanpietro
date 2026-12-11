@@ -88,6 +88,8 @@ MODEL_FIELDS = {
              "photographed front stands behind the block's outline",
     "license": "licence of the model: CC BY-SA 4.0 or CC BY 4.0 or CC0", "author": "who made it",
     "sources": "list of {photo, note} used as reference",
+    "interior": "optional true: a room interior placed above its building, drawn only while the player is "
+                "inside it (entered through the building's door, client/src/interior.ts)",
 }
 MAX_MODEL_BYTES = 6_000_000
 MAX_MODEL_TRIANGLES = 150_000
@@ -360,7 +362,7 @@ def validate_roads(o: dict) -> list[str]:
 
 
 GENERATED_MODELS = {"fontana_piazza", "faro_capo_sandalo", "via_solferino_palazzo_rosa", "via_caprera_51a",
-                    "via_porcile_arredi",
+                    "via_caprera_51a_interno", "via_porcile_arredi",
                     "le_colonne", "cineteatro_cavallera"}   # built from code/photos at publish time
 
 
@@ -385,6 +387,14 @@ def build_generated_models() -> None:
         for house in area_spec["houses"]:
             if house["slug"] == slug:
                 houses.build_house(house, MODELS)
+    # the Via Caprera 51a interior (Danilo's room from his videos), stored base64 beside the house
+    # spec for the same binary-push reason; decoded here into a placed interior model
+    import base64
+    interior_dir = MODELS / "via_caprera_51a_interno"
+    interior_dir.mkdir(parents=True, exist_ok=True)
+    (interior_dir / "model.glb").write_bytes(
+        base64.b64decode((houses.SPECS / "caprera_interior.glb.b64").read_text()))
+    (interior_dir / "model.json").write_text((houses.SPECS / "caprera_interior.json").read_text())
     # Via Porcile/Solferino street furniture (chair and plant at no. 8), likewise rebuilt from code
     porcile_src = MODELS.parent / "src" / "porcile.py"
     spec = importlib.util.spec_from_file_location("porcile", porcile_src)

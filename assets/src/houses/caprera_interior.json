@@ -1,0 +1,37 @@
+{
+  "name": "Via Caprera 51a, interno (stanza di Danilo)",
+  "x": 3325.0,
+  "z": -825.0,
+  "y": 80.0,
+  "yaw": 0.0,
+  "interior": true,
+  "collide": [
+    {
+      "deck": [
+        0,
+        0,
+        13.53,
+        10.18
+      ],
+      "y": 0
+    },
+    {
+      "box": [
+        0,
+        0,
+        13.53,
+        10.18
+      ],
+      "top": 2.7,
+      "bottom": 0
+    }
+  ],
+  "license": "CC BY-SA 4.0",
+  "author": "Danilo",
+  "sources": [
+    {
+      "photo": "own:Danilo, five videos of the room, 10 December 2026, CC BY-SA 4.0",
+      "note": "Interior modelled from Danilo's videos (gym/gaming, power rack/sofa, kitchen, machines), merged into one room with his layout corrections. Stored base64 beside the house spec because binary files cannot be pushed from the contributor tooling, like the clean textures; decoded at publish time. Optimised for the game (about 119k triangles, textures capped at 512 px) from the detailed 639k-triangle model. Placed at y=80 above the house and shown only while the player is inside, entered through the Via Caprera 51a doors."
+    }
+  ]
+}
