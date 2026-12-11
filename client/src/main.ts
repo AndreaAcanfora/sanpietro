@@ -1,4 +1,5 @@
 import { propInstances } from './instances';
+import { pumpUploads } from './texload';
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { buildingMaterial, Buildings } from './buildings';
@@ -1130,6 +1131,7 @@ async function main() {
     const dt = Math.min(rawDt, 0.1);
     const t = timer.getElapsed();
     propInstances.update(dt, camera.position);
+    pumpUploads(renderer, 4);                 // terrain textures to the GPU, ~4 ms a frame (texload.ts)
     const pad = gamepads?.update();
     if (pad) {
       player.padStick = pad.move;

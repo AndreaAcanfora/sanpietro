@@ -2,6 +2,7 @@ import type { Raise, RampPlane } from './hero';
 import { Colliders } from './colliders';
 import { Decks } from './decks';
 import * as THREE from 'three';
+import { loadTexture, uploaded } from './texload';
 import { BASE, loadHeights, sampleGrid, type TileInfo, type World } from './world';
 
 const SKIRT = 6;
@@ -549,9 +550,10 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
     this.tiles.set(key, entry);
     this.inflight++;
     try {
-      const [h, tex, mask, lights] = await Promise.all([loadHeights(`terrain/${key}.bin`), this.texLoader.loadAsync(`${BASE}ortho/${key}.jpg`),
-        this.texLoader.loadAsync(`${BASE}masks/${key}.png`),
-        this.lit.has(key) ? this.texLoader.loadAsync(`${BASE}lights/${key}.png`) : Promise.resolve(this.black)]);
+      // decoded off the main thread, uploaded a few per frame (texload.ts): no hitch when tiles arrive by the dozen
+      const [h, tex, mask, lights] = await Promise.all([loadHeights(`terrain/${key}.bin`), loadTexture(`${BASE}ortho/${key}.jpg`),
+        loadTexture(`${BASE}masks/${key}.png`, true),
+        this.lit.has(key) ? loadTexture(`${BASE}lights/${key}.png`, true) : Promise.resolve(this.black)]);
       lights.colorSpace = THREE.NoColorSpace;
       entry.lights = lights === this.black ? undefined : lights;
       mask.colorSpace = THREE.NoColorSpace;
@@ -563,6 +565,7 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
       entry.heights = h;
       this.carve(entry);
       entry.tex = tex;
+      await uploaded(lights === this.black ? [tex, mask] : [tex, mask, lights]);
       if (this.tiles.get(key) !== entry) { tex.dispose(); mask.dispose(); entry.lights?.dispose(); return; }
       const mat = detailTerrainMaterial(tex, mask, lights, this.night, this.crossingsIn(info));
       entry.mesh = new THREE.Mesh(gridGeometry(h, this.world.n, this.world.n, this.world.tile / (this.world.n - 1), stride), mat);
