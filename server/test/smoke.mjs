@@ -82,6 +82,28 @@ check('bad pose clock dropped', watcher.msgs.filter((m) => m.t === 'pose').pop()
   bv.ws.close(); bw.ws.close();
   await sleep(300);
 }
+// interest management: a moving player's poses reach the near players every time, the far ones about once a
+// second; a pose at rest reaches everybody (a private island, so nobody else is around)
+{
+  const room = 'SMKTEST2';
+  const near = await open('near', undefined, room), far = await open('far', undefined, room), mover = await open('mover', undefined, room);
+  await sleep(300);
+  near.ws.send(JSON.stringify({ t: 'pose', x: 100, y: 0, z: 0, h: 0, s: 0 }));
+  far.ws.send(JSON.stringify({ t: 'pose', x: 2000, y: 0, z: 0, h: 0, s: 0 }));
+  await sleep(300);
+  const poses = (c) => c.msgs.filter((m) => m.t === 'pose' && m.x < 200).length;
+  const n0 = poses(near), f0 = poses(far);
+  for (let i = 0; i < 10; i++) { mover.ws.send(JSON.stringify({ t: 'pose', x: 110 + i * 0.3, y: 0, z: 0, h: 0, s: 4 })); await sleep(70); }
+  await sleep(300);
+  const n1 = poses(near) - n0, f1 = poses(far) - f0;
+  check('near player gets every pose', n1 === 10, `near=${n1}`);
+  check('far player gets few poses', f1 >= 1 && f1 <= 2, `far=${f1}`);
+  mover.ws.send(JSON.stringify({ t: 'pose', x: 113.3, y: 0, z: 0, h: 0, s: 0 }));
+  await sleep(300);
+  check('pose at rest reaches the far player', poses(far) - f0 === f1 + 1);
+  near.ws.close(); far.ws.close(); mover.ws.close();
+  await sleep(300);
+}
 const before = watcher.msgs.filter((m) => m.t === 'pose').length;
 for (let i = 0; i < 50; i++) v.ws.send(JSON.stringify({ t: 'pose', x: i, y: 2, z: 3, h: 0, s: 1 }));
 await sleep(500);

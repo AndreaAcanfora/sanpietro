@@ -60,6 +60,20 @@ describe('Track', () => {
     expect(t.jumped).toBe(true);
     expect(t.sample(1140)!.x).toBe(5);
   });
+  it('learns when a far player\'s poses come seldom: no stops between them, drawn further back', () => {
+    const t = new Track();
+    for (let ts = 0, x = 0; ts <= 4000; ts += 250, x += 1) t.push(pose(ts, x), ts + 40);
+    expect(t.iv).toBeGreaterThan(200);
+    expect(t.sample(4040 - 125)!.x).toBeCloseTo(15.5);          // halfway between the last two, not held
+    for (let i = 0; i < 100; i++) t.adapt(16);
+    expect(t.delay).toBeGreaterThan(250);
+    expect(t.delay).toBeLessThan(400);
+  });
+  it('a far car covers more ground between seldom poses without being a teleport', () => {
+    const t = new Track();
+    for (let ts = 0, x = 0; ts <= 3000; ts += 1000, x += 30) t.push(pose(ts, x), ts + 40);
+    expect(t.jumped).toBe(false);
+  });
   it('moves their car between its poses, and the rest of the pose comes from the earlier one', () => {
     const t = track(pose(1000, 0, { car: car(0, 0), e: 2 }), pose(1066, 0, { car: car(2, 0.2) }));
     const s = t.sample(1073)!;
