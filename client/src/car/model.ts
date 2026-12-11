@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { gltfLoader } from '../gltf';
 import { carEnvironment } from '../models';
 import type { CarSpec } from './physics';
 import type { Grip, Side } from './steal';
@@ -28,7 +28,7 @@ export function carSpecs(): Promise<Record<string, CarSpec>> {
 export function carClass(kind: string): Promise<CarClass> {
   let p = classes.get(kind);
   if (!p) {
-    p = Promise.all([carSpecs(), new GLTFLoader().loadAsync(`${BASE}car_${kind}.glb`)]).then(([all, g]) => {
+    p = Promise.all([carSpecs(), gltfLoader().loadAsync(`${BASE}car_${kind}.glb`)]).then(([all, g]) => {
       const spec = all[kind];
       if (!spec) throw new Error(`no car class ${kind}`);
       g.scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });

@@ -22,6 +22,25 @@ function desktopCharacter(): Plugin {
   };
 }
 
+// The community models and the asset library are published meshopt-compressed (EXT_meshopt_compression, read by
+// src/gltf.ts): scripts/compress_glb.mjs runs over them in dist, keeping names and materials, and leaves any file
+// whose compressed copy would differ from the original in what the game relies on.
+function compressedModels(): Plugin {
+  let outDir = '';
+  return {
+    name: 'compressed-models',
+    apply: 'build',
+    configResolved(config) { outDir = resolve(config.root, config.build.outDir); },
+    async closeBundle() {
+      // @ts-expect-error plain .mjs helper at the repository root, no types
+      const { compressDirs } = await import('../scripts/compress_glb.mjs');
+      const r = await compressDirs([resolve(outDir, 'world/models'), resolve(outDir, 'world/library')]);
+      if (r.n) console.log(`meshopt: ${r.n} GLBs, ${(r.before / 1e6).toFixed(1)} MB -> ${(r.after / 1e6).toFixed(1)} MB`);
+      if (r.kept.length) console.log(`meshopt: left as they were: ${r.kept.join(', ')}`);
+    },
+  };
+}
+
 // The build id (the commit on GitHub Actions, the build time elsewhere) is embedded in the game
 // and published as version.json, so a running copy can tell a newer deploy is live and reload
 // onto it instead of staying in the browser's ten-minute cache (src/version.ts).
@@ -44,5 +63,5 @@ export default defineConfig({
   server: { host: true },
   define: { 'import.meta.env.VITE_BUILD_ID': JSON.stringify(BUILD_ID) },
   build: { target: 'es2022', chunkSizeWarningLimit: 1500 },
-  plugins: [desktopCharacter(), versionFile()],
+  plugins: [desktopCharacter(), compressedModels(), versionFile()],
 });

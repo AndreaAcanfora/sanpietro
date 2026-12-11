@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { gltfLoader } from './gltf';
 import { BASE } from './world';
 import type { Segment } from './colliders';
 import type { Surface } from './decks';
@@ -156,7 +156,7 @@ export class Models {
   static LOAD = 450;
   static LOD_FAR = 120;   // beyond this a big model is drawn from its simplified copy (distantCopy)
   static DROP = 800;   // beyond this the model is unloaded and freed (it reloads on return)
-  private loader = new GLTFLoader();
+  private loader = gltfLoader();
   private loaded = new Map<string, { obj?: THREE.Object3D; lo?: THREE.Object3D; lights: THREE.Vector3[]; view: number; shown?: boolean; d?: number }>();
 
   /** show or hide an interior model (interior.ts: shown only while the player is inside) */

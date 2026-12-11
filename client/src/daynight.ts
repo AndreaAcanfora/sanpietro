@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Sky } from 'three/addons/objects/Sky.js';
 import { cycleAt, EL_DAY, EL_NIGHT, sunMarks, type Phase, type SunMarks } from './cycle';
 import { gameSun, romeNow } from './sun';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { gltfLoader } from './gltf';
 import { BASE } from './world';
 
 const LAT = 39.14; // Carloforte
@@ -209,7 +209,7 @@ export function lampLight(l: IslandLamps, i: number, out: THREE.Vector3): THREE.
 
 /** the instanced parts of a library asset (one per material), lamp glass glowing with `night` */
 async function instancedAsset(name: string, n: number, night: { value: number }): Promise<THREE.InstancedMesh[]> {
-  const gltf = await new GLTFLoader().loadAsync(`${BASE}library/${name}.glb`);
+  const gltf = await gltfLoader().loadAsync(`${BASE}library/${name}.glb`);
   gltf.scene.updateMatrixWorld(true);
   const out: THREE.InstancedMesh[] = [];
   gltf.scene.traverse((o) => {

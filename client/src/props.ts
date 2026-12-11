@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { partsOf, propInstances, type InstancedTemplate } from './instances';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { gltfLoader } from './gltf';
 import { BASE } from './world';
 import { relief, RELIEF_GLSL } from './relief';
 
@@ -241,7 +241,7 @@ normal = reliefNormal(-vViewPosition, normal, gJ * 0.6 + max(gPhoto, 0.0) * 0.9,
 
 // ----------------------------------------------------------------------------- library assets
 
-const loader = new GLTFLoader();
+const loader = gltfLoader();
 const library = new Map<string, Promise<THREE.Group>>();
 
 function prepare(g: THREE.Group, night: { value: number }): THREE.Group {

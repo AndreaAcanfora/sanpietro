@@ -1,7 +1,7 @@
 import type { Circle, Colliders, Segment } from './colliders';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { gltfLoader } from './gltf';
 import { BASE } from './world';
 
 export interface DetailsIndex {
@@ -242,7 +242,7 @@ export function wallSegments(pos: THREE.BufferAttribute, col: THREE.BufferAttrib
 export class Walls {
   readonly group = new THREE.Group();
   private loaded = new Map<string, THREE.Object3D | 'loading'>();
-  private loader = new GLTFLoader();
+  private loader = gltfLoader();
   radius = 1100;
   /** when set, the walls, fences and hedges of the loaded chunks are solid (wallSegments) */
   colliders?: Colliders;

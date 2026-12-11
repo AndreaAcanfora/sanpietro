@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Circle, Segment } from './colliders';
 import type { Pt, Surface } from './decks';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { gltfLoader } from './gltf';
 
 /**
  * A Mediterranean gozzo (11.2 m x 3.7 m, the proportions of the classic Sorrento gozzo) moored on the
@@ -214,7 +214,7 @@ export class ExternalBoat implements DrivableBoat {
     fetch(import.meta.env.BASE_URL + url).then(r=>r.text()).then(async(txt)=>{
       const bin=atob(txt.trim()); const bytes=new Uint8Array(bin.length);
       for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
-      const g=await new GLTFLoader().parseAsync(bytes.buffer,'');
+      const g=await gltfLoader().parseAsync(bytes.buffer,'');
       const inner=g.scene; const bb=new THREE.Box3().setFromObject(inner); const size=bb.getSize(new THREE.Vector3());
       const s=len/Math.max(size.x,size.z); inner.scale.setScalar(s);
       const bb2=new THREE.Box3().setFromObject(inner); const c=bb2.getCenter(new THREE.Vector3());

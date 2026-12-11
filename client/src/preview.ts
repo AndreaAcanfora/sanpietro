@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { gltfLoader } from './gltf';
 import { BASE } from './world';
 
 /** ?asset=<name>[&yaw=deg&dist=m&h=m&night]: one library asset on a neutral ground, for checking models against photos. */
@@ -22,7 +22,7 @@ export async function previewAsset(canvas: HTMLCanvasElement, name: string, para
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   scene.add(ground);
-  const gltf = await new GLTFLoader().loadAsync(`${BASE}library/${name}.glb`);
+  const gltf = await gltfLoader().loadAsync(`${BASE}library/${name}.glb`);
   const night = params.has('night');
   gltf.scene.traverse((o) => {
     const m = o as THREE.Mesh;
