@@ -29,18 +29,47 @@ export const RACE_CHECKPOINTS: Checkpoint[] = [
 export const RACE_FINISH: Checkpoint = { x: -772.9, z: 2407.3, name: 'La Caletta' };
 export const RACE_ROUTE: Checkpoint[] = [...RACE_CHECKPOINTS, RACE_FINISH];
 
+export interface Race { id: string; name: string; dest: string; km: string; route: Checkpoint[] }
+const cps = (pts: [number, number][]): Checkpoint[] => pts.map(([x, z]) => ({ x, z }));
+/** Paolino's races, all from the statue; routes computed on the car nav graph, checkpoints ~every 300 m */
+export const RACES: Race[] = [
+  { id: 'giunco', name: 'Statua → Giunco', dest: 'il Giunco', km: '3,2 km', route: [...cps([
+    [3421.3,-324.9],[3583.7,-75.4],[3673.5,206.3],[3498.7,473.4],[3459.8,773],[3324.9,1049.1],
+    [3159.9,1338.6],[3140.2,1658.4],[3203.2,1851.5]]), { x: 3523.7, z: 1757.7, name: 'Giunco' }] },
+  { id: 'guidi', name: 'Statua → Guidi', dest: 'Guidi', km: '6,0 km', route: [...cps([
+    [3421.3,-324.9],[3583.7,-75.4],[3673.5,206.3],[3498.7,473.4],[3459.8,773],[3324.9,1049.1],
+    [3159.9,1338.6],[3140.2,1658.4],[3113.3,1985.3],[3216.3,2276.6],[3334.9,2575.7],[3313.5,2873.4],
+    [3291.7,3186.9],[3186.6,3463.8],[2923.9,3574.7],[2634.6,3717.1],[2453.9,3979.5],[2282.4,4207.5]]),
+    { x: 2480.9, z: 4373.1, name: 'Guidi' }] },
+  { id: 'caletta', name: 'Statua → La Caletta', dest: 'La Caletta', km: '10,8 km', route: RACE_ROUTE },
+  { id: 'faro', name: 'Statua → Faro', dest: 'il faro di Capo Sandalo', km: '11,0 km', route: [...cps([
+    [3157.6,-609.8],[2985.5,-764.9],[2720,-810],[2523.5,-894.1],[2321,-957.6],[2167,-684.3],
+    [2175.4,-418.9],[1919.6,-382.5],[1665.5,-382.3],[1497.2,-186.8],[1430.9,-294],[1262.2,-561.2],
+    [955.8,-629.6],[646.6,-596],[332,-609],[21.1,-647.2],[-216.2,-843.3],[-416.3,-842.4],
+    [-603.4,-583.2],[-804.2,-658.2],[-999.8,-887],[-1316,-785.6],[-1618.7,-762.1],[-1806.1,-991.1],
+    [-2092.4,-1128.2],[-2383.5,-1245.3],[-2668.9,-1259.3],[-2925.8,-1236.8],[-3031.5,-1051.6],
+    [-3212,-1278.6],[-3309.1,-1575.2],[-3462.2,-1516],[-3480.8,-1283.2],[-3601.1,-1075.1]]),
+    { x: -3676.4, z: -901.7, name: 'Faro di Capo Sandalo' }] },
+  { id: 'punta', name: 'Statua → La Punta', dest: 'La Punta', km: '5,3 km', route: [...cps([
+    [3541.8,-907.4],[3420.4,-1164.6],[3295.1,-1420.8],[3218.4,-1724.2],[3178.7,-2036.5],
+    [2992.1,-2260.1],[2945.8,-2471],[2814.8,-2723.7],[2730.6,-3012.8],[2804.4,-3298.3],
+    [2877.9,-3617.8],[2947.2,-3928.2],[3065.8,-4211.1],[3191.3,-4507.4],[3320.9,-4777],
+    [3354.9,-5076.8]]), { x: 3508.3, z: -5141.6, name: 'La Punta' }] },
+];
+
 const BEST_KEY = 'sanpietro-race-paolino-best';
 export function formatTime(s: number): string {
   const m = Math.floor(s / 60), sec = s - m * 60;
   return `${m}:${sec.toFixed(1).padStart(4, '0')}`;
 }
-export function loadBest(): number | null {
-  try { const v = Number(localStorage.getItem(BEST_KEY)); return v > 0 ? v : null; } catch { return null; }
+const bestKey = (id: string) => id === 'caletta' ? BEST_KEY : `${BEST_KEY}-${id}`;
+export function loadBest(id = 'caletta'): number | null {
+  try { const v = Number(localStorage.getItem(bestKey(id))); return v > 0 ? v : null; } catch { return null; }
 }
-export function saveBest(s: number): boolean {
-  const best = loadBest();
+export function saveBest(s: number, id = 'caletta'): boolean {
+  const best = loadBest(id);
   if (best !== null && best <= s) return false;
-  try { localStorage.setItem(BEST_KEY, String(s)); } catch { /* private mode */ }
+  try { localStorage.setItem(bestKey(id), String(s)); } catch { /* private mode */ }
   return true;
 }
 
@@ -78,6 +107,7 @@ export class RaceMission {
   private readonly tools: HTMLDivElement;
   private readonly rings: THREE.Group;
   private prevCar: { x: number; z: number } | null = null;
+  private race: Race = RACES[2];
 
   constructor(private d: MissionDeps) {
     const ringGeo = new THREE.TorusGeometry(9, 0.45, 10, 40);
@@ -90,13 +120,6 @@ export class RaceMission {
     this.beam.visible = false;
     d.scene.add(this.ring, this.beam);
     this.rings = new THREE.Group();
-    const faint = new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.35 });
-    for (const cp of RACE_ROUTE) {
-      const r = new THREE.Mesh(new THREE.TorusGeometry(9, 0.35, 8, 36), faint);
-      r.rotation.x = Math.PI / 2;
-      r.position.set(cp.x, d.heightAt(cp.x, cp.z) + 1.2, cp.z);
-      this.rings.add(r);
-    }
     this.rings.visible = false;
     d.scene.add(this.rings);
 
@@ -118,44 +141,62 @@ export class RaceMission {
       if (e.code === 'KeyE' && this.nearNpc && this.panel.hidden) this.talk();
       else if (!this.panel.hidden && (e.code === 'Enter' || e.code === 'Space')) {
         e.preventDefault();
-        (this.panel.querySelector('#npc-accept') as HTMLButtonElement | null)?.click();
+        (this.panel.querySelector('[data-race="caletta"]') as HTMLButtonElement | null)?.click();
       }
       if (e.code === 'Escape') this.panel.hidden = true;
     });
   }
 
+  private get route() { return this.race.route; }
+  private buildRings() {
+    this.rings.clear();
+    const faint = new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.35 });
+    for (const cp of this.route) {
+      const r = new THREE.Mesh(new THREE.TorusGeometry(9, 0.35, 8, 36), faint);
+      r.rotation.x = Math.PI / 2;
+      r.position.set(cp.x, this.d.heightAt(cp.x, cp.z) + 1.2, cp.z);
+      this.rings.add(r);
+    }
+  }
   private bestText() {
-    const best = loadBest();
+    const best = loadBest(this.race.id);
     return best === null ? 'Nessun tempo registrato: sii il primo a farlo.' : `🏆 Tempo migliore: <b>${formatTime(best)}</b>`;
   }
 
   private talk() {
-    if (document.pointerLockElement) document.exitPointerLock();   // mouse back, to click Accetta (or Enter)
+    if (document.pointerLockElement) document.exitPointerLock();   // mouse back, to click a race (or Enter)
     const racing = this.phase === 'racing' || this.phase === 'countdown' || this.phase === 'toStart';
+    const rows = RACES.map((r) => {
+      const best = loadBest(r.id);
+      return `<button class="race-pick" data-race="${r.id}">🏁 <b>${r.name}</b> · ${r.km}` +
+        (best !== null ? ` · 🏆 ${formatTime(best)}` : '') + `</button>`;
+    }).join('');
     this.panel.innerHTML =
       `<h3>Paolino</h3>` +
-      `<p>«Oh, uno che sa guidare! Io mi occupo dei giri in macchina: ti va una <b>gara</b>? ` +
+      `<p>«Oh, uno che sa guidare! Io mi occupo dei giri in macchina: scegli la <b>gara</b>. ` +
       `Parti dalla <b>statua</b> in piazza Carlo Emanuele, prendi tutti i <b>checkpoint</b> sulla strada ` +
-      `e arrivi a <b>La Caletta</b> nel minor tempo possibile. Al via conto io: tre, due, uno…»</p>` +
-      `<p>${this.bestText()}</p>` +
-      `<div class="row"><button id="npc-accept">${racing ? 'Ricomincia la gara' : 'Accetta la gara 🏁'} (Invio)</button>` +
-      `<button id="npc-close">Chiudi</button></div>`;
+      `e arrivi nel minor tempo possibile. Al via conto io: tre, due, uno…»</p>` +
+      `<div class="races">${rows}</div>` +
+      (racing ? `<p>Gara in corso: ${this.race.name}. ${this.bestText()}</p>` : '') +
+      `<div class="row"><button id="npc-close">Chiudi</button></div>`;
     this.panel.hidden = false;
     this.panel.querySelector('#npc-close')!.addEventListener('click', () => { this.panel.hidden = true; });
-    this.panel.querySelector('#npc-accept')!.addEventListener('click', () => {
+    this.panel.querySelectorAll('.race-pick').forEach((b) => b.addEventListener('click', () => {
+      this.race = RACES.find((r) => r.id === (b as HTMLElement).dataset.race) ?? RACES[2];
       this.panel.hidden = true;
       this.next = 0; this.time = 0;
+      this.buildRings();
       this.showTarget(RACE_START);
-      const cp = RACE_ROUTE[0];
+      const cp = this.route[0];
       const yaw = Math.atan2(-(cp.x - RACE_START.x), -(cp.z - RACE_START.z));
       this.rings.visible = true;
       if (this.d.startCar(RACE_START.x, RACE_START.z, yaw)) {
         this.phase = 'countdown'; this.count = 3.999; this.navNext();
       } else {
         this.phase = 'toStart';
-        this.say('🏁 Gara accettata: prendi una macchina e fermati nel cerchio giallo alla statua');
+        this.say(`🏁 Gara ${this.race.name} accettata: prendi una macchina e fermati nel cerchio giallo alla statua`);
       }
-    });
+    }));
   }
 
   private say(text: string) {
@@ -172,8 +213,8 @@ export class RaceMission {
 
   private hideTarget() { this.ring.visible = this.beam.visible = false; }
   private navNext() {
-    const cp = RACE_ROUTE[this.next];
-    if (cp) this.d.navTo(cp.x, cp.z, this.next >= RACE_ROUTE.length - 1 ? 'La Caletta' : `Checkpoint ${this.next + 1}`);
+    const cp = this.route[this.next];
+    if (cp) this.d.navTo(cp.x, cp.z, this.next >= this.route.length - 1 ? this.race.dest : `Checkpoint ${this.next + 1}`);
   }
 
   update(dt: number) {
@@ -203,11 +244,11 @@ export class RaceMission {
       if (this.count <= -0.8) {
         this.big.hidden = true;
         this.phase = 'racing'; this.time = 0; this.next = 0; this.prevCar = null;
-        this.showTarget(RACE_ROUTE[0]); this.navNext();
+        this.showTarget(this.route[0]); this.navNext();
       }
     } else if (this.phase === 'racing') {
       this.time += dt;
-      const cp = RACE_ROUTE[this.next];
+      const cp = this.route[this.next];
       const at = car ?? p;
       const dist = Math.hypot(at.x - cp.x, at.z - cp.z);
       let passed = dist < 32;
@@ -220,11 +261,11 @@ export class RaceMission {
       if (car) this.prevCar = { x: car.x, z: car.z };
       if (car && passed) {
         this.next++;
-        if (this.next >= RACE_ROUTE.length) { this.finish(); return; }
-        this.showTarget(RACE_ROUTE[this.next]); this.navNext();
+        if (this.next >= this.route.length) { this.finish(); return; }
+        this.showTarget(this.route[this.next]); this.navNext();
       }
-      const target = RACE_ROUTE[this.next];
-      this.say(`⏱️ <b>${formatTime(this.time)}</b> · checkpoint ${this.next}/${RACE_ROUTE.length} · ` +
+      const target = this.route[this.next];
+      this.say(`⏱️ <b>${formatTime(this.time)}</b> · checkpoint ${this.next}/${this.route.length} · ` +
         `${Math.round(Math.hypot(at.x - target.x, at.z - target.z))} m` +
         (car ? '' : ' · torna in macchina!'));
     }
@@ -232,7 +273,7 @@ export class RaceMission {
 
   /** ↻: back to the start with the car, countdown again; ✕: give up, the car stays where it is */
   private restart() {
-    const cp = RACE_ROUTE[0];
+    const cp = this.route[0];
     const yaw = Math.atan2(-(cp.x - RACE_START.x), -(cp.z - RACE_START.z));
     if (!this.d.restartCar(RACE_START.x, RACE_START.z, yaw)) {
       this.say('🏁 Prendi una macchina e fermati nel cerchio giallo alla statua');
@@ -251,12 +292,12 @@ export class RaceMission {
   private finish() {
     this.phase = 'done';
     this.hideTarget(); this.rings.visible = false; this.d.navOff();
-    const record = saveBest(this.time);
-    const best = loadBest();
+    const record = saveBest(this.time, this.race.id);
+    const best = loadBest(this.race.id);
     this.big.hidden = false;
     this.big.textContent = `🏁 ${formatTime(this.time)}`;
     setTimeout(() => { this.big.hidden = true; }, 4000);
-    this.say(`🏁 Arrivato a La Caletta in <b>${formatTime(this.time)}</b>` +
+    this.say(`🏁 Arrivato a ${this.race.dest} in <b>${formatTime(this.time)}</b>` +
       (record ? ' · 🏆 nuovo tempo migliore!' : ` · tempo migliore ${best !== null ? formatTime(best) : ''}`) +
       ' · torna da Paolino al traghetto');
     setTimeout(() => { if (this.phase === 'done') { this.phase = 'idle'; this.hud.hidden = true; } }, 12000);

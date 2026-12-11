@@ -373,6 +373,8 @@ body.touch #p-social .hint2, body.touch #p-social button[data-soc="peace"] { dis
 #npc-panel .row { display: flex; gap: 10px; }
 #npc-panel button { flex: 1; padding: 10px; border: 0; border-radius: 10px; background: #ffd23f; color: #1a1a1a; font: 700 15px system-ui; cursor: pointer; }
 #npc-panel #npc-close { background: rgba(255,255,255,.16); color: #fff; }
+#npc-panel .races { display: flex; flex-direction: column; gap: 8px; margin: 0 0 10px; }
+#npc-panel .race-pick { text-align: left; }
 #race-hud { position: fixed; left: 50%; top: 74px; transform: translateX(-50%); z-index: 26; padding: 8px 16px; border-radius: 999px; background: rgba(10,25,40,.85); color: #fff; font: 600 15px system-ui; white-space: nowrap; max-width: calc(100vw - 24px); overflow: hidden; text-overflow: ellipsis; }
 #race-big { position: fixed; left: 50%; top: 34%; transform: translate(-50%,-50%); z-index: 28; color: #ffd23f; font: 900 92px system-ui; text-shadow: 0 4px 24px rgba(0,0,0,.6); pointer-events: none; }
 
