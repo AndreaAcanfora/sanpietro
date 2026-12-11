@@ -16,6 +16,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 import trimesh
+from shapely.geometry import Polygon
 from trimesh.visual.material import PBRMaterial
 
 OUT = Path(__file__).resolve().parent.parent / "library"
@@ -438,6 +439,53 @@ def _wood_weathered(n=512):
     return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(0.6))
 
 
+
+def _trachyte_blocks(n=512):
+    """the crane's pedestal on Molo Tagliafico (owner's video IMG_4361): pinkish-brown trachyte, porous, in squared
+    blocks (courses 0.33 m, the texture covers 1 m)"""
+    from PIL import Image, ImageFilter
+    rng = np.random.default_rng(4361)
+    a = np.zeros((n, n, 3)) + np.array([176, 140, 124], float) + rng.normal(0, 7, (n, n, 1))
+    for _ in range(2600):                                    # pores
+        x, y = rng.integers(0, n, 2); r = rng.uniform(1, 3.5)
+        yy, xx = np.ogrid[-4:5, -4:5]
+        m_ = xx * xx + yy * yy <= r * r
+        a[(y + np.nonzero(m_)[0] - 4) % n, (x + np.nonzero(m_)[1] - 4) % n] *= 0.72
+    course = n // 3
+    for k in range(3):
+        a[k * course:k * course + 3] *= 0.6                  # bed joints
+        off = (k % 2) * n // 4
+        for j in range(2):
+            x = (off + j * n // 2) % n
+            a[k * course:(k + 1) * course, x:x + 3] *= 0.6    # head joints, staggered
+    return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(0.7))
+
+
+def _planks_white(n=256):
+    """the prefab cabin of the moorers (IMG_4361): white horizontal planks, 0.12 m, with shadow lines"""
+    from PIL import Image
+    a = np.full((n, n, 3), 236.0)
+    for k in range(0, n, n // 8):
+        a[k:k + 3] = 186
+    return Image.fromarray(a.astype(np.uint8))
+
+
+def _louvres_brown(n=256):
+    """brown louvered shutter (IMG_4361)"""
+    from PIL import Image
+    a = np.full((n, n, 3), (110, 74, 44), float)
+    for k in range(0, n, 16):
+        a[k:k + 5] *= 0.62
+    a[:, :10] *= 0.8; a[:, -10:] *= 0.8
+    return Image.fromarray(a.astype(np.uint8))
+
+
+def _flag_it(w=240, h=160):
+    from PIL import Image
+    a = np.zeros((h, w, 3), np.uint8)
+    a[:, :w // 3] = (0, 140, 70); a[:, w // 3:2 * w // 3] = (244, 244, 240); a[:, 2 * w // 3:] = (205, 33, 42)
+    return Image.fromarray(a)
+
 def _stripes_yb(n=256, k=8):
     """yellow and black diagonal stripes of a painted kerb nose"""
     from PIL import Image
@@ -507,6 +555,20 @@ MATERIALS.update({
     "banner_napoleone": PBRMaterial(name="banner_napoleone", baseColorTexture=_fabric_text("Bar Napoleone", w=1024, h=512, size=120,
                                     color=(236, 234, 228), bg=(96, 98, 102)), metallicFactor=0.0, roughnessFactor=0.9, doubleSided=True),
     "steel_satin": PBRMaterial(name="steel_satin", baseColorFactor=[196, 198, 200, 255], metallicFactor=0.8, roughnessFactor=0.3),
+    "trachyte_blocks": PBRMaterial(name="trachyte_blocks", baseColorTexture=_trachyte_blocks(), metallicFactor=0.0, roughnessFactor=0.95),
+    "iron_grey": PBRMaterial(name="iron_grey", baseColorFactor=[104, 108, 108, 255], metallicFactor=0.55, roughnessFactor=0.55),
+    "iron_black": PBRMaterial(name="iron_black", baseColorFactor=[40, 42, 42, 255], metallicFactor=0.5, roughnessFactor=0.55),
+    "kerb_yellow": PBRMaterial(name="kerb_yellow", baseColorFactor=[220, 196, 96, 255], metallicFactor=0.0, roughnessFactor=0.85),
+    "plank_white": PBRMaterial(name="plank_white", baseColorTexture=_planks_white(), metallicFactor=0.0, roughnessFactor=0.8),
+    "shutter_brown": PBRMaterial(name="shutter_brown", baseColorTexture=_louvres_brown(), metallicFactor=0.0, roughnessFactor=0.7),
+    "sign_ormeggiatori": PBRMaterial(name="sign_ormeggiatori", baseColorTexture=_fabric_text("ORMEGGIATORI", w=1024, h=192, size=120,
+                                     color=(240, 240, 236), bg=(58, 60, 62)), metallicFactor=0.0, roughnessFactor=0.6, doubleSided=True),
+    "flag_it": PBRMaterial(name="flag_it", baseColorTexture=_flag_it(), metallicFactor=0.0, roughnessFactor=0.9, doubleSided=True),
+    "bin_green": PBRMaterial(name="bin_green", baseColorFactor=[44, 104, 60, 255], metallicFactor=0.0, roughnessFactor=0.6),
+    "bin_blue": PBRMaterial(name="bin_blue", baseColorFactor=[38, 74, 150, 255], metallicFactor=0.0, roughnessFactor=0.6),
+    "bin_beige": PBRMaterial(name="bin_beige", baseColorFactor=[214, 198, 160, 255], metallicFactor=0.0, roughnessFactor=0.6),
+    "bin_grey": PBRMaterial(name="bin_grey", baseColorFactor=[70, 72, 74, 255], metallicFactor=0.0, roughnessFactor=0.6),
+    "lifebuoy": PBRMaterial(name="lifebuoy", baseColorFactor=[220, 110, 60, 255], metallicFactor=0.0, roughnessFactor=0.7),
     "granite_speckle": PBRMaterial(name="granite_speckle", baseColorTexture=_granite_speckle(), metallicFactor=0.0, roughnessFactor=0.8),
     "pole_grey": PBRMaterial(name="pole_grey", baseColorFactor=[150, 154, 156, 255], metallicFactor=0.5, roughnessFactor=0.45),
     "palm_leaf": PBRMaterial(name="palm_leaf", baseColorFactor=[74, 104, 52, 255], metallicFactor=0.0, roughnessFactor=0.8, doubleSided=True),
@@ -2020,7 +2082,211 @@ def banner_screen_napoleone() -> Model:
     return m
 
 
+
+def _gear(m: Model, mat, c, r, w, n_teeth, spokes, axis="x"):
+    """a spur gear on an axle along x: rim, teeth, spokes, hub; c its centre"""
+    cx, cy, cz = c
+    rim = trimesh.creation.annulus(r_min=r * 0.86, r_max=r, height=w, sections=max(24, n_teeth))
+    rim.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [0, 1, 0])).apply_translation(c)
+    m.add(mat, rim)
+    for k in range(n_teeth):
+        a = 2 * math.pi * k / n_teeth
+        t = box(w, r * 0.09, r * 0.07)
+        t.apply_translation((0, r + r * 0.035, 0))
+        t.apply_transform(trimesh.transformations.rotation_matrix(a, [1, 0, 0]))
+        m.add(mat, t.apply_translation(c))
+    for k in range(spokes):
+        a = 2 * math.pi * k / spokes
+        sp = box(w * 0.5, r * 0.86, r * 0.09)
+        sp.apply_translation((0, r * 0.43, 0))
+        sp.apply_transform(trimesh.transformations.rotation_matrix(a, [1, 0, 0]))
+        m.add(mat, sp.apply_translation(c))
+    m.add(mat, disc(r * 0.16, w * 1.6, c, axis="x", seg=16))
+
+
+def crane_molo() -> Model:
+    """Molo Tagliafico (owner's video IMG_4361, December 2026): the old hand crane at the end of the pier. A round
+    pedestal of pinkish trachyte blocks (2.7 m across, 1.0 m, a rounded moulding on top), a toothed slewing ring, two
+    shaped cast-iron cheeks with bolts and an oval hole, the big winding gear (six spokes) and a smaller one, pinion and
+    crank, the riveted black box boom (8.5 m, 50 degrees) with two tie rods from the cheeks to its head, and the
+    chains over the head pulley with a hook block. Origin at the pedestal's centre on the ground; the boom leans
+    towards -z."""
+    m = Model()
+    R, H = 1.35, 1.0
+    ped = lathe([(0.0, 0.0), (R, 0.0), (R, H)], seg=40)
+    ped.metadata["tile"] = 1.0
+    m.add("trachyte_blocks", ped)
+    cap = lathe([(0.0, H), (R + 0.05, H), (R + 0.14, H + 0.06), (R + 0.15, H + 0.16), (R + 0.1, H + 0.24), (R - 0.05, H + 0.28),
+                 (0.0, H + 0.28)], seg=40)
+    cap.metadata["tile"] = 1.0
+    m.add("trachyte_blocks", cap)
+    top = H + 0.28
+    ring = trimesh.creation.annulus(r_min=0.82, r_max=0.98, height=0.1, sections=48).apply_translation((0, top + 0.05, 0))
+    m.add("iron_grey", ring)
+    for k in range(64):                                      # the slewing ring's teeth
+        a = 2 * math.pi * k / 64
+        t = box(0.05, 0.1, 0.04); t.apply_translation((1.0, top + 0.05, 0))
+        m.add("iron_grey", t.apply_transform(trimesh.transformations.rotation_matrix(a, [0, 1, 0])))
+    base = top + 0.1
+    for sx in (-0.3, 0.3):                                   # the two cheeks: a shaped plate, thicker rim, bolts
+        prof = Polygon([(-0.75, 0), (0.85, 0), (0.85, 0.35), (0.55, 0.55), (0.35, 1.1), (0.05, 1.35), (-0.35, 1.3), (-0.6, 0.9),
+                        (-0.75, 0.45)])
+        hole = Polygon([(0.08, 0.3), (0.22, 0.3), (0.22, 0.58), (0.15, 0.66), (0.08, 0.58)])
+        plate = trimesh.creation.extrude_polygon(prof.difference(hole), 0.06)
+        plate.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [0, 1, 0]))
+        plate.apply_transform(trimesh.transformations.rotation_matrix(-math.pi / 2, [1, 0, 0]))
+        m.add("iron_grey", plate.apply_translation((sx - 0.03, base, 0)))
+        for (bz, by) in ((-0.5, 0.3), (-0.3, 0.75), (0.3, 0.12), (0.6, 0.15), (-0.1, 1.05), (0.4, 0.4)):
+            m.add("iron_grey", disc(0.035, 0.03, (sx + (0.04 if sx > 0 else -0.04), base + by, -bz), axis="x", seg=8))
+    m.add("iron_grey", box(0.66, 0.08, 1.5, (0, base + 0.04, -0.05)))                 # bed plate
+    m.add("iron_grey", disc(0.06, 0.9, (0, base + 1.12, 0.15), axis="x", seg=12))     # main axle
+    _gear(m, "iron_grey", (-0.42, base + 1.12, 0.15), 0.7, 0.07, 72, 6)              # the big winding gear
+    _gear(m, "iron_grey", (0.42, base + 0.7, -0.35), 0.46, 0.06, 48, 5)               # the second gear
+    _gear(m, "iron_grey", (-0.42, base + 0.55, -0.45), 0.16, 0.06, 14, 0)             # pinion
+    m.add("iron_grey", disc(0.22, 0.5, (0, base + 0.7, -0.35), axis="x", seg=18))     # winding drum
+    m.add("iron_grey", tube([(-0.55, base + 0.55, -0.45), (-0.75, base + 0.55, -0.45), (-0.75, base + 0.82, -0.6),
+                              (-0.9, base + 0.82, -0.6)], 0.022, 6))                   # crank
+    # the boom: a riveted box girder from the pivot at the cheeks' front foot, 8.5 m at 50 degrees towards -z
+    piv = np.array((0.0, base + 0.35, -0.75))
+    el = math.radians(50)
+    d = np.array((0.0, math.sin(el), -math.cos(el)))
+    L = 8.5
+    head = piv + d * L
+    up = np.array((0.0, math.cos(el), math.sin(el)))
+    for k in range(10):                                      # tapering box, in ten pieces
+        t0, t1 = k / 10, (k + 1) / 10
+        w = 0.34 - 0.14 * (t0 + t1) / 2
+        seg = box(w, w * 1.1, L / 10 + 0.01)
+        Rm = trimesh.transformations.rotation_matrix(el, [1, 0, 0])     # its length (z) along the boom
+        seg.apply_transform(Rm)
+        c = piv + d * L * (t0 + t1) / 2
+        m.add("iron_black", seg.apply_translation(c))
+        for side in (-1, 1):                                 # rivet strips along the flanges
+            m.add("iron_black", tube([tuple(piv + d * L * t0 + up * side * w * 0.55), tuple(piv + d * L * t1 + up * side * w * 0.55)], 0.012, 4))
+    m.add("iron_black", disc(0.09, 0.42, tuple(piv), axis="x", seg=12))                # pivot pin
+    m.add("iron_black", disc(0.14, 0.12, tuple(head + up * 0.05), axis="x", seg=14))   # head pulley
+    for sx in (-0.18, 0.18):                                 # two tie rods from the cheeks' top to the head
+        m.add("iron_black", tube([(sx, base + 1.28, 0.05), tuple(head + np.array((sx * 0.4, 0.1, 0.0)))], 0.02, 6))
+        mid = (np.array((sx, base + 1.28, 0.05)) + head) / 2
+        m.add("iron_black", trimesh.creation.torus(0.06, 0.015, major_sections=10, minor_sections=4)
+              .apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [0, 1, 0])).apply_translation(tuple(mid)))
+    # the chains: from the drum up along the boom to the head, and hanging from the head with a block and hook
+    def chain(p0, p1, sag=0.0, links=40):
+        pts = []
+        for k in range(links + 1):
+            t = k / links
+            q = np.array(p0) * (1 - t) + np.array(p1) * t
+            q[1] -= sag * 4 * t * (1 - t)
+            pts.append(tuple(q))
+        m.add("iron_black", tube(pts, 0.012, 4))
+    chain((0.05, base + 0.9, -0.35), tuple(head + up * 0.12), sag=0.15)
+    hang = head + np.array((0.0, -3.0, 0.4))
+    chain(tuple(head + up * 0.02), tuple(hang), sag=-0.3)
+    chain(tuple(head - d * 0.4), tuple(hang + np.array((0.0, 0.0, 0.3))), sag=-0.4)
+    m.add("iron_black", disc(0.1, 0.06, tuple(hang), axis="x", seg=12))
+    m.add("iron_black", tube([tuple(hang), tuple(hang + np.array((0.0, -0.35, 0.0))), tuple(hang + np.array((0.0, -0.45, 0.1)))], 0.018, 6))
+    return m
+
+
+def kerb_block_yellow() -> Model:
+    """Molo Tagliafico (IMG_4361): the low rounded concrete kerb painted yellow between the lanes and the edge walk,
+    1.0 m long, 0.3 m wide, 0.22 m high. Long side along x."""
+    m = Model()
+    prof = [(-0.15, 0.0), (0.15, 0.0), (0.15, 0.1), (0.1, 0.19), (0.0, 0.22), (-0.1, 0.19), (-0.15, 0.1)]
+    seg = trimesh.creation.extrude_polygon(Polygon(prof), 0.98)
+    seg.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [0, 1, 0]))   # length along x
+    lo, hi = seg.bounds
+    seg.apply_translation((-(lo[0] + hi[0]) / 2, -lo[1], -(lo[2] + hi[2]) / 2))
+    m.add("kerb_yellow", seg)
+    return m
+
+
+
+def _lantern(m: Model, x, y0, z=0.0, r=0.16, h=0.38):
+    """an upright glass lantern on a cast-iron cup, six ribs and a pointed roof (bottom at y0)"""
+    m.add("cast_iron", lathe([(0.05, y0 - 0.06), (0.09, y0 - 0.02), (0.09, y0)], seg=6).apply_translation((x, 0, z)))
+    glass = lathe([(r * 0.6, y0), (r * 0.9, y0 + h * 0.2), (r, y0 + h * 0.85), (r * 0.72, y0 + h)], seg=6, cap_bottom=False, cap_top=False)
+    m.add("lamp_light", glass.apply_translation((x, 0, z)))
+    for k in range(6):
+        a = k * math.pi / 3
+        m.add("cast_iron", tube([(x + r * 0.9 * math.cos(a), y0 + h * 0.2, z + r * 0.9 * math.sin(a)),
+                                 (x + r * math.cos(a), y0 + h * 0.85, z + r * math.sin(a))], 0.008, 4))
+    roof = lathe([(r * 1.2, y0 + h), (r, y0 + h + 0.06), (r * 0.4, y0 + h + 0.16), (0.02, y0 + h + 0.24), (0, y0 + h + 0.26)], seg=6)
+    m.add("cast_iron", roof.apply_translation((x, 0, z)))
+
+
+def lamp_three_lanterns() -> Model:
+    """Molo Tagliafico (IMG_4361): cast-iron lamp of the moorers' island, ornate base, fluted shaft, two lanterns on
+    scrolled arms and a third one on top. ~4.6 m."""
+    m = Model()
+    top = ornate_base(m)
+    fluted_shaft(m, top, 3.5, 0.075, 0.06, rings=(2.2, 3.5))
+    for sx in (-1, 1):
+        arm = spline([(0, 3.35, 0), (sx * 0.22, 3.55, 0), (sx * 0.42, 3.62, 0), (sx * 0.5, 3.6, 0)], 20)
+        m.add("cast_iron", tube(arm, 0.02, 6))
+        m.add("cast_iron", tube(volute(sx * 0.2, 3.4, 0.08, 1.2, math.pi, -sx), 0.012, 5))
+        _lantern(m, sx * 0.5, 3.66)
+    m.add("cast_iron", lathe([(0.05, 3.5), (0.04, 3.9)], seg=12, cap_top=False, cap_bottom=False))
+    _lantern(m, 0.0, 3.96, r=0.18, h=0.42)
+    return m
+
+
+def cabin_ormeggiatori() -> Model:
+    """Molo Tagliafico (IMG_4361): the moorers' prefab cabin, white planks, 6.4 x 2.7 m, 2.7 m high on a low plinth,
+    a glazed door with a small canopy and the ORMEGGIATORI sign above it, windows with brown louvered shutters, a life
+    ring, two antennas and a floodlight on the roof, the flag pole at its corner. Origin at the centre on the ground,
+    the door side towards -z."""
+    m = Model()
+    W, D, H = 6.4, 2.7, 2.7
+    body = box(W, H - 0.15, D, (0, 0.15 + (H - 0.15) / 2, 0)); body.metadata["tile"] = 1.0
+    m.add("plank_white", body)
+    m.add("bin_grey", box(W + 0.04, 0.15, D + 0.04, (0, 0.075, 0)))
+    m.add("stucco_white", box(W + 0.1, 0.1, D + 0.1, (0, H + 0.05, 0)))
+    z0 = -D / 2 - 0.01
+    m.add("wood_dark", box(0.95, 2.1, 0.05, (-0.4, 0.15 + 1.05, z0)))                    # door frame
+    m.add("glass_clear", box(0.7, 1.6, 0.02, (-0.4, 0.15 + 1.25, z0 - 0.02)))
+    m.add("canvas_brown", box(1.3, 0.05, 0.6, (-0.4, 2.45, z0 - 0.3)))                   # canopy
+    m.add("sign_ormeggiatori", uv_quad((0.1, 2.7, z0 - 0.02), (2.3, 2.7, z0 - 0.02), (2.3, 3.05, z0 - 0.02), (0.1, 3.05, z0 - 0.02),
+                                       uv=((1, 1), (0, 1), (0, 0), (1, 0))))
+    for wx in (-2.1, 1.3):                                                                  # windows with shutters
+        m.add("glass_clear", box(0.6, 0.8, 0.02, (wx, 1.65, z0 - 0.01)))
+        for sx in (-0.5, 0.5):
+            sh = box(0.4, 0.9, 0.03, (wx + sx, 1.65, z0 - 0.03)); sh.metadata["tile"] = 1.0
+            m.add("shutter_brown", sh)
+    sh = box(0.03, 0.9, 0.6, (W / 2 + 0.02, 1.65, 0.3)); sh.metadata["tile"] = 1.0
+    m.add("shutter_brown", sh)
+    buoy = trimesh.creation.torus(0.26, 0.06, major_sections=16, minor_sections=6)
+    buoy.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [0, 1, 0])).apply_translation((W / 2 + 0.07, 1.4, -0.6))
+    m.add("lifebuoy", buoy)
+    for ax, az, h in ((-1.6, 0.6, 2.2), (0.8, 0.4, 1.8)):                                    # antennas
+        m.add("silver_iron", tube([(ax, H, az), (ax, H + h, az)], 0.02, 6))
+        for k in range(5):
+            m.add("silver_iron", tube([(ax - 0.4, H + h - 0.1 - k * 0.12, az), (ax + 0.4, H + h - 0.1 - k * 0.12, az)], 0.006, 4))
+    m.add("silver_iron", tube([(-2.9, H, -0.9), (-2.9, H + 2.8, -0.9)], 0.03, 6), box(0.3, 0.22, 0.12, (-2.9, H + 2.9, -0.95)))
+    fx, fz = -W / 2 - 0.25, -D / 2 - 0.25                                                    # the flag pole
+    m.add("silver_iron", tube([(fx, 0, fz), (fx, 7.5, fz)], 0.04, 8))
+    m.add("flag_it", uv_quad((fx, 6.6, fz), (fx + 1.2, 6.6, fz), (fx + 1.2, 7.4, fz), (fx, 7.4, fz), uv=((0, 1), (1, 1), (1, 0), (0, 0))))
+    return m
+
+
+def bins_recycling() -> Model:
+    """Molo Tagliafico (IMG_4361): four wheelie bins in a row, green, blue, beige and dark grey; 0.6 x 0.75 m, 1.05 m.
+    Long row along x, the lids' hinges at +z."""
+    m = Model()
+    for k, mat in enumerate(("bin_green", "bin_blue", "bin_beige", "bin_grey")):
+        x = -0.99 + k * 0.66
+        m.add(mat, box(0.58, 0.95, 0.7, (x, 0.5, 0)), box(0.62, 0.06, 0.76, (x, 1.0, 0.01)))
+        for sx in (-0.22, 0.22):
+            m.add("black_steel", disc(0.1, 0.05, (x + sx, 0.1, 0.32), axis="x", seg=10))
+    return m
+
+
 ASSETS = {
+    "lamp_three_lanterns": lamp_three_lanterns,
+    "cabin_ormeggiatori": cabin_ormeggiatori,
+    "bins_recycling": bins_recycling,
+    "crane_molo": crane_molo,
+    "kerb_block_yellow": kerb_block_yellow,
     "lamp_double_bell_grey": lamp_double_bell_grey,
     "bollard_chain_grey": bollard_chain_grey,
     "banner_screen_napoleone": banner_screen_napoleone,

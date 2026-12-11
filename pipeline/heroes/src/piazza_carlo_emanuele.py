@@ -401,6 +401,168 @@ for pts in _nap_kerb():
     if len(pts) >= 2:
         props.append({"kind": "wall", "x": pts[0][0], "z": pts[0][1], "style": "granite", "pts": pts})
 
+# Molo Tagliafico, the ferry pier (owner's videos IMG_4361, December 2026): its top is a hard plane over the DBGT outline
+# (the walker reaches the edge without sinking where the terrain falls to the sea), and the area draws its own quay
+# walls and granite coping instead of the generic deck (deck_cut_extra). The lanes are concrete slabs with yellow
+# lines; along the north side a walk behind yellow concrete kerbs, iron bollards on the edge, the old hand crane at
+# the end. The moorers' island is raised 15 cm with a granite kerb: their cabin, three-lantern lamps, benches, bins,
+# bollards with chains.
+MOLO = [(3450.3, -603.7), (3450.6, -606.9), (3451.5, -616.1), (3458.8, -614.8), (3458.6, -613.7), (3469.9, -611.6),
+        (3470.6, -615.5), (3471.4, -619.6), (3460.0, -621.7), (3459.9, -621.0), (3452.6, -622.1), (3454.5, -631.9),
+        (3455.2, -635.9), (3536.8, -617.3), (3537.2, -617.3), (3529.9, -585.6), (3451.5, -603.4)]
+MOLO_N = ((3455.2, -635.9), (3536.8, -617.3))       # the north edge (the marina), east end, south edge (the ferry)
+MOLO_E = ((3537.2, -617.3), (3529.9, -585.6))
+MOLO_S = ((3529.9, -585.6), (3451.5, -603.4))
+ISLAND_AXIS = ((3454.0, -621.8), (3503.0, -610.5))
+ISLAND_R = 7.6
+
+
+def molo_poly():
+    from shapely.geometry import Polygon
+    return Polygon(MOLO).buffer(0)
+
+
+def island_poly():
+    from shapely.geometry import LineString, Point
+    a, b = ISLAND_AXIS
+    return LineString([a, b]).buffer(ISLAND_R, cap_style=2).union(Point(b).buffer(ISLAND_R, quad_segs=12)).intersection(molo_poly())
+
+
+_pa, _pb = (3456.0, -612.0), (3531.0, -603.0)            # the pier's long axis, west to east
+_samples = [(_pa[0] + (_pb[0] - _pa[0]) * t, _pa[1] + (_pb[1] - _pa[1]) * t) for t in (0.0, 0.1, 0.2, 0.8, 0.9, 1.0)]
+_gw = sorted(ground(x, z) for x, z in _samples[:3])[1]
+_ge = sorted(ground(x, z) for x, z in _samples[3:])[1]
+PIER_PLANE = {"ring": [list(p_) for p_ in MOLO], "a": list(_pa), "b": list(_pb), "ya": round(_gw, 3), "yb": round(_ge, 3),
+              "hard": True, "name": "molo_tagliafico",
+              "quay": [[MOLO_N[0][0], MOLO_N[0][1], MOLO_N[1][0], MOLO_N[1][1]], [MOLO_E[0][0], MOLO_E[0][1], MOLO_E[1][0], MOLO_E[1][1]],
+                       [MOLO_S[0][0], MOLO_S[0][1], MOLO_S[1][0], MOLO_S[1][1]]]}
+_isl = island_poly()
+ISLAND_PLANE = {"ring": [[round(x, 2), round(z, 2)] for x, z in _isl.exterior.coords[:-1]], "a": list(_pa), "b": list(_pb),
+                "ya": round(_gw + 0.15, 3), "yb": round(_ge + 0.15, 3), "hard": True, "name": "molo_island"}
+
+
+def _plane_y(pl, x, z):
+    (ax, az), (bx, bz) = pl["a"], pl["b"]
+    t = min(1.0, max(0.0, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2)))
+    return pl["ya"] + (pl["yb"] - pl["ya"]) * t
+
+
+def _edge(e, s, d):
+    """s m along edge e from its first point, d m into the pier (the edges run with the pier on their right)"""
+    (x0, z0), (x1, z1) = e
+    L = math.hypot(x1 - x0, z1 - z0)
+    ux, uz = (x1 - x0) / L, (z1 - z0) / L
+    nx, nz = -uz, ux                                 # into the pier
+    return x0 + ux * s + nx * d, z0 + uz * s + nz * d, math.atan2(-ux, -uz), L
+
+
+# the lanes on the pier are concrete; the queue across the forecourt stays asphalt
+from shapely.geometry import Polygon as _Poly, LineString as _Line
+_mp = molo_poly()
+_new = []
+for s_ in surfaces:
+    if s_.get("material") == "asphalt" and _Poly(s_["polygon"]).buffer(0).intersects(_mp):
+        P_ = _Poly(s_["polygon"]).buffer(0)
+        for ring in simple_rings(P_.difference(_mp)):
+            _new.append({**s_, "polygon": ring})
+        for ring in simple_rings(P_.intersection(_mp)):
+            _new.append({**s_, "material": "concrete", "color": "#aeaca6", "polygon": ring})
+    else:
+        _new.append(s_)
+surfaces = _new
+# the walk along the north edge (3.4 m, lighter concrete) and the granite coping all round the open edges
+for e, w in ((MOLO_N, 3.4),):
+    x0, z0, _, L = _edge(e, 6.0, 0.0)
+    pts = [_edge(e, t, 0.45)[:2] for t in (6.0, L - 4.0)] + [_edge(e, t, w)[:2] for t in (L - 4.0, 6.0)]
+    surfaces.append({"material": "concrete", "color": "#c2bfb7", "polygon": [(round(x, 2), round(z, 2)) for x, z in pts]})
+for e in (MOLO_N, MOLO_E, MOLO_S):
+    L = _edge(e, 0, 0)[3]
+    pts = [_edge(e, t, 0.0)[:2] for t in (0.0, L)] + [_edge(e, t, 0.45)[:2] for t in (L, 0.0)]
+    surfaces.append({"material": "granite_slabs", "color": "#d3d0c8", "angle": 0, "polygon": [(round(x, 2), round(z, 2)) for x, z in pts]})
+# yellow lines: along the kerbs of the north walk, and round the end of the island
+for e in (MOLO_N,):
+    L = _edge(e, 0, 0)[3]
+    pts = [_edge(e, t, 3.75)[:2] for t in (7.0, L - 6.0)] + [_edge(e, t, 3.87)[:2] for t in (L - 6.0, 7.0)]
+    surfaces.append({"material": "concrete", "color": "#d8b93c", "polygon": [(round(x, 2), round(z, 2)) for x, z in pts]})
+_c = ISLAND_AXIS[1]
+_arc = _Line([(_c[0] + 11.5 * math.cos(a), _c[1] + 11.5 * math.sin(a)) for a in [math.radians(-80 + k * 8) for k in range(21)]])
+for ring in simple_rings(_arc.buffer(0.07, cap_style=2).intersection(_mp)):
+    surfaces.append({"material": "concrete", "color": "#d8b93c", "polygon": ring})
+# manhole covers on the walk
+for t in (14.0, 34.0, 54.0, 72.0):
+    x, z, _, _ = _edge(MOLO_N, t, 1.9)
+    surfaces.append({"material": "steel_plate", "color": "#6b5546", "angle": 0,
+                     "polygon": [(round(x + dx, 2), round(z + dz, 2)) for dx, dz in ((-0.4, -0.3), (0.4, -0.3), (0.4, 0.3), (-0.4, 0.3))]})
+
+molo_props = []
+
+
+def _pput(asset, x, z, yaw=0.0, top=None, **kw):
+    pl = ISLAND_PLANE if _isl.contains(_Pt(x, z)) else PIER_PLANE
+    y = top if top is not None else _plane_y(pl, x, z)
+    molo_props.append({"asset": asset, "x": round(x, 2), "z": round(z, 2), "yaw": round(yaw, 3),
+                       "dy": round(y + 0.02 - ground(x, z), 3), **kw})
+
+
+# the crane at the north-east corner, its boom over the end
+_cx, _cz, _, _ = _edge(MOLO_N, _edge(MOLO_N, 0, 0)[3] - 2.4, 2.1)
+_ex, _ez = 0.975, 0.224                                   # out of the east end
+_pput("crane_molo", _cx, _cz, math.atan2(-_ex, -_ez))
+# iron bollards on the edges: the north side every 12 m, two at the end, the ferry side every 14 m
+for t in range(6, 80, 12):
+    x, z, yaw, _ = _edge(MOLO_N, t, 0.75); _pput("bitta", x, z, yaw)
+for t in (8.0, 22.0):
+    x, z, yaw, _ = _edge(MOLO_E, t, 0.75); _pput("bitta", x, z, yaw)
+for t in range(8, 78, 14):
+    x, z, yaw, _ = _edge(MOLO_S, t, 0.75); _pput("bitta", x, z, yaw)
+# yellow concrete kerbs between the north walk and the lanes
+_L = _edge(MOLO_N, 0, 0)[3]
+t = 7.5
+while t < _L - 6.0:
+    x, z, yaw, _ = _edge(MOLO_N, t, 3.55); _pput("kerb_block_yellow", x, z, yaw + math.pi / 2)
+    t += 1.0
+# the moorers' island
+_ia, _ib = ISLAND_AXIS
+_iL = math.hypot(_ib[0] - _ia[0], _ib[1] - _ia[1])
+_iu = ((_ib[0] - _ia[0]) / _iL, (_ib[1] - _ia[1]) / _iL)
+_inn = (_iu[1], -_iu[0])                                  # towards the north side
+
+
+def _isle(s, d):
+    return _ia[0] + _iu[0] * s + _inn[0] * d, _ia[1] + _iu[1] * s + _inn[1] * d
+
+
+_south_face = math.atan2(_inn[0], _inn[1])               # -z of an object towards the south lanes
+x, z = _isle(36.5, 3.0); _pput("cabin_ormeggiatori", x, z, _south_face)
+x, z = _isle(31.6, 3.6); _pput("bins_recycling", x, z, _south_face)
+for s in (30.0, 43.0):
+    x, z = _isle(s, -2.0); _pput("lamp_three_lanterns", x, z, _south_face)
+x, z = _isle(_iL + 3.5, 0.0); _pput("lamp_three_lanterns", x, z, _south_face)
+for s in (33.0, 37.0, 41.0):
+    x, z = _isle(s, -5.6); _pput("bench_lungomare", x, z, _south_face + math.pi)
+_ring = [(_ib[0] + 7.0 * math.cos(a), _ib[1] + 7.0 * math.sin(a)) for a in [math.radians(-100 + k * 20) for k in range(11)]]
+for k, (x, z) in enumerate(_ring):
+    _pput("bollard_chain_grey", x, z, 0.0, **({"chain_to_next": True} if k < len(_ring) - 1 else {}))
+props += molo_props
+# the island's granite kerb, and the pier's quay walls down into the water
+_kr = list(_isl.exterior.coords)
+_kp = []
+for (x0, z0), (x1, z1) in zip(_kr, _kr[1:]):
+    n = max(1, int(math.hypot(x1 - x0, z1 - z0) // 1.5))
+    for k in range(n):
+        x, z = x0 + (x1 - x0) * k / n, z0 + (z1 - z0) * k / n
+        _kp.append([round(x, 2), round(z, 2), round(_plane_y(PIER_PLANE, x, z) - 0.2, 3), round(_plane_y(ISLAND_PLANE, x, z) + 0.025, 3)])
+_kp.append(list(_kp[0]))
+props.append({"kind": "wall", "x": _kp[0][0], "z": _kp[0][1], "style": "granite", "pts": _kp})
+for e in (MOLO_N, MOLO_E, MOLO_S):
+    L = _edge(e, 0, 0)[3]
+    pts = []
+    for k in range(int(L // 2) + 2):
+        tt = min(k * 2.0, L)
+        x, z, _, _ = _edge(e, tt, 0.0)
+        pts.append([round(x, 2), round(z, 2), -1.6, round(_plane_y(PIER_PLANE, x, z) + 0.03, 3)])
+    props.append({"kind": "wall", "x": pts[0][0], "z": pts[0][1], "style": "granite", "pts": pts})
+
 hero = {
     "id": "piazza_carlo_emanuele",
     "name": "Piazza Carlo Emanuele III e lungomare",
@@ -415,7 +577,8 @@ hero = {
     "trees": trees,
     "props": props,
     "surfaces": surfaces,
-    "planes": [MEDIAN_PLANE, NAP_PLANE],
+    "planes": [MEDIAN_PLANE, NAP_PLANE, ISLAND_PLANE, PIER_PLANE],
+    "deck_cut_extra": [MOLO],
     "sources": SRC,
 }
 out = Path(__file__).resolve().parent.parent / "piazza_carlo_emanuele.json"

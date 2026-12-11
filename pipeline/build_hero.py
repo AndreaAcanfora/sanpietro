@@ -634,6 +634,8 @@ def main():
             for g in getattr(zone, "geoms", [zone]):
                 if g.geom_type == "Polygon" and g.area > 4:
                     deck_cut.append([[round(x, 2), round(z, 2)] for x, z in g.exterior.coords[:-1]])
+        # whole decks an area draws itself, faces included (Molo Tagliafico: its own quay walls and coping)
+        deck_cut += [[[round(x, 2), round(z, 2)] for x, z in ring] for ring in hero.get("deck_cut_extra", [])]
         props = []
         for p in hero.get("props", []):
             px, py = to_utm(p["x"], p["z"])

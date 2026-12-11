@@ -1,5 +1,50 @@
 [
  {
+  "name": "lamp_three_lanterns",
+  "triangles": 4234,
+  "size_m": [
+   1.38,
+   4.64,
+   0.68
+  ]
+ },
+ {
+  "name": "cabin_ormeggiatori",
+  "triangles": 628,
+  "size_m": [
+   6.81,
+   7.5,
+   3.36
+  ]
+ },
+ {
+  "name": "bins_recycling",
+  "triangles": 416,
+  "size_m": [
+   2.6,
+   1.03,
+   0.79
+  ]
+ },
+ {
+  "name": "crane_molo",
+  "triangles": 7412,
+  "size_m": [
+   3.0,
+   8.41,
+   7.82
+  ]
+ },
+ {
+  "name": "kerb_block_yellow",
+  "triangles": 24,
+  "size_m": [
+   0.98,
+   0.22,
+   0.3
+  ]
+ },
+ {
   "name": "lamp_double_bell_grey",
   "triangles": 8448,
   "size_m": [

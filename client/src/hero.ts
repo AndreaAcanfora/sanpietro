@@ -15,7 +15,10 @@ export interface HeroProp {
 }
 export interface Raise { ring: [number, number][]; a: [number, number]; b: [number, number]; h: number; floor?: number; lift?: number; planes?: RampPlane[] }
 /** a ramp: tilted plane over ring, height ya at a to yb at b */
-export interface RampPlane { ring: [number, number][]; a: [number, number]; b: [number, number]; ya: number; yb: number; cut?: boolean; lift?: number }
+export interface RampPlane { ring: [number, number][]; a: [number, number]; b: [number, number]; ya: number; yb: number; cut?: boolean; lift?: number;
+  /** quay edges [x0, z0, x1, z1] over deep water: the terrain within 2.5 m of them is sunk below the sea, so the slope
+   * between the pier's top and the sea floor stays under water and under the paving (Molo Tagliafico) */
+  quay?: [number, number, number, number][] }
 
 export interface Hero {
   id: string; name: string; x: number; z: number; exclude: number; excl?: [number, number, number][]; glb: string | null; trees: (HeroTree & { species?: string })[];

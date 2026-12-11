@@ -243,6 +243,11 @@ export class Editor {
       for (const [u0, w0, u1, w1] of st.walls) { const a = local(u0, w0), b = local(u1, w1); shapes.push({ x0: a.x, z0: a.z, x1: b.x, z1: b.z, top }); }
     } else if (it.asset.startsWith('pot_')) {
       shapes.push({ ...local(0, 0), r: 0.36, top });
+    } else if (it.asset === 'crane_molo') {                  // the old crane: its round stone pedestal
+      shapes.push({ ...local(0, 0), r: 1.45, top: p.y + 1.3 });
+    } else if (it.asset === 'cabin_ormeggiatori') {          // the cabin's walls (the flag pole makes it tall)
+      shapes.push(...boxSegments(p.x, p.z, p.yaw, [-3.2, -1.35], [3.2, 1.35], p.y + 2.8));
+      shapes.push({ ...local(-3.45, -1.6), r: 0.06, top: p.y + 7.5 });
     } else if (it.asset === 'planter_round_palm') {          // the pot, not the fronds above it
       shapes.push({ ...local(0, 0), r: 0.5, top: p.y + 0.6 });
     } else if (it.asset === 'monument_carlo_emanuele') {    // the basin ring and the pedestal, not the statue
