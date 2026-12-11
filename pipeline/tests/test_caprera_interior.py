@@ -22,7 +22,7 @@ def test_caprera_interior_decodes_and_validates(tmp_path):
     # deck floor + walled perimeter keep the walker in, registered only while inside
     assert meta["interior"] is True and meta["y"] == 17.619
     kinds = [next(k for k in ("box", "poly", "floor", "deck") if k in sh) for sh in meta["collide"]]
-    assert kinds == ["deck", "deck", "poly"]
+    assert kinds == ["deck", "deck", "poly", "box", "box"]  # + stanzino wall segments
     assert meta["collide"][2]["bottom"] == 0 and meta["collide"][2]["top"] == 2.7
     # Planner 5D wedge plan (Danilo's design, about 29 m2): long straight
     # bottom side, short top, long diagonal descending right, short right
@@ -40,5 +40,17 @@ def test_caprera_interior_decodes_and_validates(tmp_path):
                  "A02_parete_diagonale_3", "A02_parete_diagonale_5",
                  "A02_parete_destra_bagno", "A01_parete_inferiore_lilla",
                  "A02_parete_appendice_sud", "A02_parete_sinistra",
-                 "A04_soffitto_planner", "A03_pavimento_planner"):
+                 "A04_soffitto_planner", "A03_pavimento_planner",
+                 # stanzino fornelli (~1 m2 appendix, far right on entry /
+                 # right of the TV): enclosed, open doorway, V4 burners in
+                 "A10_stanzino_fornelli_parete_ovest",
+                 "A10_stanzino_fornelli_parete_est",
+                 "A10_stanzino_fornelli_architrave",
+                 "A10_stanzino_fornelli_soffitto",
+                 "F08_piano_cottura_corpo", "F08_bruciatore",
+                 # bathroom has no door (Danilo's video): open entry only
+                 "B44_ingresso_aperto_bagno_senza_porta"):
         assert wall in names, wall
+
+    # no bathroom door leaf; ceiling underside at 2.70 m (Danilo)
+    assert not any("porta_bagno" in n or "anta_bagno" in n for n in names)

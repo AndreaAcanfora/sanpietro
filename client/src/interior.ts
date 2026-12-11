@@ -65,10 +65,10 @@ export class CapreraInterior {
     this.prompt.hidden = true;
     this.prompt.addEventListener('click', () => void this.interact());
     document.body.appendChild(this.prompt);
-    // ceiling lights for the room, created now (adding lights later rebuilds shaders) at zero
-    for (const [lx, lz] of [[1.8, 1.8], [4.5, 1.6], [6.8, 2.4], [9.1, 2.9]] as const) {
+    // ceiling lights for the room (ceiling underside 2.70 m, Danilo; last one in the stanzino fornelli), created now (adding lights later rebuilds shaders) at zero
+    for (const [lx, lz] of [[1.8, 1.8], [4.5, 1.6], [6.8, 2.4], [9.1, 2.9], [0.96, 3.97]] as const) {
       const light = new THREE.PointLight(0xffe6c4, 0, 14, 1.6);
-      light.position.set(CAPRERA.origin[0] + lx, CAPRERA.floorY + 2.45, CAPRERA.origin[1] + lz);
+      light.position.set(CAPRERA.origin[0] + lx, CAPRERA.floorY + 2.55, CAPRERA.origin[1] + lz);
       d.scene.add(light);
       this.lights.push(light);
     }
