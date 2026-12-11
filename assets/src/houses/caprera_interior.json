@@ -2,7 +2,7 @@
   "name": "Via Caprera 51a, interno (stanza di Danilo)",
   "x": 3325.0,
   "z": -825.0,
-  "y": 80.0,
+  "y": 17.619,
   "yaw": 0.0,
   "interior": true,
   "collide": [
@@ -31,7 +31,7 @@
   "sources": [
     {
       "photo": "own:Danilo, five videos of the room, 10 December 2026, CC BY-SA 4.0",
-      "note": "Interior modelled from Danilo's videos (gym/gaming, power rack/sofa, kitchen, machines), merged into one room with his layout corrections. Stored base64 beside the house spec because binary files cannot be pushed from the contributor tooling, like the clean textures; decoded at publish time. Optimised for the game (about 119k triangles, textures capped at 512 px) from the detailed 639k-triangle model. Placed at y=80 above the house and shown only while the player is inside, entered through the Via Caprera 51a doors."
+      "note": "Interior modelled from Danilo's videos (gym/gaming, power rack/sofa, kitchen, machines), reassembled from the V2-V5 step models with his layout corrections: door left of the rack, shoe rack/hoodies, power rack and bench left of the red sofa on the same straight wall, posters on the other wall, shelves above the TV flush to the straight TV/left/fridge wall. Sofa-zone detail from Danilo's floor-plan image where it does not conflict with the videos (rounded sofa/chaise with seams, white full-face helmet, orange-grey striped cushion, grey bolster with blue ends diagonal on the chaise, white controller on the seat); video objects such as the bench, floral cushion and orange bolster are kept. Stored base64 beside the house spec because binary files cannot be pushed from the contributor tooling, like the clean textures; decoded at publish time. Optimised for the game (about 128k triangles, textures capped at 512 px) from the detailed model. Placed at ground level inside the house footprint (floor y=17.619, the house model's ground height), drawn only while the player is inside, entered through the Via Caprera 51a doors; not in the sky."
     }
   ]
 }

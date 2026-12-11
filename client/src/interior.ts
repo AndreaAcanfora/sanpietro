@@ -1,16 +1,20 @@
 import * as THREE from 'three';
-import type { Models } from './models';
+import { modelShapes, type Models } from './models';
+import type { Colliders } from './colliders';
+import type { Decks } from './decks';
 import type { Player } from './player';
 
 /**
  * Entering a house: Via Caprera 51a (Danilo's ochre house). The two granite-framed doors by the
  * corner of the right facade (assets/src/houses/caprera.json, edge [6, 0], door centres at
  * s 1.55/2.86 m from corner vertex 6) lead into Danilo's room, modelled from his videos and
- * published as the interior model via_caprera_51a_interno, placed at y = 80 above the house and
- * drawn only while the player is inside. F (or the touch button, or X on a pad) by the doors
- * enters; F by the room's door leaves, back on the street in front of the doors. The room's floor
- * is a deck and its walls are collide segments with a bottom, both from the model's collide
- * shapes, so the walker stays in the room and passers-by below are unaffected.
+ * published as the interior model via_caprera_51a_interno, placed at ground level inside the
+ * house footprint (floor y = 17.619, the house model's ground height; it used to fly at y = 80)
+ * and drawn only while the player is inside. F (or the touch button, or X on a pad) by the doors
+ * enters; F by the room's door leaves, back on the street in front of the doors. The room is
+ * larger than the footprint, so while inside the exterior house model is hidden and the interior's
+ * deck/perimeter collision replaces the house outline collision (registered only while inside, so
+ * the street outside is unaffected); leaving restores both.
  */
 export const CAPRERA = {
   slug: 'via_caprera_51a_interno',
@@ -21,7 +25,7 @@ export const CAPRERA = {
   doorS: 2.2,                             // middle of the two doors, metres from the corner
   // the interior model placement (caprera_interior.json): origin, floor height, room size
   origin: [3325, -825] as const,
-  floorY: 80,
+  floorY: 17.619,   // house ground height (published via_caprera_51a y), not the sky
   room: [13.53, 10.18] as const,
 };
 
@@ -43,7 +47,7 @@ export function capreraNear(pos: { x: number; y: number; z: number }, inside: bo
     return Math.hypot(pos.x - s.x, pos.z - s.z) < 2.2 && Math.abs(pos.y - s.y) < 3;
   }
   const d = capreraDoorFront();
-  return Math.hypot(pos.x - d.x, pos.z - d.z) < 2.6 && pos.y < CAPRERA.floorY - 10;
+  return Math.hypot(pos.x - d.x, pos.z - d.z) < 2.6 && Math.abs(pos.y - (CAPRERA.floorY + 1.7)) < 3;
 }
 
 export class CapreraInterior {
@@ -52,7 +56,8 @@ export class CapreraInterior {
   private lights: THREE.PointLight[] = [];
   private busy = false;
 
-  constructor(private d: { player: Player; models: Models; scene: THREE.Scene; touch: boolean }) {
+  constructor(private d: { player: Player; models: Models; scene: THREE.Scene; touch: boolean;
+    terrain: { colliders: Colliders; decks: Decks } }) {
     this.prompt = document.createElement('button');
     this.prompt.id = 'interior-prompt';
     this.prompt.hidden = true;
@@ -75,6 +80,25 @@ export class CapreraInterior {
     }, true);
   }
 
+  /** interior deck/perimeter collision only while inside; the house outline collision is
+   *  suspended meanwhile (the room extends past the footprint), and restored on leaving */
+  private setCollision(inside: boolean): void {
+    const room = this.d.models.models.find((mm) => mm.slug === CAPRERA.slug);
+    const house = this.d.models.models.find((mm) => mm.slug === 'via_caprera_51a');
+    if (inside) {
+      if (room) {
+        const { segments, decks } = modelShapes(room);
+        this.d.terrain.colliders.set(`model:${CAPRERA.slug}`, segments);
+        this.d.terrain.decks.set(`model:${CAPRERA.slug}`, decks);
+      }
+      this.d.terrain.colliders.remove('model:via_caprera_51a');
+    } else {
+      this.d.terrain.colliders.remove(`model:${CAPRERA.slug}`);
+      this.d.terrain.decks.remove(`model:${CAPRERA.slug}`);
+      if (house) this.d.terrain.colliders.set('model:via_caprera_51a', modelShapes(house).segments);
+    }
+  }
+
   /** per frame: the prompt by the doors, in or out */
   update(): void {
     const near = capreraNear(this.d.player.pos, this.inside);
@@ -94,7 +118,9 @@ export class CapreraInterior {
       if (this.inside) {
         const d = capreraDoorFront();
         this.inside = false;
+        this.setCollision(false);
         this.d.models.setShown(CAPRERA.slug, false);
+        this.d.models.setShown('via_caprera_51a', true);
         for (const l of this.lights) l.intensity = 0;
         // back on the street, facing the doors
         this.d.player.fly = false;
@@ -105,7 +131,9 @@ export class CapreraInterior {
         if (!m) return false;
         await this.d.models.update(m.x, m.z);
         this.inside = true;
+        this.setCollision(true);
         this.d.models.setShown(CAPRERA.slug, true);
+        this.d.models.setShown('via_caprera_51a', false);   // exterior shell would occlude the room
         for (const l of this.lights) l.intensity = 18;
         const s = capreraSpawn();
         this.d.player.fly = false;

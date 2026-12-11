@@ -287,6 +287,7 @@ async function main() {
   scene.add(community.group);
   if (community.treeExclusions.length) trees.setExclusions([...heroes.exclusions, ...napoleoneTrees, ...community.treeExclusions]);
   for (const m of community.models) {                                                // walls and steps of the models
+    if (m.interior) continue;   // interior collision is registered only while inside (interior.ts)
     const { segments, raises, decks } = modelShapes(m);
     if (segments.length) terrain.colliders.set(`model:${m.slug}`, segments);
     if (raises.length) terrain.addRaises(raises);
@@ -687,7 +688,7 @@ async function main() {
   });
   const driving = drive;
   // Via Caprera 51a: F by the doors enters Danilo's room, F by its door leaves (interior.ts)
-  const interior = new CapreraInterior({ player, models: community, scene, touch });
+  const interior = new CapreraInterior({ player, models: community, scene, touch, terrain });
   boatDrive = new GozzoDrive(drivable, {
     player, camera, heightAt: (x, z) => terrain.heightAt(x, z),
     sync: (b) => { terrain.decks.set(b.name, b.floors); terrain.colliders.set(b.name, [...b.walls, ...b.circles]); },

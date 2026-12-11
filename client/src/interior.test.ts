@@ -6,11 +6,16 @@ describe('Via Caprera 51a interior entry', () => {
     const d = capreraDoorFront();
     // doors are 2.2 m along the right facade from corner vertex 6, prompt 1.1 m out in the street
     expect(Math.hypot(d.x - CAPRERA.corner[0], d.z - CAPRERA.corner[1])).toBeCloseTo(Math.hypot(2.2, 1.1), 1);
-    expect(capreraNear({ x: d.x, y: 18, z: d.z }, false)).toBe(true);
-    expect(capreraNear({ x: d.x + 20, y: 18, z: d.z }, false)).toBe(false);
+    expect(capreraNear({ x: d.x, y: CAPRERA.floorY + 1.7, z: d.z }, false)).toBe(true);
+    expect(capreraNear({ x: d.x + 20, y: CAPRERA.floorY + 1.7, z: d.z }, false)).toBe(false);
     // the far end of the facade (where the doors were before) does not trigger entry
     const far = { x: CAPRERA.corner[0] + CAPRERA.along[0] * 10.5, z: CAPRERA.corner[1] + CAPRERA.along[1] * 10.5 };
-    expect(capreraNear({ x: far.x, y: 18, z: far.z }, false)).toBe(false);
+    expect(capreraNear({ x: far.x, y: CAPRERA.floorY + 1.7, z: far.z }, false)).toBe(false);
+  });
+
+  it('sits at ground level inside the house, not flying in the sky', () => {
+    expect(CAPRERA.floorY).toBe(17.619);   // published via_caprera_51a ground y
+    expect(CAPRERA.floorY).toBeLessThan(25);
   });
 
   it('spawns inside the room facing into it, and only there can you leave', () => {

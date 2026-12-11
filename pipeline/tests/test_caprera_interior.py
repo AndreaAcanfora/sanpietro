@@ -18,8 +18,9 @@ def test_caprera_interior_decodes_and_validates(tmp_path):
     meta = json.loads((SPECS / "caprera_interior.json").read_text())
     assert validate_model(meta, glb) == []
     assert glb_triangles(glb) < 150_000
-    # placed above the house, drawn only inside; deck floor + walled perimeter keep the walker in
-    assert meta["interior"] is True and meta["y"] == 80.0
+    # at ground level inside the house footprint (house ground y), drawn only inside;
+    # deck floor + walled perimeter keep the walker in, registered only while inside
+    assert meta["interior"] is True and meta["y"] == 17.619
     kinds = [next(k for k in ("box", "poly", "floor", "deck") if k in sh) for sh in meta["collide"]]
     assert kinds == ["deck", "box"]
     assert meta["collide"][1]["bottom"] == 0 and meta["collide"][1]["top"] == 2.7

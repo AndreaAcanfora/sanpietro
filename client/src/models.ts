@@ -19,7 +19,7 @@ export interface PlacedModel {
   /** boxes [x0, z0, x1, z1] in the model's frame where generated building geometry and outlines are hidden:
    * the building this model replaces, still in the published world until the next world release */
   hide?: [number, number, number, number][];
-  /** a room interior placed above its building: drawn only while the player is inside (interior.ts) */
+  /** a room interior at ground level inside its building: drawn only while the player is inside (interior.ts) */
   interior?: boolean;
   /** radius (m) around the origin where the trees found in the LiDAR are not drawn */
   clear_trees?: number;
@@ -192,7 +192,7 @@ export class Models {
       const have = this.loaded.get(m.slug);
       // small models (cars, furniture) stop being drawn a few hundred metres away; big ones
       // (the lighthouse, whole buildings) stay visible across the bay
-      if (have?.obj) have.obj.visible = m.interior ? !!have.shown : d < have.view;
+      if (have?.obj) have.obj.visible = m.interior ? !!have.shown : have.shown !== false && d < have.view;
       if (have && d > Models.DROP) {
         this.loaded.delete(m.slug);
         if (have.obj) {
