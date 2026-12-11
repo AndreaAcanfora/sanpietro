@@ -136,10 +136,10 @@ export class Gozzo {
     this.wake = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 14), wakeMat);
     this.wake.rotation.x = -Math.PI / 2; this.wake.position.set(0, 0.06, 12.5); g.add(this.wake);
     // gangway from the quay (starboard side, amidships) down to the deck
-    const gang = box(g, 2.6, 0.06, 0.62, 2.95, (QUAY + DECK) / 2 + 0.03, 1.2, teak, 0, 0);
+    const gang = box(g, 4.6, 0.06, 0.9, 3.5, (QUAY + DECK) / 2 + 0.03, 0.2, teak, 0, 0);
     gang.rotation.z = -Math.atan2(QUAY - DECK, 2.6);
-    for (const dz of [-0.28, 0.28]) {
-      const hand = box(g, 2.6, 0.04, 0.04, 2.95, (QUAY + DECK) / 2 + 0.62, 1.2 + dz, steel);
+    for (const dz of [-0.42, 0.42]) {
+      const hand = box(g, 4.6, 0.04, 0.04, 3.5, (QUAY + DECK) / 2 + 0.62, 0.2 + dz, steel);
       hand.rotation.z = gang.rotation.z;
     }
 
@@ -171,8 +171,8 @@ export class Gozzo {
     qseg(-48, -2.2); qseg(2.2, 48);   // gap where the gangway lands
     // gangway ramp: from the quay edge to the deck
     this.floors.push({
-      ring: [w(5.4, 0.82), w(1.65, 0.82), w(1.65, 1.58), w(5.4, 1.58)],
-      a: w(5.4, 1.2), b: w(1.65, 1.2), ya: 1.45, yb: DECK, ceiling: false,
+      ring: [w(5.8, -0.5), w(1.2, -0.5), w(1.2, 0.9), w(5.8, 0.9)],
+      a: w(5.8, 0.2), b: w(1.2, 0.2), ya: 1.45, yb: DECK, ceiling: false,
     });
     // hull sides solid (gap where the gangway lands), transom, cabin, benches, table
     const seg = (x0: number, z0: number, x1: number, z1: number, top = 2.2) => {
@@ -182,7 +182,7 @@ export class Gozzo {
     for (let i = 0; i < SEC.length - 1; i++) {
       const [z0, hb0] = SEC[i], [z1, hb1] = SEC[i + 1];
       seg(-(hb0 - 0.18), z0, -(hb1 - 0.18), z1);                            // port
-      if (!(z0 > 0.6 && z1 < 2.6)) seg(hb0 - 0.18, z0, hb1 - 0.18, z1);    // starboard, gap at gangway
+      if (!(z0 > -0.5 && z1 < 3)) seg(hb0 - 0.18, z0, hb1 - 0.18, z1);    // starboard, gap at gangway
     }
     seg(-1.37, 5.6, 1.37, 5.6);
     seg(-1.15, -3.0, 1.15, -3.0, DECK + 1.7); seg(-1.15, -0.4, 1.15, -0.4, DECK + 1.7);
