@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { partsOf, propInstances, type InstancedTemplate } from './instances';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { BASE } from './world';
@@ -250,6 +251,24 @@ export function libraryAsset(name: string, night: { value: number }): Promise<TH
     library.set(name, p);
   }
   return p.then((s) => s.clone());
+}
+
+const templates = new Map<string, Promise<InstancedTemplate>>();
+
+/** Like libraryAsset, but the copy is drawn instanced (instances.ts): an empty proxy to place, rotate and hide, with
+ * an invisible box of the asset's size. For the many fixed objects of the detailed areas. */
+export function libraryInstance(name: string, night: { value: number }): Promise<THREE.Object3D> {
+  let t = templates.get(name);
+  if (!t) {
+    t = libraryAsset(name, night).then((lod) => {
+      const levels = (lod as unknown as THREE.LOD).levels ?? [];
+      const hiRoot = levels[0]?.object ?? lod, loRoot = levels[1]?.object;
+      const box = new THREE.Box3().setFromObject(hiRoot);
+      return { hi: partsOf(hiRoot, true), lo: loRoot ? partsOf(loRoot, false) : [], box };
+    });
+    templates.set(name, t);
+  }
+  return t.then((tt) => propInstances.proxy(name, tt));
 }
 
 // ----------------------------------------------------------------------------- bark and leaves
