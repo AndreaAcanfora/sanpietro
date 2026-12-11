@@ -10,7 +10,7 @@ import { carClass, CarModel } from './car/model';
 import { rider, STEP, type CarPose, type Step } from './car/steal';
 import { passengerClip, passengerRoot, type RidePose } from './car/seats';
 import type { Fleet } from './car/fleet';
-import { DELAY, Track, type CarAt } from './interp';
+import { Track, type CarAt } from './interp';
 
 /** another player's car while they steal it, drive it or get out: its model, where their poses put it (interp.ts) */
 interface RemoteCar {
@@ -29,7 +29,7 @@ interface Remote {
   cur: { x: number; y: number; z: number; h: number; s: number };
   /** vertical speed, from the drawn height (jumps, dives) */
   vy: number;
-  /** the pose in force at the moment drawn (DELAY ago) */
+  /** the pose in force at the moment drawn (a little in the past: Track.delay) */
   target?: PoseMsg;
   /** their poses, drawn a little in the past between two of them (interp.ts) */
   track: Track;
@@ -127,12 +127,12 @@ export class RemotePlayers {
     const r = this.list.get(id);
     if (!r) return;
     const now = performance.now();
-    const before = r.track.sample(now - DELAY);
+    const before = r.track.sample(now - r.track.delay);
     r.track.push(p, now);
     if (!r.target) { r.target = p; r.cur = { x: p.x, y: p.y, z: p.z, h: p.h, s: p.s }; r.root.visible = true; }
     // a pose that came late changes where they are drawn now (they were carried on past their last one): the
     // difference fades out in update() instead of a jump
-    const after = r.track.sample(now - DELAY);
+    const after = r.track.sample(now - r.track.delay);
     if (before && after && !r.track.jumped) {
       r.err.x += before.x - after.x; r.err.y += before.y - after.y; r.err.z += before.z - after.z;
       if (before.car && after.car) { r.carErr.x += before.car.x - after.car.x; r.carErr.y += before.car.y - after.car.y; r.carErr.z += before.car.z - after.car.z; }
@@ -299,9 +299,10 @@ export class RemotePlayers {
     this.animT += dt;
     const k = 1 - Math.exp(-dt * 14);   // frame-rate independent smoothing of the speed (animation)
     const fade = Math.exp(-dt * 10);    // a late pose's correction, gone in a few tenths of a second
-    const rt = performance.now() - DELAY;
+    const now = performance.now();
     for (const r of this.list.values()) {
-      const at = r.track.sample(rt);
+      r.track.adapt(dt * 1000);
+      const at = r.track.sample(now - r.track.delay);
       if (!at) continue;
       const p = at.pose;
       r.target = p;

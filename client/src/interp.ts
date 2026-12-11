@@ -9,13 +9,18 @@ import type { PoseMsg } from './sync';
  * Each pose carries the sender's clock (ts, ms); SenderClock maps it to ours, so the time between two poses is the
  * time between their sending, not between their arrival. Senders only send when something changed: a long gap
  * before a pose means they stood still meanwhile, and their last pose is held until just before the new one.
+ *
+ * The server sends the poses of far players less often (server/src/index.ts, interest management): each track
+ * learns how often its poses come while the player moves, and draws them further in the past when that is seldom.
  */
 export const DELAY = 100;          // ms in the past the others are drawn
 export const EXTRA = 250;          // ms they are carried on past their last pose
 const GAP = 200;                   // ms between two poses that means they stood still in between
 const STEP = 66;                   // ms between two poses while moving (the senders' rate, at least)
 const JUMP = 15;                   // m: a longer move between two poses is a teleport (born again, a long jump)
-const KEEP = 1500;                 // ms of poses kept before the moment drawn
+const KEEP = 1500;                 // ms of poses kept before the moment drawn (more when they come seldom)
+const RUN = 60;                    // m/s: faster than this between two poses is a teleport too
+const moving = (p: PoseMsg) => p.s > 0.1 || (!!p.car && Math.abs(p.car.v) > 0.1);
 
 /** maps a sender's clock to ours: the lowest offset seen (the fastest delivery), creeping up slowly */
 export class SenderClock {
@@ -46,6 +51,10 @@ export class Track {
   /** the last pose was a teleport (or came after reset()): drawn there at once, not slid to */
   jumped = false;
   private fresh = false;
+  /** the usual time between their poses while they move (ms): STEP near us, more far away */
+  iv = STEP;
+  /** how far in the past they are drawn (ms): DELAY, more when their poses come seldom (adapt()) */
+  delay = DELAY;
 
   get empty() { return this.snaps.length === 0; }
   get last(): PoseMsg | undefined { return this.snaps[this.snaps.length - 1]?.p; }
@@ -53,26 +62,37 @@ export class Track {
   /** the next pose starts afresh (born again: no sliding from where they died) */
   reset() { this.fresh = true; }
 
+  /** a gap between two poses longer than this means they stood still */
+  private get gap() { return Math.max(GAP, this.iv * 2.5); }
+
   push(p: PoseMsg, arrival: number) {
     let t = this.clock.map(p.ts, arrival);
     const prev = this.snaps[this.snaps.length - 1];
     if (prev) {
       if (t <= prev.t) t = prev.t + 1;
-      if (this.fresh || Math.hypot(p.x - prev.p.x, p.z - prev.p.z) > JUMP || Math.abs(p.y - prev.p.y) > JUMP) {
+      const gap = t - prev.t, far = JUMP + RUN * gap / 1000;
+      if (this.fresh || Math.hypot(p.x - prev.p.x, p.z - prev.p.z) > far || Math.abs(p.y - prev.p.y) > far) {
         this.snaps = [];
         this.jumped = true;
         this.fresh = false;
-      } else if (t - prev.t > GAP && t - STEP > prev.t) {
-        this.snaps.push({ t: t - STEP, p: prev.p });    // still until just before
+      } else {
+        if (gap < 2000 && moving(prev.p)) this.iv += (Math.max(STEP / 2, gap) - this.iv) * (gap > this.iv ? 0.5 : 0.25);
+        if (gap > this.gap && t - this.iv > prev.t) this.snaps.push({ t: t - this.iv, p: prev.p });   // still until just before
       }
     }
     this.snaps.push({ t, p });
     // the old ones: keep two before the moment drawn, at least
-    const old = arrival - DELAY - KEEP;
+    const old = arrival - this.delay - KEEP;
     while (this.snaps.length > 2 && this.snaps[1].t < old) this.snaps.shift();
   }
 
-  /** where they are drawn at time `rt` (ours, ms: now - DELAY) */
+  /** move the delay towards what the poses' rate needs, slowly (time drawn runs at most 30% slower or faster) */
+  adapt(dtMs: number) {
+    const want = Math.max(DELAY, this.iv * 1.2 + 20), d = want - this.delay;
+    this.delay += Math.sign(d) * Math.min(Math.abs(d), 0.3 * dtMs);
+  }
+
+  /** where they are drawn at time `rt` (ours, ms: now - delay) */
   sample(rt: number): Sample | undefined {
     const s = this.snaps;
     if (!s.length) return undefined;
@@ -83,8 +103,8 @@ export class Track {
       // before the first pose, or past the last one: carried on with the last velocity for a while
       const out: Sample = { x: a.p.x, y: a.p.y, z: a.p.z, h: a.p.h, car: carAt(a.p), pose: a.p };
       const b = s[i - 1];
-      if (rt > a.t && b && a.t - b.t <= GAP && (a.p.s > 0.1 || (a.p.car && Math.abs(a.p.car.v) > 0.1))) {
-        const dt = Math.min(rt - a.t, EXTRA) / (a.t - b.t);
+      if (rt > a.t && b && a.t - b.t <= this.gap && moving(a.p)) {
+        const dt = Math.min(rt - a.t, Math.max(EXTRA, this.iv)) / (a.t - b.t);
         out.x += (a.p.x - b.p.x) * dt; out.y += (a.p.y - b.p.y) * dt; out.z += (a.p.z - b.p.z) * dt;
         out.h += Math.max(-0.5, Math.min(0.5, ang(b.p.h, a.p.h) * dt));
         if (out.car && sameCar(a.p, b.p)) {

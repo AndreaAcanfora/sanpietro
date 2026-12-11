@@ -60,6 +60,9 @@ const IP_REMOVES = 40;    // removals of island objects per hour per network add
 const IP_ADDS = 120;      // new objects per hour per network address
 const IP_CONNS = 6;       // open connections per network address
 const POSE_MS = 45;       // at most ~20 poses a second per connection; extra ones are dropped
+// interest management: a pose goes every time to the players within NEAR m, at most every MID_MS to those within
+// MID m, every FAR_MS to the rest (the minimap); a pose at rest always goes (it may be their last for a while)
+const NEAR = 250, MID = 800, MID_MS = 250, FAR_MS = 1000;
 const MAX_MSG = 32_000;   // bytes; larger messages are ignored
 const MAX_ADDED = 5000;
 const MAX_CARS = 400;     // cars left by the players that are remembered (the oldest is forgotten: back where it was parked)
@@ -205,11 +208,36 @@ export class Island extends DurableObject<Env> {
     if (b === undefined) { b = !!(ws.deserializeAttachment() as Att | null)?.bin; this.bins.set(ws, b); }
     return b;
   }
-  /** a player's pose to everybody else: in binary to the games that read it, as JSON to the older ones */
-  private broadcastPose(att: Att, except?: WebSocket) {
-    const pose = att.pose!;
+  /** where each player is (their last pose), kept in memory; read from the connection once after waking up */
+  private where = new WeakMap<WebSocket, { x: number; z: number } | null>();
+  private whereOf(ws: WebSocket) {
+    let p = this.where.get(ws);
+    if (p === undefined) { const a = ws.deserializeAttachment() as Att | null; p = a?.pose ? { x: a.pose.x, z: a.pose.z } : null; this.where.set(ws, p); }
+    return p;
+  }
+  /** when each player was last sent each far player's pose (interest management) */
+  private sentAt = new WeakMap<WebSocket, Map<string, number>>();
+  /** how often (ms) a pose at x, z goes to the player of `ws`: 0 every time */
+  private every(ws: WebSocket, x: number, z: number) {
+    const at = this.whereOf(ws);
+    if (!at) return 0;                              // not in the game yet: everything
+    const d = Math.hypot(x - at.x, z - at.z);
+    return d < NEAR ? 0 : d < MID ? MID_MS : FAR_MS;
+  }
+  /** a player's pose to everybody else: in binary to the games that read it, as JSON to the older ones; to the
+   * far ones only now and then, unless it is a pose at rest or `all` */
+  private broadcastPose(att: Att, except?: WebSocket, all = false) {
+    const pose = att.pose!, now = Date.now();
+    const rest = all || (pose.s < 0.05 && (!pose.car || Math.abs(pose.car.v) < 0.05));
     let json: string | undefined, bin: ArrayBuffer | undefined;
     for (const ws of this.ctx.getWebSockets()) if (ws !== except) {
+      const every = rest ? 0 : this.every(ws, pose.x, pose.z);
+      if (every) {
+        let sent = this.sentAt.get(ws);
+        if (!sent) this.sentAt.set(ws, sent = new Map());
+        if (now - (sent.get(att.id) ?? 0) < every) continue;
+        sent.set(att.id, now);
+      }
       try {
         if (this.wantsBin(ws)) ws.send(bin ??= encodePose(pose as WirePose, att.id));
         else ws.send(json ??= JSON.stringify({ t: 'pose', id: att.id, ...pose }));
@@ -393,6 +421,7 @@ export class Island extends DurableObject<Env> {
       const held = this.seats.seatOf(att.id);
       if (held) { att.pose.ride = { id: held.car, seat: held.seat }; delete att.pose.e; delete att.pose.q; }
       att.f.pose = { x: p.x, y: p.y, z: p.z };
+      this.where.set(ws, { x: p.x, z: p.z });
       // health comes back on its own a while after the last hit (combat.ts regen): applied here, on the
       // poses that arrive anyway, and told to everybody when the whole number changes
       const hpNow = Math.round(regen(att.f, now));
@@ -407,7 +436,7 @@ export class Island extends DurableObject<Env> {
       att.peace = !!(msg as { on?: boolean }).on;
       if (att.pose) att.pose.peace = att.peace;
       ws.serializeAttachment(att);
-      if (att.joined && att.pose) this.broadcastPose(att, ws);
+      if (att.joined && att.pose) this.broadcastPose(att, ws, true);
       return;
     }
     if (msg.t === 'time') {                         // the admin sets the time of day; in a private server, anybody
