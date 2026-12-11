@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Circle, Segment } from './colliders';
 import type { Pt, Surface } from './decks';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 /**
  * A Mediterranean gozzo (11.2 m x 3.7 m, the proportions of the classic Sorrento gozzo) moored on the
@@ -59,7 +60,9 @@ function cyl(g: THREE.Group, r0: number, r1: number, h: number, x: number, y: nu
   mesh.castShadow = true; g.add(mesh); return mesh;
 }
 
-export class Gozzo {
+export interface DrivableBoat { name:string; at:{x:number;z:number;yaw:number}; group:THREE.Group; floors:Surface[]; walls:Segment[]; circles:Circle[]; deckY:number; len:number; beam:number; helm:[number,number]; wheel?:THREE.Mesh; prop?:THREE.Mesh; wake?:THREE.Mesh; refresh():void; }
+export class Gozzo implements DrivableBoat {
+  name='gozzo'; deckY=DECK; len=11.2; beam=3.7; helm:[number,number]=[0.75,0.55];
   group = new THREE.Group();
   at = { ...BOAT_AT };
   wheel?: THREE.Mesh;
@@ -164,12 +167,12 @@ export class Gozzo {
     // you step onto the gangway instead of sinking through the sloped terrain under the texture.
     // s metres along the pier from (3490,-631.5), d metres towards the land (south).
     const q = (s: number, d: number): Pt => [3489.2 + 0.9763 * s - 0.2166 * d, -627.7 + 0.2166 * s + 0.9763 * d];
-    this.floors.push({ ring: [q(-48, -0.6), q(48, -0.6), q(48, 14), q(-48, 14)], y: 1.45 });
+    this.floors.push({ ring: [q(-70, -0.6), q(175, -0.6), q(175, 14), q(-70, 14)], y: 1.45 });
     const qseg = (s0: number, s1: number) => {
       const [ax, az] = q(s0, -0.6), [bx, bz] = q(s1, -0.6);
       this.walls.push({ x0: ax, z0: az, x1: bx, z1: bz, top: 1.45 });
     };
-    qseg(-48, -2.2); qseg(2.2, 48);   // gap where the gangway lands
+    for(const [a,b] of [[-70,-59],[-53,-45],[-39,-31],[-25,-17],[-11,-3],[3,11],[17,25],[31,39],[45,53],[59,67],[73,81],[87,95],[101,109],[115,123],[129,137],[143,151],[157,165],[168,175]] as const) qseg(a,b); // gaps at gangways
     // gangway ramp: from the quay edge to the deck
     this.floors.push({
       ring: [w(5.8, -0.5), w(1.2, -0.5), w(1.2, 0.9), w(5.8, 0.9)],
@@ -197,10 +200,50 @@ export class Gozzo {
   }
 }
 
+/** External GLB boats (runtime-loaded; binary GLBs cannot go through the snapshot push).
+ *  Fishing trawler, sailboat and speedboat by vinish.dev, CC BY 4.0 (https://vinish.dev/free-3d-models/);
+ *  centre-console fishing boat CC0 via 3dassets.dev. Deck/colliders/gangway are ours, like the gozzo. */
+export class ExternalBoat implements DrivableBoat {
+  group=new THREE.Group(); floors:Surface[]=[]; walls:Segment[]=[]; circles:Circle[]=[];
+  constructor(public name:string, public at:{x:number;z:number;yaw:number}, url:string,
+              public len:number, public beam:number, public deckY:number, waterline:number) {
+    this.group.position.set(at.x,0,at.z); this.group.rotation.y=at.yaw; this.group.name=name;
+    // gangway plank to starboard (towards the quay when moored bow-east along it)
+    const gang=box(this.group,7,0.06,0.9,beam/2+3,(1.45+deckY)/2+0.03,0.2,mat(0xb08954,0.8));
+    gang.rotation.z=-Math.atan2(1.45-deckY,4.6);
+    fetch(import.meta.env.BASE_URL + url).then(r=>r.text()).then(async(txt)=>{
+      const bin=atob(txt.trim()); const bytes=new Uint8Array(bin.length);
+      for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+      const g=await new GLTFLoader().parseAsync(bytes.buffer,'');
+      const inner=g.scene; const bb=new THREE.Box3().setFromObject(inner); const size=bb.getSize(new THREE.Vector3());
+      const s=len/Math.max(size.x,size.z); inner.scale.setScalar(s);
+      const bb2=new THREE.Box3().setFromObject(inner); const c=bb2.getCenter(new THREE.Vector3());
+      inner.position.set(-c.x,-waterline,-c.z); inner.rotation.y=Math.PI; // bow (+z in the file) to -z
+      inner.traverse((o)=>{ if(o instanceof THREE.Mesh){o.castShadow=true;o.receiveShadow=true;} });
+      this.group.add(inner);
+    }).catch(()=>{ /* offline: deck/colliders still work */ });
+    this.refresh();
+  }
+  helm:[number,number]=[0.4,0.6];
+  refresh(){
+    this.floors=[];this.walls=[];this.circles=[];
+    const w=(x:number,z:number):Pt=>{const c=Math.cos(this.at.yaw),s=Math.sin(this.at.yaw);
+      return [this.at.x+x*c+z*s,this.at.z-x*s+z*c];};
+    const hb=this.beam/2-0.15, hl=this.len/2-0.3;
+    this.floors.push({ring:[w(-hb,-hl),w(hb,-hl),w(hb,hl),w(-hb,hl)],y:this.deckY});
+    this.floors.push({ring:[w(this.beam/2+7,-0.5),w(hb,-0.5),w(hb,0.9),w(this.beam/2+7,0.9)],
+      a:w(this.beam/2+7,0.2),b:w(hb,0.2),ya:1.45,yb:this.deckY,ceiling:false});
+    const seg=(x0:number,z0:number,x1:number,z1:number,top=this.deckY+1.1)=>{const[ax,az]=w(x0,z0),[bx,bz]=w(x1,z1);
+      this.walls.push({x0:ax,z0:az,x1:bx,z1:bz,top});};
+    seg(-hb,-hl,-hb,hl); seg(-hb,hl,hb,hl); seg(-hb,-hl,hb,-hl);
+    seg(hb,-hl,hb,-0.6); seg(hb,1.0,hb,hl); // starboard gap at gangway
+  }
+}
+
 interface BoatDeps {
   player: { pos: THREE.Vector3; yaw: number; stick: { x: number; y: number } };
   heightAt: (x: number, z: number) => number;
-  sync: (b: Gozzo) => void;          // publish decks + colliders at the new position
+  sync: (b: DrivableBoat) => void;          // publish decks + colliders at the new position
   camera: THREE.PerspectiveCamera;
 }
 
@@ -222,13 +265,14 @@ export class GozzoDrive {
   private pads: HTMLDivElement;
   private audio?: { ctx: AudioContext; osc: OscillatorNode; gain: GainNode };
 
-  constructor(private boat: Gozzo, private deps: BoatDeps) {
+  private boat: DrivableBoat;
+  constructor(private boats: DrivableBoat[], private deps: BoatDeps) { this.boat=boats[0];
     const mk = (css: string) => { const el = document.createElement('div'); el.style.cssText = css; document.body.append(el); return el; };
     this.prompt = document.createElement('button');
     this.prompt.textContent = '⚓ Guida la barca (F)';
     this.prompt.style.cssText = 'position:fixed;left:50%;bottom:176px;transform:translateX(-50%);z-index:30;display:none;' +
       'padding:10px 16px;border-radius:999px;border:0;background:rgba(10,40,70,.85);color:#fff;font-size:16px';
-    this.prompt.onclick = () => { if (!this.driving && !this.nearHelm() && this.inWaterNearBoat()) this.climbAboard(); else this.toggle(); };
+    this.prompt.onclick = () => { this.pick(); if (!this.driving && !this.nearHelm() && this.inWaterNearBoat()) this.climbAboard(); else this.toggle(); };
     document.body.append(this.prompt);
     this.hud = mk('position:fixed;left:50%;bottom:120px;transform:translateX(-50%);z-index:30;display:none;' +
       'padding:6px 14px;border-radius:999px;background:rgba(0,0,0,.55);color:#fff;font-size:15px');
@@ -241,27 +285,29 @@ export class GozzoDrive {
     addEventListener('keydown', (e) => {
       this.keys.add(e.code);
       if (e.code === 'KeyF' && this.driving) this.toggle();
-      else if (e.code === 'KeyF' && this.nearHelm()) this.toggle();
-      else if (e.code === 'KeyF' && this.inWaterNearBoat()) this.climbAboard();
+      else if (e.code === 'KeyF') { this.pick();
+        if (this.nearHelm()) this.toggle(); else if (this.inWaterNearBoat()) this.climbAboard(); }
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
   }
 
+  private pick(){ if(this.driving) return; const p=this.deps.player.pos;
+    this.boat=[...this.boats].sort((a,b)=>Math.hypot(p.x-a.at.x,p.z-a.at.z)-Math.hypot(p.x-b.at.x,p.z-b.at.z))[0]; }
   private helmWorld(): [number, number] {
-    const { x, z, yaw } = this.boat.at, c = Math.cos(yaw), s = Math.sin(yaw);
-    return [x + 0.75 * c + 0.55 * s, z - 0.75 * s + 0.55 * c];
+    const { x, z, yaw } = this.boat.at, c = Math.cos(yaw), s = Math.sin(yaw), [hx,hz]=this.boat.helm;
+    return [x + hx * c + hz * s, z - hx * s + hz * c];
   }
   /** swimming beside the hull: close enough to grab the rail and climb aboard */
   private inWaterNearBoat() {
     const p = this.deps.player.pos, b = this.boat.at;
-    return p.y < 0.7 && Math.hypot(p.x - b.x, p.z - b.z) < 7.5;
+    return p.y < 0.7 && Math.hypot(p.x - b.x, p.z - b.z) < this.boat.len/2 + 2.5;
   }
   private climbAboard() {
     const b = this.boat.at, c = Math.cos(b.yaw), s = Math.sin(b.yaw), p = this.deps.player;
     // onto the aft deck, by the swim platform ladder
-    p.pos.x = b.x + 0.8 * c + 4.6 * s;
-    p.pos.z = b.z - 0.8 * s + 4.6 * c;
-    p.pos.y = DECK + 1.8;
+    const az=this.boat.len/2-1.2; p.pos.x = b.x + 0.8 * c + az * s;
+    p.pos.z = b.z - 0.8 * s + az * c;
+    p.pos.y = this.boat.deckY + 1.8;
     p.yaw = b.yaw;
   }
   private nearHelm() {
@@ -291,6 +337,7 @@ export class GozzoDrive {
 
   update(dt: number) {
     this.t += dt;
+    if(!this.driving) this.pick();
     const b = this.boat;
     const board = !this.driving && !this.nearHelm() && this.inWaterNearBoat();
     this.prompt.textContent = board ? '🧗 Sali a bordo (F)' : '⚓ Guida la barca (F)';
@@ -318,13 +365,13 @@ export class GozzoDrive {
       const dx = -Math.sin(b.at.yaw) * this.speed * dt, dz = -Math.cos(b.at.yaw) * this.speed * dt;
       const nx = b.at.x + dx, nz = b.at.z + dz;
       // grounding: the bow and stern must stay in water deep enough
-      const bow: [number, number] = [nx - Math.sin(b.at.yaw) * 5, nz - Math.cos(b.at.yaw) * 5];
-      const stern: [number, number] = [nx + Math.sin(b.at.yaw) * 5, nz + Math.cos(b.at.yaw) * 5];
+      const hl=b.len/2-0.5; const bow: [number, number] = [nx - Math.sin(b.at.yaw) * hl, nz - Math.cos(b.at.yaw) * hl];
+      const stern: [number, number] = [nx + Math.sin(b.at.yaw) * hl, nz + Math.cos(b.at.yaw) * hl];
       if (this.deps.heightAt(...bow) < 0.1 && this.deps.heightAt(...stern) < 0.1) { b.at.x = nx; b.at.z = nz; }
       else this.speed *= 0.4;
       // the helmsman stands at the wheel and looks where she points
       const [hx, hz] = this.helmWorld(), p = this.deps.player;
-      p.pos.x = hx; p.pos.z = hz; p.pos.y = DECK + 1.8; p.yaw = b.at.yaw;
+      p.pos.x = hx; p.pos.z = hz; p.pos.y = b.deckY + 1.8; p.yaw = b.at.yaw;
       const knots = Math.abs(this.speed) * 1.944;
       this.hud.textContent = `⚓ ${knots.toFixed(1)} nodi · joystick: su gas, giù freno/retro, ai lati timone · 🚪 scendi`;
       if (this.audio) this.audio.osc.frequency.value = 55 + Math.abs(this.throttle) * 85 + Math.abs(this.speed) * 4;
@@ -351,14 +398,13 @@ export class GozzoDrive {
     }
     if (this.driving) {
       // chase camera behind and above the boat, like the car: on a phone the helm view was unusable
-      const back = 24, up = 13;
+      const back = Math.max(20,b.len*2.1), up = Math.max(11,b.len*1.15);
       const cx = b.at.x + Math.sin(b.at.yaw) * back, cz = b.at.z + Math.cos(b.at.yaw) * back;
       const cam = this.deps.camera;
       cam.position.set(cx, up, cz);
       cam.lookAt(b.at.x - Math.sin(b.at.yaw) * 4, 1.2, b.at.z - Math.cos(b.at.yaw) * 4);
     }
-    b.refresh();
-    this.deps.sync(b);
+    for(const bb of this.boats){ if(bb!==b){bb.group.position.set(bb.at.x,0,bb.at.z);bb.group.rotation.y=bb.at.yaw;} bb.refresh(); this.deps.sync(bb); }
   }
 }
 
@@ -366,14 +412,19 @@ export class GozzoDrive {
  * The quay face in front of the gozzo, rebuilt as a proper vertical wall: the terrain under the
  * port texture slopes, so the waterline showed a ramp instead of a 90-degree quay wall.
  */
+/** water-side ring along the quay wall, to carve protruding terrain/texture below water */
+export function quayBasin(): Pt[] {
+  const q=(s:number,d:number):Pt=>[3489.2+0.9763*s-0.2166*d,-627.7+0.2166*s+0.9763*d];
+  return [q(-70,-0.35),q(175,-0.35),q(175,-20),q(-70,-20)];
+}
 export function quayWall(): THREE.Group {
   const g = new THREE.Group();
   const yaw = Math.atan2(-55, -12.2);
-  g.position.set(3489.2, 0, -627.7); g.rotation.y = yaw; g.name = 'quay-wall';
+  g.position.set(3540.4, 0, -616.4); g.rotation.y = yaw; g.name = 'quay-wall';
   const concrete = mat(0xb9b3a8, 0.9), dark = mat(0x6e6a62, 0.95), coping = mat(0xcac3b6, 0.85);
-  box(g, 0.6, 4.6, 96, 0, -0.95, 0, concrete);            // vertical face, from below water to the deck
-  box(g, 0.66, 0.55, 96, 0, -0.18, 0, dark);              // waterline band
-  box(g, 0.85, 0.22, 96, 0, 1.42, 0, coping);              // coping stones along the edge
-  for (let i = -5; i <= 5; i++) box(g, 0.64, 4.6, 0.09, 0, -0.95, i * 8.7, dark);  // expansion joints
+  box(g, 0.6, 4.6, 245, 0, -0.95, 0, concrete);            // vertical face, from below water to the deck
+  box(g, 0.66, 0.55, 245, 0, -0.18, 0, dark);              // waterline band
+  box(g, 0.85, 0.22, 245, 0, 1.42, 0, coping);              // coping stones along the edge
+  for (let i = -9; i <= 9; i++) box(g, 0.64, 4.6, 0.09, 0, -0.95, i * 8.7, dark);  // expansion joints
   return g;
 }

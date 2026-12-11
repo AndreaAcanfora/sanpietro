@@ -38,7 +38,7 @@ import { cycleAt, sunMarks } from './cycle';
 import { Terrain } from './terrain';
 import { createWater } from './water';
 import { Ferry } from './ferry';
-import { Gozzo, GozzoDrive, quayWall } from './boat';
+import { Gozzo, GozzoDrive, ExternalBoat, quayWall, quayBasin, type DrivableBoat } from './boat';
 import { Fleet } from './car/fleet';
 import { Driving } from './car/drive';
 import { Navigator } from './navigator';
@@ -209,19 +209,35 @@ async function main() {
   let boatDrive: GozzoDrive | undefined;
   scene.add(gozzo.group);
   scene.add(quayWall());
+  terrain.addBasin(quayBasin(), -5.5, 2, 1.4);
   terrain.decks.set('gozzo', gozzo.floors);
   terrain.colliders.set('gozzo', [...gozzo.walls, ...gozzo.circles]);
   // no generic boats: a dozen gozzi moored around the port instead
   const boats = new Boats([]);
+  const drivable: DrivableBoat[] = [gozzo];
   for (const [gx, gz, gy] of [
-    [3462, -552, 0.4], [3436, -528, -0.3], [3552, -612, 1.2], [3586, -656, 1.0], [3402, -496, 0.2],
-    [3524, -496, -0.5], [3608, -552, 0.9], [3376, -612, 1.4], [3652, -704, 1.1], [3446, -706, -1.2],
-    [3568, -724, 0.3], [3348, -548, 0.8],
+    [3436, -647, -1.35], [3669, -595, -1.35], [3463, -641, -1.35], [3477, -638, -1.35], [3559, -619, -1.35], [3573, -616, -1.35], [3586, -613, -1.35], [3600, -610, -1.35],
   ] as const) {
     const extra = new Gozzo({ x: gx, z: gz, yaw: gy });
-    scene.add(extra.group);
-    terrain.colliders.set(`gozzo-${gx}`, [...extra.walls, ...extra.circles]);
+    scene.add(extra.group); drivable.push(extra);
   }
+  // external GLB boats, all drivable like the gozzo; trawler/sailboat/speedboat by vinish.dev (CC BY 4.0),
+  // centre-console CC0. Moored bow-east along the quay (gangway to the quay) and around the port.
+  const EXT: [string, string, number, number, number, number, number, number][] = [
+    // name, url, len, beam, deckY, waterline, x, z  (yaw east along quay for the first of each type)
+    ['peschereccio', 'boats/fishing-boat.glb.b64', 11.9, 4.55, 1.5, 1.3, 3504, -632],
+    ['peschereccio', 'boats/fishing-boat.glb.b64', 11.9, 4.55, 1.5, 1.3, 3518, -628],
+    ['vela', 'boats/sailboat.glb.b64', 8.45, 2.8, 1.1, 1.85, 3532, -625],
+    ['vela', 'boats/sailboat.glb.b64', 8.45, 2.8, 1.1, 1.85, 3545, -622],
+    ['motoscafo', 'boats/speedboat.glb.b64', 6.44, 2.3, 0.8, 0.55, 3614, -607],
+    ['motoscafo', 'boats/speedboat.glb.b64', 6.44, 2.3, 0.8, 0.55, 3627, -604],
+    ['console', 'boats/centre-console.glb.b64', 7.99, 2.57, 0.9, 0.5, 3641, -601],
+    ['console', 'boats/centre-console.glb.b64', 7.99, 2.57, 0.9, 0.5, 3655, -598],
+  ];
+  EXT.forEach(([name, url, len, beam, deckY, wl, x, z], i) => {
+    const b = new ExternalBoat(`${name}-${i}`, { x, z, yaw: -1.35 }, url, len, beam, deckY, wl);
+    scene.add(b.group); drivable.push(b);
+  });
   scene.add(walls.group, trees.group, boats.group);
   const heroes = new Heroes(wallMat, daynight.lamps);
   await heroes.init();
@@ -669,9 +685,9 @@ async function main() {
     online: sync ? () => sync.connected : undefined,
   });
   const driving = drive;
-  boatDrive = new GozzoDrive(gozzo, {
+  boatDrive = new GozzoDrive(drivable, {
     player, camera, heightAt: (x, z) => terrain.heightAt(x, z),
-    sync: (b) => { terrain.decks.set('gozzo', b.floors); terrain.colliders.set('gozzo', [...b.walls, ...b.circles]); },
+    sync: (b) => { terrain.decks.set(b.name, b.floors); terrain.colliders.set(b.name, [...b.walls, ...b.circles]); },
   });
   // Paolino's race (mission.ts): talk to him by the ferry, statue -> La Caletta against the clock
   const race = new RaceMission({
@@ -1259,7 +1275,7 @@ async function main() {
     readyToEnter();
   }
   frame();
-  (window as unknown as { __game: unknown }).__game = { player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, fleet, drive: driving, boatDrive, gozzo, gamepads, navigator: nav, bigmap, npcs };
+  (window as unknown as { __game: unknown }).__game = { player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, fleet, drive: driving, boatDrive, gozzo, drivable, gamepads, navigator: nav, bigmap, npcs };
 }
 
 main().catch((e) => {
