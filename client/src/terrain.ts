@@ -461,6 +461,20 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
         if (t.heights[i] > top && raiseAt([r], x, z, t.heights[i]) !== 0) { t.heights[i] = top; changed = true; }
       }
     }
+    for (const pl of this.planes) {                  // quay edges: the terrain near them sinks below the sea
+      for (const [qx0, qz0, qx1, qz1] of pl.quay ?? []) {
+        const W = 2.5;
+        const c0 = Math.max(0, Math.floor((Math.min(qx0, qx1) - W - x0) / step)), c1 = Math.min(n - 1, Math.ceil((Math.max(qx0, qx1) + W - x0) / step));
+        const r0 = Math.max(0, Math.floor((Math.min(qz0, qz1) - W - zTop) / step)), r1 = Math.min(n - 1, Math.ceil((Math.max(qz0, qz1) + W - zTop) / step));
+        const ex = qx1 - qx0, ez = qz1 - qz0, L2 = ex * ex + ez * ez || 1e-9;
+        for (let row = r0; row <= r1; row++) for (let col = c0; col <= c1; col++) {
+          const x = x0 + col * step, z = zTop + row * step, i = row * n + col;
+          const u = Math.min(1, Math.max(0, ((x - qx0) * ex + (z - qz0) * ez) / L2));
+          if (Math.hypot(x - (qx0 + ex * u), z - (qz0 + ez * u)) > W) continue;
+          if (t.heights[i] > -1.5) { t.heights[i] = -1.5; changed = true; }
+        }
+      }
+    }
     for (const pl of this.planes) {
       const xs = pl.ring.map((p) => p[0]), zs = pl.ring.map((p) => p[1]);
       const pad = step * 1.5;
