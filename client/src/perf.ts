@@ -12,6 +12,9 @@ export class DynamicResolution {
 
   constructor(private min = 0.55, private window = 45) {}
 
+  /** at the lowest scale: the frames are still too long (quality.ts lowers the tier) */
+  get atMin() { return this.scale <= this.min + 1e-9; }
+
   /** Feed one frame's duration (seconds). Returns the new scale when it changed, else undefined. */
   frame(dt: number): number | undefined {
     this.frames++;

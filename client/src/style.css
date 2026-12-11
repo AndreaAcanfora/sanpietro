@@ -283,6 +283,7 @@ body.touch.driving #t-reload, body.touch.driving #t-car { display: none; }
 #server-bar button, #p-server button, #p-social button { padding: 6px 14px; border-radius: 999px; border: 1px solid #fff5;
   background: #0006; color: #fff; font: 600 13px system-ui; cursor: pointer; }
 #server-bar button:hover, #p-server button:hover, #p-social button:hover { background: #f0c27a; color: #1a1207; border-color: #f0c27a; }
+#p-social button.active { background: rgba(240,194,122,.55); border-color: #f0c27a; }
 #server-label { padding: 0 4px; white-space: nowrap; }
 #server-join { display: flex; gap: 6px; align-items: center; }
 #server-join[hidden] { display: none; }
