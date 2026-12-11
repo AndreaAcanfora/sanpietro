@@ -3,8 +3,9 @@
  * render scale cannot hold the frame rate), or chosen in the pause menu, or forced with ?quality=low|medium|high.
  *
  * medium is the game as it always was; low saves the phone's battery and the old laptop's frame rate; high adds
- * what a strong graphics card affords: a sharper shadow map, the post-processing (bloom on lamps, windows and
- * the sun's glints, colour grading: post.ts) and the light of the sky itself (skyenv.ts).
+ * what a strong graphics card affords: cascaded shadow maps (cascades.ts; a sharper single map on tablets), the
+ * post-processing (bloom on lamps, windows and the sun's glints, colour grading: post.ts) and the sky's reflections
+ * in glass and metal (skyenv.ts).
  */
 export type Tier = 'low' | 'medium' | 'high';
 export type Choice = Tier | 'auto';
@@ -18,15 +19,17 @@ export interface TierSpec {
   pixelCap: number;
   /** bloom and colour grading (post.ts) */
   post: boolean;
-  /** light and reflections from the sky (skyenv.ts) */
+  /** the sky's reflections in glass and metal (skyenv.ts) */
   ibl: boolean;
+  /** three shadow maps over the view instead of one around the player (cascades.ts) */
+  cascades: boolean;
 }
 
 export function tierSpec(t: Tier, coarse: boolean): TierSpec {
   switch (t) {
-    case 'low': return { shadowMap: 1024, pixelCap: 1.25, post: false, ibl: false };
-    case 'medium': return { shadowMap: coarse ? 1024 : 1536, pixelCap: coarse ? 1.5 : 1.75, post: false, ibl: false };
-    case 'high': return { shadowMap: coarse ? 1536 : 2048, pixelCap: coarse ? 1.5 : 1.75, post: true, ibl: true };
+    case 'low': return { shadowMap: 1024, pixelCap: 1.25, post: false, ibl: false, cascades: false };
+    case 'medium': return { shadowMap: coarse ? 1024 : 1536, pixelCap: coarse ? 1.5 : 1.75, post: false, ibl: false, cascades: false };
+    case 'high': return { shadowMap: coarse ? 1536 : 2048, pixelCap: coarse ? 1.5 : 1.75, post: true, ibl: true, cascades: !coarse };
   }
 }
 

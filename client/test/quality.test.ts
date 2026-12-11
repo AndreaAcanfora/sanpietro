@@ -23,9 +23,10 @@ describe('detectTier', () => {
 
 describe('tierSpec', () => {
   it('medium is the game as it was', () => {
-    expect(tierSpec('medium', false)).toEqual({ shadowMap: 1536, pixelCap: 1.75, post: false, ibl: false });
-    expect(tierSpec('medium', true)).toEqual({ shadowMap: 1024, pixelCap: 1.5, post: false, ibl: false });
-    expect(tierSpec('high', false)).toMatchObject({ post: true, ibl: true });
+    expect(tierSpec('medium', false)).toEqual({ shadowMap: 1536, pixelCap: 1.75, post: false, ibl: false, cascades: false });
+    expect(tierSpec('medium', true)).toEqual({ shadowMap: 1024, pixelCap: 1.5, post: false, ibl: false, cascades: false });
+    expect(tierSpec('high', false)).toMatchObject({ post: true, ibl: true, cascades: true });
+    expect(tierSpec('high', true).cascades).toBe(false);
   });
 });
 

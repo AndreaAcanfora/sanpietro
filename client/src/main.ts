@@ -38,6 +38,7 @@ import { DynamicResolution } from './perf';
 import { detectTier, gpuName, storeChoice, storedChoice, TIER_NAMES, TierGuard, TIERS, tierSpec, type Choice, type Tier } from './quality';
 import { Post } from './post';
 import { SkyEnvironment } from './skyenv';
+import { Cascades } from './cascades';
 import { FpsCounter } from './fps';
 import { blendHours, loadTimePreference, nextTimePreference, preferenceHours, storeTimePreference, TIME_MODES, type TimePreference } from './time-mode';
 import { cycleAt, sunMarks } from './cycle';
@@ -184,14 +185,22 @@ async function main() {
   }
   if (devMode && params.has('time')) clockStart.hours = Number(params.get('time'));
   const daynight = new DayNight(scene, sky, sun, hemi, renderer, fog, clockStart);
-  // the sky's own light on the high tier (skyenv.ts)
+  // the sky's reflections in glass and metal on the high tier (skyenv.ts)
   let skyEnv: SkyEnvironment | undefined;
   const useSkyLight = (on: boolean) => {
-    if (on && !skyEnv) skyEnv = new SkyEnvironment(renderer, sky);
-    else if (!on && skyEnv) { skyEnv.dispose(scene); skyEnv = undefined; }
-    daynight.hemiScale = skyEnv ? SkyEnvironment.HEMI : 1;
+    if (on && !skyEnv) skyEnv = new SkyEnvironment(renderer, sky, scene);
+    else if (!on && skyEnv) { skyEnv.dispose(); skyEnv = undefined; }
   };
   useSkyLight(tierSpec(tier, coarse).ibl);
+  // cascaded shadows on the high tier (cascades.ts): they replace the sun's single shadow map
+  let cascades: Cascades | undefined;
+  const useCascades = (on: boolean) => {
+    if (on && !cascades && renderer.shadowMap.enabled) cascades = new Cascades(scene, camera, tierSpec(tier, coarse).shadowMap);
+    else if (!on && cascades) { cascades.dispose(sun); cascades = undefined; }
+    cascades?.resize(tierSpec(tier, coarse).shadowMap);
+    renderer.shadowMap.needsUpdate = true;
+  };
+  useCascades(tierSpec(tier, coarse).cascades);
   if (params.has('speed')) { daynight.cycle = false; daynight.speed = Number(params.get('speed')); }
 
   const world = await loadJSON<World>('world.json');
@@ -1104,6 +1113,7 @@ async function main() {
     if (spec.post && !post) post = new Post(renderer, scene, camera);
     else if (!spec.post && post) { post.dispose(); post = undefined; }
     useSkyLight(spec.ibl);
+    useCascades(spec.cascades);
     fit(true);
     renderPause();
   };
@@ -1267,7 +1277,7 @@ async function main() {
       if ((timePref === 'auto' || inPrivate()) && delta < 0.02) { timeBlend = false; applyShared(); }
     }
     daynight.update(dt, t, camera);
-    skyEnv?.update(daynight.sunDir, scene);
+    skyEnv?.update(daynight.sunDir);
     water.mesh.position.set(Math.round(player.pos.x / 2) * 2, 0, Math.round(player.pos.z / 2) * 2);   // the grid's step
     water.update(t, daynight.lightDir, daynight.horizon, sun.intensity / 2.4, daynight.night.value);
     // under water: blue-green haze instead of the sky, darker at night and deeper down
@@ -1284,6 +1294,7 @@ async function main() {
     sky.position.copy(camera.position);
     shotFx.update(dt);
     frameNo++;
+    cascades?.update(sun, daynight.lightDir, topCam ?? camera);
     if (renderer.shadowMap.enabled && sun.castShadow && frameNo % 2 === 0) renderer.shadowMap.needsUpdate = true;
     if (post) post.draw(topCam ?? camera, daynight.night.value);
     else renderer.render(scene, topCam ?? camera);
@@ -1342,7 +1353,7 @@ async function main() {
     readyToEnter();
   }
   frame();
-  (window as unknown as { __game: unknown }).__game = { post: () => post, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, fleet, drive: driving, boatDrive, gozzo, drivable, gamepads, navigator: nav, bigmap, npcs };
+  (window as unknown as { __game: unknown }).__game = { post: () => post, cascades: () => cascades, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, fleet, drive: driving, boatDrive, gozzo, drivable, gamepads, navigator: nav, bigmap, npcs };
 }
 
 main().catch((e) => {
