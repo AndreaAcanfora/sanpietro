@@ -35,8 +35,6 @@ import { previewAsset } from './preview';
 import { Mode, Player } from './player';
 import { Gamepads, mountPadSettings, type PadAction } from './gamepad';
 import { DynamicResolution } from './perf';
-import { detectTier, gpuName, storeChoice, storedChoice, TIER_NAMES, TierGuard, TIERS, tierSpec, type Choice, type Tier } from './quality';
-import { Post } from './post';
 import { FpsCounter } from './fps';
 import { blendHours, loadTimePreference, nextTimePreference, preferenceHours, storeTimePreference, TIME_MODES, type TimePreference } from './time-mode';
 import { cycleAt, sunMarks } from './cycle';
@@ -119,12 +117,7 @@ async function main() {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance',
     reversedDepthBuffer: !params.has('logdepth'), logarithmicDepthBuffer: params.has('logdepth') });
   const coarse = matchMedia('(pointer: coarse)').matches || params.has('touch');
-  // graphics quality (quality.ts): the player's choice, or what this device affords
-  const device = globalThis.navigator as globalThis.Navigator & { deviceMemory?: number };
-  const detected = detectTier({ gpu: gpuName(renderer.getContext()), coarse, memory: device.deviceMemory, cores: device.hardwareConcurrency });
-  let quality: Choice = storedChoice(params.get('quality'));
-  let tier: Tier = quality === 'auto' ? detected.tier : quality;
-  let basePixelRatio = Math.min(devicePixelRatio, tierSpec(tier, coarse).pixelCap);
+  const basePixelRatio = Math.min(devicePixelRatio, coarse ? 1.5 : 1.75);
   renderer.setPixelRatio(basePixelRatio);
   renderer.setSize(innerWidth, innerHeight, false);   // the canvas is sized by CSS (always the whole screen)
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -138,8 +131,6 @@ async function main() {
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.3, 16000);
-  // bloom and colour grading on the high tier (post.ts)
-  let post: Post | undefined = tierSpec(tier, coarse).post ? new Post(renderer, scene, camera) : undefined;
 
   // sky; sun position, light colours and fog are driven by DayNight below
   const sky = new Sky();
@@ -161,7 +152,7 @@ async function main() {
   scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff1dc, 2.4);
   sun.castShadow = true;
-  sun.shadow.mapSize.setScalar(tierSpec(tier, coarse).shadowMap);
+  sun.shadow.mapSize.set(coarse ? 1024 : 1536, coarse ? 1024 : 1536);
   const S = 120;
   Object.assign(sun.shadow.camera, { left: -S, right: S, top: S, bottom: -S, near: 1, far: 1200 });
   sun.shadow.bias = -0.0004;
@@ -240,11 +231,11 @@ async function main() {
     ['peschereccio', 'boats/fishing-boat.glb.b64', 11.9, 4.55, 1.5, 1.3, 3444, -552],
     ['peschereccio', 'boats/fishing-boat.glb.b64', 11.9, 4.55, 1.5, 1.3, 3446, -566],
     ['vela', 'boats/sailboat.glb.b64', 8.45, 2.8, 1.1, 1.85, 3448, -580],
-    ['vela', 'boats/sailboat.glb.b64', 8.45, 2.8, 1.1, 1.85, 3496, -702],
-    ['motoscafo', 'boats/speedboat.glb.b64', 6.44, 2.3, 0.8, 0.55, 3500, -716],
-    ['motoscafo', 'boats/speedboat.glb.b64', 6.44, 2.3, 0.8, 0.55, 3504, -730],
-    ['console', 'boats/centre-console.glb.b64', 7.99, 2.57, 0.9, 0.5, 3508, -744],
-    ['console', 'boats/centre-console.glb.b64', 7.99, 2.57, 0.9, 0.5, 3512, -758],
+    ['vela', 'boats/sailboat.glb.b64', 8.45, 2.8, 1.1, 1.85, 3450, -594],
+    ['motoscafo', 'boats/speedboat.glb.b64', 6.44, 2.3, 0.8, 0.55, 3452, -608],
+    ['motoscafo', 'boats/speedboat.glb.b64', 6.44, 2.3, 0.8, 0.55, 3454, -622],
+    ['console', 'boats/centre-console.glb.b64', 7.99, 2.57, 0.9, 0.5, 3456, -636],
+    ['console', 'boats/centre-console.glb.b64', 7.99, 2.57, 0.9, 0.5, 3458, -650],
   ];
   EXT.forEach(([name, url, len, beam, deckY, wl, x, z], i) => {
     const b = new ExternalBoat(`${name}-${i}`, { x, z, yaw: 3.14 }, url, len, beam, deckY, wl);
@@ -946,8 +937,7 @@ async function main() {
   });
 
   // the pause card's server and social controls: same choices as the loading bar, plus the private
-  // server's time, the peaceful toggle and the graphics quality
-  let setQuality: (c: Choice) => void = () => {};
+  // server's time and the peaceful toggle
   const renderPause = () => {
     const srv = document.getElementById('p-server');
     const soc = document.getElementById('p-social');
@@ -964,17 +954,14 @@ async function main() {
     if (peaceBtn) { peaceBtn.textContent = peaceful ? '🕊 Modalità pacifica: sì' : '🕊 Modalità pacifica: no'; peaceBtn.classList.toggle('active', peaceful); }
     soc.innerHTML = `<div class="prow2"><button type="button" data-soc="peace">${peaceful ? '🕊 Pacifico: sì' : '🕊 Pacifico: no'}</button>
       <button type="button" data-soc="photo">📷 Foto</button>
-      <span class="hint2">B: emote (1 saluta, 2 indica, 3 siediti, 4 balla) · M: amici sulla mappa</span></div>
-      <div class="prow2"><span>Grafica:</span>${(['auto', ...TIERS] as Choice[]).map((c) => `<button type="button" data-gfx="${c}"${c === quality ? ' class="active"' : ''}>${
-        c === 'auto' ? `Automatica (${TIER_NAMES[tier].toLowerCase()})` : TIER_NAMES[c]}</button>`).join('')}</div>`;
+      <span class="hint2">B: emote (1 saluta, 2 indica, 3 siediti, 4 balla) · M: amici sulla mappa</span></div>`;
   };
   pause.addEventListener('click', (e) => {
     const el = e.target as HTMLElement;
     const b = el.closest('button');
-    if (!b || (!b.dataset.srv && !b.dataset.soc && !b.dataset.gfx && b.dataset.time === undefined)) return;
+    if (!b || (!b.dataset.srv && !b.dataset.soc && b.dataset.time === undefined)) return;
     e.stopPropagation();
-    if (b.dataset.gfx) setQuality(b.dataset.gfx as Choice);
-    else if (b.dataset.time !== undefined) {
+    if (b.dataset.time !== undefined) {
       const h = b.dataset.time === '' ? null : Number(b.dataset.time);
       if (sync && !devMode) sync.setTime(h === null ? 'real' : 'fixed', h ?? undefined);
       else setSharedTime(h);
@@ -1068,7 +1055,6 @@ async function main() {
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
-      post?.resize();
     }
   };
   addEventListener('resize', () => fit());
@@ -1081,30 +1067,6 @@ async function main() {
   // and menus are DOM, so they stay sharp; only the 3D view softens, briefly.
   const drs = new DynamicResolution();
   const drsOn = !params.has('nodrs') && !params.has('near') && !params.has('top');
-  // a quality tier at work: pixel ratio, shadow map, post-processing, all changed in place
-  const applyTier = (t: Tier) => {
-    tier = t;
-    const spec = tierSpec(t, coarse);
-    basePixelRatio = Math.min(devicePixelRatio, spec.pixelCap);
-    renderer.setPixelRatio(basePixelRatio * drs.scale);
-    if (sun.shadow.mapSize.x !== spec.shadowMap) {
-      sun.shadow.map?.dispose(); sun.shadow.map = null;
-      sun.shadow.mapSize.setScalar(spec.shadowMap);
-      renderer.shadowMap.needsUpdate = true;
-    }
-    if (spec.post && !post) post = new Post(renderer, scene, camera);
-    else if (!spec.post && post) { post.dispose(); post = undefined; }
-    fit(true);
-    renderPause();
-  };
-  setQuality = (c: Choice) => {
-    quality = c;
-    storeChoice(c);
-    applyTier(c === 'auto' ? detected.tier : c);
-    chat?.add(`Grafica: ${TIER_NAMES[c].toLowerCase()}${c === 'auto' ? ` (${TIER_NAMES[tier].toLowerCase()})` : ''}`);
-  };
-  // automatic quality: still too slow at the lowest render scale for a while, one tier down
-  const tierGuard = new TierGuard();
   let frameNo = 0, mapT = 1, placeT = 1, playersT = 1;
   const texel = (2 * S) / sun.shadow.mapSize.x;
   // ?top=x0,z0,x1,z1: orthographic view straight down on that box, north up, nothing but the scene
@@ -1274,15 +1236,10 @@ async function main() {
     shotFx.update(dt);
     frameNo++;
     if (renderer.shadowMap.enabled && sun.castShadow && frameNo % 2 === 0) renderer.shadowMap.needsUpdate = true;
-    if (post) post.draw(topCam ?? camera, daynight.night.value);
-    else renderer.render(scene, topCam ?? camera);
+    renderer.render(scene, topCam ?? camera);
     if (drsOn && entered) {
       const scale = drs.frame(dt);
       if (scale !== undefined) { renderer.setPixelRatio(basePixelRatio * scale); fit(true); }
-      if (quality === 'auto' && tier !== 'low' && tierGuard.frame(rawDt, drs.atMin)) {
-        applyTier(TIERS[TIERS.indexOf(tier) - 1]);
-        chat?.add(`Grafica ridotta a ${TIER_NAMES[tier].toLowerCase()} per restare fluida`);
-      }
     }
     if (!topCam) gunplay.drawViewModel(renderer, 1 - daynight.night.value);
 
@@ -1292,7 +1249,7 @@ async function main() {
       const [e, n] = toUTM(world, player.pos.x, player.pos.z);
       const info = renderer.info;
       hud.textContent = [
-        `${fps.toFixed(0)} fps   ${(1000 / Math.max(fps, 1)).toFixed(1)} ms   scala ${(drs.scale * 100).toFixed(0)}%   grafica ${TIER_NAMES[tier].toLowerCase()}${quality === 'auto' ? ` (auto: ${detected.why})` : ''}`,
+        `${fps.toFixed(0)} fps   ${(1000 / Math.max(fps, 1)).toFixed(1)} ms   scala ${(drs.scale * 100).toFixed(0)}%`,
         `draw ${info.render.calls}   tris ${(info.render.triangles / 1e3).toFixed(0)}k`,
         `tiles ${terrain.loadedCount} (+${terrain.pending})   tex ${info.memory.textures}   alberi ${trees.drawn}`,
         `UTM ${e.toFixed(0)} E ${n.toFixed(0)} N   h ${player.pos.y.toFixed(1)} m`,
@@ -1331,7 +1288,7 @@ async function main() {
     readyToEnter();
   }
   frame();
-  (window as unknown as { __game: unknown }).__game = { post: () => post, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, fleet, drive: driving, boatDrive, gozzo, drivable, gamepads, navigator: nav, bigmap, npcs };
+  (window as unknown as { __game: unknown }).__game = { propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, fleet, drive: driving, boatDrive, gozzo, drivable, gamepads, navigator: nav, bigmap, npcs };
 }
 
 main().catch((e) => {
