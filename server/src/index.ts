@@ -59,7 +59,7 @@ const IP_RATE = 60;       // operations per minute per network address (all its 
 const IP_REMOVES = 40;    // removals of island objects per hour per network address
 const IP_ADDS = 120;      // new objects per hour per network address
 const IP_CONNS = 6;       // open connections per network address
-const POSE_MS = 45;       // at most ~20 poses a second per connection; extra ones are dropped
+const POSE_MS = 45;       // at most ~22 poses a second per connection (the game sends 20); extra ones are dropped
 // interest management: a pose goes every time to the players within NEAR m, at most every MID_MS to those within
 // MID m, every FAR_MS to the rest (the minimap); a pose at rest always goes (it may be their last for a while)
 const NEAR = 250, MID = 800, MID_MS = 250, FAR_MS = 1000;

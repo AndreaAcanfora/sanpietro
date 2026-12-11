@@ -1231,7 +1231,7 @@ async function main() {
     race.update(dt);
     voice?.update(dt);
     poseT += dt;
-    if (sync && poseT > 0.066) {              // 15 times a second, only when something changed (server allows ~20)
+    if (sync && poseT > 0.05) {               // 20 times a second, only when something changed (server allows ~22)
       poseT = 0;
       const third = character.enabled && character.thirdPerson && !player.fly;
       const p = { x: +player.pos.x.toFixed(2), y: +(player.pos.y - 1.7).toFixed(2), z: +player.pos.z.toFixed(2),

@@ -16,7 +16,7 @@ import type { PoseMsg } from './sync';
 export const DELAY = 100;          // ms in the past the others are drawn
 export const EXTRA = 250;          // ms they are carried on past their last pose
 const GAP = 200;                   // ms between two poses that means they stood still in between
-const STEP = 66;                   // ms between two poses while moving (the senders' rate, at least)
+const STEP = 50;                   // ms between two poses while moving (the senders' rate, at least)
 const JUMP = 15;                   // m: a longer move between two poses is a teleport (born again, a long jump)
 const KEEP = 1500;                 // ms of poses kept before the moment drawn (more when they come seldom)
 const RUN = 60;                    // m/s: faster than this between two poses is a teleport too

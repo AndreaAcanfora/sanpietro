@@ -45,7 +45,7 @@ describe('Track', () => {
   it('holds a still player until just before they move again', () => {
     const t = track(pose(1000, 0, { s: 0 }), pose(3000, 1));
     expect(t.sample(2900)!.x).toBe(0);
-    expect(t.sample(3040 - 33)!.x).toBeCloseTo(0.5);
+    expect(t.sample(3040 - 25)!.x).toBeCloseTo(0.5);
   });
   it('puts them at a far place at once', () => {
     const t = track(pose(1000, 0), pose(1066, 100));
