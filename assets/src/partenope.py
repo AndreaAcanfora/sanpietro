@@ -23,6 +23,12 @@ patches; every object is geometry. Library models are reused where they are alre
 lamps, bin) with their textures' UVs preserved.
 
 Local frame: x along the front (south to north), z out towards the harbour, origin at the front centre.
+Placement (owner correction 2026-12-12): the palazzo stands NORTH of Via Vittorio Porcile, which runs
+between it and Bar Napoleone; the origin is the centre of the OSM footprint's harbour front
+(3426.1,-712.2)-(3432.3,-729.8), so the south wall lines the street's north side and the promenade
+slab stops at x=-8.8, short of the carriageway. A `floor` collide shape makes the slab a raised
+platform the walker stands on (and carves the terrain under it, so the old street texture cannot
+poke through); `hide` removes the generated palazzo underneath.
 Built from code at publish time (binary GLBs cannot be pushed by the contributor tooling).
 """
 from __future__ import annotations
@@ -39,6 +45,7 @@ from trimesh.visual.material import PBRMaterial
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import library  # noqa: E402
+from shapely.geometry import Polygon  # noqa: E402
 from houses import Builder, MODELS, hexrgb, mat  # noqa: E402
 from library import box, disc, lathe, tube  # noqa: E402
 
@@ -330,14 +337,14 @@ def build() -> Builder:
     # 17 m front, ground-floor restaurant + ONLY 2 floors above it, 3 bays wide (owner correction
     # 2026-12-12: 3 x 2 windows/balconies, not 5 x 3)
     EAVE = 10.6
-    bx(peach, 0, EAVE / 2, -5.0, 17.0, EAVE, 10.0)
-    quad(plaster, (-8.5, 0, 0.015), (8.5, 0, 0.015), (8.5, EAVE, 0.015), (-8.5, EAVE, 0.015),
+    bx(peach, 0, (EAVE - 0.6) / 2, -5.0, 17.0, EAVE + 0.6, 10.0)   # body carried below ground
+    quad(plaster, (-8.5, -0.6, 0.015), (8.5, -0.6, 0.015), (8.5, EAVE, 0.015), (-8.5, EAVE, 0.015),
          uv=((0, 0), (4.25, 0), (4.25, 2.65), (0, 2.65)))
     for sx in (-1, 1):                                     # side walls, same plaster
         x = sx * 8.515
-        quad(plaster, (x, 0, 0), (x, 0, -10), (x, EAVE, -10), (x, EAVE, 0),
+        quad(plaster, (x, -0.6, 0), (x, -0.6, -10), (x, EAVE, -10), (x, EAVE, 0),
              uv=((0, 0), (2.5, 0), (2.5, 2.65), (0, 2.65)))
-    bx(M(B, "stone_base", "#8d8578", 0.95), 0, 0.45, 0.04, 17.05, 0.9, 0.1)      # grey stone plinth
+    bx(M(B, "stone_base", "#8d8578", 0.95), 0, 0.15, 0.04, 17.05, 1.5, 0.1)      # grey stone plinth, below ground
     for fy in (3.55, 6.95, 10.05):                         # layered string courses
         bx(cream, 0, fy, 0.09, 17.12, 0.16, 0.2)
         bx(cream, 0, fy - 0.14, 0.05, 17.06, 0.12, 0.12)
@@ -564,15 +571,29 @@ def build() -> Builder:
             for px_ in (-0.42, 0.42):                                              # plates and glasses
                 B.add(cream, disc(0.13, 0.018, (ux + dx + px_, 0.79, 3.1 - 0.24), seg=18))
                 B.add(cream, disc(0.13, 0.018, (ux + dx + px_, 0.79, 3.1 + 0.24), seg=18))
-    for i, (x, z) in enumerate(((-7.9, 4.6), (-5.4, 4.55), (-2.9, 4.55), (-0.4, 4.6),
+    for i, (x, z) in enumerate(((-7.6, 4.6), (-5.4, 4.55), (-2.9, 4.55), (-0.4, 4.6),
                                 (1.1, 5.1), (4.45, 5.15), (8.1, 4.9), (8.15, 2.2))):
         grey_pot_tree(x, z, h=1.55 + 0.25 * (i % 3), seed=20 + i)
 
     # =============================================================== lungomare
-    bx(stone_tex, 0, 0.0, 10.6, 27.0, 0.12, 13.6, tile=2.3)                       # slab promenade
-    bx(cobble_tex, 0, 0.0, 18.05, 27.0, 0.12, 1.5, tile=1.9)                      # cobbled strip
-    bx(M(B, "kerb_p", "#a79d8c", 0.95), 0, 0.05, 17.22, 27.0, 0.22, 0.22)         # kerb
-    bx(stone_tex, 0, -0.01, 4.35, 27.0, 0.1, 1.1, tile=3.0)                       # apron in front of the front
+    # The slab's south edge follows Via Porcile's north kerb, which runs diagonally in this frame:
+    # x_south(z) = -8.8 + 0.13 z (2.2-2.8 m north of the OSM centreline all the way to Corso Cavour),
+    # so the street stays open between Partenope and Bar Napoleone. Top y=0.06 everywhere, matching
+    # the `floor` collide bands; thickened downwards so no terrain gap shows at the edges.
+    def prism(mat, pts, y0, y1, tile):
+        m = trimesh.creation.extrude_polygon(Polygon([(x, -z) for x, z in pts]), y1 - y0)
+        m.apply_transform(trimesh.transformations.rotation_matrix(-math.pi / 2, [1, 0, 0]))
+        m.apply_translation((0, y0, 0))
+        B.add(mat, planar_uv(m, tile))
+
+    def slab(mat, z0, z1, tile, top=0.06):
+        prism(mat, [(-8.8 + 0.13 * z0, z0), (13.5, z0), (13.5, z1), (-8.8 + 0.13 * z1, z1)],
+              top - 0.3, top, tile)
+
+    slab(stone_tex, 0.0, 4.9, 2.3)          # apron + terrace paving in front of the front
+    slab(stone_tex, 4.9, 17.3, 2.3)         # slab promenade
+    slab(cobble_tex, 17.3, 18.8, 1.9)       # cobbled strip
+    slab(M(B, "kerb_p", "#a79d8c", 0.95), 17.11, 17.33, 2.3, top=0.16)   # kerb
 
     # tall palm in the raised white planter, menu boards leaning by it (video)
     px_, pz_ = 1.9, 8.6
@@ -695,28 +716,32 @@ def build() -> Builder:
         leaf_cards(B, x + lean + 1.65 * scale, 4.95 * scale, z - 0.55, 1.2 * scale, 0.85 * scale, 1.2 * scale,
                    260, 0.52, seed * 7 + 3)
 
-    ficus(-11.2, 13.9, 11, 1.02)
+    ficus(-5.9, 13.9, 11, 1.02)   # north of Via Porcile, not in it
     ficus(-0.6, 14.1, 23, 0.94)
     ficus(10.6, 13.9, 37, 1.06)
-    place(B, library.bench_lungomare(), -8.6, 12.7, math.pi)
+    place(B, library.bench_lungomare(), -6.4, 12.7, math.pi)
     place(B, library.bench_lungomare(), 7.9, 12.7, math.pi)
     place(B, library.lamp_lungomare_swan(), -5.6, 8.9, math.pi)
     place(B, library.lamp_lungomare_swan(), 6.9, 8.9, math.pi)
     place(B, library.bin_cast_iron(), 5.6, 12.5)
-    grey_pot_tree(-9.7, 6.4, h=1.7, seed=71)
+    grey_pot_tree(-7.5, 6.4, h=1.7, seed=71)
     grey_pot_tree(9.8, 10.6, h=1.8, seed=73)
     return B
 
 
 META = {
     "name": "Pizzeria Partenope, Corso Cavour 6/7, with glass veranda, dehors and lungomare stretch",
-    "x": 3428.3, "z": -718.0, "yaw": 1.22, "clear_trees": 9.0,
+    "x": 3429.2, "z": -721.0, "yaw": 1.23, "clear_trees": 9.0,
+    "hide": [[-9.6, -11.0, 9.6, 0.6]],
     "collide": [
+        # walkable slab top (y=0.06), in bands following the diagonal Via Porcile kerb
+        *[{"floor": [round(-8.8 + 0.13 * (i + 1) * 2.35, 2), round(i * 2.35, 2), 13.5,
+                     round((i + 1) * 2.35, 2)], "h": 0.06} for i in range(8)],
         {"box": [-8.5, -10.0, 8.5, 0.2], "top": 10.8},
         {"box": [-8.4, 0.2, 0.7, 3.85], "top": 3.5},
         {"box": [0.0, 7.2, 3.8, 9.9], "top": 0.65},
         {"box": [7.9, 5.5, 8.8, 8.3], "top": 1.35},
-        {"box": [-12.3, 12.8, -10.1, 15.0], "top": 0.3},
+        {"box": [-7.0, 12.8, -4.8, 15.0], "top": 0.3},
         {"box": [-1.7, 13.0, 0.5, 15.2], "top": 0.3},
         {"box": [9.5, 12.8, 11.7, 15.0], "top": 0.3},
     ],
@@ -729,7 +754,8 @@ META = {
                  "tall grey pots with small trees, two menu boards by the palm in its raised white planter, "
                  "gnarled whitewashed ficus trees in square pits, stone-slab promenade"},
         {"photo": "osm:Corso Cavour 6/7, Carloforte (39.146061, 8.307709)",
-         "note": "position on the lungomare front, continuing the Bar Napoleone palazzo line"},
+         "note": "centre of the OSM footprint's harbour front (3426.1,-712.2)-(3432.3,-729.8), north of "
+                 "Via Vittorio Porcile, which separates it from Bar Napoleone"},
     ],
     "license": "CC BY-SA 4.0", "author": AUTHOR,
 }

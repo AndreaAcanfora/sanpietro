@@ -1,10 +1,90 @@
 {
   "name": "Pizzeria Partenope, Corso Cavour 6/7, with glass veranda, dehors and lungomare stretch",
-  "x": 3428.3,
-  "z": -718.0,
-  "yaw": 1.22,
+  "x": 3429.2,
+  "z": -721.0,
+  "yaw": 1.23,
   "clear_trees": 9.0,
+  "hide": [
+    [
+      -9.6,
+      -11.0,
+      9.6,
+      0.6
+    ]
+  ],
   "collide": [
+    {
+      "floor": [
+        -8.49,
+        0.0,
+        13.5,
+        2.35
+      ],
+      "h": 0.06
+    },
+    {
+      "floor": [
+        -8.19,
+        2.35,
+        13.5,
+        4.7
+      ],
+      "h": 0.06
+    },
+    {
+      "floor": [
+        -7.88,
+        4.7,
+        13.5,
+        7.05
+      ],
+      "h": 0.06
+    },
+    {
+      "floor": [
+        -7.58,
+        7.05,
+        13.5,
+        9.4
+      ],
+      "h": 0.06
+    },
+    {
+      "floor": [
+        -7.27,
+        9.4,
+        13.5,
+        11.75
+      ],
+      "h": 0.06
+    },
+    {
+      "floor": [
+        -6.97,
+        11.75,
+        13.5,
+        14.1
+      ],
+      "h": 0.06
+    },
+    {
+      "floor": [
+        -6.66,
+        14.1,
+        13.5,
+        16.45
+      ],
+      "h": 0.06
+    },
+    {
+      "floor": [
+        -6.36,
+        16.45,
+        13.5,
+        18.8
+      ],
+      "h": 0.06
+    },
     {
       "box": [
         -8.5,
@@ -43,9 +123,9 @@
     },
     {
       "box": [
-        -12.3,
+        -7.0,
         12.8,
-        -10.1,
+        -4.8,
         15.0
       ],
       "top": 0.3
@@ -76,7 +156,7 @@
     },
     {
       "photo": "osm:Corso Cavour 6/7, Carloforte (39.146061, 8.307709)",
-      "note": "position on the lungomare front, continuing the Bar Napoleone palazzo line"
+      "note": "centre of the OSM footprint's harbour front (3426.1,-712.2)-(3432.3,-729.8), north of Via Vittorio Porcile, which separates it from Bar Napoleone"
     }
   ],
   "license": "CC BY-SA 4.0",

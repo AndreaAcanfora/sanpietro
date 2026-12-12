@@ -26,6 +26,12 @@ def test_partenope_builds_and_validates(tmp_path, monkeypatch):
 
 
 def test_partenope_position():
-    # Corso Cavour 6/7 (39.146061, 8.307709), continuing the Bar Napoleone palazzo line north
-    assert abs(partenope.META["x"] - 3428.3) < 1
-    assert abs(partenope.META["z"] + 718.0) < 1
+    # Corso Cavour 6/7: centre of the OSM footprint's harbour front, NORTH of Via Vittorio Porcile
+    # (the street between Partenope and Bar Napoleone, owner correction 2026-12-12)
+    assert abs(partenope.META["x"] - 3429.2) < 0.5
+    assert abs(partenope.META["z"] + 721.0) < 0.5
+    # the promenade slab is a walkable floor (no sinking into the step) and stops short of the street
+    floors = [c["floor"] for c in partenope.META["collide"] if "floor" in c]
+    assert floors and all(f[0] >= -8.8 for f in floors)
+    # the generated palazzo underneath is hidden (no old building/texture overlapping)
+    assert partenope.META["hide"]
