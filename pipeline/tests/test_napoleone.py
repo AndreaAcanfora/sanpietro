@@ -193,8 +193,14 @@ def test_napoleone_original_shape_and_height():
     assert min(p[1] for p in poly) == -15.6
     # side walls: 3+3 shuttered windows on both Garibaldi and Porcile sides
     src = (ROOT / "assets" / "src" / "napoleone.py").read_text()
-    assert "south_window(z, NOBLE[0], 3.2)" in src
     assert "side_window(z, NOBLE[0], 3.2" in src
+    # owner 2026-12-12: right wall and facade very good, LEFT (south/
+    # Garibaldi) wall to fix -- its windows match the facade floors exactly
+    # (sill and height), with pilasters, dentils and lanterns like the rest
+    assert "south_window(z, NOBLE[0], NOBLE[1]" in src
+    assert "south_window(z, UPPER[0], UPPER[1]" in src
+    assert "south_shutter_panel" in src
+    assert len(napoleone.META["lights"]) == 6
 
 
 def test_no_cobble_strip_napoleone_partenope():

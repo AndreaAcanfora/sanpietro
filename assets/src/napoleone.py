@@ -192,10 +192,12 @@ def build() -> Builder:
     body.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [1, 0, 0]))
     body.apply_translation((0, EAVE, 0))
     B.add(facade, body)
-    # side skins (Via Porcile north side more saturated yellow; rear/south plain facade)
+    # side skins: both side walls the same saturated yellow (the south/
+    # Garibaldi left wall in the paler facade colour read washed-out blank
+    # in full sun in game, owner 2026-12-12; rear plain facade)
     quad(facade_side, (-15.18, -0.6, 0.4), (-15.18, -0.6, DEPTH_Z),
          (-15.18, EAVE, DEPTH_Z), (-15.18, EAVE, 0.4))
-    quad(facade, (-39.32, -0.6, DEPTH_Z), (-39.32, -0.6, 0.4),
+    quad(facade_side, (-39.32, -0.6, DEPTH_Z), (-39.32, -0.6, 0.4),
          (-39.32, EAVE, 0.4), (-39.32, EAVE, DEPTH_Z))
     quad(facade, (-39.3, -0.6, DEPTH_Z - 0.02), (-15.2, -0.6, DEPTH_Z - 0.02),
          (-15.2, EAVE, DEPTH_Z - 0.02), (-39.3, EAVE, DEPTH_Z - 0.02))
@@ -437,28 +439,93 @@ def build() -> Builder:
                for a in np.linspace(0, math.pi, 13)]
         B.add(ground_stone, tube(arc, 0.09, 7))
         bx(trim, -15.0, 3.85, z, 0.16, 0.4, 0.22)
-    # south side (Via Garibaldi): same treatment as the Porcile side --
-    # 3 + 3 shuttered windows and ground arches (owner 2026-12-12: facade
-    # still looked as before from Garibaldi; it was near-blank plain)
-    def south_window(z, sill, h):
+    # south side (Via Garibaldi, the LEFT wall facing the front): same
+    # quality as the facade and the Porcile side (owner 2026-12-12: right
+    # wall and facade very good, left wall to fix -- in game it read as a
+    # washed-out blank wall: windows shorter than the facade floors, plain
+    # surrounds, no pilasters, dentils or lanterns). Windows now match the
+    # facade floors exactly (sill and height), with the same elaborate
+    # white surround, lintel and pediment, real louvered shutter panels,
+    # rusticated pilasters between the bays, dentils under the cornice and
+    # ground arches with iron lunettes like the front.
+    def south_shutter_panel(cz, cy, w, h, x=-39.62):
+        bx(shutter, x, cy, cz - w / 2 + 0.035, 0.045, h, 0.07)
+        bx(shutter, x, cy, cz + w / 2 - 0.035, 0.045, h, 0.07)
+        for ry in (cy - h / 2 + 0.06, cy, cy + h / 2 - 0.06):
+            bx(shutter, x, ry, cz, 0.045, 0.12, w)
+        for field in (-1, 1):
+            y0, y1 = cy + field * 0.08, cy + field * (h / 2 - 0.14)
+            n = max(6, int(abs(y1 - y0) / 0.075))
+            for k in range(n):
+                y = y0 + (y1 - y0) * (k + 0.5) / n
+                slat = box(0.055, 0.016, w - 0.1, (x, y, cz))
+                slat.apply_transform(trimesh.transformations.rotation_matrix(0.85, [0, 0, 1], [x, y, cz]))
+                B.add(shutter_d if k % 2 else shutter, slat)
+
+    def south_window(z, sill, h, state="closed", w=1.08):
         cy = sill + h / 2
-        bx(trim, -39.4, cy, z, 0.14, h + 0.32, 1.3)
-        bx(dark, -39.44, cy, z, 0.1, h, 0.95)
-        for dz in (-0.29, 0.29):
-            bx(shutter, -39.5, cy, z + dz, 0.05, h, 0.56)
-            for k in range(9):
-                bx(shutter_d, -39.54, sill + 0.25 + k * (h - 0.5) / 8, z + dz, 0.03, 0.05, 0.48)
-        bx(trim, -39.48, sill - 0.06, z, 0.3, 0.12, 1.7)
-    for z in (-3.0, -7.6, -12.2):
-        south_window(z, NOBLE[0], 3.2)
-        south_window(z, UPPER[0], 2.4)
-    for z in (-3.0, -7.6, -12.2):
-        bx(ground_dark, -39.42, 1.8, z, 0.14, 3.6, 1.7)
-        bx(dark, -39.48, 1.45, z, 0.08, 2.9, 1.3)
-        arc = [(-39.5, 2.9 + 0.8 * math.sin(a), z + 0.8 * math.cos(a))
-               for a in np.linspace(0, math.pi, 13)]
-        B.add(ground_stone, tube(arc, 0.09, 7))
-        bx(trim, -39.5, 3.85, z, 0.16, 0.4, 0.22)
+        bx(trim, -39.42, cy, z, 0.16, h + 0.32, w + 0.3)     # white surround, as the facade
+        bx(trim, -39.5, sill - 0.06, z, 0.32, 0.12, w + 0.58)  # sill
+        bx(trim, -39.48, sill + h + 0.3, z, 0.26, 0.18, w + 0.58)  # lintel
+        bx(trim, -39.46, sill + h + 0.48, z, 0.22, 0.09, w + 0.3)  # pediment cap
+        for dz in (-w / 2 + 0.12, w / 2 - 0.12):              # sill corbels
+            bx(trim, -39.46, sill - 0.24, z + dz, 0.24, 0.24, 0.16)
+        bx(dark, -39.48, cy, z, 0.1, h, w)
+        if state in ("glass", "open", "half"):
+            bx(glass, -39.55, cy, z, 0.04, h - 0.12, w - 0.12)
+            for dz in (-w / 2 + 0.04, 0.0, w / 2 - 0.04):
+                bx(trim, -39.57, cy, z + dz, 0.05, h - 0.04, 0.06)
+            bx(trim, -39.57, cy, z, 0.05, 0.06, w)
+        if state == "open":
+            south_shutter_panel(z - w / 2 - 0.28, cy, 0.52, h)
+            south_shutter_panel(z + w / 2 + 0.28, cy, 0.52, h)
+        elif state == "half":
+            south_shutter_panel(z + w / 4, cy, w / 2, h)
+            south_shutter_panel(z - w / 2 - 0.28, cy, 0.52, h)
+        elif state == "closed":
+            south_shutter_panel(z - w / 4, cy, w / 2, h)
+            south_shutter_panel(z + w / 4, cy, w / 2, h)
+
+    for z, noble_state, upper_state in ((-3.0, "open", "half"), (-7.6, "glass", "closed"),
+                                        (-12.2, "closed", "half")):
+        south_window(z, NOBLE[0], NOBLE[1], noble_state, w=1.08)
+        south_window(z, UPPER[0], UPPER[1], upper_state, w=0.98)
+    # white rusticated pilasters between the south bays, full upper height,
+    # and dentils under the cornice, matching the front
+    for pz in (-0.15, -5.3, -9.9, -14.9):
+        for k in range(13):
+            bx(trim, -39.42, GROUND_H + 0.42 + k * 0.82, pz, 0.18, 0.74, 0.5)
+    for k in range(52):
+        bx(trim, -39.48, EAVE - 0.52, 0.25 - k * 0.3, 0.34, 0.26, 0.15)
+    # ground arches with wrought-iron lunettes, like the front
+    for z, door in ((-3.0, True), (-7.6, False), (-12.2, False)):
+        w, h = 1.7, 3.6
+        bx(ground_dark, -39.42, h / 2, z, 0.16, h, w + 0.36)
+        bx(dark, -39.48, (h - w / 2) / 2, z, 0.1, h - w / 2, w)
+        top = disc(w / 2, 0.08, (0, 0, 0), seg=24)
+        top.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [0, 0, 1]))
+        top.apply_translation((-39.48, h - w / 2, z))
+        B.add(dark, top)
+        arc = [(-39.55, h - w / 2 + (w / 2 + 0.12) * math.sin(a), z + (w / 2 + 0.12) * math.cos(a))
+               for a in np.linspace(0, math.pi, 15)]
+        B.add(ground_stone, tube(arc, 0.1, 8))
+        bx(trim, -39.55, h + 0.08, z, 0.16, 0.42, 0.24)       # keystone
+        for a in np.linspace(0.15, math.pi - 0.15, 7):        # radial lunette bars
+            B.add(iron, tube([(-39.56, h - w / 2, z),
+                              (-39.56, h - w / 2 + (w / 2 - 0.05) * math.sin(a),
+                               z + (w / 2 - 0.05) * math.cos(a))], 0.014, 5))
+        for dz in (-w / 4, w / 4):                            # scroll circles
+            ring = trimesh.creation.torus(0.13, 0.015, major_sections=16, minor_sections=5)
+            ring.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [0, 1, 0]))
+            ring.apply_translation((-39.56, h - w / 2 + 0.22, z + dz))
+            B.add(iron, ring)
+        if door:
+            bx(glass, -39.54, 1.35, z, 0.05, 2.7, w - 0.24)
+            bx(iron, -39.57, 1.35, z, 0.05, 2.7, 0.06)
+            bx(iron, -39.57, 2.72, z, 0.05, 0.07, w - 0.2)
+        else:
+            bx(glass, -39.54, 1.6, z, 0.05, 2.2, w - 0.24)
+            bx(ground_stone, -39.54, 0.4, z, 0.08, 0.8, w - 0.1)
 
     def wall_lantern(x, y, z, yaw):
         """Wrought-iron bracket lantern; yaw rotates the arm direction in plan."""
@@ -476,10 +543,13 @@ def build() -> Builder:
     lights = [wall_lantern(-38.9, 3.9, 0.55, 0.0),          # bank corner (2.9)
               wall_lantern(-15.5, 3.9, 0.55, 0.0),
               wall_lantern(-15.1, 3.9, -1.2, math.pi / 2),  # Porcile side x2 (3.2)
-              wall_lantern(-15.1, 3.9, -7.5, math.pi / 2)]
-    # cables along front and side (3.5)
+              wall_lantern(-15.1, 3.9, -7.5, math.pi / 2),
+              wall_lantern(-39.4, 3.9, -1.2, -math.pi / 2),  # Garibaldi side x2, like Porcile
+              wall_lantern(-39.4, 3.9, -7.5, -math.pi / 2)]
+    # cables along front and sides (3.5)
     B.add(iron, tube([(-39.2, 4.85, 0.62), (-27.0, 4.72, 0.62), (-15.3, 4.85, 0.62)], 0.012, 5))
     B.add(iron, tube([(-15.0, 4.85, 0.3), (-15.0, 4.7, -6.0), (-15.0, 4.85, -12.8)], 0.012, 5))
+    B.add(iron, tube([(-39.55, 4.85, 0.3), (-39.55, 4.7, -6.0), (-39.55, 4.85, -12.8)], 0.012, 5))
     # bins + pots at the Porcile corner (menu panel removed, owner 2026-12-12)
     for i, (bx_, bz, col) in enumerate(((-14.6, -0.6, green_box), (-14.6, -1.5, iron))):
         bin_ = lathe([(0.3, 0), (0.34, 0.1), (0.32, 0.95), (0.36, 1.05)], seg=14)
@@ -669,7 +739,8 @@ META = {
     "hide": [[-40.2, -16.8, -13.4, 2.4]],   # whole original footprint + protruding hero balconies (z to 1.3)
     # no ground_cut: the parking bay east of the slanted kerb keeps the original
     # hero asphalt surface, only the white stall stripes are ours
-    "lights": [[-38.9, 3.78, 1.4], [-15.5, 3.78, 1.4], [-14.25, 3.78, -1.2], [-14.25, 3.78, -7.5]],
+    "lights": [[-38.9, 3.78, 1.4], [-15.5, 3.78, 1.4], [-14.25, 3.78, -1.2], [-14.25, 3.78, -7.5],
+               [-40.25, 3.78, -1.2], [-40.25, 3.78, -7.5]],
     "collide": [
         {"poly": [[-39.3, 0.4], [-15.2, 0.4], [-15.2, -15.6], [-39.3, -15.6]], "top": 17.5},
     ] + _parking_floors() + [
