@@ -1,0 +1,579 @@
+{
+ "name": "Hotel Riviera",
+ "x": 3374.4,
+ "z": -385.7,
+ "y": 1.22,
+ "yaw": 0.0,
+ "carve": [
+  [
+   [
+    -11.8,
+    -12.93
+   ],
+   [
+    11.8,
+    -12.93
+   ],
+   [
+    11.8,
+    12.96
+   ],
+   [
+    -11.8,
+    3.745
+   ]
+  ]
+ ],
+ "hide": [
+  [
+   -11.65,
+   -13.23,
+   12.2,
+   13.26
+  ]
+ ],
+ "collide": [
+  {
+   "box": [
+    11.45,
+    -12.93,
+    12.1,
+    -2.94
+   ],
+   "top": 16.4
+  },
+  {
+   "box": [
+    11.45,
+    -1.54,
+    12.1,
+    12.96
+   ],
+   "top": 16.4
+  },
+  {
+   "box": [
+    -11.8,
+    -12.93,
+    11.8,
+    -12.58
+   ],
+   "top": 16.4
+  },
+  {
+   "box": [
+    -11.8,
+    -12.93,
+    -11.45,
+    3.745
+   ],
+   "top": 16.4
+  },
+  {
+   "poly": [
+    [
+     -11.8,
+     3.745
+    ],
+    [
+     11.8,
+     12.96
+    ],
+    [
+     11.8,
+     12.584
+    ],
+    [
+     -11.8,
+     3.369
+    ]
+   ],
+   "top": 16.4
+  },
+  {
+   "box": [
+    2.2,
+    -12.93,
+    2.4,
+    9.29
+   ],
+   "top": 3.7
+  },
+  {
+   "box": [
+    2.4,
+    -5.075,
+    4.6,
+    -4.925
+   ],
+   "top": 3.7
+  },
+  {
+   "box": [
+    6.2,
+    -5.075,
+    11.45,
+    -4.925
+   ],
+   "top": 3.7
+  },
+  {
+   "box": [
+    2.4,
+    0.425,
+    4.8,
+    0.575
+   ],
+   "top": 3.7
+  },
+  {
+   "box": [
+    7.4,
+    0.425,
+    11.45,
+    0.575
+   ],
+   "top": 3.7
+  },
+  {
+   "box": [
+    3.3,
+    -3.85,
+    4.6,
+    -0.75
+   ],
+   "top": 1.46
+  },
+  {
+   "box": [
+    9.8,
+    -4.5,
+    10.65,
+    -3.7
+   ],
+   "top": 1.15
+  },
+  {
+   "box": [
+    9.8,
+    -1.2,
+    10.65,
+    -0.4
+   ],
+   "top": 1.15
+  },
+  {
+   "box": [
+    9.0,
+    -3.9,
+    9.6,
+    -3.3
+   ],
+   "top": 0.7
+  },
+  {
+   "box": [
+    5.05,
+    1.78,
+    7.75,
+    2.62
+   ],
+   "top": 1.12
+  },
+  {
+   "box": [
+    5.05,
+    4.58,
+    7.75,
+    5.42
+   ],
+   "top": 1.12
+  },
+  {
+   "box": [
+    5.6,
+    3.25,
+    7.2,
+    3.95
+   ],
+   "top": 0.7
+  },
+  {
+   "box": [
+    9.0,
+    2.0,
+    9.8,
+    2.8
+   ],
+   "top": 1.1
+  },
+  {
+   "box": [
+    9.0,
+    4.2,
+    9.8,
+    5.0
+   ],
+   "top": 1.1
+  },
+  {
+   "box": [
+    2.4,
+    1.2,
+    2.75,
+    4.6
+   ],
+   "top": 2.5
+  },
+  {
+   "box": [
+    10.55,
+    -0.35,
+    11.05,
+    0.15
+   ],
+   "top": 1.5
+  },
+  {
+   "box": [
+    2.75,
+    -0.25,
+    3.25,
+    0.25
+   ],
+   "top": 1.5
+  },
+  {
+   "box": [
+    2.95,
+    5.95,
+    3.45,
+    6.45
+   ],
+   "top": 1.5
+  },
+  {
+   "box": [
+    10.65,
+    6.65,
+    11.15,
+    7.15
+   ],
+   "top": 1.5
+  },
+  {
+   "box": [
+    4.27,
+    -7.63,
+    5.13,
+    -6.77
+   ],
+   "top": 1.06
+  },
+  {
+   "box": [
+    6.47,
+    -7.63,
+    7.33,
+    -6.77
+   ],
+   "top": 1.06
+  },
+  {
+   "box": [
+    8.67,
+    -7.63,
+    9.53,
+    -6.77
+   ],
+   "top": 1.06
+  },
+  {
+   "box": [
+    4.27,
+    -9.93,
+    5.13,
+    -9.07
+   ],
+   "top": 1.06
+  },
+  {
+   "box": [
+    6.47,
+    -9.93,
+    7.33,
+    -9.07
+   ],
+   "top": 1.06
+  },
+  {
+   "box": [
+    8.67,
+    -9.93,
+    9.53,
+    -9.07
+   ],
+   "top": 1.06
+  },
+  {
+   "box": [
+    6.47,
+    -12.03,
+    7.33,
+    -11.17
+   ],
+   "top": 1.06
+  },
+  {
+   "box": [
+    8.67,
+    -12.03,
+    9.53,
+    -11.17
+   ],
+   "top": 1.06
+  },
+  {
+   "box": [
+    2.4,
+    -12.25,
+    3.15,
+    -5.75
+   ],
+   "top": 1.25
+  },
+  {
+   "box": [
+    12.05,
+    8.41,
+    12.55,
+    8.91
+   ],
+   "top": 0.6
+  },
+  {
+   "box": [
+    12.1,
+    7.76,
+    12.5,
+    8.16
+   ],
+   "top": 0.6
+  },
+  {
+   "box": [
+    12.05,
+    0.16,
+    12.55,
+    0.66
+   ],
+   "top": 0.6
+  },
+  {
+   "box": [
+    12.025,
+    -0.365,
+    12.575,
+    0.185
+   ],
+   "top": 0.6
+  },
+  {
+   "box": [
+    12.025,
+    -4.715,
+    12.575,
+    -4.165
+   ],
+   "top": 0.6
+  },
+  {
+   "box": [
+    12.075,
+    -5.315,
+    12.525,
+    -4.865
+   ],
+   "top": 0.6
+  },
+  {
+   "box": [
+    12.05,
+    -8.59,
+    12.55,
+    -8.09
+   ],
+   "top": 0.6
+  },
+  {
+   "box": [
+    12.05,
+    -12.59,
+    12.55,
+    -12.09
+   ],
+   "top": 0.6
+  },
+  {
+   "floor": [
+    2.4,
+    -12.58,
+    11.45,
+    0.5
+   ],
+   "h": 0.3
+  },
+  {
+   "floor": [
+    2.4,
+    0.5,
+    11.45,
+    8.914
+   ],
+   "h": 0.3
+  },
+  {
+   "floor": [
+    5.4,
+    8.914,
+    11.45,
+    10.085
+   ],
+   "h": 0.3
+  },
+  {
+   "floor": [
+    8.0,
+    10.085,
+    11.45,
+    11.1
+   ],
+   "h": 0.3
+  },
+  {
+   "floor": [
+    10.6,
+    11.1,
+    11.45,
+    12.116
+   ],
+   "h": 0.3
+  },
+  {
+   "floor": [
+    11.45,
+    -3.39,
+    12.1,
+    -1.09
+   ],
+   "h": 0.15
+  }
+ ],
+ "lights": [
+  [
+   12.1,
+   2.45,
+   -0.14
+  ],
+  [
+   12.1,
+   2.45,
+   -4.14
+  ],
+  [
+   10.7,
+   8.5,
+   -0.6
+  ],
+  [
+   8.45,
+   14.9,
+   8.06
+  ],
+  [
+   8.45,
+   14.9,
+   4.16
+  ],
+  [
+   8.45,
+   14.9,
+   -1.94
+  ],
+  [
+   8.45,
+   14.9,
+   -5.84
+  ],
+  [
+   10.6,
+   4.1,
+   -13.43
+  ],
+  [
+   3.9,
+   4.1,
+   -13.43
+  ],
+  [
+   6.8,
+   3.0,
+   -2.2
+  ],
+  [
+   6.8,
+   3.0,
+   -8.8
+  ],
+  [
+   7.6,
+   3.0,
+   3.6
+  ],
+  [
+   4.0,
+   18.0,
+   -4.0
+  ]
+ ],
+ "license": "CC BY-SA 4.0",
+ "author": "Francesco",
+ "sources": [
+  {
+   "photo": "own:Francesco, the front on the port from above, 2026 (the current red, the glass penthouse, the forecourt), CC BY-SA 4.0",
+   "note": "the composition of the front: the wings, the set-back north part over the first floor terrace, every window, balcony, pilaster and band, the fourth floor with its wall lights, the arched window, the penthouse's five bays; the measures (floor levels, widths) scaled from it on the 25.9 m of the DBGT front"
+  },
+  {
+   "photo": "own:Francesco, the front from the street with the flags, CC BY-SA 4.0",
+   "note": "the ground floor: the arched French window, the niche and the glazed arch with railings and flower boxes, the portal, the shop windows; the corner balcony turning onto the south side; the three flags"
+  },
+  {
+   "photo": "own:Francesco, the front and the lane by night, CC BY-SA 4.0",
+   "note": "the lit sign, the wall lights washing the top floor, the shop windows and the doors on the lane"
+  },
+  {
+   "photo": "commons:File:Hotel Riviera - panoramio.jpg",
+   "note": "trolvag 2012, CC BY-SA 3.0: the front seen across the harbour, the Cavallera beside it: the sign on the return of the south wing, the 2012 penthouse (a cream box with a pergola)"
+  },
+  {
+   "photo": "commons:File:Hotel Riviera, Carloforte, Isola di San Pietro, Carbonia-Iglesias, Sardinia, Italy - panoramio.jpg",
+   "note": "trolvag 2012, CC BY-SA 3.0: the front and the north side from the north-east: the set-back north part, the bombe' railings with rounded ends, the brackets, the doors with awnings and the arched door on the lane, the floodlights"
+  },
+  {
+   "photo": "commons:File:Carloforte porto, Carloforte, Carbonia-Iglesias, Sardinia, Italy - panoramio.jpg",
+   "note": "trolvag 2012, CC BY-SA 3.0: the north side from the lane: thick balcony slabs on scalloped brackets, the wrought railings with arches and scrolls, the white reveals"
+  },
+  {
+   "photo": "dbgt:EDIFC_79686",
+   "note": "the front (x 3386.2, 25.9 m), the north side on the lane (z -398.63), the slanting south side"
+  },
+  {
+   "photo": "lidar:Regione Sardegna 2008 DSM/DTM 1 m",
+   "note": "the west end of the tall block (x 3362.6), the cornice at 16.0-16.5 m, the 13 m terraces in front of and beside the fourth floor, the ground floor's terrace at 4 m in front of the north part"
+  },
+  {
+   "photo": "ortho:Regione Sardegna 10 cm orthophoto 2022",
+   "note": "the roof: the penthouse at the front, the plant room with two fans, the lift housing, the air conditioners along the north parapet, the tables on the south-east terrace"
+  }
+ ]
+}

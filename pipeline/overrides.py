@@ -375,7 +375,8 @@ def validate_roads(o: dict) -> list[str]:
 
 GENERATED_MODELS = {"fontana_piazza", "faro_capo_sandalo", "via_solferino_palazzo_rosa", "via_caprera_51a",
                     "via_caprera_51a_interno", "via_porcile_arredi",
-                    "le_colonne", "cineteatro_cavallera", "pizzeria_partenope"}   # built from code/photos at publish time
+                    "le_colonne", "cineteatro_cavallera", "pizzeria_partenope",
+                    "hotel_riviera"}   # built from code/photos at publish time
 
 
 def build_generated_models() -> None:
@@ -425,6 +426,12 @@ def build_generated_models() -> None:
     cavallera = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(cavallera)
     cavallera.main()
+    # the Hotel Riviera beside it, likewise from code (assets/src/riviera.py writes model.glb and model.json)
+    riviera_src = MODELS.parent / "src" / "riviera.py"
+    spec = importlib.util.spec_from_file_location("riviera", riviera_src)
+    riviera = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(riviera)
+    riviera.main()
     # Pizzeria Partenope on the lungomare (owner's video), likewise from code
     partenope_src = MODELS.parent / "src" / "partenope.py"
     spec = importlib.util.spec_from_file_location("partenope", partenope_src)
