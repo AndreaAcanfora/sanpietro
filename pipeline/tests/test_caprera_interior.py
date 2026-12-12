@@ -23,7 +23,7 @@ def test_caprera_interior_decodes_and_validates(tmp_path):
     assert meta["interior"] is True and meta["y"] == 17.619
     kinds = [next(k for k in ("box", "poly", "floor", "deck") if k in sh) for sh in meta["collide"]]
     assert kinds[:5] == ["deck", "deck", "poly", "box", "box"] and kinds[-1] == "poly"   # walls, partition, sofa
-    assert meta["collide"][2]["bottom"] == 0 and meta["collide"][2]["top"] == 2.7
+    assert meta["collide"][2]["bottom"] == 0 and meta["collide"][2]["top"] == 3.0
     # Danilo's Planner 5D plan (caprera_relayout.py): the walls' inner outline encloses about the 29.08 m2 the
     # plan states, main room to x 6.8 (partition), bathroom to 8.40, stanzino alcove west of x 0.44
     ring = meta["collide"][2]["poly"]
@@ -61,5 +61,5 @@ def test_caprera_interior_decodes_and_validates(tmp_path):
                  "A12_ombra_divano", "D15_finestra_infisso"):
         assert wall in names, wall
 
-    # no bathroom door leaf; ceiling underside at 2.70 m (Danilo)
+    # no bathroom door leaf; ceiling underside at 3.00 m (Andrea)
     assert not any("porta_bagno" in n or "anta_bagno" in n for n in names)
