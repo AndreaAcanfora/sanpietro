@@ -86,9 +86,17 @@ describe('sofa sit and rack barbell (Danilo, 12 December)', () => {
   it('bench-presses in the rack instead of squatting: supine centred, bar to chest, rerack', () => {
     const rack = CAPRERA_SPOTS.find((s) => s.id === 'rack')!;
     expect(rack.label).toContain('Panca piana');
-    // centred on the D08 cushion as baked (x 3.50..3.76, top 0.505, z 0.52..1.57), head to the bar
+    // back flat on the D08 cushion as baked (x 3.50..3.76, top 0.505, z 0.52..1.57), head AT
+    // the head end and never beyond it (Danilo): hips z 1.34, ~0.81 m hips-to-crown along the
+    // cushion, so the crown lands at the cushion's head end, shoulders under the unracked bar
     expect(rack.use!.at[0]).toBeCloseTo(3.63, 2);
-    expect(rack.use!.at[1]).toBeGreaterThan(0.52); expect(rack.use!.at[1]).toBeLessThan(1.57);
+    expect(rack.use!.at[1]).toBe(BENCH.hipsZ);
+    expect(BENCH.headZ).toBeGreaterThanOrEqual(BENCH.cushionZ[0]);   // head not past the bench end
+    expect(BENCH.headZ).toBeLessThan(BENCH.cushionZ[0] + 0.1);       // ...but at the end, not mid-bench
+    expect(BENCH.hipsZ - BENCH.headZ).toBeCloseTo(0.81, 2);          // torso length along the cushion
+    expect(BENCH.hipsZ).toBeLessThan(BENCH.cushionZ[1]);             // hips on the cushion too
+    expect(BENCH.shoulderZ).toBeCloseTo(BENCH.topZ, 2);              // bar held over the shoulders/chest
+    expect(BENCH.chestZ).toBeGreaterThan(BENCH.shoulderZ);           // ...touching lower chest at the bottom
     expect(rack.use!.lift).toBeLessThan(0);   // hips down on the bench top, not standing in it
     const grip = capreraBenchAt(0.4);
     expect(grip.phase).toBe('grip'); expect(grip.y).toBe(BENCH.rackY); expect(grip.z).toBe(BENCH.rackZ);
@@ -100,7 +108,8 @@ describe('sofa sit and rack barbell (Danilo, 12 December)', () => {
     const bottom = capreraBenchAt(BENCH.out + 1, BENCH.cycle / 2);
     expect(bottom.phase).toBe('rep');
     expect(bottom.y).toBeCloseTo(BENCH.chestY, 5);   // bar down to the chest
-    expect(bottom.y).toBeGreaterThan(BENCH.benchTop + 0.25);   // chest top, not through the bench
+    expect(bottom.y).toBeGreaterThan(BENCH.benchTop + 0.2);   // chest top, not through the bench
+    expect(bottom.y).toBeLessThan(BENCH.benchTop + 0.35);     // ...and really at the chest, not floating
     expect(capreraBenchAt(BENCH.out + 3, BENCH.cycle).phase).toBe('ready');
     // hands grip the bar itself at every phase: same y/z as the bar, shoulder-width apart
     for (const bar of [grip, ready, bottom]) {
@@ -126,20 +135,31 @@ describe('activity cameras (Danilo: whole character, sofa views)', () => {
     const pos = world(rack, rack.use!.lift);
     const pose = capreraCamPose('bench', pos, rack.use!.heading);
     const dist = Math.hypot(pose.cam[0] - pos.x, pose.cam[2] - pos.z);
-    expect(dist).toBeGreaterThan(2.85);   // farther (Danilo): supine body plus the bar, whole
+    expect(dist).toBeGreaterThan(2.7);   // farther (Danilo): supine body plus the bar, whole
+    // WEST of the bench in the open room (Danilo: the camera clipped the wall — it was east,
+    // inside the sofa/diagonal wall), a little above the bench looking slightly down
+    expect(pose.cam[0] - CAPRERA.origin[0]).toBeLessThan(1.6);
+    expect(pose.cam[0] - CAPRERA.origin[0]).toBeGreaterThan(0.3);
+    expect(pose.cam[1] - CAPRERA.floorY).toBeGreaterThan(0.9);
     expect(pose.target[1] - CAPRERA.floorY).toBeGreaterThan(0.5);
     expect(pose.target[1] - CAPRERA.floorY).toBeLessThan(1.0);   // aimed at the bench, not the head
     expect(pose.cam[1]).toBeLessThan(CAPRERA.floorY + CAPRERA.ceiling - 0.25);
-    expect(pose.cam[0] - CAPRERA.origin[0]).toBeGreaterThan(0);
-    expect(pose.cam[0] - CAPRERA.origin[0]).toBeLessThan(8.4);
     expect(pose.cam[2] - CAPRERA.origin[1]).toBeGreaterThan(0);
     expect(pose.cam[2] - CAPRERA.origin[1]).toBeLessThan(4.24);
-    // mobile: orbiting moves the camera round the bench, clamped in the room
+    // mobile: orbiting moves the camera round the bench, but only in the west sector and
+    // clamped in the room, so it never crosses the diagonal wall/sofa behind him
+    for (const yaw of [rack.use!.heading - 2.5, rack.use!.heading + 2.5, rack.use!.heading]) {
+      const orb = capreraCamPose('bench', pos, rack.use!.heading, { yaw, pitch: 0.3 });
+      expect(orb.cam[0] - CAPRERA.origin[0]).toBeLessThan(5.3);   // never east into sofa/bathroom
+      expect(orb.cam[0] - CAPRERA.origin[0]).toBeGreaterThan(0.3);
+      expect(orb.cam[2] - CAPRERA.origin[1]).toBeGreaterThan(0.2);
+      expect(orb.cam[2] - CAPRERA.origin[1]).toBeLessThan(3.7);
+      expect(orb.cam[1] - CAPRERA.floorY).toBeLessThan(CAPRERA.ceiling);
+      expect(orb.cam[1] - CAPRERA.floorY).toBeGreaterThan(0.4);
+    }
     const orb = capreraCamPose('bench', pos, rack.use!.heading,
-      { yaw: rack.use!.heading + 1.2, pitch: 0.3 });
+      { yaw: rack.use!.heading + Math.PI / 2 + 1.0, pitch: -0.3 });
     expect(Math.hypot(orb.cam[0] - pose.cam[0], orb.cam[2] - pose.cam[2])).toBeGreaterThan(1.5);
-    expect(orb.cam[2] - CAPRERA.origin[1]).toBeLessThan(4.24);
-    expect(orb.cam[1] - CAPRERA.floorY).toBeLessThan(CAPRERA.ceiling);
   });
   it('sees him seated on the sofa, and first person is his seated eyes towards the TV', () => {
     const pos = world(sofa, sofa.use!.lift);
@@ -226,6 +246,18 @@ describe('pull-ups and bike workout (Danilo, 12 December)', () => {
     // lift puts the hips just over the 1.13 m saddle top, not sunk below it (Danilo: too low)
     const hips = bike.use!.lift! + 0.95 - 0.34;
     expect(hips).toBeGreaterThan(1.13); expect(hips).toBeLessThan(1.35);
+    // dismount onto clear floor, not stuck among the objects (Danilo): the exit is outside
+    // every furniture collision box of caprera_interior.json (platform/bike, pendulum, rack,
+    // TV console) with a walker's clearance, inside the room
+    const boxes: [number, number, number, number][] = [
+      [0.67, 1.87, 1.92, 3.31], [0.8, 2.97, 2.11, 4.17], [2.85, 0.06, 4.15, 1.41],
+      [3.54, 3.67, 5.95, 4.17], [0.49, 0.36, 0.97, 1.86], [1.76, 0.09, 2.73, 0.44]];
+    for (const [x0, z0, x1, z1] of boxes) {
+      const dx = Math.max(x0 - bike.use!.exit[0], 0, bike.use!.exit[0] - x1);
+      const dz = Math.max(z0 - bike.use!.exit[1], 0, bike.use!.exit[1] - z1);
+      expect(Math.hypot(dx, dz)).toBeGreaterThan(0.35);
+    }
+    expect(bike.use!.exit[0]).toBeLessThan(3.89);   // clear of the sofa polygon too
     // stopped until he presses (Danilo): no cadence at all without a press, however long
     expect(capreraBikeCadence(0, 10, 0)).toBe(0);
     expect(capreraBikeCadence(0, 0, 1)).toBe(BIKE.pressBoost);   // one press, cadence from the press
@@ -275,11 +307,11 @@ describe('activity framing projection (Danilo: whole character in shot)', () => 
   it('bench: head, feet, bench ends and both plate ends in frame', () => {
     const rack = CAPRERA_SPOTS.find((s) => s.id === 'rack')!;
     const d = framed('bench', 'rack', rack.use!.lift!, [
-      [3.63, 0.72, 0.52], [3.63, 0.05, 1.45],          // head on the bench, feet planted
+      [3.63, 0.62, 0.53], [3.63, 0.05, 1.83],          // head at the bench end, feet planted past it
       [2.70, BENCH.topY, BENCH.topZ], [4.56, BENCH.topY, BENCH.topZ],   // plate ends, bar held
       [3.63, BENCH.benchTop, 1.57],                    // foot end of the cushion
     ]);
-    expect(d).toBeGreaterThan(2.85);
+    expect(d).toBeGreaterThan(2.7);
   });
   it('pull-up: bar, head and hanging feet in frame', () => {
     const d = framed('pullup', 'pullup', PULLUP.hangLift, [

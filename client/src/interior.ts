@@ -77,19 +77,24 @@ export function capreraCamPose(mode: Exclude<CapreraCam, null>,
     ];
     return { cam, target };
   }
-  // bench press: mobile orbit like the sofa (Danilo), default side-on from the open room west
-  // of the bench, about 3.1 m away, so the whole supine body, bench and both plate ends stay
-  // in frame; clamped inside the room so orbiting never crosses a wall or the ceiling.
-  // pos.y carries the lying lift, so feet here is the bench-top reference, not the floor
-  const yaw = view?.yaw ?? heading - Math.PI / 2;
-  const pitch = Math.min(0.55, Math.max(-0.35, view?.pitch ?? 0.12));
-  const target: [number, number, number] = [pos.x, CAPRERA.floorY + 0.72, pos.z + 0.05];
-  const dist = 3.1, cp = Math.cos(pitch);
+  // bench press: mobile orbit (Danilo), default side-on from the open room WEST of the bench
+  // (yaw heading + pi/2 puts the camera at smaller x: heading - pi/2 was east, inside the
+  // sofa/diagonal wall — the camera clipped the wall and the bench was seen badly), about
+  // 2.95 m away and a little above, so the whole supine body, bench and both plate ends stay
+  // in frame. The orbit is kept to the west sector and clamped inside the room polygon's
+  // open part, so orbiting never crosses a wall, the sofa or the ceiling.
+  const yaw0 = heading + Math.PI / 2;
+  let dyaw = (view?.yaw ?? yaw0) - yaw0;
+  dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
+  const yaw = yaw0 + Math.min(1.15, Math.max(-1.15, dyaw));
+  const pitch = Math.min(0.05, Math.max(-0.5, view?.pitch ?? -0.16));
+  const target: [number, number, number] = [pos.x, CAPRERA.floorY + 0.62, pos.z - 0.25];
+  const dist = 2.95, cp = Math.cos(pitch);
   const look: [number, number, number] = [-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp];
   const cam: [number, number, number] = [
-    Math.min(CAPRERA.origin[0] + 8.2, Math.max(CAPRERA.origin[0] - 1.3, target[0] - look[0] * dist)),
-    Math.min(CAPRERA.floorY + 2.7, Math.max(CAPRERA.floorY + 0.35, target[1] - look[1] * dist)),
-    Math.min(CAPRERA.origin[1] + 4.05, Math.max(CAPRERA.origin[1] + 0.25, target[2] - look[2] * dist)),
+    Math.min(CAPRERA.origin[0] + 5.2, Math.max(CAPRERA.origin[0] + 0.45, target[0] - look[0] * dist)),
+    Math.min(CAPRERA.floorY + 2.65, Math.max(CAPRERA.floorY + 0.45, target[1] - look[1] * dist)),
+    Math.min(CAPRERA.origin[1] + 3.55, Math.max(CAPRERA.origin[1] + 0.35, target[2] - look[2] * dist)),
   ];
   return { cam, target };
 }
@@ -155,7 +160,7 @@ export interface CapreraSpot {
   at: [number, number]; radius: number;
   label: string; activeLabel?: string;
   /** where using it puts you (local), facing heading; exit puts you back clear of the furniture */
-  use?: { at: [number, number]; heading: number; exit: [number, number]; lift?: number };
+  use?: { at: [number, number]; heading: number; exit: [number, number]; exitHeading?: number; lift?: number };
 }
 export const CAPRERA_SPOTS: CapreraSpot[] = [
   { id: 'sofa', at: [4.91, 2.30], radius: 1.5, label: 'Siediti sul divano rosso', activeLabel: 'Alzati dal divano · clic/R2/◎: prima/terza persona · guarda intorno col mouse',
@@ -167,11 +172,13 @@ export const CAPRERA_SPOTS: CapreraSpot[] = [
     use: { at: [5.32, 1.19], heading: 2.85, exit: [4.91, 2.30], lift: 0.22 } },
   { id: 'rack', at: [3.62, 1.72], radius: 1.15, label: 'Panca piana nel rack', activeLabel: 'Rimetti il bilanciere · clic/R2/◎: una ripetizione · guarda intorno col mouse',
     // flat bench D08 as baked in the model: cushion x 3.50..3.76, top y 0.505, z 0.52..1.57,
-    // racked bar D02 centre 3.63,0.68 at y 1.12 over the head end. He lies supine centred on
-    // the cushion (hips 3.63,1.02, head towards the bar, feet to the room), heading pi so the
-    // chest faces up; lift -0.35 puts the hips on the bench top, not in it (Danilo: bench
-    // press instead of squat, the bench is already there)
-    use: { at: [3.63, 1.02], heading: Math.PI, exit: [3.78, 1.95], lift: -0.35 } },
+    // racked bar D02 centre 3.63,0.68 at y 1.12 over the head end. He lies supine with his
+    // back flat on the cushion and his head AT the head end, never beyond it (Danilo: at
+    // hips z 1.02 the ~0.81 m hips-to-crown torso put the head at z ~0.21, past the end):
+    // hips z 1.34 puts the crown at z ~0.53, shoulders z ~0.84 under the unracked bar, feet
+    // planted on the floor past the foot end; heading pi so the chest faces up; lift -0.35
+    // puts the hips/back on the bench top, not in it (Danilo: bench press instead of squat)
+    use: { at: [3.63, 1.34], heading: Math.PI, exit: [3.78, 1.95], lift: -0.35 } },
   { id: 'pullup', at: [2.60, 3.02], radius: 0.78, label: 'Appenditi alla sbarra (trazioni)',
     activeLabel: 'Scendi dalla sbarra · clic/R2/◎: una trazione',
     // the wall pull-up bar C06 opposite the rack, as baked in the model (x 2.21..2.98, y 2.46,
@@ -185,7 +192,10 @@ export const CAPRERA_SPOTS: CapreraSpot[] = [
     // facing west to the handlebar (x 1.24..1.39, y 1.23) over the crank (x 1.54, y 0.45) and
     // flywheel (x 1.21): butt on the saddle, face and hands to the handlebar, not reversed
     // (Danilo). The pedal clip drops the hips 0.34 m, so the lift sits them on the saddle top
-    use: { at: [1.88, 3.79], heading: Math.PI / 2, exit: [1.88, 3.02], lift: 0.64 } },
+    // dismount onto clear floor east of the platform (Danilo: he got stuck among the objects:
+    // the old exit 1.88,3.02 is inside the platform/bike collision box 0.80..2.11 x 2.97..4.17
+    // and the pendulum box; 2.52,2.70 is clear of platform, pendulum, rack, sofa and TV boxes)
+    use: { at: [1.88, 3.79], heading: Math.PI / 2, exit: [2.52, 2.70], exitHeading: -Math.PI / 2, lift: 0.64 } },
   { id: 'burners', at: [-0.55, 3.8], radius: 1.1, label: 'Accendi i fornelli', activeLabel: 'Spegni i fornelli' },
   { id: 'tv', at: [4.8, 3.45], radius: 1.4, label: 'Audio TV / palestra: accendi o spegni' },
 ];
@@ -219,8 +229,9 @@ export function capreraExitAction(id: string, rackT = 0, rerackT = -1): 'stop' |
  *  lie supine centred on the D08 cushion (top 0.505 m), grip the racked bar over the head end,
  *  unrack it over the chest, one repetition per shoot press (down to the chest, press up),
  *  rerack and stand on exit. `y`/`z` are the bar centre in local room coordinates. */
-export const BENCH = { benchTop: 0.505, centreX: 3.63, hipsZ: 1.02, rackY: 1.12, rackZ: 0.68,
-  topY: 1.16, topZ: 0.84, chestY: 0.84, chestZ: 0.88, grip: 0.9, out: 1.7, cycle: 2.0,
+export const BENCH = { benchTop: 0.505, centreX: 3.63, hipsZ: 1.34, cushionZ: [0.52, 1.57],
+  headZ: 0.53, shoulderZ: 0.84, rackY: 1.12, rackZ: 0.68,
+  topY: 1.16, topZ: 0.84, chestY: 0.80, chestZ: 0.90, grip: 0.9, out: 1.7, cycle: 2.0,
   rerack: 1.4, handHalf: 0.42 } as const;
 export function capreraBenchAt(t: number, repT: number | null = null):
   { phase: 'grip' | 'unrack' | 'ready' | 'rep'; y: number; z: number } {
@@ -652,9 +663,9 @@ export class CapreraInterior {
             wrist: local(...at),
             bar: { at: local(...at), palm: new THREE.Vector3(0, 1, 0),
               thumb: new THREE.Vector3(thumbX, 0, 0), radius: 0.02 },
-            pole: new THREE.Vector3(poleX, -1, 0.55),   // elbows down and out, natural press
+            pole: new THREE.Vector3(poleX, -1, 0.15),   // elbows descend downwards (Danilo), a touch out
           });
-          anim.hands = { left: target(h.left, 1, -0.55), right: target(h.right, -1, 0.55), wl: 1, wr: 1 };
+          anim.hands = { left: target(h.left, 1, -0.3), right: target(h.right, -1, 0.3), wl: 1, wr: 1 };
           anim.grip = { l: 1, r: 1 };
         }
       };
@@ -770,7 +781,7 @@ export class CapreraInterior {
       // supine centred on the bench gripping it (emote_bench_hold); update() unracks over the
       // chest and the shoot button presses one repetition at a time. Camera orbits freely
       this.rackT = 0; this.repT = null; this.rerackT = -1;
-      this.d.player.yaw = spot.use.heading - Math.PI / 2; this.d.player.pitch = 0.12;
+      this.d.player.yaw = spot.use.heading + Math.PI / 2; this.d.player.pitch = -0.16;   // west-side camera (see capreraCamPose)
       this.hiddenBar = [];
       this.d.models.group.traverse((o) => {
         if (/^D0[23]_/.test(o.name) && o.visible) { o.visible = false; this.hiddenBar.push(o); }
@@ -829,8 +840,8 @@ export class CapreraInterior {
     this.d.player.seated = false;
     if (spot?.use) {
       const [ex, ez] = spot.use.exit;
-      this.d.player.place(CAPRERA.origin[0] + ex, CAPRERA.origin[1] + ez, spot.use.heading,
-        CAPRERA.floorY + 1.7);
+      this.d.player.place(CAPRERA.origin[0] + ex, CAPRERA.origin[1] + ez,
+        spot.use.exitHeading ?? spot.use.heading, CAPRERA.floorY + 1.7);
     }
   }
 
