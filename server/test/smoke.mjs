@@ -150,6 +150,20 @@ check('cars left sent on connect', carsMsg?.list?.some((c) => c.id === 'gar1' &&
 late.ws.close();
 await sleep(200);
 
+// boats: a boat left is kept for everybody, at most one every 1.5 s per connection
+v.ws.send(JSON.stringify({ t: 'boat', id: 'gozzo-3', x: 3520.25, z: -760.5, yaw: -1.9, extra: 1 }));
+v.ws.send(JSON.stringify({ t: 'boat', id: 'vela-11', x: 3500, z: -700, yaw: 1 }));
+v.ws.send(JSON.stringify({ t: 'boat', id: 'Bad id', x: 3500, z: -700, yaw: 1 }));
+await sleep(400);
+const boatMsgs = watcher.msgs.filter((m) => m.t === 'boat');
+check('boat left relayed, cleaned, throttled', boatMsgs.length === 1 && boatMsgs[0].id === 'gozzo-3' && boatMsgs[0].x === 3520.25 && !('extra' in boatMsgs[0]), JSON.stringify(boatMsgs));
+const late2 = await open('late2');
+await sleep(400);
+const boatsMsg = late2.msgs.find((m) => m.t === 'boats');
+check('boats left sent on connect', boatsMsg?.list?.length === 1 && boatsMsg.list[0].id === 'gozzo-3' && boatsMsg.list[0].z === -760.5, JSON.stringify(boatsMsg));
+late2.ws.close();
+await sleep(200);
+
 // revert by address hash
 const log = await (await fetch(`${BASE}/admin/log?limit=5`, { headers: { Authorization: `Bearer ${TOKEN}` } })).json();
 check('log has address hash', log.length && typeof log[0].ip === 'string' && log[0].ip.length === 12, log[0]?.ip);

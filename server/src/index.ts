@@ -18,6 +18,8 @@
  *                                Cars (client/src/car/steal.ts): a pose carries `car` while its player steals, drives or leaves one;
  *                                client { t:'car', id, x, y, z, yaw } (a car left there), server { t:'car', id, x, y, z, yaw } and on
  *                                connecting { t:'cars', list }. The server keeps where the cars were left (kv 'cars').
+ *                                Boats (client/src/boatsave.ts): the same for a boat moved and left: client { t:'boat', id, x, z,
+ *                                yaw }, server { t:'boat', … } to the others and { t:'boats', list } on connecting (kv 'boats').
  *                                Passengers (client/src/car/seats.ts): at most four people in a car. Client { t:'seat', car }
  *                                asks for a passenger seat in a car somebody drives (stopped, beside it), { t:'seat', car:null }
  *                                gives it up; server { t:'seat', ok, car, seat?, why? } answers and { t:'seats', car, list }
@@ -48,6 +50,7 @@ import { applyHit, canRespawn, canShoot, newFighter, pickSpawn, regen, respawn, 
 import { cleanCar, cleanLeft, type CarPose, type LeftCar } from '../../client/src/car/steal';
 import { boardRefusal, SeatBook, type RidePose } from '../../client/src/car/seats';
 import { decodePose, encodePose, POSE, type WirePose } from '../../client/src/posewire';
+import { cleanBoat, type LeftBoat } from '../../client/src/boatsave';
 import { cleanProfile, GOOGLE_CERTS, googleKeys, newSession, sessionHash, verifyIdToken, type KeyLookup, type Profile } from './google';
 
 /** GOOGLE_CLIENT_ID: the OAuth client id of the game (the same as the game's VITE_GOOGLE_CLIENT_ID; several, comma
@@ -67,6 +70,8 @@ const MAX_MSG = 32_000;   // bytes; larger messages are ignored
 const MAX_ADDED = 5000;
 const MAX_CARS = 400;     // cars left by the players that are remembered (the oldest is forgotten: back where it was parked)
 const CAR_MS = 1500;      // a car left at most this often per connection
+const BOAT_MS = 1500;     // a boat left at most this often per connection
+const MAX_BOATS = 40;     // there are 17 boats; room for more
 const SIGN_INS = 20;      // Google sign-ins per hour per network address
 const PROFILE_SAVES = 60; // profile changes per hour per account
 const SESSION_DAYS = 180; // a session not used for this long ends
@@ -98,7 +103,7 @@ interface Att {
   /** the private server's code (absent on the global island); peace: cannot shoot or be shot */
   room?: string; peace?: boolean;
   /** hash of the network address (never stored in clear) */
-  ip: string; poseAt?: number; carAt?: number;
+  ip: string; poseAt?: number; carAt?: number; boatAt?: number;
   /** the health last told to everybody (regeneration is told when its whole number changes) */
   hpSent?: number;
   /** the game reads poses in binary (client/src/posewire.ts); older games only JSON */
@@ -159,6 +164,7 @@ export class Island extends DurableObject<Env> {
   private time: TimeState = { mode: 'real' };
   /** cars left by the players, by id, oldest first */
   private cars = new Map<string, LeftCar>();
+  private boats = new Map<string, LeftBoat>();
   /** who the passengers of each car are (in memory only: a seat ends with the connection) */
   private seats = new SeatBook();
   // per network address, in memory (reset when the object is evicted: these are rate limits, not records)
@@ -185,6 +191,9 @@ export class Island extends DurableObject<Env> {
       for (const r of ctx.storage.sql.exec<{ v: string }>(`SELECT v FROM kv WHERE k = 'time'`)) this.time = JSON.parse(r.v);
       for (const r of ctx.storage.sql.exec<{ v: string }>(`SELECT v FROM kv WHERE k = 'cars'`)) {
         for (const c of JSON.parse(r.v) as unknown[]) { const k = cleanLeft(c); if (k) this.cars.set(k.id, k); }
+      }
+      for (const r of ctx.storage.sql.exec<{ v: string }>(`SELECT v FROM kv WHERE k = 'boats'`)) {
+        for (const b of JSON.parse(r.v) as unknown[]) { const k = cleanBoat(b); if (k) this.boats.set(k.id, k); }
       }
       this.rebuild();
     });
@@ -265,6 +274,7 @@ export class Island extends DurableObject<Env> {
         .map((a) => ({ id: a.id, name: a.name, ...a.pose, peace: !!a.peace, hp: regen(a.f, Date.now()), dead: a.f.deadAt > 0 }));
       server.send(JSON.stringify({ t: 'players', list }));
       server.send(JSON.stringify({ t: 'cars', list: [...this.cars.values()] }));
+      server.send(JSON.stringify({ t: 'boats', list: [...this.boats.values()] }));
       for (const car of this.seats.occupied()) server.send(JSON.stringify({ t: 'seats', car, list: this.seats.list(car) }));
       this.online();
       return new Response(null, { status: 101, webSocket: client });
@@ -512,6 +522,18 @@ export class Island extends DurableObject<Env> {
       if (!att.joined || !c || (att.carAt && now - att.carAt < CAR_MS)) return;
       att.carAt = now; ws.serializeAttachment(att);
       this.leaveCar(c, ws);
+      return;
+    }
+    if (msg.t === 'boat') {                         // a boat moved and left somewhere: kept there for everybody
+      const now = Date.now();
+      const b = cleanBoat(msg);
+      if (!att.joined || !b || (att.boatAt && now - att.boatAt < BOAT_MS)) return;
+      att.boatAt = now; ws.serializeAttachment(att);
+      this.boats.delete(b.id);
+      this.boats.set(b.id, b);
+      while (this.boats.size > MAX_BOATS) this.boats.delete(this.boats.keys().next().value!);
+      this.ctx.storage.sql.exec(`INSERT OR REPLACE INTO kv (k, v) VALUES ('boats', ?)`, JSON.stringify([...this.boats.values()]));
+      this.broadcast({ t: 'boat', ...b }, ws);
       return;
     }
     if (msg.t === 'reload') {

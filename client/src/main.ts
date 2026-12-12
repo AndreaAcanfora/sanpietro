@@ -47,7 +47,8 @@ import { Terrain } from './terrain';
 import { createWater } from './water';
 import { Ferry } from './ferry';
 import { Gozzo, GozzoDrive, ExternalBoat, quayWall, quayBasin, pierQuay, type DrivableBoat } from './boat';
-import { MOORINGS, QUAY_EDGES, type BoatType } from './moorings';
+import { MOORINGS, QUAY_EDGES, cutEdges, type BoatType } from './moorings';
+import { onSurface, surfaceY } from './decks';
 import { Fleet } from './car/fleet';
 import { Driving } from './car/drive';
 import { Navigator } from './navigator';
@@ -246,8 +247,12 @@ async function main() {
   let boatDrive: GozzoDrive | undefined;
   scene.add(quayWall());
   terrain.addBasin(quayBasin(), -5.5, 2, 1.4);
-  terrain.decks.set('quay-pier', pierQuay());
-  terrain.colliders.set('quay-edges', QUAY_EDGES.map(([x0, z0, x1, z1]) => ({ x0, z0, x1, z1, top: 2.6 })));
+  const pier = pierQuay();
+  terrain.decks.set('quay-pier', pier);
+  // the quays' edges over the sea, open under the passerellas lying on them (GozzoDrive: openings)
+  const quayEdges = (open: Parameters<typeof cutEdges>[1]) =>
+    terrain.colliders.set('quay-edges', cutEdges(QUAY_EDGES, open).map(([x0, z0, x1, z1]) => ({ x0, z0, x1, z1, top: 2.6 })));
+  quayEdges([]);
   const boats = new Boats([]);
   // trawler, sailboat and speedboat by vinish.dev (CC BY 4.0), centre-console CC0: url, length, beam, deck, waterline
   const EXT: Record<Exclude<BoatType, 'gozzo'>, [string, number, number, number, number]> = {
@@ -721,6 +726,12 @@ async function main() {
   boatDrive = new GozzoDrive(drivable, {
     player, camera, heightAt: (x, z) => terrain.heightAt(x, z),
     sync: (b) => { terrain.decks.set(b.name, b.floors); terrain.colliders.set(b.name, [...b.walls, ...b.circles]); },
+    // ashore: the ground and the big pier's quay deck (not the boats' decks)
+    quayAt: (x, z) => pier.reduce((y, s) => (onSurface(s, x, z) ? Math.max(y, surfaceY(s, x, z)) : y), terrain.heightAt(x, z)),
+    openings: quayEdges,
+    // a boat left somewhere: kept there for everybody, as the cars are
+    left: (b) => sync?.leftBoat({ id: b.name, x: Math.round(b.at.x * 100) / 100, z: Math.round(b.at.z * 100) / 100,
+      yaw: Math.round(b.at.yaw * 1000) / 1000 }),
   });
   // Paolino's race (mission.ts): talk to him by the ferry, statue -> La Caletta against the clock
   const race = new RaceMission({
@@ -803,6 +814,9 @@ async function main() {
     sync.onReload = (id) => others.reloading(id);
     // cars the players left about the island (all of them on connecting): there, with their window broken
     sync.onCars = (list, full) => { const l = list.filter((c) => c.id !== driving.parked?.id); if (full) fleet.resetLeft(l); else fleet.placeLeft(l); };
+    // the boats the players left somewhere (all of them on connecting, maybe while the island was loading)
+    sync.onBoats = (list, full) => boatDrive?.place(list, full);
+    boatDrive.place([...sync.boats.values()], true);
     // the server's answer to a request for a passenger seat
     sync.onSeat = (ok, car, seat, why) => driving.seatAck(ok, car, seat, why);
     chat.onSend = (t) => sync.chat(t);

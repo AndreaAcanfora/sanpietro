@@ -62,8 +62,8 @@ The first load downloads about 30-60 MB around the start point; the rest streams
   surfaces of their own (`client/src/decks.ts`); teleport menu: *Traghetto GB Conte*.
 - **Friends and private servers**: everybody starts on the global server; at the top of the loading screen
   **Nuovo server** makes a private one with an 8-letter code to share (or an invite link, `?room=XXXX-XXXX`)
-  and **Join** enters a friend's by its code. A private server is its own island (object edits, left cars,
-  time of day) and there anybody can change the time for everybody (`Y`, the clock, or the pause card).
+  and **Join** enters a friend's by its code. A private server is its own island (object edits, left cars
+  and boats, time of day) and there anybody can change the time for everybody (`Y`, the clock, or the pause card).
   The other players are markers with their initials on the minimap and named on the big map, whose side
   panel lists who is online, how far, and *Raggiungi* to teleport to them. Emotes (`B`, or `1`–`4`: wave,
   point, sit on a bench or chair nearby or on the ground, dance), a photo button, and a peaceful mode
