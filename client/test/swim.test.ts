@@ -96,7 +96,7 @@ describe('animations made in code', () => {
   it('every clip moves every bone, with finite values', () => {
     const clips = extraClips(rig());
     expect(clips.map((c) => c.name).sort()).toEqual(['car_close', 'car_close_r', 'car_enter', 'car_enter_r', 'car_hotwire', 'car_open',
-      'car_open_r', 'car_sit', 'car_sit_r', 'car_slide', 'car_smash', 'car_smash_r', 'die', 'dive', 'emote_dance', 'emote_hang', 'emote_pedal', 'emote_point', 'emote_pullup', 'emote_sit', 'emote_sit_ground', 'emote_squat', 'emote_unrack', 'emote_wave', 'fall', 'land', 'rise', 'swim', 'tread']);
+      'car_open_r', 'car_sit', 'car_sit_r', 'car_slide', 'car_smash', 'car_smash_r', 'die', 'dive', 'emote_bench', 'emote_bench_hold', 'emote_dance', 'emote_hang', 'emote_pedal', 'emote_point', 'emote_pullup', 'emote_sit', 'emote_sit_ground', 'emote_squat', 'emote_unrack', 'emote_wave', 'fall', 'land', 'rise', 'swim', 'tread']);
     for (const c of clips) {
       expect(c.tracks.filter((t) => t.name.endsWith('.quaternion'))).toHaveLength(BONES.length);
       for (const t of c.tracks) expect([...t.values].every(Number.isFinite)).toBe(true);
@@ -155,6 +155,18 @@ describe('animations made in code', () => {
     const d0 = pose('emote_dance', 0.3), d1 = pose('emote_dance', 1.5);
     expect(world(d1, 'LeftHand').y - world(d0, 'LeftHand').y).toBeGreaterThan(0.2);   // the arms alternate
     expect(world(d0, 'RightHand').y - world(d1, 'RightHand').y).toBeGreaterThan(0.2);
+    // bench press: supine (head behind the hips, chest up), hands above the chest at the top
+    // and lower, elbows out, at the bottom of the repetition
+    const bpTop = pose('emote_bench', 0.01), bpBot = pose('emote_bench', 1.0);
+    expect(world(bpTop, 'Head').z).toBeLessThan(world(bpTop, 'Hips').z - 0.4);   // lying back
+    expect(Math.abs(world(bpTop, 'Head').y - world(bpTop, 'Hips').y)).toBeLessThan(0.25);
+    expect(world(bpTop, 'LeftHand').y).toBeGreaterThan(world(bpTop, 'Hips').y + 0.35);   // bar up
+    expect(world(bpBot, 'LeftHand').y).toBeLessThan(world(bpTop, 'LeftHand').y - 0.15);   // bar to chest
+    expect(Math.abs(world(bpBot, 'LeftForeArm').x)).toBeGreaterThan(Math.abs(world(bpBot, 'LeftArm').x));   // elbows out
+    // pull-up: elbows travel down towards the ribs, not flaring out sideways (Danilo)
+    const hang = pose('emote_hang', 0.44), top = pose('emote_pullup', 0.9);
+    expect(world(top, 'LeftForeArm').y).toBeLessThan(world(hang, 'LeftForeArm').y);
+    expect(Math.abs(world(top, 'LeftForeArm').x - world(top, 'LeftArm').x)).toBeLessThan(0.3);
   });
 
   it('the jump lifts a knee forward; landing crouches', () => {

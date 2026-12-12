@@ -312,7 +312,7 @@ export function extraClips(model: THREE.Object3D): THREE.AnimationClip[] {
   // bar, legs together slightly bent behind; the rep bends the elbows and lifts the chest to the
   // bar (interior.ts raises the whole body, chin over the bar), then lowers under control
   const hang: Pose = {
-    ...arms(-172, -172, 18), LeftForeArm: [['x', -6]], RightForeArm: [['x', -6]],
+    ...arms(-172, -172, 10), LeftForeArm: [['x', -6]], RightForeArm: [['x', -6]],
     LeftHand: [['x', -18]], RightHand: [['x', -18]],
     Spine02: [['x', -4]], Spine01: [['x', -2]], neck: [['x', -6]], Head: [['x', -4]],
     LeftUpLeg: [['x', 6], ['z', 4]], RightUpLeg: [['x', 6], ['z', -4]],
@@ -324,8 +324,10 @@ export function extraClips(model: THREE.Object3D): THREE.AnimationClip[] {
   clips.push(buildClip(rest, 'emote_pullup', cycle(1.8, 12, (u) => {
     const d = 0.5 - 0.5 * Math.cos(u * Math.PI * 2);   // 0 hanging, 1 chin over the bar
     return {
-      ...arms(-172 + 62 * d, -172 + 62 * d, 18 + 26 * d),
-      LeftForeArm: [['x', -6 - 118 * d]], RightForeArm: [['x', -6 - 118 * d]],
+      // elbows travel down and back towards the ribs (Danilo), not flaring out/forward:
+      // the upper arms stay near the body's plane while the forearms fold up to the bar
+      ...arms(-172 + 50 * d, -172 + 50 * d, 10 + 6 * d),
+      LeftForeArm: [['x', -6 - 112 * d]], RightForeArm: [['x', -6 - 112 * d]],
       LeftHand: [['x', -18]], RightHand: [['x', -18]],
       Spine02: [['x', -4 - 8 * d]], Spine01: [['x', -2 - 4 * d]],
       neck: [['x', -6 + 10 * d]], Head: [['x', -4 + 8 * d]],
@@ -334,6 +336,28 @@ export function extraClips(model: THREE.Object3D): THREE.AnimationClip[] {
       LeftFoot: [['x', 28]], RightFoot: [['x', 28]],
     };
   }), 1.8));
+  // flat bench press (Danilo, instead of the squat: the bench is already in the rack): supine
+  // centred on the bench, head towards the racked bar, feet planted either side, arms up
+  // holding the bar over the chest; the rep lowers it to the chest (elbows down and out) and
+  // presses it back up. interior.ts IKs the palms onto the bar itself all the way.
+  const lieLegs: Pose = {
+    LeftUpLeg: [['x', 30], ['z', 14]], RightUpLeg: [['x', 30], ['z', -14]],
+    LeftLeg: [['x', 50]], RightLeg: [['x', 50]],
+    LeftFoot: [['x', -70]], RightFoot: [['x', -70]],
+  };
+  const lie = (armX: number, out: number, fore: number): Pose => ({
+    Hips: [['x', -88]], Spine02: [['x', -4]], Spine01: [['x', -2]],
+    neck: [['x', 12]], Head: [['x', 10]],
+    ...arms(armX, armX, out), LeftForeArm: [['x', fore]], RightForeArm: [['x', fore]],
+    LeftHand: [['x', -14]], RightHand: [['x', -14]], ...lieLegs,
+  });
+  clips.push(buildClip(rest, 'emote_bench_hold', [
+    { t: 0, pose: lie(-92, 30, -10) }, { t: 0.8, pose: lie(-92, 30, -10) },
+  ], 0.8));
+  clips.push(buildClip(rest, 'emote_bench', cycle(2.0, 12, (u) => {
+    const d = 0.5 - 0.5 * Math.cos(u * Math.PI * 2);   // 0 bar over chest, 1 bar on chest
+    return lie(-92 + 57 * d, 30 + 8 * d, -10 - 85 * d);
+  }), 2.0));
   clips.push(...carClips(rest, A));
   return clips;
 }
@@ -561,7 +585,7 @@ export interface Moves {
 /** lift of the body when it lies flat in the water (m), so the back is at the surface */
 export const SWIM_LIFT = 0.38;
 /** emotes a player can strike (setEmote): wave and point play once, sit and sitGround hold, dance loops */
-export const EMOTES = { wave: 1, point: 2, sit: 3, dance: 4, sitGround: 5, pedal: 6, squat: 7, unrack: 8, hang: 9, pullup: 10 } as const;
+export const EMOTES = { wave: 1, point: 2, sit: 3, dance: 4, sitGround: 5, pedal: 6, squat: 7, unrack: 8, hang: 9, pullup: 10, bench: 11, benchHold: 12 } as const;
 export type EmoteId = typeof EMOTES[keyof typeof EMOTES];
 /** how long the one-shot emotes last (s); the holds and the loop are absent, they run until cleared */
 export const EMOTE_DURATIONS: Partial<Record<EmoteId, number>> = { 1: 2.0, 2: 1.9 };
@@ -570,11 +594,16 @@ const EMOTE_CLIPS: Record<EmoteId, string> = {
   [EMOTES.dance]: 'emote_dance', [EMOTES.sitGround]: 'emote_sit_ground',
   [EMOTES.pedal]: 'emote_pedal', [EMOTES.squat]: 'emote_squat', [EMOTES.unrack]: 'emote_unrack',
   [EMOTES.hang]: 'emote_hang', [EMOTES.pullup]: 'emote_pullup',
+  [EMOTES.bench]: 'emote_bench', [EMOTES.benchHold]: 'emote_bench_hold',
 };
-const ONCE = new Set(['land', 'die', 'emote_wave', 'emote_point', 'emote_sit', 'emote_sit_ground', 'emote_unrack', 'emote_hang']);
+const ONCE = new Set(['land', 'die', 'emote_wave', 'emote_point', 'emote_sit', 'emote_sit_ground', 'emote_unrack', 'emote_hang', 'emote_bench_hold']);
 /** where a hand goes on a car's control (world): the wrist; or, holding a bar (the steering wheel's rim), the bar's
  * middle, the way the palm faces it and the way the thumb lies along it (the wrist then follows from the hand's shape) */
-export interface HandTarget { wrist: THREE.Vector3; bar?: { at: THREE.Vector3; palm: THREE.Vector3; thumb: THREE.Vector3; radius: number } }
+export interface HandTarget { wrist: THREE.Vector3; bar?: { at: THREE.Vector3; palm: THREE.Vector3; thumb: THREE.Vector3; radius: number };
+  /** where the elbow should point (world direction from the shoulder): the IK swings the elbow
+   *  round the shoulder-wrist axis onto this side, so elbows go down, not wherever the clip left
+   *  them (Danilo: pull-up elbows down, bench elbows down and out) */
+  pole?: THREE.Vector3 }
 /** hands on a car's controls, set by the car's owner every frame */
 export interface CarHands { left?: HandTarget; right?: HandTarget; wl: number; wr: number }
 
@@ -683,7 +712,7 @@ export class Animator {
     if (a) {
       a.reset().play();
       const len = a.getClip().duration;
-      a.time = dur !== undefined || id === EMOTES.sit || id === EMOTES.sitGround || id === EMOTES.unrack || id === EMOTES.hang
+      a.time = dur !== undefined || id === EMOTES.sit || id === EMOTES.sitGround || id === EMOTES.unrack || id === EMOTES.hang || id === EMOTES.benchHold
         ? Math.min(this.emoteT, len - 1e-3) : this.emoteT % len;   // the dance loops, the rest clamp at their end
     }
   }
@@ -856,7 +885,7 @@ export class Animator {
         const s = hand.getWorldScale(new THREE.Vector3()).x;
         p = t.bar.at.clone().addScaledVector(t.bar.palm, -t.bar.radius).sub(rig.palmCenter.clone().multiplyScalar(s).applyQuaternion(q));
       }
-      reach(arm, fore, hand, new THREE.Matrix4().compose(p, q, new THREE.Vector3(1, 1, 1)), Math.min(1, w));
+      reach(arm, fore, hand, new THREE.Matrix4().compose(p, q, new THREE.Vector3(1, 1, 1)), Math.min(1, w), t.pole);
     };
     go('Left', h.left, h.wl);
     go('Right', h.right, h.wr);
@@ -905,7 +934,7 @@ export class Animator {
  * Two-bone reach: bend the elbow and turn the upper arm so the hand gets to the target's place (the elbow stays on
  * the side it bends to now), and turn the hand to the target's; w of the way from where they are.
  */
-function reach(arm: THREE.Object3D, fore: THREE.Object3D, hand: THREE.Object3D, target: THREE.Matrix4, w: number) {
+function reach(arm: THREE.Object3D, fore: THREE.Object3D, hand: THREE.Object3D, target: THREE.Matrix4, w: number, pole?: THREE.Vector3) {
   const P = new THREE.Vector3(), qT = new THREE.Quaternion(), sc = new THREE.Vector3();
   target.decompose(P, qT, sc);
   const S = arm.getWorldPosition(new THREE.Vector3()), E = fore.getWorldPosition(new THREE.Vector3());
@@ -923,6 +952,19 @@ function reach(arm: THREE.Object3D, fore: THREE.Object3D, hand: THREE.Object3D, 
   const W2 = hand.getWorldPosition(new THREE.Vector3()).sub(S), G = goal.clone().sub(S);
   const ax2 = W2.clone().cross(G);
   if (ax2.lengthSq() > 1e-12) { rotateWorld(arm, ax2.normalize(), W2.angleTo(G)); arm.updateMatrixWorld(true); }
+  if (pole) {
+    // swing the elbow round the shoulder-goal axis onto the pole side (hand stays on the goal)
+    arm.updateMatrixWorld(true);
+    const E2 = fore.getWorldPosition(new THREE.Vector3()).sub(S);
+    const axis = goal.clone().sub(S).normalize();
+    const eProj = E2.clone().addScaledVector(axis, -E2.dot(axis));
+    const pProj = pole.clone().addScaledVector(axis, -pole.dot(axis));
+    if (eProj.lengthSq() > 1e-8 && pProj.lengthSq() > 1e-8) {
+      const ang = Math.atan2(eProj.clone().cross(pProj).dot(axis), eProj.dot(pProj));
+      rotateWorld(arm, axis, ang * w);
+      arm.updateMatrixWorld(true);
+    }
+  }
   const qh = hand.getWorldQuaternion(new THREE.Quaternion()).slerp(qT, w);
   const qp = hand.parent!.getWorldQuaternion(new THREE.Quaternion());
   hand.quaternion.copy(qp.invert().multiply(qh));
