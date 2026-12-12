@@ -72,6 +72,17 @@ ZEBRA_BAR_WIDTH = 0.5          # across the street (local x)
 ZEBRA_BAR_LENGTH = 3.9         # along the traffic (local z)
 ZEBRA_CENTRE_Z = 7.0
 
+# Levels, local frame (model origin y = 1.223 world, terrain at the footprint front).
+# The sanpietrini mouth of Via Porcile is a ROAD, not pavement: it sits at Corso Cavour's
+# asphalt level, below the Napoleone/Partenope slabs, with a kerb up to them on both sides
+# and dropped-kerb ramps at the zebra ends (owner correction 2026-12-12: "la strada è
+# sopra il marciapiede, deve essere allo stesso livello di via Cavour"). Measured on the
+# published hero ground mesh east of the cobbled strip: Corso Cavour asphalt y 0.93-0.99
+# world = local -0.29..-0.23; the slabs' top is local 0.06 (world 1.283).
+SLAB_TOP = 0.06
+ROAD_TOP = -0.26               # sanpietrini + zebra, level with Corso Cavour asphalt
+KERB_TOP = 0.09                # kerb stones along both road edges, just proud of the slabs
+
 # The two palms, local frame: centred in their raised planters (vertical trunk through the
 # planter centre, canopy over it) and symmetric as a pair along the terrace frontage. The
 # pair sits 4 m further SOUTH (left in the top-down render) than the first centred version
@@ -82,6 +93,15 @@ ZEBRA_CENTRE_Z = 7.0
 PALM_FRONTAGE_X = (-3.3, 5.36)
 PALM_CENTRES_X = (-1.13, 3.20)
 PALM_CENTRE_Z = 8.6
+# Raised white planter: cream walls and rim, grass covering the WHOLE inner top around the
+# trunk and the small pots. The grass slab sits proud of the rim (top 0.67 vs rim 0.625):
+# when the two tops were coplanar at 0.625 the white rim z-fought through the grass in
+# patches (owner screenshot 2026-12-12: "la texture sotto le palme ha un glitch, si vede
+# bianco"), so the grass must never share a plane with the rim.
+PALM_PLANTER_SIZE = (3.75, 2.65)     # rim outer size (x, z)
+PALM_GRASS_SIZE = (3.5, 2.4)         # grass slab: full inner top, thin cream border left
+PALM_RIM_TOP = 0.625
+PALM_GRASS_TOP = 0.67
 
 # Six trees in two rows, all shifted SOUTH (left in the top-down render) as in the owner's
 # photo: three SMALL slender olive-like trees in the front row by the kerb (thin
@@ -705,19 +725,40 @@ def build() -> Builder:
     # The mouth of Via Porcile, between Bar Napoleone (south, x < -15.2) and this slab (owner's
     # local knowledge, 2026-12-12): the last stretch is ONLY sanpietrini setts, with the zebra
     # crossing from the Napoleone side to the Partenope side, and Napoleone's stone-slab pavement
-    # extended east to meet the setts and the crossing — one continuous pedestrian surface at the
-    # slab's level (top y=0.06, walkable `floor` shapes below, hero paving cut under all of it),
-    # no asphalt anywhere in the junction. The cobbled strip and kerb run straight across.
+    # extended east to meet the setts and the crossing, no asphalt anywhere in the junction.
+    # The setts are a ROAD at Corso Cavour's asphalt level (ROAD_TOP, below the slabs), not a
+    # raised pedestrian platform (owner correction 2026-12-12): kerb stones run along both
+    # edges up to the slabs, dropped with ramps at the zebra ends, and the setts run through
+    # the cobbled strip line into the Corso Cavour junction at the same level.
     # the setts start at the building line (z=0, between the two palazzi) at the full 6.4 m
-    # width between the buildings and run straight to the cobbled strip
-    prism(sanpietrini_tex, [(-15.2, 0.0), (-8.8, 0.0), (-8.8, 18.8), (-15.2, 18.8)], -0.24, 0.06, 1.8)
-    prism(stone_tex, [(-23.5, 11.0), (-15.2, 11.0), (-15.2, 18.8), (-23.5, 18.8)], -0.24, 0.06, 2.3)
-    prism(cobble_tex, [(-23.5, 17.3), (-8.8, 17.3), (-8.8, 18.8), (-23.5, 18.8)], -0.2, 0.065, 1.9)
-    prism(M(B, "kerb_p", "#a79d8c", 0.95), [(-23.5, 17.11), (-8.8, 17.11), (-8.8, 17.33), (-23.5, 17.33)],
+    # width between the buildings and run straight out to Corso Cavour
+    prism(sanpietrini_tex, [(-15.2, 0.0), (-8.8, 0.0), (-8.8, 19.8), (-15.2, 19.8)], ROAD_TOP - 0.3, ROAD_TOP, 1.8)
+    prism(stone_tex, [(-23.5, 11.0), (-15.2, 11.0), (-15.2, 18.8), (-23.5, 18.8)], -0.24, SLAB_TOP, 2.3)
+    # cobbled strip + kerb only on the Napoleone pavement, never across the road mouth
+    prism(cobble_tex, [(-23.5, 17.3), (-15.2, 17.3), (-15.2, 18.8), (-23.5, 18.8)], -0.2, 0.065, 1.9)
+    prism(M(B, "kerb_p", "#a79d8c", 0.95), [(-23.5, 17.11), (-15.2, 17.11), (-15.2, 17.33), (-23.5, 17.33)],
           -0.14, 0.16, 2.3)
-    # granite band where the setts begin, west end of the mouth
+    # kerb stones along both edges of the setts, up to the slabs, with a gap at the zebra
+    # (z 5.2..8.8) where the dropped-kerb ramps are
+    kerb_mat = M(B, "kerb_p", "#a79d8c", 0.95)
+    for kx in (-8.675, -15.325):                     # Partenope edge, Napoleone edge
+        for z0, z1 in ((0.0, 5.2), (8.8, 17.3)):
+            bx(kerb_mat, kx, (KERB_TOP + ROAD_TOP) / 2, (z0 + z1) / 2,
+               0.25, KERB_TOP - ROAD_TOP, z1 - z0, tile=2.3)
+    # dropped-kerb ramps at both zebra ends: stone wedges from road level up to the slabs
+    def ramp(x0, x1, y0, y1, z0=5.2, z1=8.8):
+        m = box(x1 - x0, 0.4, z1 - z0, ((x0 + x1) / 2, 0.0, (z0 + z1) / 2))
+        v = m.vertices.copy()
+        top = v[:, 1] > 0
+        v[top, 1] = y0 + (y1 - y0) * (v[top, 0] - x0) / (x1 - x0)
+        v[~top, 1] = ROAD_TOP - 0.3
+        m.vertices = v
+        B.add(stone_tex, planar_uv(m, 2.3))
+    ramp(-8.8, -7.5, ROAD_TOP, SLAB_TOP)             # up to the Partenope slab
+    ramp(-16.5, -15.2, 0.02, ROAD_TOP)               # down from the Napoleone side
+    # granite band where the setts begin, west end of the mouth, at road level
     prism(M(B, "granite_band", "#8d8578", 0.95), [(-15.2, -0.3), (-8.8, -0.3), (-8.8, 0.05), (-15.2, 0.05)],
-          -0.2, 0.07, 1.9)
+          ROAD_TOP - 0.3, ROAD_TOP + 0.01, 1.9)
     # zebra crossing over the setts, Napoleone side to Partenope slab: worn white stripes.
     # Pedestrians cross Via Porcile north-south (local x, from Napoleone at x < -15.2 to this
     # slab at x > -8.8), so each bar's long axis runs east-west with the traffic (local z,
@@ -731,7 +772,7 @@ def build() -> Builder:
     # until the next world build), as are the big ficus in front of the veranda/awning.
     zebra = M(B, "zebra_white", "#e6e3da", 0.9)
     for xc in ZEBRA_BAR_CENTRES_X:
-        bx(zebra, xc, 0.068, ZEBRA_CENTRE_Z, ZEBRA_BAR_WIDTH, 0.016, ZEBRA_BAR_LENGTH)
+        bx(zebra, xc, ROAD_TOP + 0.008, ZEBRA_CENTRE_Z, ZEBRA_BAR_WIDTH, 0.016, ZEBRA_BAR_LENGTH)
 
     # TWO tall palms in raised white planters along the terrace front, centred in their
     # planters and symmetric as a pair (see PALM_* above; owner corrections 2026-12-12, and
@@ -739,8 +780,9 @@ def build() -> Builder:
     # leaning in front of the first planter
     def palm(px_, pz_, seed=7, height=8.6):
      bx(cream, px_, 0.28, pz_, 3.6, 0.56, 2.5)
-     bx(cream, px_, 0.58, pz_, 3.75, 0.09, 2.65)
-     bx(grass_tex, px_, 0.6, pz_, 3.35, 0.05, 2.25, tile=1.4)
+     bx(cream, px_, PALM_RIM_TOP - 0.045, pz_, PALM_PLANTER_SIZE[0], 0.09, PALM_PLANTER_SIZE[1])
+     # grass over the entire inner top, raised clear of the rim plane (see PALM_GRASS_TOP)
+     bx(grass_tex, px_, PALM_GRASS_TOP - 0.03, pz_, PALM_GRASS_SIZE[0], 0.06, PALM_GRASS_SIZE[1], tile=1.4)
      # vertical trunk through the exact centre of the planter (no lean off-centre)
      trunk_pts = [(px_, 0.55 + t * height, pz_) for t in np.linspace(0, 1, 15)]
      B.add(palm_trunk, tube(trunk_pts, 0.3, 12, radius_end=0.19))
@@ -778,9 +820,9 @@ def build() -> Builder:
                       tuple(base - wdt), tuple(base + wdt), tuple(tip + wdt * 0.3), tuple(tip - wdt * 0.3))
      for dx, dz in ((-1.35, 0.75), (1.35, 0.75), (0.0, -0.8)):   # pots symmetric about the trunk                       # small pots on the grass
          pot = lathe([(0.0, 0), (0.17, 0), (0.23, 0.34), (0.0, 0.34)], seg=16)
-         pot.apply_translation((px_ + dx, 0.62, pz_ + dz))
+         pot.apply_translation((px_ + dx, PALM_GRASS_TOP, pz_ + dz))
          B.add(M(B, "pot_light", "#cfc8ba", 0.85), pot)
-         leaf_cards(B, px_ + dx, 1.18, pz_ + dz, 0.3, 0.26, 0.3, 60, 0.24, 40 + seed + int(dx * 10))
+         leaf_cards(B, px_ + dx, PALM_GRASS_TOP + 0.56, pz_ + dz, 0.3, 0.26, 0.3, 60, 0.24, 40 + seed + int(dx * 10))
 
     palm(PALM_CENTRES_X[0], PALM_CENTRE_Z, seed=7)
     palm(PALM_CENTRES_X[1], PALM_CENTRE_Z, seed=19)   # same height, same z: a centred pair
@@ -941,23 +983,32 @@ META = {
     # harbour edge z = 18.8 at the cobbled strip), the sanpietrini mouth of Via Porcile and the
     # extended Bar Napoleone pavement: no hero ground paving drawn inside any of them
     "ground_cut": [[[-8.8, 0.0], [13.5, 0.0], [13.5, 4.9], [24.2, 4.9], [24.2, 18.8], [-8.8, 18.8]],
-                   [[-15.2, 0.0], [-8.8, 0.0], [-8.8, 18.8], [-15.2, 18.8]],
+                   [[-15.2, 0.0], [-8.8, 0.0], [-8.8, 19.8], [-15.2, 19.8]],
                    [[-23.5, 11.0], [-15.2, 11.0], [-15.2, 18.8], [-23.5, 18.8]]],
     "collide": [
-        # walkable slab top (y=0.06), straight south edge along Via Porcile
-        {"floor": [-8.8, 0.0, 13.5, 18.8], "h": 0.06},
+        # walkable slab top (y=0.06), straight south edge along Via Porcile; the dropped-kerb
+        # ramp rectangle at the zebra's north end is left to its deck ramp below
+        {"floor": [-8.8, 0.0, -7.5, 5.2], "h": 0.06},
+        {"floor": [-8.8, 8.8, -7.5, 18.8], "h": 0.06},
+        {"floor": [-7.5, 0.0, 13.5, 18.8], "h": 0.06},
         {"floor": [13.5, 4.9, 24.2, 18.8], "h": 0.06},   # promenade under the small front-row trees
         # the sanpietrini mouth of Via Porcile (full 6.4 m width between the buildings, from
-        # the building line) with its zebra crossing, and Bar Napoleone's extended stone-slab
-        # pavement: same level, one continuous pedestrian surface
-        {"floor": [-15.2, 0.0, -8.8, 18.8], "h": 0.06},
+        # the building line) at Corso Cavour asphalt level, below the slabs, and Bar
+        # Napoleone's extended stone-slab pavement up at slab level
+        {"floor": [-15.2, 0.0, -8.8, 19.8], "h": -0.26},
         {"floor": [-23.5, 11.0, -15.2, 18.8], "h": 0.06},
+        # dropped-kerb ramps at the zebra ends, road level up to each slab; a road-level
+        # floor under each ramp carves the terrain below it so the walker rides the ramp
+        {"floor": [-8.8, 5.2, -7.5, 8.8], "h": -0.26},
+        {"floor": [-16.5, 5.2, -15.2, 8.8], "h": -0.26},
+        {"deck": [-8.8, 5.2, -7.5, 8.8], "y": [-0.26, 0.06], "along": "x"},
+        {"deck": [-16.5, 5.2, -15.2, 8.8], "y": [0.02, -0.26], "along": "x"},
         # the palazzo itself: exactly the original OSM footprint (osmw1571752587)
         {"poly": [[-9.28, 0.0], [9.36, 0.0], [8.47, -13.25],
                   [-10.64, -11.65], [-10.43, -9.91], [-10.20, -7.92]], "top": 10.8},
         {"box": [-9.2, 0.2, 0.8, 3.85], "top": 3.5},
-        {"box": [-3.0, 7.25, 0.75, 9.95], "top": 0.65},   # palm planters, centred pair shifted south (PALM_CENTRES_X)
-        {"box": [1.32, 7.25, 5.08, 9.95], "top": 0.65},
+        {"box": [-3.0, 7.25, 0.75, 9.95], "top": 0.67},   # palm planters, centred pair shifted south (PALM_CENTRES_X)
+        {"box": [1.32, 7.25, 5.08, 9.95], "top": 0.67},
         {"box": [11.2, 5.9, 12.0, 8.5], "top": 1.35},
         {"box": [-8.1, 12.3, -5.9, 14.5], "top": 0.3},   # three big ficus beds, building side of the small row
         {"box": [-2.1, 12.3, 0.1, 14.5], "top": 0.3},

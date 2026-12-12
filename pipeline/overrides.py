@@ -280,8 +280,10 @@ def check_collide(c) -> list[str]:
             r = s["poly"]
             if not (isinstance(r, list) and len(r) >= 3 and all(isinstance(p, list) and len(p) == 2 and all(num(v, -500, 500) for v in p) for p in r)):
                 errors.append(f"collide[{i}].poly: at least 3 [x, z] points")
-        if k == "floor" and not num(s.get("h"), 0.01, 10):
-            errors.append(f"collide[{i}].h: platform height in metres, 0-10")
+        # h is the platform top above the model origin; negative is a surface below the
+        # origin (a road at the neighbouring street's level, under the model's pavement)
+        if k == "floor" and not num(s.get("h"), -2, 10):
+            errors.append(f"collide[{i}].h: platform height in metres, -2 to 10")
         if k == "deck":
             y = s.get("y")
             flight = isinstance(y, list) and len(y) == 2 and all(num(v, -20, 200) for v in y)
