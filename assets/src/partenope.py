@@ -27,8 +27,14 @@ Placement (owner corrections 2026-12-12): the palazzo stands NORTH of Via Vittor
 between it and Bar Napoleone; the origin is the centre of the OSM footprint's harbour front
 (3426.1,-712.2)-(3432.3,-729.8), so the south wall lines the street's north side and the promenade
 slab stops at x=-8.8, short of the carriageway. A `floor` collide shape makes the slab a raised
-platform the walker stands on (and carves the terrain under it, so the old street texture cannot
-poke through); `hide` removes the generated palazzo underneath. The body occupies EXACTLY the
+platform the walker stands on (and carves the terrain under it); `hide` removes the generated
+palazzo underneath; `ground_cut` (the slab's exact outline) stops the hero ground paving being
+drawn under the slab — that mesh follows the DTM, undulates up to 16 cm above the slab top, and
+its asphalt/basalt showed through as black blotches (owner screenshot 2026-12-12). The mouth of
+Via Porcile is modelled too (owner's local knowledge): only sanpietrini setts with the zebra
+crossing from Bar Napoleone to this slab, and Napoleone's stone-slab pavement extended east to
+meet them, all at slab level with floor collision and the hero paving cut underneath — no asphalt
+in the junction; the Corso Cavour asphalt and zebra crossing east of the cobbled strip stay intact. The body occupies EXACTLY the
 original generated building's footprint (OSM way 1571752587, 18.64 m front x 11.65-13.25 m deep,
 235.9 m2): the earlier 17 x 10 m box left a gap behind it that does not exist (owner aerial check).
 Built from code at publish time (binary GLBs cannot be pushed by the contributor tooling).
@@ -116,6 +122,27 @@ def cobble_texture():
             d.rounded_rectangle([x + 3, y + 3, x + s - 4, y + s - 4], radius=11,
                                 fill=(150 + tone, 142 + tone, 128 + tone), outline=(96, 90, 80), width=4)
     return im.filter(ImageFilter.GaussianBlur(0.7))
+
+
+def sanpietrini_texture():
+    """basalt setts (sanpietrini) in light mortar: 12 x 12 cubes per tile (tile = 1.8 m, 15 cm cubes),
+    staggered courses, each cube its own dark grey tone with a worn lighter top"""
+    n = 512
+    a = _noise((192, 184, 168), 6, n, 10)          # light mortar
+    im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+    d = ImageDraw.Draw(im)
+    rng = np.random.default_rng(17)
+    s = n // 12
+    for row in range(13):
+        for col in range(13):
+            x = col * s + (s // 2 if row % 2 else 0) - s // 2
+            y = row * s - s // 2
+            tone = int(rng.uniform(-20, 26))
+            d.rounded_rectangle([x + 2, y + 2, x + s - 3, y + s - 3], radius=10,
+                                fill=(66 + tone, 64 + tone, 62 + tone), outline=(44, 42, 40), width=3)
+            d.rounded_rectangle([x + 9, y + 8, x + s - 11, y + s - 13], radius=8,
+                                fill=(104 + tone, 102 + tone, 98 + tone))
+    return im.filter(ImageFilter.GaussianBlur(0.6))
 
 
 def wood_texture(base=(196, 152, 96)):
@@ -309,6 +336,7 @@ def build() -> Builder:
     grey_pot = M(B, "pot_grey", "#565b5e", 0.65)
     stone_tex = TM(B, "promenade_slabs", slabs_texture(), 0.95)
     cobble_tex = TM(B, "cobble_tex", cobble_texture(), 0.95)
+    sanpietrini_tex = TM(B, "sanpietrini", sanpietrini_texture(), 0.95)
     grass_tex = TM(B, "grass_tex", grass_texture(), 1.0)
     roof_tex = TM(B, "roof_tiles", roof_texture(), 0.9)
     trunk_w = M(B, "whitewashed_trunk", "#c9bda6", 0.95)
@@ -630,6 +658,30 @@ def build() -> Builder:
     slab(cobble_tex, 17.3, 18.8, 1.9)       # cobbled strip
     slab(M(B, "kerb_p", "#a79d8c", 0.95), 17.11, 17.33, 2.3, top=0.16)   # kerb
 
+    # The mouth of Via Porcile, between Bar Napoleone (south, x < -15.2) and this slab (owner's
+    # local knowledge, 2026-12-12): the last stretch is ONLY sanpietrini setts, with the zebra
+    # crossing from the Napoleone side to the Partenope side, and Napoleone's stone-slab pavement
+    # extended east to meet the setts and the crossing — one continuous pedestrian surface at the
+    # slab's level (top y=0.06, walkable `floor` shapes below, hero paving cut under all of it),
+    # no asphalt anywhere in the junction. The cobbled strip and kerb run straight across.
+    prism(sanpietrini_tex, [(-15.2, 6.0), (-8.02, 6.0), (-6.36, 18.8), (-15.2, 18.8)], -0.24, 0.06, 1.8)
+    prism(stone_tex, [(-23.5, 11.0), (-15.2, 11.0), (-15.2, 18.8), (-23.5, 18.8)], -0.24, 0.06, 2.3)
+    prism(cobble_tex, [(-23.5, 17.3), (-6.36, 17.3), (-6.36, 18.8), (-23.5, 18.8)], -0.2, 0.065, 1.9)
+    prism(M(B, "kerb_p", "#a79d8c", 0.95), [(-23.5, 17.11), (-6.36, 17.11), (-6.36, 17.33), (-23.5, 17.33)],
+          -0.14, 0.16, 2.3)
+    # granite band where the setts begin, west end of the mouth
+    prism(M(B, "granite_band", "#8d8578", 0.95), [(-15.2, 5.72), (-8.05, 5.72), (-8.02, 6.05), (-15.2, 6.05)],
+          -0.2, 0.07, 1.9)
+    # zebra crossing over the setts, Napoleone side to Partenope slab: worn white stripes
+    zebra = M(B, "zebra_white", "#e6e3da", 0.9)
+    for zc in (13.35, 14.45, 15.55, 16.65):
+        bx(zebra, -11.05, 0.068, zc, 7.9, 0.016, 0.55)
+    # the hero ficus at the street mouth keeps its pit in the setts
+    bx(soil, -11.4, 0.062, 7.4, 1.7, 0.025, 1.7)
+    for dx, dz, sx, sz in ((0, -0.92, 2.0, 0.16), (0, 0.92, 2.0, 0.16),
+                           (-0.92, 0, 0.16, 1.7), (0.92, 0, 0.16, 1.7)):
+        bx(M(B, "pit_stone", "#b3aa99", 0.95), -11.4 + dx, 0.075, 7.4 + dz, sx, 0.05, sz)
+
     # tall palm in the raised white planter, menu boards leaning by it (video)
     px_, pz_ = 1.9, 8.6
     bx(cream, px_, 0.28, pz_, 3.6, 0.56, 2.5)
@@ -772,10 +824,20 @@ META = {
     # end to z=-13.25 at the north end), without reaching the building behind it
     "hide": [[-11.0, -12.0, -4.0, 0.6], [-4.0, -12.6, 2.0, 0.6],
              [2.0, -13.1, 6.0, 0.6], [6.0, -13.6, 9.7, 0.6]],
+    # the promenade slab's exact outline (south edge x = -8.8 + 0.13 z along Via Porcile's kerb,
+    # harbour edge z = 18.8 at the cobbled strip), the sanpietrini mouth of Via Porcile and the
+    # extended Bar Napoleone pavement: no hero ground paving drawn inside any of them
+    "ground_cut": [[[-8.8, 0.0], [13.5, 0.0], [13.5, 18.8], [-6.36, 18.8]],
+                   [[-15.2, 6.0], [-8.02, 6.0], [-6.36, 18.8], [-15.2, 18.8]],
+                   [[-23.5, 11.0], [-15.2, 11.0], [-15.2, 18.8], [-23.5, 18.8]]],
     "collide": [
         # walkable slab top (y=0.06), in bands following the diagonal Via Porcile kerb
         *[{"floor": [round(-8.8 + 0.13 * (i + 1) * 2.35, 2), round(i * 2.35, 2), 13.5,
                      round((i + 1) * 2.35, 2)], "h": 0.06} for i in range(8)],
+        # the sanpietrini mouth of Via Porcile with its zebra crossing, and Bar Napoleone's
+        # extended stone-slab pavement: same level, one continuous pedestrian surface
+        {"floor": [-15.2, 6.0, -7.0, 18.8], "h": 0.06},
+        {"floor": [-23.5, 11.0, -15.2, 18.8], "h": 0.06},
         # the palazzo itself: exactly the original OSM footprint (osmw1571752587)
         {"poly": [[-9.28, 0.0], [9.36, 0.0], [8.47, -13.25],
                   [-10.64, -11.65], [-10.43, -9.91], [-10.20, -7.92]], "top": 10.8},

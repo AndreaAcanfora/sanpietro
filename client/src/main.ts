@@ -8,7 +8,8 @@ import { Boats, Trees, Walls, setDeckCuts, setWallCuts, wallMaterial, type Detai
 import { DayNight, loadLamps } from './daynight';
 import { Heroes } from './hero';
 import type { Circle, Segment } from './colliders';
-import { Models, modelHideBoxes, modelShapes } from './models';
+import { Models, modelGroundCuts, modelHideBoxes, modelShapes } from './models';
+import { setPavingCuts } from './props';
 import { CapreraInterior } from './interior';
 import { enterLandscape, isTouch, setupTouch, toSettings } from './touch';
 import { Character } from './character';
@@ -319,6 +320,9 @@ async function main() {
   // a model that replaces a generated building hides it in the client too, until a world release rebuilds
   // the buildings without it (the published world still has the old textured building under the model)
   buildingStream.hideBoxes = community.models.flatMap(modelHideBoxes);
+  // a model that laid its own paving (Partenope's lungomare slab) cuts the hero ground paving under
+  // it: that mesh follows the DTM and its asphalt poked through the flat slab in dark blotches
+  setPavingCuts(community.models.flatMap(modelGroundCuts));
   scene.add(community.group);
   if (community.treeExclusions.length) trees.setExclusions([...heroes.exclusions, ...napoleoneTrees, ...community.treeExclusions]);
   for (const m of community.models) {                                                // walls and steps of the models

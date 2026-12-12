@@ -19,6 +19,9 @@ export interface PlacedModel {
   /** boxes [x0, z0, x1, z1] in the model's frame where generated building geometry and outlines are hidden:
    * the building this model replaces, still in the published world until the next world release */
   hide?: [number, number, number, number][];
+  /** outlines [x, z] in the model's frame where the hero ground paving is not drawn: the model
+   * has laid its own paving there, and the old surface (following the DTM) would poke through it */
+  ground_cut?: [number, number][][];
   /** a room interior at ground level inside its building: drawn only while the player is inside (interior.ts) */
   interior?: boolean;
   /** radius (m) around the origin where the trees found in the LiDAR are not drawn */
@@ -41,6 +44,13 @@ export function modelHideBoxes(m: PlacedModel): [number, number][][] {
   const w = ([x, z]: [number, number]): [number, number] => [m.x + k * (x * c + z * s), m.z + k * (-x * s + z * c)];
   return (m.hide ?? []).map(([x0, z0, x1, z1]) =>
     ([[x0, z0], [x1, z0], [x1, z1], [x0, z1]] as [number, number][]).map(w));
+}
+
+/** The model's ground-cut outlines as rings in world coordinates (same transform as the collide shapes). */
+export function modelGroundCuts(m: PlacedModel): [number, number][][] {
+  const c = Math.cos(m.yaw), s = Math.sin(m.yaw), k = m.scale || 1;
+  const w = ([x, z]: [number, number]): [number, number] => [m.x + k * (x * c + z * s), m.z + k * (-x * s + z * c)];
+  return (m.ground_cut ?? []).map((ring) => ring.map(w));
 }
 
 /** Lamp glass (material `lamp_light`) glows with the lamps uniform, as the library lamps do. */

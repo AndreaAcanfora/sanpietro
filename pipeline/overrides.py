@@ -71,6 +71,9 @@ MODEL_FIELDS = {
     "hide": "optional list of boxes [x0, z0, x1, z1] in the model's frame: generated building geometry and "
             "collision outlines inside them are hidden by the client, for a replaced building that is still "
             "in the published world until the next world release",
+    "ground_cut": "optional list of outlines [[x, z], ...] in the model's frame where the hero ground paving "
+                  "is not drawn: the model has laid its own paving there, and the old surface, which follows "
+                  "the DTM, would poke through the model's flat slab",
     "clear_trees": "optional radius (m) around the origin: trees found in the LiDAR there are not drawn (a monument "
                    "or a kiosk that the canopy model took for a tree)",
     "collide": "optional walker collision in the model's frame (metres): obstacles {box: [x0, z0, x1, z1], top} or "
@@ -314,6 +317,13 @@ def validate_model(m: dict, glb: Path) -> list[str]:
             and all(isinstance(v, (int, float)) and not isinstance(v, bool) and -500 <= v <= 500 for v in b)
             and b[0] < b[2] and b[1] < b[3] for b in hide)):
         errors.append("hide: a list of boxes [x0, z0, x1, z1] with x0 < x1, z0 < z1")
+    ground_cut = m.get("ground_cut")
+    if ground_cut is not None and not (isinstance(ground_cut, list) and len(ground_cut) <= 8 and all(
+            isinstance(r, list) and 3 <= len(r) <= 96 and all(
+                isinstance(p, list) and len(p) == 2
+                and all(isinstance(v, (int, float)) and not isinstance(v, bool) and -500 <= v <= 500 for v in p)
+                for p in r) for r in ground_cut)):
+        errors.append("ground_cut: a list of outlines [[x, z], ...] (at least 3 points each)")
     errors += check_collide(m.get("collide"))
     if m.get("carve") and not any("box" in sh or "poly" in sh for sh in m.get("collide") or []):
         errors.append("carve: needs collide boxes or polygons (the outline to cut)")

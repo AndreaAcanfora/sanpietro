@@ -32,7 +32,7 @@ def test_partenope_position():
     assert abs(partenope.META["z"] + 721.0) < 0.5
     # the promenade slab is a walkable floor (no sinking into the step) and stops short of the street
     floors = [c["floor"] for c in partenope.META["collide"] if "floor" in c]
-    assert floors and all(f[0] >= -8.8 for f in floors)
+    assert floors and all(f[0] >= -23.5 for f in floors)
     # the generated palazzo underneath is hidden (no old building/texture overlapping)
     assert partenope.META["hide"]
     # the body occupies exactly the original building's footprint (OSM way 1571752587, owner
@@ -44,3 +44,14 @@ def test_partenope_position():
     # hide boxes cover the whole footprint, rear edge included
     for x, z in poly[0]:
         assert any(h[0] <= x <= h[2] and h[1] <= z <= h[3] for h in partenope.META["hide"])
+    # the hero ground paving is cut exactly under the promenade slab (its asphalt poked through
+    # as black blotches, owner screenshot 2026-12-12), under the sanpietrini mouth of Via Porcile
+    # and under Bar Napoleone's extended pavement, and nowhere else: the harbour edge is the
+    # cobbled strip (z = 18.8) so Corso Cavour and its zebra crossing stay
+    assert partenope.META["ground_cut"] == [
+        [[-8.8, 0.0], [13.5, 0.0], [13.5, 18.8], [-6.36, 18.8]],
+        [[-15.2, 6.0], [-8.02, 6.0], [-6.36, 18.8], [-15.2, 18.8]],
+        [[-23.5, 11.0], [-15.2, 11.0], [-15.2, 18.8], [-23.5, 18.8]]]
+    # the junction is walkable at slab level: setts + crossing and Napoleone extension floors
+    assert {"floor": [-15.2, 6.0, -7.0, 18.8], "h": 0.06} in partenope.META["collide"]
+    assert {"floor": [-23.5, 11.0, -15.2, 18.8], "h": 0.06} in partenope.META["collide"]

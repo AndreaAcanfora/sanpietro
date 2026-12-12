@@ -21,6 +21,27 @@ const merge = (gs: THREE.BufferGeometry[]) =>
  * 1.0 granite squares, .90 porphyry setts, .78 cubetti, .67 gravel, .55 concrete, .47 basalt slabs, .39 zebra,
  * .59 asphalt, .31 grass, .24/.16 terrazzo (grey / pink by colour), .08 porphyry cubetti in fan arcs.
  */
+/** Outlines where a community model has laid its own paving over a hero ground mesh (a model's
+ * `ground_cut`): the hero paving inside them is not drawn, so the old asphalt/basalt surface,
+ * which follows the DTM and undulates above the model's flat slab, cannot poke through it.
+ * Filled by setPavingCuts once the models are known (main.ts); the uniform objects are shared,
+ * so it works whether the hero area is built before or after. */
+const PAV_CUT_PTS = 96, PAV_CUTS = 8;
+const pavingCuts = {
+  uPavCutN: { value: 0 },
+  uPavCutEnd: { value: new Array(PAV_CUTS).fill(0) },
+  uPavCut: { value: Array.from({ length: PAV_CUT_PTS }, () => new THREE.Vector2()) },
+};
+export function setPavingCuts(rings: [number, number][][]) {
+  let k = 0, n = 0;
+  for (const r of rings) {
+    if (n >= PAV_CUTS || k + r.length > PAV_CUT_PTS) break;
+    for (const [x, z] of r) pavingCuts.uPavCut.value[k++].set(x, z);
+    pavingCuts.uPavCutEnd.value[n++] = k;
+  }
+  pavingCuts.uPavCutN.value = n;
+}
+
 const texCache = new Map<string, THREE.Texture>();
 /** Leaf clusters cut from the owner's photo of the ficus (IMG_4163), for every ficus crown. */
 export function photoLeaves(): THREE.Texture { return photoTex('ficus_foglie.png'); }
@@ -63,6 +84,7 @@ export function pavingMaterial(): THREE.MeshStandardMaterial {
     sh.uniforms.uFasciaG = { value: photoTex('fascia_granito.jpg') };
     sh.uniforms.uGrata = { value: photoTex('grata.jpg') };
     sh.uniforms.uRelief = relief;
+    Object.assign(sh.uniforms, pavingCuts);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vPv; varying float vPk; varying vec3 vPw;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPv = uv; vPk = color.a; vPw = (modelMatrix * vec4(position, 1.0)).xyz;');
@@ -72,6 +94,24 @@ varying vec2 vPv; varying float vPk; varying vec3 vPw;
 uniform sampler2D uPorfido; uniform sampler2D uGraniglia; uniform sampler2D uAsfalto; uniform sampler2D uLamieraR; uniform sampler2D uLamieraG;
 uniform sampler2D uMarciapiede; uniform sampler2D uCordolo;
 uniform sampler2D uCiottoli; uniform sampler2D uLastreS; uniform sampler2D uFasciaG; uniform sampler2D uGrata;
+uniform int uPavCutN; uniform int uPavCutEnd[${PAV_CUTS}]; uniform vec2 uPavCut[${PAV_CUT_PTS}];
+bool inPavCuts(vec2 p) {
+  int start = 0;
+  for (int z = 0; z < ${PAV_CUTS}; z++) {
+    if (z >= uPavCutN) break;
+    int end = uPavCutEnd[z];
+    bool inside = false;
+    for (int i = 0; i < ${PAV_CUT_PTS}; i++) {
+      if (i < start) continue;
+      if (i >= end) break;
+      vec2 a = uPavCut[i], b = uPavCut[i + 1 < end ? i + 1 : start];
+      if ((a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) inside = !inside;
+    }
+    if (inside) return true;
+    start = end;
+  }
+  return false;
+}
 // v across a strip of width w: 0 on the edge the photo starts from, mirrored (not clamped) past the far edge
 float across(float v, float w) { return clamp(1.0 - abs(mod(v / w, 2.0) - 1.0), 0.004, 0.996); }
 float ph(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
@@ -87,6 +127,8 @@ float joints(vec2 f, vec2 size, float w) {
   float m = smoothstep(0.0, w + gAA, min(d.x, d.y));
   return mix(m, 1.0 - 0.5 * w / max(gAA, w), smoothstep(w, 3.0 * w, gAA));
 }`)
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+if (uPavCutN > 0 && inPavCuts(vPw.xz)) discard;`)
       .replace('#include <color_fragment>', `diffuseColor.rgb *= pow(vColor.rgb, vec3(2.2));
 diffuseColor.a = 1.0;
 {
