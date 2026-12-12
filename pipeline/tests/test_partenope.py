@@ -65,7 +65,7 @@ def test_partenope_position():
          [-15.2, round(partenope.kerb_z(-15.2) + partenope.SETTS_OVERHANG, 2)]],
         [[-39.3, 0.4], [-15.2, 0.4], [-15.2, round(partenope.kerb_z(-15.2), 2)],
          [-39.3, round(partenope.kerb_z(-39.3), 2)]],
-        [[-45.7, -35.0], [-39.3, -35.0],
+        [[-45.7, -56.0], [-39.3, -56.0],
          [-39.3, round(partenope.kerb_z(-39.3) + partenope.SETTS_OVERHANG, 2)],
          [-45.7, round(partenope.kerb_z(-45.7) + partenope.SETTS_OVERHANG, 2)]],
         # south/left strip of Via Garibaldi (bugged hero texture, owner 2026-12-12)
@@ -192,12 +192,17 @@ def test_partenope_position():
     assert {"floor": [-45.7, 0.0, -39.3,
                       round(partenope.kerb_z(-39.3) + partenope.SETTS_OVERHANG, 2)],
             "h": partenope.ROAD_TOP} in partenope.META["collide"]
-    # Garibaldi setts run 35 m longer inland, sloped with the terrain (owner
-    # 2026-12-12: "la strada deve essere più lunga"), deck collision along z
-    assert partenope.GARIBALDI_INLAND_Z == -35.0
-    assert {"deck": [-45.7, -35.0, -39.3, 0.0],
+    # Garibaldi road runs inland sloped with the terrain (owner 2026-12-12:
+    # "la strada deve essere più lunga"), deck collision along z; road type
+    # from the owner's Mercato Civico screenshot: sanpietrini centre with
+    # stone-slab edges, continued uniform the full length alongside the
+    # building on the right to where it ends (z=-56)
+    assert partenope.GARIBALDI_INLAND_Z == -56.0
+    assert partenope.GARIBALDI_EDGE == 1.1
+    assert {"deck": [-45.7, -56.0, -39.3, 0.0],
             "y": [partenope.GARIBALDI_INLAND_TOP, partenope.ROAD_TOP],
             "along": "z"} in partenope.META["collide"]
+    assert any(min(pt[1] for pt in cut) == -56.0 for cut in partenope.META["ground_cut"])
     assert not hasattr(partenope, "GARIBALDI_SOUTH_PAVEMENT_X")
     # south of Garibaldi: SAME tipologia as the piazza sidewalk to its left
     # (owner 2026-12-12: uniform slab fixed but must match the left side) --

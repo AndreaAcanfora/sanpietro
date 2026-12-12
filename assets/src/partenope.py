@@ -188,12 +188,18 @@ NAPOLEONE_BIG_TREE_CENTRES_X = (-37.0, -31.0, -25.0, -19.0)
 # (3422.27,-678.8), local (-42.1,7.6), stood in the mouth and is removed/filtered).
 GARIBALDI_ROAD_X = (-45.7, -39.3)
 # The setts run LONGER inland (owner 2026-12-12: "la strada deve essere più lunga"),
-# 35 m west between the buildings replacing the gravel street surface, rising gently
+# west between the buildings replacing the gravel street surface, rising gently
 # with the terrain (DTM centreline world y 0.97 at z=0 to 1.34 at z=-35, local
-# -0.25..0.12): sloped segments from ROAD_TOP at the building line to local 0.14 at
-# the inland end, where a granite band meets the existing street surface.
-GARIBALDI_INLAND_Z = -35.0
-GARIBALDI_INLAND_TOP = 0.14
+# -0.25..0.12): sloped segments from ROAD_TOP at the building line inland, where
+# a granite band meets the existing street surface. The inland road TYPE is the
+# one in the owner's top-down screenshot by the Mercato Civico (2026-12-12):
+# sanpietrini centre with stone-slab edges both sides, continued uniform and
+# aligned for the full length alongside the building on the right, to where
+# that building ends (the block west of Bar Napoleone ends at local z=-56 in
+# the published collide outlines).
+GARIBALDI_INLAND_Z = -56.0
+GARIBALDI_INLAND_TOP = 0.38
+GARIBALDI_EDGE = 1.1           # stone-slab edge strips, sanpietrini centre between
 GARIBALDI_ZEBRA_BAR_CENTRES_X = tuple(-45.0 + i for i in range(6))
 
 
@@ -922,12 +928,22 @@ def build() -> Builder:
         B.add(mat, planar_uv(m, tile))
     def garibaldi_top(z):
         return ROAD_TOP + (GARIBALDI_INLAND_TOP - ROAD_TOP) * (z / GARIBALDI_INLAND_Z)
-    for k in range(7):                                   # 5 m sloped sett segments inland
-        za, zb = GARIBALDI_INLAND_Z + 5 * k, GARIBALDI_INLAND_Z + 5 * (k + 1)
-        slope_box(sanpietrini_tex, gx0, gx1, za, zb, garibaldi_top(za), garibaldi_top(zb))
-        for kx0, kx1 in ((gx0 - 0.25, gx0), (gx1, gx1 + 0.25)):   # kerbs following the slope
-            slope_box(M(B, "kerb_p", "#a79d8c", 0.95), kx0, kx1, za, zb,
-                      garibaldi_top(za) + 0.09, garibaldi_top(zb) + 0.09, depth=0.2, tile=2.3)
+    # inland road type (owner screenshot by the Mercato Civico): sanpietrini
+    # centre, stone-slab edges both sides, thin granite divider lines between,
+    # all on the same gentle slope, uniform and aligned the full length
+    # alongside the building on the right to where it ends (z=-56)
+    seg = -GARIBALDI_INLAND_Z / 14                       # 4 m sloped segments inland
+    for k in range(14):
+        za, zb = GARIBALDI_INLAND_Z + seg * k, GARIBALDI_INLAND_Z + seg * (k + 1)
+        slope_box(sanpietrini_tex, gx0 + GARIBALDI_EDGE, gx1 - GARIBALDI_EDGE,
+                  za, zb, garibaldi_top(za), garibaldi_top(zb))
+        for ex0, ex1 in ((gx0, gx0 + GARIBALDI_EDGE), (gx1 - GARIBALDI_EDGE, gx1)):
+            slope_box(stone_tex, ex0, ex1, za, zb,
+                      garibaldi_top(za), garibaldi_top(zb), tile=2.3)
+        for dx in (gx0 + GARIBALDI_EDGE, gx1 - GARIBALDI_EDGE):
+            slope_box(M(B, "granite_band", "#8d8578", 0.95), dx - 0.06, dx + 0.06,
+                      za, zb, garibaldi_top(za) + 0.005, garibaldi_top(zb) + 0.005,
+                      depth=0.2, tile=1.9)
     prism(M(B, "granite_band", "#8d8578", 0.95),
           [(gx0, GARIBALDI_INLAND_Z - 0.35), (gx1, GARIBALDI_INLAND_Z - 0.35),
            (gx1, GARIBALDI_INLAND_Z + 0.05), (gx0, GARIBALDI_INLAND_Z + 0.05)],
@@ -1232,7 +1248,7 @@ META = {
                     _pt(-15.2, kerb_z(-15.2) + SETTS_OVERHANG)],
                    [[-39.3, 0.4], [-15.2, 0.4], _pt(-15.2, kerb_z(-15.2)),
                     _pt(-39.3, kerb_z(-39.3))],
-                   [[-45.7, -35.0], [-39.3, -35.0],
+                   [[-45.7, GARIBALDI_INLAND_Z], [-39.3, GARIBALDI_INLAND_Z],
                     _pt(-39.3, kerb_z(-39.3) + SETTS_OVERHANG),
                     _pt(-45.7, kerb_z(-45.7) + SETTS_OVERHANG)],
                    # south/left strip of Via Garibaldi: hero cobble paving
@@ -1249,8 +1265,8 @@ META = {
     ] + _napoleone_floors() + [
         {"floor": [-45.7, 0.0, -39.3, round(kerb_z(-39.3) + SETTS_OVERHANG, 2)], "h": ROAD_TOP},
         {"floor": [-50.5, 0.0, -45.7, round(kerb_z(-45.7), 2)], "h": SLAB_TOP},  # patterned piazza slab south of Garibaldi
-        {"floor": [-45.7, -35.0, -39.3, 0.0], "h": -0.26},  # inland extension: carve under the slope
-        {"deck": [-45.7, -35.0, -39.3, 0.0], "y": [0.14, -0.26], "along": "z"},
+        {"floor": [-45.7, GARIBALDI_INLAND_Z, -39.3, 0.0], "h": ROAD_TOP},  # inland extension: carve under the slope
+        {"deck": [-45.7, GARIBALDI_INLAND_Z, -39.3, 0.0], "y": [GARIBALDI_INLAND_TOP, ROAD_TOP], "along": "z"},
         # no floor south/left of Via Garibaldi: that sidewalk slab is removed (owner 2026-12-12)
         # dropped-kerb ramps at the zebra ends, road level up to each slab; a road-level
         # floor under each ramp carves the terrain below it so the walker rides the ramp
