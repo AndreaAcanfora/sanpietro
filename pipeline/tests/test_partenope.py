@@ -50,17 +50,19 @@ def test_partenope_position():
     # cobbled strip (z = 18.8) so Corso Cavour and its zebra crossing stay
     assert partenope.META["ground_cut"] == [
         [[-8.8, 0.0], [13.5, 0.0], [13.5, 4.9], [24.2, 4.9], [24.2, 18.8], [-8.8, 18.8]],
-        [[-15.2, 0.0], [-8.8, 0.0], [-8.8, 23.0], [-15.2, 23.0]],
+        [[-15.2, 0.0], [-8.8, 0.0], [-8.8, 18.8], [-15.2, 18.8]],
         [[-23.5, 11.0], [-15.2, 11.0], [-15.2, 18.8], [-23.5, 18.8]]]
     # the sanpietrini mouth is a road at Corso Cavour asphalt level, BELOW the slabs, with
     # dropped-kerb ramps at the zebra ends (owner correction 2026-12-12: "la strada è sopra
     # il marciapiede, deve essere allo stesso livello di via Cavour"); the setts keep the
     # full 6.4 m width between the buildings from the building line (z=0) to the harbour
     assert partenope.ROAD_TOP == -0.26 and partenope.SLAB_TOP == 0.06
-    # the setts reach Corso Cavour: past the cobble strip (z=18.8), flush with its asphalt
-    assert partenope.ROAD_END_Z > 18.8 + 3
+    # the setts reach Corso Cavour and end flush at the pavement edge / cobble strip line
+    # (z=18.8): connected with no gap, but not protruding into the asphalt (owner
+    # 2026-12-12: "la strada ora sporge troppo" after the z=23 extension)
+    assert partenope.ROAD_END_Z == 18.8
     assert partenope.ROAD_TOP < partenope.SLAB_TOP - 0.25
-    assert {"floor": [-15.2, 0.0, -8.8, 23.0], "h": partenope.ROAD_TOP} in partenope.META["collide"]
+    assert {"floor": [-15.2, 0.0, -8.8, 18.8], "h": partenope.ROAD_TOP} in partenope.META["collide"]
     assert {"deck": [-8.8, 5.2, -7.5, 8.8], "y": [partenope.ROAD_TOP, partenope.SLAB_TOP],
             "along": "x"} in partenope.META["collide"]
     assert {"deck": [-16.5, 5.2, -15.2, 8.8], "y": [0.02, partenope.ROAD_TOP],
