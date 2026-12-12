@@ -60,11 +60,71 @@ function cyl(g: THREE.Group, r0: number, r1: number, h: number, x: number, y: nu
   mesh.castShadow = true; g.add(mesh); return mesh;
 }
 
-export interface DrivableBoat { name:string; at:{x:number;z:number;yaw:number}; group:THREE.Group; floors:Surface[]; walls:Segment[]; circles:Circle[]; deckY:number; len:number; beam:number; helm:[number,number]; wheel?:THREE.Mesh; prop?:THREE.Mesh; wake?:THREE.Mesh; refresh():void; }
+export interface DrivableBoat { name:string; at:{x:number;z:number;yaw:number}; group:THREE.Group; floors:Surface[]; walls:Segment[]; circles:Circle[]; deckY:number; len:number; beam:number; helm:[number,number]; wheel?:THREE.Mesh; prop?:THREE.Mesh; wake?:THREE.Mesh; refresh():void;
+  /** her berth (moorings.ts) and her passerella to the quay */
+  home:{x:number;z:number;yaw:number}; passerella:Passerella; }
+
+const PASS_W = 0.42;          // half the passerella's walkable width (a walker is 0.3 m round: 0.24 m to spare)
+
+/**
+ * The boarding plank at the stern, moored stern to the quay as boats are at Carloforte: 2.6 m (the side gangways were
+ * 4.6 and 7), hinged on the stern, resting on the quay while she is at her berth. It is raised when somebody aboard walks
+ * away from the stern, while she is under way and whenever she is away from her berth; walking back to the stern
+ * lowers it again (GozzoDrive.update).
+ */
+export class Passerella {
+  readonly group = new THREE.Group();
+  /** 0 down on the quay .. 1 raised */
+  up = 0;
+  /** how far it reaches past the hinge, flat, when down */
+  readonly reach: number;
+  private readonly downAngle: number;
+  constructor(parent: THREE.Group, readonly hingeY: number, readonly hingeZ: number, readonly quay: number, readonly len = 2.6) {
+    const dy = quay - hingeY;
+    this.reach = Math.sqrt(Math.max(0.25, len * len - dy * dy));
+    this.downAngle = Math.atan2(dy, this.reach);
+    this.group.position.set(0, hingeY, hingeZ);
+    const teak = mat(0xb08954, 0.8), steel = mat(0xb9bec2, 0.35, 0.7);
+    box(this.group, 0.55, 0.05, len, 0, 0, len / 2, teak);
+    for (let i = 1; i < 6; i++) box(this.group, 0.55, 0.012, 0.03, 0, 0.03, (len * i) / 6, mat(0x8a6a3e, 0.85));   // treads
+    for (const sx of [-0.27, 0.27]) {
+      box(this.group, 0.025, 0.025, len, sx, 0.62, len / 2, steel);
+      for (const t of [0.12, len / 2, len - 0.12]) cyl(this.group, 0.012, 0.012, 0.62, sx, 0.31, t, steel);
+    }
+    parent.add(this.group);
+    this.pose();
+  }
+  get down() { return this.up < 0.02; }
+  /** pitch about the hinge: the far end lifts with a negative rotation about x */
+  private pose() {
+    const t = this.up * this.up * (3 - 2 * this.up), a = this.downAngle + (THREE.MathUtils.degToRad(78) - this.downAngle) * t;
+    this.group.rotation.x = -a;
+  }
+  update(dt: number, raise: boolean) {
+    const want = raise ? 1 : 0;
+    if (this.up === want) return;
+    this.up = Math.max(0, Math.min(1, this.up + Math.sign(want - this.up) * dt / 1.4));
+    this.pose();
+  }
+  /** its walkable surface and side rails while down, in the boat's frame (w: to the world) */
+  surfaces(w: (x: number, z: number) => Pt, floors: Surface[], walls: Segment[]) {
+    if (!this.down) return;
+    const z0 = this.hingeZ - 0.15, z1 = this.hingeZ + this.reach;
+    floors.push({ ring: [w(-PASS_W, z0), w(PASS_W, z0), w(PASS_W, z1), w(-PASS_W, z1)],
+      a: w(0, z0), b: w(0, z1), ya: this.hingeY, yb: this.quay, ceiling: false });
+    const top = Math.max(this.hingeY, this.quay) + 1.0;
+    for (const sx of [-PASS_W, PASS_W]) {
+      const [ax, az] = w(sx, this.hingeZ), [bx, bz] = w(sx, z1 - 0.3);
+      walls.push({ x0: ax, z0: az, x1: bx, z1: bz, top });
+    }
+  }
+}
 export class Gozzo implements DrivableBoat {
-  name='gozzo'; deckY=DECK; len=11.2; beam=3.7; helm:[number,number]=[0.75,0.55];
+  deckY=DECK; len=11.2; beam=3.7; helm:[number,number]=[0.75,0.55];
   group = new THREE.Group();
   at = { ...BOAT_AT };
+  home = { ...BOAT_AT };
+  passerella: Passerella;
   wheel?: THREE.Mesh;
   prop?: THREE.Mesh;
   wake?: THREE.Mesh;
@@ -72,10 +132,10 @@ export class Gozzo implements DrivableBoat {
   walls: Segment[] = [];
   circles: Circle[] = [];
 
-  constructor(at?: { x: number; z: number; yaw: number }) {
-    if (at) this.at = { ...at };
+  constructor(at?: { x: number; z: number; yaw: number }, quay = QUAY, public name = 'gozzo') {
+    if (at) { this.at = { ...at }; this.home = { ...at }; }
     const g = this.group;
-    g.position.set(this.at.x, 0, this.at.z); g.rotation.y = this.at.yaw; g.name = 'gozzo';
+    g.position.set(this.at.x, 0, this.at.z); g.rotation.y = this.at.yaw; g.name = name;
     const white = mat(0xf4f1ea, 0.35), navy = mat(0x14406e, 0.4), teak = mat(0xb08954, 0.8),
       cream = mat(0xe8ddc8, 0.7), glass = mat(0x1c2e3a, 0.15, 0.4), steel = mat(0xb9bec2, 0.35, 0.7),
       dark = mat(0x2b2f33, 0.6);
@@ -110,9 +170,13 @@ export class Gozzo implements DrivableBoat {
     box(g, 1.1, 0.14, 1.3, 0, 1.32, -4.1, cream);
     box(g, 0.55, 0.3, 0.45, 0, 1.5, -5.0, steel);
     cyl(g, 0.05, 0.05, 0.7, 0, 1.42, -5.45, steel, 0, Math.PI / 2.4);       // anchor roller
-    // cockpit: U-shaped bench with cushions, table, helm seat
-    box(g, 2.9, 0.45, 0.55, 0, DECK + 0.23, 4.95, white);
-    box(g, 2.9, 0.16, 0.6, 0, DECK + 0.53, 4.95, navy);
+    // cockpit: U-shaped bench with cushions (open in the middle aft, the way to the passerella), table, helm seat
+    for (const side of [-1, 1]) {
+      box(g, 1.03, 0.45, 0.55, side * 0.935, DECK + 0.23, 4.95, white);
+      box(g, 1.03, 0.16, 0.6, side * 0.935, DECK + 0.53, 4.95, navy);
+    }
+    // two teak steps up to the transom, where the passerella is hinged
+    box(g, 0.8, 0.13, 0.3, 0, DECK + 0.13, 5.1, teak); box(g, 0.8, 0.26, 0.25, 0, DECK + 0.2, 5.38, teak);
     for (const side of [-1, 1]) {
       box(g, 0.55, 0.45, 3.4, side * 1.32, DECK + 0.23, 3.1, white);
       box(g, 0.6, 0.16, 3.4, side * 1.32, DECK + 0.53, 3.1, navy);
@@ -139,13 +203,8 @@ export class Gozzo implements DrivableBoat {
     const wakeMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false });
     this.wake = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 14), wakeMat);
     this.wake.rotation.x = -Math.PI / 2; this.wake.position.set(0, 0.06, 12.5); g.add(this.wake);
-    // gangway from the quay (starboard side, amidships) down to the deck
-    const gang = box(g, 4.6, 0.06, 0.9, 3.5, (QUAY + DECK) / 2 + 0.03, 0.2, teak, 0, 0);
-    gang.rotation.z = -Math.atan2(QUAY - DECK, 2.6);
-    for (const dz of [-0.42, 0.42]) {
-      const hand = box(g, 4.6, 0.04, 0.04, 3.5, (QUAY + DECK) / 2 + 0.62, 0.2 + dz, steel);
-      hand.rotation.z = gang.rotation.z;
-    }
+    // the passerella, hinged on the transom
+    this.passerella = new Passerella(g, 1.42, 5.55, quay);
 
     // ---- walkable surfaces and collisions, in world coordinates
     this.refresh();
@@ -163,22 +222,11 @@ export class Gozzo implements DrivableBoat {
     [...SEC].reverse().forEach(([z, hb]) => outline.push(w(hb - 0.2, z)));
     this.floors.push({ ring: outline, y: DECK });
     this.floors.push({ ring: [w(-1.3, 5.6), w(1.3, 5.6), w(1.3, 6.3), w(-1.3, 6.3)], y: 0.36 });  // swim platform
-    // the quay itself: a solid deck at the wall top and a solid face, so walking from the quay
-    // you step onto the gangway instead of sinking through the sloped terrain under the texture.
-    // s metres along the pier from (3490,-631.5), d metres towards the land (south).
-    const q = (s: number, d: number): Pt => [3489.2 + 0.9763 * s - 0.2166 * d, -627.7 + 0.2166 * s + 0.9763 * d];
-    this.floors.push({ ring: [q(-22, -0.6), q(48, -0.6), q(48, 14), q(-22, 14)], y: 1.45 });
-    const qseg = (s0: number, s1: number) => {
-      const [ax, az] = q(s0, -0.6), [bx, bz] = q(s1, -0.6);
-      this.walls.push({ x0: ax, z0: az, x1: bx, z1: bz, top: 1.45 });
-    };
-    qseg(-22,-2.2); qseg(2.2,48); // gap at the gozzo gangway
-    // gangway ramp: from the quay edge to the deck
-    this.floors.push({
-      ring: [w(5.8, -0.5), w(1.2, -0.5), w(1.2, 0.9), w(5.8, 0.9)],
-      a: w(5.8, 0.2), b: w(1.2, 0.2), ya: 1.45, yb: DECK, ceiling: false,
-    });
-    // hull sides solid (gap where the gangway lands), transom, cabin, benches, table
+    // the steps up to the transom, then the passerella when it is down
+    this.floors.push({ ring: [w(-PASS_W, 4.85), w(PASS_W, 4.85), w(PASS_W, 5.5), w(-PASS_W, 5.5)],
+      a: w(0, 4.85), b: w(0, 5.5), ya: DECK, yb: 1.42, ceiling: false });
+    this.passerella.surfaces(w, this.floors, this.walls);
+    // hull sides solid, transom (open at the passerella while it is down), cabin, benches, table
     const seg = (x0: number, z0: number, x1: number, z1: number, top = 2.2) => {
       const [ax, az] = w(x0, z0), [bx, bz] = w(x1, z1);
       this.walls.push({ x0: ax, z0: az, x1: bx, z1: bz, top });
@@ -186,12 +234,12 @@ export class Gozzo implements DrivableBoat {
     for (let i = 0; i < SEC.length - 1; i++) {
       const [z0, hb0] = SEC[i], [z1, hb1] = SEC[i + 1];
       seg(-(hb0 - 0.18), z0, -(hb1 - 0.18), z1);                            // port
-      if (!(z0 > -0.5 && z1 < 3)) seg(hb0 - 0.18, z0, hb1 - 0.18, z1);    // starboard, gap at gangway
+      seg(hb0 - 0.18, z0, hb1 - 0.18, z1);                                  // starboard
     }
-    seg(-1.37, 5.6, 1.37, 5.6);
+    if (this.passerella.down) { seg(-1.37, 5.6, -PASS_W, 5.6); seg(PASS_W, 5.6, 1.37, 5.6); } else seg(-1.37, 5.6, 1.37, 5.6);
     seg(-1.15, -3.0, 1.15, -3.0, DECK + 1.7); seg(-1.15, -0.4, 1.15, -0.4, DECK + 1.7);
     seg(-1.15, -3.0, -1.15, -0.4, DECK + 1.7); seg(1.15, -3.0, 1.15, -0.4, DECK + 1.7);
-    seg(-1.45, 4.68, 1.45, 4.68, DECK + 0.62);
+    seg(-1.45, 4.68, -PASS_W, 4.68, DECK + 0.62); seg(PASS_W, 4.68, 1.45, 4.68, DECK + 0.62);   // aft bench, open aft
     seg(-1.05, 1.4, -1.05, 4.8, DECK + 0.62); seg(1.05, 1.4, 1.05, 4.8, DECK + 0.62);
     const circ = (x: number, z: number, r: number, top: number) => {
       const [cx, cz] = w(x, z); this.circles.push({ x: cx, z: cz, r, top });
@@ -205,12 +253,13 @@ export class Gozzo implements DrivableBoat {
  *  centre-console fishing boat CC0 via 3dassets.dev. Deck/colliders/gangway are ours, like the gozzo. */
 export class ExternalBoat implements DrivableBoat {
   group=new THREE.Group(); floors:Surface[]=[]; walls:Segment[]=[]; circles:Circle[]=[];
+  home:{x:number;z:number;yaw:number}; passerella:Passerella;
   constructor(public name:string, public at:{x:number;z:number;yaw:number}, url:string,
-              public len:number, public beam:number, public deckY:number, waterline:number) {
+              public len:number, public beam:number, public deckY:number, waterline:number, quay = 1.45) {
+    this.home={...at};
     this.group.position.set(at.x,0,at.z); this.group.rotation.y=at.yaw; this.group.name=name;
-    // gangway plank to starboard (towards the quay when moored bow-east along it)
-    const gang=box(this.group,7,0.06,0.9,beam/2+3,(1.45+deckY)/2+0.03,0.2,mat(0xb08954,0.8));
-    gang.rotation.z=-Math.atan2(1.45-deckY,4.6);
+    // the passerella, hinged on the stern's edge
+    this.passerella=new Passerella(this.group,deckY+0.03,len/2-0.3,quay);
     fetch(import.meta.env.BASE_URL + url).then(r=>r.text()).then(async(txt)=>{
       const bin=atob(txt.trim()); const bytes=new Uint8Array(bin.length);
       for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
@@ -231,12 +280,11 @@ export class ExternalBoat implements DrivableBoat {
       return [this.at.x+x*c+z*s,this.at.z-x*s+z*c];};
     const hb=this.beam/2-0.15, hl=this.len/2-0.3;
     this.floors.push({ring:[w(-hb,-hl),w(hb,-hl),w(hb,hl),w(-hb,hl)],y:this.deckY});
-    this.floors.push({ring:[w(this.beam/2+7,-0.5),w(hb,-0.5),w(hb,0.9),w(this.beam/2+7,0.9)],
-      a:w(this.beam/2+7,0.2),b:w(hb,0.2),ya:1.45,yb:this.deckY,ceiling:false});
+    this.passerella.surfaces(w,this.floors,this.walls);
     const seg=(x0:number,z0:number,x1:number,z1:number,top=this.deckY+1.1)=>{const[ax,az]=w(x0,z0),[bx,bz]=w(x1,z1);
       this.walls.push({x0:ax,z0:az,x1:bx,z1:bz,top});};
-    seg(-hb,-hl,-hb,hl); seg(-hb,hl,hb,hl); seg(-hb,-hl,hb,-hl);
-    seg(hb,-hl,hb,-0.6); seg(hb,1.0,hb,hl); // starboard gap at gangway
+    seg(-hb,-hl,-hb,hl); seg(-hb,-hl,hb,-hl); seg(hb,-hl,hb,hl);
+    if(this.passerella.down){ seg(-hb,hl,-PASS_W,hl); seg(PASS_W,hl,hb,hl); } else seg(-hb,hl,hb,hl);   // stern, open at the passerella
   }
 }
 
@@ -404,8 +452,26 @@ export class GozzoDrive {
       cam.position.set(cx, up, cz);
       cam.lookAt(b.at.x - Math.sin(b.at.yaw) * 4, 1.2, b.at.z - Math.cos(b.at.yaw) * 4);
     }
+    // each passerella: down on the quay at her berth, raised under way, away from the berth, and when somebody
+    // aboard walks away from the stern (back at the stern it comes down again)
+    const pl = this.deps.player.pos;
+    for (const bb of this.boats) {
+      const c = Math.cos(bb.at.yaw), s = Math.sin(bb.at.yaw), dx = pl.x - bb.at.x, dz = pl.z - bb.at.z;
+      const lx = dx * c - dz * s, lz = dx * s + dz * c;
+      const aboard = Math.abs(lx) < bb.beam / 2 && Math.abs(lz) < bb.len / 2 && pl.y - 1.7 > bb.deckY - 0.4;
+      const byStern = lz > bb.len / 2 - 2.4 && Math.abs(lx) < 1.6;
+      const home = Math.hypot(bb.at.x - bb.home.x, bb.at.z - bb.home.z) < 0.8;
+      bb.passerella.update(dt, (this.driving && bb === b) || !home || (aboard && !byStern));
+    }
     for(const bb of this.boats){ if(bb!==b){bb.group.position.set(bb.at.x,0,bb.at.z);bb.group.rotation.y=bb.at.yaw;} bb.refresh(); this.deps.sync(bb); }
   }
+}
+
+/** the big pier's north strip as a solid quay deck at 1.45 m: the terrain under the port texture slopes there (it was
+ *  the first gozzo's, now it is the quay's for everybody) */
+export function pierQuay(): Surface[] {
+  const q = (s: number, d: number): Pt => [3489.2 + 0.9763 * s - 0.2166 * d, -627.7 + 0.2166 * s + 0.9763 * d];
+  return [{ ring: [q(-22, -0.6), q(48, -0.6), q(48, 14), q(-22, 14)], y: 1.45 }];
 }
 
 /**
