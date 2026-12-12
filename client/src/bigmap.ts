@@ -1,4 +1,4 @@
-import { drawPlayerMarker, playerArrow, playerColor, type MapPlayer, type OrthoTiles } from './minimap';
+import { drawPlayerMarker, playerArrow, playerColor, playerLabel, visibleMapPlayers, type MapPlayer, type OrthoTiles } from './minimap';
 import { drawPoi, POIS, type Poi } from './poi';
 
 const MIN_K = 0.04, MAX_K = 4;   // pixels per metre: the whole island … a few metres
@@ -193,14 +193,13 @@ export class BigMap {
       c.lineWidth = 3.5; c.strokeStyle = 'rgba(0,0,0,.75)'; c.strokeText(p.name, at[0], at[1]);
       c.fillStyle = '#fff'; c.fillText(p.name, at[0], at[1]);
     }
-    // the other players: the 50 nearest to us in view, farther ones first so the near markers stay on top; a small
+    // every other player in view, in real time, farther ones first so the near markers stay on top; a small
     // arrow in their colour at the disc's edge shows where they face without hiding the initials
-    const pr = k < 0.2 ? 9 : 11;
-    const others = players
-      .filter((p) => !p.dead && Number.isFinite(p.x) && Number.isFinite(p.z))
+    const pr = k < 0.2 ? 10 : 12;
+    const others = visibleMapPlayers(players)
       .map((p) => ({ p, px: sx(p.x!), py: sy(p.z!), d: Math.hypot(p.x! - this.me.x, p.z! - this.me.z) }))
       .filter(({ px, py }) => px > -40 && py > -40 && px < W + 40 && py < H + 40)
-      .sort((a, b) => a.d - b.d).slice(0, 50);
+      .sort((a, b) => a.d - b.d);
     for (const { p, px, py } of [...others].reverse()) {
       drawPlayerMarker(c, p, px, py, pr);
       if (Number.isFinite(p.h)) {
@@ -210,25 +209,21 @@ export class BigMap {
       }
       taken.push([px - pr - 3, py - pr - 3, px + pr + 3, py + pr + 3]);
     }
-    // names only zoomed in enough to read them, at most 12 and nearest first, dodging everything already taken
-    if (k >= 0.2) {
-      c.font = '600 12px system-ui'; c.textAlign = 'start'; c.textBaseline = 'middle'; c.lineJoin = 'round';
-      let labelled = 0;
-      for (const { p, px, py } of others) {
-        if (labelled >= 12) break;
-        const chars = [...p.name.trim()];
-        if (!chars.length) continue;
-        const name = chars.length > 16 ? `${chars.slice(0, 16).join('')}…` : chars.join('');
-        const w = c.measureText(name).width;
-        const at = [[px + pr + 5, py], [px - pr - 5 - w, py], [px - w / 2, py + pr + 11], [px - w / 2, py - pr - 11]]
-          .find(([x, y]) => !hits([x - 2, y - 9, x + w + 2, y + 9]));
-        if (!at) continue;
-        labelled++;
-        taken.push([at[0] - 2, at[1] - 9, at[0] + w + 2, at[1] + 9]);
-        c.lineWidth = 3.5; c.strokeStyle = 'rgba(0,0,0,.75)'; c.strokeText(name, at[0], at[1]);
-        c.fillStyle = '#fff'; c.fillText(name, at[0], at[1]);
-      }
-    }
+    // every player's name, written next to their marker at any zoom: a dark pill with a border in their colour,
+    // stacked clear of the other names instead of being left out when the map is crowded
+    c.font = '600 12px system-ui'; c.textAlign = 'start'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+    const labels = others.map(({ p, px, py }) => {
+      const name = playerLabel(p.name);
+      return { p, name, px, py, r: pr, w: c.measureText(name).width + 12 };
+    });
+    const boxes = placePlayerLabels(labels, W, H, taken);
+    labels.forEach(({ p, name }, i) => {
+      const [x, y, x1, y1] = boxes[i];
+      c.beginPath(); c.roundRect(x, y, x1 - x, y1 - y, 9);
+      c.fillStyle = 'rgba(8,18,28,.86)'; c.fill();
+      c.lineWidth = 1.5; c.strokeStyle = playerColor(p.id); c.stroke();
+      c.fillStyle = '#fff'; c.fillText(name, x + 6, (y + y1) / 2 + 0.5);
+    });
     // the player: a ring and the arrow, in the game's amber (white arrows read as the mouse pointer)
     c.save();
     c.translate(sx(this.me.x), sy(this.me.z));
@@ -251,6 +246,42 @@ export class BigMap {
     (this.el.querySelector('.scale i') as HTMLElement).style.width = `${m * this.k}px`;
     this.el.querySelector('.scale span')!.textContent = m >= 1000 ? `${m / 1000} km` : `${m} m`;
   }
+}
+
+/** a box on the map, [left, top, right, bottom] in pixels */
+export type MapBox = [number, number, number, number];
+
+/**
+ * Where each player's name pill goes on the big map: beside the marker (right, then left, then centred), stacked
+ * a row at a time above or below when that place is taken, so a crowded map moves names instead of dropping
+ * them. `spots` are the markers in priority order (nearest first) with each pill's width; `occupied` is what is
+ * already drawn (buttons, points of interest, the markers themselves). One box per spot, inside the map; only
+ * when the whole map is full does a pill fall back to beside its marker, overlapping whatever is there.
+ */
+export function placePlayerLabels(
+  spots: readonly { px: number; py: number; r: number; w: number }[],
+  W: number, H: number, occupied: readonly MapBox[] = [],
+): MapBox[] {
+  const h = 18;
+  const taken: MapBox[] = [...occupied];
+  const clamp = (v: number, hi: number) => Math.min(Math.max(v, 2), Math.max(2, hi));
+  return spots.map(({ px, py, r, w }) => {
+    const xs = [px + r + 5, px - r - 5 - w, px - w / 2];
+    let placed: MapBox | undefined;
+    for (let step = 0; step <= Math.ceil(H / h) + 1 && !placed; step++) {
+      for (const dy of step === 0 ? [0] : [-step * h, step * h]) {
+        for (const x of xs) {
+          const bx = clamp(x, W - w - 2), by = clamp(py + dy - h / 2, H - h - 2);
+          const box: MapBox = [bx, by, bx + w, by + h];
+          if (!taken.some((t) => box[0] < t[2] && box[2] > t[0] && box[1] < t[3] && box[3] > t[1])) { placed = box; break; }
+        }
+        if (placed) break;
+      }
+    }
+    placed ??= (() => { const bx = clamp(xs[0], W - w - 2), by = clamp(py - h / 2, H - h - 2); return [bx, by, bx + w, by + h] as MapBox; })();
+    taken.push(placed);
+    return placed;
+  });
 }
 
 /** a view (centre cx, cz in metres, k pixels a metre, W × H pixels) zoomed by f around the pixel (px, py), which keeps
