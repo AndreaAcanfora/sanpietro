@@ -82,6 +82,8 @@ ZEBRA_CENTRE_Z = 7.0
 SLAB_TOP = 0.06
 ROAD_TOP = -0.26               # sanpietrini + zebra, level with Corso Cavour asphalt
 KERB_TOP = 0.09                # kerb stones along both road edges, just proud of the slabs
+ROAD_END_Z = 23.0              # setts run east through the cobble strip and join the
+                               # Corso Cavour asphalt flush, no gap (owner 2026-12-12)
 
 # The two palms, local frame: centred in their raised planters (vertical trunk through the
 # planter centre, canopy over it) and symmetric as a pair along the terrace frontage. The
@@ -732,7 +734,8 @@ def build() -> Builder:
     # the cobbled strip line into the Corso Cavour junction at the same level.
     # the setts start at the building line (z=0, between the two palazzi) at the full 6.4 m
     # width between the buildings and run straight out to Corso Cavour
-    prism(sanpietrini_tex, [(-15.2, 0.0), (-8.8, 0.0), (-8.8, 19.8), (-15.2, 19.8)], ROAD_TOP - 0.3, ROAD_TOP, 1.8)
+    prism(sanpietrini_tex, [(-15.2, 0.0), (-8.8, 0.0), (-8.8, ROAD_END_Z), (-15.2, ROAD_END_Z)],
+          ROAD_TOP - 0.3, ROAD_TOP, 1.8)
     prism(stone_tex, [(-23.5, 11.0), (-15.2, 11.0), (-15.2, 18.8), (-23.5, 18.8)], -0.24, SLAB_TOP, 2.3)
     # cobbled strip + kerb only on the Napoleone pavement, never across the road mouth
     prism(cobble_tex, [(-23.5, 17.3), (-15.2, 17.3), (-15.2, 18.8), (-23.5, 18.8)], -0.2, 0.065, 1.9)
@@ -742,9 +745,11 @@ def build() -> Builder:
     # (z 5.2..8.8) where the dropped-kerb ramps are
     kerb_mat = M(B, "kerb_p", "#a79d8c", 0.95)
     for kx in (-8.675, -15.325):                     # Partenope edge, Napoleone edge
-        for z0, z1 in ((0.0, 5.2), (8.8, 17.3)):
+        for z0, z1 in ((0.0, 5.2), (8.8, 20.8)):
             bx(kerb_mat, kx, (KERB_TOP + ROAD_TOP) / 2, (z0 + z1) / 2,
                0.25, KERB_TOP - ROAD_TOP, z1 - z0, tile=2.3)
+    # the kerbs end square at z=20.8, past the cobble strip: junction corners opening
+    # flush onto Corso Cavour, setts continuing to ROAD_END_Z at asphalt level
     # dropped-kerb ramps at both zebra ends: stone wedges from road level up to the slabs
     def ramp(x0, x1, y0, y1, z0=5.2, z1=8.8):
         m = box(x1 - x0, 0.4, z1 - z0, ((x0 + x1) / 2, 0.0, (z0 + z1) / 2))
@@ -983,7 +988,7 @@ META = {
     # harbour edge z = 18.8 at the cobbled strip), the sanpietrini mouth of Via Porcile and the
     # extended Bar Napoleone pavement: no hero ground paving drawn inside any of them
     "ground_cut": [[[-8.8, 0.0], [13.5, 0.0], [13.5, 4.9], [24.2, 4.9], [24.2, 18.8], [-8.8, 18.8]],
-                   [[-15.2, 0.0], [-8.8, 0.0], [-8.8, 19.8], [-15.2, 19.8]],
+                   [[-15.2, 0.0], [-8.8, 0.0], [-8.8, 23.0], [-15.2, 23.0]],
                    [[-23.5, 11.0], [-15.2, 11.0], [-15.2, 18.8], [-23.5, 18.8]]],
     "collide": [
         # walkable slab top (y=0.06), straight south edge along Via Porcile; the dropped-kerb
@@ -995,7 +1000,7 @@ META = {
         # the sanpietrini mouth of Via Porcile (full 6.4 m width between the buildings, from
         # the building line) at Corso Cavour asphalt level, below the slabs, and Bar
         # Napoleone's extended stone-slab pavement up at slab level
-        {"floor": [-15.2, 0.0, -8.8, 19.8], "h": -0.26},
+        {"floor": [-15.2, 0.0, -8.8, 23.0], "h": -0.26},
         {"floor": [-23.5, 11.0, -15.2, 18.8], "h": 0.06},
         # dropped-kerb ramps at the zebra ends, road level up to each slab; a road-level
         # floor under each ramp carves the terrain below it so the walker rides the ramp
