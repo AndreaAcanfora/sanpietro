@@ -87,13 +87,16 @@ export interface CapreraSpot {
   at: [number, number]; radius: number;
   label: string; activeLabel?: string;
   /** where using it puts you (local), facing heading; exit puts you back clear of the furniture */
-  use?: { at: [number, number]; heading: number; exit: [number, number] };
+  use?: { at: [number, number]; heading: number; exit: [number, number]; lift?: number };
 }
 export const CAPRERA_SPOTS: CapreraSpot[] = [
   { id: 'sofa', at: [5.2, 1.75], radius: 1.5, label: 'Siediti sul divano rosso', activeLabel: 'Alzati dal divano',
-    use: { at: [5.35, 1.18], heading: Math.PI, exit: [5.2, 2.15] } },
-  { id: 'rack', at: [3.5, 1.55], radius: 1.3, label: 'Usa il power rack (squat)', activeLabel: 'Lascia il rack',
-    use: { at: [3.5, 0.78], heading: Math.PI, exit: [3.5, 1.95] } },
+    // on seat cushion 2 (centre 5.30,1.27, top 0.64 m), hips a touch towards the backrest, facing the TV
+    // square-on to the diagonal sofa (yaw 2.79); lift 0.22 puts the seated hips on the cushion, not in it
+    use: { at: [5.33, 1.22], heading: 2.79, exit: [5.05, 2.05], lift: 0.22 } },
+  { id: 'rack', at: [3.35, 1.7], radius: 1.3, label: 'Prendi il bilanciere (squat)', activeLabel: 'Rimetti il bilanciere',
+    // under the racked bar (centre 3.43,0.93, y 1.12), facing into the room square-on to the diagonal wall
+    use: { at: [3.43, 0.93], heading: 2.79, exit: [3.05, 1.95] } },
   { id: 'bike', at: [1.5, 3.25], radius: 1.3, label: 'Pedala sulla cyclette', activeLabel: 'Scendi dalla cyclette',
     use: { at: [1.42, 3.79], heading: -Math.PI / 2, exit: [1.5, 3.1] } },
   { id: 'burners', at: [-0.55, 3.8], radius: 1.1, label: 'Accendi i fornelli', activeLabel: 'Spegni i fornelli' },
@@ -109,13 +112,33 @@ export function capreraSpot(pos: { x: number; z: number }): CapreraSpot | null {
   return best;
 }
 
+/** the rack barbell sequence (Danilo): grip it on the supports, lift it onto the shoulders and step
+ *  out, squat with it, then step back and rerack. Times in seconds from pressing F; `out` is metres
+ *  stepped into the room from under the bar, `y` the bar centre height, `phase` what he is doing. */
+export const RACK_BAR = { rackY: 1.12, shoulderY: 1.48, grip: 0.9, out: 1.8, squatCycle: 2.2, rerack: 1.6 } as const;
+export function capreraBarbellAt(t: number): { phase: 'grip' | 'unrack' | 'squat'; y: number; out: number } {
+  const ease = (u: number) => { const c = Math.min(1, Math.max(0, u)); return c * c * (3 - 2 * c); };
+  if (t < RACK_BAR.grip) return { phase: 'grip', y: RACK_BAR.rackY, out: 0 };
+  if (t < RACK_BAR.out) {
+    const u = ease((t - RACK_BAR.grip) / (RACK_BAR.out - RACK_BAR.grip));
+    return { phase: 'unrack', y: RACK_BAR.rackY + (RACK_BAR.shoulderY - RACK_BAR.rackY) * u, out: 0.52 * u };
+  }
+  const d = 0.5 - 0.5 * Math.cos(((t - RACK_BAR.out) / RACK_BAR.squatCycle) * Math.PI * 2);
+  return { phase: 'squat', y: RACK_BAR.shoulderY - 0.46 * d, out: 0.52 };
+}
+/** reracking: the same sequence backwards over RACK_BAR.rerack seconds (u 0..1) */
+export function capreraRerackAt(u: number): { y: number; out: number } {
+  const c = Math.min(1, Math.max(0, u)), e = c * c * (3 - 2 * c);
+  return { y: RACK_BAR.shoulderY + (RACK_BAR.rackY - RACK_BAR.shoulderY) * e, out: 0.52 * (1 - e) };
+}
+
 const local = (x: number, y: number, z: number) =>
   new THREE.Vector3(CAPRERA.origin[0] + x, CAPRERA.floorY + y, CAPRERA.origin[1] + z);
 
 /** the overlay effects group: built once, shown only while inside */
 function buildEffects(): {
   group: THREE.Group; tvCanvas: HTMLCanvasElement; flames: THREE.Mesh[];
-  flameLight: THREE.PointLight; mirrorLed: THREE.MeshStandardMaterial;
+  flameLight: THREE.PointLight; mirrorLed: THREE.MeshStandardMaterial; barbell: THREE.Group;
 } {
   const group = new THREE.Group();
   group.visible = false;
@@ -211,7 +234,33 @@ function buildEffects(): {
   flameLight.position.copy(local(-1.26, 1.3, 3.92));
   group.add(flameLight);
 
-  return { group, tvCanvas, flames, flameLight, mirrorLed };
+  // -- the rack barbell, animated: a bar with 20 kg plates matching the model's D02/D03 (centre
+  //    3.43,0.93, y 1.12, axis along the diagonal wall). Shown only while squatting; the model's own
+  //    barbell meshes are hidden meanwhile, so he really takes it off the supports and puts it back.
+  const barbell = new THREE.Group();
+  const steel = new THREE.MeshStandardMaterial({ color: 0x8f979e, metalness: 0.85, roughness: 0.35 });
+  const plateMat = new THREE.MeshStandardMaterial({ color: 0x1c1e22, roughness: 0.6 });
+  const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 1.86, 12), steel);
+  bar.rotation.z = Math.PI / 2;
+  barbell.add(bar);
+  for (const side of [-1, 1]) {
+    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.3, 12), steel);
+    sleeve.rotation.z = Math.PI / 2; sleeve.position.x = side * 0.78;
+    barbell.add(sleeve);
+    const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.23, 0.07, 28), plateMat);
+    plate.rotation.z = Math.PI / 2; plate.position.x = side * 0.72;
+    barbell.add(plate);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.018, 8, 28),
+      new THREE.MeshStandardMaterial({ color: 0xb02020, roughness: 0.5 }));
+    rim.rotation.y = Math.PI / 2; rim.position.x = side * 0.76;
+    barbell.add(rim);
+  }
+  barbell.rotation.y = -0.359;   // axis along the diagonal wall (20.55 deg)
+  barbell.position.copy(local(3.43, RACK_BAR.rackY, 0.93));
+  barbell.visible = false;
+  group.add(barbell);
+
+  return { group, tvCanvas, flames, flameLight, mirrorLed, barbell };
 }
 
 /** procedural ambient audio: a low room hum with soft gym clanks and a TV murmur, all WebAudio
@@ -283,6 +332,10 @@ export class CapreraInterior {
   private fx = buildEffects();
   private audio = new RoomAudio();
   private active: CapreraSpot | null = null;   // sofa/rack/bike in use
+  private rackT = 0;          // seconds since taking the barbell (grip -> unrack -> squats)
+  private rerackT = -1;       // >= 0 while putting the barbell back
+  private rackPhase = '';     // last barbell phase, to switch the clip once
+  private hiddenBar: THREE.Object3D[] = [];   // the model's own barbell meshes, hidden while he holds it
   private burnersOn = false;
   private lastT = performance.now() / 1000;
   private tvT = 0;
@@ -408,6 +461,40 @@ export class CapreraInterior {
         this.fx.flameLight.intensity = 2.4 + Math.sin(now * 13) * 0.5;
       }
     }
+    // rack barbell sequence: grip, unrack and step out, squat with the bar on his shoulders;
+    // F again steps back and reracks it before he lets go (stopSpot restores the model's bar)
+    if (this.active?.id === 'rack') {
+      const spot = this.active;
+      const intoRoom: [number, number] = [-0.351, 0.936];   // square-on to the diagonal wall, towards the TV
+      if (this.rerackT >= 0) {
+        this.rerackT += dt;
+        const u = this.rerackT / RACK_BAR.rerack;
+        const pose = capreraRerackAt(u);
+        const [ux, uz] = spot.use!.at;
+        this.d.player.pos.set(CAPRERA.origin[0] + ux + intoRoom[0] * pose.out,
+          CAPRERA.floorY + 1.7, CAPRERA.origin[1] + uz + intoRoom[1] * pose.out);
+        const back = -0.1 * (1 - Math.min(1, u));   // on his shoulders, settling onto the supports
+        this.fx.barbell.position.copy(local(ux + intoRoom[0] * (pose.out + back), pose.y,
+          uz + intoRoom[1] * (pose.out + back)));
+        if (u >= 1) { this.rerackT = -1; this.stopSpot(); }
+      } else {
+        this.rackT += dt;
+        const pose = capreraBarbellAt(this.rackT);
+        const [ux, uz] = spot.use!.at;
+        this.d.player.pos.set(CAPRERA.origin[0] + ux + intoRoom[0] * pose.out,
+          CAPRERA.floorY + 1.7, CAPRERA.origin[1] + uz + intoRoom[1] * pose.out);
+        // on the supports while gripping, then on his shoulders a touch behind his neck
+        const back = pose.phase === 'grip' ? 0 : -0.1;
+        this.fx.barbell.position.copy(local(ux + intoRoom[0] * (pose.out + back), pose.y,
+          uz + intoRoom[1] * (pose.out + back)));
+        if (pose.phase !== this.rackPhase) {
+          this.rackPhase = pose.phase;
+          if (pose.phase === 'squat') {
+            this.d.character?.animator?.setEmote(7, Math.floor(Math.random() * 1_000_000));
+          }
+        }
+      }
+    }
     // prompt: an active activity first, then the nearest interactable, then the door
     const key = this.d.touch ? '🚪' : '<kbd>F</kbd>';
     if (this.inside && this.active?.activeLabel) {
@@ -437,15 +524,34 @@ export class CapreraInterior {
     this.active = spot;
     const [ux, uz] = spot.use.at;
     player.place(CAPRERA.origin[0] + ux, CAPRERA.origin[1] + uz, spot.use.heading,
-      CAPRERA.floorY + 1.7);
+      CAPRERA.floorY + 1.7 + (spot.use.lift ?? 0));
     player.seated = true;   // no walking/gravity while using it; camera still looks
     if (this.d.character) this.d.character.heading = spot.use.heading;
-    const emote = spot.id === 'sofa' ? 3 : spot.id === 'bike' ? 6 : 7;   // sit / pedal / squat (anims.ts)
+    if (spot.id === 'rack') {
+      // take the barbell: hide the model's bar/plates, show the animated one on the supports,
+      // and duck under it gripping (emote_unrack); update() lifts it out and starts the squats
+      this.rackT = 0; this.rerackT = -1; this.rackPhase = 'grip';
+      this.hiddenBar = [];
+      this.d.models.group.traverse((o) => {
+        if (/^D0[23]_/.test(o.name) && o.visible) { o.visible = false; this.hiddenBar.push(o); }
+      });
+      this.fx.barbell.visible = true;
+      this.fx.barbell.position.copy(local(ux, RACK_BAR.rackY, uz));
+      this.d.character?.animator?.setEmote(8, Math.floor(Math.random() * 1_000_000));
+      return;
+    }
+    const emote = spot.id === 'sofa' ? 3 : 6;   // sit / pedal (anims.ts)
     this.d.character?.animator?.setEmote(emote, Math.floor(Math.random() * 1_000_000));
   }
   private stopSpot(): void {
     const spot = this.active;
     this.active = null;
+    this.rerackT = -1; this.rackPhase = '';
+    if (spot?.id === 'rack') {   // the bar is back on its supports: the model's own barbell returns
+      this.fx.barbell.visible = false;
+      for (const o of this.hiddenBar) o.visible = true;
+      this.hiddenBar = [];
+    }
     this.d.character?.animator?.setEmote(null);
     this.d.player.seated = false;
     if (spot?.use) {
@@ -459,7 +565,16 @@ export class CapreraInterior {
    *  True when the interior took it (main's pad handling falls through otherwise). */
   async interact(): Promise<boolean> {
     if (this.busy) return false;
-    if (this.inside && this.active) { this.stopSpot(); return true; }
+    if (this.inside && this.active) {
+      if (this.active.id === 'rack' && this.rerackT < 0) {
+        // put the barbell back first: step back under the supports and lower it, then let go
+        this.rerackT = 0;
+        this.d.character?.animator?.setEmote(8, Math.floor(Math.random() * 1_000_000));
+        return true;
+      }
+      if (this.active.id === 'rack') return true;   // already reracking: let it finish
+      this.stopSpot(); return true;
+    }
     if (this.inside) {
       const spot = capreraSpot(this.d.player.pos);
       if (spot) {
