@@ -93,8 +93,9 @@ KERB_TOP = 0.09                # kerb stones along both road edges, just proud o
 KERB_SLOPE = 0.0752
 KERB_Z_AT_ORIGIN = 17.5
 COBBLE_WIDTH = 1.5             # cobbled strip inside the kerb, following the same slant
-SETTS_OVERHANG = 1.2           # setts run 1.2 m past the kerb, flush into Corso Cavour's
-                               # asphalt: no hero gravel strip at the mouth end (owner audit)
+SETTS_OVERHANG = 0.0           # setts end flush on the slanted kerb line, aligned with
+                               # the sidewalk kerbs both sides, no protruding skewed
+                               # tongue into Corso Cavour (owner screenshot 2026-12-12)
 
 
 def kerb_z(x):
@@ -239,23 +240,6 @@ def slabs_texture():
             x += rng.integers(-46, 47); y += rng.integers(-20, 21); pts.append((x, y))
         d.line(pts, fill=(140, 132, 118), width=2)
     return im.filter(ImageFilter.GaussianBlur(0.5))
-
-
-def cobble_texture():
-    n = 384
-    a = _noise((128, 120, 108), 8, n, 14)
-    im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
-    d = ImageDraw.Draw(im)
-    rng = np.random.default_rng(6)
-    s = 48
-    for row in range(n // s + 1):
-        for col in range(n // s + 1):
-            x = col * s + (s // 2 if row % 2 else 0) - s // 2
-            y = row * s
-            tone = int(rng.uniform(-16, 16))
-            d.rounded_rectangle([x + 3, y + 3, x + s - 4, y + s - 4], radius=11,
-                                fill=(150 + tone, 142 + tone, 128 + tone), outline=(96, 90, 80), width=4)
-    return im.filter(ImageFilter.GaussianBlur(0.7))
 
 
 def sanpietrini_texture():
@@ -469,7 +453,8 @@ def build() -> Builder:
     canvas = TM(B, "canvas_cream_tex", canvas_texture(), 0.95)
     grey_pot = M(B, "pot_grey", "#565b5e", 0.65)
     stone_tex = TM(B, "promenade_slabs", slabs_texture(), 0.95)
-    cobble_tex = TM(B, "cobble_tex", cobble_texture(), 0.95)
+    # kerb strip: NORMAL sidewalk slab texture, no cobble strip (owner 2026-12-12, Napoleone + Partenope)
+    cobble_tex = stone_tex
     sanpietrini_tex = TM(B, "sanpietrini", sanpietrini_texture(), 0.95)
     grass_tex = TM(B, "grass_tex", grass_texture(), 1.0)
     roof_tex = TM(B, "roof_tiles", roof_texture(), 0.9)
@@ -842,6 +827,17 @@ def build() -> Builder:
                             (gx1, kerb_z(gx1) + SETTS_OVERHANG),
                             (gx0, kerb_z(gx0) + SETTS_OVERHANG)],
           ROAD_TOP - 0.3, ROAD_TOP, 1.8)
+    # south/left of Via Garibaldi (owner screenshot 2026-12-12: long strip of
+    # texture placed randomly beside the road): uniform normal sidewalk slab,
+    # aligned with the road edge and the slanted kerb, no gravel strip. The
+    # ground_cut below already cuts the hero paving here; this slab is what
+    # shows instead, at the same level as the Napoleone pavement.
+    prism(stone_tex, [(-50.5, 0.0), (gx0, 0.0),
+                      (gx0, kerb_z(gx0)), (-50.5, kerb_z(-50.5))],
+          -0.24, SLAB_TOP, 2.3)
+    prism(M(B, "kerb_p", "#a79d8c", 0.95),
+          [(-50.5, kerb_z(-50.5) - 0.25), (gx0, kerb_z(gx0) - 0.25),
+           (gx0, kerb_z(gx0)), (-50.5, kerb_z(-50.5))], -0.14, 0.16, 2.3)
     def slope_box(mat, x0, x1, z0, z1, y0, y1, depth=0.3, tile=1.8):
         """box whose top slopes from y0 at z0 to y1 at z1 (inland road/kerb segments)"""
         m = box(x1 - x0, 0.4, z1 - z0, ((x0 + x1) / 2, 0.0, (z0 + z1) / 2))
@@ -1165,7 +1161,13 @@ META = {
                     _pt(-39.3, kerb_z(-39.3))],
                    [[-45.7, -35.0], [-39.3, -35.0],
                     _pt(-39.3, kerb_z(-39.3) + SETTS_OVERHANG),
-                    _pt(-45.7, kerb_z(-45.7) + SETTS_OVERHANG)]],
+                    _pt(-45.7, kerb_z(-45.7) + SETTS_OVERHANG)],
+                   # south/left strip of Via Garibaldi: hero cobble paving
+                   # showed through as a bugged texture beside the setts
+                   # (owner screenshot 2026-12-12); cut it the whole length
+                   [[-50.5, -35.0], [-45.7, -35.0],
+                    _pt(-45.7, kerb_z(-45.7) + SETTS_OVERHANG),
+                    _pt(-50.5, kerb_z(-50.5) + SETTS_OVERHANG)]],
     "collide": _partenope_floors() + [
         # the sanpietrini mouth of Via Porcile (full 6.4 m width between the buildings, from
         # the building line) at Corso Cavour asphalt level, below the slabs, running
@@ -1173,6 +1175,7 @@ META = {
         {"floor": [-15.2, 0.0, -8.8, round(kerb_z(-8.8) + SETTS_OVERHANG, 2)], "h": ROAD_TOP},
     ] + _napoleone_floors() + [
         {"floor": [-45.7, 0.0, -39.3, round(kerb_z(-39.3) + SETTS_OVERHANG, 2)], "h": ROAD_TOP},
+        {"floor": [-50.5, 0.0, -45.7, round(kerb_z(-45.7), 2)], "h": SLAB_TOP},  # uniform slab south of Garibaldi
         {"floor": [-45.7, -35.0, -39.3, 0.0], "h": -0.26},  # inland extension: carve under the slope
         {"deck": [-45.7, -35.0, -39.3, 0.0], "y": [0.14, -0.26], "along": "z"},
         # no floor south/left of Via Garibaldi: that sidewalk slab is removed (owner 2026-12-12)

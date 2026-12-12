@@ -32,7 +32,10 @@ def test_partenope_position():
     assert abs(partenope.META["z"] + 721.0) < 0.5
     # the promenade slab is a walkable floor (no sinking into the step) and stops short of the street
     floors = [c["floor"] for c in partenope.META["collide"] if "floor" in c]
-    assert floors and all(f[0] >= -45.7 for f in floors)
+    # south of Garibaldi only the uniform sidewalk slab floor (owner
+    # 2026-12-12: random texture strip there), nothing further south
+    assert floors and all(f[0] >= -50.5 for f in floors)
+    assert any(f[0] == -50.5 and f[2] == -45.7 for f in floors)
     # the generated palazzo underneath is hidden (no old building/texture overlapping)
     assert partenope.META["hide"]
     # the body occupies exactly the original building's footprint (OSM way 1571752587, owner
@@ -64,7 +67,11 @@ def test_partenope_position():
          [-39.3, round(partenope.kerb_z(-39.3), 2)]],
         [[-45.7, -35.0], [-39.3, -35.0],
          [-39.3, round(partenope.kerb_z(-39.3) + partenope.SETTS_OVERHANG, 2)],
-         [-45.7, round(partenope.kerb_z(-45.7) + partenope.SETTS_OVERHANG, 2)]]]
+         [-45.7, round(partenope.kerb_z(-45.7) + partenope.SETTS_OVERHANG, 2)]],
+        # south/left strip of Via Garibaldi (bugged hero texture, owner 2026-12-12)
+        [[-50.5, -35.0], [-45.7, -35.0],
+         [-45.7, round(partenope.kerb_z(-45.7) + partenope.SETTS_OVERHANG, 2)],
+         [-50.5, round(partenope.kerb_z(-50.5) + partenope.SETTS_OVERHANG, 2)]]]
     # the sanpietrini mouth is a road at Corso Cavour asphalt level, BELOW the slabs, with
     # dropped-kerb ramps at the zebra ends (owner correction 2026-12-12: "la strada è sopra
     # il marciapiede, deve essere allo stesso livello di via Cavour"); the setts keep the
@@ -192,8 +199,10 @@ def test_partenope_position():
             "y": [partenope.GARIBALDI_INLAND_TOP, partenope.ROAD_TOP],
             "along": "z"} in partenope.META["collide"]
     assert not hasattr(partenope, "GARIBALDI_SOUTH_PAVEMENT_X")
-    assert all(c.get("floor", [0])[0] >= -45.7 for c in partenope.META["collide"])
-    assert all(min(pt[0] for pt in cut) >= -45.7 for cut in partenope.META["ground_cut"])
+    # south of Garibaldi: uniform normal sidewalk slab only (owner
+    # 2026-12-12 random texture strip), aligned, nothing further south
+    assert all(c.get("floor", [0])[0] >= -50.5 for c in partenope.META["collide"])
+    assert all(min(pt[0] for pt in cut) >= -50.5 for cut in partenope.META["ground_cut"])
     assert {"deck": [-39.3, 4.9, -38.0, 9.1], "y": [partenope.ROAD_TOP, partenope.SLAB_TOP],
             "along": "x"} in partenope.META["collide"]
     gx0, gx1 = partenope.GARIBALDI_ROAD_X

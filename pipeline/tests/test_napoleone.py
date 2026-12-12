@@ -117,3 +117,69 @@ def test_napoleone_lamps_on_sidewalk_corners():
         lx = math.cos(1.23) * dx - math.sin(1.23) * dz
         lz = math.sin(1.23) * dx + math.cos(1.23) * dz
         assert not (-42 < lx < -14 and 8 < lz < 13), p
+
+
+def test_napoleone_owner_list_2026_12_12_evening():
+    # 3) south/Garibaldi facade treated like Porcile side; 4) road sign at
+    # left corner; 5) no bicycles; 7) hedge planters on left side too;
+    # 9) no menu sign/board
+    src = (ROOT / "assets" / "src" / "napoleone.py").read_text()
+    assert "def south_window" in src
+    assert "sign_x, sign_z = -38.7" in src
+    assert "def bicycle" not in src and "bicycle(" not in src
+    assert "menu_board" not in src and "nap_menu_panel" not in src
+    assert "-37.9, -34.5, -31.1" in src  # left-side hedge planters
+    assert any(c.get("box") == [-38.8, 9.35, -15.2, 10.05] for c in napoleone.META["collide"])
+    # 6/8) Garibaldi south strip ground_cut in the Partenope model
+    part = json.loads((ROOT / "assets" / "models" / "pizzeria_partenope" / "model.json").read_text())
+    assert any(min(p[0] for p in ring) <= -50.5 for ring in part["ground_cut"])
+
+
+def test_stripes_draped_and_no_lamps_in_carriageway():
+    # owner 2026-12-12: scooter stripes sometimes buried by the undulating
+    # hero asphalt; they are draped segments over the measured profile
+    src = (ROOT / "assets" / "src" / "napoleone.py").read_text()
+    assert "ASPHALT_MAX" in src and "draped segments" in src
+    # and still two ornate lamp posts in the middle of Corso Cavour: the
+    # spartitraffico double lamps and the waterfront lamp at (3442, -700)
+    # are gone from hero source and JSON; no lamp base in the carriageway
+    # along the Napoleone-Partenope frontage (local z between kerb and median)
+    import math
+    import partenope as P
+    hero = json.loads((ROOT / "pipeline" / "heroes" / "piazza_carlo_emanuele.json").read_text())
+    for p in hero["props"]:
+        if "lamp" not in str(p.get("asset", "")):
+            continue
+        dx, dz = p["x"] - 3429.2, p["z"] + 721.0
+        lx = math.cos(1.23) * dx - math.sin(1.23) * dz
+        lz = math.sin(1.23) * dx + math.cos(1.23) * dz
+        assert not (-45 < lx < 25 and P.kerb_z(lx) < lz < 28), p
+    hsrc = (ROOT / "pipeline" / "heroes" / "src" / "piazza_carlo_emanuele.py").read_text()
+    assert '(1.9, "lamp_lungomare_double")' not in hsrc
+    assert "(3442.0, -700.0)):" not in hsrc
+
+
+def test_napoleone_original_shape_and_height():
+    # owner 2026-12-12: two buildings one over the other; same shape as the
+    # original, original height was right. Original generated building
+    # measured: back to local z -15.9, front eave abs y 17.4, ridge 18.67
+    # (model origin y 1.223 -> local eave 16.2, ridge 17.47)
+    assert napoleone.EAVE == 16.2
+    assert napoleone.DEPTH_Z == -15.6
+    # hide box covers the WHOLE original footprint, so no generated
+    # duplicate shows behind/above the model in the published world
+    (x0, z0, x1, z1), = napoleone.META["hide"]
+    assert x0 <= -39.5 and x1 >= -14.1 and z0 <= -15.9 and z1 >= 0.5
+    poly = napoleone.META["collide"][0]["poly"]
+    assert min(p[1] for p in poly) == -15.6
+    # side walls: 3+3 shuttered windows on both Garibaldi and Porcile sides
+    src = (ROOT / "assets" / "src" / "napoleone.py").read_text()
+    assert "south_window(z, NOBLE[0], 3.2)" in src
+    assert "side_window(z, NOBLE[0], 3.2" in src
+
+
+def test_no_cobble_strip_napoleone_partenope():
+    # owner 2026-12-12 item 11: kerb strip in normal sidewalk slab texture,
+    # no cobble strip in front of Napoleone or Partenope
+    src = (ROOT / "assets" / "src" / "partenope.py").read_text()
+    assert "cobble_tex = stone_tex" in src and '"cobble_tex"' not in src

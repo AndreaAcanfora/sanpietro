@@ -418,18 +418,6 @@
    "yaw": 0.0
   },
   {
-   "asset": "lamp_lungomare_double",
-   "x": 3439.5,
-   "z": -664.0,
-   "yaw": 1.5707963267948966
-  },
-  {
-   "asset": "lamp_lungomare_double",
-   "x": 3442.0,
-   "z": -700.0,
-   "yaw": 1.5707963267948966
-  },
-  {
    "asset": "lamp_quay_lantern",
    "x": 3447.0,
    "z": -628.0,
@@ -719,13 +707,6 @@
    "dy": 0.176
   },
   {
-   "asset": "lamp_lungomare_double",
-   "x": 3448.75,
-   "z": -699.26,
-   "yaw": 2.726,
-   "dy": 0.104
-  },
-  {
    "asset": "bench_stone_block",
    "x": 3448.15,
    "z": -697.89,
@@ -759,13 +740,6 @@
    "z": -687.1,
    "yaw": 4.296,
    "dy": 0.084
-  },
-  {
-   "asset": "lamp_lungomare_double",
-   "x": 3442.17,
-   "z": -684.35,
-   "yaw": 2.726,
-   "dy": 0.07
   },
   {
    "asset": "planter_round_palm",

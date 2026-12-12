@@ -10,13 +10,13 @@ windows; dehors with 6 taupe square umbrellas in two rows, round light-wood tabl
 with wooden armrests, grey hedge planters, white wicker planters on the north side, banner
 screens, 2 white cabinets; context: asphalt parking (the original Corso Cavour asphalt, white stall stripes only) where the game's drivable
 scooters and motorcycles park (two_wheeler_stalls, pipeline/survey_parking.py), 2.50 m height sign,
-notice board, bench, round planters, bicycles, double-bell lamps, chain bollards.
+bench, round planters, double-bell lamps, chain bollards.
 
 Colours sampled from the owner's HDR video after HLG->sRGB conversion (catalogue 1.10):
 facade #eed49b, trim #f7f2e2, shutters #5d3a28, rusticated ground floor #cbb489,
 Via Porcile side more saturated #e9c46a. Facade rule: every object is geometry, nothing
 standing off the wall is drawn in a texture. Library models reused: parasols, banners,
-menu boards, double-bell lamps, chain bollards, bench.
+double-bell lamps, chain bollards, bench.
 
 Local frame = the Partenope model's frame (origin 3429.2,-721, yaw 1.23): x south->north
 along the front, z out towards the harbour. Front x -39.3 (Via Garibaldi) .. -15.2 (Via
@@ -54,14 +54,18 @@ BANK_X = (-39.3, -29.67)                # bank LEFT (south, bays 1-2), bar RIGHT
 BAYS_X = (-36.89, -32.07, -27.25, -22.43, -17.61)
 PILASTERS_X = (-39.05, -34.48, -29.66, -24.84, -20.02, -15.45)
 FLOORS_ABOVE_BAR = 2
-# measured against the owner's video frames (10 s / 48 s): ground floor 4.4 m, tall
-# piano nobile, distinctly lower upper floor with small windows and a deep frieze
-# under the cornice; eave about 11.7 m, not the 14.2 m first modelled (owner audit
-# in game 2026-12-12: facade read taller than the real palazzo, windows oversized)
-EAVE = 11.7
-GROUND_H = 4.4
-NOBLE = (4.95, 2.55)                    # sill, height
-UPPER = (8.75, 1.75)
+# Original shape and height (owner 2026-12-12: two buildings one over the other,
+# the building must have the SAME SHAPE as the original, the original height was
+# right). Measured on the published generated building osmw1571752618~2 (chunk
+# 3_0 geometry + collide outline): front x -39.5..-14.1, back to local z -15.9,
+# front eave absolute y 17.4, ridge 18.67; model origin y 1.223, so local eave
+# 16.2 and ridge 17.47. The 5x2 facade composition is kept, stretched over the
+# original height: tall rusticated ground floor, piano nobile, upper floor.
+EAVE = 16.2
+GROUND_H = 5.2
+NOBLE = (6.0, 3.6)                      # sill, height
+UPPER = (11.8, 2.8)
+DEPTH_Z = -15.6                         # back wall, original footprint depth
 SLAB = 0.06                             # pavement top (Partenope model), local
 # Scooter parking east of the kerb: the bay follows the kerb/median slant
 # (partenope.kerb_z, owner orthophoto check 2026-12-12), so its depth from the
@@ -133,20 +137,6 @@ def height_sign_texture():
     return img
 
 
-def menu_panel_texture():
-    img = Image.new("RGB", (512, 720), (244, 242, 236))
-    dr = ImageDraw.Draw(img)
-    dr.text((256, 60), "MENU", font=P._font("LiberationSerif-Bold.ttf", 64),
-            fill=(40, 36, 32), anchor="mm")
-    rng = np.random.default_rng(8)
-    y = 150
-    for _ in range(16):
-        w = rng.integers(220, 400)
-        dr.rounded_rectangle([48, y, 48 + w, y + 12], radius=6, fill=(150, 146, 138))
-        y += 34
-    return img
-
-
 def build() -> Builder:
     B = Builder()
 
@@ -185,7 +175,6 @@ def build() -> Builder:
     TM("nap_bank_sign", bank_sign_texture(), 0.6)
     TM("nap_vendesi", vendesi_texture(), 0.8)
     TM("nap_height_sign", height_sign_texture(), 0.6)
-    TM("nap_menu_panel", menu_panel_texture(), 0.7)
     bulb = B.material("lamp_light", PBRMaterial(name="lamp_light", baseColorFactor=[255, 240, 200, 255],
                                                 emissiveFactor=[1.0, 0.85, 0.5], metallicFactor=0.0,
                                                 roughnessFactor=0.5))
@@ -198,39 +187,39 @@ def build() -> Builder:
         B.quad(name, p0, p1, p2, p3, uv=uv)
 
     # ============================================================ palazzo body
-    FOOT = [(-39.3, 0.4), (-15.2, 0.4), (-15.2, -13.0), (-39.3, -13.0)]
+    FOOT = [(-39.3, 0.4), (-15.2, 0.4), (-15.2, DEPTH_Z), (-39.3, DEPTH_Z)]
     body = trimesh.creation.extrude_polygon(Polygon(FOOT), EAVE + 0.6)
     body.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [1, 0, 0]))
     body.apply_translation((0, EAVE, 0))
     B.add(facade, body)
     # side skins (Via Porcile north side more saturated yellow; rear/south plain facade)
-    quad(facade_side, (-15.18, -0.6, 0.4), (-15.18, -0.6, -13.0),
-         (-15.18, EAVE, -13.0), (-15.18, EAVE, 0.4))
-    quad(facade, (-39.32, -0.6, -13.0), (-39.32, -0.6, 0.4),
-         (-39.32, EAVE, 0.4), (-39.32, EAVE, -13.0))
-    quad(facade, (-39.3, -0.6, -13.02), (-15.2, -0.6, -13.02),
-         (-15.2, EAVE, -13.02), (-39.3, EAVE, -13.02))
+    quad(facade_side, (-15.18, -0.6, 0.4), (-15.18, -0.6, DEPTH_Z),
+         (-15.18, EAVE, DEPTH_Z), (-15.18, EAVE, 0.4))
+    quad(facade, (-39.32, -0.6, DEPTH_Z), (-39.32, -0.6, 0.4),
+         (-39.32, EAVE, 0.4), (-39.32, EAVE, DEPTH_Z))
+    quad(facade, (-39.3, -0.6, DEPTH_Z - 0.02), (-15.2, -0.6, DEPTH_Z - 0.02),
+         (-15.2, EAVE, DEPTH_Z - 0.02), (-39.3, EAVE, DEPTH_Z - 0.02))
     # rusticated ground floor: horizontal stone courses, front + both sides
-    for k in range(7):
+    for k in range(8):
         y = 0.35 + k * 0.62
         bx(ground_stone if k % 2 else ground_dark, -27.25, y, 0.48, 24.3, 0.56, 0.16)
-        bx(ground_stone if k % 2 else ground_dark, -15.12, y, -6.3, 0.16, 0.56, 13.6)
-        bx(ground_stone if k % 2 else ground_dark, -39.38, y, -6.3, 0.16, 0.56, 13.6)
+        bx(ground_stone if k % 2 else ground_dark, -15.12, y, -7.6, 0.16, 0.56, 16.2)
+        bx(ground_stone if k % 2 else ground_dark, -39.38, y, -7.6, 0.16, 0.56, 16.2)
     # string courses + dentilled cornice, front and sides
-    for fy in (GROUND_H, 8.15, 11.05):
+    for fy in (GROUND_H, 10.6, 15.3):
         bx(trim, -27.25, fy, 0.52, 24.5, 0.22, 0.28)
-        bx(trim, -15.08, fy, -6.3, 0.28, 0.22, 13.8)
-        bx(trim, -39.42, fy, -6.3, 0.28, 0.22, 13.8)
+        bx(trim, -15.08, fy, -7.6, 0.28, 0.22, 16.4)
+        bx(trim, -39.42, fy, -7.6, 0.28, 0.22, 16.4)
     bx(trim, -27.25, EAVE - 0.25, 0.6, 24.7, 0.24, 0.44)
     for k in range(80):
         bx(trim, -39.15 + k * 0.3, EAVE - 0.52, 0.56, 0.15, 0.26, 0.34)
-    bx(trim, -15.02, EAVE - 0.25, -6.3, 0.44, 0.24, 13.9)
-    bx(trim, -39.48, EAVE - 0.25, -6.3, 0.44, 0.24, 13.9)
+    bx(trim, -15.02, EAVE - 0.25, -7.6, 0.44, 0.24, 16.5)
+    bx(trim, -39.48, EAVE - 0.25, -7.6, 0.44, 0.24, 16.5)
     # hipped tiled roof over the full footprint
-    ridge_y, ridge_z = EAVE + 1.5, -6.3
+    ridge_y, ridge_z = EAVE + 1.27, -7.6
     rs, rn = (-37.5, ridge_y, ridge_z), (-17.0, ridge_y, ridge_z)
     fs, fn = (-39.5, EAVE + 0.12, 0.65), (-15.0, EAVE + 0.12, 0.65)
-    bs, bn = (-39.5, EAVE + 0.12, -13.25), (-15.0, EAVE + 0.12, -13.25)
+    bs, bn = (-39.5, EAVE + 0.12, DEPTH_Z - 0.25), (-15.0, EAVE + 0.12, DEPTH_Z - 0.25)
 
     def roof_face(pts):
         me = trimesh.Trimesh(np.array(pts, float),
@@ -248,8 +237,8 @@ def build() -> Builder:
 
     # white rusticated pilasters between the bays, full upper height
     for px in PILASTERS_X:
-        for k in range(9):
-            bx(trim, px, GROUND_H + 0.42 + k * 0.78, 0.5, 0.5, 0.7, 0.18)
+        for k in range(13):
+            bx(trim, px, GROUND_H + 0.42 + k * 0.82, 0.5, 0.5, 0.74, 0.18)
 
     # ============================================================ windows / balconies
     def shutter_panel(cx, cy, w, h, z=0.62):
@@ -438,20 +427,38 @@ def build() -> Builder:
                 bx(shutter_d, -14.96, sill + 0.25 + k * (h - 0.5) / 8, z + dz, 0.03, 0.05, 0.48)
         bx(trim, -15.02, sill - 0.06, z, 0.3, 0.12, 1.7)
 
-    for z in (-2.6, -6.3, -10.0):                           # 3 + 3 windows, near-blind side
-        side_window(z, NOBLE[0], 2.35, "closed")
-        side_window(z, UPPER[0], 1.6, "half")
-    for z, door in ((-2.6, True), (-6.3, False), (-10.0, False)):  # ground arches on the side
+    for z in (-3.0, -7.6, -12.2):                           # 3 + 3 windows, near-blind side
+        side_window(z, NOBLE[0], 3.2, "closed")
+        side_window(z, UPPER[0], 2.4, "half")
+    for z, door in ((-3.0, True), (-7.6, False), (-12.2, False)):  # ground arches on the side
         bx(ground_dark, -15.08, 1.8, z, 0.14, 3.6, 1.7)
         bx(glass if door else dark, -15.02, 1.45, z, 0.08, 2.9, 1.3)
         arc = [(-15.0, 2.9 + 0.8 * math.sin(a), z + 0.8 * math.cos(a))
                for a in np.linspace(0, math.pi, 13)]
         B.add(ground_stone, tube(arc, 0.09, 7))
         bx(trim, -15.0, 3.85, z, 0.16, 0.4, 0.22)
-    # south side (Via Garibaldi): plain with string courses; photo still needed (2.10)
-    for z in (-4.0, -9.0):
-        bx(dark, -39.44, 6.2, z, 0.08, 2.2, 0.95)
-        bx(shutter, -39.48, 6.2, z, 0.05, 2.2, 0.9)
+    # south side (Via Garibaldi): same treatment as the Porcile side --
+    # 3 + 3 shuttered windows and ground arches (owner 2026-12-12: facade
+    # still looked as before from Garibaldi; it was near-blank plain)
+    def south_window(z, sill, h):
+        cy = sill + h / 2
+        bx(trim, -39.4, cy, z, 0.14, h + 0.32, 1.3)
+        bx(dark, -39.44, cy, z, 0.1, h, 0.95)
+        for dz in (-0.29, 0.29):
+            bx(shutter, -39.5, cy, z + dz, 0.05, h, 0.56)
+            for k in range(9):
+                bx(shutter_d, -39.54, sill + 0.25 + k * (h - 0.5) / 8, z + dz, 0.03, 0.05, 0.48)
+        bx(trim, -39.48, sill - 0.06, z, 0.3, 0.12, 1.7)
+    for z in (-3.0, -7.6, -12.2):
+        south_window(z, NOBLE[0], 3.2)
+        south_window(z, UPPER[0], 2.4)
+    for z in (-3.0, -7.6, -12.2):
+        bx(ground_dark, -39.42, 1.8, z, 0.14, 3.6, 1.7)
+        bx(dark, -39.48, 1.45, z, 0.08, 2.9, 1.3)
+        arc = [(-39.5, 2.9 + 0.8 * math.sin(a), z + 0.8 * math.cos(a))
+               for a in np.linspace(0, math.pi, 13)]
+        B.add(ground_stone, tube(arc, 0.09, 7))
+        bx(trim, -39.5, 3.85, z, 0.16, 0.4, 0.22)
 
     def wall_lantern(x, y, z, yaw):
         """Wrought-iron bracket lantern; yaw rotates the arm direction in plan."""
@@ -473,10 +480,7 @@ def build() -> Builder:
     # cables along front and side (3.5)
     B.add(iron, tube([(-39.2, 4.85, 0.62), (-27.0, 4.72, 0.62), (-15.3, 4.85, 0.62)], 0.012, 5))
     B.add(iron, tube([(-15.0, 4.85, 0.3), (-15.0, 4.7, -6.0), (-15.0, 4.85, -12.8)], 0.012, 5))
-    # menu panel + bins + pots at the Porcile corner (3.3-3.4)
-    bx(iron, -14.55, 0.85, 1.6, 0.08, 1.7, 1.05)
-    quad("nap_menu_panel", (-14.5, 0.25, 1.1), (-14.5, 0.25, 2.1),
-         (-14.5, 1.65, 2.1), (-14.5, 1.65, 1.1))
+    # bins + pots at the Porcile corner (menu panel removed, owner 2026-12-12)
     for i, (bx_, bz, col) in enumerate(((-14.6, -0.6, green_box), (-14.6, -1.5, iron))):
         bin_ = lathe([(0.3, 0), (0.34, 0.1), (0.32, 0.95), (0.36, 1.05)], seg=14)
         bin_.apply_translation((bx_, SLAB, bz)); B.add(col, bin_)
@@ -526,7 +530,7 @@ def build() -> Builder:
     # banner screens + tall grey hedge planters on the harbour side (4.4-4.5)
     for i, bx_ in enumerate((-29.6, -26.2, -19.4, -16.2)):
         P.place(B, library.banner_screen_napoleone(), bx_, 9.7, 0.0, y=SLAB)
-    for bx_ in (-27.9, -24.5, -21.1, -17.7):
+    for bx_ in (-37.9, -34.5, -31.1, -27.9, -24.5, -21.1, -17.7):  # hedge planters also on the LEFT (bank) side, owner 2026-12-12
         bx(grey_pot, bx_, SLAB + 0.32, 9.7, 1.7, 0.64, 0.5)
         bx(soil, bx_, SLAB + 0.66, 9.7, 1.6, 0.05, 0.42)
         P.leaf_cards(B, bx_, SLAB + 1.15, 9.7, 0.85, 0.45, 0.3, 170, 0.34, int(-bx_ * 7))
@@ -547,17 +551,21 @@ def build() -> Builder:
     bx(wood, -25.9, SLAB + 1.13, 1.3, 2.0, 0.06, 0.8)
     wreath = trimesh.creation.torus(0.3, 0.07, major_sections=18, minor_sections=7)
     wreath.apply_translation((-26.9, 2.9, 0.66)); B.add(M("nap_wreath", "#3d5c33", 0.95), wreath)
-    P.place(B, library.menu_board_black(), -22.85, 10.6, math.pi, y=SLAB)   # entrance menu (4.10)
-    P.place(B, library.menu_board_black(), -24.6, 1.7, math.pi, y=SLAB)
+    # menu boards removed (owner 2026-12-12)
 
     # ============================================================ context east (5.x)
     # asphalt parking bay in front of the bank (5.4-5.5): the original Corso Cavour
     # asphalt stays exactly as it was, ONLY the white stall stripes are painted on it
     # (owner 2026-12-12: no cobbles/setts and no flat grey skin under the scooters).
     # No ground_cut over the bay either, so the hero asphalt surface (asfalto.jpg in
-    # the paving shader, following the DTM) is what shows. The stripes sit high
-    # enough that the undulating hero mesh cannot bury them (top at local -0.165),
-    # still reading as paint from street level.
+    # the paving shader, following the DTM) is what shows. That mesh undulates
+    # (measured on the published piazza ground, 2026-12-12: absolute y 0.95-1.08
+    # along the bay, worst near local x -32..-30), and flat stripes at one height
+    # were partly buried (owner screenshot). So each stripe is built in short
+    # segments draped over the measured asphalt profile: segment top = measured
+    # maximum asphalt height at that x + 4 cm, converted to local y (model origin
+    # y 1.223), sides dropping 6 cm into the asphalt. No floating slab, and the
+    # full stripe length stays visible.
     # Scooter stalls are angled and short (owner 2026-12-12): diagonal herringbone
     # stripes 2.3 m long at 40 degrees to the kerb normal, 1.4 m apart along the
     # SLANTED kerb (parallel to the median, partenope.kerb_z), back line parallel
@@ -571,34 +579,46 @@ def build() -> Builder:
 
     stall = stall_dir()
     stall_side = (-stall[1], stall[0])
+    # measured maximum hero-asphalt height (absolute y) every 2 m along the bay
+    ASPHALT_MAX = [(-40, 1.022), (-38, 1.004), (-36, 1.007), (-34, 1.025),
+                   (-32, 1.071), (-30, 1.077), (-28, 1.031), (-26, 1.041),
+                   (-24, 1.001), (-22, 1.003), (-20, 1.016), (-18, 1.028),
+                   (-16, 1.016), (-14, 0.993)]
+
+    def stripe_top(x):
+        for (x0, y0), (x1, y1) in zip(ASPHALT_MAX, ASPHALT_MAX[1:]):
+            if x0 <= x <= x1:
+                return y0 + (y1 - y0) * (x - x0) / (x1 - x0) + 0.04 - 1.223
+        return ASPHALT_MAX[0][1] + 0.04 - 1.223 if x < ASPHALT_MAX[0][0] \
+            else ASPHALT_MAX[-1][1] + 0.04 - 1.223
+
     for k in range(17):
         sx = -39.5 + k * 1.4
         cx, cz = sx + stall[0] * 1.15, P.kerb_z(sx) + 0.35 + stall[1] * 1.15
-        pts = [(cx + a * 0.06 * stall_side[0] + b * 1.15 * stall[0],
-                cz + a * 0.06 * stall_side[1] + b * 1.15 * stall[1])
-               for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-        prism(stripe_white, pts, -0.185, -0.165, 1.0)
-    prism(stripe_white, [(-39.5, P.kerb_z(-39.5) + 0.29), (-14.5, P.kerb_z(-14.5) + 0.29),
-                         (-14.5, P.kerb_z(-14.5) + 0.41), (-39.5, P.kerb_z(-39.5) + 0.41)],
-          -0.185, -0.165, 1.0)
+        for seg in range(5):                    # draped segments along the stripe
+            b0, b1 = -1.15 + seg * 0.46, -1.15 + (seg + 1) * 0.46
+            pts = [(cx + a * 0.06 * stall_side[0] + b * stall[0],
+                    cz + a * 0.06 * stall_side[1] + b * stall[1])
+                   for a, b in ((-1, b0), (1, b0), (1, b1), (-1, b1))]
+            top = max(stripe_top(px) for px, _ in pts)
+            prism(stripe_white, pts, top - 0.06, top, 1.0)
+    for k in range(18):                         # back line, draped the same way
+        x0, x1 = -39.3 + k * 1.38, -39.3 + (k + 1) * 1.38
+        pts = [(x0, P.kerb_z(x0) + 0.29), (x1, P.kerb_z(x1) + 0.29),
+               (x1, P.kerb_z(x1) + 0.41), (x0, P.kerb_z(x0) + 0.41)]
+        top = max(stripe_top(px) for px, _ in pts)
+        prism(stripe_white, pts, top - 0.06, top, 1.0)
 
-    # 2.50 m height-limit sign (5.9)
-    B.add(alu, tube([(-40.0, -0.24, 15.3), (-40.0, 2.9, 15.3)], 0.035, 8))
-    quad("nap_height_sign", (-40.42, 2.15, 15.32), (-39.58, 2.15, 15.32),
-         (-39.58, 2.99, 15.32), (-40.42, 2.99, 15.32))
-    # double-sided notice board in front of the bank (5.10)
-    # notice board, bench, planters, lamps and chain bollards stand on the
-    # trapezoidal pavement just inside the slanted kerb (kerb_z(x) - ~1 m),
-    # between the ficus beds, not on the old z=18.8 rectangle edge
-    board_z = P.kerb_z(-35.5) - 1.18
-    for dx in (-0.75, 0.75):
-        B.add(iron, tube([(-35.5 + dx, SLAB, board_z), (-35.5 + dx, SLAB + 1.9, board_z)], 0.035, 7))
-    bx(iron, -35.5, SLAB + 1.35, board_z, 1.8, 1.15, 0.08)
-    quad("nap_menu_panel", (-36.32, SLAB + 0.85, board_z + 0.06), (-34.68, SLAB + 0.85, board_z + 0.06),
-         (-34.68, SLAB + 1.85, board_z + 0.06), (-36.32, SLAB + 1.85, board_z + 0.06))
-    quad("nap_menu_panel", (-34.68, SLAB + 0.85, board_z - 0.06), (-36.32, SLAB + 0.85, board_z - 0.06),
-         (-36.32, SLAB + 1.85, board_z - 0.06), (-34.68, SLAB + 1.85, board_z - 0.06))
-    P.place(B, library.bench_black_metal(), -28.0, P.kerb_z(-28.0) - 0.85, math.pi, y=SLAB)   # bench by the bank (5.8)
+    # 2.50 m height-limit sign (5.9) at the LEFT corner of the building
+    # (south/Garibaldi harbour corner, on the sidewalk; owner 2026-12-12)
+    sign_x, sign_z = -38.7, P.kerb_z(-38.7) - 1.0
+    B.add(alu, tube([(sign_x, SLAB, sign_z), (sign_x, 2.9, sign_z)], 0.035, 8))
+    quad("nap_height_sign", (sign_x - 0.42, 2.15, sign_z + 0.02), (sign_x + 0.42, 2.15, sign_z + 0.02),
+         (sign_x + 0.42, 2.99, sign_z + 0.02), (sign_x - 0.42, 2.99, sign_z + 0.02))
+    # bench between the 2nd and 3rd big ficus from the left (trees x -37/-31/-25/-19,
+    # midpoint -28.0), on the trunk line z 13.4 facing the sea, same type as the
+    # spartitraffico benches (owner 2026-12-12)
+    P.place(B, library.bench_stone_block(), -28.0, 13.4, 0.0, y=SLAB)
     for px in (-34.2, -28.2):                               # round light planters (5.11)
         pz = P.kerb_z(px) - 0.85
         pot = lathe([(0.0, 0), (0.42, 0), (0.5, 0.55), (0.44, 0.62), (0.0, 0.62)], seg=18)
@@ -616,24 +636,7 @@ def build() -> Builder:
                for t in range(9)]
         B.add(iron, tube(pts, 0.014, 5))
 
-    def bicycle(x, z, yaw, colour):
-        frame = M(f"nap_bike_{colour[1:]}", colour, 0.5, 0.3)
-        c, s = math.cos(yaw), math.sin(yaw)
-
-        def T(px, py, pz):
-            return (x + px * c + pz * s, SLAB + py, z - px * s + pz * c)
-        for dz in (-0.52, 0.52):
-            wheel = trimesh.creation.torus(0.34, 0.022, major_sections=22, minor_sections=5)
-            wheel.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [0, 1, 0]))
-            wheel.apply_transform(trimesh.transformations.rotation_matrix(yaw, [0, 1, 0]))
-            wheel.apply_translation(T(0, 0.34, dz)); B.add(iron, wheel)
-        B.add(frame, tube([T(0, 0.34, -0.52), T(0, 0.85, -0.05), T(0, 0.34, 0.52)], 0.02, 6))
-        B.add(frame, tube([T(0, 0.85, -0.05), T(0, 0.95, 0.42)], 0.02, 6))
-        B.add(iron, tube([T(-0.22, 1.0, 0.46), T(0.22, 1.0, 0.46)], 0.016, 5))
-        bx(dark, *T(0, 0.92, -0.12), 0.2, 0.05, 0.28)
-
-    bicycle(-32.6, 1.15, 0.12, "#5a2e2e")                   # leaning by the bank (5.12)
-    bicycle(-16.3, 10.9, -0.2, "#2e4a5a")
+    # bicycles removed (owner 2026-12-12)
     B._lights = lights
     return B
 
@@ -654,19 +657,18 @@ META = {
     "name": "Bar Napoleone and Intesa Sanpaolo bank palazzo, lungomare, with dehors",
     "x": 3429.2, "z": -721.0, "yaw": 1.23,
     "replaces": ["osmw1571752618~2"],
-    "hide": [[-40.0, -14.0, -14.5, 0.8]],
+    "hide": [[-40.2, -16.8, -13.4, 1.0]],   # whole original footprint: no generated duplicate
     # no ground_cut: the parking bay east of the slanted kerb keeps the original
     # hero asphalt surface, only the white stall stripes are ours
     "lights": [[-38.9, 3.78, 1.4], [-15.5, 3.78, 1.4], [-14.25, 3.78, -1.2], [-14.25, 3.78, -7.5]],
     "collide": [
-        {"poly": [[-39.3, 0.4], [-15.2, 0.4], [-15.2, -13.0], [-39.3, -13.0]], "top": 12.0},
+        {"poly": [[-39.3, 0.4], [-15.2, 0.4], [-15.2, -15.6], [-39.3, -15.6]], "top": 17.5},
     ] + _parking_floors() + [
         {"box": [-30.05, 0.7, -26.95, 1.45], "top": 2.2},    # white cabinets + counter
-        {"box": [-30.5, 9.35, -15.2, 10.05], "top": 1.2},    # banner/planter line
+        {"box": [-38.8, 9.35, -15.2, 10.05], "top": 1.2},    # banner/hedge planter line, both sides
         {"box": [-15.05, 1.8, -14.45, 9.9], "top": 0.9},     # white wicker planters, north side
-        {"box": [-36.45, 13.5, -34.55, 13.8], "top": 2.0},  # notice board, inside the slanted kerb
-        {"box": [-28.95, 14.95, -27.05, 15.65], "top": 0.95},  # bench, inside the slanted kerb
-        {"box": [-40.25, 15.05, -39.75, 15.55], "top": 3.0},  # height sign
+        {"box": [-29.0, 13.15, -27.0, 13.65], "top": 0.55},  # stone-block bench between 2nd/3rd ficus
+        {"box": [-38.95, 13.34, -38.45, 13.84], "top": 3.0},  # height sign, left corner
     ] + [{"box": [lx - 0.22, lz - 0.22, lx + 0.22, lz + 0.22], "top": 3.2}
          for lx, lz in zip(LAMP_X, LAMP_Z)],  # lamp posts on the sidewalk corners
     "sources": [
@@ -678,7 +680,7 @@ META = {
                  "iron lunettes, bank sign and ATM arch with white awning, Via Porcile side near-blind 3+3 windows, "
                  "dehors with 6 taupe square umbrellas in two rows, round light-wood tables, mesh chairs with wooden "
                  "armrests, grey hedge planters, white wicker planters, banner screens, 2 white cabinets, asphalt "
-                 "scooter parking with white stall stripes only, 2.50 m height sign, notice board, chain bollards"},
+                 "scooter parking with white stall stripes only, 2.50 m height sign at the left corner, chain bollards"},
         {"photo": "ortho:2022 Regione Sardegna orthophoto (client/public/world/ortho/13_2.jpg)",
          "note": "kerb, chain bollards and scooter parking follow the Corso Cavour median slant "
                  "(partenope.kerb_z), not the facade line (owner check 2026-12-12); parking bay "

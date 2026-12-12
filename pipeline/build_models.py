@@ -113,6 +113,8 @@ def main():
     build_nav.main()
     import build_facades   # facade sides: windows/doors/shopfronts only where they belong (after the roads and nav)
     build_facades.main()
+    import build_hero_publish   # hero areas from the committed JSON, over the release (trees, props, paving)
+    build_hero_publish.main()
 
 
 if __name__ == "__main__":

@@ -207,8 +207,12 @@ while z < -562:
 # four-arm lamps in the square (photos 10, 11, 14, 16)
 for x, zz in ((3404.0, -661.0), (3398.6, -623.6), (3399.0, -583.0)):
     props.append({"asset": "lamp_piazza_four", "x": x, "z": zz, "yaw": 0.0})
-# double waterfront lamps and quay lanterns on the port side (photos 1, 3, 4)
-for x, zz in ((3439.5, -664.0), (3442.0, -700.0)):
+# double waterfront lamps and quay lanterns on the port side (photos 1, 3, 4);
+# the ones at (3442.0, -700.0) and (3439.5, -664.0) stood in the Corso Cavour
+# carriageway / on the zebra crossing by the statue (owner screenshots
+# 2026-12-12: lamp posts in the middle of the road, pole at the crossing to
+# remove), so they are gone -- the palazzo model's sidewalk-corner lamps stay
+for x, zz in ():
     props.append({"asset": "lamp_lungomare_double", "x": x, "z": zz, "yaw": math.pi / 2})
 for x, zz in ((3447.0, -628.0), (3447.0, -612.0)):
     props.append({"asset": "lamp_quay_lantern", "x": x, "z": zz, "yaw": math.pi / 2})
@@ -312,9 +316,12 @@ for d, off in ((0.6, -0.8), (0.6, 0.8)):              # the two planters either 
     x, z, yaw = _along(d)
     median_props.append({"asset": "planter_round_palm", "x": round(x + off * math.cos(yaw), 2), "z": round(z - off * math.sin(yaw), 2),
                          "yaw": 0.0, "dy": MEDIAN_H})
-for d, asset in ((1.9, "lamp_lungomare_double"), (3.4, "bench_stone_block"), (6.3, "planter_round_palm"),
+# owner 2026-12-12: the two double lamps on the spartitraffico read as lamp
+# posts in the middle of the road in front of Napoleone/Partenope; removed,
+# benches and planters on the island stay
+for d, asset in ((3.4, "bench_stone_block"), (6.3, "planter_round_palm"),
                  (9.3, "bench_stone_block"), (12.2, "planter_round_palm"), (15.2, "bench_stone_block"),
-                 (18.2, "lamp_lungomare_double"), (20.6, "planter_round_palm"), (24.0, "bench_stone_block"),
+                 (20.6, "planter_round_palm"), (24.0, "bench_stone_block"),
                  (27.4, "planter_round_palm")):
     x, z, yaw = _along(d)
     median_props.append({"asset": asset, "x": round(x, 2), "z": round(z, 2),
