@@ -159,6 +159,25 @@ def test_stripes_draped_and_no_lamps_in_carriageway():
     assert "(3442.0, -700.0)):" not in hsrc
 
 
+def test_napoleone_original_shape_and_height():
+    # owner 2026-12-12: two buildings one over the other; same shape as the
+    # original, original height was right. Original generated building
+    # measured: back to local z -15.9, front eave abs y 17.4, ridge 18.67
+    # (model origin y 1.223 -> local eave 16.2, ridge 17.47)
+    assert napoleone.EAVE == 16.2
+    assert napoleone.DEPTH_Z == -15.6
+    # hide box covers the WHOLE original footprint, so no generated
+    # duplicate shows behind/above the model in the published world
+    (x0, z0, x1, z1), = napoleone.META["hide"]
+    assert x0 <= -39.5 and x1 >= -14.1 and z0 <= -15.9 and z1 >= 0.5
+    poly = napoleone.META["collide"][0]["poly"]
+    assert min(p[1] for p in poly) == -15.6
+    # side walls: 3+3 shuttered windows on both Garibaldi and Porcile sides
+    src = (ROOT / "assets" / "src" / "napoleone.py").read_text()
+    assert "south_window(z, NOBLE[0], 3.2)" in src
+    assert "side_window(z, NOBLE[0], 3.2" in src
+
+
 def test_no_cobble_strip_napoleone_partenope():
     # owner 2026-12-12 item 11: kerb strip in normal sidewalk slab texture,
     # no cobble strip in front of Napoleone or Partenope

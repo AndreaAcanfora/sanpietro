@@ -55,14 +55,18 @@ BANK_X = (-39.3, -29.67)                # bank LEFT (south, bays 1-2), bar RIGHT
 BAYS_X = (-36.89, -32.07, -27.25, -22.43, -17.61)
 PILASTERS_X = (-39.05, -34.48, -29.66, -24.84, -20.02, -15.45)
 FLOORS_ABOVE_BAR = 2
-# measured against the owner's video frames (10 s / 48 s): ground floor 4.4 m, tall
-# piano nobile, distinctly lower upper floor with small windows and a deep frieze
-# under the cornice; eave about 11.7 m, not the 14.2 m first modelled (owner audit
-# in game 2026-12-12: facade read taller than the real palazzo, windows oversized)
-EAVE = 11.7
-GROUND_H = 4.4
-NOBLE = (4.95, 2.55)                    # sill, height
-UPPER = (8.75, 1.75)
+# Original shape and height (owner 2026-12-12: two buildings one over the other,
+# the building must have the SAME SHAPE as the original, the original height was
+# right). Measured on the published generated building osmw1571752618~2 (chunk
+# 3_0 geometry + collide outline): front x -39.5..-14.1, back to local z -15.9,
+# front eave absolute y 17.4, ridge 18.67; model origin y 1.223, so local eave
+# 16.2 and ridge 17.47. The 5x2 facade composition is kept, stretched over the
+# original height: tall rusticated ground floor, piano nobile, upper floor.
+EAVE = 16.2
+GROUND_H = 5.2
+NOBLE = (6.0, 3.6)                      # sill, height
+UPPER = (11.8, 2.8)
+DEPTH_Z = -15.6                         # back wall, original footprint depth
 SLAB = 0.06                             # pavement top (Partenope model), local
 # Scooter parking east of the kerb: the bay follows the kerb/median slant
 # (partenope.kerb_z, owner orthophoto check 2026-12-12), so its depth from the
@@ -159,39 +163,39 @@ def build() -> Builder:
         B.quad(name, p0, p1, p2, p3, uv=uv)
 
     # ============================================================ palazzo body
-    FOOT = [(-39.3, 0.4), (-15.2, 0.4), (-15.2, -13.0), (-39.3, -13.0)]
+    FOOT = [(-39.3, 0.4), (-15.2, 0.4), (-15.2, DEPTH_Z), (-39.3, DEPTH_Z)]
     body = trimesh.creation.extrude_polygon(Polygon(FOOT), EAVE + 0.6)
     body.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [1, 0, 0]))
     body.apply_translation((0, EAVE, 0))
     B.add(facade, body)
     # side skins (Via Porcile north side more saturated yellow; rear/south plain facade)
-    quad(facade_side, (-15.18, -0.6, 0.4), (-15.18, -0.6, -13.0),
-         (-15.18, EAVE, -13.0), (-15.18, EAVE, 0.4))
-    quad(facade, (-39.32, -0.6, -13.0), (-39.32, -0.6, 0.4),
-         (-39.32, EAVE, 0.4), (-39.32, EAVE, -13.0))
-    quad(facade, (-39.3, -0.6, -13.02), (-15.2, -0.6, -13.02),
-         (-15.2, EAVE, -13.02), (-39.3, EAVE, -13.02))
+    quad(facade_side, (-15.18, -0.6, 0.4), (-15.18, -0.6, DEPTH_Z),
+         (-15.18, EAVE, DEPTH_Z), (-15.18, EAVE, 0.4))
+    quad(facade, (-39.32, -0.6, DEPTH_Z), (-39.32, -0.6, 0.4),
+         (-39.32, EAVE, 0.4), (-39.32, EAVE, DEPTH_Z))
+    quad(facade, (-39.3, -0.6, DEPTH_Z - 0.02), (-15.2, -0.6, DEPTH_Z - 0.02),
+         (-15.2, EAVE, DEPTH_Z - 0.02), (-39.3, EAVE, DEPTH_Z - 0.02))
     # rusticated ground floor: horizontal stone courses, front + both sides
-    for k in range(7):
+    for k in range(8):
         y = 0.35 + k * 0.62
         bx(ground_stone if k % 2 else ground_dark, -27.25, y, 0.48, 24.3, 0.56, 0.16)
-        bx(ground_stone if k % 2 else ground_dark, -15.12, y, -6.3, 0.16, 0.56, 13.6)
-        bx(ground_stone if k % 2 else ground_dark, -39.38, y, -6.3, 0.16, 0.56, 13.6)
+        bx(ground_stone if k % 2 else ground_dark, -15.12, y, -7.6, 0.16, 0.56, 16.2)
+        bx(ground_stone if k % 2 else ground_dark, -39.38, y, -7.6, 0.16, 0.56, 16.2)
     # string courses + dentilled cornice, front and sides
-    for fy in (GROUND_H, 8.15, 11.05):
+    for fy in (GROUND_H, 10.6, 15.3):
         bx(trim, -27.25, fy, 0.52, 24.5, 0.22, 0.28)
-        bx(trim, -15.08, fy, -6.3, 0.28, 0.22, 13.8)
-        bx(trim, -39.42, fy, -6.3, 0.28, 0.22, 13.8)
+        bx(trim, -15.08, fy, -7.6, 0.28, 0.22, 16.4)
+        bx(trim, -39.42, fy, -7.6, 0.28, 0.22, 16.4)
     bx(trim, -27.25, EAVE - 0.25, 0.6, 24.7, 0.24, 0.44)
     for k in range(80):
         bx(trim, -39.15 + k * 0.3, EAVE - 0.52, 0.56, 0.15, 0.26, 0.34)
-    bx(trim, -15.02, EAVE - 0.25, -6.3, 0.44, 0.24, 13.9)
-    bx(trim, -39.48, EAVE - 0.25, -6.3, 0.44, 0.24, 13.9)
+    bx(trim, -15.02, EAVE - 0.25, -7.6, 0.44, 0.24, 16.5)
+    bx(trim, -39.48, EAVE - 0.25, -7.6, 0.44, 0.24, 16.5)
     # hipped tiled roof over the full footprint
-    ridge_y, ridge_z = EAVE + 1.5, -6.3
+    ridge_y, ridge_z = EAVE + 1.27, -7.6
     rs, rn = (-37.5, ridge_y, ridge_z), (-17.0, ridge_y, ridge_z)
     fs, fn = (-39.5, EAVE + 0.12, 0.65), (-15.0, EAVE + 0.12, 0.65)
-    bs, bn = (-39.5, EAVE + 0.12, -13.25), (-15.0, EAVE + 0.12, -13.25)
+    bs, bn = (-39.5, EAVE + 0.12, DEPTH_Z - 0.25), (-15.0, EAVE + 0.12, DEPTH_Z - 0.25)
 
     def roof_face(pts):
         me = trimesh.Trimesh(np.array(pts, float),
@@ -209,8 +213,8 @@ def build() -> Builder:
 
     # white rusticated pilasters between the bays, full upper height
     for px in PILASTERS_X:
-        for k in range(9):
-            bx(trim, px, GROUND_H + 0.42 + k * 0.78, 0.5, 0.5, 0.7, 0.18)
+        for k in range(13):
+            bx(trim, px, GROUND_H + 0.42 + k * 0.82, 0.5, 0.5, 0.74, 0.18)
 
     # ============================================================ windows / balconies
     def shutter_panel(cx, cy, w, h, z=0.62):
@@ -399,10 +403,10 @@ def build() -> Builder:
                 bx(shutter_d, -14.96, sill + 0.25 + k * (h - 0.5) / 8, z + dz, 0.03, 0.05, 0.48)
         bx(trim, -15.02, sill - 0.06, z, 0.3, 0.12, 1.7)
 
-    for z in (-2.6, -6.3, -10.0):                           # 3 + 3 windows, near-blind side
-        side_window(z, NOBLE[0], 2.35, "closed")
-        side_window(z, UPPER[0], 1.6, "half")
-    for z, door in ((-2.6, True), (-6.3, False), (-10.0, False)):  # ground arches on the side
+    for z in (-3.0, -7.6, -12.2):                           # 3 + 3 windows, near-blind side
+        side_window(z, NOBLE[0], 3.2, "closed")
+        side_window(z, UPPER[0], 2.4, "half")
+    for z, door in ((-3.0, True), (-7.6, False), (-12.2, False)):  # ground arches on the side
         bx(ground_dark, -15.08, 1.8, z, 0.14, 3.6, 1.7)
         bx(glass if door else dark, -15.02, 1.45, z, 0.08, 2.9, 1.3)
         arc = [(-15.0, 2.9 + 0.8 * math.sin(a), z + 0.8 * math.cos(a))
@@ -421,10 +425,10 @@ def build() -> Builder:
             for k in range(9):
                 bx(shutter_d, -39.54, sill + 0.25 + k * (h - 0.5) / 8, z + dz, 0.03, 0.05, 0.48)
         bx(trim, -39.48, sill - 0.06, z, 0.3, 0.12, 1.7)
-    for z in (-2.6, -6.3, -10.0):
-        south_window(z, NOBLE[0], 2.35)
-        south_window(z, UPPER[0], 1.6)
-    for z in (-2.6, -6.3, -10.0):
+    for z in (-3.0, -7.6, -12.2):
+        south_window(z, NOBLE[0], 3.2)
+        south_window(z, UPPER[0], 2.4)
+    for z in (-3.0, -7.6, -12.2):
         bx(ground_dark, -39.42, 1.8, z, 0.14, 3.6, 1.7)
         bx(dark, -39.48, 1.45, z, 0.08, 2.9, 1.3)
         arc = [(-39.5, 2.9 + 0.8 * math.sin(a), z + 0.8 * math.cos(a))
@@ -672,12 +676,12 @@ META = {
     "name": "Bar Napoleone and Intesa Sanpaolo bank palazzo, lungomare, with dehors",
     "x": 3429.2, "z": -721.0, "yaw": 1.23,
     "replaces": ["osmw1571752618~2"],
-    "hide": [[-40.0, -14.0, -14.5, 0.8]],
+    "hide": [[-40.2, -16.8, -13.4, 1.0]],   # whole original footprint: no generated duplicate
     # no ground_cut: the parking bay east of the slanted kerb keeps the original
     # hero asphalt surface, only the white stall stripes are ours
     "lights": [[-38.9, 3.78, 1.4], [-15.5, 3.78, 1.4], [-14.25, 3.78, -1.2], [-14.25, 3.78, -7.5]],
     "collide": [
-        {"poly": [[-39.3, 0.4], [-15.2, 0.4], [-15.2, -13.0], [-39.3, -13.0]], "top": 12.0},
+        {"poly": [[-39.3, 0.4], [-15.2, 0.4], [-15.2, -15.6], [-39.3, -15.6]], "top": 17.5},
     ] + _parking_floors() + [
         {"box": [-30.05, 0.7, -26.95, 1.45], "top": 2.2},    # white cabinets + counter
         {"box": [-38.8, 9.35, -15.2, 10.05], "top": 1.2},    # banner/hedge planter line, both sides
