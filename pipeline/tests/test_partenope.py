@@ -199,9 +199,9 @@ def test_partenope_position():
             "y": [partenope.GARIBALDI_INLAND_TOP, partenope.ROAD_TOP],
             "along": "z"} in partenope.META["collide"]
     assert not hasattr(partenope, "GARIBALDI_SOUTH_PAVEMENT_X")
-    assert all(c.get("floor", [0])[0] >= -45.7 for c in partenope.META["collide"])
-    # ground_cut may reach south of Garibaldi only to hide the bugged hero
-    # texture (owner 2026-12-12); still no floor/slab geometry there
+    # south of Garibaldi: uniform normal sidewalk slab only (owner
+    # 2026-12-12 random texture strip), aligned, nothing further south
+    assert all(c.get("floor", [0])[0] >= -50.5 for c in partenope.META["collide"])
     assert all(min(pt[0] for pt in cut) >= -50.5 for cut in partenope.META["ground_cut"])
     assert {"deck": [-39.3, 4.9, -38.0, 9.1], "y": [partenope.ROAD_TOP, partenope.SLAB_TOP],
             "along": "x"} in partenope.META["collide"]
