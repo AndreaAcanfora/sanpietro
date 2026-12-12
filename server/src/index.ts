@@ -27,6 +27,9 @@
  *                                there by the server (the seat it assigned), never taken from the client.
  *                                Presence (players, poses with the character picked `c`, carried objects) and chat are relayed, not stored.
  * GET  /state                    current edits (JSON)
+ * GET  /ice                      ICE servers for voice chat: STUN, plus a TURN relay with short-lived
+ *                                credentials when TURN_KEY_ID/TURN_API_TOKEN are set (README.md); without
+ *                                them two phones on mobile data often cannot connect directly (voice.ts)
  * POST /bug-report               { text, x, z, yaw, hours, name, ua, screen, shot } (roadmap 13): stored in
  *                                table bug_reports; GET /admin/bug-reports lists them (admin token), and
  *                                scripts/fetch_bug_reports.mjs downloads them into a bug-reports/ folder.
@@ -55,7 +58,9 @@ import { cleanProfile, GOOGLE_CERTS, googleKeys, newSession, sessionHash, verify
 
 /** GOOGLE_CLIENT_ID: the OAuth client id of the game (the same as the game's VITE_GOOGLE_CLIENT_ID; several, comma
  * separated, are accepted). GOOGLE_CERTS_URL: where Google's keys are, for local tests only. */
-export interface Env { ISLAND: DurableObjectNamespace<Island>; ADMIN_TOKEN?: string; IP_SALT?: string; GOOGLE_CLIENT_ID?: string; GOOGLE_CERTS_URL?: string }
+export interface Env { ISLAND: DurableObjectNamespace<Island>; ADMIN_TOKEN?: string; IP_SALT?: string; GOOGLE_CLIENT_ID?: string; GOOGLE_CERTS_URL?: string;
+  /** Cloudflare Realtime TURN key id and its API token (wrangler secret put …), for GET /ice */
+  TURN_KEY_ID?: string; TURN_API_TOKEN?: string }
 
 const RATE = 40;          // operations per minute per connection
 const IP_RATE = 60;       // operations per minute per network address (all its connections together)
@@ -87,10 +92,37 @@ export const roomOf = (url: URL) => {
   return ROOM_RE.test(room) ? room : null;
 };
 
+const STUN = [{ urls: 'stun:stun.cloudflare.com:3478' }, { urls: 'stun:stun.l.google.com:19302' }];
+/** the last TURN credentials minted, reused until they are about to expire (one set for everybody) */
+let turnCache: { until: number; iceServers: unknown } | undefined;
+
+/**
+ * GET /ice: the ICE servers the game uses for voice chat. STUN alone cannot connect two phones
+ * behind mobile-carrier NATs, so when a Cloudflare TURN key is configured the server mints
+ * short-lived relay credentials (the key itself never leaves the server) and hands those out.
+ * Without the key, or if minting fails, plain STUN: voice then works only where a direct link does.
+ */
+async function iceServers(env: Env): Promise<Response> {
+  if (!env.TURN_KEY_ID || !env.TURN_API_TOKEN) return reply({ iceServers: STUN });
+  if (turnCache && turnCache.until > Date.now()) return reply({ iceServers: turnCache.iceServers });
+  try {
+    const r = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${env.TURN_KEY_ID}/credentials/generate-ice-servers`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${env.TURN_API_TOKEN}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ttl: 3600 }),
+    });
+    const data = await r.json() as { iceServers?: unknown };
+    if (!r.ok || !Array.isArray(data.iceServers) || !data.iceServers.length) return reply({ iceServers: STUN });
+    turnCache = { until: Date.now() + 50 * 60_000, iceServers: data.iceServers };
+    return reply({ iceServers: data.iceServers });
+  } catch { return reply({ iceServers: STUN }); }
+}
+
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     if (req.method === 'OPTIONS') return new Response(null, { headers: cors });
     const url = new URL(req.url);
+    if (url.pathname === '/ice' && req.method === 'GET') return iceServers(env);
     // accounts and profiles live on the global island, whichever server the player is in
     const room = url.pathname.startsWith('/auth/') || url.pathname === '/profile' ? null : roomOf(url);
     const stub = env.ISLAND.get(env.ISLAND.idFromName(room ? `room:${room}` : 'island'));

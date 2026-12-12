@@ -275,6 +275,22 @@ export class Sync {
   /** peaceful: the server will not let us shoot or be shot */
   setPeaceful(on: boolean) { this.peaceful = on; if (this.connected) this.ws!.send(JSON.stringify({ t: 'peace', on })); }
   rtc(to: string, data: unknown) { if (this.connected) this.ws!.send(JSON.stringify({ t: 'rtc', to, data })); }
+  /**
+   * The ICE servers for voice chat, from the game server (GET /ice): STUN always, plus a TURN
+   * relay with short-lived credentials when one is configured there. Without the relay, two
+   * phones on mobile data often cannot connect directly at all (voice.ts). An older server
+   * without /ice, or any failure, leaves the plain STUN pair.
+   */
+  async iceServers(): Promise<RTCIceServer[]> {
+    const stun: RTCIceServer[] = [{ urls: 'stun:stun.cloudflare.com:3478' }, { urls: 'stun:stun.l.google.com:19302' }];
+    try {
+      const base = this.url.replace(/^ws(s?):\/\//, 'http$1://').replace(/\/ws\/?(\?.*)?$/, '');
+      const r = await fetch(`${base}/ice`);
+      if (!r.ok) return stun;
+      const data = await r.json() as { iceServers?: RTCIceServer[] };
+      return Array.isArray(data.iceServers) && data.iceServers.length ? data.iceServers : stun;
+    } catch { return stun; }
+  }
   chat(text: string) { if (this.connected) this.ws!.send(JSON.stringify({ t: 'chat', text })); }
   /** a shot from o to e; hit: the player it hit and where */
   shot(o: V3, e: V3, hit?: { id: string; part: string }) {

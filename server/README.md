@@ -16,6 +16,7 @@ shoot-out (it keeps everybody's health).
   the server checks the shot (rate of fire, both alive, protection after birth, range), sends `shot`, `hp`, `kill`
   and `spawn` (one of the five birth places, away from the living players). Rules: `client/src/combat.ts`.
 - `GET /state` current edits
+- `GET /ice` ICE servers for voice chat: STUN, plus a TURN relay when configured (below)
 - `POST /auth/google`, `GET` / `PUT /profile`, `POST /auth/logout`: Google sign-in and the player's profile (below)
 - `GET /admin/log` history (who, when, what) · `POST /admin/revert?name=X` or `?since=<id>`
   drops those operations and rebuilds the map for everybody (anti-vandalism). Both need the header
@@ -67,3 +68,25 @@ To turn it on:
 Without the client id (or without a game server) the start screen has no Google button and the profile stays in
 the browser. Local tests without Google: `GOOGLE_CERTS_URL` (in `.dev.vars` or `--var`) points the server to test
 keys instead of Google's.
+
+## Voice relay (TURN, needed between phones)
+
+Voice chat is WebRTC between the players, signalled over the WebSocket (`{ t:'rtc' }`). STUN alone
+cannot connect two phones behind mobile-carrier NATs (the usual Android + iPhone on mobile data
+case): the link never opens and nobody hears anybody. A TURN relay carries the audio when the
+direct link is impossible. The game asks `GET /ice` for its ICE servers when the microphone is
+turned on; with a Cloudflare Realtime TURN key configured, the server mints short-lived relay
+credentials (one set, cached 50 minutes) and returns them with the STUN servers. The key itself
+never reaches the browser.
+
+To turn it on:
+
+1. In the Cloudflare dashboard, **Realtime → TURN** (formerly Calls), create a TURN key. It gives a
+   key id and an API token.
+2. `npx wrangler secret put TURN_KEY_ID` and `npx wrangler secret put TURN_API_TOKEN`, then
+   `npx wrangler deploy`.
+3. Check `curl https://<server>/ice`: the answer should list `turn:`/`turns:` urls with a username
+   and credential, not only `stun:`.
+
+Without the key `/ice` answers plain STUN and voice keeps working only where a direct link does
+(same Wi-Fi, most home connections).
