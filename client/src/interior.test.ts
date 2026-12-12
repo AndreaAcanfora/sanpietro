@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { BIKE, CAM_DIST, CAPRERA, CAPRERA_SPOTS, PULLUP, RACK_BAR, camDistFor, capreraBarbellAt, capreraBikeCadence, capreraCycleSpot, capreraExitAction, capreraCamPose, capreraDoorFront, capreraNear, capreraPedalRate, capreraPullupAt, capreraPullupHands, capreraRerackAt, capreraSpawn, capreraSpot, capreraSpots, capreraZone } from './interior';
+import { BENCH, BIKE, CAM_DIST, CAPRERA, CAPRERA_SPOTS, PULLUP, camDistFor, capreraBenchAt, capreraBenchHands, capreraBenchRerackAt, capreraBikeCadence, capreraCycleSpot, capreraExitAction, capreraCamPose, capreraDoorFront, capreraNear, capreraPedalRate, capreraPullupAt, capreraPullupHands, capreraSpawn, capreraSpot, capreraSpots, capreraZone } from './interior';
 
 describe('Via Caprera 51a interior entry', () => {
   it('puts the door prompt on the street by the corner doors', () => {
@@ -83,30 +83,37 @@ describe('sofa sit and rack barbell (Danilo, 12 December)', () => {
     const fwd = [-Math.sin(sofa.use!.heading), -Math.cos(sofa.use!.heading)];
     expect(fwd[1]).toBeGreaterThan(0.9); expect(fwd[0]).toBeLessThan(-0.2);   // towards the TV (4.79,4.09)
   });
-  it('takes the barbell off the supports, squats with it, and reracks it', () => {
-    const grip = capreraBarbellAt(0.4);
-    expect(grip.phase).toBe('grip'); expect(grip.y).toBe(RACK_BAR.rackY); expect(grip.out).toBe(0);
-    const out = capreraBarbellAt(RACK_BAR.out);
-    expect(out.phase).toBe('ready'); expect(out.y).toBeCloseTo(RACK_BAR.shoulderY, 5);
-    expect(out.out).toBeGreaterThan(0.4);   // stepped out of the rack with the bar
-    // no automatic repetitions: standing ready until the shoot button asks for one
-    expect(capreraBarbellAt(RACK_BAR.out + 30).phase).toBe('ready');
-    expect(capreraBarbellAt(RACK_BAR.out + 30).y).toBeCloseTo(RACK_BAR.shoulderY, 5);
-    const bottom = capreraBarbellAt(RACK_BAR.out + 1, RACK_BAR.squatCycle / 2);
-    expect(bottom.phase).toBe('squat');
-    expect(bottom.y).toBeLessThan(RACK_BAR.shoulderY - 0.35);   // the bar goes down with him
-    // the bar rests on his traps (Danilo): shoulder height, a touch behind the neck, riding
-    // forward with the lean at the bottom instead of floating behind/above the shoulders
-    expect(RACK_BAR.shoulderY).toBeGreaterThan(1.4); expect(RACK_BAR.shoulderY).toBeLessThan(1.47);
-    expect(out.back).toBeLessThan(0); expect(out.back).toBeGreaterThan(-0.09);
-    expect(bottom.back).toBeGreaterThan(out.back);
-    expect(grip.back).toBe(0);   // on the supports while gripping
-    // the repetition ends back at ready, ready for the next press
-    expect(capreraBarbellAt(RACK_BAR.out + 3, RACK_BAR.squatCycle).phase).toBe('ready');
-    const back = capreraRerackAt(1);
-    expect(back.y).toBe(RACK_BAR.rackY); expect(back.out).toBe(0);   // back on the supports
+  it('bench-presses in the rack instead of squatting: supine centred, bar to chest, rerack', () => {
     const rack = CAPRERA_SPOTS.find((s) => s.id === 'rack')!;
-    expect(rack.use!.at).toEqual([3.43, 0.93]);   // under the racked bar's centre (D02) as baked in the model
+    expect(rack.label).toContain('Panca piana');
+    // centred on the D08 cushion as baked (x 3.50..3.76, top 0.505, z 0.52..1.57), head to the bar
+    expect(rack.use!.at[0]).toBeCloseTo(3.63, 2);
+    expect(rack.use!.at[1]).toBeGreaterThan(0.52); expect(rack.use!.at[1]).toBeLessThan(1.57);
+    expect(rack.use!.lift).toBeLessThan(0);   // hips down on the bench top, not standing in it
+    const grip = capreraBenchAt(0.4);
+    expect(grip.phase).toBe('grip'); expect(grip.y).toBe(BENCH.rackY); expect(grip.z).toBe(BENCH.rackZ);
+    const ready = capreraBenchAt(BENCH.out);
+    expect(ready.phase).toBe('ready'); expect(ready.y).toBeCloseTo(BENCH.topY, 5);
+    expect(ready.z).toBeGreaterThan(BENCH.rackZ);   // unracked over the chest, clear of supports
+    // no automatic repetitions: holding it until the shoot button asks for one
+    expect(capreraBenchAt(BENCH.out + 30).phase).toBe('ready');
+    const bottom = capreraBenchAt(BENCH.out + 1, BENCH.cycle / 2);
+    expect(bottom.phase).toBe('rep');
+    expect(bottom.y).toBeCloseTo(BENCH.chestY, 5);   // bar down to the chest
+    expect(bottom.y).toBeGreaterThan(BENCH.benchTop + 0.25);   // chest top, not through the bench
+    expect(capreraBenchAt(BENCH.out + 3, BENCH.cycle).phase).toBe('ready');
+    // hands grip the bar itself at every phase: same y/z as the bar, shoulder-width apart
+    for (const bar of [grip, ready, bottom]) {
+      const h = capreraBenchHands(bar);
+      for (const hand of [h.left, h.right]) {
+        expect(hand[1]).toBe(bar.y); expect(hand[2]).toBe(bar.z);
+      }
+      expect(h.right[0] - h.left[0]).toBeCloseTo(2 * BENCH.handHalf, 5);
+    }
+    // rerack from ready and from mid-repetition both end on the supports
+    expect(capreraBenchRerackAt(1, ready)).toEqual({ y: BENCH.rackY, z: BENCH.rackZ });
+    expect(capreraBenchRerackAt(1, bottom)).toEqual({ y: BENCH.rackY, z: BENCH.rackZ });
+    expect(capreraBenchRerackAt(0, bottom).y).toBe(bottom.y);
   });
 });
 
@@ -115,22 +122,24 @@ describe('activity cameras (Danilo: whole character, sofa views)', () => {
   const sofa = CAPRERA_SPOTS.find((s) => s.id === 'sofa')!;
   const world = (spot: typeof rack, lift = 0) => ({ x: CAPRERA.origin[0] + spot.use!.at[0],
     y: CAPRERA.floorY + 1.7 + lift, z: CAPRERA.origin[1] + spot.use!.at[1] });
-  it('frames the whole squatting character and barbell from in front-side, inside the room', () => {
-    const pos = world(rack);
-    // stepped out of the diagonal rack into the room, as in update()
-    pos.x += 0.355 * 0.52; pos.z += 0.935 * 0.52;
-    const pose = capreraCamPose('squat', pos, rack.use!.heading);
+  it('frames the whole bench-pressing character, bench and barbell, mobile orbit', () => {
+    const pos = world(rack, rack.use!.lift);
+    const pose = capreraCamPose('bench', pos, rack.use!.heading);
     const dist = Math.hypot(pose.cam[0] - pos.x, pose.cam[2] - pos.z);
-    expect(dist).toBeGreaterThan(2.85);   // farther (Danilo): head-to-feet plus the bar, whole body
-    expect(pose.target[1] - CAPRERA.floorY).toBeGreaterThan(0.7);
-    expect(pose.target[1] - CAPRERA.floorY).toBeLessThan(1.1);   // aimed mid-body, not at the head
+    expect(dist).toBeGreaterThan(2.85);   // farther (Danilo): supine body plus the bar, whole
+    expect(pose.target[1] - CAPRERA.floorY).toBeGreaterThan(0.5);
+    expect(pose.target[1] - CAPRERA.floorY).toBeLessThan(1.0);   // aimed at the bench, not the head
     expect(pose.cam[1]).toBeLessThan(CAPRERA.floorY + CAPRERA.ceiling - 0.25);
-    // camera stays inside the Planner footprint, in front of him (towards the TV side)
     expect(pose.cam[0] - CAPRERA.origin[0]).toBeGreaterThan(0);
     expect(pose.cam[0] - CAPRERA.origin[0]).toBeLessThan(8.4);
     expect(pose.cam[2] - CAPRERA.origin[1]).toBeGreaterThan(0);
     expect(pose.cam[2] - CAPRERA.origin[1]).toBeLessThan(4.24);
-    expect(pose.cam[2]).toBeGreaterThan(pos.z);   // room side, not through the diagonal wall
+    // mobile: orbiting moves the camera round the bench, clamped in the room
+    const orb = capreraCamPose('bench', pos, rack.use!.heading,
+      { yaw: rack.use!.heading + 1.2, pitch: 0.3 });
+    expect(Math.hypot(orb.cam[0] - pose.cam[0], orb.cam[2] - pose.cam[2])).toBeGreaterThan(1.5);
+    expect(orb.cam[2] - CAPRERA.origin[1]).toBeLessThan(4.24);
+    expect(orb.cam[1] - CAPRERA.floorY).toBeLessThan(CAPRERA.ceiling);
   });
   it('sees him seated on the sofa, and first person is his seated eyes towards the TV', () => {
     const pos = world(sofa, sofa.use!.lift);
@@ -181,14 +190,17 @@ describe('pull-ups and bike workout (Danilo, 12 December)', () => {
     // C06 wall bar as baked in the model spans x 2.21..2.98 at z 3.61, y 2.46, opposite the rack
     expect(bar.use!.at[0]).toBeGreaterThan(2.21); expect(bar.use!.at[0]).toBeLessThan(2.98);
     expect(bar.use!.at[1]).toBeCloseTo(3.61, 1);
-    expect(bar.use!.lift).toBeGreaterThan(0.1);   // feet clear of the floor while hanging
-    expect(bar.use!.lift! + 2.3).toBeCloseTo(PULLUP.barY, 1);   // overhead hands reach the bar
+    expect(bar.use!.lift).toBeGreaterThan(0.35);   // feet clear of the floor while hanging
+    // physical contact (Danilo): shoulders ~1.45 m + lift, one straight arm ~0.59 m to the
+    // wrist, so the palms close on the 2.46 m bar with no gap, hanging and through the rep
+    expect(1.45 + PULLUP.hangLift + 0.59).toBeGreaterThanOrEqual(PULLUP.barY - 0.02);
+    expect(1.45 + PULLUP.hangLift).toBeLessThan(PULLUP.barY - 0.5);   // arms near-straight hanging
     // no automatic repetitions: hanging still until a press starts one
     expect(capreraPullupAt(null)).toEqual({ phase: 'hang', lift: PULLUP.hangLift });
     const top = capreraPullupAt(PULLUP.cycle / 2);
     expect(top.phase).toBe('rep');
     expect(top.lift).toBeCloseTo(PULLUP.hangLift + PULLUP.rise, 5);   // chin over the 2.46 m bar
-    expect(PULLUP.hangLift + PULLUP.rise + 1.7).toBeLessThan(CAPRERA.ceiling);   // head under the ceiling
+    expect(PULLUP.hangLift + PULLUP.rise + 1.82).toBeLessThan(CAPRERA.ceiling);   // head top under the ceiling
     expect(capreraPullupAt(PULLUP.cycle).phase).toBe('hang');   // back to hanging, ready for the next press
     // whole hanging character framed from the room, camera inside the footprint
     const pos = { x: CAPRERA.origin[0] + bar.use!.at[0], y: CAPRERA.floorY + 1.7 + bar.use!.lift!,
@@ -241,12 +253,11 @@ describe('pull-ups and bike workout (Danilo, 12 December)', () => {
 describe('activity framing projection (Danilo: whole character in shot)', () => {
   // project head/feet/equipment through the real indoor FOV (62 deg base, x1.06 indoors) at a
   // phone-landscape aspect: everything must land inside the frame with margin, not cropped
-  const framed = (mode: 'squat' | 'pullup' | 'bike', spotId: string, lift: number,
+  const framed = (mode: 'bench' | 'pullup' | 'bike', spotId: string, lift: number,
     points: [number, number, number][]) => {
     const spot = CAPRERA_SPOTS.find((s) => s.id === spotId)!;
     const pos = { x: CAPRERA.origin[0] + spot.use!.at[0], y: CAPRERA.floorY + 1.7 + lift,
       z: CAPRERA.origin[1] + spot.use!.at[1] };
-    if (mode === 'squat') { pos.x += 0.355 * 0.52; pos.z += 0.935 * 0.52; }   // stepped out, ready
     const pose = capreraCamPose(mode, pos, spot.use!.heading);
     const cam = new THREE.PerspectiveCamera(62 * 1.06, 16 / 9, 0.3, 100);
     cam.position.set(...pose.cam);
@@ -261,16 +272,18 @@ describe('activity framing projection (Danilo: whole character in shot)', () => 
     }
     return Math.hypot(pose.cam[0] - pos.x, pose.cam[2] - pos.z);
   };
-  it('squat: head, feet and both plate ends in frame', () => {
-    const d = framed('squat', 'rack', 0, [
-      [3.61, 1.78, 1.42], [3.61, 0.02, 1.42],          // head and feet, stepped out
-      [2.79, 1.44, 1.10], [4.43, 1.44, 1.74],          // plate ends of the 1.86 m bar on his shoulders
+  it('bench: head, feet, bench ends and both plate ends in frame', () => {
+    const rack = CAPRERA_SPOTS.find((s) => s.id === 'rack')!;
+    const d = framed('bench', 'rack', rack.use!.lift!, [
+      [3.63, 0.72, 0.52], [3.63, 0.05, 1.45],          // head on the bench, feet planted
+      [2.70, BENCH.topY, BENCH.topZ], [4.56, BENCH.topY, BENCH.topZ],   // plate ends, bar held
+      [3.63, BENCH.benchTop, 1.57],                    // foot end of the cushion
     ]);
     expect(d).toBeGreaterThan(2.85);
   });
   it('pull-up: bar, head and hanging feet in frame', () => {
     const d = framed('pullup', 'pullup', PULLUP.hangLift, [
-      [2.60, 2.46, 3.61], [2.60, 1.95, 3.61], [2.60, 0.18, 3.61],
+      [2.60, 2.46, 3.61], [2.60, 2.25, 3.61], [2.60, 0.44, 3.61],
       [2.25, 2.46, 3.61], [2.95, 2.46, 3.61],
     ]);
     expect(d).toBeGreaterThan(3.1);
@@ -291,9 +304,9 @@ describe('exit always works + overlapping prompt choice (Danilo)', () => {
     expect(capreraExitAction('bike')).toBe('stop');          // any cadence
     expect(capreraExitAction('sofa')).toBe('stop');
     expect(capreraExitAction('rack', 0.4)).toBe('stop');     // still gripping the bar
-    expect(capreraExitAction('rack', RACK_BAR.out)).toBe('rerack');       // ready
-    expect(capreraExitAction('rack', RACK_BAR.out + 5)).toBe('rerack');   // mid-repetition: rerack, not discarded
-    expect(capreraExitAction('rack', RACK_BAR.out + 5, 0.5)).toBe('wait'); // already reracking
+    expect(capreraExitAction('rack', BENCH.out)).toBe('rerack');       // ready
+    expect(capreraExitAction('rack', BENCH.out + 5)).toBe('rerack');   // mid-repetition: rerack, not discarded
+    expect(capreraExitAction('rack', BENCH.out + 5, 0.5)).toBe('wait'); // already reracking
   });
   it('between sbarra and cyclette both options stay active and selectable', () => {
     const both = capreraSpots(at(2.16, 3.05));   // midway: in reach of both prompts

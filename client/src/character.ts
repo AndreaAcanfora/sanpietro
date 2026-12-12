@@ -34,7 +34,7 @@ export class Character {
   /** automatic first person in tight indoor zones (stanzino/bathroom, interior.ts sets this):
    *  the model hides and the camera stays at the eyes, whatever thirdPerson says */
   firstPersonAuto = false;
-  /** an indoor activity camera (interior.ts): squat/sofa framed whole from in front-side,
+  /** an indoor activity camera (interior.ts): bench/sofa framed whole from in front-side,
    *  sofaFirst = the seated character's eyes; activityHeading is where he faces meanwhile */
   activityCam: CapreraCam = null;
   activityHeading = 0;
@@ -151,7 +151,7 @@ export class Character {
       // whole character in shot from in front-side inside the room (Danilo), easing into the
       // frame from the stored position (see activityPos), never from the eyes player.update set
       const pose = capreraCamPose(this.activityCam, p.pos, this.activityHeading,
-        this.activityCam === 'sofa' ? { yaw: p.yaw, pitch: p.pitch } : undefined);
+        this.activityCam === 'sofa' || this.activityCam === 'bench' ? { yaw: p.yaw, pitch: p.pitch } : undefined);
       const cam = new THREE.Vector3(...pose.cam);
       if (this.indoor) cam.y = Math.min(cam.y, this.indoorCeilingY - 0.25);
       if (!this.activityPos) this.activityPos = cam.clone();   // first frame: already framed whole

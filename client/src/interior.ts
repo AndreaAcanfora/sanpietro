@@ -30,7 +30,7 @@ export function camDistFor(indoor: boolean, aimed: boolean, dead: boolean): numb
 /** Activity cameras (Danilo): squatting and sitting are framed from in front-side, inside the room,
  *  so the whole character (and the barbell / red sofa) stays in shot instead of the close indoor
  *  orbit behind him clipping the diagonal wall. Sofa first person is his seated eyes towards the TV. */
-export type CapreraCam = 'squat' | 'sofa' | 'sofaFirst' | 'pullup' | 'bike' | null;
+export type CapreraCam = 'bench' | 'sofa' | 'sofaFirst' | 'pullup' | 'bike' | null;
 export function capreraCamPose(mode: Exclude<CapreraCam, null>,
   pos: { x: number; y: number; z: number }, heading: number,
   view?: { yaw: number; pitch: number }):
@@ -77,12 +77,21 @@ export function capreraCamPose(mode: Exclude<CapreraCam, null>,
     ];
     return { cam, target };
   }
-  // squat: south-west in the open room, about 3.0 m from him (farther, Danilo; front-east the
-  // red sofa crosses his legs), whole body and both plate ends in frame
-  return {
-    cam: [pos.x + fwd[0] * 1.25 + right[0] * 2.7, feet + 1.62, pos.z + fwd[1] * 1.25 + right[1] * 2.7],
-    target: [pos.x, feet + 0.88, pos.z],
-  };
+  // bench press: mobile orbit like the sofa (Danilo), default side-on from the open room west
+  // of the bench, about 3.1 m away, so the whole supine body, bench and both plate ends stay
+  // in frame; clamped inside the room so orbiting never crosses a wall or the ceiling.
+  // pos.y carries the lying lift, so feet here is the bench-top reference, not the floor
+  const yaw = view?.yaw ?? heading - Math.PI / 2;
+  const pitch = Math.min(0.55, Math.max(-0.35, view?.pitch ?? 0.12));
+  const target: [number, number, number] = [pos.x, CAPRERA.floorY + 0.72, pos.z + 0.05];
+  const dist = 3.1, cp = Math.cos(pitch);
+  const look: [number, number, number] = [-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp];
+  const cam: [number, number, number] = [
+    Math.min(CAPRERA.origin[0] + 8.2, Math.max(CAPRERA.origin[0] - 1.3, target[0] - look[0] * dist)),
+    Math.min(CAPRERA.floorY + 2.7, Math.max(CAPRERA.floorY + 0.35, target[1] - look[1] * dist)),
+    Math.min(CAPRERA.origin[1] + 4.05, Math.max(CAPRERA.origin[1] + 0.25, target[2] - look[2] * dist)),
+  ];
+  return { cam, target };
 }
 
 export const CAPRERA = {
@@ -126,7 +135,7 @@ export function capreraNear(pos: { x: number; y: number; z: number }, inside: bo
 /** --- Danilo's room improvements (all of them, 12 December 2026) -------------------------------
  * Daylight shaft + semi-open curtains at the diagonal window over the rack, a bathroom mirror
  * with a fake reflection and LED frame, the TV on with an animated picture and procedural
- * ambient audio (WebAudio, no external media), interactables (sit on the red sofa, squat in
+ * ambient audio (WebAudio, no external media), interactables (sit on the red sofa, bench-press in
  * the rack, pedal the spin bike, light the burners, toggle the TV sound) on the same
  * F / touch / pad-X prompt as the door, and automatic first person in the tight stanzino and
  * bathroom. Everything is client-side overlay geometry at the model's own coordinates
@@ -156,17 +165,20 @@ export const CAPRERA_SPOTS: CapreraSpot[] = [
     // towards the backrest from the cushion centre, facing the TV square-on to the diagonal sofa;
     // lift 0.22 puts the seated hips on the cushion, not in it, the backrest or the wall behind
     use: { at: [5.32, 1.19], heading: 2.85, exit: [4.91, 2.30], lift: 0.22 } },
-  { id: 'rack', at: [3.62, 1.72], radius: 1.15, label: 'Prendi il bilanciere (squat)', activeLabel: 'Rimetti il bilanciere · clic/R2/◎: una ripetizione',
-    // under the racked bar as baked in the model (D02 centre 3.43,0.93, y 1.12, its axis turned
-    // 20.5 degrees with the diagonal wall), facing square-on out of the rack into the room
-    use: { at: [3.43, 0.93], heading: -2.78, exit: [3.78, 1.95] } },
+  { id: 'rack', at: [3.62, 1.72], radius: 1.15, label: 'Panca piana nel rack', activeLabel: 'Rimetti il bilanciere · clic/R2/◎: una ripetizione · guarda intorno col mouse',
+    // flat bench D08 as baked in the model: cushion x 3.50..3.76, top y 0.505, z 0.52..1.57,
+    // racked bar D02 centre 3.63,0.68 at y 1.12 over the head end. He lies supine centred on
+    // the cushion (hips 3.63,1.02, head towards the bar, feet to the room), heading pi so the
+    // chest faces up; lift -0.35 puts the hips on the bench top, not in it (Danilo: bench
+    // press instead of squat, the bench is already there)
+    use: { at: [3.63, 1.02], heading: Math.PI, exit: [3.78, 1.95], lift: -0.35 } },
   { id: 'pullup', at: [2.60, 3.02], radius: 0.78, label: 'Appenditi alla sbarra (trazioni)',
     activeLabel: 'Scendi dalla sbarra · clic/R2/◎: una trazione',
     // the wall pull-up bar C06 opposite the rack, as baked in the model (x 2.21..2.98, y 2.46,
     // z 3.61, brackets to the south wall): hang under its centre facing the wall; the lift puts
     // the overhead hands on the bar (reach ~2.30 m) with the feet clear of the floor. The prompt
     // stands just north of the bar, clear of the bike's prompt to the west (Danilo: it had vanished)
-    use: { at: [2.60, 3.61], heading: Math.PI, exit: [2.60, 2.92], lift: 0.16 } },
+    use: { at: [2.60, 3.61], heading: Math.PI, exit: [2.60, 2.92], lift: 0.42 } },
   { id: 'bike', at: [1.72, 3.08], radius: 0.82, label: 'Sali sulla cyclette (allenamento)',
     activeLabel: 'Scendi dalla cyclette · clic/R2/◎ ripetuto: accelera la pedalata',
     // on the saddle as baked in the model (C03 sella x 1.73..2.06, top y 1.13, z 3.71..3.88),
@@ -200,43 +212,52 @@ export function capreraCycleSpot(spots: CapreraSpot[], selectedId: string | null
 export function capreraExitAction(id: string, rackT = 0, rerackT = -1): 'stop' | 'rerack' | 'wait' {
   if (id !== 'rack') return 'stop';            // pull-up hang/mid-rep, bike any cadence, sofa: off now
   if (rerackT >= 0) return 'wait';             // already putting the bar back: let that finish
-  return rackT >= RACK_BAR.out ? 'rerack' : 'stop';   // ready/mid-rep: rerack; still gripping: let go
+  return rackT >= BENCH.grip ? 'rerack' : 'stop';   // holding it (ready/mid-rep): rerack; still gripping: let go
 }
 
-/** the rack barbell sequence (Danilo): grip it on the supports, lift it onto the shoulders and step
- *  out, squat with it, then step back and rerack. Times in seconds from pressing F; `out` is metres
- *  stepped into the room from under the bar, `y` the bar centre height, `phase` what he is doing. */
-export const RACK_BAR = { rackY: 1.12, shoulderY: 1.44, grip: 0.9, out: 1.8, squatCycle: 2.2, rerack: 1.6,
-  /** the bar resting on the traps: a touch behind the neck, following the lean at the bottom */
-  shoulderBack: -0.06, squatDrop: 0.42, squatFwd: 0.06 } as const;
-export function capreraBarbellAt(t: number, repT: number | null = null):
-  { phase: 'grip' | 'unrack' | 'ready' | 'squat'; y: number; out: number; back: number } {
+/** flat bench press in the rack (Danilo, instead of the squat: the bench is already there):
+ *  lie supine centred on the D08 cushion (top 0.505 m), grip the racked bar over the head end,
+ *  unrack it over the chest, one repetition per shoot press (down to the chest, press up),
+ *  rerack and stand on exit. `y`/`z` are the bar centre in local room coordinates. */
+export const BENCH = { benchTop: 0.505, centreX: 3.63, hipsZ: 1.02, rackY: 1.12, rackZ: 0.68,
+  topY: 1.16, topZ: 0.84, chestY: 0.84, chestZ: 0.88, grip: 0.9, out: 1.7, cycle: 2.0,
+  rerack: 1.4, handHalf: 0.42 } as const;
+export function capreraBenchAt(t: number, repT: number | null = null):
+  { phase: 'grip' | 'unrack' | 'ready' | 'rep'; y: number; z: number } {
   const ease = (u: number) => { const c = Math.min(1, Math.max(0, u)); return c * c * (3 - 2 * c); };
-  if (t < RACK_BAR.grip) return { phase: 'grip', y: RACK_BAR.rackY, out: 0, back: 0 };
-  if (t < RACK_BAR.out) {
-    const u = ease((t - RACK_BAR.grip) / (RACK_BAR.out - RACK_BAR.grip));
-    return { phase: 'unrack', y: RACK_BAR.rackY + (RACK_BAR.shoulderY - RACK_BAR.rackY) * u,
-      out: 0.52 * u, back: RACK_BAR.shoulderBack * u };
+  if (t < BENCH.grip) return { phase: 'grip', y: BENCH.rackY, z: BENCH.rackZ };
+  if (t < BENCH.out) {
+    const u = ease((t - BENCH.grip) / (BENCH.out - BENCH.grip));
+    return { phase: 'unrack', y: BENCH.rackY + (BENCH.topY - BENCH.rackY) * u,
+      z: BENCH.rackZ + (BENCH.topZ - BENCH.rackZ) * u };
   }
-  // stepped out with the bar on his shoulders: he stands ready; one rep per shoot-button press
-  // (Danilo), repT 0..squatCycle while that single repetition runs, then ready again
-  if (repT === null || repT >= RACK_BAR.squatCycle)
-    return { phase: 'ready', y: RACK_BAR.shoulderY, out: 0.52, back: RACK_BAR.shoulderBack };
-  const d = 0.5 - 0.5 * Math.cos((repT / RACK_BAR.squatCycle) * Math.PI * 2);
-  // the bar stays on the traps: it drops with the shoulders and rides a touch forward with the lean
-  return { phase: 'squat', y: RACK_BAR.shoulderY - RACK_BAR.squatDrop * d, out: 0.52,
-    back: RACK_BAR.shoulderBack + RACK_BAR.squatFwd * d };
+  // holding it over the chest: no automatic repetitions, one per shoot press (Danilo)
+  if (repT === null || repT >= BENCH.cycle) return { phase: 'ready', y: BENCH.topY, z: BENCH.topZ };
+  const d = 0.5 - 0.5 * Math.cos((repT / BENCH.cycle) * Math.PI * 2);
+  // down to the chest (a touch towards the feet, lower chest), press back up over the shoulders
+  return { phase: 'rep', y: BENCH.topY - (BENCH.topY - BENCH.chestY) * d,
+    z: BENCH.topZ + (BENCH.chestZ - BENCH.topZ) * d };
 }
-/** reracking: the same sequence backwards over RACK_BAR.rerack seconds (u 0..1) */
-export function capreraRerackAt(u: number): { y: number; out: number; back: number } {
+/** reracking from wherever the bar is (ready or mid-repetition) back onto the supports */
+export function capreraBenchRerackAt(u: number, from: { y: number; z: number }):
+  { y: number; z: number } {
   const c = Math.min(1, Math.max(0, u)), e = c * c * (3 - 2 * c);
-  return { y: RACK_BAR.shoulderY + (RACK_BAR.rackY - RACK_BAR.shoulderY) * e, out: 0.52 * (1 - e),
-    back: RACK_BAR.shoulderBack * (1 - e) };
+  return { y: from.y + (BENCH.rackY - from.y) * e, z: from.z + (BENCH.rackZ - from.z) * e };
+}
+/** where the hands grip the bench bar (local): shoulder-width on the bar itself, so the IK
+ *  palms close on it and hands and bar move together through the repetition (Danilo: contact) */
+export function capreraBenchHands(bar: { y: number; z: number }):
+  { left: [number, number, number]; right: [number, number, number] } {
+  return { left: [BENCH.centreX - BENCH.handHalf, bar.y, bar.z],
+    right: [BENCH.centreX + BENCH.handHalf, bar.y, bar.z] };
 }
 
 /** pull-ups on the wall bar (Danilo): hang still until the shoot button asks for one repetition,
  *  chin over the bar and back down under control; `lift` is the body height above the floor. */
-export const PULLUP = { barY: 2.46, hangLift: 0.16, rise: 0.45, cycle: 1.8 } as const;
+export const PULLUP = { barY: 2.46, hangLift: 0.42, rise: 0.45, cycle: 1.8 } as const;
+// hangLift 0.42: shoulders ~1.87 m, one straight arm (~0.59 m) below the 2.46 m bar, so the
+// IK hands really close on the bar with zero gap (Danilo: he did not touch it, moving without
+// physical contact); feet hang 0.42 m clear, chin clears the bar at the top, head under 3 m
 /** where the hands grip the bar (Danilo: hands hanging on the bar, not floating): the bar
  *  C06_barra_trazioni as baked (x 2.21..2.98, y 2.44..2.48, z 3.60..3.63), palms facing the
  *  wall (overhand), thumbs towards the middle; interior.ts feeds these to the animator's
@@ -366,7 +387,7 @@ function buildEffects(): {
   group.add(flameLight);
 
   // -- the rack barbell, animated: a bar with 20 kg plates matching the model's D02/D03 (centre
-  //    3.63,0.68, y 1.12, axis along x). Shown only while squatting; the model's own
+  //    3.63,0.68, y 1.12, axis along x). Shown only while bench-pressing; the model's own
   //    barbell meshes are hidden meanwhile, so he really takes it off the supports and puts it back.
   const barbell = new THREE.Group();
   const steel = new THREE.MeshStandardMaterial({ color: 0x8f979e, metalness: 0.85, roughness: 0.35 });
@@ -386,8 +407,8 @@ function buildEffects(): {
     rim.rotation.y = Math.PI / 2; rim.position.x = side * 0.76;
     barbell.add(rim);
   }
-  barbell.position.copy(local(3.43, RACK_BAR.rackY, 0.93));
-  barbell.rotation.y = 0.358;   // the racked bar's axis, turned with the diagonal wall (D02)
+  barbell.position.copy(local(BENCH.centreX, BENCH.rackY, BENCH.rackZ));
+  barbell.rotation.y = 0;   // the racked bar's axis along x, as baked in the model (D02)
   barbell.visible = false;
   group.add(barbell);
 
@@ -465,8 +486,9 @@ export class CapreraInterior {
   private fx = buildEffects();
   private audio = new RoomAudio();
   private active: CapreraSpot | null = null;   // sofa/rack/bike in use
-  private rackT = 0;          // seconds since taking the barbell (grip -> unrack -> ready)
-  private repT: number | null = null;   // seconds into the one squat repetition the shoot button asked for
+  private rackT = 0;          // seconds since lying on the bench (grip -> unrack -> ready)
+  private repT: number | null = null;   // seconds into the one bench repetition the shoot button asked for
+  private rerackFrom: { y: number; z: number } = { y: BENCH.topY, z: BENCH.topZ };   // bar pose when exit asked to rerack
   private sofaFirst = false;  // seated view: false = see him on the sofa, true = his eyes towards the TV
   private pullT: number | null = null;   // seconds into the one pull-up the shoot button asked for
   private pullReps = 0;
@@ -474,7 +496,6 @@ export class CapreraInterior {
   private bikeAngle = 0;      // flywheel/crank angle, kept in step with the legs
   private bikeParts: { o: THREE.Object3D; m: THREE.Matrix4; cx: number; cy: number }[] = [];
   private rerackT = -1;       // >= 0 while putting the barbell back
-  private rackPhase = '';     // last barbell phase, to switch the clip once
   private hiddenBar: THREE.Object3D[] = [];   // the model's own barbell meshes, hidden while he holds it
   private burnersOn = false;
   private lastT = performance.now() / 1000;
@@ -566,7 +587,7 @@ export class CapreraInterior {
       this.d.character.firstPersonAuto = this.inside && ((capreraZone(pos) !== 'room' && !this.active)
         || (this.active?.id === 'sofa' && this.sofaFirst));
       this.d.character.activityCam = !this.inside ? null
-        : this.active?.id === 'rack' ? 'squat'
+        : this.active?.id === 'rack' ? 'bench'
         : this.active?.id === 'pullup' ? 'pullup'
         : this.active?.id === 'bike' ? 'bike'
         : this.active?.id === 'sofa' ? (this.sofaFirst ? 'sofaFirst' : 'sofa') : null;
@@ -619,38 +640,38 @@ export class CapreraInterior {
         this.fx.flameLight.intensity = 2.4 + Math.sin(now * 13) * 0.5;
       }
     }
-    // rack barbell sequence: grip, unrack and step out, squat with the bar on his shoulders;
-    // F again steps back and reracks it before he lets go (stopSpot restores the model's bar)
+    // bench press: lie supine, grip the racked bar, unrack over the chest, one rep per shoot
+    // press; F again reracks it (from ready or mid-rep) before he stands (stopSpot restores it)
     if (this.active?.id === 'rack') {
-      const spot = this.active;
-      const intoRoom: [number, number] = [0.355, 0.935];   // square-on out of the diagonal rack, into the room
+      const anim = this.d.character?.animator;
+      const setBar = (bar: { y: number; z: number }) => {
+        this.fx.barbell.position.copy(local(BENCH.centreX, bar.y, bar.z));
+        if (anim) {   // hands closed on the bar itself, moving with it (Danilo: contact)
+          const h = capreraBenchHands(bar);
+          const target = (at: [number, number, number], thumbX: number, poleX: number) => ({
+            wrist: local(...at),
+            bar: { at: local(...at), palm: new THREE.Vector3(0, 1, 0),
+              thumb: new THREE.Vector3(thumbX, 0, 0), radius: 0.02 },
+            pole: new THREE.Vector3(poleX, -1, 0.55),   // elbows down and out, natural press
+          });
+          anim.hands = { left: target(h.left, 1, -0.55), right: target(h.right, -1, 0.55), wl: 1, wr: 1 };
+          anim.grip = { l: 1, r: 1 };
+        }
+      };
       if (this.rerackT >= 0) {
         this.rerackT += dt;
-        const u = this.rerackT / RACK_BAR.rerack;
-        const pose = capreraRerackAt(u);
-        const [ux, uz] = spot.use!.at;
-        this.d.player.pos.set(CAPRERA.origin[0] + ux + intoRoom[0] * pose.out,
-          CAPRERA.floorY + 1.7, CAPRERA.origin[1] + uz + intoRoom[1] * pose.out);
-        this.fx.barbell.position.copy(local(ux + intoRoom[0] * (pose.out + pose.back), pose.y,
-          uz + intoRoom[1] * (pose.out + pose.back)));
-        if (u >= 1) { this.rerackT = -1; this.stopSpot(); }
+        setBar(capreraBenchRerackAt(this.rerackT / BENCH.rerack, this.rerackFrom));
+        if (this.rerackT >= BENCH.rerack) { this.rerackT = -1; this.stopSpot(); }
       } else {
         this.rackT += dt;
         if (this.repT !== null) {
           this.repT += dt;
-          if (this.repT >= RACK_BAR.squatCycle) {   // one repetition done: stand ready with the bar
+          if (this.repT >= BENCH.cycle) {   // one repetition done: hold it over the chest again
             this.repT = null;
-            this.d.character?.animator?.setEmote(8, Math.floor(Math.random() * 1_000_000), 1.79);
+            anim?.setEmote(12, Math.floor(Math.random() * 1_000_000), 0.79);
           }
         }
-        const pose = capreraBarbellAt(this.rackT, this.repT);
-        const [ux, uz] = spot.use!.at;
-        this.d.player.pos.set(CAPRERA.origin[0] + ux + intoRoom[0] * pose.out,
-          CAPRERA.floorY + 1.7, CAPRERA.origin[1] + uz + intoRoom[1] * pose.out);
-        // on the supports while gripping, then resting on his traps (pose.back, Danilo)
-        this.fx.barbell.position.copy(local(ux + intoRoom[0] * (pose.out + pose.back), pose.y,
-          uz + intoRoom[1] * (pose.out + pose.back)));
-        if (pose.phase !== this.rackPhase) this.rackPhase = pose.phase;
+        setBar(capreraBenchAt(this.rackT, this.repT));
       }
     }
     // pull-ups: hang under the wall bar; one repetition per shoot press, then hang again
@@ -674,6 +695,9 @@ export class CapreraInterior {
           wrist: local(...at),
           bar: { at: local(...at), palm: new THREE.Vector3(0, 0, 1),
             thumb: new THREE.Vector3(thumbX, 0, 0), radius: 0.02 },
+          // elbows point down and back towards the ribs as the arms bend (Danilo), not
+          // flaring forward/out: the IK pole hangs below-behind each shoulder
+          pole: new THREE.Vector3(0, -1, -0.45),
         });
         anim.hands = { left: target(h.left, -1), right: target(h.right, 1), wl: 1, wr: 1 };
         anim.grip = { l: 1, r: 1 };
@@ -742,16 +766,18 @@ export class CapreraInterior {
     player.seated = true;   // no walking/gravity while using it; camera still looks
     if (this.d.character) this.d.character.heading = spot.use.heading;
     if (spot.id === 'rack') {
-      // take the barbell: hide the model's bar/plates, show the animated one on the supports,
-      // and duck under it gripping (emote_unrack); update() lifts it out and starts the squats
-      this.rackT = 0; this.repT = null; this.rerackT = -1; this.rackPhase = 'grip';
+      // bench press: hide the model's bar/plates, show the animated one on the supports, lie
+      // supine centred on the bench gripping it (emote_bench_hold); update() unracks over the
+      // chest and the shoot button presses one repetition at a time. Camera orbits freely
+      this.rackT = 0; this.repT = null; this.rerackT = -1;
+      this.d.player.yaw = spot.use.heading - Math.PI / 2; this.d.player.pitch = 0.12;
       this.hiddenBar = [];
       this.d.models.group.traverse((o) => {
         if (/^D0[23]_/.test(o.name) && o.visible) { o.visible = false; this.hiddenBar.push(o); }
       });
       this.fx.barbell.visible = true;
-      this.fx.barbell.position.copy(local(ux, RACK_BAR.rackY, uz));
-      this.d.character?.animator?.setEmote(8, Math.floor(Math.random() * 1_000_000));
+      this.fx.barbell.position.copy(local(BENCH.centreX, BENCH.rackY, BENCH.rackZ));
+      this.d.character?.animator?.setEmote(12, Math.floor(Math.random() * 1_000_000));
       return;
     }
     if (spot.id === 'pullup') {   // hang from the wall bar, still, until the shoot button asks a rep
@@ -792,7 +818,7 @@ export class CapreraInterior {
       if (this.d.character?.animator) this.d.character.animator.emoteSpeed = 1;
     }
     if (this.d.character) { this.d.character.activityCam = null; this.d.character.firstPersonAuto = false; }
-    this.rerackT = -1; this.rackPhase = '';
+    this.rerackT = -1;
     if (spot?.id === 'rack') {   // the bar is back on its supports: the model's own barbell returns
       this.fx.barbell.visible = false;
       for (const o of this.hiddenBar) o.visible = true;
@@ -808,14 +834,14 @@ export class CapreraInterior {
     }
   }
 
-  /** the shoot button (left click / ◎ / pad R2) while using the rack or the sofa: one squat
+  /** the shoot button (left click / ◎ / pad R2) while using the rack or the sofa: one bench
    *  repetition, or toggle the seated view. True when taken, so the pistol never fires in here. */
   action(): boolean {
     if (!this.inside || !this.active) return false;
     if (this.active.id === 'rack') {
-      if (this.rerackT < 0 && this.rackT >= RACK_BAR.out && this.repT === null) {
+      if (this.rerackT < 0 && this.rackT >= BENCH.out && this.repT === null) {
         this.repT = 0;
-        this.d.character?.animator?.setEmote(7, Math.floor(Math.random() * 1_000_000));
+        this.d.character?.animator?.setEmote(11, Math.floor(Math.random() * 1_000_000));
       }
       return true;
     }
@@ -865,9 +891,12 @@ export class CapreraInterior {
       const exit = capreraExitAction(this.active.id, this.rackT, this.rerackT);
       if (exit === 'wait') return true;   // already reracking: let that finish
       if (exit === 'rerack') {
-        this.repT = null;   // the repetition stops; he steps back and puts the bar on the supports
+        // the repetition stops where it is; the bar goes back on the supports from there,
+        // then he stands (the exit press itself never starts a repetition, Danilo)
+        this.rerackFrom = capreraBenchAt(this.rackT, this.repT);
+        this.repT = null;
         this.rerackT = 0;
-        this.d.character?.animator?.setEmote(8, Math.floor(Math.random() * 1_000_000));
+        this.d.character?.animator?.setEmote(12, Math.floor(Math.random() * 1_000_000), 0.79);
         return true;
       }
       this.stopSpot(); return true;
