@@ -73,22 +73,28 @@ ZEBRA_BAR_LENGTH = 3.9         # along the traffic (local z)
 ZEBRA_CENTRE_Z = 7.0
 
 # The two palms, local frame: centred in their raised planters (vertical trunk through the
-# planter centre, canopy over it) and symmetric as a pair along the terrace frontage, from
-# the veranda's north end (x=0.7) to the building's north end (x=9.36): they stand at the
-# quarter and three-quarter points, so the pair's centre (5.03) is the frontage centre, the
-# end margins are equal (2.17 m) and both are the same distance from the facade (z=8.6)
-# (owner correction 2026-12-12: "le palme non sono centrate"; in the video both palms are
-# on the terrace front, the first by the menu boards).
-PALM_FRONTAGE_X = (0.7, 9.36)
-PALM_CENTRES_X = (2.87, 7.20)
+# planter centre, canopy over it) and symmetric as a pair along the terrace frontage. The
+# pair sits 2 m further SOUTH (left in the top-down render) than the first centred version
+# (owner correction 2026-12-12: "le due palme più a sinistra"): frontage x -1.3..7.36, palms
+# at its quarter and three-quarter points, pair centre 3.03, equal end margins, both the
+# same distance from the facade (z=8.6), the first by the menu boards.
+PALM_FRONTAGE_X = (-1.3, 7.36)
+PALM_CENTRES_X = (0.87, 5.20)
 PALM_CENTRE_Z = 8.6
 
-# Three SMALL slender olive-like trees in the front row by the kerb (owner photo
-# 2026-12-12: "davanti devono avere 3 alberi piccoli" — thin multi-stems, sparse
-# silvery-green canopy, each centred in a low square concrete bed flush with the slab
-# paving, small shrub at the base; the big whitewashed ficus stays behind them).
-SMALL_TREE_CENTRES_X = (4.0, 10.0, 16.0)
+# Six trees in two rows, all shifted SOUTH (left in the top-down render) as in the owner's
+# photo (2026-12-12: "anche i sei alberi devono essere più a sinistra ... l'albero grosso è
+# davanti alla strada e ne mancano due di alberi grossi che devono essere davanti agli
+# alberi piccoli"): three SMALL slender olive-like trees in the front row by the kerb
+# (thin multi-stems, sparse silvery-green canopy, each centred in a low square concrete
+# bed flush with the slab paving, small shrub at the base), and THREE big whitewashed
+# ficus on the building side of them, each roughly aligned with a small tree. The
+# southernmost big ficus (x=-5.0) stands on the slab in front of Via Porcile's mouth,
+# clear of the carriageway and the zebra crossing, as in the photo foreground.
+SMALL_TREE_CENTRES_X = (-2.0, 4.0, 10.0)
 SMALL_TREE_CENTRE_Z = 15.9
+BIG_TREE_CENTRES_X = (-5.0, 1.0, 7.0)
+BIG_TREE_CENTRE_Z = 13.4
 
 
 # ----------------------------------------------------------------------------------------------- textures
@@ -851,10 +857,12 @@ def build() -> Builder:
         leaf_cards(B, x + lean + 1.65 * scale, 4.95 * scale, z - 0.55, 1.2 * scale, 0.85 * scale, 1.2 * scale,
                    260, 0.52, seed * 7 + 3)
 
-    # no big ficus in front of the veranda/awning (owner correction 2026-12-12): the two that
-    # stood at (-5.9, 13.9) and (-0.6, 14.1), pits and colliders included, blocked the facade;
-    # the whitewashed row resumes north of the building. Small potted shrubs and palms stay.
-    ficus(12.8, 13.4, 37, 1.06)   # the one big whitewashed ficus, behind/beside the small front row
+    # THREE big whitewashed ficus in front of the three small trees (building side, z=13.4),
+    # shifted south with them (owner photo 2026-12-12): the first stands in front of Via
+    # Porcile's mouth on the slab, the other two were missing. They sit well out from the
+    # veranda/awning (z=13.4 against the facade at z=0), offset south of each small tree.
+    for i, tx in enumerate(BIG_TREE_CENTRES_X):
+        ficus(tx, BIG_TREE_CENTRE_Z, 37 + i * 11, 1.06 - 0.04 * i)
 
     def small_olive(x, z, seed):
         """Small slender olive-like tree in a low square concrete bed (owner photo):
@@ -907,11 +915,11 @@ def build() -> Builder:
             ring.apply_translation((x + sx, 0.3, z - 0.02))
             B.add(iron_dark, ring)
             B.add(iron_dark, tube([(x + sx, 0.44, z - 0.26), (x + sx, 0.44, z + 0.26)], 0.02, 8))
-    iron_bench(-6.4, 12.7)   # black slatted iron benches facing the sea (owner photo)
-    iron_bench(7.9, 12.7)
+    iron_bench(-7.0, 10.6)   # beside the big ficus in front of Via Porcile, as in the photo   # black slatted iron benches facing the sea (owner photo)
+    iron_bench(10.6, 12.7)
     place(B, library.lamp_lungomare_swan(), -5.6, 8.9, math.pi)
-    place(B, library.lamp_lungomare_swan(), 5.03, 8.9, math.pi)   # centred between the two palms
-    place(B, library.bin_cast_iron(), 5.6, 12.5)
+    place(B, library.lamp_lungomare_swan(), 3.03, 8.9, math.pi)   # centred between the two palms
+    place(B, library.bin_cast_iron(), 4.0, 12.5)
     grey_pot_tree(-7.5, 6.4, h=1.7, seed=71)
     grey_pot_tree(11.9, 10.8, h=1.8, seed=73)
     return B
@@ -944,15 +952,17 @@ META = {
         {"poly": [[-9.28, 0.0], [9.36, 0.0], [8.47, -13.25],
                   [-10.64, -11.65], [-10.43, -9.91], [-10.20, -7.92]], "top": 10.8},
         {"box": [-9.2, 0.2, 0.8, 3.85], "top": 3.5},
-        {"box": [1.0, 7.25, 4.75, 9.95], "top": 0.65},   # palm planters, centred pair (PALM_CENTRES_X)
-        {"box": [5.32, 7.25, 9.08, 9.95], "top": 0.65},
+        {"box": [-1.0, 7.25, 2.75, 9.95], "top": 0.65},   # palm planters, centred pair shifted south (PALM_CENTRES_X)
+        {"box": [3.32, 7.25, 7.08, 9.95], "top": 0.65},
         {"box": [11.2, 5.9, 12.0, 8.5], "top": 1.35},
-        {"box": [11.7, 12.3, 13.9, 14.5], "top": 0.3},   # big ficus bed behind the front row
-        {"box": [3.15, 15.05, 4.85, 16.75], "top": 0.22},   # three small olive beds, front row
+        {"box": [-6.1, 12.3, -3.9, 14.5], "top": 0.3},   # three big ficus beds, building side of the small row
+        {"box": [-0.1, 12.3, 2.1, 14.5], "top": 0.3},
+        {"box": [5.9, 12.3, 8.1, 14.5], "top": 0.3},
+        {"box": [-2.85, 15.05, -1.15, 16.75], "top": 0.22},   # three small olive beds, front row
+        {"box": [3.15, 15.05, 4.85, 16.75], "top": 0.22},
         {"box": [9.15, 15.05, 10.85, 16.75], "top": 0.22},
-        {"box": [15.15, 15.05, 16.85, 16.75], "top": 0.22},
-        {"box": [-7.35, 12.3, -5.45, 13.1], "top": 0.95},   # black iron benches
-        {"box": [6.95, 12.3, 8.85, 13.1], "top": 0.95},
+        {"box": [-7.95, 10.2, -6.05, 11.0], "top": 0.95},   # black iron benches
+        {"box": [9.65, 12.3, 11.55, 13.1], "top": 0.95},
     ],
     "sources": [
         {"photo": "survey:video by the repository owner, Pizzeria Partenope, 2026-12-12",
