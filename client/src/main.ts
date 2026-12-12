@@ -46,7 +46,8 @@ import { cycleAt, sunMarks } from './cycle';
 import { Terrain } from './terrain';
 import { createWater } from './water';
 import { Ferry } from './ferry';
-import { Gozzo, GozzoDrive, ExternalBoat, quayWall, quayBasin, type DrivableBoat } from './boat';
+import { Gozzo, GozzoDrive, ExternalBoat, quayWall, quayBasin, pierQuay, type DrivableBoat } from './boat';
+import { MOORINGS, QUAY_EDGES, type BoatType } from './moorings';
 import { Fleet } from './car/fleet';
 import { Driving } from './car/drive';
 import { Navigator } from './navigator';
@@ -240,40 +241,31 @@ async function main() {
   terrain.decks.set('ferry', ferry.floors);
   terrain.colliders.set('ferry', [...ferry.walls, ...ferry.circles]);
   terrain.addBasin(ferry.basin(), -5.5, 10);
-  // a gozzo moored on the other side of the pier from the ferry, with a gangway: you can step aboard
-  const gozzo = new Gozzo();
+  // the drivable boats at their berths round the port (moorings.ts: where the survey's boats lie, stern to the quay),
+  // each with a passerella to the quay; the quays' edges are walls, open where the passerellas and the ferry's ramp land
   let boatDrive: GozzoDrive | undefined;
-  scene.add(gozzo.group);
   scene.add(quayWall());
   terrain.addBasin(quayBasin(), -5.5, 2, 1.4);
-  terrain.decks.set('gozzo', gozzo.floors);
-  terrain.colliders.set('gozzo', [...gozzo.walls, ...gozzo.circles]);
-  // extra boats moored along the lungomare in front of the town, bow south, gangway to the quay
+  terrain.decks.set('quay-pier', pierQuay());
+  terrain.colliders.set('quay-edges', QUAY_EDGES.map(([x0, z0, x1, z1]) => ({ x0, z0, x1, z1, top: 2.6 })));
   const boats = new Boats([]);
-  const drivable: DrivableBoat[] = [gozzo];
-  for (const [gx, gz, gy] of [
-    [3428, -440, 3.14], [3430, -454, 3.14], [3432, -468, 3.14], [3434, -482, 3.14], [3436, -496, 3.14], [3438, -510, 3.14], [3440, -524, 3.14], [3442, -538, 3.14],
-  ] as const) {
-    const extra = new Gozzo({ x: gx, z: gz, yaw: gy });
-    scene.add(extra.group); drivable.push(extra);
-  }
-  // external GLB boats, all drivable like the gozzo; trawler/sailboat/speedboat by vinish.dev (CC BY 4.0),
-  // centre-console CC0. Moored along the lungomare quay in front of the town.
-  const EXT: [string, string, number, number, number, number, number, number][] = [
-    // name, url, len, beam, deckY, waterline, x, z  (yaw east along quay for the first of each type)
-    ['peschereccio', 'boats/fishing-boat.glb.b64', 11.9, 4.55, 1.5, 1.3, 3444, -552],
-    ['peschereccio', 'boats/fishing-boat.glb.b64', 11.9, 4.55, 1.5, 1.3, 3446, -566],
-    ['vela', 'boats/sailboat.glb.b64', 8.45, 2.8, 1.1, 1.85, 3448, -580],
-    ['vela', 'boats/sailboat.glb.b64', 8.45, 2.8, 1.1, 1.85, 3450, -594],
-    ['motoscafo', 'boats/speedboat.glb.b64', 6.44, 2.3, 0.8, 0.55, 3452, -608],
-    ['motoscafo', 'boats/speedboat.glb.b64', 6.44, 2.3, 0.8, 0.55, 3454, -622],
-    ['console', 'boats/centre-console.glb.b64', 7.99, 2.57, 0.9, 0.5, 3456, -636],
-    ['console', 'boats/centre-console.glb.b64', 7.99, 2.57, 0.9, 0.5, 3458, -650],
-  ];
-  EXT.forEach(([name, url, len, beam, deckY, wl, x, z], i) => {
-    const b = new ExternalBoat(`${name}-${i}`, { x, z, yaw: 3.14 }, url, len, beam, deckY, wl);
-    scene.add(b.group); drivable.push(b);
+  // trawler, sailboat and speedboat by vinish.dev (CC BY 4.0), centre-console CC0: url, length, beam, deck, waterline
+  const EXT: Record<Exclude<BoatType, 'gozzo'>, [string, number, number, number, number]> = {
+    peschereccio: ['boats/fishing-boat.glb.b64', 11.9, 4.55, 1.5, 1.3],
+    vela: ['boats/sailboat.glb.b64', 8.45, 2.8, 1.1, 1.85],
+    motoscafo: ['boats/speedboat.glb.b64', 6.44, 2.3, 0.8, 0.55],
+    console: ['boats/centre-console.glb.b64', 7.99, 2.57, 0.9, 0.5],
+  };
+  const drivable: DrivableBoat[] = MOORINGS.map((m, i) => {
+    const at = { x: m.x, z: m.z, yaw: m.yaw };
+    const b = m.type === 'gozzo' ? new Gozzo(at, m.quay, `gozzo-${i}`)
+      : new ExternalBoat(`${m.type}-${i}`, at, ...EXT[m.type], m.quay);
+    scene.add(b.group);
+    terrain.decks.set(b.name, b.floors);
+    terrain.colliders.set(b.name, [...b.walls, ...b.circles]);
+    return b;
   });
+  const gozzo = drivable.find((b) => b instanceof Gozzo)!;
   scene.add(walls.group, trees.group, boats.group);
   const heroes = new Heroes(wallMat, daynight.lamps);
   await heroes.init();
