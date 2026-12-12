@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { BIKE, CAM_DIST, CAPRERA, CAPRERA_SPOTS, PULLUP, RACK_BAR, camDistFor, capreraBarbellAt, capreraBikeCadence, capreraCamPose, capreraDoorFront, capreraNear, capreraPedalRate, capreraPullupAt, capreraRerackAt, capreraSpawn, capreraSpot, capreraZone } from './interior';
+import { BIKE, CAM_DIST, CAPRERA, CAPRERA_SPOTS, PULLUP, RACK_BAR, camDistFor, capreraBarbellAt, capreraBikeCadence, capreraCycleSpot, capreraExitAction, capreraCamPose, capreraDoorFront, capreraNear, capreraPedalRate, capreraPullupAt, capreraRerackAt, capreraSpawn, capreraSpot, capreraSpots, capreraZone } from './interior';
 
 describe('Via Caprera 51a interior entry', () => {
   it('puts the door prompt on the street by the corner doors', () => {
@@ -251,5 +251,31 @@ describe('activity framing projection (Danilo: whole character in shot)', () => 
       [1.31, 1.23, 3.79], [1.21, 0.45, 3.79], [1.54, 0.1, 3.79],   // handlebar, flywheel, pedal low
     ]);
     expect(d).toBeGreaterThan(2.7);
+  });
+});
+
+describe('exit always works + overlapping prompt choice (Danilo)', () => {
+  const at = (x: number, z: number) => ({ x: CAPRERA.origin[0] + x, z: CAPRERA.origin[1] + z });
+  it('exit gets him off every equipment in every state, never discarded mid-repetition', () => {
+    expect(capreraExitAction('pullup')).toBe('stop');        // hanging
+    expect(capreraExitAction('bike')).toBe('stop');          // any cadence
+    expect(capreraExitAction('sofa')).toBe('stop');
+    expect(capreraExitAction('rack', 0.4)).toBe('stop');     // still gripping the bar
+    expect(capreraExitAction('rack', RACK_BAR.out)).toBe('rerack');       // ready
+    expect(capreraExitAction('rack', RACK_BAR.out + 5)).toBe('rerack');   // mid-repetition: rerack, not discarded
+    expect(capreraExitAction('rack', RACK_BAR.out + 5, 0.5)).toBe('wait'); // already reracking
+  });
+  it('between sbarra and cyclette both options stay active and selectable', () => {
+    const both = capreraSpots(at(2.16, 3.05));   // midway: in reach of both prompts
+    expect(both.map((s) => s.id).sort()).toEqual(['bike', 'pullup']);
+    // nearest is the default, cycling selects the other, cycling again comes back
+    const first = both[0];
+    const second = capreraCycleSpot(both, first.id)!;
+    expect(second.id).not.toBe(first.id);
+    expect(capreraCycleSpot(both, second.id)?.id).toBe(first.id);
+    expect(capreraCycleSpot(both, null)?.id).toBe(first.id);
+    // at each equipment its own prompt is offered too
+    expect(capreraSpots(at(2.60, 3.02)).map((s) => s.id)).toContain('pullup');
+    expect(capreraSpots(at(1.72, 3.08)).map((s) => s.id)).toContain('bike');
   });
 });

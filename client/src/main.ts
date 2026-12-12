@@ -1049,7 +1049,8 @@ async function main() {
       void interior.interact().then((took) => {
         if (!took && !driving.interact() && editor.active) dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyG' }));
       });
-    } else if (a === 'reload') gunplay.reload();
+    } else if (a === 'choice') interior.cycleChoice();
+    else if (a === 'reload') gunplay.reload();
     else if (a === 'view') character.toggleView();
     else if (a === 'map') toggleMenu();
     else if (a === 'pause') {
