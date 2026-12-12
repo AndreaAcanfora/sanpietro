@@ -14,3 +14,8 @@ assets/models/faro_capo_sandalo/model.glb
 assets/models/via_solferino_palazzo_rosa/model.glb
 assets/models/via_porcile_arredi/model.glb
 assets/models/pizzeria_partenope/model.glb
+# also generated at publish time (pipeline/overrides.py build_generated_models): Le Colonne from
+# assets/src/audit_models.py, Via Caprera 51a and its interior from assets/src/houses/caprera*.json/.b64
+assets/models/le_colonne/model.glb
+assets/models/via_caprera_51a/
+assets/models/via_caprera_51a_interno/
