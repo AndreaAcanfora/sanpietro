@@ -58,18 +58,19 @@ def test_partenope_position():
     assert {"floor": [-15.2, 0.0, -8.8, 18.8], "h": 0.06} in partenope.META["collide"]
     assert {"floor": [-8.8, 0.0, 13.5, 18.8], "h": 0.06} in partenope.META["collide"]
     # six trees in two rows, all shifted south/left (owner photo 2026-12-12): three SMALL
-    # olive-like trees in the front row by the kerb and THREE big whitewashed ficus on the
-    # building side of them, the lower row in the top-down render shifted a further 2 m
-    # south so they stand in front of the other row ("devono essere davanti agli altri"),
-    # the southernmost big one squarely in front of Via Porcile's mouth but clear of the
-    # carriageway (x > -8.8) and the zebra crossing
+    # olive-like trees in the front row by the kerb, in front of the THREE big whitewashed
+    # ficus on the building side of them and a little further left/south (owner
+    # 2026-12-12: palms and big trees stay, "mettere gli alberi piccoli davanti a quelli
+    # grossi quindi un pochino più a sinistra"), the southernmost big one squarely in
+    # front of Via Porcile's mouth but clear of the carriageway (x > -8.8) and the zebra
     assert {"floor": [13.5, 4.9, 24.2, 18.8], "h": 0.06} in partenope.META["collide"]
-    assert partenope.SMALL_TREE_CENTRES_X == (-2.0, 4.0, 10.0)
+    assert partenope.SMALL_TREE_CENTRES_X == (-7.6, -1.6, 4.4)
     assert partenope.BIG_TREE_CENTRES_X == (-7.0, -1.0, 5.0)
-    assert all(sx - bx == 5.0 for sx, bx in zip(partenope.SMALL_TREE_CENTRES_X, partenope.BIG_TREE_CENTRES_X))
+    assert all(abs((bx - sx) - 0.6) < 1e-9 for sx, bx in zip(partenope.SMALL_TREE_CENTRES_X, partenope.BIG_TREE_CENTRES_X))
+    assert partenope.SMALL_TREE_CENTRES_X[0] - 0.85 > partenope.ZEBRA_ROAD_X[1]
     assert partenope.BIG_TREE_CENTRES_X[0] - 1.1 > partenope.ZEBRA_ROAD_X[1]
     beds = [c["box"] for c in partenope.META["collide"] if c.get("top") == 0.22]
-    assert beds == [[x - 0.85, 15.05, x + 0.85, 16.75] for x in partenope.SMALL_TREE_CENTRES_X]
+    assert beds == [[round(x - 0.85, 2), 15.05, round(x + 0.85, 2), 16.75] for x in partenope.SMALL_TREE_CENTRES_X]
     assert [c["box"] for c in partenope.META["collide"] if c.get("top") == 0.3] == [
         [round(x - 1.1, 2), 12.3, round(x + 1.1, 2), 14.5] for x in partenope.BIG_TREE_CENTRES_X]
     # black slatted iron benches facing the sea, with collision (owner photo)

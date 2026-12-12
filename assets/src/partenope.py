@@ -84,18 +84,18 @@ PALM_CENTRES_X = (-1.13, 3.20)
 PALM_CENTRE_Z = 8.6
 
 # Six trees in two rows, all shifted SOUTH (left in the top-down render) as in the owner's
-# photo (2026-12-12: "anche i sei alberi devono essere più a sinistra ... l'albero grosso è
-# davanti alla strada e ne mancano due di alberi grossi che devono essere davanti agli
-# alberi piccoli"): three SMALL slender olive-like trees in the front row by the kerb
-# (thin multi-stems, sparse silvery-green canopy, each centred in a low square concrete
-# bed flush with the slab paving, small shrub at the base), and THREE big whitewashed
-# ficus on the building side of them. The three big trees (the lower row in the top-down
-# render) sit a further 2 m SOUTH (owner correction 2026-12-12: "anche i tre alberi in
-# basso più a sinistra. Devono essere davanti agli altri"), each 5 m south of its small
-# tree, in front of the other row; the southernmost (x=-7.0) stands on the slab squarely
-# in front of Via Porcile's mouth, clear of the carriageway and the zebra crossing, as in
-# the photo foreground.
-SMALL_TREE_CENTRES_X = (-2.0, 4.0, 10.0)
+# photo: three SMALL slender olive-like trees in the front row by the kerb (thin
+# multi-stems, sparse silvery-green canopy, each centred in a low square concrete bed
+# flush with the slab paving, small shrub at the base), and THREE big whitewashed ficus
+# on the building side of them. Palm and big-tree positions are settled (owner
+# 2026-12-12: "la posizione delle palme e degli alberi grossi va bene"); the small trees
+# sit IN FRONT of the big ones, a little further left/south (owner 2026-12-12: "devi solo
+# mettere gli alberi piccoli davanti a quelli grossi quindi un pochino più a sinistra"):
+# each small tree 0.6 m south of its big tree, in the kerb row ahead of it, its bed
+# still clear of Via Porcile's carriageway (x > -8.8). The southernmost big tree
+# (x=-7.0) stands on the slab squarely in front of Via Porcile's mouth, clear of the
+# carriageway and the zebra crossing, as in the photo foreground.
+SMALL_TREE_CENTRES_X = (-7.6, -1.6, 4.4)
 SMALL_TREE_CENTRE_Z = 15.9
 BIG_TREE_CENTRES_X = (-7.0, -1.0, 5.0)
 BIG_TREE_CENTRE_Z = 13.4
@@ -861,11 +861,10 @@ def build() -> Builder:
         leaf_cards(B, x + lean + 1.65 * scale, 4.95 * scale, z - 0.55, 1.2 * scale, 0.85 * scale, 1.2 * scale,
                    260, 0.52, seed * 7 + 3)
 
-    # THREE big whitewashed ficus in front of the three small trees (building side, z=13.4),
-    # the lower row in the top-down render, shifted further south/left so they stand in
-    # front of the other row (owner corrections 2026-12-12): the first stands squarely in
-    # front of Via Porcile's mouth on the slab. They sit well out from the veranda/awning
-    # (z=13.4 against the facade at z=0), each 5 m south of its small tree.
+    # THREE big whitewashed ficus on the building side of the small trees (z=13.4), the
+    # lower row in the top-down render; their positions are settled (owner 2026-12-12).
+    # The first stands squarely in front of Via Porcile's mouth on the slab. They sit
+    # well out from the veranda/awning (z=13.4 against the facade at z=0).
     for i, tx in enumerate(BIG_TREE_CENTRES_X):
         ficus(tx, BIG_TREE_CENTRE_Z, 37 + i * 11, 1.06 - 0.04 * i)
 
@@ -963,9 +962,9 @@ META = {
         {"box": [-8.1, 12.3, -5.9, 14.5], "top": 0.3},   # three big ficus beds, building side of the small row
         {"box": [-2.1, 12.3, 0.1, 14.5], "top": 0.3},
         {"box": [3.9, 12.3, 6.1, 14.5], "top": 0.3},
-        {"box": [-2.85, 15.05, -1.15, 16.75], "top": 0.22},   # three small olive beds, front row
-        {"box": [3.15, 15.05, 4.85, 16.75], "top": 0.22},
-        {"box": [9.15, 15.05, 10.85, 16.75], "top": 0.22},
+        {"box": [-8.45, 15.05, -6.75, 16.75], "top": 0.22},   # three small olive beds, in front of the big ficus
+        {"box": [-2.45, 15.05, -0.75, 16.75], "top": 0.22},
+        {"box": [3.55, 15.05, 5.25, 16.75], "top": 0.22},
         {"box": [-7.95, 10.2, -6.05, 11.0], "top": 0.95},   # black iron benches
         {"box": [9.65, 12.3, 11.55, 13.1], "top": 0.95},
     ],
