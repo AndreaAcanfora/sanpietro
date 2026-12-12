@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import type { PoseMsg, Sync } from './sync';
 import { decodePose, encodePose } from './posewire';
+import { STUN as ICE_STUN } from './ice';
 
 const FULL = 2.5;        // metres: full volume within this
 const HEAR = 12;         // fades out gradually to silence here (a normal voice in a square)
 const LINK = 16;         // open a connection a little before (no delay when walking up), close beyond CLOSE
 const CLOSE = 20;
-const STUN: RTCIceServer[] = [{ urls: 'stun:stun.cloudflare.com:3478' }, { urls: 'stun:stun.l.google.com:19302' }];
+const STUN = ICE_STUN as RTCIceServer[];   // the public STUN pair (ice.ts), until the server's list arrives
 
 /** iPhone/iPad (also iPads reporting as Macs): their Safari silences WebAudio with the ring
  *  switch and is unreliable feeding a remote WebRTC stream into WebAudio, so there the voice

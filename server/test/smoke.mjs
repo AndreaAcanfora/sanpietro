@@ -1,5 +1,8 @@
 // Smoke test of the shared world server: run `npx wrangler dev --port 8788` with ADMIN_TOKEN in .dev.vars and a fresh
 // state, then `ADMIN_TOKEN=… node test/smoke.mjs`. Checks admin auth, limits, pose checks, revert by address, compact.
+// The voice relay checks need wrangler dev started with a test TURN key pointing at the fake Cloudflare this script
+// runs on port 8797: --var TURN_KEY_ID:test-key --var TURN_API_TOKEN:test-token --var TURN_API_URL:http://127.0.0.1:8797
+import { createServer } from 'node:http';
 const BASE = process.env.SYNC_HTTP ?? 'http://localhost:8788';
 const WS = BASE.replace(/^http/, 'ws') + '/ws';
 const TOKEN = process.env.ADMIN_TOKEN ?? 'test-token-123';
@@ -257,6 +260,42 @@ rb.ws.send(JSON.stringify({ t: 'shot', o: [12, 3.5, 10], e: [10, 3.5, 10] }));
 await sleep(300);
 check('peaceful player cannot shoot', ra.msgs.filter((m) => m.t === 'shot').length === shotsBefore);
 ra.ws.close(); rb.ws.close();
+
+// voice relay: GET /ice is public and STUN only; the TURN credentials go to players on the island, over the WebSocket
+const turnCalls = [];
+const fakeCloudflare = createServer((req, res) => {
+  turnCalls.push({ url: req.url, auth: req.headers.authorization });
+  res.setHeader('Content-Type', 'application/json');
+  res.end(JSON.stringify({ iceServers: [{ urls: ['stun:stun.cloudflare.com:3478'] },
+    { urls: ['turn:turn.cloudflare.com:3478?transport=udp'], username: 'fake-user', credential: 'fake-pass' }] }));
+});
+await new Promise((ok) => fakeCloudflare.listen(8797, '127.0.0.1', ok));
+const relayIn = (list) => Array.isArray(list) && list.some((s) => [].concat(s.urls).some((u) => u.startsWith('turn')));
+const iceHttp = await (await fetch(`${BASE}/ice`)).json();
+check('GET /ice: STUN only', Array.isArray(iceHttp.iceServers) && iceHttp.iceServers.length > 0 && !relayIn(iceHttp.iceServers), JSON.stringify(iceHttp));
+const stranger = await new Promise((resolve, reject) => {          // connected, never said hello
+  const ws = new WebSocket(WS); const msgs = [];
+  ws.onmessage = (e) => typeof e.data === 'string' && msgs.push(JSON.parse(e.data));
+  ws.onopen = () => resolve({ ws, msgs }); ws.onerror = () => reject(new Error('ws error'));
+});
+stranger.ws.send(JSON.stringify({ t: 'ice' }));
+watcher.ws.send(JSON.stringify({ t: 'ice' }));
+await sleep(600);
+const iceOf = (c) => c.msgs.filter((m) => m.t === 'ice').pop();
+check('ice before hello: no relay', iceOf(stranger) && !relayIn(iceOf(stranger).iceServers), JSON.stringify(iceOf(stranger)));
+check('ice for a player: the relay (start wrangler dev with the test TURN key)', relayIn(iceOf(watcher)?.iceServers)
+  && turnCalls.length === 1 && turnCalls[0].auth === 'Bearer test-token' && turnCalls[0].url.includes('/v1/turn/keys/test-key/'),
+  JSON.stringify({ ice: iceOf(watcher), calls: turnCalls }));
+const other = await open('other');                                // another player
+await sleep(300);
+watcher.msgs.length = 0;
+watcher.ws.send(JSON.stringify({ t: 'ice' }));                      // again at once: limited
+other.ws.send(JSON.stringify({ t: 'ice' }));                        // the same credentials, not minted again
+await sleep(500);
+check('ice again within 10 s: no relay', iceOf(watcher) && !relayIn(iceOf(watcher).iceServers), JSON.stringify(iceOf(watcher)));
+check('one set of credentials for everybody', relayIn(iceOf(other)?.iceServers) && turnCalls.length === 1, JSON.stringify({ calls: turnCalls.length, other: iceOf(other) }));
+stranger.ws.close(); other.ws.close();
+fakeCloudflare.close();
 
 for (const c of [adm, v, v2, watcher]) c.ws.close();
 console.log(results.join('\n'));

@@ -697,10 +697,12 @@ async function main() {
   let drive: Driving | undefined;
   let nav: Navigator | undefined;
   let gamepads: Gamepads | undefined;
+  let caprera: CapreraInterior | undefined;
   const gunplay = new Gunplay({
     player, character, camera, world: terrain, fx: shotFx, audio: gunAudio, others, touch,
-    busy: () => editor.active || !menu.hidden || !!editor.carryInfo() || !!drive?.busy,
+    busy: () => editor.active || !menu.hidden || !!editor.carryInfo() || !!drive?.busy || !!caprera?.actionActive,
     onUse: () => cancelEmote(true),
+    onAction: () => caprera?.action() ?? false,
     net: sync ? {
       get id() { return sync.id; },
       shot: (o, e, hit) => sync.shot(o, e, hit),
@@ -729,6 +731,7 @@ async function main() {
   // Via Caprera 51a: F by the doors enters Danilo's room, F by its door leaves (interior.ts)
   const interior = new CapreraInterior({ player, models: community, scene, touch, terrain, character,
     outside: () => [terrain.group, buildings, walls.group, trees.group, heroes.group, propInstances.group, islandLamps.group, fleet.group] });
+  caprera = interior;
   boatDrive = new GozzoDrive(drivable, {
     player, camera, heightAt: (x, z) => terrain.heightAt(x, z),
     sync: (b) => { terrain.decks.set(b.name, b.floors); terrain.colliders.set(b.name, [...b.walls, ...b.circles]); },
@@ -1229,6 +1232,7 @@ async function main() {
       if (driving.driving && pad.drive.handbrake && driving.car && Math.abs(driving.car.speed) > 3) gamepads?.rumble(0.25, 90);
     }
     updateEmote();
+    gunplay.actionMode = interior.actionActive;
     gunplay.update(dt);
     player.update(dt);
     interior.update();

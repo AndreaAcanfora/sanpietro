@@ -96,7 +96,7 @@ describe('animations made in code', () => {
   it('every clip moves every bone, with finite values', () => {
     const clips = extraClips(rig());
     expect(clips.map((c) => c.name).sort()).toEqual(['car_close', 'car_close_r', 'car_enter', 'car_enter_r', 'car_hotwire', 'car_open',
-      'car_open_r', 'car_sit', 'car_sit_r', 'car_slide', 'car_smash', 'car_smash_r', 'die', 'dive', 'emote_dance', 'emote_pedal', 'emote_point', 'emote_sit', 'emote_sit_ground', 'emote_squat', 'emote_wave', 'fall', 'land', 'rise', 'swim', 'tread']);
+      'car_open_r', 'car_sit', 'car_sit_r', 'car_slide', 'car_smash', 'car_smash_r', 'die', 'dive', 'emote_dance', 'emote_hang', 'emote_pedal', 'emote_point', 'emote_pullup', 'emote_sit', 'emote_sit_ground', 'emote_squat', 'emote_unrack', 'emote_wave', 'fall', 'land', 'rise', 'swim', 'tread']);
     for (const c of clips) {
       expect(c.tracks.filter((t) => t.name.endsWith('.quaternion'))).toHaveLength(BONES.length);
       for (const t of c.tracks) expect([...t.values].every(Number.isFinite)).toBe(true);

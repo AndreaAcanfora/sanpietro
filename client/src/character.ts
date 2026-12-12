@@ -5,7 +5,7 @@ import { MUZZLE, pistol } from './weapon';
 import { Mode } from './player';
 import { loadTemplate, type CharacterTemplate } from './characters';
 import type { Ground, Player } from './player';
-import { camDistFor } from './interior';
+import { camDistFor, capreraCamPose, type CapreraCam } from './interior';
 
 const EYE = 1.7;
 
@@ -34,6 +34,10 @@ export class Character {
   /** automatic first person in tight indoor zones (stanzino/bathroom, interior.ts sets this):
    *  the model hides and the camera stays at the eyes, whatever thirdPerson says */
   firstPersonAuto = false;
+  /** an indoor activity camera (interior.ts): squat/sofa framed whole from in front-side,
+   *  sofaFirst = the seated character's eyes; activityHeading is where he faces meanwhile */
+  activityCam: CapreraCam = null;
+  activityHeading = 0;
   private last = new THREE.Vector3();
   private speed = 0;
   private camDist = 3.4;
@@ -130,7 +134,23 @@ export class Character {
     const kz = Math.min(1, dt * 10);
     const fov = aimed ? this.baseFov * 0.72 : this.indoor ? this.baseFov * 1.06 : this.baseFov;
     if (Math.abs(this.camera.fov - fov) > 0.01) { this.camera.fov += (fov - this.camera.fov) * kz; this.camera.updateProjectionMatrix(); }
+    if (this.activityCam === 'sofaFirst') {
+      // his seated eyes towards the TV; mouse/arrows still look around from there
+      const pose = capreraCamPose('sofaFirst', p.pos, this.activityHeading);
+      this.camera.position.set(...pose.cam);
+      this.camera.rotation.set(p.pitch, p.yaw, 0, 'YXZ');
+      return;
+    }
     if (!show) return;
+    if (this.activityCam) {
+      // whole character in shot from in front-side inside the room (Danilo), easing into the frame
+      const pose = capreraCamPose(this.activityCam, p.pos, this.activityHeading);
+      const cam = new THREE.Vector3(...pose.cam);
+      if (this.indoor) cam.y = Math.min(cam.y, this.indoorCeilingY - 0.25);
+      this.camera.position.lerp(cam, Math.min(1, dt * 5));
+      this.camera.lookAt(new THREE.Vector3(...pose.target));
+      return;
+    }
     this.camDist += (camDistFor(this.indoor, aimed, this.dead) - this.camDist) * kz;
     this.shoulder += ((aimed ? 0.72 : this.indoor ? 0.32 : 0.45) - this.shoulder) * kz;
     // camera: orbit behind the shoulders, a little to the right, never under the ground

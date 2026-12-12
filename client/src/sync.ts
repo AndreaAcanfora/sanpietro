@@ -1,6 +1,7 @@
 import type { Edits, Op } from './edits';
 import { cleanCar, cleanLeft, type CarPose, type LeftCar } from './car/steal';
 import { cleanBoat, type LeftBoat } from './boatsave';
+import { cleanIce, STUN, type IceServer } from './ice';
 import { cleanRide, type BoardRefusal, type RidePose, type Seat } from './car/seats';
 import { decodePose, encodePose } from './posewire';
 
@@ -118,6 +119,8 @@ export class Sync {
   onBoats?: (list: LeftBoat[], full?: boolean) => void;
   /** the boats left where they are, as the server last said (the list can come before the game is listening) */
   boats = new Map<string, LeftBoat>();
+  /** answers awaited to { t:'ice' } (iceServers) */
+  private icePending: ((list: IceServer[]) => void)[] = [];
   /** the server answered our request for a passenger seat (car/seats.ts): the seat, or why not */
   onSeat?: (ok: boolean, car: string, seat?: Seat, why?: BoardRefusal) => void;
   /** who the passengers of a car are now (the server assigns the seats) */
@@ -236,6 +239,7 @@ export class Sync {
           this.onBoats?.(list, true); break;
         }
         case 'boat': { const b = cleanBoat(m); if (b) { this.boats.set(b.id, b); this.onBoats?.([b]); } break; }
+        case 'ice': { const list = cleanIce(m.iceServers); for (const f of this.icePending.splice(0)) f(list); break; }
         case 'seat': this.onSeat?.(!!m.ok, (m.car as string) ?? '', m.seat as Seat | undefined, m.why as BoardRefusal | undefined); break;
         case 'seats': {
           const list = (Array.isArray(m.list) ? m.list : [])
@@ -276,20 +280,20 @@ export class Sync {
   setPeaceful(on: boolean) { this.peaceful = on; if (this.connected) this.ws!.send(JSON.stringify({ t: 'peace', on })); }
   rtc(to: string, data: unknown) { if (this.connected) this.ws!.send(JSON.stringify({ t: 'rtc', to, data })); }
   /**
-   * The ICE servers for voice chat, from the game server (GET /ice): STUN always, plus a TURN
-   * relay with short-lived credentials when one is configured there. Without the relay, two
-   * phones on mobile data often cannot connect directly at all (voice.ts). An older server
-   * without /ice, or any failure, leaves the plain STUN pair.
+   * The ICE servers for voice chat, asked over this connection ({ t:'ice' }): STUN always, plus the TURN relay with
+   * short-lived credentials when the server has a key (client/src/ice.ts). The server gives the relay only to
+   * players connected to it, never through a public URL. Without the relay, two phones on mobile data often cannot
+   * connect directly at all (voice.ts). Not connected, an older server that does not answer, or anything malformed:
+   * the plain STUN pair.
    */
-  async iceServers(): Promise<RTCIceServer[]> {
-    const stun: RTCIceServer[] = [{ urls: 'stun:stun.cloudflare.com:3478' }, { urls: 'stun:stun.l.google.com:19302' }];
-    try {
-      const base = this.url.replace(/^ws(s?):\/\//, 'http$1://').replace(/\/ws\/?(\?.*)?$/, '');
-      const r = await fetch(`${base}/ice`);
-      if (!r.ok) return stun;
-      const data = await r.json() as { iceServers?: RTCIceServer[] };
-      return Array.isArray(data.iceServers) && data.iceServers.length ? data.iceServers : stun;
-    } catch { return stun; }
+  iceServers(timeoutMs = 5000): Promise<RTCIceServer[]> {
+    if (!this.connected) return Promise.resolve(STUN as RTCIceServer[]);
+    return new Promise((done) => {
+      const got = (list: IceServer[]) => { clearTimeout(timer); done((list.length ? list : STUN) as RTCIceServer[]); };
+      const timer = setTimeout(() => { this.icePending = this.icePending.filter((f) => f !== got); done(STUN as RTCIceServer[]); }, timeoutMs);
+      this.icePending.push(got);
+      this.ws!.send(JSON.stringify({ t: 'ice' }));
+    });
   }
   chat(text: string) { if (this.connected) this.ws!.send(JSON.stringify({ t: 'chat', text })); }
   /** a shot from o to e; hit: the player it hit and where */

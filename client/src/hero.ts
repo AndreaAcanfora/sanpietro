@@ -535,7 +535,10 @@ export class Heroes {
     // terrace go too (owner correction, 2026-12-12): they blocked the facade. Removed from the
     // hero source too; this filter only covers world releases built before that, and drops the
     // trunk colliders with the trees.
-    const goneTrees: [number, number][] = [[3432.37, -707.8], [3433.38, -713.6], [3434.39, -719.4], [3435.89, -725.2]];
+    const goneTrees: [number, number][] = [[3432.37, -707.8], [3433.38, -713.6], [3434.39, -719.4], [3435.89, -725.2],
+      // Bar Napoleone's four big ficus move onto the Partenope row line (built by that model in
+      // square beds) and the z=-678.8 tree stood in Via Garibaldi's sanpietrini mouth (owner 2026-12-12)
+      [3431.35, -702.0], [3429.35, -696.2], [3426.84, -690.4], [3424.36, -684.6], [3422.27, -678.8]];
     for (const h of this.heroes) {
       h.trees = h.trees.filter((t) => goneTrees.every(([x, z]) => Math.hypot(t.x - x, t.z - z) > 1.5));
     }
