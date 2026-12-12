@@ -138,9 +138,9 @@ def test_bike_specs_match_the_models():
 
 def test_two_wheelers_take_a_few_places():
     d = json.loads(ov.PARKING.read_text())
-    bikes = [c for c in d["cars"] if c["kind"] in ov.BIKE_CLASSES]
+    bikes = [c for c in d["cars"] if c["kind"] in ov.BIKE_CLASSES and c["source"] == "dbgt"]
     cars = [c for c in d["cars"] if c["kind"] in ov.CAR_CLASSES]
-    # far fewer than the cars, along many streets
+    # far fewer than the cars, along many streets (the old town's and the models' stalls are other tests')
     assert 25 < len(bikes) < len(cars) / 15
     assert len({c["street"] for c in bikes}) > 15
     # the same every time, and none taken twice: the cars they replaced are gone, the places left to cars are those
@@ -165,6 +165,90 @@ def test_two_wheelers_take_a_few_places():
         kerb = 10.0 + sp.SIZES["tonda"][1] / 2 + sp.KERB_GAP
         rear = b["x"] - f[0] * sp.BIKE_SIZES[b["kind"]][0] / 2
         assert abs(kerb - rear - sp.KERB_GAP) < 0.05
+
+
+def street(houses_n=True):
+    """a test street, east-west: 8 m wide from z 0 to 8, between two rows of houses (12 m deep), and a 3.6 m lane
+    north from its middle, between houses too; the old town's helpers on it"""
+    from shapely.geometry import box
+    from shapely.ops import unary_union
+    streets = unary_union([box(0, 0, 200, 8), box(96.4, -60, 100, 0)])
+    houses = unary_union([box(0, 8, 200, 20), box(0, -12, 96.4, 0), box(100, -12, 200, 0),
+                          box(84.4, -60, 96.4, -12), box(100, -60, 112, -12)])
+    return streets, houses
+
+
+def test_old_town_two_wheelers_along_the_house_fronts():
+    from shapely.geometry import Point
+    streets, houses = street()
+    flat = lambda x, z: 0.0  # noqa: E731
+    bikes = sp.old_town(streets, houses, [], [], flat)
+    assert bikes == sp.old_town(streets, houses, [], [], flat)              # the same every time
+    assert len(bikes) > 12 and all(b["source"] == "oldtown" and b["id"].startswith("ot") for b in bikes)
+    assert len({b["id"] for b in bikes}) == len(bikes) and ov.validate_parking(doc(bikes)) == []
+    wide = [b for b in bikes if b["z"] > 0]
+    lane = [b for b in bikes if b["z"] < -1]
+    assert wide and lane
+    for b in bikes:
+        L, W = sp.BIKE_SIZES[b["kind"]]
+        fp = sp.footprint(b["x"], b["z"], b["yaw"], L, W)
+        assert streets.contains(fp) and fp.distance(houses) > 0.15
+        f = (-math.sin(b["yaw"]), -math.cos(b["yaw"]))
+        right = (math.cos(b["yaw"]), -math.sin(b["yaw"]))
+        if b in wide:
+            # the 8 m street: square to the nearer front, the rear by it, the nose out to the street
+            out = 1.0 if b["z"] < 4 else -1.0
+            assert f[1] * out > 0.99
+            rear = b["z"] - f[1] * L / 2
+            assert abs(min(rear, 8 - rear) - sp.OT_WALL) < 0.05
+        else:
+            # the 3.6 m lane: along the front, which is on its right, the street left free beside it
+            assert abs(f[0]) < 0.05
+            side = b["x"] + right[0] * (W / 2 + sp.OT_WALL)
+            assert min(abs(side - 96.4), abs(side - 100)) < 0.05
+    # the groups spread out: a few metres apart in a group, else OT_EVERY
+    pts = [Point(b["x"], b["z"]) for b in bikes]
+    gaps = [a.distance(c) for i, a in enumerate(pts) for c in pts[i + 1:]]
+    assert all(g < 6 or g > sp.OT_EVERY - 6 for g in gaps)
+
+
+def test_old_town_two_wheelers_keep_clear():
+    from shapely.geometry import box
+    streets, houses = street()
+    flat = lambda x, z: 0.0  # noqa: E731
+    # nothing under a prop, a car or a model; nothing on a steep street; none where the street is all taken
+    blocked = box(0, -1, 200, 3)
+    bikes = sp.old_town(streets, houses, [blocked], [], flat)
+    assert bikes and all(not sp.footprint(b["x"], b["z"], b["yaw"], *sp.BIKE_SIZES[b["kind"]]).intersects(blocked)
+                         for b in bikes)
+    cars = [{"id": f"c{i}", "kind": "tonda", "colour": "#eceeee", "x": 5.0 + 5 * i, "z": 6.7, "yaw": 1.5708,
+             "source": "dbgt"} for i in range(39)]
+    car_shapes = [sp.footprint(c["x"], c["z"], c["yaw"], *sp.SIZES["tonda"]) for c in cars]
+    for b in sp.old_town(streets, houses, [], cars, flat):
+        fp = sp.footprint(b["x"], b["z"], b["yaw"], *sp.BIKE_SIZES[b["kind"]])
+        assert not any(fp.intersects(c) for c in car_shapes)
+    assert sp.old_town(streets, houses, [], [], lambda x, z: 0.2 * x) == []        # 20 % along the street and lane
+    assert sp.old_town(streets, houses, [], [], lambda x, z: 0.2 * (x + z)) == []
+
+
+def test_the_old_town_and_napoleone_two_wheelers_are_in_the_file():
+    d = json.loads(ov.PARKING.read_text())
+    town = [c for c in d["cars"] if c["source"] == "oldtown"]
+    # at least 250, of many colours, in every part of the old town (north to south), scooters the most
+    assert len(town) >= 250 and len({c["colour"] for c in town}) >= 15
+    assert min(c["z"] for c in town) < -900 and max(c["z"] for c in town) > -300
+    assert sum(c["kind"] == "scooter" for c in town) > sum(c["kind"] == "moto" for c in town)
+    # Bar Napoleone's scooter bay holds the drivable ones, where the model drew its own before
+    stalls = [c for c in d["cars"] if c["source"] == "model"]
+    assert stalls == sp.model_stalls() and len(stalls) == 4
+    m = json.loads((ov.MODELS / "bar_napoleone_palazzo" / "model.json").read_text())
+    for c in stalls:
+        dx, dz = c["x"] - m["x"], c["z"] - m["z"]
+        x = dx * math.cos(m["yaw"]) - dz * math.sin(m["yaw"])        # back in the model's frame
+        z = dx * math.sin(m["yaw"]) + dz * math.cos(m["yaw"])
+        assert -40.2 < x < -13.8 and 0 < z - (17.5 + 0.0752 * x) < 4.9       # in the bay (napoleone.PARKING_*)
+        f = (-math.sin(c["yaw"] - m["yaw"]), -math.cos(c["yaw"] - m["yaw"]))
+        assert f[1] > 0.6                                                     # nose out, away from the kerb
 
 
 def test_the_seafront_stalls():

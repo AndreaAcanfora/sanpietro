@@ -12,6 +12,18 @@
   {
    "photo": "ortho:Regione Sardegna, volo costa 2022 (raster:Mosaico_ortofoto_costa_2022, 10 cm/px)",
    "note": "cars with source 'ortho': the stalls on the sea side of the Lungomare, their kerb, slant and spacing"
+  },
+  {
+   "photo": "ppr:Regione Sardegna, Piano Paesaggistico Regionale, centri di antica e prima formazione (centri_antica_prima_formaz_rev), Carloforte",
+   "note": "two-wheelers with source 'oldtown': the old town's streets (the heroes of pipeline/heroes/src/centro_storico.py), along the house fronts"
+  },
+  {
+   "photo": "osm:building outlines of the game (OpenStreetMap contributors, ODbL)",
+   "note": "two-wheelers with source 'oldtown': the house fronts they park against"
+  },
+  {
+   "photo": "survey:video by the repository owner, Bar Napoleone and bank, 2026-12-12",
+   "note": "two-wheelers with source 'model': the stalls of the scooter bay of assets/src/napoleone.py"
   }
  ],
  "license": "CC BY-SA 4.0",
@@ -12772,6 +12784,3116 @@
    "street": "Strada Senza Nome Es_Amm_9669",
    "source": "dbgt",
    "id": "dffceb2c"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#ad1f2b",
+   "x": 3431.6,
+   "z": -680.38,
+   "yaw": -1.2585,
+   "street": "Bar Napoleone and Intesa Sanpaolo bank palazzo, lungomare, with dehors",
+   "source": "model",
+   "id": "napoleone1"
+  },
+  {
+   "kind": "moto",
+   "colour": "#1a7075",
+   "x": 3432.73,
+   "z": -682.94,
+   "yaw": -1.3185,
+   "street": "Bar Napoleone and Intesa Sanpaolo bank palazzo, lungomare, with dehors",
+   "source": "model",
+   "id": "napoleone2"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#2e4a6b",
+   "x": 3433.87,
+   "z": -685.51,
+   "yaw": -1.3085,
+   "street": "Bar Napoleone and Intesa Sanpaolo bank palazzo, lungomare, with dehors",
+   "source": "model",
+   "id": "napoleone3"
+  },
+  {
+   "kind": "moto",
+   "colour": "#4a4e52",
+   "x": 3435.0,
+   "z": -688.08,
+   "yaw": -1.2485,
+   "street": "Bar Napoleone and Intesa Sanpaolo bank palazzo, lungomare, with dehors",
+   "source": "model",
+   "id": "napoleone4"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#eceeee",
+   "x": 3187.35,
+   "z": -602.82,
+   "yaw": -1.7368,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot0077f508"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#1f4d3a",
+   "x": 3378.7,
+   "z": -714.82,
+   "yaw": -3.025,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otda967ef0"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#b8bcbf",
+   "x": 3379.85,
+   "z": -714.86,
+   "yaw": 3.0824,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot1c205772"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#9fc9c0",
+   "x": 3251.48,
+   "z": -606.31,
+   "yaw": 3.056,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot65061062"
+  },
+  {
+   "kind": "moto",
+   "colour": "#c0392b",
+   "x": 3167.26,
+   "z": -568.0,
+   "yaw": 2.8459,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otaf88f897"
+  },
+  {
+   "kind": "moto",
+   "colour": "#1f2124",
+   "x": 3166.4,
+   "z": -565.34,
+   "yaw": 2.8253,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot47e2e9c7"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#9fc9c0",
+   "x": 3338.58,
+   "z": -453.64,
+   "yaw": 1.4851,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot3dde45a7"
+  },
+  {
+   "kind": "moto",
+   "colour": "#c0392b",
+   "x": 3311.24,
+   "z": -466.22,
+   "yaw": -0.1199,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otc1c10c72"
+  },
+  {
+   "kind": "moto",
+   "colour": "#eceeee",
+   "x": 3236.23,
+   "z": -763.59,
+   "yaw": -0.2652,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot2ce74836"
+  },
+  {
+   "kind": "moto",
+   "colour": "#7d1d22",
+   "x": 3235.1,
+   "z": -763.81,
+   "yaw": -0.1694,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot16bb2b14"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#b8bcbf",
+   "x": 3400.11,
+   "z": -752.75,
+   "yaw": -0.1083,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot67c5268a"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#6e1a23",
+   "x": 3292.75,
+   "z": -606.69,
+   "yaw": 3.0624,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otbdd93c7e"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#9fc9c0",
+   "x": 3230.88,
+   "z": -786.9,
+   "yaw": 0.1615,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot52f6287b"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#7fb3d5",
+   "x": 3229.73,
+   "z": -786.8,
+   "yaw": 0.0346,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ota75c6e08"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#b3261e",
+   "x": 3228.58,
+   "z": -786.7,
+   "yaw": 0.109,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot57641878"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#9fc9c0",
+   "x": 3347.91,
+   "z": -547.27,
+   "yaw": 3.03,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otbaf7a46b"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#6b8f3e",
+   "x": 3349.04,
+   "z": -547.04,
+   "yaw": 2.913,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot41143b17"
+  },
+  {
+   "kind": "moto",
+   "colour": "#eceeee",
+   "x": 3229.22,
+   "z": -832.33,
+   "yaw": -1.4729,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otee5e0e44"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#e6d8b5",
+   "x": 3277.69,
+   "z": -721.35,
+   "yaw": 1.6986,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot389b0a8a"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#9fc9c0",
+   "x": 3247.26,
+   "z": -824.14,
+   "yaw": 1.5518,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot1f20ce06"
+  },
+  {
+   "kind": "moto",
+   "colour": "#eceeee",
+   "x": 3247.11,
+   "z": -822.99,
+   "yaw": 1.6094,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot29b0e44c"
+  },
+  {
+   "kind": "moto",
+   "colour": "#eceeee",
+   "x": 3220.63,
+   "z": -637.04,
+   "yaw": -1.23,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otbdbb173f"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#eceeee",
+   "x": 3319.28,
+   "z": -600.62,
+   "yaw": 2.9405,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot110dbf13"
+  },
+  {
+   "kind": "moto",
+   "colour": "#eceeee",
+   "x": 3320.34,
+   "z": -600.16,
+   "yaw": 2.9406,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot0628d753"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#9fc9c0",
+   "x": 3241.6,
+   "z": -512.34,
+   "yaw": 3.028,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otb2f16c53"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#2c4a7a",
+   "x": 3441.33,
+   "z": -792.68,
+   "yaw": -0.3894,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ote5452eb2"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#d8a0a8",
+   "x": 3342.41,
+   "z": -854.98,
+   "yaw": -2.6588,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otc07502f1"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#2c4a7a",
+   "x": 3296.26,
+   "z": -570.07,
+   "yaw": 2.9603,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot07b7b02a"
+  },
+  {
+   "kind": "moto",
+   "colour": "#eceeee",
+   "x": 3178.87,
+   "z": -645.99,
+   "yaw": 0.1522,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot519dfd1b"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#e6d8b5",
+   "x": 3177.78,
+   "z": -645.6,
+   "yaw": 0.2011,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot1afc7723"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#4a4e52",
+   "x": 3176.65,
+   "z": -645.36,
+   "yaw": 0.2365,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot5cc39d71"
+  },
+  {
+   "kind": "moto",
+   "colour": "#1d3557",
+   "x": 3452.04,
+   "z": -814.53,
+   "yaw": -0.4481,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot07c382db"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#eceeee",
+   "x": 3079.68,
+   "z": -555.58,
+   "yaw": 0.9771,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot52109270"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#e6d8b5",
+   "x": 3105.77,
+   "z": -616.77,
+   "yaw": 1.8834,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot43b5d57b"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#6e1a23",
+   "x": 3329.29,
+   "z": -399.06,
+   "yaw": 1.3881,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot58d12692"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#b3261e",
+   "x": 3329.08,
+   "z": -397.92,
+   "yaw": 1.3933,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot9b803505"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#4a4e52",
+   "x": 3319.19,
+   "z": -323.31,
+   "yaw": -0.0579,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otd4aafaa6"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#e6d8b5",
+   "x": 3324.35,
+   "z": -552.07,
+   "yaw": 2.3065,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot7bb7ebdd"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#6b8f3e",
+   "x": 3171.27,
+   "z": -373.3,
+   "yaw": 2.7642,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot36a47ff4"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#9fc9c0",
+   "x": 3305.2,
+   "z": -815.59,
+   "yaw": 3.1079,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otb90f9248"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#9fc9c0",
+   "x": 3453.3,
+   "z": -891.38,
+   "yaw": -0.7299,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otd2f17f83"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#2c4a7a",
+   "x": 3452.38,
+   "z": -892.07,
+   "yaw": -0.6812,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otb4972206"
+  },
+  {
+   "kind": "moto",
+   "colour": "#eceeee",
+   "x": 3423.22,
+   "z": -856.18,
+   "yaw": -2.0648,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otd3037d4c"
+  },
+  {
+   "kind": "moto",
+   "colour": "#3a7d44",
+   "x": 3091.56,
+   "z": -543.54,
+   "yaw": -2.1797,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot86a29ef9"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#d8a0a8",
+   "x": 3283.63,
+   "z": -509.18,
+   "yaw": 2.96,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot5eea749b"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#1f4d3a",
+   "x": 3368.4,
+   "z": -826.5,
+   "yaw": -2.6742,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otf499ee19"
+  },
+  {
+   "kind": "moto",
+   "colour": "#3a7d44",
+   "x": 3369.48,
+   "z": -826.94,
+   "yaw": -2.669,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot3a2a3644"
+  },
+  {
+   "kind": "moto",
+   "colour": "#1f2124",
+   "x": 3314.44,
+   "z": -516.91,
+   "yaw": -1.7158,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otd990219f"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#b3261e",
+   "x": 3317.03,
+   "z": -516.43,
+   "yaw": -1.7588,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otbd0b80a6"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#e6d8b5",
+   "x": 3352.54,
+   "z": -384.54,
+   "yaw": 2.6894,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot85f6dc92"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#6e1a23",
+   "x": 3353.6,
+   "z": -384.12,
+   "yaw": 2.8007,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ota2324c4e"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#b3261e",
+   "x": 3234.66,
+   "z": -420.22,
+   "yaw": -0.3566,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot5258b1d8"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#b3261e",
+   "x": 3233.59,
+   "z": -420.65,
+   "yaw": -0.4508,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot606f675e"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#b3261e",
+   "x": 3232.53,
+   "z": -421.08,
+   "yaw": -0.4583,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot173bc7bd"
+  },
+  {
+   "kind": "moto",
+   "colour": "#d35400",
+   "x": 3102.21,
+   "z": -647.77,
+   "yaw": 1.3408,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot2181ae84"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#2c4a7a",
+   "x": 3186.74,
+   "z": -416.89,
+   "yaw": -0.3721,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otfae723e7"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#1f2124",
+   "x": 3185.67,
+   "z": -417.31,
+   "yaw": -0.3341,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot79d577ab"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#6b8f3e",
+   "x": 3307.56,
+   "z": -396.16,
+   "yaw": 2.8749,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot8647edf1"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#e8c547",
+   "x": 3308.63,
+   "z": -395.76,
+   "yaw": 2.8504,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otc8129bde"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#1f2124",
+   "x": 3309.71,
+   "z": -395.35,
+   "yaw": 2.8252,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ote1a6de97"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#2c4a7a",
+   "x": 3313.63,
+   "z": -844.23,
+   "yaw": -2.6768,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot6c37d086"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#e6d8b5",
+   "x": 3396.94,
+   "z": -933.14,
+   "yaw": -2.4559,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot0d666ceb"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#e6d8b5",
+   "x": 3397.88,
+   "z": -933.8,
+   "yaw": -2.5227,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot9f507df6"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#1f2124",
+   "x": 3247.61,
+   "z": -397.26,
+   "yaw": 2.7728,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otcb3b30c1"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#b3261e",
+   "x": 3248.67,
+   "z": -396.83,
+   "yaw": 2.778,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot6c278ea6"
+  },
+  {
+   "kind": "moto",
+   "colour": "#7d1d22",
+   "x": 3373.32,
+   "z": -867.04,
+   "yaw": 1.8872,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot60c31c82"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#2c4a7a",
+   "x": 3373.85,
+   "z": -866.01,
+   "yaw": 1.8875,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otdb69d54f"
+  },
+  {
+   "kind": "moto",
+   "colour": "#1d3557",
+   "x": 3374.09,
+   "z": -864.87,
+   "yaw": 1.9375,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otac7d58d2"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#1f2124",
+   "x": 3338.97,
+   "z": -476.08,
+   "yaw": -1.6717,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot5c8ce804"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#9fc9c0",
+   "x": 3339.19,
+   "z": -477.21,
+   "yaw": -1.748,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot8e3071ff"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#9fc9c0",
+   "x": 3195.43,
+   "z": -448.26,
+   "yaw": 2.6291,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot298826dd"
+  },
+  {
+   "kind": "moto",
+   "colour": "#c0392b",
+   "x": 3195.68,
+   "z": -689.11,
+   "yaw": 1.5589,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot978f2dfe"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#9fc9c0",
+   "x": 3137.1,
+   "z": -745.72,
+   "yaw": 0.9696,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot75a97c1d"
+  },
+  {
+   "kind": "moto",
+   "colour": "#1f2124",
+   "x": 3136.31,
+   "z": -744.87,
+   "yaw": 0.9556,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otee2b13b9"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#e6d8b5",
+   "x": 3135.79,
+   "z": -743.83,
+   "yaw": 1.0539,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot1ca03ce1"
+  },
+  {
+   "kind": "moto",
+   "colour": "#1f2124",
+   "x": 3341.79,
+   "z": -588.77,
+   "yaw": -0.3196,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot1cf022ba"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#eceeee",
+   "x": 3340.63,
+   "z": -588.91,
+   "yaw": -0.2346,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot1ac2a92a"
+  },
+  {
+   "kind": "moto",
+   "colour": "#1f2124",
+   "x": 3339.56,
+   "z": -589.34,
+   "yaw": -0.2512,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot21777b0b"
+  },
+  {
+   "kind": "moto",
+   "colour": "#1d3557",
+   "x": 3274.21,
+   "z": -562.95,
+   "yaw": 1.3882,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot71ff674c"
+  },
+  {
+   "kind": "moto",
+   "colour": "#b8bcbf",
+   "x": 3396.49,
+   "z": -895.43,
+   "yaw": -2.5389,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot3fc6ed00"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#b3261e",
+   "x": 3150.32,
+   "z": -505.26,
+   "yaw": 0.9941,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otc72bcc72"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#5b7fa6",
+   "x": 3289.91,
+   "z": -402.76,
+   "yaw": 2.7232,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ote131d0ca"
+  },
+  {
+   "kind": "moto",
+   "colour": "#e3b505",
+   "x": 3397.67,
+   "z": -866.38,
+   "yaw": -0.4665,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot5bfd34c5"
+  },
+  {
+   "kind": "moto",
+   "colour": "#1d3557",
+   "x": 3352.24,
+   "z": -368.0,
+   "yaw": 1.4416,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otf9fc9752"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#6e1a23",
+   "x": 3352.35,
+   "z": -366.85,
+   "yaw": 1.4926,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot42fc45c4"
+  },
+  {
+   "kind": "moto",
+   "colour": "#1f2124",
+   "x": 3487.01,
+   "z": -945.55,
+   "yaw": 2.4993,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otd11fef01"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#2c4a7a",
+   "x": 3488.06,
+   "z": -945.04,
+   "yaw": 2.6321,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot5182ded9"
+  },
+  {
+   "kind": "moto",
+   "colour": "#1f2124",
+   "x": 3204.8,
+   "z": -337.62,
+   "yaw": -1.9035,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otcde2b802"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#9fc9c0",
+   "x": 3205.08,
+   "z": -338.75,
+   "yaw": -1.9205,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot1b8609c7"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#b3261e",
+   "x": 3212.71,
+   "z": -533.71,
+   "yaw": -1.7254,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot21ff7ed5"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#e6d8b5",
+   "x": 3371.75,
+   "z": -542.89,
+   "yaw": 1.4026,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otd83f418f"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#2c4a7a",
+   "x": 3325.17,
+   "z": -812.6,
+   "yaw": -0.007,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ote938cc27"
+  },
+  {
+   "kind": "moto",
+   "colour": "#d35400",
+   "x": 3410.76,
+   "z": -830.92,
+   "yaw": -2.5136,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot8d9df455"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#b3261e",
+   "x": 3272.26,
+   "z": -752.64,
+   "yaw": -0.3459,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot2ed26878"
+  },
+  {
+   "kind": "moto",
+   "colour": "#1d3557",
+   "x": 3134.29,
+   "z": -516.55,
+   "yaw": 0.9876,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot85ec9cd6"
+  },
+  {
+   "kind": "moto",
+   "colour": "#e3b505",
+   "x": 3381.1,
+   "z": -681.39,
+   "yaw": -0.1154,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otaac01a02"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#f2a93b",
+   "x": 3379.95,
+   "z": -681.26,
+   "yaw": -0.0807,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "oteb80b207"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#1f4d3a",
+   "x": 3216.52,
+   "z": -815.83,
+   "yaw": -0.0028,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ote4c4d0ef"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#7fb3d5",
+   "x": 3141.26,
+   "z": -625.16,
+   "yaw": -3.0333,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ote70a80f3"
+  },
+  {
+   "kind": "moto",
+   "colour": "#1f2124",
+   "x": 3297.71,
+   "z": -683.33,
+   "yaw": 0.0018,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot054956ec"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#7fb3d5",
+   "x": 3296.55,
+   "z": -683.19,
+   "yaw": -0.1141,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otf16fc016"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#b8bcbf",
+   "x": 3295.4,
+   "z": -683.22,
+   "yaw": 0.0411,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot20a90819"
+  },
+  {
+   "kind": "moto",
+   "colour": "#3a7d44",
+   "x": 3140.8,
+   "z": -649.7,
+   "yaw": 1.3676,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ote124db1f"
+  },
+  {
+   "kind": "moto",
+   "colour": "#c0392b",
+   "x": 3346.59,
+   "z": -500.54,
+   "yaw": 1.456,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ota635da5f"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#1f2124",
+   "x": 3346.55,
+   "z": -499.38,
+   "yaw": 1.3362,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot64da772c"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#7fb3d5",
+   "x": 3255.71,
+   "z": -529.86,
+   "yaw": 1.4096,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot179f83a9"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#b8bcbf",
+   "x": 3314.46,
+   "z": -365.69,
+   "yaw": -0.3549,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot26208b56"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#6b8f3e",
+   "x": 3313.39,
+   "z": -366.12,
+   "yaw": -0.475,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot9f2f6a8b"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#7fb3d5",
+   "x": 3281.64,
+   "z": -383.43,
+   "yaw": 2.7068,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot65b57188"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#1f2124",
+   "x": 3282.71,
+   "z": -383.0,
+   "yaw": 2.8417,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot93a62225"
+  },
+  {
+   "kind": "moto",
+   "colour": "#d35400",
+   "x": 3283.72,
+   "z": -382.43,
+   "yaw": 2.681,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot95658be6"
+  },
+  {
+   "kind": "moto",
+   "colour": "#1f2124",
+   "x": 3089.18,
+   "z": -596.44,
+   "yaw": 1.2473,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otfed5c0db"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#d8a0a8",
+   "x": 3089.06,
+   "z": -595.28,
+   "yaw": 1.3638,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otbaf6722d"
+  },
+  {
+   "kind": "moto",
+   "colour": "#3a7d44",
+   "x": 3299.24,
+   "z": -749.12,
+   "yaw": 0.0535,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot0bc90e77"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#b3261e",
+   "x": 3224.51,
+   "z": -386.46,
+   "yaw": -1.9644,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ota9c965ce"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#b3261e",
+   "x": 3224.94,
+   "z": -387.53,
+   "yaw": -1.9887,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot70b77624"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#b3261e",
+   "x": 3375.81,
+   "z": -579.55,
+   "yaw": -0.2657,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot77a4bf88"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#b3261e",
+   "x": 3374.7,
+   "z": -579.83,
+   "yaw": -0.3092,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot7c2296e1"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#6e1a23",
+   "x": 3243.78,
+   "z": -717.79,
+   "yaw": 1.6841,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot2831d189"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#2c4a7a",
+   "x": 3251.67,
+   "z": -577.69,
+   "yaw": -0.0664,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot4ad28037"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#1f2124",
+   "x": 3251.93,
+   "z": -580.16,
+   "yaw": -0.1096,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otf7791a5f"
+  },
+  {
+   "kind": "moto",
+   "colour": "#1f2124",
+   "x": 3272.92,
+   "z": -611.14,
+   "yaw": 3.0272,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot426f2f0d"
+  },
+  {
+   "kind": "moto",
+   "colour": "#3a7d44",
+   "x": 3274.05,
+   "z": -610.92,
+   "yaw": 2.9562,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otf279e2b3"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#f2a93b",
+   "x": 3386.87,
+   "z": -324.58,
+   "yaw": -0.0028,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ota598b186"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#9fc9c0",
+   "x": 3385.72,
+   "z": -324.57,
+   "yaw": 0.0174,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otafa80124"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#b3261e",
+   "x": 3384.57,
+   "z": -324.57,
+   "yaw": 0.0161,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otb03a0e1a"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#e8c547",
+   "x": 3280.69,
+   "z": -350.91,
+   "yaw": 1.2709,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otdd5b3ba4"
+  },
+  {
+   "kind": "moto",
+   "colour": "#1f2124",
+   "x": 3247.36,
+   "z": -558.3,
+   "yaw": 3.0135,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot8b4dca04"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#b3261e",
+   "x": 3247.0,
+   "z": -555.69,
+   "yaw": 3.0543,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otaffee5da"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#1f2124",
+   "x": 3240.92,
+   "z": -484.48,
+   "yaw": -0.1105,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ota626998c"
+  },
+  {
+   "kind": "moto",
+   "colour": "#1d3557",
+   "x": 3397.81,
+   "z": -712.24,
+   "yaw": -0.003,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot722db809"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#2c4a7a",
+   "x": 3396.67,
+   "z": -712.07,
+   "yaw": 0.0525,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot4262d785"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#2c4a7a",
+   "x": 3251.76,
+   "z": -857.84,
+   "yaw": 1.3313,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot99257f9f"
+  },
+  {
+   "kind": "moto",
+   "colour": "#1f2124",
+   "x": 3194.39,
+   "z": -393.79,
+   "yaw": 1.2763,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otdd0bc412"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#eceeee",
+   "x": 3194.13,
+   "z": -392.66,
+   "yaw": 1.1143,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otbb8f9be3"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#e8c547",
+   "x": 3193.73,
+   "z": -391.58,
+   "yaw": 1.1653,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot6ba0c985"
+  },
+  {
+   "kind": "moto",
+   "colour": "#2e86c1",
+   "x": 3270.95,
+   "z": -328.05,
+   "yaw": 1.1686,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot36db9c12"
+  },
+  {
+   "kind": "moto",
+   "colour": "#1f2124",
+   "x": 3270.51,
+   "z": -326.99,
+   "yaw": 1.1784,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot7a121842"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#4a4e52",
+   "x": 3270.21,
+   "z": -325.87,
+   "yaw": 1.1239,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot3da14533"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#d8a0a8",
+   "x": 3109.53,
+   "z": -530.86,
+   "yaw": -2.1597,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otddbb2bdb"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#6e1a23",
+   "x": 3186.41,
+   "z": -541.96,
+   "yaw": -1.9687,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot73592d5f"
+  },
+  {
+   "kind": "moto",
+   "colour": "#b8bcbf",
+   "x": 3188.83,
+   "z": -540.91,
+   "yaw": -1.9629,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot7ab0a771"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#5b7fa6",
+   "x": 3275.08,
+   "z": -447.1,
+   "yaw": -0.166,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot596151e6"
+  },
+  {
+   "kind": "moto",
+   "colour": "#d35400",
+   "x": 3279.58,
+   "z": -487.55,
+   "yaw": 2.9733,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otaf7bd356"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#6b8f3e",
+   "x": 3265.76,
+   "z": -415.51,
+   "yaw": 2.9903,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otf9f0a253"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#2c4a7a",
+   "x": 3467.27,
+   "z": -954.81,
+   "yaw": 2.865,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot1e55e3d2"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#2c4a7a",
+   "x": 3468.38,
+   "z": -954.53,
+   "yaw": 2.9342,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ota554ed22"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#f2a93b",
+   "x": 3364.48,
+   "z": -323.9,
+   "yaw": -1.5336,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otd3608b02"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#b8bcbf",
+   "x": 3366.96,
+   "z": -323.9,
+   "yaw": -1.5429,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot9e183f38"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#9fc9c0",
+   "x": 3290.15,
+   "z": -540.98,
+   "yaw": 2.9621,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otff86133b"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#b3261e",
+   "x": 3289.64,
+   "z": -538.55,
+   "yaw": 2.9413,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otc6f472ea"
+  },
+  {
+   "kind": "moto",
+   "colour": "#eceeee",
+   "x": 3421.25,
+   "z": -764.8,
+   "yaw": -0.6175,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otd60c7c95"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#eceeee",
+   "x": 3437.95,
+   "z": -755.71,
+   "yaw": 1.2511,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otbd7c6be5"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#9fc9c0",
+   "x": 3214.15,
+   "z": -431.38,
+   "yaw": -0.4807,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otad2b6e33"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#1f2124",
+   "x": 3213.17,
+   "z": -431.96,
+   "yaw": -0.5226,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot2c5c9727"
+  },
+  {
+   "kind": "moto",
+   "colour": "#b8bcbf",
+   "x": 3188.56,
+   "z": -576.7,
+   "yaw": -1.7567,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otac209eb2"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#2c4a7a",
+   "x": 3191.15,
+   "z": -576.18,
+   "yaw": -1.7553,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ota49f2cb8"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#1f2124",
+   "x": 3439.22,
+   "z": -904.87,
+   "yaw": 0.9245,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otf8309cee"
+  },
+  {
+   "kind": "moto",
+   "colour": "#1f2124",
+   "x": 3437.11,
+   "z": -906.44,
+   "yaw": 0.9406,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot3b4bf32b"
+  },
+  {
+   "kind": "moto",
+   "colour": "#1f2124",
+   "x": 3207.92,
+   "z": -572.26,
+   "yaw": -1.717,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot2a22ef19"
+  },
+  {
+   "kind": "moto",
+   "colour": "#d35400",
+   "x": 3326.59,
+   "z": -415.33,
+   "yaw": -1.8092,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otef3a0972"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#e6d8b5",
+   "x": 3326.66,
+   "z": -416.49,
+   "yaw": -1.7439,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot09696fbb"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#f2a93b",
+   "x": 3326.88,
+   "z": -417.62,
+   "yaw": -1.8425,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot7a08edc2"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#d8a0a8",
+   "x": 3332.44,
+   "z": -686.26,
+   "yaw": 3.1332,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot3120e98c"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#e6d8b5",
+   "x": 3213.96,
+   "z": -685.65,
+   "yaw": -1.5899,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ote594d606"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#6e1a23",
+   "x": 3216.44,
+   "z": -685.56,
+   "yaw": -1.6075,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ote38eba9b"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#d8a0a8",
+   "x": 3286.92,
+   "z": -815.41,
+   "yaw": -3.1143,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "oteff488f8"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#d8a0a8",
+   "x": 3188.06,
+   "z": -296.47,
+   "yaw": -1.8939,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot24eda47c"
+  },
+  {
+   "kind": "moto",
+   "colour": "#5b6066",
+   "x": 3416.01,
+   "z": -804.25,
+   "yaw": -1.9562,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otc50fa93d"
+  },
+  {
+   "kind": "moto",
+   "colour": "#1f2124",
+   "x": 3337.2,
+   "z": -732.01,
+   "yaw": 2.0633,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot58ae7bf3"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#e8c547",
+   "x": 3329.26,
+   "z": -783.7,
+   "yaw": 2.0878,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ota775a697"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#2c4a7a",
+   "x": 3178.66,
+   "z": -468.49,
+   "yaw": 1.1392,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot7bbf7079"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#7fb3d5",
+   "x": 3178.18,
+   "z": -467.44,
+   "yaw": 1.1057,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot4963e67f"
+  },
+  {
+   "kind": "moto",
+   "colour": "#5b6066",
+   "x": 3149.49,
+   "z": -584.43,
+   "yaw": -1.7389,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ota8e4fa0c"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#eceeee",
+   "x": 3313.62,
+   "z": -345.57,
+   "yaw": -1.6736,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ota7d0f62c"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#7fb3d5",
+   "x": 3349.33,
+   "z": -528.76,
+   "yaw": -1.8517,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot5fb0979d"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#4a4e52",
+   "x": 3191.68,
+   "z": -359.87,
+   "yaw": -0.3364,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ota4a661f5"
+  },
+  {
+   "kind": "moto",
+   "colour": "#7d1d22",
+   "x": 3274.71,
+   "z": -801.86,
+   "yaw": -1.5053,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otac48c738"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#b3261e",
+   "x": 3171.55,
+   "z": -490.24,
+   "yaw": 0.9949,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ote9777c64"
+  },
+  {
+   "kind": "moto",
+   "colour": "#eceeee",
+   "x": 3303.7,
+   "z": -589.76,
+   "yaw": -0.1693,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot52a69726"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#6e1a23",
+   "x": 3304.26,
+   "z": -592.33,
+   "yaw": -0.2048,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otde4c6081"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#eceeee",
+   "x": 3402.25,
+   "z": -326.78,
+   "yaw": 1.6147,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot1d1c2366"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#b3261e",
+   "x": 3161.34,
+   "z": -545.0,
+   "yaw": -0.3321,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot395f0ac3"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#e6d8b5",
+   "x": 3256.34,
+   "z": -684.41,
+   "yaw": -0.053,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot292de640"
+  },
+  {
+   "kind": "moto",
+   "colour": "#2e86c1",
+   "x": 3255.19,
+   "z": -684.61,
+   "yaw": -0.0414,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otbfa4346b"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#4a4e52",
+   "x": 3254.04,
+   "z": -684.51,
+   "yaw": 0.0184,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot4ba89c02"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#eceeee",
+   "x": 3358.82,
+   "z": -942.82,
+   "yaw": 0.5862,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot707f5503"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#b3261e",
+   "x": 3166.82,
+   "z": -335.02,
+   "yaw": -1.9454,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ote3336d77"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#e6d8b5",
+   "x": 3167.2,
+   "z": -336.11,
+   "yaw": -1.9156,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot8432cc90"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#9fc9c0",
+   "x": 3172.22,
+   "z": -789.44,
+   "yaw": -0.7025,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot7171a11c"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#b3261e",
+   "x": 3173.82,
+   "z": -791.34,
+   "yaw": -0.6785,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot90caa874"
+  },
+  {
+   "kind": "moto",
+   "colour": "#eceeee",
+   "x": 3346.06,
+   "z": -812.87,
+   "yaw": -2.6779,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot25146ce2"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#eceeee",
+   "x": 3358.1,
+   "z": -570.02,
+   "yaw": -1.8355,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot8442b6c8"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#1f4d3a",
+   "x": 3358.34,
+   "z": -571.14,
+   "yaw": -1.7089,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otd3394f7a"
+  },
+  {
+   "kind": "moto",
+   "colour": "#5b6066",
+   "x": 3374.49,
+   "z": -508.92,
+   "yaw": 1.4176,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ote7bbdf95"
+  },
+  {
+   "kind": "moto",
+   "colour": "#7d1d22",
+   "x": 3216.74,
+   "z": -404.96,
+   "yaw": -0.4463,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otb09bd080"
+  },
+  {
+   "kind": "moto",
+   "colour": "#1f2124",
+   "x": 3215.68,
+   "z": -405.4,
+   "yaw": -0.3391,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot1b28dea5"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#b8bcbf",
+   "x": 3214.56,
+   "z": -405.69,
+   "yaw": -0.3209,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot4fe72780"
+  },
+  {
+   "kind": "moto",
+   "colour": "#eceeee",
+   "x": 3325.38,
+   "z": -378.64,
+   "yaw": 1.4155,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot59508770"
+  },
+  {
+   "kind": "moto",
+   "colour": "#5b6066",
+   "x": 3325.16,
+   "z": -377.51,
+   "yaw": 1.4449,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otc66ca8a0"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#b3261e",
+   "x": 3377.29,
+   "z": -808.65,
+   "yaw": 2.3128,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot3ea1188d"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#b3261e",
+   "x": 3435.74,
+   "z": -960.72,
+   "yaw": 2.9138,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot973f067e"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#e6d8b5",
+   "x": 3232.94,
+   "z": -684.8,
+   "yaw": -1.5781,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot3313a1d5"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#e6d8b5",
+   "x": 3235.42,
+   "z": -684.71,
+   "yaw": -1.574,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot78cd5a47"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#eceeee",
+   "x": 3174.2,
+   "z": -664.8,
+   "yaw": 1.0079,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot457c0c9e"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#4a4e52",
+   "x": 3173.61,
+   "z": -663.81,
+   "yaw": 1.0677,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otb73f4020"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#eceeee",
+   "x": 3205.7,
+   "z": -621.38,
+   "yaw": -1.7947,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otedaf389f"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#e07b39",
+   "x": 3208.12,
+   "z": -620.82,
+   "yaw": -1.7847,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otde9c2e42"
+  },
+  {
+   "kind": "moto",
+   "colour": "#1f2124",
+   "x": 3407.91,
+   "z": -735.88,
+   "yaw": 1.1829,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot8926fa1c"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#d8a0a8",
+   "x": 3358.82,
+   "z": -711.32,
+   "yaw": 0.0634,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot9f4c99c6"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#9fc9c0",
+   "x": 3357.67,
+   "z": -711.3,
+   "yaw": 0.1013,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otb2dc45b4"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#e07b39",
+   "x": 3377.92,
+   "z": -932.91,
+   "yaw": -0.9223,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot3e489d77"
+  },
+  {
+   "kind": "moto",
+   "colour": "#eceeee",
+   "x": 3275.84,
+   "z": -687.04,
+   "yaw": -3.0781,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot99dfcd9f"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#6e1a23",
+   "x": 3277.0,
+   "z": -687.18,
+   "yaw": -3.126,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot3d536e3c"
+  },
+  {
+   "kind": "moto",
+   "colour": "#1f2124",
+   "x": 3390.62,
+   "z": -535.51,
+   "yaw": -1.7377,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otfa6874a0"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#6b8f3e",
+   "x": 3307.46,
+   "z": -442.52,
+   "yaw": -0.142,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot659b01f2"
+  },
+  {
+   "kind": "moto",
+   "colour": "#e3b505",
+   "x": 3260.84,
+   "z": -779.42,
+   "yaw": 0.0686,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot495b1653"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#eceeee",
+   "x": 3306.65,
+   "z": -310.06,
+   "yaw": -1.7377,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ota1e8668b"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#2c4a7a",
+   "x": 3238.61,
+   "z": -465.61,
+   "yaw": -0.1002,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otf4d2664b"
+  },
+  {
+   "kind": "moto",
+   "colour": "#3a7d44",
+   "x": 3238.9,
+   "z": -468.23,
+   "yaw": -0.0989,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot124b5767"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#2c4a7a",
+   "x": 3407.59,
+   "z": -958.03,
+   "yaw": -0.2835,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot44844ef0"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#7fb3d5",
+   "x": 3275.64,
+   "z": -466.93,
+   "yaw": 2.9529,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otbe509997"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#6e1a23",
+   "x": 3375.92,
+   "z": -370.12,
+   "yaw": 0.1239,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot7aebcd02"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#1f2124",
+   "x": 3374.77,
+   "z": -370.09,
+   "yaw": 0.0876,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ota763d097"
+  },
+  {
+   "kind": "moto",
+   "colour": "#2e86c1",
+   "x": 3374.24,
+   "z": -747.91,
+   "yaw": -2.143,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otb8f42af4"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#b8bcbf",
+   "x": 3374.81,
+   "z": -748.92,
+   "yaw": -2.2634,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot69b92912"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#d8a0a8",
+   "x": 3203.67,
+   "z": -651.67,
+   "yaw": 0.257,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot02bb3446"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#b3261e",
+   "x": 3202.56,
+   "z": -651.37,
+   "yaw": 0.1728,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot0b5e218f"
+  },
+  {
+   "kind": "moto",
+   "colour": "#c0392b",
+   "x": 3337.47,
+   "z": -769.41,
+   "yaw": 0.8557,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot9c6d6239"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#7fb3d5",
+   "x": 3336.75,
+   "z": -768.5,
+   "yaw": 0.6739,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot5436f778"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#b8bcbf",
+   "x": 3351.73,
+   "z": -349.43,
+   "yaw": 1.438,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot52b53c4a"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#d8a0a8",
+   "x": 3234.13,
+   "z": -615.51,
+   "yaw": -0.1681,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot3427f9ae"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#2c4a7a",
+   "x": 3314.54,
+   "z": -682.9,
+   "yaw": 0.0208,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot118e57fb"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#1f2124",
+   "x": 3357.8,
+   "z": -590.94,
+   "yaw": 2.8247,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot8bec9b97"
+  },
+  {
+   "kind": "moto",
+   "colour": "#1d3557",
+   "x": 3409.55,
+   "z": -909.96,
+   "yaw": 1.153,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ote5323c0c"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#eceeee",
+   "x": 3330.75,
+   "z": -883.18,
+   "yaw": 2.1764,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otc3b59bb4"
+  },
+  {
+   "kind": "moto",
+   "colour": "#2e86c1",
+   "x": 3188.87,
+   "z": -808.94,
+   "yaw": -1.3464,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otc6680aea"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#9fc9c0",
+   "x": 3379.76,
+   "z": -848.16,
+   "yaw": 1.824,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ota4e3cf3f"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#4a4e52",
+   "x": 3380.1,
+   "z": -847.06,
+   "yaw": 1.9149,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot9f0c8820"
+  },
+  {
+   "kind": "moto",
+   "colour": "#eceeee",
+   "x": 3214.98,
+   "z": -362.76,
+   "yaw": -1.8924,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot696441ca"
+  },
+  {
+   "kind": "moto",
+   "colour": "#7d1d22",
+   "x": 3215.41,
+   "z": -363.82,
+   "yaw": -1.9876,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot5792a354"
+  },
+  {
+   "kind": "moto",
+   "colour": "#7d1d22",
+   "x": 3350.42,
+   "z": -839.29,
+   "yaw": -2.6575,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot073bebee"
+  },
+  {
+   "kind": "moto",
+   "colour": "#1f2124",
+   "x": 3351.7,
+   "z": -836.81,
+   "yaw": -2.6675,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot4ce14cbf"
+  },
+  {
+   "kind": "moto",
+   "colour": "#2e86c1",
+   "x": 3383.13,
+   "z": -732.31,
+   "yaw": 2.5528,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ota9e967f9"
+  },
+  {
+   "kind": "moto",
+   "colour": "#5b6066",
+   "x": 3312.85,
+   "z": -489.99,
+   "yaw": 3.0127,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot2535e4f1"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#5b7fa6",
+   "x": 3173.46,
+   "z": -354.34,
+   "yaw": -1.9375,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot9cbf5343"
+  },
+  {
+   "kind": "moto",
+   "colour": "#1d3557",
+   "x": 3173.98,
+   "z": -355.37,
+   "yaw": -1.9256,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot666114c5"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#eceeee",
+   "x": 3174.21,
+   "z": -356.51,
+   "yaw": -1.8598,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot26608bdc"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#b3261e",
+   "x": 3196.27,
+   "z": -316.88,
+   "yaw": -1.9909,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot785400b4"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#f2a93b",
+   "x": 3306.44,
+   "z": -552.77,
+   "yaw": -0.2222,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otefd876f1"
+  },
+  {
+   "kind": "moto",
+   "colour": "#1f2124",
+   "x": 3305.34,
+   "z": -553.13,
+   "yaw": -0.123,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otcafcb763"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#2c4a7a",
+   "x": 3378.32,
+   "z": -780.94,
+   "yaw": 2.5876,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot815e388d"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#4a4e52",
+   "x": 3361.69,
+   "z": -794.58,
+   "yaw": -2.4619,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot9ab7db15"
+  },
+  {
+   "kind": "moto",
+   "colour": "#e3b505",
+   "x": 3137.15,
+   "z": -609.09,
+   "yaw": 3.0858,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otb8c1ce24"
+  },
+  {
+   "kind": "moto",
+   "colour": "#c0392b",
+   "x": 3232.34,
+   "z": -530.43,
+   "yaw": -1.7074,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot9a919eb2"
+  },
+  {
+   "kind": "moto",
+   "colour": "#2e86c1",
+   "x": 3231.95,
+   "z": -858.88,
+   "yaw": -0.71,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot7bd0adbc"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#6e1a23",
+   "x": 3366.38,
+   "z": -617.56,
+   "yaw": 2.9563,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otacd8c986"
+  },
+  {
+   "kind": "moto",
+   "colour": "#1f2124",
+   "x": 3242.26,
+   "z": -642.99,
+   "yaw": -1.2799,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot1f0b91dc"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#b8bcbf",
+   "x": 3248.18,
+   "z": -879.78,
+   "yaw": -2.3282,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot5215519c"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#eceeee",
+   "x": 3249.02,
+   "z": -880.56,
+   "yaw": -2.2941,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ota4251192"
+  },
+  {
+   "kind": "moto",
+   "colour": "#7d1d22",
+   "x": 3418.79,
+   "z": -709.62,
+   "yaw": -1.7593,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot1824197f"
+  },
+  {
+   "kind": "moto",
+   "colour": "#1f2124",
+   "x": 3421.53,
+   "z": -709.06,
+   "yaw": -1.7649,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otaae65daf"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#1f2124",
+   "x": 3122.85,
+   "z": -622.43,
+   "yaw": 1.9245,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otfe2c40db"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#1f2124",
+   "x": 3120.5,
+   "z": -621.65,
+   "yaw": 1.8961,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot7a3c96ef"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#5b7fa6",
+   "x": 3327.31,
+   "z": -925.67,
+   "yaw": 0.5048,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otc961633a"
+  },
+  {
+   "kind": "moto",
+   "colour": "#7d1d22",
+   "x": 3326.2,
+   "z": -925.33,
+   "yaw": 0.44,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot6e354b91"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#1f2124",
+   "x": 3223.95,
+   "z": -715.25,
+   "yaw": 1.7051,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot3594c39b"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#1f4d3a",
+   "x": 3426.55,
+   "z": -885.51,
+   "yaw": -0.2005,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot47ddef38"
+  },
+  {
+   "kind": "moto",
+   "colour": "#1f2124",
+   "x": 3365.7,
+   "z": -490.32,
+   "yaw": -0.2168,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot1024239b"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#eceeee",
+   "x": 3303.04,
+   "z": -712.84,
+   "yaw": -3.1053,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otb62ee31a"
+  },
+  {
+   "kind": "moto",
+   "colour": "#eceeee",
+   "x": 3304.19,
+   "z": -712.68,
+   "yaw": 3.0745,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot934e48d7"
+  },
+  {
+   "kind": "moto",
+   "colour": "#c0392b",
+   "x": 3119.6,
+   "z": -664.11,
+   "yaw": -3.0754,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot598bf65d"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#e6d8b5",
+   "x": 3355.86,
+   "z": -685.75,
+   "yaw": -3.1222,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otb630c6d8"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#7fb3d5",
+   "x": 3357.01,
+   "z": -685.72,
+   "yaw": -3.1306,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot844a3a14"
+  },
+  {
+   "kind": "moto",
+   "colour": "#c0392b",
+   "x": 3300.19,
+   "z": -787.39,
+   "yaw": -1.4013,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otb299277a"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#2c4a7a",
+   "x": 3461.93,
+   "z": -830.79,
+   "yaw": -0.5008,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot924e4a8a"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#2c4a7a",
+   "x": 3167.85,
+   "z": -584.15,
+   "yaw": 1.3783,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otf99e1871"
+  },
+  {
+   "kind": "moto",
+   "colour": "#1d3557",
+   "x": 3227.29,
+   "z": -568.77,
+   "yaw": -1.7473,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot3e51925d"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#e6d8b5",
+   "x": 3154.12,
+   "z": -768.08,
+   "yaw": -0.6948,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otbdb66a87"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#eceeee",
+   "x": 3511.7,
+   "z": -928.34,
+   "yaw": 2.3786,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot7d8faf28"
+  },
+  {
+   "kind": "moto",
+   "colour": "#1f2124",
+   "x": 3346.44,
+   "z": -323.09,
+   "yaw": 1.3586,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot6eb4e890"
+  },
+  {
+   "kind": "moto",
+   "colour": "#eceeee",
+   "x": 3373.82,
+   "z": -949.39,
+   "yaw": 2.1186,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otf0eda6cc"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#b3261e",
+   "x": 3416.72,
+   "z": -973.12,
+   "yaw": 2.4265,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot1c0ebb82"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#f2a93b",
+   "x": 3386.68,
+   "z": -913.23,
+   "yaw": -1.0173,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot645aecfb"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#e07b39",
+   "x": 3407.59,
+   "z": -778.98,
+   "yaw": -0.2628,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot9a207f27"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#4a4e52",
+   "x": 3152.73,
+   "z": -527.95,
+   "yaw": 2.783,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot8a752ade"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#e8c547",
+   "x": 3415.87,
+   "z": -929.1,
+   "yaw": 2.4521,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ote344d7db"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#1f2124",
+   "x": 3234.39,
+   "z": -805.73,
+   "yaw": 2.6061,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot7c85c10c"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#eceeee",
+   "x": 3264.63,
+   "z": -393.09,
+   "yaw": 1.4842,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "oted9df77b"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#f2a93b",
+   "x": 3264.44,
+   "z": -391.96,
+   "yaw": 1.487,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otdd52ca67"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#b3261e",
+   "x": 3334.62,
+   "z": -512.97,
+   "yaw": -1.7208,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otdc8fe076"
+  },
+  {
+   "kind": "moto",
+   "colour": "#5b6066",
+   "x": 3323.21,
+   "z": -756.35,
+   "yaw": 0.8315,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otebd1a2b8"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#e07b39",
+   "x": 3085.55,
+   "z": -578.45,
+   "yaw": -0.2058,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot7d20a3a6"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#6e1a23",
+   "x": 3263.49,
+   "z": -309.96,
+   "yaw": 1.1897,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otb10a3303"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#1f4d3a",
+   "x": 3263.05,
+   "z": -308.91,
+   "yaw": 1.2461,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ote189e8a2"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#4a4e52",
+   "x": 3439.68,
+   "z": -869.76,
+   "yaw": -0.2195,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "otf54addfb"
+  },
+  {
+   "kind": "moto",
+   "colour": "#b8bcbf",
+   "x": 3294.72,
+   "z": -839.89,
+   "yaw": 0.2487,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot661c9f3a"
+  },
+  {
+   "kind": "moto",
+   "colour": "#c0392b",
+   "x": 3160.04,
+   "z": -639.71,
+   "yaw": 0.6862,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot1212653d"
+  },
+  {
+   "kind": "moto",
+   "colour": "#1d3557",
+   "x": 3122.56,
+   "z": -648.72,
+   "yaw": 0.3084,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ota78a6afb"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#1f2124",
+   "x": 3121.5,
+   "z": -648.24,
+   "yaw": 0.3622,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot2fcd3f0d"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#b8bcbf",
+   "x": 3246.88,
+   "z": -744.47,
+   "yaw": -0.3309,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot17b96363"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#eceeee",
+   "x": 3153.89,
+   "z": -375.04,
+   "yaw": -0.3894,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot77b0d656"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#b8bcbf",
+   "x": 3299.46,
+   "z": -522.72,
+   "yaw": 1.4001,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot6afb6491"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#e6d8b5",
+   "x": 3297.03,
+   "z": -523.18,
+   "yaw": 1.4038,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot9a46e8f8"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#7fb3d5",
+   "x": 3354.64,
+   "z": -745.06,
+   "yaw": -2.202,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ota7f69ddb"
+  },
+  {
+   "kind": "moto",
+   "colour": "#c0392b",
+   "x": 3171.97,
+   "z": -427.39,
+   "yaw": 2.7091,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot58f40992"
+  },
+  {
+   "kind": "scooter",
+   "colour": "#1f2124",
+   "x": 3173.09,
+   "z": -427.11,
+   "yaw": 2.6745,
+   "street": "Centro storico",
+   "source": "oldtown",
+   "id": "ot06f893c7"
   }
  ]
 }
