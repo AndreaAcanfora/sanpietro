@@ -751,7 +751,13 @@ export class Animator {
     ts('run', THREE.MathUtils.clamp(speed / m.runSpeed, 0.7, 2.1));
     ts('swim', THREE.MathUtils.clamp(speed / 1.4, 0.6, 1.6));
     ts('dive', THREE.MathUtils.clamp(speed / 1.4, 0.35, 1.5));
-    ts('emote_pedal', THREE.MathUtils.clamp(this.emoteSpeed, 0, 3));   // spin-bike cadence (Danilo)
+    // spin-bike cadence (Danilo): the pedal clip's time is driven by emoteT, which only advances
+    // at emoteSpeed (the cadence) — at 0 rpm the legs are frozen, presses are what move them
+    ts('emote_pedal', 0);
+    if (this.emote?.id === EMOTES.pedal) {
+      const a = this.acts.get('emote_pedal');
+      if (a) a.time = this.emoteT % a.getClip().duration;
+    }
     this.lift += (lift - this.lift) * k;
     this.pitch += (pitch - this.pitch) * Math.min(1, dt * 4);
     this.mixer.update(dt);

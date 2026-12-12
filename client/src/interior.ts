@@ -44,22 +44,23 @@ export function capreraCamPose(mode: Exclude<CapreraCam, null>,
   if (mode === 'pullup') {
     // he hangs facing the south wall bar, so the camera stands in the room behind-side of him,
     // framing feet-to-bar (the whole hanging character, Danilo) without entering the wall
+    // slightly farther than before (Danilo): ~3.0 m back-east, feet-to-bar all in frame
     return {
-      cam: [pos.x - fwd[0] * 2.55 + right[0] * 1.0, feet + 1.45, pos.z - fwd[1] * 2.55 + right[1] * 1.0],
-      target: [pos.x, feet + 1.05, pos.z],
+      cam: [pos.x - fwd[0] * 2.7 - right[0] * 1.3, feet + 1.55, pos.z - fwd[1] * 2.7 - right[1] * 1.3],
+      target: [pos.x, feet + 1.2, pos.z],
     };
   }
   if (mode === 'bike') {
     // side-on to the spin bike (he faces the handlebar), whole rider and bike in shot
     return {
-      cam: [pos.x + fwd[0] * 0.25 + right[0] * 2.45, feet + 0.95, pos.z + fwd[1] * 0.25 + right[1] * 2.45],
+      cam: [pos.x + fwd[0] * 0.25 + right[0] * 2.9, feet + 1.0, pos.z + fwd[1] * 0.25 + right[1] * 2.9],
       target: [pos.x + fwd[0] * 0.25, feet + 0.35, pos.z + fwd[1] * 0.25],
     };
   }
-  const ahead = mode === 'squat' ? 2.3 : 1.65;
-  const side = mode === 'squat' ? 0.75 : 0.1;   // open floor south-west of the rack / over the rug
-  const camY = feet + (mode === 'squat' ? 1.65 : 1.35);
-  const tgtY = feet + (mode === 'squat' ? 0.85 : 0.72);
+  const ahead = mode === 'squat' ? 2.75 : 1.65;
+  const side = mode === 'squat' ? 1.0 : 0.1;   // open floor south-west of the rack / over the rug
+  const camY = feet + (mode === 'squat' ? 1.75 : 1.35);
+  const tgtY = feet + (mode === 'squat' ? 0.9 : 0.72);
   return {
     cam: [pos.x + fwd[0] * ahead + right[0] * side, camY, pos.z + fwd[1] * ahead + right[1] * side],
     target: [pos.x, tgtY, pos.z],
@@ -139,16 +140,18 @@ export const CAPRERA_SPOTS: CapreraSpot[] = [
     // under the racked bar of the relayout model (D02 centre 3.63,0.68, y 1.12, axis along x),
     // facing south into the room, towards the TV
     use: { at: [3.63, 0.68], heading: Math.PI, exit: [3.63, 1.85] } },
-  { id: 'pullup', at: [2.6, 2.95], radius: 1.1, label: 'Appenditi alla sbarra (trazioni)',
+  { id: 'pullup', at: [1.87, 2.55], radius: 1.1, label: 'Appenditi alla sbarra (trazioni)',
     activeLabel: 'Scendi dalla sbarra · clic/R2/◎: una trazione',
-    // the wall pull-up bar C06 opposite the rack (x 2.21..2.98, y 2.46, z 3.62 on the south wall):
-    // hang under its centre facing the wall; lift puts the feet clear of the floor, hands on the bar
-    use: { at: [2.6, 3.6], heading: Math.PI, exit: [2.6, 2.8], lift: 0.32 } },
-  { id: 'bike', at: [1.5, 3.25], radius: 1.3, label: 'Sali sulla cyclette (allenamento)',
+    // the wall pull-up bar C06 opposite the rack, as baked in the model (x 1.48..2.25, y 2.46,
+    // z 3.05, brackets to the south wall): hang under its centre facing the wall; the lift puts
+    // the overhead hands on the bar (reach ~2.30 m) with the feet clear of the floor
+    use: { at: [1.87, 3.05], heading: Math.PI, exit: [1.87, 2.35], lift: 0.16 } },
+  { id: 'bike', at: [2.45, 2.7], radius: 1.25, label: 'Sali sulla cyclette (allenamento)',
     activeLabel: 'Scendi dalla cyclette · clic/R2/◎ ripetuto: accelera la pedalata',
-    // on the saddle (C03 sella x 1.73..2.06, top y 1.13, z 3.79) facing the handlebar to the west,
-    // to the right of the pull-up bar as you face it; lift puts the hips on the saddle
-    use: { at: [1.86, 3.79], heading: Math.PI / 2, exit: [1.5, 3.05], lift: 0.52 } },
+    // on the saddle as baked in the model (C03 sella x 2.63..2.95, top y 1.13, z 3.24), facing
+    // west to the handlebar (x 2.20, y 1.23) over the crank (x 2.44, y 0.45); the pedal clip
+    // drops the hips 0.34 m, so the lift sits the hips on the saddle, not sunk into it
+    use: { at: [2.82, 3.24], heading: Math.PI / 2, exit: [2.79, 2.5], lift: 0.64 } },
   { id: 'burners', at: [-0.55, 3.8], radius: 1.1, label: 'Accendi i fornelli', activeLabel: 'Spegni i fornelli' },
   { id: 'tv', at: [4.8, 3.45], radius: 1.4, label: 'Audio TV / palestra: accendi o spegni' },
 ];
@@ -165,30 +168,37 @@ export function capreraSpot(pos: { x: number; z: number }): CapreraSpot | null {
 /** the rack barbell sequence (Danilo): grip it on the supports, lift it onto the shoulders and step
  *  out, squat with it, then step back and rerack. Times in seconds from pressing F; `out` is metres
  *  stepped into the room from under the bar, `y` the bar centre height, `phase` what he is doing. */
-export const RACK_BAR = { rackY: 1.12, shoulderY: 1.48, grip: 0.9, out: 1.8, squatCycle: 2.2, rerack: 1.6 } as const;
+export const RACK_BAR = { rackY: 1.12, shoulderY: 1.44, grip: 0.9, out: 1.8, squatCycle: 2.2, rerack: 1.6,
+  /** the bar resting on the traps: a touch behind the neck, following the lean at the bottom */
+  shoulderBack: -0.06, squatDrop: 0.42, squatFwd: 0.06 } as const;
 export function capreraBarbellAt(t: number, repT: number | null = null):
-  { phase: 'grip' | 'unrack' | 'ready' | 'squat'; y: number; out: number } {
+  { phase: 'grip' | 'unrack' | 'ready' | 'squat'; y: number; out: number; back: number } {
   const ease = (u: number) => { const c = Math.min(1, Math.max(0, u)); return c * c * (3 - 2 * c); };
-  if (t < RACK_BAR.grip) return { phase: 'grip', y: RACK_BAR.rackY, out: 0 };
+  if (t < RACK_BAR.grip) return { phase: 'grip', y: RACK_BAR.rackY, out: 0, back: 0 };
   if (t < RACK_BAR.out) {
     const u = ease((t - RACK_BAR.grip) / (RACK_BAR.out - RACK_BAR.grip));
-    return { phase: 'unrack', y: RACK_BAR.rackY + (RACK_BAR.shoulderY - RACK_BAR.rackY) * u, out: 0.52 * u };
+    return { phase: 'unrack', y: RACK_BAR.rackY + (RACK_BAR.shoulderY - RACK_BAR.rackY) * u,
+      out: 0.52 * u, back: RACK_BAR.shoulderBack * u };
   }
   // stepped out with the bar on his shoulders: he stands ready; one rep per shoot-button press
   // (Danilo), repT 0..squatCycle while that single repetition runs, then ready again
-  if (repT === null || repT >= RACK_BAR.squatCycle) return { phase: 'ready', y: RACK_BAR.shoulderY, out: 0.52 };
+  if (repT === null || repT >= RACK_BAR.squatCycle)
+    return { phase: 'ready', y: RACK_BAR.shoulderY, out: 0.52, back: RACK_BAR.shoulderBack };
   const d = 0.5 - 0.5 * Math.cos((repT / RACK_BAR.squatCycle) * Math.PI * 2);
-  return { phase: 'squat', y: RACK_BAR.shoulderY - 0.46 * d, out: 0.52 };
+  // the bar stays on the traps: it drops with the shoulders and rides a touch forward with the lean
+  return { phase: 'squat', y: RACK_BAR.shoulderY - RACK_BAR.squatDrop * d, out: 0.52,
+    back: RACK_BAR.shoulderBack + RACK_BAR.squatFwd * d };
 }
 /** reracking: the same sequence backwards over RACK_BAR.rerack seconds (u 0..1) */
-export function capreraRerackAt(u: number): { y: number; out: number } {
+export function capreraRerackAt(u: number): { y: number; out: number; back: number } {
   const c = Math.min(1, Math.max(0, u)), e = c * c * (3 - 2 * c);
-  return { y: RACK_BAR.shoulderY + (RACK_BAR.rackY - RACK_BAR.shoulderY) * e, out: 0.52 * (1 - e) };
+  return { y: RACK_BAR.shoulderY + (RACK_BAR.rackY - RACK_BAR.shoulderY) * e, out: 0.52 * (1 - e),
+    back: RACK_BAR.shoulderBack * (1 - e) };
 }
 
 /** pull-ups on the wall bar (Danilo): hang still until the shoot button asks for one repetition,
  *  chin over the bar and back down under control; `lift` is the body height above the floor. */
-export const PULLUP = { barY: 2.46, hangLift: 0.32, rise: 0.45, cycle: 1.8 } as const;
+export const PULLUP = { barY: 2.46, hangLift: 0.16, rise: 0.45, cycle: 1.8 } as const;
 export function capreraPullupAt(repT: number | null):
   { phase: 'hang' | 'rep'; lift: number } {
   if (repT === null || repT >= PULLUP.cycle) return { phase: 'hang', lift: PULLUP.hangLift };
@@ -198,7 +208,7 @@ export function capreraPullupAt(repT: number | null):
 
 /** spin-bike workout (Danilo): every shoot-button press pushes the cadence up, it coasts down
  *  when he stops pressing; the pedal clip and the bike's flywheel follow the cadence. */
-export const BIKE = { maxRpm: 140, pressBoost: 16, coast: 0.25, clipRpm: 55 } as const;
+export const BIKE = { maxRpm: 140, pressBoost: 24, coast: 0.45, clipRpm: 55 } as const;
 export function capreraBikeCadence(rpm: number, dt: number, presses = 0): number {
   const pushed = Math.min(BIKE.maxRpm, Math.max(0, rpm) + BIKE.pressBoost * Math.max(0, presses));
   return pushed * Math.exp(-BIKE.coast * Math.max(0, dt));
@@ -563,9 +573,8 @@ export class CapreraInterior {
         const [ux, uz] = spot.use!.at;
         this.d.player.pos.set(CAPRERA.origin[0] + ux + intoRoom[0] * pose.out,
           CAPRERA.floorY + 1.7, CAPRERA.origin[1] + uz + intoRoom[1] * pose.out);
-        const back = -0.1 * (1 - Math.min(1, u));   // on his shoulders, settling onto the supports
-        this.fx.barbell.position.copy(local(ux + intoRoom[0] * (pose.out + back), pose.y,
-          uz + intoRoom[1] * (pose.out + back)));
+        this.fx.barbell.position.copy(local(ux + intoRoom[0] * (pose.out + pose.back), pose.y,
+          uz + intoRoom[1] * (pose.out + pose.back)));
         if (u >= 1) { this.rerackT = -1; this.stopSpot(); }
       } else {
         this.rackT += dt;
@@ -580,10 +589,9 @@ export class CapreraInterior {
         const [ux, uz] = spot.use!.at;
         this.d.player.pos.set(CAPRERA.origin[0] + ux + intoRoom[0] * pose.out,
           CAPRERA.floorY + 1.7, CAPRERA.origin[1] + uz + intoRoom[1] * pose.out);
-        // on the supports while gripping, then on his shoulders a touch behind his neck
-        const back = pose.phase === 'grip' ? 0 : -0.1;
-        this.fx.barbell.position.copy(local(ux + intoRoom[0] * (pose.out + back), pose.y,
-          uz + intoRoom[1] * (pose.out + back)));
+        // on the supports while gripping, then resting on his traps (pose.back, Danilo)
+        this.fx.barbell.position.copy(local(ux + intoRoom[0] * (pose.out + pose.back), pose.y,
+          uz + intoRoom[1] * (pose.out + pose.back)));
         if (pose.phase !== this.rackPhase) this.rackPhase = pose.phase;
       }
     }
@@ -669,13 +677,13 @@ export class CapreraInterior {
     if (spot.id === 'bike') {
       // climb on and start from a standstill: presses build the cadence, it coasts when he stops.
       // The model's flywheel/cranks/pedals turn with the legs (their baked matrices, spun about
-      // the crank centre 1.54,0.45 / flywheel centre 1.22,0.45 in the model's own coordinates)
+      // the crank centre 2.44,0.45 / flywheel centre 2.11,0.45 in the model's own coordinates)
       this.bikeRpm = 0; this.bikeAngle = 0; this.bikeParts = [];
       this.d.models.group.traverse((o) => {
         if (/^C03_(volano|pedivella|pedale)/.test(o.name)) {
           o.updateMatrix();
           const flywheel = o.name.startsWith('C03_volano');
-          this.bikeParts.push({ o, m: o.matrix.clone(), cx: flywheel ? 1.22 : 1.54, cy: 0.45 });
+          this.bikeParts.push({ o, m: o.matrix.clone(), cx: flywheel ? 2.11 : 2.44, cy: 0.45 });
         }
       });
       if (this.d.character?.animator) this.d.character.animator.emoteSpeed = 0;
