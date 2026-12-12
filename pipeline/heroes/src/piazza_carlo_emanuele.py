@@ -7,7 +7,10 @@ from pathlib import Path
 
 SRC = [{"photo": "survey:photos by the repository owner, Piazza Carlo Emanuele III and waterfront, November 2026",
         "note": "lamps, bins, granite cubes, gazebos, flower bed, palms, ficus row, paving"},
-       {"photo": "ortho:Regione Sardegna, volo costa 2022", "note": "positions of trees, statue, gazebos, crossings, curb lines"}]
+       {"photo": "ortho:Regione Sardegna, volo costa 2022", "note": "positions of trees, statue, gazebos, crossings, curb lines"},
+       {"photo": "survey:screenshot marked by the repository owner, 2026-12-12",
+        "note": "pavement edge south of Via Garibaldi aligned with the Bar Napoleone kerb across the mouth, "
+                "parallel to the spartitraffico, ficus row moved onto the aligned edge"}]
 
 
 # centre of the ficus row at ground level, measured on the orthophoto every 10-25 m (crowns corrected for
@@ -29,8 +32,23 @@ def _interp(line, z):
     return xs[-1]
 
 
+# South of Via Garibaldi the pavement edge is aligned with the Bar Napoleone kerb
+# across the street mouth and parallel to the spartitraffico (owner, 2026-12-12,
+# red line on his screenshot): a straight line from the Garibaldi corner
+# (3427.2, -673.2, the south end of the Napoleone/Partenope kerb) to where it
+# rejoins the measured ficus-row curb at z=-645, instead of the row's curve
+# leaving a triangular wedge of asphalt at the corner. The ficus trees, lamps
+# and granite cubes of that stretch are placed from curb(z), so they move east
+# onto the aligned edge with it.
+ALIGNED_KERB = ((-673.2, 3427.2), (-645.0, None))   # (z, x); x at z=-645 from ROW below
+
+
 def curb(z):
     """x of the road curb on the town side of the waterfront at local z (east side of the ficus row)."""
+    if ALIGNED_KERB[0][0] < z < ALIGNED_KERB[1][0]:
+        (z0, x0), (z1, _) = ALIGNED_KERB
+        x1 = _interp(ROW, z1) + 3.1
+        return x0 + (x1 - x0) * (z - z0) / (z1 - z0)
     return _interp(ROW, z) + 3.1
 
 
