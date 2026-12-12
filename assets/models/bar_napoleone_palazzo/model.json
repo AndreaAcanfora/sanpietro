@@ -61,9 +61,108 @@
     {
       "floor": [
         -40.2,
-        18.7,
+        14.56,
+        -38.0,
+        19.46
+      ],
+      "h": -0.24
+    },
+    {
+      "floor": [
+        -38.0,
+        14.73,
+        -35.8,
+        19.63
+      ],
+      "h": -0.24
+    },
+    {
+      "floor": [
+        -35.8,
+        14.89,
+        -33.6,
+        19.79
+      ],
+      "h": -0.24
+    },
+    {
+      "floor": [
+        -33.6,
+        15.06,
+        -31.4,
+        19.96
+      ],
+      "h": -0.24
+    },
+    {
+      "floor": [
+        -31.4,
+        15.22,
+        -29.2,
+        20.12
+      ],
+      "h": -0.24
+    },
+    {
+      "floor": [
+        -29.2,
+        15.39,
+        -27.0,
+        20.29
+      ],
+      "h": -0.24
+    },
+    {
+      "floor": [
+        -27.0,
+        15.55,
+        -24.8,
+        20.45
+      ],
+      "h": -0.24
+    },
+    {
+      "floor": [
+        -24.8,
+        15.72,
+        -22.6,
+        20.62
+      ],
+      "h": -0.24
+    },
+    {
+      "floor": [
+        -22.6,
+        15.88,
+        -20.4,
+        20.78
+      ],
+      "h": -0.24
+    },
+    {
+      "floor": [
+        -20.4,
+        16.05,
+        -18.2,
+        20.95
+      ],
+      "h": -0.24
+    },
+    {
+      "floor": [
+        -18.2,
+        16.21,
+        -16.0,
+        21.11
+      ],
+      "h": -0.24
+    },
+    {
+      "floor": [
+        -16.0,
+        16.38,
         -13.8,
-        23.7
+        21.28
       ],
       "h": -0.24
     },
@@ -97,27 +196,27 @@
     {
       "box": [
         -36.45,
-        16.45,
+        13.5,
         -34.55,
-        16.75
+        13.8
       ],
       "top": 2.0
     },
     {
       "box": [
-        -34.0,
-        17.25,
-        -32.0,
-        17.95
+        -28.95,
+        14.95,
+        -27.05,
+        15.65
       ],
       "top": 0.95
     },
     {
       "box": [
-        -40.45,
-        19.35,
-        -39.95,
-        19.85
+        -40.25,
+        15.05,
+        -39.75,
+        15.55
       ],
       "top": 3.0
     }
@@ -130,6 +229,10 @@
     {
       "photo": "own:3dassets.dev Scooter and Parked Motorcycle (Indian Bazaar Street and Temple), CC0 1.0, https://3dassets.dev/packs/indian-bazaar-street-and-temple",
       "note": "step-through scooter (540 triangles) and parked motorcycle (932 triangles) in the asphalt parking, embedded base64 in assets/src/napoleone_scooter.glb.b64 and napoleone_motorcycle.glb.b64, body paint recoloured for the second of each"
+    },
+    {
+      "photo": "ortho:2022 Regione Sardegna orthophoto (client/public/world/ortho/13_2.jpg)",
+      "note": "kerb, chain bollards and scooter parking follow the Corso Cavour median slant (partenope.kerb_z), not the facade line (owner check 2026-12-12); parking bay 4.9 m deep from the kerb at constant distance from the median; diagonal short stall stripes and scooters on the original asphalt, no grey skin"
     },
     {
       "photo": "osm:Corso Cavour, Carloforte, between Via Garibaldi and Via Vittorio Porcile",

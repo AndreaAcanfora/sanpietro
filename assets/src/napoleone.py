@@ -21,7 +21,8 @@ Local frame = the Partenope model's frame (origin 3429.2,-721, yaw 1.23): x sout
 along the front, z out towards the harbour. Front x -39.3 (Via Garibaldi) .. -15.2 (Via
 Porcile) at z=0.4; bank ground floor under bays 1-2 (south), bar under bays 3-5 (north). The pavement slab, Via Porcile
 and Via Garibaldi setts and the ficus row are the Partenope model's; this model is the
-palazzo, its dehors and the parking context east of the cobbled strip, on the original asphalt with white stripes only (owner, 2026-12-12). Built from code at
+palazzo, its dehors and the parking context east of the slanted Corso Cavour kerb
+(parallel to the median, partenope.kerb_z), on the original asphalt with white stripes only (owner, 2026-12-12). Built from code at
 publish time (binary GLBs cannot be pushed by the contributor tooling).
 """
 from __future__ import annotations
@@ -63,6 +64,11 @@ GROUND_H = 4.4
 NOBLE = (4.95, 2.55)                    # sill, height
 UPPER = (8.75, 1.75)
 SLAB = 0.06                             # pavement top (Partenope model), local
+# Scooter parking east of the kerb: the bay follows the kerb/median slant
+# (partenope.kerb_z, owner orthophoto check 2026-12-12), so its depth from the
+# kerb is constant and it no longer reaches the median at the north end.
+PARKING_X = (-40.2, -13.8)
+PARKING_DEPTH = 4.9
 UMBRELLAS = tuple((x, 4.3) for x in (-28.2, -23.0, -17.8)) + tuple((x + 1.3, 8.0) for x in (-28.2, -23.0, -17.8))  # 6, two staggered rows
 
 
@@ -519,23 +525,38 @@ def build() -> Builder:
     # asphalt stays exactly as it was, ONLY the white stall stripes are painted on it
     # (owner 2026-12-12: no cobbles/setts and no flat grey skin under the scooters).
     # No ground_cut over the bay either, so the hero asphalt surface (asfalto.jpg in
-    # the paving shader, following the DTM at y 0.90-1.05 absolute) is what shows.
-    # The stripes sit 5 cm above their old height so the undulating hero mesh cannot
-    # bury them: top at local -0.165 (1.058 absolute, above the highest asphalt vertex
-    # under a stripe), still reading as paint from street level.
+    # the paving shader, following the DTM) is what shows. The stripes sit high
+    # enough that the undulating hero mesh cannot bury them (top at local -0.165),
+    # still reading as paint from street level.
     # Scooter stalls are angled and short (owner 2026-12-12): diagonal herringbone
-    # stripes 2.3 m long at 40 degrees to the kerb, 1.4 m apart along it (about 1.1 m
-    # of stall width), so the bay takes far less depth than car stalls; the parked
-    # scooters and motorcycles below are turned to the same angle inside their stalls.
-    STALL_YAW = 0.69                       # stripe/vehicle direction, from +z towards +x
-    sd = (math.sin(STALL_YAW), math.cos(STALL_YAW))
+    # stripes 2.3 m long at 40 degrees to the kerb normal, 1.4 m apart along the
+    # SLANTED kerb (parallel to the median, partenope.kerb_z), back line parallel
+    # to it, so the bay takes far less depth than car stalls; the parked scooters
+    # and motorcycles below are turned to the same angle inside their stalls.
+    def prism(mat, pts, y0, y1, tile):
+        m = trimesh.creation.extrude_polygon(Polygon([(x, -z) for x, z in pts]), y1 - y0)
+        m.apply_transform(trimesh.transformations.rotation_matrix(-math.pi / 2, [1, 0, 0]))
+        m.apply_translation((0, y0, 0))
+        B.add(mat, P.planar_uv(m, tile))
+
+    norm = math.hypot(1.0, P.KERB_SLOPE)
+    along = (1.0 / norm, P.KERB_SLOPE / norm)       # slanted kerb direction
+    across = (-P.KERB_SLOPE / norm, 1.0 / norm)     # kerb normal
+    ang = math.radians(40.0)
+    stall = (across[0] * math.cos(ang) + along[0] * math.sin(ang),
+             across[1] * math.cos(ang) + along[1] * math.sin(ang))
+    stall_side = (-stall[1], stall[0])
+    STALL_YAW = math.atan2(stall[0], stall[1])
     for k in range(17):
         sx = -39.5 + k * 1.4
-        stripe = box(0.12, 0.02, 2.3, (0, 0, 0))
-        stripe.apply_transform(trimesh.transformations.rotation_matrix(STALL_YAW, [0, 1, 0]))
-        stripe.apply_translation((sx + sd[0] * 1.15, -0.175, 19.15 + sd[1] * 1.15))
-        B.add(stripe_white, stripe)
-    bx(stripe_white, -27.0, -0.175, 19.15, 24.0, 0.02, 0.12)
+        cx, cz = sx + stall[0] * 1.15, P.kerb_z(sx) + 0.35 + stall[1] * 1.15
+        pts = [(cx + a * 0.06 * stall_side[0] + b * 1.15 * stall[0],
+                cz + a * 0.06 * stall_side[1] + b * 1.15 * stall[1])
+               for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        prism(stripe_white, pts, -0.185, -0.165, 1.0)
+    prism(stripe_white, [(-39.5, P.kerb_z(-39.5) + 0.29), (-14.5, P.kerb_z(-14.5) + 0.29),
+                         (-14.5, P.kerb_z(-14.5) + 0.41), (-39.5, P.kerb_z(-39.5) + 0.41)],
+          -0.185, -0.165, 1.0)
 
     # Parked two-wheelers: real CC0 models from 3dassets.dev (embedded base64 beside this
     # script, binary files cannot be pushed): step-through scooter (540 tris, crimson,
@@ -568,37 +589,46 @@ def build() -> Builder:
                     uv=np.zeros((len(geom.vertices), 2)))
             B.add(mat_name, geom)
 
-    # centred in angled stalls 1, 3, 5 and 7 (base midpoint + 1.05 m along the stall),
-    # turned to the stall angle with small parked variations
-    two_wheeler("napoleone_scooter.glb.b64", -36.43, 19.96, STALL_YAW + 0.03, "scooter_red", "#ad1f2b")
-    two_wheeler("napoleone_motorcycle.glb.b64", -33.63, 19.96, STALL_YAW - 0.03, "moto_teal", "#1a7075")
-    two_wheeler("napoleone_scooter.glb.b64", -30.83, 19.96, STALL_YAW - 0.02, "scooter_blue", "#2e4a6b")
-    two_wheeler("napoleone_motorcycle.glb.b64", -28.03, 19.96, STALL_YAW + 0.04, "moto_grey", "#4a4e52")
+    # centred in angled stalls (base midpoint + 1.05 m along the stall from the
+    # slanted kerb), turned to the stall angle with small parked variations
+    for filename, sx, dyaw, paint, colour in (
+            ("napoleone_scooter.glb.b64", -38.1, 0.03, "scooter_red", "#ad1f2b"),
+            ("napoleone_motorcycle.glb.b64", -35.3, -0.03, "moto_teal", "#1a7075"),
+            ("napoleone_scooter.glb.b64", -32.5, -0.02, "scooter_blue", "#2e4a6b"),
+            ("napoleone_motorcycle.glb.b64", -29.7, 0.04, "moto_grey", "#4a4e52")):
+        two_wheeler(filename, sx + stall[0] * 1.05, P.kerb_z(sx) + 0.35 + stall[1] * 1.05,
+                    STALL_YAW + dyaw, paint, colour)
     # 2.50 m height-limit sign (5.9)
-    B.add(alu, tube([(-40.2, -0.24, 19.6), (-40.2, 2.9, 19.6)], 0.035, 8))
-    quad("nap_height_sign", (-40.62, 2.15, 19.62), (-39.78, 2.15, 19.62),
-         (-39.78, 2.99, 19.62), (-40.62, 2.99, 19.62))
+    B.add(alu, tube([(-40.0, -0.24, 15.3), (-40.0, 2.9, 15.3)], 0.035, 8))
+    quad("nap_height_sign", (-40.42, 2.15, 15.32), (-39.58, 2.15, 15.32),
+         (-39.58, 2.99, 15.32), (-40.42, 2.99, 15.32))
     # double-sided notice board in front of the bank (5.10)
+    # notice board, bench, planters, lamps and chain bollards stand on the
+    # trapezoidal pavement just inside the slanted kerb (kerb_z(x) - ~1 m),
+    # between the ficus beds, not on the old z=18.8 rectangle edge
+    board_z = P.kerb_z(-35.5) - 1.18
     for dx in (-0.75, 0.75):
-        B.add(iron, tube([(-35.5 + dx, SLAB, 16.6), (-35.5 + dx, SLAB + 1.9, 16.6)], 0.035, 7))
-    bx(iron, -35.5, SLAB + 1.35, 16.6, 1.8, 1.15, 0.08)
-    quad("nap_menu_panel", (-36.32, SLAB + 0.85, 16.66), (-34.68, SLAB + 0.85, 16.66),
-         (-34.68, SLAB + 1.85, 16.66), (-36.32, SLAB + 1.85, 16.66))
-    quad("nap_menu_panel", (-34.68, SLAB + 0.85, 16.54), (-36.32, SLAB + 0.85, 16.54),
-         (-36.32, SLAB + 1.85, 16.54), (-34.68, SLAB + 1.85, 16.54))
-    P.place(B, library.bench_black_metal(), -33.0, 17.6, math.pi, y=SLAB)   # bench by the bank (5.8)
-    for px in (-38.6, -31.8):                               # round light planters (5.11)
+        B.add(iron, tube([(-35.5 + dx, SLAB, board_z), (-35.5 + dx, SLAB + 1.9, board_z)], 0.035, 7))
+    bx(iron, -35.5, SLAB + 1.35, board_z, 1.8, 1.15, 0.08)
+    quad("nap_menu_panel", (-36.32, SLAB + 0.85, board_z + 0.06), (-34.68, SLAB + 0.85, board_z + 0.06),
+         (-34.68, SLAB + 1.85, board_z + 0.06), (-36.32, SLAB + 1.85, board_z + 0.06))
+    quad("nap_menu_panel", (-34.68, SLAB + 0.85, board_z - 0.06), (-36.32, SLAB + 0.85, board_z - 0.06),
+         (-36.32, SLAB + 1.85, board_z - 0.06), (-34.68, SLAB + 1.85, board_z - 0.06))
+    P.place(B, library.bench_black_metal(), -28.0, P.kerb_z(-28.0) - 0.85, math.pi, y=SLAB)   # bench by the bank (5.8)
+    for px in (-34.2, -28.2):                               # round light planters (5.11)
+        pz = P.kerb_z(px) - 0.85
         pot = lathe([(0.0, 0), (0.42, 0), (0.5, 0.55), (0.44, 0.62), (0.0, 0.62)], seg=18)
-        pot.apply_translation((px, SLAB, 17.9)); B.add(white_wicker, pot)
-        P.leaf_cards(B, px, SLAB + 0.85, 17.9, 0.4, 0.28, 0.4, 80, 0.28, int(-px))
-    for lx in (-36.0, -20.0):                               # ornate double-bell lamps (5.6)
-        P.place(B, library.lamp_double_bell_grey(), lx, 17.4, 0.0, y=SLAB)
-    # chain bollards along the pavement edge in front of the bank (5.7)
+        pot.apply_translation((px, SLAB, pz)); B.add(white_wicker, pot)
+        P.leaf_cards(B, px, SLAB + 0.85, pz, 0.4, 0.28, 0.4, 80, 0.28, int(-px))
+    for lx in (-34.0, -22.0):                               # ornate double-bell lamps (5.6)
+        P.place(B, library.lamp_double_bell_grey(), lx, P.kerb_z(lx) - 1.0, 0.0, y=SLAB)
+    # chain bollards along the slanted pavement edge in front of the bank (5.7)
     bollards = list(np.arange(-39.0, -14.9, 3.0))
     for bx_ in bollards:
-        P.place(B, library.bollard_chain_grey(), float(bx_), 18.35, 0.0, y=SLAB)
+        P.place(B, library.bollard_chain_grey(), float(bx_), P.kerb_z(float(bx_)) - 0.45, 0.0, y=SLAB)
     for a, b in zip(bollards, bollards[1:]):
-        pts = [(float(a + (b - a) * t / 8), SLAB + 0.7 - 0.16 * math.sin(math.pi * t / 8), 18.35)
+        pts = [(float(a + (b - a) * t / 8), SLAB + 0.7 - 0.16 * math.sin(math.pi * t / 8),
+                P.kerb_z(float(a + (b - a) * t / 8)) - 0.45)
                for t in range(9)]
         B.add(iron, tube(pts, 0.014, 5))
 
@@ -624,23 +654,35 @@ def build() -> Builder:
     return B
 
 
+def _parking_floors():
+    """Stepped floor rectangles approximating the slanted parking bay."""
+    floors, x = [], PARKING_X[0]
+    while x < PARKING_X[1] - 1e-9:
+        xn = min(PARKING_X[1], x + 2.2)
+        z0 = P.kerb_z((x + xn) / 2)
+        floors.append({"floor": [round(x, 2), round(z0, 2), round(xn, 2),
+                                 round(z0 + PARKING_DEPTH, 2)], "h": -0.24})
+        x = xn
+    return floors
+
+
 META = {
     "name": "Bar Napoleone and Intesa Sanpaolo bank palazzo, lungomare, with dehors",
     "x": 3429.2, "z": -721.0, "yaw": 1.23,
     "replaces": ["osmw1571752618~2"],
     "hide": [[-40.0, -14.0, -14.5, 0.8]],
-    # no ground_cut: the parking bay east of the cobbled strip keeps the original
+    # no ground_cut: the parking bay east of the slanted kerb keeps the original
     # hero asphalt surface, only the white stall stripes are ours
     "lights": [[-38.9, 3.78, 1.4], [-15.5, 3.78, 1.4], [-14.25, 3.78, -1.2], [-14.25, 3.78, -7.5]],
     "collide": [
         {"poly": [[-39.3, 0.4], [-15.2, 0.4], [-15.2, -13.0], [-39.3, -13.0]], "top": 12.0},
-        {"floor": [-40.2, 18.7, -13.8, 23.7], "h": -0.24},
+    ] + _parking_floors() + [
         {"box": [-30.05, 0.7, -26.95, 1.45], "top": 2.2},    # white cabinets + counter
         {"box": [-30.5, 9.35, -15.2, 10.05], "top": 1.2},    # banner/planter line
         {"box": [-15.05, 1.8, -14.45, 9.9], "top": 0.9},     # white wicker planters, north side
-        {"box": [-36.45, 16.45, -34.55, 16.75], "top": 2.0},  # notice board
-        {"box": [-34.0, 17.25, -32.0, 17.95], "top": 0.95},  # bench
-        {"box": [-40.45, 19.35, -39.95, 19.85], "top": 3.0},  # height sign
+        {"box": [-36.45, 13.5, -34.55, 13.8], "top": 2.0},  # notice board, inside the slanted kerb
+        {"box": [-28.95, 14.95, -27.05, 15.65], "top": 0.95},  # bench, inside the slanted kerb
+        {"box": [-40.25, 15.05, -39.75, 15.55], "top": 3.0},  # height sign
     ],
     "sources": [
         {"photo": "survey:video by the repository owner, Bar Napoleone and bank, 2026-12-12",
@@ -657,6 +699,11 @@ META = {
          "note": "step-through scooter (540 triangles) and parked motorcycle (932 triangles) in the asphalt "
                  "parking, embedded base64 in assets/src/napoleone_scooter.glb.b64 and "
                  "napoleone_motorcycle.glb.b64, body paint recoloured for the second of each"},
+        {"photo": "ortho:2022 Regione Sardegna orthophoto (client/public/world/ortho/13_2.jpg)",
+         "note": "kerb, chain bollards and scooter parking follow the Corso Cavour median slant "
+                 "(partenope.kerb_z), not the facade line (owner check 2026-12-12); parking bay "
+                 "4.9 m deep from the kerb at constant distance from the median; diagonal short "
+                 "stall stripes and scooters on the original asphalt, no grey skin"},
         {"photo": "osm:Corso Cavour, Carloforte, between Via Garibaldi and Via Vittorio Porcile",
          "note": "front line x -39.3..-15.2 in the Partenope model frame (origin 3429.2,-721, yaw 1.23); "
                  "pavement, setts and ficus row are the pizzeria_partenope model"},

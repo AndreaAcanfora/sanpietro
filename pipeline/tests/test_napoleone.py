@@ -32,8 +32,9 @@ def test_napoleone_builds_and_validates(tmp_path, monkeypatch):
     assert "nap_stripe_white" in materials
     assert "nap_asphalt" not in materials and "nap_cobble" not in materials
     assert "ground_cut" not in napoleone.META
-    # the walkable floor at road level stays, so the player stands on the asphalt
-    assert {"floor": [-40.2, 18.7, -13.8, 23.7], "h": -0.24} in napoleone.META["collide"]
+    # the walkable floors at road level stay (stepped along the slanted kerb),
+    # so the player stands on the asphalt
+    assert any(c.get("h") == -0.24 for c in napoleone.META["collide"] if "floor" in c)
 
 
 def test_napoleone_layout():
@@ -54,3 +55,21 @@ def test_napoleone_layout():
     assert {o["f"] for o in ov["openings"]} == {0, 1, 2}
     assert len([o for o in ov["openings"] if o["f"] == 1]) == 5
     assert len([o for o in ov["openings"] if o["f"] == 2]) == 5
+
+
+def test_napoleone_parking_follows_slanted_kerb():
+    # kerb, bollards and scooter parking are parallel to the Corso Cavour median
+    # (partenope.kerb_z), not to the facade (owner orthophoto check 2026-12-12):
+    # the bay keeps a constant 4.9 m depth from the kerb, so its north end no
+    # longer reaches the median
+    import partenope as P
+    # no ground cut / asphalt skin: the original asphalt stays under the scooters
+    assert "ground_cut" not in napoleone.META
+    assert P.kerb_z(napoleone.PARKING_X[1]) - P.kerb_z(napoleone.PARKING_X[0]) > 1.9
+    floors = [c["floor"] for c in napoleone.META["collide"] if "floor" in c]
+    assert floors and all(abs(f[3] - f[1] - napoleone.PARKING_DEPTH) < 0.01 for f in floors)
+    assert max(f[3] for f in floors) < 21.4                  # clear of the median
+    # edge furniture collision stays inside the kerb line
+    for box in (c["box"] for c in napoleone.META["collide"] if "box" in c):
+        if box[1] > 10 and box[0] > -39.5:                  # notice board / bench (sign stands in the bay)
+            assert box[3] < P.kerb_z(box[2]) + 0.6

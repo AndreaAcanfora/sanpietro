@@ -53,11 +53,11 @@
       ],
       [
         24.2,
-        18.8
+        19.32
       ],
       [
         -8.8,
-        18.8
+        16.84
       ]
     ],
     [
@@ -71,11 +71,11 @@
       ],
       [
         -8.8,
-        20.0
+        18.04
       ],
       [
         -15.2,
-        20.0
+        17.56
       ]
     ],
     [
@@ -89,11 +89,11 @@
       ],
       [
         -15.2,
-        18.8
+        16.36
       ],
       [
         -39.3,
-        18.8
+        14.54
       ]
     ],
     [
@@ -107,11 +107,11 @@
       ],
       [
         -39.3,
-        20.0
+        15.74
       ],
       [
         -45.7,
-        20.0
+        15.26
       ]
     ]
   ],
@@ -130,7 +130,7 @@
         -8.8,
         9.1,
         -7.5,
-        18.8
+        16.89
       ],
       "h": 0.06
     },
@@ -138,8 +138,89 @@
       "floor": [
         -7.5,
         0.0,
+        -5.3,
+        17.02
+      ],
+      "h": 0.06
+    },
+    {
+      "floor": [
+        -5.3,
+        0.0,
+        -3.1,
+        17.18
+      ],
+      "h": 0.06
+    },
+    {
+      "floor": [
+        -3.1,
+        0.0,
+        -0.9,
+        17.35
+      ],
+      "h": 0.06
+    },
+    {
+      "floor": [
+        -0.9,
+        0.0,
+        1.3,
+        17.52
+      ],
+      "h": 0.06
+    },
+    {
+      "floor": [
+        1.3,
+        0.0,
+        3.5,
+        17.68
+      ],
+      "h": 0.06
+    },
+    {
+      "floor": [
+        3.5,
+        0.0,
+        5.7,
+        17.85
+      ],
+      "h": 0.06
+    },
+    {
+      "floor": [
+        5.7,
+        0.0,
+        7.9,
+        18.01
+      ],
+      "h": 0.06
+    },
+    {
+      "floor": [
+        7.9,
+        0.0,
+        10.1,
+        18.18
+      ],
+      "h": 0.06
+    },
+    {
+      "floor": [
+        10.1,
+        0.0,
+        12.3,
+        18.34
+      ],
+      "h": 0.06
+    },
+    {
+      "floor": [
+        12.3,
+        0.0,
         13.5,
-        18.8
+        18.47
       ],
       "h": 0.06
     },
@@ -147,8 +228,44 @@
       "floor": [
         13.5,
         4.9,
+        15.7,
+        18.6
+      ],
+      "h": 0.06
+    },
+    {
+      "floor": [
+        15.7,
+        4.9,
+        17.9,
+        18.76
+      ],
+      "h": 0.06
+    },
+    {
+      "floor": [
+        17.9,
+        4.9,
+        20.1,
+        18.93
+      ],
+      "h": 0.06
+    },
+    {
+      "floor": [
+        20.1,
+        4.9,
+        22.3,
+        19.09
+      ],
+      "h": 0.06
+    },
+    {
+      "floor": [
+        22.3,
+        4.9,
         24.2,
-        18.8
+        19.25
       ],
       "h": 0.06
     },
@@ -157,18 +274,9 @@
         -15.2,
         0.0,
         -8.8,
-        20.0
+        18.04
       ],
       "h": -0.26
-    },
-    {
-      "floor": [
-        -38.0,
-        0.4,
-        -15.2,
-        18.8
-      ],
-      "h": 0.06
     },
     {
       "floor": [
@@ -184,7 +292,106 @@
         -39.3,
         9.1,
         -38.0,
-        18.8
+        14.59
+      ],
+      "h": 0.06
+    },
+    {
+      "floor": [
+        -38.0,
+        0.4,
+        -35.8,
+        14.73
+      ],
+      "h": 0.06
+    },
+    {
+      "floor": [
+        -35.8,
+        0.4,
+        -33.6,
+        14.89
+      ],
+      "h": 0.06
+    },
+    {
+      "floor": [
+        -33.6,
+        0.4,
+        -31.4,
+        15.06
+      ],
+      "h": 0.06
+    },
+    {
+      "floor": [
+        -31.4,
+        0.4,
+        -29.2,
+        15.22
+      ],
+      "h": 0.06
+    },
+    {
+      "floor": [
+        -29.2,
+        0.4,
+        -27.0,
+        15.39
+      ],
+      "h": 0.06
+    },
+    {
+      "floor": [
+        -27.0,
+        0.4,
+        -24.8,
+        15.55
+      ],
+      "h": 0.06
+    },
+    {
+      "floor": [
+        -24.8,
+        0.4,
+        -22.6,
+        15.72
+      ],
+      "h": 0.06
+    },
+    {
+      "floor": [
+        -22.6,
+        0.4,
+        -20.4,
+        15.88
+      ],
+      "h": 0.06
+    },
+    {
+      "floor": [
+        -20.4,
+        0.4,
+        -18.2,
+        16.05
+      ],
+      "h": 0.06
+    },
+    {
+      "floor": [
+        -18.2,
+        0.4,
+        -16.0,
+        16.21
+      ],
+      "h": 0.06
+    },
+    {
+      "floor": [
+        -16.0,
+        0.4,
+        -15.2,
+        16.33
       ],
       "h": 0.06
     },
@@ -193,7 +400,7 @@
         -45.7,
         0.0,
         -39.3,
-        20.0
+        15.74
       ],
       "h": -0.26
     },
@@ -463,6 +670,10 @@
     {
       "photo": "survey:video by the repository owner, Pizzeria Partenope, 2026-12-12",
       "note": "salmon-peach palazzo (#e7b28c sampled from the video), 3 bays x 2 floors above the restaurant, pale sage-green louvered shutters mostly closed, white iron balconies on corbels, white glass veranda with gathered curtains and fairy lights on the south half, square cream cantilever umbrellas over rectangular wooden tables and black wicker chairs on the north half, tall grey pots with small trees, two menu boards by the first of the two palms in raised white planters, gnarled whitewashed ficus trees in square pits, stone-slab promenade"
+    },
+    {
+      "photo": "ortho:2022 Regione Sardegna orthophoto (client/public/world/ortho/13_2.jpg)",
+      "note": "the Corso Cavour kerb in front of Bar Napoleone and Partenope is parallel to the median (spartitraffico), not to the facades (owner check 2026-12-12): trapezoidal pavement, kerb z = 17.5 + 0.0752 x in the model frame, about 14.1 m deep at Via Garibaldi, 16.4 m at the north end of Bar Napoleone, 17.5 m at Partenope centre; Via Porcile and Via Garibaldi mouths end on the same slanted kerb line"
     },
     {
       "photo": "osm:Corso Cavour 6/7, Carloforte (39.146061, 8.307709)",
