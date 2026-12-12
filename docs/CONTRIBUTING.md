@@ -132,9 +132,13 @@ environment as `MAPILLARY_TOKEN`, or in `~/.config/sanpietro/mapillary.env` as
 
 The site is rebuilt on every merge with the world data of the last release (`WORLD_TAG` in
 `.github/workflows/pages.yml`). Models (`assets/models`) and the asset library are published from the
-merged commit, so they are online a few minutes after the merge. Building corrections, hero areas and
+merged commit, so they are online a few minutes after the merge. Building corrections and
 photos of buildings change the generated world: they go online with the next world release
-(`make world`, then a new `world-YYYYMMDD` release with `world.tar`).
+(`make world`, then a new `world-YYYYMMDD` release with `world.tar`). Hero areas
+(`pipeline/heroes/*.json`) are published over the release on every deploy
+(`pipeline/build_hero_publish.py`: trees, props and paving from the committed JSON,
+draped on the published terrain), so a merged hero change is online minutes later;
+only its facade-detail mesh waits for the world release.
 
 ## Files you change
 
