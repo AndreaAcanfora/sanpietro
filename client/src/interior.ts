@@ -43,24 +43,28 @@ export function capreraCamPose(mode: Exclude<CapreraCam, null>,
   }
   if (mode === 'pullup') {
     // he hangs facing the south wall bar, so the camera stands in the room behind-side of him,
-    // framing feet-to-bar (the whole hanging character, Danilo) without entering the wall
-    // slightly farther than before (Danilo): ~3.0 m back-east, feet-to-bar all in frame
+    // farther back (Danilo): about 3.2 m away north-west in the open room (east would put the
+    // rack uprights in front of him), feet-to-bar and the whole character in frame
     return {
-      cam: [pos.x - fwd[0] * 2.7 - right[0] * 1.3, feet + 1.55, pos.z - fwd[1] * 2.7 - right[1] * 1.3],
-      target: [pos.x, feet + 1.2, pos.z],
+      cam: [pos.x - fwd[0] * 2.75 - right[0] * -1.55, feet + 1.55, pos.z - fwd[1] * 2.75 - right[1] * -1.55],
+      target: [pos.x, feet + 1.18, pos.z],
     };
   }
   if (mode === 'bike') {
-    // side-on to the spin bike (he faces the handlebar), whole rider and bike in shot
+    // side-on to the spin bike (he faces the handlebar), from the open middle of the room
+    // north-east of it (due north the pendulum/leg bench cross the shot, north-east the rack
+    // wall does) so rider and bike stay whole in shot, about 3.0 m from the bike's centre
     return {
-      cam: [pos.x + fwd[0] * 0.25 + right[0] * 2.9, feet + 1.0, pos.z + fwd[1] * 0.25 + right[1] * 2.9],
-      target: [pos.x + fwd[0] * 0.25, feet + 0.35, pos.z + fwd[1] * 0.25],
+      cam: [pos.x + fwd[0] * -2.0 + right[0] * 1.9, feet + 1.05, pos.z + fwd[1] * -2.0 + right[1] * 1.9],
+      target: [pos.x + fwd[0] * 0.3, feet + 0.38, pos.z + fwd[1] * 0.3],
     };
   }
-  const ahead = mode === 'squat' ? 2.75 : 1.65;
-  const side = mode === 'squat' ? 1.0 : 0.1;   // open floor south-west of the rack / over the rug
-  const camY = feet + (mode === 'squat' ? 1.75 : 1.35);
-  const tgtY = feet + (mode === 'squat' ? 0.9 : 0.72);
+  // squat: south-west in the open room, about 3.0 m from him (farther, Danilo; front-east the
+  // red sofa crosses his legs), whole body and both plate ends in frame; sofa: over the rug
+  const ahead = mode === 'squat' ? 1.25 : 1.65;
+  const side = mode === 'squat' ? 2.7 : 0.1;
+  const camY = feet + (mode === 'squat' ? 1.62 : 1.35);
+  const tgtY = feet + (mode === 'squat' ? 0.88 : 0.72);
   return {
     cam: [pos.x + fwd[0] * ahead + right[0] * side, camY, pos.z + fwd[1] * ahead + right[1] * side],
     target: [pos.x, tgtY, pos.z],
@@ -136,22 +140,24 @@ export const CAPRERA_SPOTS: CapreraSpot[] = [
     // towards the backrest, facing the TV square-on to the diagonal sofa (yaw 2.65);
     // lift 0.22 puts the seated hips on the cushion, not in it or in the wall behind
     use: { at: [6.72, 1.68], heading: 2.65, exit: [6.35, 2.6], lift: 0.22 } },
-  { id: 'rack', at: [3.63, 1.55], radius: 1.3, label: 'Prendi il bilanciere (squat)', activeLabel: 'Rimetti il bilanciere · clic/R2/◎: una ripetizione',
-    // under the racked bar of the relayout model (D02 centre 3.63,0.68, y 1.12, axis along x),
-    // facing south into the room, towards the TV
-    use: { at: [3.63, 0.68], heading: Math.PI, exit: [3.63, 1.85] } },
-  { id: 'pullup', at: [1.87, 2.55], radius: 1.1, label: 'Appenditi alla sbarra (trazioni)',
+  { id: 'rack', at: [3.62, 1.72], radius: 1.15, label: 'Prendi il bilanciere (squat)', activeLabel: 'Rimetti il bilanciere · clic/R2/◎: una ripetizione',
+    // under the racked bar as baked in the model (D02 centre 3.43,0.93, y 1.12, its axis turned
+    // 20.5 degrees with the diagonal wall), facing square-on out of the rack into the room
+    use: { at: [3.43, 0.93], heading: -2.78, exit: [3.78, 1.95] } },
+  { id: 'pullup', at: [2.60, 3.02], radius: 0.78, label: 'Appenditi alla sbarra (trazioni)',
     activeLabel: 'Scendi dalla sbarra · clic/R2/◎: una trazione',
-    // the wall pull-up bar C06 opposite the rack, as baked in the model (x 1.48..2.25, y 2.46,
-    // z 3.05, brackets to the south wall): hang under its centre facing the wall; the lift puts
-    // the overhead hands on the bar (reach ~2.30 m) with the feet clear of the floor
-    use: { at: [1.87, 3.05], heading: Math.PI, exit: [1.87, 2.35], lift: 0.16 } },
-  { id: 'bike', at: [2.45, 2.7], radius: 1.25, label: 'Sali sulla cyclette (allenamento)',
+    // the wall pull-up bar C06 opposite the rack, as baked in the model (x 2.21..2.98, y 2.46,
+    // z 3.61, brackets to the south wall): hang under its centre facing the wall; the lift puts
+    // the overhead hands on the bar (reach ~2.30 m) with the feet clear of the floor. The prompt
+    // stands just north of the bar, clear of the bike's prompt to the west (Danilo: it had vanished)
+    use: { at: [2.60, 3.61], heading: Math.PI, exit: [2.60, 2.92], lift: 0.16 } },
+  { id: 'bike', at: [1.72, 3.08], radius: 0.82, label: 'Sali sulla cyclette (allenamento)',
     activeLabel: 'Scendi dalla cyclette · clic/R2/◎ ripetuto: accelera la pedalata',
-    // on the saddle as baked in the model (C03 sella x 2.63..2.95, top y 1.13, z 3.24), facing
-    // west to the handlebar (x 2.20, y 1.23) over the crank (x 2.44, y 0.45); the pedal clip
-    // drops the hips 0.34 m, so the lift sits the hips on the saddle, not sunk into it
-    use: { at: [2.82, 3.24], heading: Math.PI / 2, exit: [2.79, 2.5], lift: 0.64 } },
+    // on the saddle as baked in the model (C03 sella x 1.73..2.06, top y 1.13, z 3.71..3.88),
+    // facing west to the handlebar (x 1.24..1.39, y 1.23) over the crank (x 1.54, y 0.45) and
+    // flywheel (x 1.21): butt on the saddle, face and hands to the handlebar, not reversed
+    // (Danilo). The pedal clip drops the hips 0.34 m, so the lift sits them on the saddle top
+    use: { at: [1.88, 3.79], heading: Math.PI / 2, exit: [1.88, 3.02], lift: 0.64 } },
   { id: 'burners', at: [-0.55, 3.8], radius: 1.1, label: 'Accendi i fornelli', activeLabel: 'Spegni i fornelli' },
   { id: 'tv', at: [4.8, 3.45], radius: 1.4, label: 'Audio TV / palestra: accendi o spegni' },
 ];
@@ -341,7 +347,8 @@ function buildEffects(): {
     rim.rotation.y = Math.PI / 2; rim.position.x = side * 0.76;
     barbell.add(rim);
   }
-  barbell.position.copy(local(3.63, RACK_BAR.rackY, 0.68));
+  barbell.position.copy(local(3.43, RACK_BAR.rackY, 0.93));
+  barbell.rotation.y = 0.358;   // the racked bar's axis, turned with the diagonal wall (D02)
   barbell.visible = false;
   group.add(barbell);
 
@@ -565,7 +572,7 @@ export class CapreraInterior {
     // F again steps back and reracks it before he lets go (stopSpot restores the model's bar)
     if (this.active?.id === 'rack') {
       const spot = this.active;
-      const intoRoom: [number, number] = [0, 1];   // south, out of the rack into the room towards the TV
+      const intoRoom: [number, number] = [0.355, 0.935];   // square-on out of the diagonal rack, into the room
       if (this.rerackT >= 0) {
         this.rerackT += dt;
         const u = this.rerackT / RACK_BAR.rerack;
@@ -677,13 +684,13 @@ export class CapreraInterior {
     if (spot.id === 'bike') {
       // climb on and start from a standstill: presses build the cadence, it coasts when he stops.
       // The model's flywheel/cranks/pedals turn with the legs (their baked matrices, spun about
-      // the crank centre 2.44,0.45 / flywheel centre 2.11,0.45 in the model's own coordinates)
+      // the crank centre 1.54,0.45 / flywheel centre 1.21,0.45 in the model's own coordinates)
       this.bikeRpm = 0; this.bikeAngle = 0; this.bikeParts = [];
       this.d.models.group.traverse((o) => {
         if (/^C03_(volano|pedivella|pedale)/.test(o.name)) {
           o.updateMatrix();
           const flywheel = o.name.startsWith('C03_volano');
-          this.bikeParts.push({ o, m: o.matrix.clone(), cx: flywheel ? 2.11 : 2.44, cy: 0.45 });
+          this.bikeParts.push({ o, m: o.matrix.clone(), cx: flywheel ? 1.21 : 1.54, cy: 0.45 });
         }
       });
       if (this.d.character?.animator) this.d.character.animator.emoteSpeed = 0;

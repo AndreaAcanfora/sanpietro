@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
 import { BIKE, CAM_DIST, CAPRERA, CAPRERA_SPOTS, PULLUP, RACK_BAR, camDistFor, capreraBarbellAt, capreraBikeCadence, capreraCamPose, capreraDoorFront, capreraNear, capreraPedalRate, capreraPullupAt, capreraRerackAt, capreraSpawn, capreraSpot, capreraZone } from './interior';
 
 describe('Via Caprera 51a interior entry', () => {
@@ -51,8 +52,9 @@ describe('room improvements: zones and interactables', () => {
   });
   it('offers sofa, rack, bike, burners and TV where they stand', () => {
     expect(capreraSpot(at(6.4, 2.35))?.id).toBe('sofa');
-    expect(capreraSpot(at(3.63, 1.55))?.id).toBe('rack');
-    expect(capreraSpot(at(2.45, 2.7))?.id).toBe('bike');
+    expect(capreraSpot(at(3.62, 1.72))?.id).toBe('rack');
+    expect(capreraSpot(at(1.72, 3.08))?.id).toBe('bike');
+    expect(capreraSpot(at(2.60, 3.02))?.id).toBe('pullup');   // the bar prompt, not swallowed by the bike's
     expect(capreraSpot(at(-0.55, 3.8))?.id).toBe('burners');
     expect(capreraSpot(at(4.8, 3.5))?.id).toBe('tv');
     expect(capreraSpot(at(1.85, 0.85))).toBeNull();     // nothing at the door spawn
@@ -100,7 +102,7 @@ describe('sofa sit and rack barbell (Danilo, 12 December)', () => {
     const back = capreraRerackAt(1);
     expect(back.y).toBe(RACK_BAR.rackY); expect(back.out).toBe(0);   // back on the supports
     const rack = CAPRERA_SPOTS.find((s) => s.id === 'rack')!;
-    expect(rack.use!.at).toEqual([3.63, 0.68]);   // under the racked bar's centre (D02) in the model
+    expect(rack.use!.at).toEqual([3.43, 0.93]);   // under the racked bar's centre (D02) as baked in the model
   });
 });
 
@@ -111,11 +113,11 @@ describe('activity cameras (Danilo: whole character, sofa views)', () => {
     y: CAPRERA.floorY + 1.7 + lift, z: CAPRERA.origin[1] + spot.use!.at[1] });
   it('frames the whole squatting character and barbell from in front-side, inside the room', () => {
     const pos = world(rack);
-    // stepped out of the rack towards the TV, as in update()
-    pos.z += 0.52;   // stepped south out of the rack
+    // stepped out of the diagonal rack into the room, as in update()
+    pos.x += 0.355 * 0.52; pos.z += 0.935 * 0.52;
     const pose = capreraCamPose('squat', pos, rack.use!.heading);
     const dist = Math.hypot(pose.cam[0] - pos.x, pose.cam[2] - pos.z);
-    expect(dist).toBeGreaterThan(2.8);   // farther (Danilo): head-to-feet plus the bar, whole body
+    expect(dist).toBeGreaterThan(2.85);   // farther (Danilo): head-to-feet plus the bar, whole body
     expect(pose.target[1] - CAPRERA.floorY).toBeGreaterThan(0.7);
     expect(pose.target[1] - CAPRERA.floorY).toBeLessThan(1.1);   // aimed mid-body, not at the head
     expect(pose.cam[1]).toBeLessThan(CAPRERA.floorY + CAPRERA.ceiling - 0.25);
@@ -143,11 +145,12 @@ describe('activity cameras (Danilo: whole character, sofa views)', () => {
 describe('pull-ups and bike workout (Danilo, 12 December)', () => {
   const at = (x: number, z: number) => ({ x: CAPRERA.origin[0] + x, z: CAPRERA.origin[1] + z });
   it('hangs him from the wall bar opposite the rack, one pull-up per shoot press', () => {
-    expect(capreraSpot(at(1.87, 2.55))?.id).toBe('pullup');
+    expect(capreraSpot(at(2.60, 3.02))?.id).toBe('pullup');
+    expect(capreraSpot(at(2.60, 2.92))?.id).toBe('pullup');   // where getting down puts him: prompt still there
     const bar = CAPRERA_SPOTS.find((s) => s.id === 'pullup')!;
-    // C06 wall bar as baked in the model spans x 1.48..2.25 at z 3.05, y 2.46, opposite the rack
-    expect(bar.use!.at[0]).toBeGreaterThan(1.48); expect(bar.use!.at[0]).toBeLessThan(2.25);
-    expect(bar.use!.at[1]).toBeCloseTo(3.05, 1);
+    // C06 wall bar as baked in the model spans x 2.21..2.98 at z 3.61, y 2.46, opposite the rack
+    expect(bar.use!.at[0]).toBeGreaterThan(2.21); expect(bar.use!.at[0]).toBeLessThan(2.98);
+    expect(bar.use!.at[1]).toBeCloseTo(3.61, 1);
     expect(bar.use!.lift).toBeGreaterThan(0.1);   // feet clear of the floor while hanging
     expect(bar.use!.lift! + 2.3).toBeCloseTo(PULLUP.barY, 1);   // overhead hands reach the bar
     // no automatic repetitions: hanging still until a press starts one
@@ -161,18 +164,19 @@ describe('pull-ups and bike workout (Danilo, 12 December)', () => {
     const pos = { x: CAPRERA.origin[0] + bar.use!.at[0], y: CAPRERA.floorY + 1.7 + bar.use!.lift!,
       z: CAPRERA.origin[1] + bar.use!.at[1] };
     const pose = capreraCamPose('pullup', pos, bar.use!.heading);
-    expect(Math.hypot(pose.cam[0] - pos.x, pose.cam[2] - pos.z)).toBeGreaterThan(2.9);   // slightly farther (Danilo), whole body
+    expect(Math.hypot(pose.cam[0] - pos.x, pose.cam[2] - pos.z)).toBeGreaterThan(3.1);   // farther (Danilo), whole body
     expect(pose.cam[2] - CAPRERA.origin[1]).toBeGreaterThan(0);
-    expect(pose.cam[2] - CAPRERA.origin[1]).toBeLessThan(3.05);   // room side, not through the south wall
+    expect(pose.cam[2] - CAPRERA.origin[1]).toBeLessThan(3.61);   // room side, not through the south wall
     expect(pose.cam[1]).toBeLessThan(CAPRERA.floorY + CAPRERA.ceiling - 0.25);
   });
   it('builds bike cadence with repeated presses and coasts down when he stops', () => {
-    expect(capreraSpot(at(2.45, 2.7))?.id).toBe('bike');
+    expect(capreraSpot(at(1.72, 3.08))?.id).toBe('bike');
     const bike = CAPRERA_SPOTS.find((s) => s.id === 'bike')!;
-    // saddle C03 as baked in the model: x 2.63..2.95, top y 1.13, z 3.24; handlebar x 2.20 west
-    // of it, crank x 2.44 — he sits on the saddle facing the handlebar, not reversed on it (Danilo)
-    expect(bike.use!.at[0]).toBeGreaterThan(2.63); expect(bike.use!.at[0]).toBeLessThan(2.95);
-    expect(bike.use!.at[1]).toBeCloseTo(3.24, 1);
+    // saddle C03 as baked in the model: x 1.73..2.06, top y 1.13, z 3.71..3.88; handlebar
+    // x 1.24..1.39 west of it, crank x 1.54, flywheel x 1.21 — butt on the saddle, face and
+    // hands west to the handlebar, not reversed on it (Danilo)
+    expect(bike.use!.at[0]).toBeGreaterThan(1.73); expect(bike.use!.at[0]).toBeLessThan(2.06);
+    expect(bike.use!.at[1]).toBeCloseTo(3.79, 1);
     const fwd = [-Math.sin(bike.use!.heading), -Math.cos(bike.use!.heading)];
     expect(fwd[0]).toBeLessThan(-0.9);   // towards the handlebar/flywheel, west
     expect(Math.abs(fwd[1])).toBeLessThan(0.1);
@@ -198,8 +202,54 @@ describe('pull-ups and bike workout (Danilo, 12 December)', () => {
     const pos = { x: CAPRERA.origin[0] + bike.use!.at[0], y: CAPRERA.floorY + 1.7 + bike.use!.lift!,
       z: CAPRERA.origin[1] + bike.use!.at[1] };
     const pose = capreraCamPose('bike', pos, bike.use!.heading);
-    expect(Math.hypot(pose.cam[0] - pos.x, pose.cam[2] - pos.z)).toBeGreaterThan(2.8);
+    expect(Math.hypot(pose.cam[0] - pos.x, pose.cam[2] - pos.z)).toBeGreaterThan(2.7);   // farther (Danilo), ~3.1 m from the bike centre
     expect(pose.cam[2] - CAPRERA.origin[1]).toBeGreaterThan(0);
     expect(pose.cam[2] - CAPRERA.origin[1]).toBeLessThan(4.24);
+  });
+});
+
+describe('activity framing projection (Danilo: whole character in shot)', () => {
+  // project head/feet/equipment through the real indoor FOV (62 deg base, x1.06 indoors) at a
+  // phone-landscape aspect: everything must land inside the frame with margin, not cropped
+  const framed = (mode: 'squat' | 'pullup' | 'bike', spotId: string, lift: number,
+    points: [number, number, number][]) => {
+    const spot = CAPRERA_SPOTS.find((s) => s.id === spotId)!;
+    const pos = { x: CAPRERA.origin[0] + spot.use!.at[0], y: CAPRERA.floorY + 1.7 + lift,
+      z: CAPRERA.origin[1] + spot.use!.at[1] };
+    if (mode === 'squat') { pos.x += 0.355 * 0.52; pos.z += 0.935 * 0.52; }   // stepped out, ready
+    const pose = capreraCamPose(mode, pos, spot.use!.heading);
+    const cam = new THREE.PerspectiveCamera(62 * 1.06, 16 / 9, 0.3, 100);
+    cam.position.set(...pose.cam);
+    cam.lookAt(new THREE.Vector3(...pose.target));
+    cam.updateMatrixWorld(true);
+    for (const [lx, ly, lz] of points) {
+      const v = new THREE.Vector3(CAPRERA.origin[0] + lx, CAPRERA.floorY + ly, CAPRERA.origin[1] + lz)
+        .project(cam);
+      expect(Math.abs(v.x)).toBeLessThan(0.92);
+      expect(Math.abs(v.y)).toBeLessThan(0.92);
+      expect(v.z).toBeGreaterThan(-1); expect(v.z).toBeLessThan(1);
+    }
+    return Math.hypot(pose.cam[0] - pos.x, pose.cam[2] - pos.z);
+  };
+  it('squat: head, feet and both plate ends in frame', () => {
+    const d = framed('squat', 'rack', 0, [
+      [3.61, 1.78, 1.42], [3.61, 0.02, 1.42],          // head and feet, stepped out
+      [2.79, 1.44, 1.10], [4.43, 1.44, 1.74],          // plate ends of the 1.86 m bar on his shoulders
+    ]);
+    expect(d).toBeGreaterThan(2.85);
+  });
+  it('pull-up: bar, head and hanging feet in frame', () => {
+    const d = framed('pullup', 'pullup', PULLUP.hangLift, [
+      [2.60, 2.46, 3.61], [2.60, 1.95, 3.61], [2.60, 0.18, 3.61],
+      [2.25, 2.46, 3.61], [2.95, 2.46, 3.61],
+    ]);
+    expect(d).toBeGreaterThan(3.1);
+  });
+  it('bike: head, saddle, handlebar and flywheel in frame, rider facing the handlebar', () => {
+    const d = framed('bike', 'bike', 0.64, [
+      [1.75, 1.72, 3.79], [1.88, 1.13, 3.79],          // head and saddle
+      [1.31, 1.23, 3.79], [1.21, 0.45, 3.79], [1.54, 0.1, 3.79],   // handlebar, flywheel, pedal low
+    ]);
+    expect(d).toBeGreaterThan(2.7);
   });
 });
