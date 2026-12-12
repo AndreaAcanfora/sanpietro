@@ -120,6 +120,7 @@ export class Gunplay {
     this.vm.traverse((o) => { o.castShadow = false; });
     this.makeUi();
     addEventListener('mousedown', (e) => {
+      if ((e.target as HTMLElement | null)?.closest?.('#interior-prompt')) return;   // prompt press = interact, never a repetition
       // an indoor activity (squat/pull-up/bike/sofa) takes the shoot button even without
       // pointer lock, so the click that asks for a repetition is never swallowed by locking
       if (!document.pointerLockElement && !(this.actionMode && e.button === 0)) return;

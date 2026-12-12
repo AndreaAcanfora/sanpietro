@@ -161,14 +161,30 @@ export const CAPRERA_SPOTS: CapreraSpot[] = [
   { id: 'burners', at: [-0.55, 3.8], radius: 1.1, label: 'Accendi i fornelli', activeLabel: 'Spegni i fornelli' },
   { id: 'tv', at: [4.8, 3.45], radius: 1.4, label: 'Audio TV / palestra: accendi o spegni' },
 ];
-export function capreraSpot(pos: { x: number; z: number }): CapreraSpot | null {
+export function capreraSpots(pos: { x: number; z: number }): CapreraSpot[] {
   const lx = pos.x - CAPRERA.origin[0], lz = pos.z - CAPRERA.origin[1];
-  let best: CapreraSpot | null = null, bd = Infinity;
-  for (const s of CAPRERA_SPOTS) {
-    const d = Math.hypot(lx - s.at[0], lz - s.at[1]);
-    if (d < s.radius && d < bd) { best = s; bd = d; }
-  }
-  return best;
+  return CAPRERA_SPOTS
+    .map((spot) => ({ spot, d: Math.hypot(lx - spot.at[0], lz - spot.at[1]) }))
+    .filter(({ spot, d }) => d < spot.radius)
+    .sort((a, b) => a.d - b.d)
+    .map(({ spot }) => spot);
+}
+export function capreraSpot(pos: { x: number; z: number }): CapreraSpot | null {
+  return capreraSpots(pos)[0] ?? null;
+}
+/** cycling the choice when several prompts overlap (sbarra + cyclette, Danilo): nearest first,
+ *  Q / D-pad sideways moves the selection, F / X / tapping its button uses the selected one */
+export function capreraCycleSpot(spots: CapreraSpot[], selectedId: string | null): CapreraSpot | null {
+  if (!spots.length) return null;
+  const i = spots.findIndex((s) => s.id === selectedId);
+  return spots[(i + 1) % spots.length];
+}
+/** what pressing exit does in each activity state (Danilo: it must always get him off the
+ *  equipment, never be discarded because a repetition is running) */
+export function capreraExitAction(id: string, rackT = 0, rerackT = -1): 'stop' | 'rerack' | 'wait' {
+  if (id !== 'rack') return 'stop';            // pull-up hang/mid-rep, bike any cadence, sofa: off now
+  if (rerackT >= 0) return 'wait';             // already putting the bar back: let that finish
+  return rackT >= RACK_BAR.out ? 'rerack' : 'stop';   // ready/mid-rep: rerack; still gripping: let go
 }
 
 /** the rack barbell sequence (Danilo): grip it on the supports, lift it onto the shoulders and step
@@ -418,7 +434,9 @@ class RoomAudio {
 
 export class CapreraInterior {
   inside = false;
-  private prompt: HTMLButtonElement;
+  private prompt: HTMLDivElement;
+  private promptSig = '';
+  private selectedId: string | null = null;   // chosen prompt when several overlap (sbarra/cyclette)
   private lights: THREE.PointLight[] = [];
   private busy = false;
   private fx = buildEffects();
@@ -449,10 +467,13 @@ export class CapreraInterior {
      *  above the room's floor to the west) and the room is larger than its footprint, so terrain, paving,
      *  neighbouring buildings and street objects would come through the floor and the walls */
     outside?: () => THREE.Object3D[] }) {
-    this.prompt = document.createElement('button');
+    this.prompt = document.createElement('div');
     this.prompt.id = 'interior-prompt';
     this.prompt.hidden = true;
-    this.prompt.addEventListener('click', () => void this.interact());
+    // a press on the prompt is an interact press, never the shoot button: the global mousedown
+    // that drives repetitions must not see it first (Danilo: exit started a rep instead)
+    for (const ev of ['pointerdown', 'mousedown', 'touchstart'] as const)
+      this.prompt.addEventListener(ev, (e) => e.stopPropagation());
     document.body.appendChild(this.prompt);
     d.scene.add(this.fx.group);
     // ceiling lights for the room (just under the 3 m ceiling; the
@@ -474,7 +495,13 @@ export class CapreraInterior {
     }
     // F by the doors enters/leaves instead of toggling fly (player.ts listens on bubble)
     addEventListener('keydown', (e) => {
-      if (e.code !== 'KeyF' || e.repeat || e.target instanceof HTMLInputElement) return;
+      if (e.repeat || e.target instanceof HTMLInputElement) return;
+      if (e.code === 'KeyQ' && this.inside && !this.active && capreraSpots(this.d.player.pos).length > 1) {
+        e.stopImmediatePropagation();
+        this.cycleChoice();
+        return;
+      }
+      if (e.code !== 'KeyF') return;
       if (capreraNear(this.d.player.pos, this.inside) || (this.inside && (this.active || capreraSpot(this.d.player.pos)))) {
         e.stopImmediatePropagation();
         void this.interact();
@@ -629,27 +656,42 @@ export class CapreraInterior {
         tmp.decompose(part.o.position, part.o.quaternion, part.o.scale);
       }
     }
-    // prompt: an active activity first, then the nearest interactable, then the door
+    // prompt: an active activity first, then every interactable in reach (sbarra and cyclette
+    // overlap: both stay visible and selectable, Danilo), then the door
     const key = this.d.touch ? '🚪' : '<kbd>F</kbd>';
+    const render = (items: { id: string; html: string; selected: boolean }[]) => {
+      const sig = items.map((i) => `${i.id}:${i.selected ? 1 : 0}:${i.html}`).join('|');
+      this.prompt.hidden = !items.length;
+      if (sig === this.promptSig) return;
+      this.promptSig = sig;
+      this.prompt.replaceChildren(...items.map((i) => {
+        const b = document.createElement('button');
+        b.innerHTML = i.html;
+        b.className = i.selected ? 'selected' : '';
+        b.addEventListener('click', () => void this.interact(i.id === 'door' ? undefined : i.id));
+        return b;
+      }));
+    };
     if (this.inside && this.active?.activeLabel) {
-      this.prompt.hidden = false;
       const extra = this.active.id === 'pullup' && this.pullReps > 0 ? ` · trazioni: ${this.pullReps}`
         : this.active.id === 'bike' ? ` · ${Math.round(this.bikeRpm)} rpm` : '';
-      this.prompt.innerHTML = `${key} ${this.active.activeLabel}${extra}`;
+      render([{ id: this.active.id, html: `${key} ${this.active.activeLabel}${extra}`, selected: true }]);
       return;
     }
-    const spot = this.inside ? capreraSpot(pos) : null;
-    if (spot) {
-      this.prompt.hidden = false;
-      const label = spot.id === 'burners' && this.burnersOn ? spot.activeLabel! : spot.label;
-      this.prompt.innerHTML = `${key} ${label}`;
+    const spots = this.inside ? capreraSpots(pos) : [];
+    if (spots.length) {
+      if (!spots.some((sp) => sp.id === this.selectedId)) this.selectedId = spots[0].id;
+      const hint = spots.length > 1 && !this.d.touch ? ' · <kbd>Q</kbd>/D-pad: scegli' : '';
+      render(spots.map((sp) => ({
+        id: sp.id, selected: sp.id === this.selectedId,
+        html: `${sp.id === this.selectedId ? key : '·'} ${sp.id === 'burners' && this.burnersOn ? sp.activeLabel! : sp.label}${sp.id === this.selectedId ? hint : ''}`,
+      })));
       return;
     }
+    this.selectedId = null;
     const near = capreraNear(pos, this.inside);
-    this.prompt.hidden = !near;
-    if (near) {
-      this.prompt.innerHTML = this.inside ? `${key} Esci in Via Caprera` : `${key} Entra in Via Caprera 51a`;
-    }
+    render(near ? [{ id: 'door', selected: true,
+      html: this.inside ? `${key} Esci in Via Caprera` : `${key} Entra in Via Caprera 51a` }] : []);
   }
 
   /** start/stop using the sofa, rack or bike: pose + seated lock, F again to get up cleanly */
@@ -768,22 +810,33 @@ export class CapreraInterior {
 
   /** F / X / touch button: enter/leave by the doors, or use the nearest interactable inside.
    *  True when the interior took it (main's pad handling falls through otherwise). */
-  async interact(): Promise<boolean> {
+  /** Q / D-pad sideways: move the selection between overlapping prompts (sbarra/cyclette) */
+  cycleChoice(): boolean {
+    if (!this.inside || this.active) return false;
+    const spots = capreraSpots(this.d.player.pos);
+    if (spots.length < 2) return false;
+    this.selectedId = capreraCycleSpot(spots, this.selectedId)?.id ?? null;
+    this.promptSig = '';   // redraw the selection at once
+    return true;
+  }
+
+  async interact(choiceId?: string): Promise<boolean> {
     if (this.busy) return false;
     if (this.inside && this.active) {
-      if (this.active.id === 'rack' && this.repT !== null) return true;   // let the repetition finish
-      if (this.active.id === 'pullup' && this.pullT !== null) return true;   // finish the pull-up first
-      if (this.active.id === 'rack' && this.rerackT < 0) {
-        // put the barbell back first: step back under the supports and lower it, then let go
+      // exit always works (Danilo): mid-repetition, mid-pedal, hanging — never discarded
+      const exit = capreraExitAction(this.active.id, this.rackT, this.rerackT);
+      if (exit === 'wait') return true;   // already reracking: let that finish
+      if (exit === 'rerack') {
+        this.repT = null;   // the repetition stops; he steps back and puts the bar on the supports
         this.rerackT = 0;
         this.d.character?.animator?.setEmote(8, Math.floor(Math.random() * 1_000_000));
         return true;
       }
-      if (this.active.id === 'rack') return true;   // already reracking: let it finish
       this.stopSpot(); return true;
     }
     if (this.inside) {
-      const spot = capreraSpot(this.d.player.pos);
+      const spots = capreraSpots(this.d.player.pos);
+      const spot = spots.find((sp) => sp.id === (choiceId ?? this.selectedId)) ?? spots[0] ?? null;
       if (spot) {
         if (spot.id === 'burners') {
           this.burnersOn = !this.burnersOn;

@@ -276,7 +276,7 @@ export function chooseDevices(
 }
 
 export type PadAction =
-  | 'interact' | 'reload' | 'view' | 'map' | 'pause' | 'back' | 'voice' | 'fly' | 'fire' | 'autopilot' | 'enter';
+  | 'interact' | 'choice' | 'reload' | 'view' | 'map' | 'pause' | 'back' | 'voice' | 'fly' | 'fire' | 'autopilot' | 'enter';
 
 export type PadContext = 'game' | 'menu' | 'blocked' | 'start';
 
@@ -501,6 +501,7 @@ export class Gamepads {
       if (this.edge(pad, 3)) this.d.onAction('view');                       // Y
       if (this.edge(pad, 8)) this.d.onAction('map');                        // Back/View
       if (this.edge(pad, 9)) this.d.onAction('pause');                      // Start/Menu
+      if (this.edge(pad, 14) || this.edge(pad, 15)) this.d.onAction('choice');   // D-pad sideways: choose overlapping prompt
       if (this.edge(pad, 12)) this.d.onAction('autopilot');                // D-pad up: navigator autopilot
       if (this.edge(pad, 13)) this.d.onAction('voice');                     // D-pad down
       if (this.edge(pad, 11) && !seated) this.d.onAction('fly');            // R3
