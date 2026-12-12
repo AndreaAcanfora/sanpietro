@@ -41,6 +41,10 @@ export class Character {
   private last = new THREE.Vector3();
   private speed = 0;
   private camDist = 3.4;
+  /** smoothed activity-camera position, kept here: player.update puts the camera at the eyes
+   *  every frame, so easing from camera.position would restart inside the character each frame
+   *  and the activity view would never pull back (Danilo's screenshot: torso filling the shot) */
+  private activityPos: THREE.Vector3 | null = null;
   private shoulder = 0.45;
   private baseFov: number;
   /** the pistol in the right hand */
@@ -95,7 +99,8 @@ export class Character {
     if (this.ride) { this.riding(dt); return; }
     if (this.anim?.car) { this.anim.car = null; this.anim.hands = null; }
     this.headBone?.scale.setScalar(1);
-    const show = this.enabled && this.thirdPerson && !this.firstPersonAuto && !p.fly;
+    const show = this.enabled && (this.thirdPerson || (this.activityCam !== null && this.activityCam !== 'sofaFirst'))
+      && !this.firstPersonAuto && !p.fly;
     this.root.visible = show;
     if (!this.enabled) return;
     // horizontal speed, smoothed
@@ -143,14 +148,18 @@ export class Character {
     }
     if (!show) return;
     if (this.activityCam) {
-      // whole character in shot from in front-side inside the room (Danilo), easing into the frame
+      // whole character in shot from in front-side inside the room (Danilo), easing into the
+      // frame from the stored position (see activityPos), never from the eyes player.update set
       const pose = capreraCamPose(this.activityCam, p.pos, this.activityHeading);
       const cam = new THREE.Vector3(...pose.cam);
       if (this.indoor) cam.y = Math.min(cam.y, this.indoorCeilingY - 0.25);
-      this.camera.position.lerp(cam, Math.min(1, dt * 5));
+      if (!this.activityPos) this.activityPos = cam.clone();   // first frame: already framed whole
+      else this.activityPos.lerp(cam, Math.min(1, dt * 5));
+      this.camera.position.copy(this.activityPos);
       this.camera.lookAt(new THREE.Vector3(...pose.target));
       return;
     }
+    this.activityPos = null;
     this.camDist += (camDistFor(this.indoor, aimed, this.dead) - this.camDist) * kz;
     this.shoulder += ((aimed ? 0.72 : this.indoor ? 0.32 : 0.45) - this.shoulder) * kz;
     // camera: orbit behind the shoulders, a little to the right, never under the ground
