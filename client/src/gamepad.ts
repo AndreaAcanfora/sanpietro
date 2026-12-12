@@ -331,7 +331,7 @@ export class Gamepads {
   private lastPad = -1;
   private lastWheel = -1;
   private fireArmed = true;
-  private rumbleT = 0;
+  private rumbleT = -Infinity;   // the first vibration is never too soon (performance.now() starts near 0)
   private current: { pad: PadLike | null; wheel: PadLike | null } = { pad: null, wheel: null };
 
   constructor(private d: GamepadsDeps, private env: PadEnv = {}) {
