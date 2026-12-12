@@ -208,10 +208,11 @@ while z < -562:
 for x, zz in ((3404.0, -661.0), (3398.6, -623.6), (3399.0, -583.0)):
     props.append({"asset": "lamp_piazza_four", "x": x, "z": zz, "yaw": 0.0})
 # double waterfront lamps and quay lanterns on the port side (photos 1, 3, 4);
-# the one at (3442.0, -700.0) stood in the Corso Cavour carriageway in front of
-# Bar Napoleone (owner screenshot 2026-12-12: lamp posts in the middle of the
-# road), so it is gone -- the palazzo model's sidewalk-corner lamps stay
-for x, zz in ((3439.5, -664.0),):
+# the ones at (3442.0, -700.0) and (3439.5, -664.0) stood in the Corso Cavour
+# carriageway / on the zebra crossing by the statue (owner screenshots
+# 2026-12-12: lamp posts in the middle of the road, pole at the crossing to
+# remove), so they are gone -- the palazzo model's sidewalk-corner lamps stay
+for x, zz in ():
     props.append({"asset": "lamp_lungomare_double", "x": x, "z": zz, "yaw": math.pi / 2})
 for x, zz in ((3447.0, -628.0), (3447.0, -612.0)):
     props.append({"asset": "lamp_quay_lantern", "x": x, "z": zz, "yaw": math.pi / 2})

@@ -93,8 +93,9 @@ KERB_TOP = 0.09                # kerb stones along both road edges, just proud o
 KERB_SLOPE = 0.0752
 KERB_Z_AT_ORIGIN = 17.5
 COBBLE_WIDTH = 1.5             # cobbled strip inside the kerb, following the same slant
-SETTS_OVERHANG = 1.2           # setts run 1.2 m past the kerb, flush into Corso Cavour's
-                               # asphalt: no hero gravel strip at the mouth end (owner audit)
+SETTS_OVERHANG = 0.0           # setts end flush on the slanted kerb line, aligned with
+                               # the sidewalk kerbs both sides, no protruding skewed
+                               # tongue into Corso Cavour (owner screenshot 2026-12-12)
 
 
 def kerb_z(x):
