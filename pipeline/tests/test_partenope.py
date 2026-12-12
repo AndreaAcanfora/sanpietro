@@ -64,7 +64,11 @@ def test_partenope_position():
          [-39.3, round(partenope.kerb_z(-39.3), 2)]],
         [[-45.7, -35.0], [-39.3, -35.0],
          [-39.3, round(partenope.kerb_z(-39.3) + partenope.SETTS_OVERHANG, 2)],
-         [-45.7, round(partenope.kerb_z(-45.7) + partenope.SETTS_OVERHANG, 2)]]]
+         [-45.7, round(partenope.kerb_z(-45.7) + partenope.SETTS_OVERHANG, 2)]],
+        # south/left strip of Via Garibaldi (bugged hero texture, owner 2026-12-12)
+        [[-50.5, -35.0], [-45.7, -35.0],
+         [-45.7, round(partenope.kerb_z(-45.7) + partenope.SETTS_OVERHANG, 2)],
+         [-50.5, round(partenope.kerb_z(-50.5) + partenope.SETTS_OVERHANG, 2)]]]
     # the sanpietrini mouth is a road at Corso Cavour asphalt level, BELOW the slabs, with
     # dropped-kerb ramps at the zebra ends (owner correction 2026-12-12: "la strada è sopra
     # il marciapiede, deve essere allo stesso livello di via Cavour"); the setts keep the
@@ -193,7 +197,9 @@ def test_partenope_position():
             "along": "z"} in partenope.META["collide"]
     assert not hasattr(partenope, "GARIBALDI_SOUTH_PAVEMENT_X")
     assert all(c.get("floor", [0])[0] >= -45.7 for c in partenope.META["collide"])
-    assert all(min(pt[0] for pt in cut) >= -45.7 for cut in partenope.META["ground_cut"])
+    # ground_cut may reach south of Garibaldi only to hide the bugged hero
+    # texture (owner 2026-12-12); still no floor/slab geometry there
+    assert all(min(pt[0] for pt in cut) >= -50.5 for cut in partenope.META["ground_cut"])
     assert {"deck": [-39.3, 4.9, -38.0, 9.1], "y": [partenope.ROAD_TOP, partenope.SLAB_TOP],
             "along": "x"} in partenope.META["collide"]
     gx0, gx1 = partenope.GARIBALDI_ROAD_X

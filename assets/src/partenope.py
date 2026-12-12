@@ -241,23 +241,6 @@ def slabs_texture():
     return im.filter(ImageFilter.GaussianBlur(0.5))
 
 
-def cobble_texture():
-    n = 384
-    a = _noise((128, 120, 108), 8, n, 14)
-    im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
-    d = ImageDraw.Draw(im)
-    rng = np.random.default_rng(6)
-    s = 48
-    for row in range(n // s + 1):
-        for col in range(n // s + 1):
-            x = col * s + (s // 2 if row % 2 else 0) - s // 2
-            y = row * s
-            tone = int(rng.uniform(-16, 16))
-            d.rounded_rectangle([x + 3, y + 3, x + s - 4, y + s - 4], radius=11,
-                                fill=(150 + tone, 142 + tone, 128 + tone), outline=(96, 90, 80), width=4)
-    return im.filter(ImageFilter.GaussianBlur(0.7))
-
-
 def sanpietrini_texture():
     """basalt setts (sanpietrini) in light mortar: 12 x 12 cubes per tile (tile = 1.8 m, 15 cm cubes),
     staggered courses, each cube its own dark grey tone with a worn lighter top"""
@@ -469,7 +452,8 @@ def build() -> Builder:
     canvas = TM(B, "canvas_cream_tex", canvas_texture(), 0.95)
     grey_pot = M(B, "pot_grey", "#565b5e", 0.65)
     stone_tex = TM(B, "promenade_slabs", slabs_texture(), 0.95)
-    cobble_tex = TM(B, "cobble_tex", cobble_texture(), 0.95)
+    # kerb strip: NORMAL sidewalk slab texture, no cobble strip (owner 2026-12-12, Napoleone + Partenope)
+    cobble_tex = stone_tex
     sanpietrini_tex = TM(B, "sanpietrini", sanpietrini_texture(), 0.95)
     grass_tex = TM(B, "grass_tex", grass_texture(), 1.0)
     roof_tex = TM(B, "roof_tiles", roof_texture(), 0.9)
@@ -1165,7 +1149,13 @@ META = {
                     _pt(-39.3, kerb_z(-39.3))],
                    [[-45.7, -35.0], [-39.3, -35.0],
                     _pt(-39.3, kerb_z(-39.3) + SETTS_OVERHANG),
-                    _pt(-45.7, kerb_z(-45.7) + SETTS_OVERHANG)]],
+                    _pt(-45.7, kerb_z(-45.7) + SETTS_OVERHANG)],
+                   # south/left strip of Via Garibaldi: hero cobble paving
+                   # showed through as a bugged texture beside the setts
+                   # (owner screenshot 2026-12-12); cut it the whole length
+                   [[-50.5, -35.0], [-45.7, -35.0],
+                    _pt(-45.7, kerb_z(-45.7) + SETTS_OVERHANG),
+                    _pt(-50.5, kerb_z(-50.5) + SETTS_OVERHANG)]],
     "collide": _partenope_floors() + [
         # the sanpietrini mouth of Via Porcile (full 6.4 m width between the buildings, from
         # the building line) at Corso Cavour asphalt level, below the slabs, running
