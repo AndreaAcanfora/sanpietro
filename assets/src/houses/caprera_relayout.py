@@ -44,7 +44,7 @@ GLB_B64 = HERE / "caprera_interior.glb.b64"
 META = HERE / "caprera_interior.json"
 MARK = "A13_divisorio_bagno_nord"
 
-H = 2.70          # ceiling underside (Danilo)
+H = 3.00          # ceiling underside: 3 m (Andrea, 12 December 2026; Danilo's model had 2.70)
 T = 0.10          # wall thickness (Planner)
 
 # ------------------------------------------------------------------------------------------- the plan (model frame)
@@ -567,6 +567,15 @@ def main():
     mats = nodes("B43_")
     move(mats, 0, (8.5, 2.33), (PART_X + T / 2 + 0.45, 2.75))
 
+    # the slatted panels Danilo ran from the floor to his 2.70 m ceiling (behind the rings, the dark one by the rack
+    # and the strip in the west corner) still reach the ceiling, as in video V3: stretched up to H
+    for i in nodes("A05_pannello_doghe", "A06_pannello_doghe_scuro", "F24_pannello_doghe_bordo"):
+        top = glb.positions(i)[:, 1].max()
+        m = list(matrices.get(i, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]))
+        for c in range(4):                      # y' = y * H / top (the room's floor is y = 0)
+            m[c * 4 + 1] *= H / top
+        matrices[i] = m
+
     # ------------------------------------------------------------------------------------------- the new shell
     bld = Builder()
     mat_white, mat_lilac, mat_base, mat_floor, mat_ceil = 90, 92, 91, 45, 89
@@ -617,7 +626,7 @@ def main():
     for nm, za, zb in (("nord", pz, DOOR_Z[0]), ("sud", DOOR_Z[1], SOUTH)):
         bld.box_along(f"A13_battiscopa_divisorio_{nm}", mat_base, (PART_X, za), (PART_X, zb), 0.0, 0.09, T * 0.8 + 0.02)
 
-    # stanzino: lintel over its opening, its ceiling tiles (the stacked bins on its shelf reach 2.70)
+    # stanzino: lintel over its opening, its ceiling tiles
     bld.box_along("A10_stanzino_fornelli_architrave", mat_white, (WEST, ALC[1]), (WEST, SOUTH), 2.10, H, T)
     alc = [(ALC[0] + T / 2, ALC[1] + T / 2), (WEST, ALC[1] + T / 2), (WEST, SOUTH - T / 2), (ALC[0] + T / 2, SOUTH - T / 2)]
     bld.polygon("A10_stanzino_fornelli_soffitto", mat_ceil, alc, H - 0.005, tile=1.79, up=False)
@@ -809,7 +818,8 @@ def update_meta(glb: Glb, matrices):
             "right of the door, the corner shelves on the white partition south of the bathroom doorway with the "
             "rattan table in front, poster wall on the partition with the side table in front of it; the entrance "
             "door set into an opening of the north wall (it stood behind it) with its brown planks mapped whole; Danilo's second window over the sofa left out (the plan "
-            "has one); bathroom walls in dark split-stone tiles and a light grey tiled floor as in video V5.")
+            "has one); bathroom walls in dark split-stone tiles and a light grey tiled floor as in video V5; the ceiling raised "
+            "from 2.70 to 3 m (Andrea), the slatted panels with it up to the ceiling.")
     if "Laid out again" not in src["note"]:
         src["note"] += note
     META.write_text(json.dumps(meta, indent=2, ensure_ascii=False) + "\n")

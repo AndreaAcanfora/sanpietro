@@ -17,7 +17,7 @@ import type { Player } from './player';
  * the street outside is unaffected); leaving restores both.
  */
 /** third-person camera distances (m): inside a building the view comes
- *  much closer to the character (Danilo), so walls/ceiling of a 2.70 m
+ *  much closer to the character (Danilo), so walls/ceiling of a 3 m
  *  room do not swallow the camera; outdoors it goes back to normal */
 export const CAM_DIST = { outdoor: 3.4, indoor: 1.9, aimed: 2.2, aimedIndoor: 1.6, dead: 4.6 } as const;
 export function camDistFor(indoor: boolean, aimed: boolean, dead: boolean): number {
@@ -37,6 +37,7 @@ export const CAPRERA = {
   origin: [3325, -825] as const,
   floorY: 17.619,   // house ground height (published via_caprera_51a y), not the sky
   room: [8.40, 4.24] as const,   // Planner 5D plan (Danilo's, about 29 m2): x from -1.53 (stanzino) to 8.40
+  ceiling: 3.0,     // the ceiling's underside above the floor (Andrea; caprera_relayout.py H)
 };
 
 /** a point on the street in front of the doors, where the prompt shows and leaving puts you */
@@ -81,15 +82,15 @@ export class CapreraInterior {
     this.prompt.hidden = true;
     this.prompt.addEventListener('click', () => void this.interact());
     document.body.appendChild(this.prompt);
-    // ceiling lights for the room (ceiling underside 2.70 m, Danilo; the
+    // ceiling lights for the room (just under the 3 m ceiling; the
     // visible plafoniere in the model sit at these spots), created now
     // (adding lights later rebuilds shaders) at zero intensity. Warm main
     // room, cooler bathroom, dimmer stanzino, plus a soft TV glow.
     const spots: [number, number, number, number, number][] = [
       // x, z, height, colour, intensity while inside
-      [1.85, 1.75, 2.5, 0xffe2b8, 16], [4.15, 1.95, 2.5, 0xffe2b8, 15],
-      [5.15, 3.05, 2.5, 0xffdfae, 15], [7.6, 3.05, 2.5, 0xe8f0ff, 13],
-      [-0.55, 3.78, 2.3, 0xffd9a0, 8], [4.15, 3.75, 1.3, 0x9fc4e8, 5],
+      [1.85, 1.75, 2.8, 0xffe2b8, 16], [4.15, 1.95, 2.8, 0xffe2b8, 15],
+      [5.15, 3.05, 2.8, 0xffdfae, 15], [7.6, 3.05, 2.8, 0xe8f0ff, 13],
+      [-0.55, 3.78, 2.6, 0xffd9a0, 8], [4.15, 3.75, 1.3, 0x9fc4e8, 5],
     ];
     for (const [lx, lz, lh, colour, power] of spots) {
       const light = new THREE.PointLight(colour, 0, 11, 1.7);
@@ -166,7 +167,7 @@ export class CapreraInterior {
         this.inside = true;
         if (this.d.character) {   // closer camera inside the building (Danilo)
           this.d.character.indoor = true;
-          this.d.character.indoorCeilingY = CAPRERA.floorY + 2.7;
+          this.d.character.indoorCeilingY = CAPRERA.floorY + CAPRERA.ceiling;
         }
         this.setCollision(true);
         this.d.models.setShown(CAPRERA.slug, true);
