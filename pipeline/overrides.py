@@ -375,7 +375,7 @@ def validate_roads(o: dict) -> list[str]:
 
 GENERATED_MODELS = {"fontana_piazza", "faro_capo_sandalo", "via_solferino_palazzo_rosa", "via_caprera_51a",
                     "via_caprera_51a_interno", "via_porcile_arredi",
-                    "le_colonne", "cineteatro_cavallera", "pizzeria_partenope",
+                    "le_colonne", "cineteatro_cavallera", "pizzeria_partenope", "bar_napoleone_palazzo",
                     "hotel_riviera"}   # built from code/photos at publish time
 
 
@@ -438,6 +438,12 @@ def build_generated_models() -> None:
     partenope = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(partenope)
     partenope.build_glbs()
+    # Bar Napoleone + bank palazzo (owner's video), likewise from code
+    napoleone_src = MODELS.parent / "src" / "napoleone.py"
+    spec = importlib.util.spec_from_file_location("napoleone", napoleone_src)
+    napoleone = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(napoleone)
+    napoleone.build_glbs()
 
 
 def validate_parking(o: dict) -> list[str]:

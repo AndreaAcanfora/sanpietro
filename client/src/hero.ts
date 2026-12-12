@@ -550,9 +550,12 @@ export class Heroes {
     // (y 1.02-1.17); stand them on the slab instead. Covers world releases built
     // before the slab; harmless once props are baked at slab level.
     for (const h of this.heroes) {
+      // Bar Napoleone's dehors is now built by the bar_napoleone_palazzo generated model
+      // (owner video 2026-12-12: 6 umbrellas in two rows, white cabinets, banner screens);
+      // the hero props baked in older world releases would double it, so they are dropped.
+      if (h.id === 'bar_napoleone') h.props = [];
       for (const p of h.props ?? []) {
-        if (h.id === 'bar_napoleone') p.y = 1.283;
-        else if (h.id === 'piazza_carlo_emanuele'
+        if (h.id === 'piazza_carlo_emanuele'
           && (p.asset === 'bollard_chain_grey' || p.asset === 'lamp_double_bell_grey')) {
           // Napoleone frontage in the Partenope model's local frame (origin
           // 3429.2,-721, yaw 1.23): pavement x -39.3..-15.2, z 0.4..18.8

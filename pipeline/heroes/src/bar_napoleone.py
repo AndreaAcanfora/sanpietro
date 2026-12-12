@@ -25,12 +25,11 @@ def P(s, d):
 FACE = math.atan2(-N[0], -N[1])          # yaw of an object whose -z faces out of the wall (the harbour)
 ALONG = math.atan2(-U[0], -U[1])         # yaw of an object whose -z runs along the front, north
 
-props = []
+props = []  # dehors furniture lives in assets/src/napoleone.py (generated model) since 2026-12-12
 
 
 def put(asset, s, d, yaw=0.0):
-    x, z = P(s, d)
-    props.append({"asset": asset, "x": x, "z": z, "yaw": round(yaw, 3)})
+    pass  # dehors props are built by the bar_napoleone_palazzo generated model now
 
 
 # the dehors: from s 4 to s 21, 1.2 to 6.6 m out from the wall (the ficus trunks stand beyond)

@@ -1,0 +1,157 @@
+{
+  "name": "Bar Napoleone and Intesa Sanpaolo bank palazzo, lungomare, with dehors",
+  "x": 3429.2,
+  "z": -721.0,
+  "yaw": 1.23,
+  "replaces": [
+    "osmw1571752618~2"
+  ],
+  "hide": [
+    [
+      -40.0,
+      -14.0,
+      -14.5,
+      0.8
+    ]
+  ],
+  "ground_cut": [
+    [
+      [
+        -40.2,
+        18.7
+      ],
+      [
+        -13.8,
+        18.7
+      ],
+      [
+        -13.8,
+        23.7
+      ],
+      [
+        -40.2,
+        23.7
+      ]
+    ]
+  ],
+  "lights": [
+    [
+      -38.9,
+      3.78,
+      1.4
+    ],
+    [
+      -15.5,
+      3.78,
+      1.4
+    ],
+    [
+      -14.25,
+      3.78,
+      -1.2
+    ],
+    [
+      -14.25,
+      3.78,
+      -7.5
+    ]
+  ],
+  "collide": [
+    {
+      "poly": [
+        [
+          -39.3,
+          0.4
+        ],
+        [
+          -15.2,
+          0.4
+        ],
+        [
+          -15.2,
+          -13.0
+        ],
+        [
+          -39.3,
+          -13.0
+        ]
+      ],
+      "top": 14.4
+    },
+    {
+      "floor": [
+        -40.2,
+        18.7,
+        -13.8,
+        23.7
+      ],
+      "h": -0.24
+    },
+    {
+      "box": [
+        -30.05,
+        0.7,
+        -26.95,
+        1.45
+      ],
+      "top": 2.2
+    },
+    {
+      "box": [
+        -30.5,
+        9.35,
+        -15.2,
+        10.05
+      ],
+      "top": 1.2
+    },
+    {
+      "box": [
+        -15.05,
+        1.8,
+        -14.45,
+        9.9
+      ],
+      "top": 0.9
+    },
+    {
+      "box": [
+        -36.45,
+        16.45,
+        -34.55,
+        16.75
+      ],
+      "top": 2.0
+    },
+    {
+      "box": [
+        -34.0,
+        17.25,
+        -32.0,
+        17.95
+      ],
+      "top": 0.95
+    },
+    {
+      "box": [
+        -40.45,
+        19.35,
+        -39.95,
+        19.85
+      ],
+      "top": 3.0
+    }
+  ],
+  "sources": [
+    {
+      "photo": "survey:video by the repository owner, Bar Napoleone and bank, 2026-12-12",
+      "note": "bank Intesa Sanpaolo on the left (south), Bar Napoleone on the right (north), one cream-yellow palazzo (#eed49b): 5 windows x 2 floors above the bar, central arched piano-nobile window with colonnettes, white rusticated pilasters, yellow-ocra balustrade balconies, brown louvered shutters (#5d3a28) mixed open/closed, rusticated ground floor (#cbb489) with arched openings and wrought-iron lunettes, bank sign and ATM arch with white awning, Via Porcile side near-blind 3+3 windows, dehors with 6 taupe square umbrellas in two rows, round light-wood tables, mesh chairs with wooden armrests, grey hedge planters, white wicker planters, banner screens, 2 white cabinets, cobbled scooter parking, 2.50 m height sign, notice board, chain bollards"
+    },
+    {
+      "photo": "osm:Corso Cavour, Carloforte, between Via Garibaldi and Via Vittorio Porcile",
+      "note": "front line x -39.3..-15.2 in the Partenope model frame (origin 3429.2,-721, yaw 1.23); pavement, setts and ficus row are the pizzeria_partenope model"
+    }
+  ],
+  "license": "CC BY-SA 4.0",
+  "author": "AndreaAcanfora"
+}
