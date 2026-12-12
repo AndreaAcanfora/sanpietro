@@ -128,8 +128,8 @@ def test_napoleone_owner_list_2026_12_12_evening():
     assert "sign_x, sign_z = -38.7" in src
     assert "def bicycle" not in src and "bicycle(" not in src
     assert "menu_board" not in src and "nap_menu_panel" not in src
-    assert "-37.9, -34.5, -31.1" in src  # left-side hedge planters
-    assert any(c.get("box") == [-38.8, 9.35, -15.2, 10.05] for c in napoleone.META["collide"])
+    assert "for bx_ in (-27.9, -24.5, -21.1, -17.7):" in src  # main hedge row; southern circled planters removed
+    assert any(c.get("box") == [-30.4, 9.35, -15.2, 10.05] for c in napoleone.META["collide"])
     # 6/8) Garibaldi south strip ground_cut in the Partenope model
     part = json.loads((ROOT / "assets" / "models" / "pizzeria_partenope" / "model.json").read_text())
     assert any(min(p[0] for p in ring) <= -50.5 for ring in part["ground_cut"])
@@ -163,7 +163,9 @@ def test_stripes_draped_and_no_lamps_in_carriageway():
     assert not any(p.get("asset") == "lamp_lungomare_double" and p["x"] == 3448.29
                    for p in lung["props"])
     lsrc = (ROOT / "pipeline" / "heroes" / "src" / "lungomare.py").read_text()
-    assert "for z in (-699.0," in lsrc and "(-668.0," not in lsrc
+    assert "for z in (-748.0," in lsrc and "(-668.0," not in lsrc and "(-699.0," not in lsrc
+    assert not any(p.get("asset") == "lamp_lungomare_double" and p["x"] == 3462.17
+                   for p in lung["props"])  # circled pole by the median sign
     # no lamp base in carriageway/parking along the whole frontage, all heroes
     for name in ("piazza_carlo_emanuele", "lungomare", "bar_napoleone"):
         hero = json.loads((ROOT / "pipeline" / "heroes" / f"{name}.json").read_text())

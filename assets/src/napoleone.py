@@ -530,7 +530,9 @@ def build() -> Builder:
     # banner screens + tall grey hedge planters on the harbour side (4.4-4.5)
     for i, bx_ in enumerate((-29.6, -26.2, -19.4, -16.2)):
         P.place(B, library.banner_screen_napoleone(), bx_, 9.7, 0.0, y=SLAB)
-    for bx_ in (-37.9, -34.5, -31.1, -27.9, -24.5, -21.1, -17.7):  # hedge planters also on the LEFT (bank) side, owner 2026-12-12
+    # the three southernmost harbour-side hedge planters (x -37.9/-34.5/-31.1) were removed
+    # on the owner's circled screenshot 2026-12-12; the main dehors hedge row stays
+    for bx_ in (-27.9, -24.5, -21.1, -17.7):
         bx(grey_pot, bx_, SLAB + 0.32, 9.7, 1.7, 0.64, 0.5)
         bx(soil, bx_, SLAB + 0.66, 9.7, 1.6, 0.05, 0.42)
         P.leaf_cards(B, bx_, SLAB + 1.15, 9.7, 0.85, 0.45, 0.3, 170, 0.34, int(-bx_ * 7))
@@ -672,7 +674,7 @@ META = {
         {"poly": [[-39.3, 0.4], [-15.2, 0.4], [-15.2, -15.6], [-39.3, -15.6]], "top": 17.5},
     ] + _parking_floors() + [
         {"box": [-30.05, 0.7, -26.95, 1.45], "top": 2.2},    # white cabinets + counter
-        {"box": [-38.8, 9.35, -15.2, 10.05], "top": 1.2},    # banner/hedge planter line, both sides
+        {"box": [-30.4, 9.35, -15.2, 10.05], "top": 1.2},    # banner/hedge planter line (south planters removed)
         {"box": [-30.65, 1.15, -30.15, 7.25], "top": 1.2},  # hedge planters, left/south side of dehors
         {"box": [-15.05, 1.8, -14.45, 9.9], "top": 0.9},     # white wicker planters, north side
         {"box": [-29.0, 13.15, -27.0, 13.65], "top": 0.55},  # stone-block bench between 2nd/3rd ficus
