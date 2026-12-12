@@ -72,6 +72,7 @@ def main():
         f.unlink()
     ground = None
     placed = []
+    published = []   # the models' own fields, for the carve below
     for m in load_models():
         glb = MODELS / m["slug"] / "model.glb"
         errors = validate_model({k: v for k, v in m.items() if k != "slug"}, glb)
@@ -86,6 +87,7 @@ def main():
                 print(f"skip {m['slug']}: no terrain under it (x {m['x']}, z {m['z']})")
                 continue
         shutil.copy(glb, out / f"{m['slug']}.glb")
+        published.append(m)
         placed.append({"slug": m["slug"], "name": m["name"], "x": m["x"], "z": m["z"], "y": round(y, 3),
                        "yaw": m.get("yaw", 0.0), "scale": m.get("scale", 1.0), "author": m["author"], "license": m["license"]})
         if m.get("clear_trees"):
@@ -97,6 +99,8 @@ def main():
                 placed[-1][k] = m[k]
     write_json(OUT / "models.json", placed)
     print(f"{len(placed)} models")
+    import build_carved   # the published buildings cut by the models that carve, as the next world build will do
+    build_carved.main(models=published, ground=ground or ground_fn())
     import build_roads   # road surfaces and crossings: published with the models, no world rebuild needed
     build_roads.main()
     import build_cars    # the cars to steal and drive, and where they are parked
