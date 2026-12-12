@@ -8,7 +8,8 @@ arched piano-nobile windows with colonnettes; white rusticated pilasters; arched
 bank sign INTESA SANPAOLO, ATM arch with white awning; Via Porcile side near-blind with 3+3
 windows; dehors with 6 taupe square umbrellas in two rows, round light-wood tables, mesh chairs
 with wooden armrests, grey hedge planters, white wicker planters on the north side, banner
-screens, 2 white cabinets; context: asphalt parking (the original Corso Cavour asphalt, white stall stripes only) with scooters, 2.50 m height sign,
+screens, 2 white cabinets; context: asphalt parking (the original Corso Cavour asphalt, white stall stripes only) where the game's drivable
+scooters and motorcycles park (two_wheeler_stalls, pipeline/survey_parking.py), 2.50 m height sign,
 bench, round planters, double-bell lamps, chain bollards.
 
 Colours sampled from the owner's HDR video after HLG->sRGB conversion (catalogue 1.10):
@@ -27,8 +28,6 @@ publish time (binary GLBs cannot be pushed by the contributor tooling).
 """
 from __future__ import annotations
 
-import base64
-import io
 import json
 import math
 import sys
@@ -80,6 +79,31 @@ PARKING_DEPTH = 4.9
 LAMP_X = (-38.2, -16.4)
 LAMP_Z = tuple(round(P.kerb_z(x) - 2.1, 2) for x in LAMP_X)
 UMBRELLAS = tuple((x, 4.3) for x in (-28.2, -23.0, -17.8)) + tuple((x + 1.3, 8.0) for x in (-28.2, -23.0, -17.8))  # 6, two staggered rows
+# The two-wheelers parked in the bay are the game's own, drivable ones (pipeline/overrides/parking.json, written by
+# pipeline/survey_parking.py from two_wheeler_stalls), no longer static meshes in this model: (kind, stall base x
+# on the kerb, small parked turn, colour), the colours of the four first modelled here.
+TWO_WHEELERS = (("scooter", -38.1, 0.03, "#ad1f2b"), ("moto", -35.3, -0.03, "#1a7075"),
+                ("scooter", -32.5, -0.02, "#2e4a6b"), ("moto", -29.7, 0.04, "#4a4e52"))
+
+
+def stall_dir() -> tuple[float, float]:
+    """the scooter stalls' direction in the model frame, from the slanted kerb out to the street: 40 degrees off the
+    kerb normal (owner 2026-12-12), the kerb parallel to the median (partenope.kerb_z)"""
+    norm = math.hypot(1.0, P.KERB_SLOPE)
+    along = (1.0 / norm, P.KERB_SLOPE / norm)       # slanted kerb direction
+    across = (-P.KERB_SLOPE / norm, 1.0 / norm)     # kerb normal
+    ang = math.radians(40.0)
+    return (across[0] * math.cos(ang) + along[0] * math.sin(ang),
+            across[1] * math.cos(ang) + along[1] * math.sin(ang))
+
+
+def two_wheeler_stalls() -> list[tuple[str, float, float, float, str]]:
+    """[(kind, x, z, yaw, colour)] in the model frame: centred in their angled stalls (base midpoint + 1.05 m along
+    the stall from the slanted kerb), the nose out to Corso Cavour so the rider can leave; yaw as the game's (0
+    faces -z, forward (-sin, -cos)), turned like the model (three.js rotation.y)"""
+    s = stall_dir()
+    return [(kind, sx + s[0] * 1.05, P.kerb_z(sx) + 0.35 + s[1] * 1.05, math.atan2(-s[0], -s[1]) + dyaw, colour)
+            for kind, sx, dyaw, colour in TWO_WHEELERS]
 
 
 def _tex(draw_fn, size=(1024, 256)):
@@ -553,21 +577,15 @@ def build() -> Builder:
     # stripes 2.3 m long at 40 degrees to the kerb normal, 1.4 m apart along the
     # SLANTED kerb (parallel to the median, partenope.kerb_z), back line parallel
     # to it, so the bay takes far less depth than car stalls; the parked scooters
-    # and motorcycles below are turned to the same angle inside their stalls.
+    # and motorcycles (TWO_WHEELERS, the game's drivable ones) stand at the same angle in their stalls.
     def prism(mat, pts, y0, y1, tile):
         m = trimesh.creation.extrude_polygon(Polygon([(x, -z) for x, z in pts]), y1 - y0)
         m.apply_transform(trimesh.transformations.rotation_matrix(-math.pi / 2, [1, 0, 0]))
         m.apply_translation((0, y0, 0))
         B.add(mat, P.planar_uv(m, tile))
 
-    norm = math.hypot(1.0, P.KERB_SLOPE)
-    along = (1.0 / norm, P.KERB_SLOPE / norm)       # slanted kerb direction
-    across = (-P.KERB_SLOPE / norm, 1.0 / norm)     # kerb normal
-    ang = math.radians(40.0)
-    stall = (across[0] * math.cos(ang) + along[0] * math.sin(ang),
-             across[1] * math.cos(ang) + along[1] * math.sin(ang))
+    stall = stall_dir()
     stall_side = (-stall[1], stall[0])
-    STALL_YAW = math.atan2(stall[0], stall[1])
     # measured maximum hero-asphalt height (absolute y) every 2 m along the bay
     ASPHALT_MAX = [(-40, 1.022), (-38, 1.004), (-36, 1.007), (-34, 1.025),
                    (-32, 1.071), (-30, 1.077), (-28, 1.031), (-26, 1.041),
@@ -598,46 +616,6 @@ def build() -> Builder:
         top = max(stripe_top(px) for px, _ in pts)
         prism(stripe_white, pts, top - 0.06, top, 1.0)
 
-    # Parked two-wheelers: real CC0 models from 3dassets.dev (embedded base64 beside this
-    # script, binary files cannot be pushed): step-through scooter (540 tris, crimson,
-    # recoloured for the second) and parked motorcycle (932 tris, teal, recoloured).
-    def two_wheeler(filename, x, z, yaw, paint_name, paint_hex):
-        data = base64.b64decode((Path(__file__).parent / filename).read_text())
-        scene = trimesh.load(io.BytesIO(data), file_type="glb")
-        place_m = trimesh.transformations.rotation_matrix(yaw, [0, 1, 0])
-        place_m[:3, 3] = [x, -0.24, z]                      # asphalt parking top
-        for node in scene.graph.nodes_geometry:
-            node_m, geom_name = scene.graph[node]
-            geom = scene.geometry[geom_name].copy()
-            if np.abs(geom.vertices).max() > 100:           # KHR_mesh_quantization: int16 normalised
-                geom.vertices = geom.vertices / 32767.0
-            geom.apply_transform(node_m)                    # dequantise node scale/offset
-            geom.apply_transform(place_m)
-            src = geom.visual.material
-            mat_name = f"nap_{paint_name}_{src.name}"
-            if src.name in ("crimson", "teal"):             # body paint, recoloured per vehicle
-                B.material(mat_name, mat(mat_name, hexrgb(paint_hex), 0.45, 0.15))
-            elif getattr(src, "baseColorTexture", None) is not None:
-                B.material(mat_name, src)
-            else:
-                rgba = [int(c) for c in src.baseColorFactor]
-                B.material(mat_name, PBRMaterial(name=mat_name, baseColorFactor=rgba,
-                                                 metallicFactor=float(src.metallicFactor or 0.0),
-                                                 roughnessFactor=float(src.roughnessFactor or 0.8)))
-            if getattr(geom.visual, "uv", None) is None:
-                geom.visual = trimesh.visual.TextureVisuals(
-                    uv=np.zeros((len(geom.vertices), 2)))
-            B.add(mat_name, geom)
-
-    # centred in angled stalls (base midpoint + 1.05 m along the stall from the
-    # slanted kerb), turned to the stall angle with small parked variations
-    for filename, sx, dyaw, paint, colour in (
-            ("napoleone_scooter.glb.b64", -38.1, 0.03, "scooter_red", "#ad1f2b"),
-            ("napoleone_motorcycle.glb.b64", -35.3, -0.03, "moto_teal", "#1a7075"),
-            ("napoleone_scooter.glb.b64", -32.5, -0.02, "scooter_blue", "#2e4a6b"),
-            ("napoleone_motorcycle.glb.b64", -29.7, 0.04, "moto_grey", "#4a4e52")):
-        two_wheeler(filename, sx + stall[0] * 1.05, P.kerb_z(sx) + 0.35 + stall[1] * 1.05,
-                    STALL_YAW + dyaw, paint, colour)
     # 2.50 m height-limit sign (5.9) at the LEFT corner of the building
     # (south/Garibaldi harbour corner, on the sidewalk; owner 2026-12-12)
     sign_x, sign_z = -38.7, P.kerb_z(-38.7) - 1.0
@@ -711,11 +689,6 @@ META = {
                  "dehors with 6 taupe square umbrellas in two rows, round light-wood tables, mesh chairs with wooden "
                  "armrests, grey hedge planters, white wicker planters, banner screens, 2 white cabinets, asphalt "
                  "scooter parking with white stall stripes only, 2.50 m height sign at the left corner, chain bollards"},
-        {"photo": "own:3dassets.dev Scooter and Parked Motorcycle (Indian Bazaar Street and Temple), CC0 1.0, "
-                  "https://3dassets.dev/packs/indian-bazaar-street-and-temple",
-         "note": "step-through scooter (540 triangles) and parked motorcycle (932 triangles) in the asphalt "
-                 "parking, embedded base64 in assets/src/napoleone_scooter.glb.b64 and "
-                 "napoleone_motorcycle.glb.b64, body paint recoloured for the second of each"},
         {"photo": "ortho:2022 Regione Sardegna orthophoto (client/public/world/ortho/13_2.jpg)",
          "note": "kerb, chain bollards and scooter parking follow the Corso Cavour median slant "
                  "(partenope.kerb_z), not the facade line (owner check 2026-12-12); parking bay "
