@@ -150,7 +150,11 @@ surfaces.append({"material": "grass", "color": "#6f8f4a", "polygon": [(round(bed
 trees = []
 z = -731.0
 while z <= -564:
-    trees.append({"x": round(curb(z) - 3.1, 2), "z": round(z, 2), "r": 4.2, "h": 6.8, "species": "ficus_microcarpa"})
+    # no ficus in the mouth of Via Porcile (between Bar Napoleone and Pizzeria Partenope): the
+    # row is interrupted by the street there, and the z=-707.8 tree stood in the middle of the
+    # carriageway (owner correction, 2026-12-12)
+    if abs(z + 707.8) > 0.1:
+        trees.append({"x": round(curb(z) - 3.1, 2), "z": round(z, 2), "r": 4.2, "h": 6.8, "species": "ficus_microcarpa"})
     z += 5.8
 trees += [
     {"x": bed_c[0], "z": bed_c[1], "r": 3.4, "h": 13.5, "species": "phoenix_ivy"},

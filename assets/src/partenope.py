@@ -672,15 +672,17 @@ def build() -> Builder:
     # granite band where the setts begin, west end of the mouth
     prism(M(B, "granite_band", "#8d8578", 0.95), [(-15.2, 5.72), (-8.05, 5.72), (-8.02, 6.05), (-15.2, 6.05)],
           -0.2, 0.07, 1.9)
-    # zebra crossing over the setts, Napoleone side to Partenope slab: worn white stripes
+    # zebra crossing over the setts, Napoleone side to Partenope slab: worn white stripes.
+    # Pedestrians cross Via Porcile north-south (local x, from Napoleone at x < -15.2 to this
+    # slab at x > -8.8), so each bar's long axis runs east-west with the traffic (local z,
+    # 3.9 m long) and the bars repeat across the street's width (owner correction 2026-12-12:
+    # the first version had them the other way round). No tree pit in the setts either: the
+    # ficus-row tree that stood at local (-11.4, 7.4) was in the middle of the street mouth
+    # and is removed (piazza_carlo_emanuele hero, and filtered in the client until the next
+    # world build).
     zebra = M(B, "zebra_white", "#e6e3da", 0.9)
-    for zc in (13.35, 14.45, 15.55, 16.65):
-        bx(zebra, -11.05, 0.068, zc, 7.9, 0.016, 0.55)
-    # the hero ficus at the street mouth keeps its pit in the setts
-    bx(soil, -11.4, 0.062, 7.4, 1.7, 0.025, 1.7)
-    for dx, dz, sx, sz in ((0, -0.92, 2.0, 0.16), (0, 0.92, 2.0, 0.16),
-                           (-0.92, 0, 0.16, 1.7), (0.92, 0, 0.16, 1.7)):
-        bx(M(B, "pit_stone", "#b3aa99", 0.95), -11.4 + dx, 0.075, 7.4 + dz, sx, 0.05, sz)
+    for xc in (-14.6, -13.5, -12.4, -11.3, -10.2, -9.1, -8.0):
+        bx(zebra, xc, 0.068, 15.05, 0.55, 0.016, 3.9)
 
     # tall palm in the raised white planter, menu boards leaning by it (video)
     px_, pz_ = 1.9, 8.6

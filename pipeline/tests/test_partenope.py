@@ -55,3 +55,7 @@ def test_partenope_position():
     # the junction is walkable at slab level: setts + crossing and Napoleone extension floors
     assert {"floor": [-15.2, 6.0, -7.0, 18.8], "h": 0.06} in partenope.META["collide"]
     assert {"floor": [-23.5, 11.0, -15.2, 18.8], "h": 0.06} in partenope.META["collide"]
+    # no ficus in the middle of Via Porcile's mouth (owner correction 2026-12-12): the hero
+    # ficus row is interrupted by the street between Bar Napoleone and Partenope
+    hero = json.loads((ROOT / "pipeline" / "heroes" / "piazza_carlo_emanuele.json").read_text())
+    assert all(abs(t["x"] - 3432.37) > 1.5 or abs(t["z"] + 707.8) > 1.5 for t in hero["trees"])
