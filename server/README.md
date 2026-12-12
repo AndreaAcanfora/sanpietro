@@ -16,7 +16,7 @@ shoot-out (it keeps everybody's health).
   the server checks the shot (rate of fire, both alive, protection after birth, range), sends `shot`, `hp`, `kill`
   and `spawn` (one of the five birth places, away from the living players). Rules: `client/src/combat.ts`.
 - `GET /state` current edits
-- `GET /ice` ICE servers for voice chat: STUN, plus a TURN relay when configured (below)
+- `GET /ice` the public STUN servers of the voice chat; the TURN relay goes only to connected players (below)
 - `POST /auth/google`, `GET` / `PUT /profile`, `POST /auth/logout`: Google sign-in and the player's profile (below)
 - `GET /admin/log` history (who, when, what) · `POST /admin/revert?name=X` or `?since=<id>`
   drops those operations and rebuilds the map for everybody (anti-vandalism). Both need the header
@@ -74,10 +74,14 @@ keys instead of Google's.
 Voice chat is WebRTC between the players, signalled over the WebSocket (`{ t:'rtc' }`). STUN alone
 cannot connect two phones behind mobile-carrier NATs (the usual Android + iPhone on mobile data
 case): the link never opens and nobody hears anybody. A TURN relay carries the audio when the
-direct link is impossible. The game asks `GET /ice` for its ICE servers when the microphone is
-turned on; with a Cloudflare Realtime TURN key configured, the server mints short-lived relay
-credentials (one set, cached 50 minutes) and returns them with the STUN servers. The key itself
-never reaches the browser.
+direct link is impossible. When the microphone is turned on the game asks for its ICE servers over
+its WebSocket (`{ t:'ice' }`); with a Cloudflare Realtime TURN key configured, the server mints
+short-lived relay credentials (4 hours; one set for everybody, renewed every hour,
+`client/src/ice.ts`) and returns them with the STUN servers, **only to players connected to the
+island** (after `hello`), at most once every 10 s per connection and 60 times an hour per address.
+`GET /ice` is public and answers STUN only: credentials on a public URL would let anybody relay
+their own traffic through the key, and Cloudflare bills the relay beyond 1,000 GB a month
+($0.05/GB; a voice uses about 15 MB an hour). The key itself never reaches the browser.
 
 To turn it on:
 
@@ -85,8 +89,11 @@ To turn it on:
    key id and an API token.
 2. `npx wrangler secret put TURN_KEY_ID` and `npx wrangler secret put TURN_API_TOKEN`, then
    `npx wrangler deploy`.
-3. Check `curl https://<server>/ice`: the answer should list `turn:`/`turns:` urls with a username
-   and credential, not only `stun:`.
+3. Check it as a player: open the game, turn the microphone on, and in the browser's network panel
+   (WS messages) the `{ t:'ice' }` answer lists `turn:`/`turns:` urls with a username and credential,
+   not only `stun:`. `curl https://<server>/ice` lists STUN only, by design.
+
+`test/smoke.mjs` checks all this against `wrangler dev` with a test key and a fake Cloudflare (see its header).
 
 Without the key `/ice` answers plain STUN and voice keeps working only where a direct link does
 (same Wi-Fi, most home connections).

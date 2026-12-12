@@ -27,9 +27,11 @@
  *                                there by the server (the seat it assigned), never taken from the client.
  *                                Presence (players, poses with the character picked `c`, carried objects) and chat are relayed, not stored.
  * GET  /state                    current edits (JSON)
- * GET  /ice                      ICE servers for voice chat: STUN, plus a TURN relay with short-lived
- *                                credentials when TURN_KEY_ID/TURN_API_TOKEN are set (README.md); without
- *                                them two phones on mobile data often cannot connect directly (voice.ts)
+ * GET  /ice                      the public STUN servers of the voice chat (voice.ts). The TURN relay (two phones on
+ *                                mobile data often cannot connect directly) is not here: a player connected to the
+ *                                island asks { t:'ice' } over the WebSocket and gets { t:'ice', iceServers } with
+ *                                short-lived credentials minted from TURN_KEY_ID/TURN_API_TOKEN (client/src/ice.ts,
+ *                                README.md), at most once every ICE_MS per connection and ICE_IP_HOUR per address.
  * POST /bug-report               { text, x, z, yaw, hours, name, ua, screen, shot } (roadmap 13): stored in
  *                                table bug_reports; GET /admin/bug-reports lists them (admin token), and
  *                                scripts/fetch_bug_reports.mjs downloads them into a bug-reports/ folder.
@@ -54,13 +56,15 @@ import { cleanCar, cleanLeft, type CarPose, type LeftCar } from '../../client/sr
 import { boardRefusal, SeatBook, type RidePose } from '../../client/src/car/seats';
 import { decodePose, encodePose, POSE, type WirePose } from '../../client/src/posewire';
 import { cleanBoat, type LeftBoat } from '../../client/src/boatsave';
+import { STUN, TurnMinter } from '../../client/src/ice';
 import { cleanProfile, GOOGLE_CERTS, googleKeys, newSession, sessionHash, verifyIdToken, type KeyLookup, type Profile } from './google';
 
 /** GOOGLE_CLIENT_ID: the OAuth client id of the game (the same as the game's VITE_GOOGLE_CLIENT_ID; several, comma
  * separated, are accepted). GOOGLE_CERTS_URL: where Google's keys are, for local tests only. */
 export interface Env { ISLAND: DurableObjectNamespace<Island>; ADMIN_TOKEN?: string; IP_SALT?: string; GOOGLE_CLIENT_ID?: string; GOOGLE_CERTS_URL?: string;
-  /** Cloudflare Realtime TURN key id and its API token (wrangler secret put …), for GET /ice */
-  TURN_KEY_ID?: string; TURN_API_TOKEN?: string }
+  /** Cloudflare Realtime TURN key id and its API token (wrangler secret put …), for the voice chat's relay
+   * ({ t:'ice' }); TURN_API_URL: another Cloudflare API address, for local tests only */
+  TURN_KEY_ID?: string; TURN_API_TOKEN?: string; TURN_API_URL?: string }
 
 const RATE = 40;          // operations per minute per connection
 const IP_RATE = 60;       // operations per minute per network address (all its connections together)
@@ -76,6 +80,8 @@ const MAX_ADDED = 5000;
 const MAX_CARS = 400;     // cars left by the players that are remembered (the oldest is forgotten: back where it was parked)
 const CAR_MS = 1500;      // a car left at most this often per connection
 const BOAT_MS = 1500;     // a boat left at most this often per connection
+const ICE_MS = 10_000;    // the voice chat's relay credentials at most this often per connection
+const ICE_IP_HOUR = 60;   // and this many times an hour per network address
 const MAX_BOATS = 40;     // there are 17 boats; room for more
 const SIGN_INS = 20;      // Google sign-ins per hour per network address
 const PROFILE_SAVES = 60; // profile changes per hour per account
@@ -92,37 +98,12 @@ export const roomOf = (url: URL) => {
   return ROOM_RE.test(room) ? room : null;
 };
 
-const STUN = [{ urls: 'stun:stun.cloudflare.com:3478' }, { urls: 'stun:stun.l.google.com:19302' }];
-/** the last TURN credentials minted, reused until they are about to expire (one set for everybody) */
-let turnCache: { until: number; iceServers: unknown } | undefined;
-
-/**
- * GET /ice: the ICE servers the game uses for voice chat. STUN alone cannot connect two phones
- * behind mobile-carrier NATs, so when a Cloudflare TURN key is configured the server mints
- * short-lived relay credentials (the key itself never leaves the server) and hands those out.
- * Without the key, or if minting fails, plain STUN: voice then works only where a direct link does.
- */
-async function iceServers(env: Env): Promise<Response> {
-  if (!env.TURN_KEY_ID || !env.TURN_API_TOKEN) return reply({ iceServers: STUN });
-  if (turnCache && turnCache.until > Date.now()) return reply({ iceServers: turnCache.iceServers });
-  try {
-    const r = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${env.TURN_KEY_ID}/credentials/generate-ice-servers`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${env.TURN_API_TOKEN}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ttl: 3600 }),
-    });
-    const data = await r.json() as { iceServers?: unknown };
-    if (!r.ok || !Array.isArray(data.iceServers) || !data.iceServers.length) return reply({ iceServers: STUN });
-    turnCache = { until: Date.now() + 50 * 60_000, iceServers: data.iceServers };
-    return reply({ iceServers: data.iceServers });
-  } catch { return reply({ iceServers: STUN }); }
-}
-
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     if (req.method === 'OPTIONS') return new Response(null, { headers: cors });
     const url = new URL(req.url);
-    if (url.pathname === '/ice' && req.method === 'GET') return iceServers(env);
+    // public: STUN only. The TURN relay goes to connected players over the WebSocket ({ t:'ice' })
+    if (url.pathname === '/ice' && req.method === 'GET') return reply({ iceServers: STUN });
     // accounts and profiles live on the global island, whichever server the player is in
     const room = url.pathname.startsWith('/auth/') || url.pathname === '/profile' ? null : roomOf(url);
     const stub = env.ISLAND.get(env.ISLAND.idFromName(room ? `room:${room}` : 'island'));
@@ -135,7 +116,7 @@ interface Att {
   /** the private server's code (absent on the global island); peace: cannot shoot or be shot */
   room?: string; peace?: boolean;
   /** hash of the network address (never stored in clear) */
-  ip: string; poseAt?: number; carAt?: number; boatAt?: number;
+  ip: string; poseAt?: number; carAt?: number; boatAt?: number; iceAt?: number;
   /** the health last told to everybody (regeneration is told when its whole number changes) */
   hpSent?: number;
   /** the game reads poses in binary (client/src/posewire.ts); older games only JSON */
@@ -206,6 +187,9 @@ export class Island extends DurableObject<Env> {
   private ipSignIns = new Map<string, number[]>();
   private profileSaves = new Map<string, number[]>();
   private ipBugs = new Map<string, number[]>();
+  private ipIce = new Map<string, number[]>();
+  /** the voice chat's TURN credentials, minted from the key and shared while they last (client/src/ice.ts) */
+  private turn?: TurnMinter;
   private keys?: KeyLookup;
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -554,6 +538,14 @@ export class Island extends DurableObject<Env> {
       if (!att.joined || !c || (att.carAt && now - att.carAt < CAR_MS)) return;
       att.carAt = now; ws.serializeAttachment(att);
       this.leaveCar(c, ws);
+      return;
+    }
+    if (msg.t === 'ice') {                          // the voice chat's ICE servers, the TURN relay only for players here
+      const now = Date.now();
+      const ok = att.joined && !(att.iceAt && now - att.iceAt < ICE_MS) && take(this.ipIce, att.ip, 3600_000, ICE_IP_HOUR, now);
+      if (ok) { att.iceAt = now; ws.serializeAttachment(att); }
+      this.turn ??= new TurnMinter(this.env.TURN_KEY_ID, this.env.TURN_API_TOKEN, undefined, undefined, this.env.TURN_API_URL);
+      ws.send(JSON.stringify({ t: 'ice', iceServers: ok ? await this.turn.servers() : STUN }));
       return;
     }
     if (msg.t === 'boat') {                         // a boat moved and left somewhere: kept there for everybody
