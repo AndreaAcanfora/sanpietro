@@ -150,7 +150,8 @@ export class Character {
     if (this.activityCam) {
       // whole character in shot from in front-side inside the room (Danilo), easing into the
       // frame from the stored position (see activityPos), never from the eyes player.update set
-      const pose = capreraCamPose(this.activityCam, p.pos, this.activityHeading);
+      const pose = capreraCamPose(this.activityCam, p.pos, this.activityHeading,
+        this.activityCam === 'sofa' ? { yaw: p.yaw, pitch: p.pitch } : undefined);
       const cam = new THREE.Vector3(...pose.cam);
       if (this.indoor) cam.y = Math.min(cam.y, this.indoorCeilingY - 0.25);
       if (!this.activityPos) this.activityPos = cam.clone();   // first frame: already framed whole
