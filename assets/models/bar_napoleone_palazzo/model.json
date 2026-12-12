@@ -145,11 +145,11 @@
   "sources": [
     {
       "photo": "survey:video by the repository owner, Bar Napoleone and bank, 2026-12-12",
-      "note": "bank Intesa Sanpaolo on the left (south), Bar Napoleone on the right (north), one cream-yellow palazzo (#eed49b): 5 bays x 2 upper floors across the whole front (plain-arched-plain centre-arched-plain), arched piano-nobile windows with colonnettes, white rusticated pilasters, yellow-ocra balustrade balconies, brown louvered shutters (#5d3a28) mixed open/closed, rusticated ground floor (#cbb489) with arched openings and wrought-iron lunettes, bank sign and ATM arch with white awning, Via Porcile side near-blind 3+3 windows, dehors with 6 taupe square umbrellas in two rows, round light-wood tables, mesh chairs with wooden armrests, grey hedge planters, white wicker planters, banner screens, 2 white cabinets, cobbled scooter parking, 2.50 m height sign, notice board, chain bollards"
+      "note": "bank Intesa Sanpaolo on the left (south), Bar Napoleone on the right (north), one cream-yellow palazzo (#eed49b): 5 bays x 2 upper floors across the whole front (plain-arched-plain centre-arched-plain), arched piano-nobile windows with colonnettes, white rusticated pilasters, yellow-ocra balustrade balconies, brown louvered shutters (#5d3a28) mixed open/closed, rusticated ground floor (#cbb489) with arched openings and wrought-iron lunettes, bank sign and ATM arch with white awning, Via Porcile side near-blind 3+3 windows, dehors with 6 taupe square umbrellas in two rows, round light-wood tables, mesh chairs with wooden armrests, grey hedge planters, white wicker planters, banner screens, 2 white cabinets, asphalt scooter parking with white stall stripes only, 2.50 m height sign, notice board, chain bollards"
     },
     {
       "photo": "own:3dassets.dev Scooter and Parked Motorcycle (Indian Bazaar Street and Temple), CC0 1.0, https://3dassets.dev/packs/indian-bazaar-street-and-temple",
-      "note": "step-through scooter (540 triangles) and parked motorcycle (932 triangles) in the cobbled parking, embedded base64 in assets/src/napoleone_scooter.glb.b64 and napoleone_motorcycle.glb.b64, body paint recoloured for the second of each"
+      "note": "step-through scooter (540 triangles) and parked motorcycle (932 triangles) in the asphalt parking, embedded base64 in assets/src/napoleone_scooter.glb.b64 and napoleone_motorcycle.glb.b64, body paint recoloured for the second of each"
     },
     {
       "photo": "osm:Corso Cavour, Carloforte, between Via Garibaldi and Via Vittorio Porcile",

@@ -23,6 +23,13 @@ def test_napoleone_builds_and_validates(tmp_path, monkeypatch):
     assert 1_000 < glb_triangles(glb) < 150_000
     committed = json.loads((ROOT / "assets" / "models" / "bar_napoleone_palazzo" / "model.json").read_text())
     assert committed == napoleone.META
+    # owner 2026-12-12: under the scooters only white stripes on the original asphalt,
+    # no cobble/sett paving in the parking bay
+    import trimesh
+    scene = trimesh.load(glb)
+    materials = {g.visual.material.name for g in scene.geometry.values()}
+    assert "nap_asphalt" in materials and "nap_stripe_white" in materials
+    assert "nap_cobble" not in materials
 
 
 def test_napoleone_layout():

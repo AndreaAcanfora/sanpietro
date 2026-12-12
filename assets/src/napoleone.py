@@ -8,7 +8,7 @@ arched piano-nobile windows with colonnettes; white rusticated pilasters; arched
 bank sign INTESA SANPAOLO, ATM arch with white awning; Via Porcile side near-blind with 3+3
 windows; dehors with 6 taupe square umbrellas in two rows, round light-wood tables, mesh chairs
 with wooden armrests, grey hedge planters, white wicker planters on the north side, banner
-screens, 2 white cabinets; context: cobbled parking with scooter stalls, 2.50 m height sign,
+screens, 2 white cabinets; context: asphalt parking (the original Corso Cavour asphalt, white stall stripes only) with scooters, 2.50 m height sign,
 notice board, bench, round planters, bicycles, double-bell lamps, chain bollards.
 
 Colours sampled from the owner's HDR video after HLG->sRGB conversion (catalogue 1.10):
@@ -21,7 +21,7 @@ Local frame = the Partenope model's frame (origin 3429.2,-721, yaw 1.23): x sout
 along the front, z out towards the harbour. Front x -39.3 (Via Garibaldi) .. -15.2 (Via
 Porcile) at z=0.4; bank ground floor under bays 1-2 (south), bar under bays 3-5 (north). The pavement slab, Via Porcile
 and Via Garibaldi setts and the ficus row are the Partenope model's; this model is the
-palazzo, its dehors and the parking context east of the cobbled strip. Built from code at
+palazzo, its dehors and the parking context east of the cobbled strip, on the original asphalt with white stripes only (owner, 2026-12-12). Built from code at
 publish time (binary GLBs cannot be pushed by the contributor tooling).
 """
 from __future__ import annotations
@@ -137,7 +137,10 @@ def build() -> Builder:
     green_box = M("nap_mailbox_green", "#2e6b46", 0.6)
     soil = M("nap_soil", "#4c4238", 1.0)
     roof_tex = TM("nap_roof_tiles", P.roof_texture(), 0.9)
-    cobble_tex = TM("nap_cobble", P.cobble_texture(), 0.95)
+    # original Corso Cavour asphalt is a flat hero colour (#77797a): match it exactly,
+    # no texture, so no cobble/sett pattern and no moire under the scooters
+    asphalt_tex = M("nap_asphalt", "#3d4042", 0.97)  # renders as hero asphalt #77797a (GLB factor is linear)
+    stripe_white = M("nap_stripe_white", "#f5f5f2", 0.85)
     TM("nap_bank_sign", bank_sign_texture(), 0.6)
     TM("nap_vendesi", vendesi_texture(), 0.8)
     TM("nap_height_sign", height_sign_texture(), 0.6)
@@ -505,12 +508,15 @@ def build() -> Builder:
     P.place(B, library.menu_board_black(), -24.6, 1.7, math.pi, y=SLAB)
 
     # ============================================================ context east (5.x)
-    # cobbled parking bay with white scooter stalls in front of the bank (5.4-5.5)
+    # asphalt parking bay in front of the bank (5.4-5.5): the original Corso Cavour
+    # asphalt stays, ONLY the white stall stripes are painted on it (owner 2026-12-12:
+    # no cobbles/setts under the scooters). Flat asphalt skin (hero colour #77797a) at road level over the
+    # ground_cut, so the undulating hero mesh cannot poke through as blotches.
     park = box(26.0, 0.06, 4.9, (-27.0, -0.27, 21.2))
-    B.add(cobble_tex, P.planar_uv(park, 1.8))
+    B.add(asphalt_tex, P.planar_uv(park, 3.6))
     for k in range(9):
-        bx(trim, -38.5 + k * 2.6, -0.225, 21.2, 0.12, 0.02, 4.2)
-    bx(trim, -27.0, -0.225, 19.15, 24.0, 0.02, 0.12)
+        bx(stripe_white, -38.5 + k * 2.6, -0.225, 21.2, 0.12, 0.02, 4.2)
+    bx(stripe_white, -27.0, -0.225, 19.15, 24.0, 0.02, 0.12)
 
     # Parked two-wheelers: real CC0 models from 3dassets.dev (embedded base64 beside this
     # script, binary files cannot be pushed): step-through scooter (540 tris, crimson,
@@ -519,7 +525,7 @@ def build() -> Builder:
         data = base64.b64decode((Path(__file__).parent / filename).read_text())
         scene = trimesh.load(io.BytesIO(data), file_type="glb")
         place_m = trimesh.transformations.rotation_matrix(yaw, [0, 1, 0])
-        place_m[:3, 3] = [x, -0.24, z]                      # cobbled parking top
+        place_m[:3, 3] = [x, -0.24, z]                      # asphalt parking top
         for node in scene.graph.nodes_geometry:
             node_m, geom_name = scene.graph[node]
             geom = scene.geometry[geom_name].copy()
@@ -566,7 +572,7 @@ def build() -> Builder:
         P.leaf_cards(B, px, SLAB + 0.85, 17.9, 0.4, 0.28, 0.4, 80, 0.28, int(-px))
     for lx in (-36.0, -20.0):                               # ornate double-bell lamps (5.6)
         P.place(B, library.lamp_double_bell_grey(), lx, 17.4, 0.0, y=SLAB)
-    # chain bollards along the cobble edge in front of the bank (5.7)
+    # chain bollards along the pavement edge in front of the bank (5.7)
     bollards = list(np.arange(-39.0, -14.9, 3.0))
     for bx_ in bollards:
         P.place(B, library.bollard_chain_grey(), float(bx_), 18.35, 0.0, y=SLAB)
@@ -622,11 +628,11 @@ META = {
                  "(#5d3a28) mixed open/closed, rusticated ground floor (#cbb489) with arched openings and wrought-"
                  "iron lunettes, bank sign and ATM arch with white awning, Via Porcile side near-blind 3+3 windows, "
                  "dehors with 6 taupe square umbrellas in two rows, round light-wood tables, mesh chairs with wooden "
-                 "armrests, grey hedge planters, white wicker planters, banner screens, 2 white cabinets, cobbled "
-                 "scooter parking, 2.50 m height sign, notice board, chain bollards"},
+                 "armrests, grey hedge planters, white wicker planters, banner screens, 2 white cabinets, asphalt "
+                 "scooter parking with white stall stripes only, 2.50 m height sign, notice board, chain bollards"},
         {"photo": "own:3dassets.dev Scooter and Parked Motorcycle (Indian Bazaar Street and Temple), CC0 1.0, "
                   "https://3dassets.dev/packs/indian-bazaar-street-and-temple",
-         "note": "step-through scooter (540 triangles) and parked motorcycle (932 triangles) in the cobbled "
+         "note": "step-through scooter (540 triangles) and parked motorcycle (932 triangles) in the asphalt "
                  "parking, embedded base64 in assets/src/napoleone_scooter.glb.b64 and "
                  "napoleone_motorcycle.glb.b64, body paint recoloured for the second of each"},
         {"photo": "osm:Corso Cavour, Carloforte, between Via Garibaldi and Via Vittorio Porcile",
