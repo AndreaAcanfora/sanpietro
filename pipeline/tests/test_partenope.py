@@ -65,11 +65,13 @@ def test_partenope_position():
          [-15.2, round(partenope.kerb_z(-15.2) + partenope.SETTS_OVERHANG, 2)]],
         [[-39.3, 0.4], [-15.2, 0.4], [-15.2, round(partenope.kerb_z(-15.2), 2)],
          [-39.3, round(partenope.kerb_z(-39.3), 2)]],
-        [[-45.7, -56.0], [-39.3, -56.0],
-         [-39.3, round(partenope.kerb_z(-39.3) + partenope.SETTS_OVERHANG, 2)],
-         [-45.7, round(partenope.kerb_z(-45.7) + partenope.SETTS_OVERHANG, 2)]],
-        # south/left strip of Via Garibaldi (bugged hero texture, owner 2026-12-12)
-        [[-50.5, -35.0], [-45.7, -35.0],
+        # Garibaldi cut widened 1.5 m past both edges (grey triangular
+        # terrain patches poked in along the edges, owner aerial 2026-12-12)
+        [[-47.2, -56.0], [-37.8, -56.0],
+         [-37.8, round(partenope.kerb_z(-37.8) + partenope.SETTS_OVERHANG, 2)],
+         [-47.2, round(partenope.kerb_z(-47.2) + partenope.SETTS_OVERHANG, 2)]],
+        # south/left strip of Via Garibaldi, cut the whole inland length
+        [[-50.5, -56.0], [-45.7, -56.0],
          [-45.7, round(partenope.kerb_z(-45.7) + partenope.SETTS_OVERHANG, 2)],
          [-50.5, round(partenope.kerb_z(-50.5) + partenope.SETTS_OVERHANG, 2)]]]
     # the sanpietrini mouth is a road at Corso Cavour asphalt level, BELOW the slabs, with
@@ -199,9 +201,16 @@ def test_partenope_position():
     # building on the right to where it ends (z=-56)
     assert partenope.GARIBALDI_INLAND_Z == -56.0
     assert partenope.GARIBALDI_EDGE == 1.1
-    assert {"deck": [-45.7, -56.0, -39.3, 0.0],
-            "y": [partenope.GARIBALDI_INLAND_TOP, partenope.ROAD_TOP],
-            "along": "z"} in partenope.META["collide"]
+    # deck in flights following the measured DTM profile, proud of the
+    # terrain the whole way (owner aerial 2026-12-12: grey asphalt triangles
+    # poked through the old 0.38 profile inland); carve/cut widened past
+    # both edges for the same reason
+    assert partenope.GARIBALDI_INLAND_TOP >= 0.6
+    decks = [c for c in partenope.META["collide"] if c.get("deck", [0])[0] == -45.7]
+    assert len(decks) == 4 and decks[0]["y"][0] == partenope.GARIBALDI_INLAND_TOP
+    assert {"floor": [-47.2, -56.0, -37.8, 0.0], "h": partenope.ROAD_TOP} in partenope.META["collide"]
+    assert any(min(pt[0] for pt in cut) == -47.2 and min(pt[1] for pt in cut) == -56.0
+               for cut in partenope.META["ground_cut"])
     assert any(min(pt[1] for pt in cut) == -56.0 for cut in partenope.META["ground_cut"])
     assert not hasattr(partenope, "GARIBALDI_SOUTH_PAVEMENT_X")
     # south of Garibaldi: SAME tipologia as the piazza sidewalk to its left

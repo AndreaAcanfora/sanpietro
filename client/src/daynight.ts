@@ -186,6 +186,26 @@ export class DayNight {
   }
 }
 
+/** Generic (generated) lamp poles that stood in the Corso Cavour carriageway /
+ * scooter parking along the Bar Napoleone-Pizzeria Partenope frontage and the
+ * Via Garibaldi / Via Porcile mouths (owner screenshots 2026-12-12: "il palo in
+ * mezzo alla strada continua a esserci... forse viene generato"). Audited
+ * 2026-12-12 against every lamp source: hero props and the palazzo/partenope
+ * model lamps all stand on the sidewalk, but lamps.bin poles 1244
+ * (3454.97, -735.56) and 1245 (3464.71, -756.28) survived just past the slanted
+ * kerb north of Partenope, in the parking/carriageway. Circles along the
+ * carriageway (kerb + 6 m in the Partenope frame, local x -50..40) plus the
+ * two exact poles keep any regenerated pole out of the road, the parking bay
+ * and the zebra mouths, without touching the sidewalk-corner model lamps. */
+export const NAPOLEONE_LAMP_EXCLUSIONS: { x: number; z: number; r: number }[] = [
+  { x: 3454.97, z: -735.56, r: 3 }, { x: 3464.71, z: -756.28, r: 3 },
+  { x: 3431.2, z: -667.2, r: 7 }, { x: 3435.2, z: -676.4, r: 7 },
+  { x: 3439.3, z: -685.6, r: 7 }, { x: 3443.3, z: -694.8, r: 7 },
+  { x: 3447.3, z: -704.0, r: 7 }, { x: 3451.4, z: -713.2, r: 7 },
+  { x: 3455.4, z: -722.4, r: 7 }, { x: 3459.5, z: -731.6, r: 7 },
+  { x: 3463.5, z: -740.7, r: 7 }, { x: 3467.5, z: -749.9, r: 7 },
+];
+
 export interface IslandLamps {
   group: THREE.Group;
   /** x, z, y (ground) per lamp, in the order of the instances */

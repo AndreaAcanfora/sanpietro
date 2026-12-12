@@ -198,7 +198,7 @@ GARIBALDI_ROAD_X = (-45.7, -39.3)
 # that building ends (the block west of Bar Napoleone ends at local z=-56 in
 # the published collide outlines).
 GARIBALDI_INLAND_Z = -56.0
-GARIBALDI_INLAND_TOP = 0.38
+GARIBALDI_INLAND_TOP = 0.62   # above the DTM (world 1.78 at z=-56): the old 0.38 profile sank under the terrain triangles inland, grey asphalt showing through (owner aerial screenshot 2026-12-12)
 GARIBALDI_EDGE = 1.1           # stone-slab edge strips, sanpietrini centre between
 GARIBALDI_ZEBRA_BAR_CENTRES_X = tuple(-45.0 + i for i in range(6))
 
@@ -926,8 +926,17 @@ def build() -> Builder:
         v[~top, 1] = v[~top, 1] * 0 + min(y0, y1) - depth
         m.vertices = v
         B.add(mat, planar_uv(m, tile))
+    # profile measured on the published terrain tile along the centreline
+    # (world y 0.97 at z=0, 1.19 at -20, 1.30 at -30, 1.47 at -40, 1.60 at
+    # -50, 1.78 at -56; local = world - 1.223), kept 5-8 cm proud of it the
+    # whole way so no DTM triangle pokes through the setts
+    _profile = ((0.0, ROAD_TOP), (-10.0, 0.02), (-20.0, 0.05), (-30.0, 0.15),
+                (-40.0, 0.32), (-50.0, 0.45), (GARIBALDI_INLAND_Z, GARIBALDI_INLAND_TOP))
     def garibaldi_top(z):
-        return ROAD_TOP + (GARIBALDI_INLAND_TOP - ROAD_TOP) * (z / GARIBALDI_INLAND_Z)
+        for (za, ya), (zb, yb) in zip(_profile, _profile[1:]):
+            if zb <= z <= za:
+                return ya + (yb - ya) * (z - za) / (zb - za)
+        return _profile[-1][1] if z < GARIBALDI_INLAND_Z else ROAD_TOP
     # inland road type (owner screenshot by the Mercato Civico): sanpietrini
     # centre, stone-slab edges both sides, thin granite divider lines between,
     # all on the same gentle slope, uniform and aligned the full length
@@ -1248,13 +1257,16 @@ META = {
                     _pt(-15.2, kerb_z(-15.2) + SETTS_OVERHANG)],
                    [[-39.3, 0.4], [-15.2, 0.4], _pt(-15.2, kerb_z(-15.2)),
                     _pt(-39.3, kerb_z(-39.3))],
-                   [[-45.7, GARIBALDI_INLAND_Z], [-39.3, GARIBALDI_INLAND_Z],
-                    _pt(-39.3, kerb_z(-39.3) + SETTS_OVERHANG),
-                    _pt(-45.7, kerb_z(-45.7) + SETTS_OVERHANG)],
+                   # widened 1.5 m past both edges: hero/terrain triangles
+                   # from vertices outside the road poked in as grey
+                   # triangular patches along the edges (owner aerial)
+                   [[-47.2, GARIBALDI_INLAND_Z], [-37.8, GARIBALDI_INLAND_Z],
+                    _pt(-37.8, kerb_z(-37.8) + SETTS_OVERHANG),
+                    _pt(-47.2, kerb_z(-47.2) + SETTS_OVERHANG)],
                    # south/left strip of Via Garibaldi: hero cobble paving
                    # showed through as a bugged texture beside the setts
                    # (owner screenshot 2026-12-12); cut it the whole length
-                   [[-50.5, -35.0], [-45.7, -35.0],
+                   [[-50.5, GARIBALDI_INLAND_Z], [-45.7, GARIBALDI_INLAND_Z],
                     _pt(-45.7, kerb_z(-45.7) + SETTS_OVERHANG),
                     _pt(-50.5, kerb_z(-50.5) + SETTS_OVERHANG)]],
     "collide": _partenope_floors() + [
@@ -1265,8 +1277,14 @@ META = {
     ] + _napoleone_floors() + [
         {"floor": [-45.7, 0.0, -39.3, round(kerb_z(-39.3) + SETTS_OVERHANG, 2)], "h": ROAD_TOP},
         {"floor": [-50.5, 0.0, -45.7, round(kerb_z(-45.7), 2)], "h": SLAB_TOP},  # patterned piazza slab south of Garibaldi
-        {"floor": [-45.7, GARIBALDI_INLAND_Z, -39.3, 0.0], "h": ROAD_TOP},  # inland extension: carve under the slope
-        {"deck": [-45.7, GARIBALDI_INLAND_Z, -39.3, 0.0], "y": [GARIBALDI_INLAND_TOP, ROAD_TOP], "along": "z"},
+        # inland extension: carve under the slope, widened past both edges
+        # so terrain triangles from outside vertices cannot poke in
+        {"floor": [-47.2, GARIBALDI_INLAND_Z, -37.8, 0.0], "h": ROAD_TOP},
+        # deck in four flights following the measured profile (see garibaldi_top)
+        {"deck": [-45.7, -56.0, -39.3, -42.0], "y": [0.62, 0.35], "along": "z"},
+        {"deck": [-45.7, -42.0, -39.3, -28.0], "y": [0.35, 0.13], "along": "z"},
+        {"deck": [-45.7, -28.0, -39.3, -14.0], "y": [0.13, 0.04], "along": "z"},
+        {"deck": [-45.7, -14.0, -39.3, 0.0], "y": [0.04, ROAD_TOP], "along": "z"},
         # no floor south/left of Via Garibaldi: that sidewalk slab is removed (owner 2026-12-12)
         # dropped-kerb ramps at the zebra ends, road level up to each slab; a road-level
         # floor under each ramp carves the terrain below it so the walker rides the ramp

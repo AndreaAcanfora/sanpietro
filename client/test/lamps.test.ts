@@ -20,3 +20,21 @@ describe('street lamp lights', () => {
     expect(v.x).toBeCloseTo(10.7); expect(v.y).toBeCloseTo(6.0); expect(v.z).toBeCloseTo(-20);
   });
 });
+
+import { NAPOLEONE_LAMP_EXCLUSIONS } from '../src/daynight';
+
+describe('generated poles in the Corso Cavour carriageway (Napoleone-Partenope)', () => {
+  const excluded = (x: number, z: number) =>
+    NAPOLEONE_LAMP_EXCLUSIONS.some((e) => Math.hypot(x - e.x, z - e.z) < e.r);
+  it('suppresses the surviving lamps.bin poles past the kerb', () => {
+    // audited in the published lamps.bin: just past the slanted kerb, in the
+    // parking/carriageway north of Partenope (owner screenshot 2026-12-12)
+    expect(excluded(3454.97, -735.56)).toBe(true);   // pole 1244
+    expect(excluded(3464.71, -756.28)).toBe(true);   // pole 1245
+  });
+  it('keeps the sidewalk lamps: palazzo corners and the Partenope swan-necks', () => {
+    expect(excluded(3428.3, -680.7)).toBe(false);    // Napoleone south corner
+    expect(excluded(3437.1, -700.8)).toBe(false);    // Napoleone north corner
+    expect(excluded(3454.96, -751.12)).toBe(false);  // generated pole on the pavement
+  });
+});

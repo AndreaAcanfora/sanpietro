@@ -5,7 +5,7 @@ import { useRenderer } from './gltf';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { buildingMaterial, Buildings } from './buildings';
 import { Boats, Trees, Walls, setDeckCuts, setWallCuts, wallMaterial, type DetailsIndex } from './details';
-import { DayNight, loadLamps } from './daynight';
+import { DayNight, loadLamps, NAPOLEONE_LAMP_EXCLUSIONS } from './daynight';
 import { Heroes } from './hero';
 import type { Circle, Segment } from './colliders';
 import { Models, modelGroundCuts, modelHideBoxes, modelShapes } from './models';
@@ -336,7 +336,7 @@ async function main() {
   if (community.models.length) {
     $('credits').textContent += ' · Models: ' + community.models.map((m) => `${m.name} (${m.author}, ${m.license})`).join(', ');
   }
-  const islandLamps = await loadLamps(daynight.lamps, [...heroes.exclusions, ...community.lampExclusions]);
+  const islandLamps = await loadLamps(daynight.lamps, [...heroes.exclusions, ...community.lampExclusions, ...NAPOLEONE_LAMP_EXCLUSIONS]);
   scene.add(islandLamps.group);
   // the parked cars (world/cars): loaded in the background, they appear when ready
   const fleet = new Fleet(terrain.colliders, daynight.lamps, coarse);
