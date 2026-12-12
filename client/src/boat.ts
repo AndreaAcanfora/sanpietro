@@ -68,21 +68,24 @@ const PASS_W = 0.42;          // half the passerella's walkable width (a walker 
 
 /**
  * The boarding plank at the stern, moored stern to the quay as boats are at Carloforte: 2.6 m (the side gangways were
- * 4.6 and 7), hinged on the stern, resting on the quay while she is at her berth. It is raised when somebody aboard walks
- * away from the stern, while she is under way and whenever she is away from her berth; walking back to the stern
- * lowers it again (GozzoDrive.update).
+ * 4.6 and 7), hinged on the stern, resting on the quay whenever she lies stopped with her stern to one (at her berth or
+ * wherever she was left: GozzoDrive.quayAstern). It is raised when somebody aboard walks away from the stern, while she
+ * is under way and when there is no quay astern; walking back to the stern lowers it again (GozzoDrive.update).
  */
 export class Passerella {
   readonly group = new THREE.Group();
   /** 0 down on the quay .. 1 raised */
   up = 0;
   /** how far it reaches past the hinge, flat, when down */
-  readonly reach: number;
-  private readonly downAngle: number;
-  constructor(parent: THREE.Group, readonly hingeY: number, readonly hingeZ: number, readonly quay: number, readonly len = 2.6) {
-    const dy = quay - hingeY;
-    this.reach = Math.sqrt(Math.max(0.25, len * len - dy * dy));
-    this.downAngle = Math.atan2(dy, this.reach);
+  reach = 0;
+  /** the height of the quay it rests on */
+  quay = 0;
+  private downAngle = 0;
+  /** the quay at her berth (moorings.ts) */
+  readonly berth: number;
+  constructor(parent: THREE.Group, readonly hingeY: number, readonly hingeZ: number, quay: number, readonly len = 2.6) {
+    this.berth = quay;
+    this.setQuay(quay);
     this.group.position.set(0, hingeY, hingeZ);
     const teak = mat(0xb08954, 0.8), steel = mat(0xb9bec2, 0.35, 0.7);
     box(this.group, 0.55, 0.05, len, 0, 0, len / 2, teak);
@@ -95,6 +98,15 @@ export class Passerella {
     this.pose();
   }
   get down() { return this.up < 0.02; }
+  /** rest on a quay this high: the plank keeps its length, so it reaches as far as the drop allows */
+  setQuay(quay: number) {
+    if (quay === this.quay && this.reach) return;
+    this.quay = quay;
+    this.reach = Passerella.reachFor(this.len, this.hingeY, quay);
+    this.downAngle = Math.atan2(quay - this.hingeY, this.reach);
+    this.pose();
+  }
+  static reachFor(len: number, hingeY: number, quay: number) { return Math.sqrt(Math.max(0.25, len * len - (quay - hingeY) ** 2)); }
   /** pitch about the hinge: the far end lifts with a negative rotation about x */
   private pose() {
     const t = this.up * this.up * (3 - 2 * this.up), a = this.downAngle + (THREE.MathUtils.degToRad(78) - this.downAngle) * t;
@@ -293,6 +305,12 @@ interface BoatDeps {
   heightAt: (x: number, z: number) => number;
   sync: (b: DrivableBoat) => void;          // publish decks + colliders at the new position
   camera: THREE.PerspectiveCamera;
+  /** what you can stand on ashore at (x, z): the ground and the quay decks, not the boats (for the passerella) */
+  quayAt?: (x: number, z: number) => number;
+  /** a boat came to rest where her skipper left her: kept there for everybody (boatsave.ts) */
+  left?: (b: DrivableBoat) => void;
+  /** the passerellas lying on a quay changed: each from its hinge to its far end, to open the quay's edge there */
+  openings?: (list: [number, number, number, number][]) => void;
 }
 
 /**
@@ -314,6 +332,11 @@ export class GozzoDrive {
   private audio?: { ctx: AudioContext; osc: OscillatorNode; gain: GainNode };
 
   private boat: DrivableBoat;
+  /** the boat her skipper stepped off, coasting until she stops (then she is saved where she lies) */
+  private left?: DrivableBoat;
+  /** each boat's quay astern, for the position it was found at (quayAstern) */
+  private astern = new Map<DrivableBoat, { key: string; quay: number }>();
+  private openKey = '';
   constructor(private boats: DrivableBoat[], private deps: BoatDeps) { this.boat=boats[0];
     const mk = (css: string) => { const el = document.createElement('div'); el.style.cssText = css; document.body.append(el); return el; };
     this.prompt = document.createElement('button');
@@ -337,6 +360,11 @@ export class GozzoDrive {
         if (this.nearHelm()) this.toggle(); else if (this.inWaterNearBoat()) this.climbAboard(); }
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
+    // closing the page at the helm, or while she still coasts: she stays where she is
+    addEventListener('visibilitychange', () => {
+      const b = this.driving ? this.boat : this.left;
+      if (document.hidden && b) this.deps.left?.(b);
+    });
   }
 
   private pick(){ if(this.driving) return; const p=this.deps.player.pos;
@@ -364,9 +392,61 @@ export class GozzoDrive {
   }
   private toggle() {
     this.driving = !this.driving;
-    if (this.driving) this.engine(true); else { this.throttle = 0; this.engine(false); }
+    if (this.driving) {
+      if (this.left && this.left !== this.boat) this.rest(this.left);   // the last one still coasting stops there
+      this.left = undefined;
+      this.engine(true);
+    } else { this.throttle = 0; this.engine(false); this.left = this.boat; }
     this.pads.style.display = this.driving ? 'flex' : 'none';
     this.hud.style.display = this.driving ? 'block' : 'none';
+  }
+  /** she has come to rest: kept there */
+  private rest(b: DrivableBoat) { this.speed = 0; this.left = undefined; this.deps.left?.(b); }
+  /** she makes way along her heading, unless her bow or stern would run aground (the water must be deep enough) */
+  private advance(b: DrivableBoat, dt: number) {
+    const nx = b.at.x - Math.sin(b.at.yaw) * this.speed * dt, nz = b.at.z - Math.cos(b.at.yaw) * this.speed * dt;
+    const hl = b.len / 2 - 0.5, sx = Math.sin(b.at.yaw) * hl, sz = Math.cos(b.at.yaw) * hl;
+    if (this.deps.heightAt(nx - sx, nz - sz) < 0.1 && this.deps.heightAt(nx + sx, nz + sz) < 0.1) { b.at.x = nx; b.at.z = nz; }
+    else this.speed *= 0.4;
+  }
+  /** where the others left the boats (all of them on connecting: the rest go back to their berths) */
+  place(list: { id: string; x: number; z: number; yaw: number }[], full?: boolean) {
+    const by = new Map(list.map((l) => [l.id, l]));
+    for (const b of this.boats) {
+      if ((this.driving && b === this.boat) || b === this.left) continue;   // ours, under way
+      const l = by.get(b.name);
+      if (l) Object.assign(b.at, { x: l.x, z: l.z, yaw: l.yaw });
+      else if (full) Object.assign(b.at, b.home);
+    }
+  }
+  /**
+   * The height of the quay her stern lies against, for her passerella, or NaN when there is none within its reach.
+   * At her berth it is the surveyed one (moorings.ts); anywhere else the ground astern is searched for an edge high
+   * enough (0.45 m, the low quays) with level ground beyond it where the plank's end can rest.
+   */
+  quayAstern(b: DrivableBoat): number {
+    const key = `${b.at.x.toFixed(2)},${b.at.z.toFixed(2)},${b.at.yaw.toFixed(3)}`, known = this.astern.get(b);
+    if (known?.key === key) return known.quay;
+    const dyaw = b.at.yaw - b.home.yaw;
+    const quay = Math.hypot(b.at.x - b.home.x, b.at.z - b.home.z) < 0.8 && Math.abs(Math.atan2(Math.sin(dyaw), Math.cos(dyaw))) < 0.1
+      ? b.passerella.berth : this.findQuay(b);
+    this.astern.set(b, { key, quay });
+    return quay;
+  }
+  private findQuay(b: DrivableBoat): number {
+    const at = this.deps.quayAt, p = b.passerella;
+    if (!at) return NaN;
+    const s = Math.sin(b.at.yaw), c = Math.cos(b.at.yaw), hx = b.at.x + p.hingeZ * s, hz = b.at.z + p.hingeZ * c;
+    const g = (t: number) => at(hx + s * t, hz + c * t);
+    for (let t = 0.1; t < p.len; t += 0.1) {
+      if (g(t) < 0.45) continue;                       // the quay's edge
+      const q = g(t + 0.35);                           // just inside it
+      if (q < 0.45 || Math.abs(q - g(t)) > 0.3) return NaN;
+      const r = Passerella.reachFor(p.len, p.hingeY, q);
+      if (r < t + 0.35) return NaN;                    // the plank would not reach past the edge
+      return Math.abs(g(r) - q) < 0.3 ? Math.round(q * 100) / 100 : NaN;   // its end rests on level ground
+    }
+    return NaN;
   }
   private engine(on: boolean) {
     if (on && !this.audio) {
@@ -410,39 +490,32 @@ export class GozzoDrive {
       this.speed = Math.max(-2.2, Math.min(9.5, this.speed));
       const turn = this.rudder * Math.min(1, Math.abs(this.speed) / 2.2) * 0.55 * Math.sign(this.speed || 1);
       b.at.yaw += turn * dt;
-      const dx = -Math.sin(b.at.yaw) * this.speed * dt, dz = -Math.cos(b.at.yaw) * this.speed * dt;
-      const nx = b.at.x + dx, nz = b.at.z + dz;
-      // grounding: the bow and stern must stay in water deep enough
-      const hl=b.len/2-0.5; const bow: [number, number] = [nx - Math.sin(b.at.yaw) * hl, nz - Math.cos(b.at.yaw) * hl];
-      const stern: [number, number] = [nx + Math.sin(b.at.yaw) * hl, nz + Math.cos(b.at.yaw) * hl];
-      if (this.deps.heightAt(...bow) < 0.1 && this.deps.heightAt(...stern) < 0.1) { b.at.x = nx; b.at.z = nz; }
-      else this.speed *= 0.4;
+      this.advance(b, dt);
       // the helmsman stands at the wheel and looks where she points
       const [hx, hz] = this.helmWorld(), p = this.deps.player;
       p.pos.x = hx; p.pos.z = hz; p.pos.y = b.deckY + 1.8; p.yaw = b.at.yaw;
       const knots = Math.abs(this.speed) * 1.944;
       this.hud.textContent = `⚓ ${knots.toFixed(1)} nodi · joystick: su gas, giù freno/retro, ai lati timone · 🚪 scendi`;
       if (this.audio) this.audio.osc.frequency.value = 55 + Math.abs(this.throttle) * 85 + Math.abs(this.speed) * 4;
-    } else {
-      this.speed *= Math.max(0, 1 - dt * 0.25);   // coast to a stop when you step off
-      if (Math.abs(this.speed) > 0.05) {
-        b.at.x -= Math.sin(b.at.yaw) * this.speed * dt;
-        b.at.z -= Math.cos(b.at.yaw) * this.speed * dt;
-      }
+    } else if (this.left) {
+      // she coasts to a stop when you step off (aground she stops at once), and is kept where she comes to rest
+      this.speed *= Math.max(0, 1 - dt * 0.25);
+      if (Math.abs(this.speed) > 0.05) this.advance(this.left, dt); else this.rest(this.left);
     }
-    // animation: bobbing and rolling at rest, bow up and heel in a turn under way
+    // animation of the one under way (or the nearest): bobbing and rolling at rest, bow up and heel in a turn
+    const a = this.driving ? b : this.left ?? b;
     const way = Math.min(1, Math.abs(this.speed) / 6);
-    b.group.position.set(b.at.x, Math.sin(this.t * 0.9) * 0.05 * (1 - way * 0.6), b.at.z);
-    b.group.rotation.set(
+    a.group.position.set(a.at.x, Math.sin(this.t * 0.9) * 0.05 * (1 - way * 0.6), a.at.z);
+    a.group.rotation.set(
       Math.sin(this.t * 0.7) * 0.008 - way * 0.035,           // pitch: bow lifts with speed
-      b.at.yaw,
+      a.at.yaw,
       Math.sin(this.t * 0.55) * 0.012 + this.rudder * way * 0.06);  // roll: heel in the turn
-    if (b.wheel) b.wheel.rotation.z = -this.rudder * 1.6;
-    if (b.prop) b.prop.rotation.y += (this.driving ? this.throttle * 22 : this.speed * 3) * dt;
-    if (b.wake) {
-      const m = b.wake.material as THREE.MeshBasicMaterial;
+    if (a.wheel) a.wheel.rotation.z = -this.rudder * 1.6;
+    if (a.prop) a.prop.rotation.y += (this.driving ? this.throttle * 22 : this.speed * 3) * dt;
+    if (a.wake) {
+      const m = a.wake.material as THREE.MeshBasicMaterial;
       m.opacity = way * 0.4;
-      b.wake.scale.set(1 + way, 0.4 + way * 1.6, 1);
+      a.wake.scale.set(1 + way, 0.4 + way * 1.6, 1);
     }
     if (this.driving) {
       // chase camera behind and above the boat, like the car: on a phone the helm view was unusable
@@ -452,18 +525,26 @@ export class GozzoDrive {
       cam.position.set(cx, up, cz);
       cam.lookAt(b.at.x - Math.sin(b.at.yaw) * 4, 1.2, b.at.z - Math.cos(b.at.yaw) * 4);
     }
-    // each passerella: down on the quay at her berth, raised under way, away from the berth, and when somebody
-    // aboard walks away from the stern (back at the stern it comes down again)
-    const pl = this.deps.player.pos;
+    // each passerella: down on the quay her stern lies against (at her berth or wherever she was left), raised under
+    // way, with no quay astern, and when somebody aboard walks away from the stern (back at the stern it comes down)
+    const pl = this.deps.player.pos, open: [number, number, number, number][] = [];
     for (const bb of this.boats) {
       const c = Math.cos(bb.at.yaw), s = Math.sin(bb.at.yaw), dx = pl.x - bb.at.x, dz = pl.z - bb.at.z;
       const lx = dx * c - dz * s, lz = dx * s + dz * c;
       const aboard = Math.abs(lx) < bb.beam / 2 && Math.abs(lz) < bb.len / 2 && pl.y - 1.7 > bb.deckY - 0.4;
       const byStern = lz > bb.len / 2 - 2.4 && Math.abs(lx) < 1.6;
-      const home = Math.hypot(bb.at.x - bb.home.x, bb.at.z - bb.home.z) < 0.8;
-      bb.passerella.update(dt, (this.driving && bb === b) || !home || (aboard && !byStern));
+      const moving = (this.driving && bb === b) || bb === this.left;
+      const quay = moving ? NaN : this.quayAstern(bb);
+      if (!Number.isNaN(quay)) bb.passerella.setQuay(quay);
+      bb.passerella.update(dt, Number.isNaN(quay) || (aboard && !byStern));
+      if (bb.passerella.down) {
+        const p = bb.passerella, z1 = p.hingeZ + p.reach;
+        open.push([bb.at.x + p.hingeZ * s, bb.at.z + p.hingeZ * c, bb.at.x + z1 * s, bb.at.z + z1 * c]);
+      }
     }
-    for(const bb of this.boats){ if(bb!==b){bb.group.position.set(bb.at.x,0,bb.at.z);bb.group.rotation.y=bb.at.yaw;} bb.refresh(); this.deps.sync(bb); }
+    const key = open.map((o) => o.map((v) => v.toFixed(2)).join(',')).join(';');
+    if (key !== this.openKey) { this.openKey = key; this.deps.openings?.(open); }
+    for(const bb of this.boats){ if(bb!==a){bb.group.position.set(bb.at.x,0,bb.at.z);bb.group.rotation.y=bb.at.yaw;} bb.refresh(); this.deps.sync(bb); }
   }
 }
 

@@ -7,7 +7,7 @@ shoot-out (it keeps everybody's health).
 - `GET /ws` WebSocket, the global island (`hello`, `op` → `state`, `op`, `online`, `error`; the full list is
   at the top of `src/index.ts`)
 - `GET /ws?room=CODE` a private server: another Durable Object (`room:CODE`) with its own edits, left cars
-  and time of day, for whoever has the 8-letter code (the game's Nuovo server / Join, `client/src/rooms.ts`).
+  and boats and time of day, for whoever has the 8-letter code (the game's Nuovo server / Join, `client/src/rooms.ts`).
   There anybody may set the time (`{ t:'time' }`); on the global island only the admin. Accounts and
   profiles always live on the global island. A pose may carry an emote (`e` 1..5, `q` its sequence, stripped
   unless on foot and still) and `peace`; `{ t:'peace', on }` makes a player unable to shoot or be shot,

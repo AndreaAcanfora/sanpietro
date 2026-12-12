@@ -1,5 +1,6 @@
 import type { Edits, Op } from './edits';
 import { cleanCar, cleanLeft, type CarPose, type LeftCar } from './car/steal';
+import { cleanBoat, type LeftBoat } from './boatsave';
 import { cleanRide, type BoardRefusal, type RidePose, type Seat } from './car/seats';
 import { decodePose, encodePose } from './posewire';
 
@@ -113,6 +114,10 @@ export class Sync {
   onReload?: (id: string) => void;
   /** cars left by the players where they are now: all of them on connecting, then one at a time */
   onCars?: (list: LeftCar[], full?: boolean) => void;
+  /** boats left by the players where they are now (boatsave.ts): all of them on connecting, then one at a time */
+  onBoats?: (list: LeftBoat[], full?: boolean) => void;
+  /** the boats left where they are, as the server last said (the list can come before the game is listening) */
+  boats = new Map<string, LeftBoat>();
   /** the server answered our request for a passenger seat (car/seats.ts): the seat, or why not */
   onSeat?: (ok: boolean, car: string, seat?: Seat, why?: BoardRefusal) => void;
   /** who the passengers of a car are now (the server assigns the seats) */
@@ -225,6 +230,12 @@ export class Sync {
         case 'reload': this.onReload?.(m.id as string); break;
         case 'cars': this.onCars?.((Array.isArray(m.list) ? m.list : []).map(cleanLeft).filter((c): c is LeftCar => !!c), true); break;
         case 'car': { const c = cleanLeft(m); if (c) this.onCars?.([c]); break; }
+        case 'boats': {
+          const list = (Array.isArray(m.list) ? m.list : []).map(cleanBoat).filter((b): b is LeftBoat => !!b);
+          this.boats = new Map(list.map((b) => [b.id, b]));
+          this.onBoats?.(list, true); break;
+        }
+        case 'boat': { const b = cleanBoat(m); if (b) { this.boats.set(b.id, b); this.onBoats?.([b]); } break; }
         case 'seat': this.onSeat?.(!!m.ok, (m.car as string) ?? '', m.seat as Seat | undefined, m.why as BoardRefusal | undefined); break;
         case 'seats': {
           const list = (Array.isArray(m.list) ? m.list : [])
@@ -274,6 +285,8 @@ export class Sync {
   reload() { if (this.connected) this.ws!.send(JSON.stringify({ t: 'reload' })); }
   /** we left a car here (the server keeps it there for everybody) */
   leftCar(c: LeftCar) { if (this.connected) this.ws!.send(JSON.stringify({ t: 'car', ...c })); }
+  /** we left a boat here (the server keeps it there for everybody) */
+  leftBoat(b: LeftBoat) { if (this.connected) this.ws!.send(JSON.stringify({ t: 'boat', ...b })); }
   /** ask the server for a passenger seat in that car (it decides: car/seats.ts), or give ours up (null) */
   seatRequest(car: string | null) { if (this.connected) this.ws!.send(JSON.stringify({ t: 'seat', car })); }
 }
