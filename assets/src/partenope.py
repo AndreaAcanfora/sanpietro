@@ -3,7 +3,7 @@
 High-quality rebuild after the owner's recheck request, frame by frame against the video and at (above) the
 Bar Napoleone standard (library props with real textures, no flat blobs):
 
-- the pale-peach palazzo: subtly varied plaster, layered string courses, dentilled cornice, tiled roof edge,
+- the salmon-peach palazzo (3 bays x 2 floors above the restaurant, as in the video): subtly varied plaster, layered string courses, dentilled cornice, tiled roof edge,
   pale-green louvered shutters built from real angled slats (mostly closed, as in the video; a few open on
   white-framed windows with mullions and glass), white wrought-iron balconies with individual bars, scroll
   circles and moulded corbels;
@@ -59,11 +59,11 @@ def _noise(base, amp=7, n=512, blotch=26):
 
 
 def plaster_texture():
-    a = _noise((243, 214, 168), 5, 512, 20)
+    a = _noise((231, 178, 140), 3, 512, 9)    # #e7b28c, sampled from the owner video (see build())
     rng = np.random.default_rng(4)
-    for _ in range(26):                                   # faint weather streaks
+    for _ in range(10):                                   # faint weather streaks
         x = rng.integers(0, 512); y = rng.integers(0, 380); ln = rng.integers(40, 150)
-        a[y:y + ln, x:x + 2] *= 0.965
+        a[y:y + ln, x:x + 2] *= 0.985
     return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(0.6))
 
 
@@ -281,10 +281,14 @@ def leaf_cards(B, cx, cy, cz, rx, ry, rz, n, size, seed, mat_name="leaves_dark_p
 def build() -> Builder:
     B = Builder()
     plaster = TM(B, "plaster_peach", plaster_texture(), 0.95)
-    peach = M(B, "peach_plain", "#f0d2a2")
-    cream = M(B, "cream_trim", "#f7f1e2", 0.8)
-    green = M(B, "shutter_green", "#b7cbb0", 0.7)
-    green_d = M(B, "shutter_green_dark", "#9db596", 0.7)
+    # Colours sampled from the owner's video after proper HLG/BT.2020 -> sRGB tonemapping
+    # (the raw extraction is washed out): facade pixels #d5a180-#dba781 in overcast light,
+    # white veranda post #dae6e4 as exposure reference -> albedo #e7b28c (salmon-peach, not
+    # the previous pale yellow #f3d6a8). Shutters sampled #d6e3c6 (lit) / #babe9e (shade).
+    peach = M(B, "peach_plain", "#e7b28c")
+    cream = M(B, "cream_trim", "#f3efe6", 0.8)
+    green = M(B, "shutter_green", "#c2d6ab", 0.7)
+    green_d = M(B, "shutter_green_dark", "#a9bf92", 0.7)
     white = M(B, "white_iron", "#f4f2ec", 0.45, 0.25)
     iron = M(B, "iron_dark_p", "#3a3f42", 0.5, 0.5)
     glass_win = M(B, "window_glass", "#5d7076", 0.08, 0.35)
@@ -323,15 +327,16 @@ def build() -> Builder:
         B.quad(name, p0, p1, p2, p3, uv=uv)
 
     # =============================================================== palazzo
-    # 17 m front, ground + 3 floors; storey heights from the video (tall piano nobile, lower top floor)
-    EAVE = 13.0
+    # 17 m front, ground-floor restaurant + ONLY 2 floors above it, 3 bays wide (owner correction
+    # 2026-12-12: 3 x 2 windows/balconies, not 5 x 3)
+    EAVE = 10.6
     bx(peach, 0, EAVE / 2, -5.0, 17.0, EAVE, 10.0)
     quad(plaster, (-8.5, 0, 0.015), (8.5, 0, 0.015), (8.5, EAVE, 0.015), (-8.5, EAVE, 0.015),
-         uv=((0, 0), (4.25, 0), (4.25, 3.25), (0, 3.25)))
+         uv=((0, 0), (4.25, 0), (4.25, 2.65), (0, 2.65)))
     for sx in (-1, 1):                                     # side walls, same plaster
         x = sx * 8.515
         quad(plaster, (x, 0, 0), (x, 0, -10), (x, EAVE, -10), (x, EAVE, 0),
-             uv=((0, 0), (2.5, 0), (2.5, 3.25), (0, 3.25)))
+             uv=((0, 0), (2.5, 0), (2.5, 2.65), (0, 2.65)))
     bx(M(B, "stone_base", "#8d8578", 0.95), 0, 0.45, 0.04, 17.05, 0.9, 0.1)      # grey stone plinth
     for fy in (3.55, 6.95, 10.05):                         # layered string courses
         bx(cream, 0, fy, 0.09, 17.12, 0.16, 0.2)
@@ -351,10 +356,11 @@ def build() -> Builder:
     roof2.apply_transform(trimesh.transformations.rotation_matrix(-0.3, [1, 0, 0], [0, EAVE + 0.92, -7.1]))
     B.add(roof_tex, planar_uv(roof2, 2.4))
 
-    bays = (-6.4, -3.2, 0.0, 3.2, 6.4)
-    # (sill y, window height, balcony?) per floor; shutters closed except the marked bays (video)
-    floors = [(3.95, 2.45, True), (7.35, 2.3, True), (10.45, 1.95, True)]
-    open_bays = {(0, 3), (1, 1), (1, 4), (2, 2)}
+    bays = (-5.2, 0.0, 5.2)
+    # (sill y, window height, balcony?) per floor; shutters closed except the centre bay of the
+    # first floor, open in the video
+    floors = [(3.95, 2.45, True), (7.35, 2.3, True)]
+    open_bays = {(0, 1)}
 
     def shutter_panel(cx, cy, w, h, z=0.14):
         """One louvered shutter leaf: stiles, rails, and real angled slats in two fields."""
@@ -373,10 +379,10 @@ def build() -> Builder:
                 B.add(green_d if k % 2 else green, slat)
 
     def balcony(x, sill, ornate):
-        w, depth = 2.15, 0.95
+        w, depth = 2.4, 0.95
         bx(cream, x, sill - 0.07, depth / 2, w + 0.16, 0.13, depth + 0.1)          # slab
         bx(cream, x, sill - 0.16, depth / 2, w + 0.02, 0.07, depth - 0.04)         # moulding under
-        for cx in (-0.78, 0.0, 0.78):                                              # tapered corbel brackets
+        for cx in (-0.88, 0.0, 0.88):                                              # tapered corbel brackets
             for k in range(4):
                 t = k / 3
                 bx(cream, x + cx, sill - 0.28 - t * 0.42, 0.1 + (1 - t) * 0.3,
@@ -386,12 +392,12 @@ def build() -> Builder:
         top_y, bot_y, zf = sill + 0.92, sill + 0.06, depth - 0.03
         B.add(rail, tube([(x - w / 2, top_y, zf), (x + w / 2, top_y, zf)], 0.028, 8))
         B.add(rail, tube([(x - w / 2, bot_y, zf), (x + w / 2, bot_y, zf)], 0.018, 6))
-        for k in range(19):
-            bx_ = x - w / 2 + 0.06 + k * (w - 0.12) / 18
+        for k in range(21):
+            bx_ = x - w / 2 + 0.06 + k * (w - 0.12) / 20
             B.add(rail, tube([(bx_, bot_y, zf), (bx_, top_y, zf)], 0.011, 5))
         for k in range(4):                                                         # scroll circles
             ring = trimesh.creation.torus(0.11, 0.013, major_sections=18, minor_sections=5)
-            ring.apply_translation((x - 0.72 + k * 0.48, sill + 0.5, zf))
+            ring.apply_translation((x - 0.81 + k * 0.54, sill + 0.5, zf))
             B.add(rail, ring)
         for sx in (-1, 1):                                                         # side returns
             B.add(rail, tube([(x + sx * w / 2, top_y, 0.04), (x + sx * w / 2, top_y, zf)], 0.024, 6))
@@ -614,24 +620,42 @@ def build() -> Builder:
         leaf_cards(B, px_ + dx, 1.18, pz_ + dz, 0.3, 0.26, 0.3, 60, 0.24, 40 + int(dx * 10))
 
     def menu_board(x, z, yaw, tex_name):
-        for sgn in (-1, 1):
-            board = box(0.98, 1.42, 0.035, (0, 0.78, sgn * 0.16))
-            board.apply_transform(trimesh.transformations.rotation_matrix(sgn * 0.17, [1, 0, 0], [0, 0.78, 0]))
-            face = box(0.92, 1.34, 0.012, (0, 0.78, sgn * 0.185))
-            face.apply_transform(trimesh.transformations.rotation_matrix(sgn * 0.17, [1, 0, 0], [0, 0.78, 0]))
-            v = face.vertices
-            uv = np.column_stack(((v[:, 0] + 0.46) / 0.92 * (1 if sgn > 0 else -1) + (0 if sgn > 0 else 1),
-                                  (v[:, 1] - 0.11) / 1.34))
-            R = trimesh.transformations.rotation_matrix(yaw, [0, 1, 0])
-            for name, m, u in ((iron, board, None), (tex_name, face, uv)):
-                m.apply_transform(R)
-                m.apply_translation((x, 0, z))
-                B.add(name, set_uv(m, u) if u is not None else m)
-        B.add(iron, tube([(x - 0.42 * math.cos(yaw), 1.52, z + 0.42 * math.sin(yaw)),
-                          (x + 0.42 * math.cos(yaw), 1.52, z - 0.42 * math.sin(yaw))], 0.016, 6))
+        """A-frame menu board: two panels hinged at the top, feet spread on the ground.
 
-    menu_board(0.1, 10.35, 0.18, "menu_list_partenope")
-    menu_board(1.35, 10.5, -0.1, "menu_partenope")
+        The previous version rotated each panel the wrong way (tops splayed apart, feet
+        together - an upside-down A) and textured a whole box, so the print read crooked.
+        Here each printed face is a single quad built counter-clockwise seen from outside,
+        with UVs (0,0) bottom-left -> (1,1) top-right on BOTH faces, so the text reads
+        upright and unmirrored from either side (verified in the close-up render).
+        """
+        tilt = 0.16                                    # panel lean from vertical, radians
+        hinge_y, half_w, panel_h = 1.44, 0.49, 1.46
+        foot = math.sin(tilt) * panel_h                # feet this far from the centre line
+        R = trimesh.transformations.rotation_matrix(yaw, [0, 1, 0])
+        for sgn in (-1, 1):                            # +1 faces the harbour (+z), -1 the restaurant
+            # panel slab: top edge at the hinge, foot spread outwards
+            slab = box(half_w * 2, panel_h, 0.035, (0, 0, 0))
+            slab.apply_transform(trimesh.transformations.rotation_matrix(-sgn * tilt, [1, 0, 0]))
+            slab.apply_translation((0, hinge_y - math.cos(tilt) * panel_h / 2, sgn * foot / 2))
+            slab.apply_transform(R)
+            slab.apply_translation((x, 0, z))
+            B.add(iron, slab)
+            # printed face, offset just outside the slab along its normal
+            n = np.array([0.0, math.sin(tilt), sgn * math.cos(tilt)])
+            top_c = np.array([0.0, hinge_y, 0.0]) + n * 0.022
+            bot_c = np.array([0.0, hinge_y - math.cos(tilt) * (panel_h - 0.08),
+                              sgn * math.sin(tilt) * (panel_h - 0.08)]) + n * 0.022
+            fw = half_w - 0.03
+            # left/right as seen by a viewer standing on this face's side
+            left = np.array([-sgn * fw, 0.0, 0.0])
+            corners = [bot_c + left, bot_c - left, top_c - left, top_c + left]
+            corners = [tuple((R[:3, :3] @ c) + np.array([x, 0.0, z])) for c in corners]
+            quad(tex_name, *corners, uv=((0, 0), (1, 0), (1, 1), (0, 1)))
+        B.add(iron, tube([(x - half_w * math.cos(yaw), hinge_y + 0.01, z + half_w * math.sin(yaw)),
+                          (x + half_w * math.cos(yaw), hinge_y + 0.01, z - half_w * math.sin(yaw))], 0.016, 6))
+
+    menu_board(0.05, 10.45, 0.05, "menu_list_partenope")
+    menu_board(1.3, 10.45, -0.03, "menu_partenope")
 
     # wooden pallet planter with lime troughs beside the terrace (video)
     bx(wood_tex, 8.35, 0.55, 6.9, 0.75, 1.1, 2.6, tile=1.3)
@@ -688,7 +712,7 @@ META = {
     "name": "Pizzeria Partenope, Corso Cavour 6/7, with glass veranda, dehors and lungomare stretch",
     "x": 3428.3, "z": -718.0, "yaw": 1.22, "clear_trees": 9.0,
     "collide": [
-        {"box": [-8.5, -10.0, 8.5, 0.2], "top": 13.2},
+        {"box": [-8.5, -10.0, 8.5, 0.2], "top": 10.8},
         {"box": [-8.4, 0.2, 0.7, 3.85], "top": 3.5},
         {"box": [0.0, 7.2, 3.8, 9.9], "top": 0.65},
         {"box": [7.9, 5.5, 8.8, 8.3], "top": 1.35},
@@ -698,7 +722,8 @@ META = {
     ],
     "sources": [
         {"photo": "survey:video by the repository owner, Pizzeria Partenope, 2026-12-12",
-         "note": "peach palazzo, pale-green louvered shutters mostly closed, white iron balconies on corbels, "
+         "note": "salmon-peach palazzo (#e7b28c sampled from the video), 3 bays x 2 floors above the restaurant, "
+                 "pale sage-green louvered shutters mostly closed, white iron balconies on corbels, "
                  "white glass veranda with gathered curtains and fairy lights on the south half, square cream "
                  "cantilever umbrellas over rectangular wooden tables and black wicker chairs on the north half, "
                  "tall grey pots with small trees, two menu boards by the palm in its raised white planter, "
