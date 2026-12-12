@@ -135,6 +135,30 @@ def test_napoleone_owner_list_2026_12_12_evening():
     assert any(min(p[0] for p in ring) <= -50.5 for ring in part["ground_cut"])
 
 
+def test_stripes_draped_and_no_lamps_in_carriageway():
+    # owner 2026-12-12: scooter stripes sometimes buried by the undulating
+    # hero asphalt; they are draped segments over the measured profile
+    src = (ROOT / "assets" / "src" / "napoleone.py").read_text()
+    assert "ASPHALT_MAX" in src and "draped segments" in src
+    # and still two ornate lamp posts in the middle of Corso Cavour: the
+    # spartitraffico double lamps and the waterfront lamp at (3442, -700)
+    # are gone from hero source and JSON; no lamp base in the carriageway
+    # along the Napoleone-Partenope frontage (local z between kerb and median)
+    import math
+    import partenope as P
+    hero = json.loads((ROOT / "pipeline" / "heroes" / "piazza_carlo_emanuele.json").read_text())
+    for p in hero["props"]:
+        if "lamp" not in str(p.get("asset", "")):
+            continue
+        dx, dz = p["x"] - 3429.2, p["z"] + 721.0
+        lx = math.cos(1.23) * dx - math.sin(1.23) * dz
+        lz = math.sin(1.23) * dx + math.cos(1.23) * dz
+        assert not (-45 < lx < 25 and P.kerb_z(lx) < lz < 28), p
+    hsrc = (ROOT / "pipeline" / "heroes" / "src" / "piazza_carlo_emanuele.py").read_text()
+    assert '(1.9, "lamp_lungomare_double")' not in hsrc
+    assert "(3442.0, -700.0)):" not in hsrc
+
+
 def test_no_cobble_strip_napoleone_partenope():
     # owner 2026-12-12 item 11: kerb strip in normal sidewalk slab texture,
     # no cobble strip in front of Napoleone or Partenope

@@ -530,9 +530,14 @@ def build() -> Builder:
     # asphalt stays exactly as it was, ONLY the white stall stripes are painted on it
     # (owner 2026-12-12: no cobbles/setts and no flat grey skin under the scooters).
     # No ground_cut over the bay either, so the hero asphalt surface (asfalto.jpg in
-    # the paving shader, following the DTM) is what shows. The stripes sit high
-    # enough that the undulating hero mesh cannot bury them (top at local -0.165),
-    # still reading as paint from street level.
+    # the paving shader, following the DTM) is what shows. That mesh undulates
+    # (measured on the published piazza ground, 2026-12-12: absolute y 0.95-1.08
+    # along the bay, worst near local x -32..-30), and flat stripes at one height
+    # were partly buried (owner screenshot). So each stripe is built in short
+    # segments draped over the measured asphalt profile: segment top = measured
+    # maximum asphalt height at that x + 4 cm, converted to local y (model origin
+    # y 1.223), sides dropping 6 cm into the asphalt. No floating slab, and the
+    # full stripe length stays visible.
     # Scooter stalls are angled and short (owner 2026-12-12): diagonal herringbone
     # stripes 2.3 m long at 40 degrees to the kerb normal, 1.4 m apart along the
     # SLANTED kerb (parallel to the median, partenope.kerb_z), back line parallel
@@ -552,16 +557,35 @@ def build() -> Builder:
              across[1] * math.cos(ang) + along[1] * math.sin(ang))
     stall_side = (-stall[1], stall[0])
     STALL_YAW = math.atan2(stall[0], stall[1])
+    # measured maximum hero-asphalt height (absolute y) every 2 m along the bay
+    ASPHALT_MAX = [(-40, 1.022), (-38, 1.004), (-36, 1.007), (-34, 1.025),
+                   (-32, 1.071), (-30, 1.077), (-28, 1.031), (-26, 1.041),
+                   (-24, 1.001), (-22, 1.003), (-20, 1.016), (-18, 1.028),
+                   (-16, 1.016), (-14, 0.993)]
+
+    def stripe_top(x):
+        for (x0, y0), (x1, y1) in zip(ASPHALT_MAX, ASPHALT_MAX[1:]):
+            if x0 <= x <= x1:
+                return y0 + (y1 - y0) * (x - x0) / (x1 - x0) + 0.04 - 1.223
+        return ASPHALT_MAX[0][1] + 0.04 - 1.223 if x < ASPHALT_MAX[0][0] \
+            else ASPHALT_MAX[-1][1] + 0.04 - 1.223
+
     for k in range(17):
         sx = -39.5 + k * 1.4
         cx, cz = sx + stall[0] * 1.15, P.kerb_z(sx) + 0.35 + stall[1] * 1.15
-        pts = [(cx + a * 0.06 * stall_side[0] + b * 1.15 * stall[0],
-                cz + a * 0.06 * stall_side[1] + b * 1.15 * stall[1])
-               for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-        prism(stripe_white, pts, -0.185, -0.165, 1.0)
-    prism(stripe_white, [(-39.3, P.kerb_z(-39.3) + 0.29), (-14.5, P.kerb_z(-14.5) + 0.29),
-                         (-14.5, P.kerb_z(-14.5) + 0.41), (-39.3, P.kerb_z(-39.3) + 0.41)],
-          -0.185, -0.165, 1.0)
+        for seg in range(5):                    # draped segments along the stripe
+            b0, b1 = -1.15 + seg * 0.46, -1.15 + (seg + 1) * 0.46
+            pts = [(cx + a * 0.06 * stall_side[0] + b * stall[0],
+                    cz + a * 0.06 * stall_side[1] + b * stall[1])
+                   for a, b in ((-1, b0), (1, b0), (1, b1), (-1, b1))]
+            top = max(stripe_top(px) for px, _ in pts)
+            prism(stripe_white, pts, top - 0.06, top, 1.0)
+    for k in range(18):                         # back line, draped the same way
+        x0, x1 = -39.3 + k * 1.38, -39.3 + (k + 1) * 1.38
+        pts = [(x0, P.kerb_z(x0) + 0.29), (x1, P.kerb_z(x1) + 0.29),
+               (x1, P.kerb_z(x1) + 0.41), (x0, P.kerb_z(x0) + 0.41)]
+        top = max(stripe_top(px) for px, _ in pts)
+        prism(stripe_white, pts, top - 0.06, top, 1.0)
 
     # Parked two-wheelers: real CC0 models from 3dassets.dev (embedded base64 beside this
     # script, binary files cannot be pushed): step-through scooter (540 tris, crimson,
