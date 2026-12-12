@@ -66,6 +66,8 @@ export interface GunplayDeps {
   busy: () => boolean;
   /** aiming, firing or reloading: cancels an emote in progress (main.ts) */
   onUse?: () => void;
+  /** the shoot button taken by an indoor activity (interior.ts: squat rep / sofa view): no shot */
+  onAction?: () => boolean;
   touch: boolean;
 }
 
@@ -87,6 +89,8 @@ export class Gunplay {
   peaceful = false;
   /** an emote is playing (main.ts): the pistol is put away until it ends or is cancelled */
   emoteActive = false;
+  /** an indoor activity drives the shoot button (main.ts): ◎ stays up, the pistol stays away */
+  actionMode = false;
   /** right button / 🎯 */
   aimHeld = false;
   /** LT on a gamepad (gamepad.ts), merged with the mouse button in update */
@@ -118,7 +122,7 @@ export class Gunplay {
     addEventListener('mousedown', (e) => {
       if (!document.pointerLockElement) return;
       d.audio.resume();
-      if (e.button === 0) this.pull = true;
+      if (e.button === 0) this.trigger();
       if (e.button === 2) this.aimHeld = true;
     });
     addEventListener('mouseup', (e) => { if (e.button === 2) this.aimHeld = false; });
@@ -140,8 +144,8 @@ export class Gunplay {
   /** the gun up (aimed, or just fired): told to the others */
   get stance(): boolean { return this.armed && (this.aimHeld || this.aimPad || this.alert > 0); }
 
-  /** fire (left button, ◎) */
-  trigger() { this.pull = true; }
+  /** fire (left button, ◎, pad R2) — or the indoor activity's action, when one is running */
+  trigger() { if (!this.d.onAction?.()) this.pull = true; }
   reload() {
     if (this.emoteActive) this.d.onUse?.();
     if (!this.armed || !this.gun.reload()) return;
@@ -310,7 +314,7 @@ export class Gunplay {
   private hud() {
     const u = this.ui, armed = this.armed;
     const show = gunButtons({ armed, peaceful: this.peaceful, ammo: this.gun.ammo, reloading: this.gun.reloading });
-    if (this.btns.fire) this.btns.fire.hidden = !show.fire;
+    if (this.btns.fire) this.btns.fire.hidden = !(show.fire || this.actionMode);
     if (this.btns.aim) { this.btns.aim.hidden = !show.aim; if (!show.aim && this.aimHeld) { this.aimHeld = false; this.btns.aim.classList.remove('active'); } }
     if (this.btns.reload) this.btns.reload.hidden = !show.reload;
     u.cross.hidden = !armed;

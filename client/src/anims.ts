@@ -293,6 +293,21 @@ export function extraClips(model: THREE.Object3D): THREE.AnimationClip[] {
       LeftFoot: [['x', -12 * d]], RightFoot: [['x', -12 * d]],
     };
   }, (u) => [0, -0.46 * (0.5 - 0.5 * Math.cos(u * Math.PI * 2)), -0.1 * (0.5 - 0.5 * Math.cos(u * Math.PI * 2))]), 2.2));
+  // unrack (Danilo's power rack): duck under the bar, hands up and back to grip it, dip, then stand
+  // with it on the shoulders; held at the end until the squat clip takes over (interior.ts times it)
+  const grip: Pose = {
+    Hips: [['x', 26]], Spine02: [['x', 12]], Spine01: [['x', 6]], neck: [['x', -8]], Head: [['x', -6]],
+    ...arms(-118, -118, 52), LeftForeArm: [['x', -58]], RightForeArm: [['x', -58]],
+    LeftUpLeg: [['x', -62], ['z', 8]], RightUpLeg: [['x', -62], ['z', -8]],
+    LeftLeg: [['x', 70]], RightLeg: [['x', 70]], LeftFoot: [['x', -8]], RightFoot: [['x', -8]],
+  };
+  const gripStand: Pose = {
+    ...arms(-118, -118, 52), LeftForeArm: [['x', -58]], RightForeArm: [['x', -58]],
+  };
+  clips.push(buildClip(rest, 'emote_unrack', [
+    { t: 0, pose: {} }, { t: 0.45, pose: grip, hips: [0, -0.3, -0.06] },
+    { t: 0.9, pose: grip, hips: [0, -0.36, -0.08] }, { t: 1.8, pose: gripStand, hips: [0, 0, 0] },
+  ], 1.8));
   clips.push(...carClips(rest, A));
   return clips;
 }
@@ -520,16 +535,16 @@ export interface Moves {
 /** lift of the body when it lies flat in the water (m), so the back is at the surface */
 export const SWIM_LIFT = 0.38;
 /** emotes a player can strike (setEmote): wave and point play once, sit and sitGround hold, dance loops */
-export const EMOTES = { wave: 1, point: 2, sit: 3, dance: 4, sitGround: 5, pedal: 6, squat: 7 } as const;
+export const EMOTES = { wave: 1, point: 2, sit: 3, dance: 4, sitGround: 5, pedal: 6, squat: 7, unrack: 8 } as const;
 export type EmoteId = typeof EMOTES[keyof typeof EMOTES];
 /** how long the one-shot emotes last (s); the holds and the loop are absent, they run until cleared */
 export const EMOTE_DURATIONS: Partial<Record<EmoteId, number>> = { 1: 2.0, 2: 1.9 };
 const EMOTE_CLIPS: Record<EmoteId, string> = {
   [EMOTES.wave]: 'emote_wave', [EMOTES.point]: 'emote_point', [EMOTES.sit]: 'emote_sit',
   [EMOTES.dance]: 'emote_dance', [EMOTES.sitGround]: 'emote_sit_ground',
-  [EMOTES.pedal]: 'emote_pedal', [EMOTES.squat]: 'emote_squat',
+  [EMOTES.pedal]: 'emote_pedal', [EMOTES.squat]: 'emote_squat', [EMOTES.unrack]: 'emote_unrack',
 };
-const ONCE = new Set(['land', 'die', 'emote_wave', 'emote_point', 'emote_sit', 'emote_sit_ground']);
+const ONCE = new Set(['land', 'die', 'emote_wave', 'emote_point', 'emote_sit', 'emote_sit_ground', 'emote_unrack']);
 /** where a hand goes on a car's control (world): the wrist; or, holding a bar (the steering wheel's rim), the bar's
  * middle, the way the palm faces it and the way the thumb lies along it (the wrist then follows from the hand's shape) */
 export interface HandTarget { wrist: THREE.Vector3; bar?: { at: THREE.Vector3; palm: THREE.Vector3; thumb: THREE.Vector3; radius: number } }
@@ -639,7 +654,7 @@ export class Animator {
     if (a) {
       a.reset().play();
       const len = a.getClip().duration;
-      a.time = dur !== undefined || id === EMOTES.sit || id === EMOTES.sitGround
+      a.time = dur !== undefined || id === EMOTES.sit || id === EMOTES.sitGround || id === EMOTES.unrack
         ? Math.min(this.emoteT, len - 1e-3) : this.emoteT % len;   // the dance loops, the rest clamp at their end
     }
   }
