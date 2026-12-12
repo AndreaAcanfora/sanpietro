@@ -82,7 +82,9 @@ ZEBRA_CENTRE_Z = 7.0
 SLAB_TOP = 0.06
 ROAD_TOP = -0.26               # sanpietrini + zebra, level with Corso Cavour asphalt
 KERB_TOP = 0.09                # kerb stones along both road edges, just proud of the slabs
-ROAD_END_Z = 18.8              # setts end flush at the lungomare pavement edge / cobble
+ROAD_END_Z = 18.8              # kerbs end flush at the lungomare pavement edge / cobble
+SETTS_END_Z = 20.0             # setts run 1.2 m further, flush into Corso Cavour's asphalt:
+                               # no hero gravel strip left at the zebra/mouth end (owner audit)
                                # strip line (z=18.8), joining Corso Cavour asphalt with no
                                # gap and no protrusion into it (owner 2026-12-12:
                                # "la strada ora sporge troppo" after the z=23 extension)
@@ -793,7 +795,7 @@ def build() -> Builder:
     # the cobbled strip line into the Corso Cavour junction at the same level.
     # the setts start at the building line (z=0, between the two palazzi) at the full 6.4 m
     # width between the buildings and run straight out to Corso Cavour
-    prism(sanpietrini_tex, [(-15.2, 0.0), (-8.8, 0.0), (-8.8, ROAD_END_Z), (-15.2, ROAD_END_Z)],
+    prism(sanpietrini_tex, [(-15.2, 0.0), (-8.8, 0.0), (-8.8, SETTS_END_Z), (-15.2, SETTS_END_Z)],
           ROAD_TOP - 0.3, ROAD_TOP, 1.8)
     # Bar Napoleone's pavement at the extension piece's depth (z 11..18.8) along its WHOLE
     # frontage (see NAPOLEONE_* above): cobbled strip + kerb, never across a road mouth.
@@ -811,7 +813,7 @@ def build() -> Builder:
               -0.14, 0.16, 2.3)
     # Via Garibaldi's mouth in sanpietrini, same construction as Via Porcile's
     gx0, gx1 = GARIBALDI_ROAD_X
-    prism(sanpietrini_tex, [(gx0, 0.0), (gx1, 0.0), (gx1, ROAD_END_Z), (gx0, ROAD_END_Z)],
+    prism(sanpietrini_tex, [(gx0, 0.0), (gx1, 0.0), (gx1, SETTS_END_Z), (gx0, SETTS_END_Z)],
           ROAD_TOP - 0.3, ROAD_TOP, 1.8)
     def slope_box(mat, x0, x1, z0, z1, y0, y1, depth=0.3, tile=1.8):
         """box whose top slopes from y0 at z0 to y1 at z1 (inland road/kerb segments)"""
@@ -845,13 +847,19 @@ def build() -> Builder:
     # clean junction corners opening flush onto Corso Cavour at asphalt level
     # dropped-kerb ramps at both zebra ends: stone wedges from road level up to the slabs
     def ramp(x0, x1, y0, y1, z0=RAMP_Z[0], z1=RAMP_Z[1]):
-        m = box(x1 - x0, 0.4, z1 - z0, ((x0 + x1) / 2, 0.0, (z0 + z1) / 2))
-        v = m.vertices.copy()
-        top = v[:, 1] > 0
-        v[top, 1] = y0 + (y1 - y0) * (v[top, 0] - x0) / (x1 - x0)
-        v[~top, 1] = ROAD_TOP - 0.02   # shallow cheeks: no big triangular side face
-        m.vertices = v
-        B.add(stone_tex, planar_uv(m, 2.3))
+        # clean wedge, built face by face (owner in-game audit 2026-12-12: the old
+        # deformed box showed a pale triangular cheek and slab/gravel texture clash
+        # at the zebra end): slab-textured top continuing the pavement, kerb-coloured
+        # cheeks and end faces, bottom tucked 2 cm under road level
+        yb = ROAD_TOP - 0.02
+        quad(stone_tex, (x0, y0, z1), (x1, y1, z1), (x1, y1, z0), (x0, y0, z0),
+             uv=((x0 / 2.3, z1 / 2.3), (x1 / 2.3, z1 / 2.3), (x1 / 2.3, z0 / 2.3), (x0 / 2.3, z0 / 2.3)))
+        quad(kerb_mat, (x0, yb, z0), (x1, yb, z0), (x1, y1, z0), (x0, y0, z0))   # south cheek
+        quad(kerb_mat, (x1, yb, z1), (x0, yb, z1), (x0, y0, z1), (x1, y1, z1))   # north cheek
+        if y0 > yb + 0.01:
+            quad(kerb_mat, (x0, yb, z1), (x0, yb, z0), (x0, y0, z0), (x0, y0, z1))
+        if y1 > yb + 0.01:
+            quad(kerb_mat, (x1, yb, z0), (x1, yb, z1), (x1, y1, z1), (x1, y1, z0))
     ramp(-8.8, -7.5, ROAD_TOP, SLAB_TOP)             # up to the Partenope slab
     ramp(-16.5, -15.2, 0.02, ROAD_TOP)               # down from the Napoleone side
     ramp(-39.3, -38.0, ROAD_TOP, SLAB_TOP)           # Garibaldi zebra: up to Napoleone pavement
@@ -1089,9 +1097,9 @@ META = {
     # harbour edge z = 18.8 at the cobbled strip), the sanpietrini mouth of Via Porcile and the
     # extended Bar Napoleone pavement: no hero ground paving drawn inside any of them
     "ground_cut": [[[-8.8, 0.0], [13.5, 0.0], [13.5, 4.9], [24.2, 4.9], [24.2, 18.8], [-8.8, 18.8]],
-                   [[-15.2, 0.0], [-8.8, 0.0], [-8.8, 18.8], [-15.2, 18.8]],
+                   [[-15.2, 0.0], [-8.8, 0.0], [-8.8, 20.0], [-15.2, 20.0]],
                    [[-39.3, 0.4], [-15.2, 0.4], [-15.2, 18.8], [-39.3, 18.8]],
-                   [[-45.7, -35.0], [-39.3, -35.0], [-39.3, 18.8], [-45.7, 18.8]]],
+                   [[-45.7, -35.0], [-39.3, -35.0], [-39.3, 20.0], [-45.7, 20.0]]],
     "collide": [
         # walkable slab top (y=0.06), straight south edge along Via Porcile; the dropped-kerb
         # ramp rectangle at the zebra's north end is left to its deck ramp below
@@ -1102,11 +1110,11 @@ META = {
         # the sanpietrini mouth of Via Porcile (full 6.4 m width between the buildings, from
         # the building line) at Corso Cavour asphalt level, below the slabs, and Bar
         # Napoleone's extended stone-slab pavement up at slab level
-        {"floor": [-15.2, 0.0, -8.8, 18.8], "h": -0.26},
+        {"floor": [-15.2, 0.0, -8.8, 20.0], "h": -0.26},
         {"floor": [-38.0, 0.4, -15.2, 18.8], "h": 0.06},   # Napoleone pavement, facade to cobbles
         {"floor": [-39.3, 0.4, -38.0, 4.9], "h": 0.06},    # ... west strip beside the Garibaldi ramp
         {"floor": [-39.3, 9.1, -38.0, 18.8], "h": 0.06},
-        {"floor": [-45.7, 0.0, -39.3, 18.8], "h": -0.26},   # Via Garibaldi sanpietrini, Cavour level
+        {"floor": [-45.7, 0.0, -39.3, 20.0], "h": -0.26},   # Via Garibaldi sanpietrini, Cavour level
         {"floor": [-45.7, -35.0, -39.3, 0.0], "h": -0.26},  # inland extension: carve under the slope
         {"deck": [-45.7, -35.0, -39.3, 0.0], "y": [0.14, -0.26], "along": "z"},
         # no floor south/left of Via Garibaldi: that sidewalk slab is removed (owner 2026-12-12)

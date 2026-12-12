@@ -54,10 +54,14 @@ BANK_X = (-39.3, -29.67)                # bank LEFT (south, bays 1-2), bar RIGHT
 BAYS_X = (-36.89, -32.07, -27.25, -22.43, -17.61)
 PILASTERS_X = (-39.05, -34.48, -29.66, -24.84, -20.02, -15.45)
 FLOORS_ABOVE_BAR = 2
-EAVE = 14.2
-GROUND_H = 4.6
-NOBLE = (5.1, 3.0)                      # sill, height
-UPPER = (9.9, 2.4)
+# measured against the owner's video frames (10 s / 48 s): ground floor 4.4 m, tall
+# piano nobile, distinctly lower upper floor with small windows and a deep frieze
+# under the cornice; eave about 11.7 m, not the 14.2 m first modelled (owner audit
+# in game 2026-12-12: facade read taller than the real palazzo, windows oversized)
+EAVE = 11.7
+GROUND_H = 4.4
+NOBLE = (4.95, 2.55)                    # sill, height
+UPPER = (8.75, 1.75)
 SLAB = 0.06                             # pavement top (Partenope model), local
 UMBRELLAS = tuple((x, 4.3) for x in (-28.2, -23.0, -17.8)) + tuple((x + 1.3, 8.0) for x in (-28.2, -23.0, -17.8))  # 6, two staggered rows
 
@@ -72,8 +76,8 @@ def bank_sign_texture():
     def d(dr, size):
         dr.rectangle([0, 0, size[0], size[1]], fill=(203, 180, 137))
         dr.text((size[0] / 2, size[1] / 2), "INTESA  SANPAOLO",
-                font=P._font("LiberationSans-Bold.ttf", 92), fill=(52, 48, 44), anchor="mm")
-    return _tex(d)
+                font=P._font("LiberationSans-Bold.ttf", 104), fill=(52, 48, 44), anchor="mm")
+    return _tex(d, (2048, 160))
 
 
 def vendesi_texture():
@@ -137,9 +141,10 @@ def build() -> Builder:
     green_box = M("nap_mailbox_green", "#2e6b46", 0.6)
     soil = M("nap_soil", "#4c4238", 1.0)
     roof_tex = TM("nap_roof_tiles", P.roof_texture(), 0.9)
-    # original Corso Cavour asphalt is a flat hero colour (#77797a): match it exactly,
-    # no texture, so no cobble/sett pattern and no moire under the scooters
-    asphalt_tex = M("nap_asphalt", "#3d4042", 0.97)  # renders as hero asphalt #77797a (GLB factor is linear)
+    # no asphalt skin of our own: the original hero Corso Cavour asphalt (photographic
+    # asfalto.jpg texture in the paving shader) shows through under the scooters, with
+    # only the white stall stripes painted on it (owner, 2026-12-12: a flat grey skin
+    # read as a grey texture patch, not as the asphalt that was there before)
     stripe_white = M("nap_stripe_white", "#f5f5f2", 0.85)
     TM("nap_bank_sign", bank_sign_texture(), 0.6)
     TM("nap_vendesi", vendesi_texture(), 0.8)
@@ -176,7 +181,7 @@ def build() -> Builder:
         bx(ground_stone if k % 2 else ground_dark, -15.12, y, -6.3, 0.16, 0.56, 13.6)
         bx(ground_stone if k % 2 else ground_dark, -39.38, y, -6.3, 0.16, 0.56, 13.6)
     # string courses + dentilled cornice, front and sides
-    for fy in (GROUND_H, 9.4, 13.55):
+    for fy in (GROUND_H, 8.15, 11.05):
         bx(trim, -27.25, fy, 0.52, 24.5, 0.22, 0.28)
         bx(trim, -15.08, fy, -6.3, 0.28, 0.22, 13.8)
         bx(trim, -39.42, fy, -6.3, 0.28, 0.22, 13.8)
@@ -186,7 +191,7 @@ def build() -> Builder:
     bx(trim, -15.02, EAVE - 0.25, -6.3, 0.44, 0.24, 13.9)
     bx(trim, -39.48, EAVE - 0.25, -6.3, 0.44, 0.24, 13.9)
     # hipped tiled roof over the full footprint
-    ridge_y, ridge_z = EAVE + 1.9, -6.3
+    ridge_y, ridge_z = EAVE + 1.5, -6.3
     rs, rn = (-37.5, ridge_y, ridge_z), (-17.0, ridge_y, ridge_z)
     fs, fn = (-39.5, EAVE + 0.12, 0.65), (-15.0, EAVE + 0.12, 0.65)
     bs, bn = (-39.5, EAVE + 0.12, -13.25), (-15.0, EAVE + 0.12, -13.25)
@@ -207,8 +212,8 @@ def build() -> Builder:
 
     # white rusticated pilasters between the bays, full upper height
     for px in PILASTERS_X:
-        for k in range(12):
-            bx(trim, px, GROUND_H + 0.42 + k * 0.74, 0.5, 0.62, 0.66, 0.2)
+        for k in range(9):
+            bx(trim, px, GROUND_H + 0.42 + k * 0.78, 0.5, 0.5, 0.7, 0.18)
 
     # ============================================================ windows / balconies
     def shutter_panel(cx, cy, w, h, z=0.62):
@@ -225,7 +230,7 @@ def build() -> Builder:
                 slat.apply_transform(trimesh.transformations.rotation_matrix(0.85, [1, 0, 0], [cx, y, z]))
                 B.add(shutter_d if k % 2 else shutter, slat)
 
-    def balustrade(x, sill, w=2.3, depth=0.9):
+    def balustrade(x, sill, w=2.0, depth=0.62):
         bx(trim, x, sill - 0.08, 0.4 + depth / 2, w + 0.18, 0.14, depth + 0.15)
         for cx in (-w / 2 + 0.25, 0.0, w / 2 - 0.25):       # moulded corbels
             for k in range(4):
@@ -249,9 +254,9 @@ def build() -> Builder:
                 bal.apply_translation((x + sx * w / 2, sill + 0.14, 0.55 + k * (depth - 0.25) / 3))
                 B.add(baluster, bal)
 
-    def window(x, sill, h, state="closed", balcony=False, w=1.3):
+    def window(x, sill, h, state="closed", balcony=False, w=1.08, balcony_w=2.0, balcony_depth=0.62):
         cy = sill + h / 2
-        bx(trim, x, cy, 0.5, w + 0.42, h + 0.4, 0.14)       # elaborate white surround
+        bx(trim, x, cy, 0.5, w + 0.3, h + 0.32, 0.14)       # elaborate white surround
         bx(trim, x, sill - 0.06, 0.58, w + 0.58, 0.12, 0.3)  # sill
         bx(trim, x, sill + h + 0.3, 0.56, w + 0.58, 0.18, 0.24)  # lintel
         ped = box(w + 0.3, 0.09, 0.2, (x, sill + h + 0.48, 0.54))
@@ -267,17 +272,17 @@ def build() -> Builder:
             for fx in (-w / 2 + 0.04, 0.0, w / 2 - 0.04):
                 bx(trim, x + fx, cy, 0.62, 0.06, h - 0.04, 0.05)
             bx(trim, x, cy, 0.62, w, 0.06, 0.05)
-            shutter_panel(x - w / 2 - 0.34, cy, 0.62, h)
-            shutter_panel(x + w / 2 + 0.34, cy, 0.62, h)
+            shutter_panel(x - w / 2 - 0.28, cy, 0.52, h)
+            shutter_panel(x + w / 2 + 0.28, cy, 0.52, h)
         elif state == "half":
             bx(glass, x - w / 4, cy, 0.6, w / 2 - 0.06, h - 0.12, 0.04)
             shutter_panel(x + w / 4, cy, w / 2, h)
-            shutter_panel(x - w / 2 - 0.34, cy, 0.62, h)
+            shutter_panel(x - w / 2 - 0.28, cy, 0.52, h)
         else:
             shutter_panel(x - w / 4, cy, w / 2, h)
             shutter_panel(x + w / 4, cy, w / 2, h)
         if balcony:
-            balustrade(x, sill)
+            balustrade(x, sill, w=balcony_w, depth=balcony_depth)
 
     # 5 bays x 2 upper floors across the whole front (bank + bar), symmetric:
     # noble: plain/open - arched - plain/glass with balcony - arched - plain/glass
@@ -286,31 +291,33 @@ def build() -> Builder:
     upper_states = ("closed", "half", "closed", "half", "closed")
     for i, x in enumerate(BAYS_X):
         if noble_states[i] != "arch":
-            window(x, NOBLE[0], NOBLE[1], noble_states[i], balcony=(i == 2))
-        window(x, UPPER[0], UPPER[1], upper_states[i], balcony=(i in (1, 3)))
+            window(x, NOBLE[0], NOBLE[1], noble_states[i], balcony=(i == 2), w=1.08,
+                   balcony_w=2.2, balcony_depth=0.7)
+        window(x, UPPER[0], UPPER[1], upper_states[i], balcony=(i in (1, 3)), w=0.98,
+               balcony_w=1.8, balcony_depth=0.55)
 
     def arched_window(cx):
         """Arched piano-nobile window with colonnettes (bays 2 and 4)."""
         sill, h = NOBLE
-        bx(trim, cx, sill + h / 2 - 0.3, 0.5, 2.1, h - 0.4, 0.14)
-        bx(dark, cx, sill + 1.15, 0.54, 1.5, 2.3, 0.1)
-        bx(glass, cx, sill + 1.15, 0.6, 1.34, 2.16, 0.04)
-        for fx in (-0.45, 0.0, 0.45):
-            bx(trim, cx + fx, sill + 1.15, 0.63, 0.06, 2.2, 0.05)
-        arc_pts = [(cx + 0.85 * math.cos(a), sill + 2.3 + 0.85 * math.sin(a), 0.62)
+        bx(trim, cx, sill + h / 2 - 0.3, 0.5, 1.75, h - 0.4, 0.14)
+        bx(dark, cx, sill + 1.05, 0.54, 1.25, 2.1, 0.1)
+        bx(glass, cx, sill + 1.05, 0.6, 1.1, 1.98, 0.04)
+        for fx in (-0.37, 0.0, 0.37):
+            bx(trim, cx + fx, sill + 1.05, 0.63, 0.06, 2.0, 0.05)
+        arc_pts = [(cx + 0.72 * math.cos(a), sill + 2.1 + 0.72 * math.sin(a), 0.62)
                    for a in np.linspace(0, math.pi, 17)]
         B.add(trim, tube(arc_pts, 0.11, 8))                     # arch moulding
-        lun = disc(0.72, 0.05, (0, 0, 0), seg=24)               # lunette with brown shutter
+        lun = disc(0.6, 0.05, (0, 0, 0), seg=24)               # lunette with brown shutter
         lun.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [1, 0, 0]))
-        lun.apply_translation((cx, sill + 2.3, 0.58))
+        lun.apply_translation((cx, sill + 2.1, 0.58))
         B.add(shutter, lun)
-        bx(facade, cx, sill + 1.95, 0.6, 1.6, 0.75, 0.06)       # mask lower half of the disc
-        bx(glass, cx, sill + 1.95, 0.62, 1.34, 0.7, 0.04)
-        for sx in (-0.92, 0.92):                                # colonnettes with capitals
+        bx(facade, cx, sill + 1.8, 0.6, 1.35, 0.65, 0.06)       # mask lower half of the disc
+        bx(glass, cx, sill + 1.8, 0.62, 1.1, 0.62, 0.04)
+        for sx in (-0.78, 0.78):                                # colonnettes with capitals
             col = lathe([(0.09, 0), (0.07, 0.12), (0.055, 0.4), (0.055, 2.1), (0.09, 2.3), (0.11, 2.42)], seg=12)
             col.apply_translation((cx + sx, sill, 0.68))
             B.add(trim, col)
-        balustrade(cx, sill, w=2.5, depth=1.0)
+        balustrade(cx, sill, w=1.9, depth=0.38)  # Juliet balustrade, as in the video
 
     arched_window(BAYS_X[1])
     arched_window(BAYS_X[3])
@@ -363,8 +370,8 @@ def build() -> Builder:
     bx(alu, -36.54, 1.05, 0.7, 0.04, 0.5, 0.04)             # handle
     bx(trim, -36.89, 3.25, 0.58, 2.0, 0.22, 0.2)
     bx(trim, -38.15, 1.6, 0.6, 0.55, 0.4, 0.05)             # small plaque
-    quad("nap_bank_sign", (-38.9, 3.75, 0.66), (-30.1, 3.75, 0.66),
-         (-30.1, 4.35, 0.66), (-38.9, 4.35, 0.66))
+    quad("nap_bank_sign", (-38.6, 3.88, 0.66), (-31.8, 3.88, 0.66),
+         (-31.8, 4.3, 0.66), (-38.6, 4.3, 0.66))
     arch_opening(-32.07, w=1.45, h=3.5, door=False)          # ATM arch
     bx(alu, -32.07, 1.25, 0.66, 0.75, 1.5, 0.14)             # ATM machine
     bx(dark, -32.07, 1.55, 0.74, 0.5, 0.4, 0.03)             # screen
@@ -379,8 +386,8 @@ def build() -> Builder:
     # ============================================================ Via Porcile side (3.x)
     def side_window(z, sill, h, state="closed"):
         cy = sill + h / 2
-        bx(trim, -15.1, cy, z, 0.14, h + 0.36, 1.55)
-        bx(dark, -15.06, cy, z, 0.1, h, 1.15)
+        bx(trim, -15.1, cy, z, 0.14, h + 0.32, 1.3)
+        bx(dark, -15.06, cy, z, 0.1, h, 0.95)
         if state == "glass":          # white-framed glass, no shutters (centre/north bays)
             bx(glass, x, cy, 0.6, w - 0.12, h - 0.12, 0.04)
             for fx in (-w / 2 + 0.04, 0.0, w / 2 - 0.04):
@@ -396,8 +403,8 @@ def build() -> Builder:
         bx(trim, -15.02, sill - 0.06, z, 0.3, 0.12, 1.7)
 
     for z in (-2.6, -6.3, -10.0):                           # 3 + 3 windows, near-blind side
-        side_window(z, NOBLE[0], 2.7, "closed")
-        side_window(z, UPPER[0], 2.2, "half")
+        side_window(z, NOBLE[0], 2.35, "closed")
+        side_window(z, UPPER[0], 1.6, "half")
     for z, door in ((-2.6, True), (-6.3, False), (-10.0, False)):  # ground arches on the side
         bx(ground_dark, -15.08, 1.8, z, 0.14, 3.6, 1.7)
         bx(glass if door else dark, -15.02, 1.45, z, 0.08, 2.9, 1.3)
@@ -407,8 +414,8 @@ def build() -> Builder:
         bx(trim, -15.0, 3.85, z, 0.16, 0.4, 0.22)
     # south side (Via Garibaldi): plain with string courses; photo still needed (2.10)
     for z in (-4.0, -9.0):
-        bx(dark, -39.44, 6.6, z, 0.08, 2.4, 1.1)
-        bx(shutter, -39.48, 6.6, z, 0.05, 2.4, 1.0)
+        bx(dark, -39.44, 6.2, z, 0.08, 2.2, 0.95)
+        bx(shutter, -39.48, 6.2, z, 0.05, 2.2, 0.9)
 
     def wall_lantern(x, y, z, yaw):
         """Wrought-iron bracket lantern; yaw rotates the arm direction in plan."""
@@ -509,14 +516,26 @@ def build() -> Builder:
 
     # ============================================================ context east (5.x)
     # asphalt parking bay in front of the bank (5.4-5.5): the original Corso Cavour
-    # asphalt stays, ONLY the white stall stripes are painted on it (owner 2026-12-12:
-    # no cobbles/setts under the scooters). Flat asphalt skin (hero colour #77797a) at road level over the
-    # ground_cut, so the undulating hero mesh cannot poke through as blotches.
-    park = box(26.0, 0.06, 4.9, (-27.0, -0.27, 21.2))
-    B.add(asphalt_tex, P.planar_uv(park, 3.6))
-    for k in range(9):
-        bx(stripe_white, -38.5 + k * 2.6, -0.225, 21.2, 0.12, 0.02, 4.2)
-    bx(stripe_white, -27.0, -0.225, 19.15, 24.0, 0.02, 0.12)
+    # asphalt stays exactly as it was, ONLY the white stall stripes are painted on it
+    # (owner 2026-12-12: no cobbles/setts and no flat grey skin under the scooters).
+    # No ground_cut over the bay either, so the hero asphalt surface (asfalto.jpg in
+    # the paving shader, following the DTM at y 0.90-1.05 absolute) is what shows.
+    # The stripes sit 5 cm above their old height so the undulating hero mesh cannot
+    # bury them: top at local -0.165 (1.058 absolute, above the highest asphalt vertex
+    # under a stripe), still reading as paint from street level.
+    # Scooter stalls are angled and short (owner 2026-12-12): diagonal herringbone
+    # stripes 2.3 m long at 40 degrees to the kerb, 1.4 m apart along it (about 1.1 m
+    # of stall width), so the bay takes far less depth than car stalls; the parked
+    # scooters and motorcycles below are turned to the same angle inside their stalls.
+    STALL_YAW = 0.69                       # stripe/vehicle direction, from +z towards +x
+    sd = (math.sin(STALL_YAW), math.cos(STALL_YAW))
+    for k in range(17):
+        sx = -39.5 + k * 1.4
+        stripe = box(0.12, 0.02, 2.3, (0, 0, 0))
+        stripe.apply_transform(trimesh.transformations.rotation_matrix(STALL_YAW, [0, 1, 0]))
+        stripe.apply_translation((sx + sd[0] * 1.15, -0.175, 19.15 + sd[1] * 1.15))
+        B.add(stripe_white, stripe)
+    bx(stripe_white, -27.0, -0.175, 19.15, 24.0, 0.02, 0.12)
 
     # Parked two-wheelers: real CC0 models from 3dassets.dev (embedded base64 beside this
     # script, binary files cannot be pushed): step-through scooter (540 tris, crimson,
@@ -549,10 +568,12 @@ def build() -> Builder:
                     uv=np.zeros((len(geom.vertices), 2)))
             B.add(mat_name, geom)
 
-    two_wheeler("napoleone_scooter.glb.b64", -37.2, 21.0, 0.06, "scooter_red", "#ad1f2b")
-    two_wheeler("napoleone_motorcycle.glb.b64", -34.6, 21.0, -0.05, "moto_teal", "#1a7075")
-    two_wheeler("napoleone_scooter.glb.b64", -32.0, 21.0, -0.04, "scooter_blue", "#2e4a6b")
-    two_wheeler("napoleone_motorcycle.glb.b64", -29.4, 21.0, 0.07, "moto_grey", "#4a4e52")
+    # centred in angled stalls 1, 3, 5 and 7 (base midpoint + 1.05 m along the stall),
+    # turned to the stall angle with small parked variations
+    two_wheeler("napoleone_scooter.glb.b64", -36.43, 19.96, STALL_YAW + 0.03, "scooter_red", "#ad1f2b")
+    two_wheeler("napoleone_motorcycle.glb.b64", -33.63, 19.96, STALL_YAW - 0.03, "moto_teal", "#1a7075")
+    two_wheeler("napoleone_scooter.glb.b64", -30.83, 19.96, STALL_YAW - 0.02, "scooter_blue", "#2e4a6b")
+    two_wheeler("napoleone_motorcycle.glb.b64", -28.03, 19.96, STALL_YAW + 0.04, "moto_grey", "#4a4e52")
     # 2.50 m height-limit sign (5.9)
     B.add(alu, tube([(-40.2, -0.24, 19.6), (-40.2, 2.9, 19.6)], 0.035, 8))
     quad("nap_height_sign", (-40.62, 2.15, 19.62), (-39.78, 2.15, 19.62),
@@ -608,10 +629,11 @@ META = {
     "x": 3429.2, "z": -721.0, "yaw": 1.23,
     "replaces": ["osmw1571752618~2"],
     "hide": [[-40.0, -14.0, -14.5, 0.8]],
-    "ground_cut": [[[-40.2, 18.7], [-13.8, 18.7], [-13.8, 23.7], [-40.2, 23.7]]],
+    # no ground_cut: the parking bay east of the cobbled strip keeps the original
+    # hero asphalt surface, only the white stall stripes are ours
     "lights": [[-38.9, 3.78, 1.4], [-15.5, 3.78, 1.4], [-14.25, 3.78, -1.2], [-14.25, 3.78, -7.5]],
     "collide": [
-        {"poly": [[-39.3, 0.4], [-15.2, 0.4], [-15.2, -13.0], [-39.3, -13.0]], "top": 14.4},
+        {"poly": [[-39.3, 0.4], [-15.2, 0.4], [-15.2, -13.0], [-39.3, -13.0]], "top": 12.0},
         {"floor": [-40.2, 18.7, -13.8, 23.7], "h": -0.24},
         {"box": [-30.05, 0.7, -26.95, 1.45], "top": 2.2},    # white cabinets + counter
         {"box": [-30.5, 9.35, -15.2, 10.05], "top": 1.2},    # banner/planter line

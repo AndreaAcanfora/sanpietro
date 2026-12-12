@@ -50,9 +50,9 @@ def test_partenope_position():
     # cobbled strip (z = 18.8) so Corso Cavour and its zebra crossing stay
     assert partenope.META["ground_cut"] == [
         [[-8.8, 0.0], [13.5, 0.0], [13.5, 4.9], [24.2, 4.9], [24.2, 18.8], [-8.8, 18.8]],
-        [[-15.2, 0.0], [-8.8, 0.0], [-8.8, 18.8], [-15.2, 18.8]],
+        [[-15.2, 0.0], [-8.8, 0.0], [-8.8, 20.0], [-15.2, 20.0]],
         [[-39.3, 0.4], [-15.2, 0.4], [-15.2, 18.8], [-39.3, 18.8]],
-        [[-45.7, -35.0], [-39.3, -35.0], [-39.3, 18.8], [-45.7, 18.8]]]
+        [[-45.7, -35.0], [-39.3, -35.0], [-39.3, 20.0], [-45.7, 20.0]]]
     # the sanpietrini mouth is a road at Corso Cavour asphalt level, BELOW the slabs, with
     # dropped-kerb ramps at the zebra ends (owner correction 2026-12-12: "la strada è sopra
     # il marciapiede, deve essere allo stesso livello di via Cavour"); the setts keep the
@@ -63,7 +63,7 @@ def test_partenope_position():
     # 2026-12-12: "la strada ora sporge troppo" after the z=23 extension)
     assert partenope.ROAD_END_Z == 18.8
     assert partenope.ROAD_TOP < partenope.SLAB_TOP - 0.25
-    assert {"floor": [-15.2, 0.0, -8.8, 18.8], "h": partenope.ROAD_TOP} in partenope.META["collide"]
+    assert {"floor": [-15.2, 0.0, -8.8, 20.0], "h": partenope.ROAD_TOP} in partenope.META["collide"]
     assert {"deck": [-8.8, 4.9, -7.5, 9.1], "y": [partenope.ROAD_TOP, partenope.SLAB_TOP],
             "along": "x"} in partenope.META["collide"]
     assert {"deck": [-16.5, 4.9, -15.2, 9.1], "y": [0.02, partenope.ROAD_TOP],
@@ -151,7 +151,7 @@ def test_partenope_position():
     row = sorted(partenope.NAPOLEONE_BIG_TREE_CENTRES_X + partenope.BIG_TREE_CENTRES_X)
     assert [b - a for a, b in zip(row, row[1:])] == [6.0, 6.0, 6.0, 12.0, 6.0, 6.0]  # 12 = Porcile gap
     assert partenope.GARIBALDI_ROAD_X == (-45.7, -39.3)
-    assert {"floor": [-45.7, 0.0, -39.3, 18.8], "h": partenope.ROAD_TOP} in partenope.META["collide"]
+    assert {"floor": [-45.7, 0.0, -39.3, 20.0], "h": partenope.ROAD_TOP} in partenope.META["collide"]
     # Garibaldi setts run 35 m longer inland, sloped with the terrain (owner
     # 2026-12-12: "la strada deve essere più lunga"), deck collision along z
     assert partenope.GARIBALDI_INLAND_Z == -35.0

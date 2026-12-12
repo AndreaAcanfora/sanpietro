@@ -23,13 +23,17 @@ def test_napoleone_builds_and_validates(tmp_path, monkeypatch):
     assert 1_000 < glb_triangles(glb) < 150_000
     committed = json.loads((ROOT / "assets" / "models" / "bar_napoleone_palazzo" / "model.json").read_text())
     assert committed == napoleone.META
-    # owner 2026-12-12: under the scooters only white stripes on the original asphalt,
-    # no cobble/sett paving in the parking bay
+    # owner 2026-12-12: under the scooters only white stripes on the original asphalt
+    # that was there before, no cobble/sett paving and no flat grey asphalt skin of
+    # ours in the parking bay, and no ground_cut hiding the hero asphalt surface
     import trimesh
     scene = trimesh.load(glb)
     materials = {g.visual.material.name for g in scene.geometry.values()}
-    assert "nap_asphalt" in materials and "nap_stripe_white" in materials
-    assert "nap_cobble" not in materials
+    assert "nap_stripe_white" in materials
+    assert "nap_asphalt" not in materials and "nap_cobble" not in materials
+    assert "ground_cut" not in napoleone.META
+    # the walkable floor at road level stays, so the player stands on the asphalt
+    assert {"floor": [-40.2, 18.7, -13.8, 23.7], "h": -0.24} in napoleone.META["collide"]
 
 
 def test_napoleone_layout():
