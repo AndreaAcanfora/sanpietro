@@ -22,9 +22,10 @@ function desktopCharacter(): Plugin {
   };
 }
 
-// The community models and the asset library are published meshopt-compressed (EXT_meshopt_compression, read by
-// src/gltf.ts): scripts/compress_glb.mjs runs over them in dist, keeping names and materials, and leaves any file
-// whose compressed copy would differ from the original in what the game relies on.
+// The community models and the asset library are published compressed, read by src/gltf.ts: meshopt geometry
+// (EXT_meshopt_compression) and, where the native gltfpack is installed (the CI installs it), KTX2 textures
+// (KHR_texture_basisu). scripts/compress_glb.mjs runs over them in dist, keeping names and materials, and leaves any
+// file whose compressed copy would differ from the original in what the game relies on.
 function compressedModels(): Plugin {
   let outDir = '';
   return {
@@ -35,7 +36,8 @@ function compressedModels(): Plugin {
       // @ts-expect-error plain .mjs helper at the repository root, no types
       const { compressDirs } = await import('../scripts/compress_glb.mjs');
       const r = await compressDirs([resolve(outDir, 'world/models'), resolve(outDir, 'world/library')]);
-      if (r.n) console.log(`meshopt: ${r.n} GLBs, ${(r.before / 1e6).toFixed(1)} MB -> ${(r.after / 1e6).toFixed(1)} MB`);
+      if (r.n) console.log(`meshopt: ${r.n} GLBs (${r.ktx2} with KTX2 textures${r.native ? '' : ', no native gltfpack'}), ` +
+        `${(r.before / 1e6).toFixed(1)} MB -> ${(r.after / 1e6).toFixed(1)} MB`);
       if (r.kept.length) console.log(`meshopt: left as they were: ${r.kept.join(', ')}`);
     },
   };
