@@ -832,8 +832,8 @@ async function main() {
     chat.onSend = (t) => sync.chat(t);
     if (sync.connected) sync.onPlayers([...sync.players.values()]);   // already connected while loading
   }
-  // proximity voice: T on desktop, 🎤 on phones
-  const voice = sync ? new Voice(sync, (id) => others.head(id), camera, () => player.pos) : undefined;
+  // global voice: listening always on, T (🎤 on phones) toggles our microphone
+  const voice = sync ? new Voice(sync) : undefined;
   if (voice) {
     voice.onMessage = (m) => chat?.add(m);
     voice.onPose = (id, raw) => { const p = peerPose(raw, sync?.players.get(id)); if (p) others.pose(id, p); };

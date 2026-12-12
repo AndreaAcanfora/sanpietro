@@ -18,11 +18,10 @@ describe('isIOS', () => {
 });
 
 describe('voiceVolume', () => {
-  it('full volume close up, silence at earshot, linear between', () => {
+  it('full volume at any distance: no 12 m limit, everybody online hears', () => {
     expect(voiceVolume(0)).toBe(1);
-    expect(voiceVolume(2.5)).toBe(1);
-    expect(voiceVolume(12)).toBe(0);
-    expect(voiceVolume(30)).toBe(0);
-    expect(voiceVolume(7.25)).toBeCloseTo(0.5);
+    expect(voiceVolume(12)).toBe(1);
+    expect(voiceVolume(100)).toBe(1);
+    expect(voiceVolume(5000)).toBe(1);
   });
 });

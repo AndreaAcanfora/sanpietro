@@ -1,41 +1,38 @@
-import * as THREE from 'three';
 import type { PoseMsg, Sync } from './sync';
 import { decodePose, encodePose } from './posewire';
 import { STUN as ICE_STUN } from './ice';
 
-const FULL = 2.5;        // metres: full volume within this
-const HEAR = 12;         // fades out gradually to silence here (a normal voice in a square)
-const LINK = 16;         // open a connection a little before (no delay when walking up), close beyond CLOSE
-const CLOSE = 20;
+const VOLUME = 1;        // full volume by default, at any distance: the voice is global
 const STUN = ICE_STUN as RTCIceServer[];   // the public STUN pair (ice.ts), until the server's list arrives
 
 /** iPhone/iPad (also iPads reporting as Macs): their Safari silences WebAudio with the ring
  *  switch and is unreliable feeding a remote WebRTC stream into WebAudio, so there the voice
- *  plays through a plain audio element instead of the 3D panner (see listen()). */
+ *  plays through a plain audio element instead of WebAudio (see listen()). */
 export function isIOS(ua: string, platform: string, touchPoints: number): boolean {
   return /iPad|iPhone|iPod/.test(ua) || (platform === 'MacIntel' && touchPoints > 1);
 }
 
-/** volume by distance: full within FULL m, linear to silence at HEAR m */
-export function voiceVolume(d: number): number {
-  return d <= FULL ? 1 : d >= HEAR ? 0 : 1 - (d - FULL) / (HEAR - FULL);
+/** volume at any distance: full, always (no 12 m limit: every online player hears) */
+export function voiceVolume(_d: number): number {
+  return VOLUME;
 }
 
 interface Peer {
-  pc: RTCPeerConnection; panner?: PannerNode; audio?: HTMLAudioElement; src?: MediaStreamAudioSourceNode;
+  pc: RTCPeerConnection; gain?: GainNode; audio?: HTMLAudioElement; src?: MediaStreamAudioSourceNode; sender?: RTCRtpSender;
   dc?: RTCDataChannel;
   /** ICE candidates that arrived before the remote description was set (they used to be dropped) */
   pendingIce: RTCIceCandidateInit[];
   /** signalling for this peer runs one message at a time, in arrival order */
   queue: Promise<void>;
-  retries: number; told: boolean; dist: number;
+  retries: number; told: boolean;
 }
 
 /**
- * Proximity voice chat: microphone on (T, or 🎤 on phones) → a WebRTC audio link with every other player
- * who also has it on and is within LINK m (signalling through the game server); their voice is placed in 3D at
- * their head: full volume within FULL m, fading to silence at HEAR m, measured from our character (not from the
- * third-person camera), turned with the camera so it comes from where they stand on screen.
+ * Global voice chat: everybody online hears whoever speaks, at full volume, at any distance,
+ * and listening is on by default -- the microphone toggle (T, or 🎤 on phones) only decides
+ * whether *we* speak, never whether we hear. A WebRTC audio link is opened with every player
+ * who has their microphone on, and with every player at all while ours is on (so they hear us
+ * with their microphone off); signalling goes through the game server.
  *
  * The link is direct when the two networks allow it; when they do not (mobile carriers and other
  * symmetric NATs, where STUN alone cannot punch through) it falls back to a TURN relay, whose
@@ -59,9 +56,15 @@ export class Voice {
   private ice: RTCIceServer[] = STUN;
   private t = 0;
 
-  constructor(private sync: Sync, private head: (id: string) => THREE.Vector3 | undefined, private camera: THREE.Camera,
-    private ears: () => THREE.Vector3) {
+  constructor(private sync: Sync) {
     sync.onRtc = (from, data) => { this.signal(from, data as Record<string, unknown>); };
+    // listening is on by default: the AudioContext can only start inside a user gesture,
+    // so create/resume it on the first tap or key (entering the game is one)
+    const wake = () => { this.ctx ??= new AudioContext(); void this.ctx.resume().catch(() => { /* retried in update */ }); };
+    addEventListener('pointerdown', wake);
+    addEventListener('keydown', wake);
+    // STUN, plus the TURN relay when the server has one configured (sync.iceServers)
+    void this.sync.iceServers().then((ice) => { this.ice = ice; }).catch(() => { /* STUN only */ });
   }
 
   async toggle() {
@@ -81,7 +84,10 @@ export class Voice {
     // STUN, plus the TURN relay when the server has one configured (sync.iceServers)
     this.ice = await this.sync.iceServers().catch(() => STUN);
     this.enabled = true;
-    this.onMessage?.(`Microfono acceso: senti e ti sentono i giocatori entro ${HEAR} m`);
+    // links already open for listening start carrying our voice too, no renegotiation
+    const track = this.stream.getAudioTracks()[0];
+    for (const peer of this.peers.values()) void peer.sender?.replaceTrack(track).catch(() => { /* closing */ });
+    this.onMessage?.('Microfono acceso: ti sentono tutti i giocatori online');
     // the audio goes player to player when it can (the other player's browser sees our network
     // address), through the relay when the two networks block the direct link
     this.onMessage?.('La voce passa direttamente tra i giocatori quando la rete lo permette: chi ti sente può vedere il tuo indirizzo IP');
@@ -114,57 +120,43 @@ export class Voice {
   }
 
   private stop() {
+    // microphone off: we stop speaking, but keep listening to everybody
     this.enabled = false;
-    for (const id of [...this.peers.keys()]) this.close(id, true);
+    for (const peer of this.peers.values()) void peer.sender?.replaceTrack(null).catch(() => { /* closing */ });
     this.stream?.getTracks().forEach((t) => t.stop());
     this.stream = undefined;
   }
 
   /** every frame */
   update(dt: number) {
-    if (!this.enabled || !this.ctx) return;
-    if (this.ctx.state !== 'running') void this.ctx.resume().catch(() => { /* needs a tap: the next toggle */ });
-    // listener: our character's head, facing where the camera looks
-    const c = this.camera, l = this.ctx.listener, f = new THREE.Vector3(), u = new THREE.Vector3(0, 1, 0);
-    c.getWorldDirection(f); u.applyQuaternion(c.quaternion);
-    const e = this.ears();
-    if (l.positionX) {
-      l.positionX.value = e.x; l.positionY.value = e.y; l.positionZ.value = e.z;
-      l.forwardX.value = f.x; l.forwardY.value = f.y; l.forwardZ.value = f.z; l.upX.value = u.x; l.upY.value = u.y; l.upZ.value = u.z;
-    } else { l.setPosition(e.x, e.y, e.z); l.setOrientation(f.x, f.y, f.z, u.x, u.y, u.z); }
-    for (const [id, p] of this.peers) {
-      const h = this.head(id);
-      if (h && p.panner) { p.panner.positionX.value = h.x; p.panner.positionY.value = h.y; p.panner.positionZ.value = h.z; }
-      // the iOS audio element has no panner: distance is its volume (and mute beyond earshot,
-      // iOS treats the volume itself as read-only)
-      if (p.audio && !p.src) { p.audio.volume = voiceVolume(p.dist); p.audio.muted = p.dist > HEAR; }
-    }
-    // open / close links by distance, twice a second
+    if (this.ctx && this.ctx.state !== 'running') void this.ctx.resume().catch(() => { /* needs a tap: the next one */ });
+    // open / close links twice a second: with every player who speaks, and with everybody
+    // while we speak, so they hear us even with their microphone off. No distance limit.
     this.t -= dt;
     if (this.t > 0) return;
     this.t = 0.5;
-    const me = e;
     for (const p of this.sync.players.values()) {
-      const h = this.head(p.id);
-      // the pose the server relayed is enough to decide the link, even before their character
-      // is drawn (head() needs a drawn pose): without it two still players never linked
-      const d = h ? Math.hypot(h.x - me.x, h.z - me.z)
-        : p.x !== undefined && p.z !== undefined ? Math.hypot(p.x - me.x, p.z - me.z) : Infinity;
       const peer = this.peers.get(p.id);
-      if (peer) peer.dist = d;
-      if (p.v && d < LINK && !peer && this.sync.id < p.id) void this.call(p.id);
-      else if (peer && (!p.v || d > CLOSE)) this.close(p.id, true);
+      const want = !!p.v || this.enabled;
+      if (want && !peer && this.sync.id < p.id) void this.call(p.id);
+      else if (peer && !want) this.close(p.id, true);
     }
     for (const id of [...this.peers.keys()]) if (!this.sync.players.has(id)) this.close(id, false);
   }
 
   private name(id: string) { return this.sync.players.get(id)?.name ?? 'un giocatore'; }
 
-  private peer(id: string): Peer {
+  private peer(id: string, answering = false): Peer {
     const pc = new RTCPeerConnection({ iceServers: this.ice });
-    const peer: Peer = { pc, pendingIce: [], queue: Promise.resolve(), retries: 0, told: false, dist: Infinity };
+    const peer: Peer = { pc, pendingIce: [], queue: Promise.resolve(), retries: 0, told: false };
     this.peers.set(id, peer);
-    this.stream?.getTracks().forEach((t) => pc.addTrack(t, this.stream!));
+    // one audio transceiver either way: our microphone track when speaking, receive-only
+    // when just listening (the sender is kept, so toggling the mic is a replaceTrack)
+    const track = this.stream?.getAudioTracks()[0];
+    // answering an offer: the transceiver comes from the offer itself (set in signal()),
+    // adding one here first would leave an extra m-line in the answer
+    if (!answering) peer.sender = track ? pc.addTrack(track, this.stream!)
+      : pc.addTransceiver('audio', { direction: 'recvonly' }).sender;
     pc.onicecandidate = (e) => { if (e.candidate) this.sync.rtc(id, { ice: e.candidate.toJSON() }); };
     pc.ontrack = (e) => this.listen(peer, e.streams[0] ?? new MediaStream([e.track]));
     pc.ondatachannel = (e) => { if (e.channel.label === 'pose') this.poses(id, peer, e.channel); };
@@ -182,7 +174,7 @@ export class Voice {
   /** a link that could not be made (or dropped): the caller restarts ICE a couple of times
    *  before giving up, and says so instead of leaving the player talking to nobody */
   private retry(id: string, peer: Peer) {
-    if (this.peers.get(id) !== peer || !this.enabled) return;
+    if (this.peers.get(id) !== peer) return;
     if (this.sync.id > id) return;                    // the other side is the caller: it retries
     if (peer.retries >= 2) {
       this.onMessage?.(`🎤 Collegamento voce con ${this.name(id)} non riuscito: le due reti bloccano il collegamento diretto`);
@@ -191,7 +183,7 @@ export class Voice {
     }
     peer.retries++;
     setTimeout(() => {
-      if (this.peers.get(id) !== peer || !this.enabled || peer.pc.connectionState === 'connected') return;
+      if (this.peers.get(id) !== peer || peer.pc.connectionState === 'connected') return;
       peer.queue = peer.queue.then(async () => {
         peer.pc.restartIce();
         await peer.pc.setLocalDescription(await peer.pc.createOffer());
@@ -209,7 +201,7 @@ export class Voice {
 
   private signal(from: string, d: Record<string, unknown>) {
     if (d.bye) { this.close(from, false); return; }
-    if (!this.enabled) return;
+    // listening is always on: answer whoever speaks, microphone on or off
     // one message at a time per peer: an ICE candidate handled while the offer is still being
     // applied used to be thrown away, and on a phone that was often the candidate that worked
     let p = this.peers.get(from);
@@ -217,7 +209,7 @@ export class Voice {
     if (sdp?.type === 'offer' && (!p || p.pc.signalingState === 'stable' && p.pc.connectionState !== 'connected')) {
       const kept = p?.pendingIce ?? [];
       if (p) this.close(from, false);
-      p = this.peer(from);
+      p = this.peer(from, true);
       p.pendingIce.push(...kept);
     }
     if (!p) {
@@ -231,6 +223,16 @@ export class Voice {
       if (this.peers.get(from) !== peer) return;
       if (sdp) {
         await peer.pc.setRemoteDescription(sdp);
+        if (sdp.type === 'offer') {
+          // speak on the offered transceiver when our microphone is on, listen-only when off
+          const tr = peer.pc.getTransceivers().find((t) => t.receiver.track.kind === 'audio');
+          if (tr) {
+            peer.sender = tr.sender;
+            const track = this.stream?.getAudioTracks()[0];
+            tr.direction = track ? 'sendrecv' : 'recvonly';
+            if (track) await tr.sender.replaceTrack(track).catch(() => { /* closing */ });
+          }
+        }
         for (const ice of peer.pendingIce.splice(0)) await peer.pc.addIceCandidate(ice).catch(() => { /* stale */ });
         if (sdp.type === 'offer') {
           await peer.pc.setLocalDescription(await peer.pc.createAnswer());
@@ -243,33 +245,34 @@ export class Voice {
     }).catch((e) => console.warn('voice', e));
   }
 
-  /** play a remote voice in 3D: full volume within FULL m, then linear down to silence at HEAR m */
+  /** play a remote voice at full volume, wherever they are on the island */
   private listen(p: Peer, stream: MediaStream) {
-    if (!this.ctx || p.src || p.audio) return;
+    if (p.src || p.audio) return;
+    this.ctx ??= new AudioContext();
     void this.ctx.resume().catch(() => { /* update() keeps trying */ });
     p.audio = new Audio();
     p.audio.srcObject = stream;
     p.audio.setAttribute('playsinline', '');
     if (isIOS(navigator.userAgent, navigator.platform, navigator.maxTouchPoints)) {
-      // iPhone/iPad: through the element, unmuted (WebAudio there is silenced by the ring
-      // switch and a remote stream into WebAudio is unreliable); distance is set in update()
-      p.audio.muted = p.dist > HEAR;
-      p.audio.volume = voiceVolume(p.dist);
-      p.audio.play().catch(() => this.onMessage?.('🎤 Tocca di nuovo il microfono per sentire le voci'));
+      // iPhone/iPad: through the element, unmuted at full volume (WebAudio there is
+      // silenced by the ring switch and a remote stream into WebAudio is unreliable)
+      p.audio.muted = false;
+      p.audio.volume = VOLUME;
+      p.audio.play().catch(() => this.onMessage?.('🎤 Tocca lo schermo per sentire le voci'));
       return;
     }
     p.audio.muted = true;                        // Chrome only feeds WebRTC audio to WebAudio if an element plays it
     p.audio.play().catch(() => { /* muted autoplay */ });
     p.src = this.ctx.createMediaStreamSource(stream);
-    p.panner = new PannerNode(this.ctx, { panningModel: 'HRTF', distanceModel: 'linear', refDistance: FULL, maxDistance: HEAR, rolloffFactor: 1 });
-    p.src.connect(p.panner).connect(this.ctx.destination);
+    p.gain = new GainNode(this.ctx, { gain: VOLUME });
+    p.src.connect(p.gain).connect(this.ctx.destination);
   }
 
   private close(id: string, tell: boolean) {
     const p = this.peers.get(id);
     if (!p) return;
     if (tell) this.sync.rtc(id, { bye: 1 });
-    p.src?.disconnect(); p.panner?.disconnect();
+    p.src?.disconnect(); p.gain?.disconnect();
     if (p.audio) { p.audio.pause(); p.audio.srcObject = null; }
     if (p.dc) p.dc.onmessage = null;
     p.pc.onconnectionstatechange = null;
