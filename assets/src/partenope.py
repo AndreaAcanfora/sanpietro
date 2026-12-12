@@ -74,12 +74,13 @@ ZEBRA_CENTRE_Z = 7.0
 
 # The two palms, local frame: centred in their raised planters (vertical trunk through the
 # planter centre, canopy over it) and symmetric as a pair along the terrace frontage. The
-# pair sits 2 m further SOUTH (left in the top-down render) than the first centred version
-# (owner correction 2026-12-12: "le due palme più a sinistra"): frontage x -1.3..7.36, palms
-# at its quarter and three-quarter points, pair centre 3.03, equal end margins, both the
-# same distance from the facade (z=8.6), the first by the menu boards.
-PALM_FRONTAGE_X = (-1.3, 7.36)
-PALM_CENTRES_X = (0.87, 5.20)
+# pair sits 4 m further SOUTH (left in the top-down render) than the first centred version
+# (owner corrections 2026-12-12: "le due palme più a sinistra", then "ancora più a sinistra"):
+# frontage x -3.3..5.36, palms at its quarter and three-quarter points, pair centre 1.03,
+# equal end margins, both the same distance from the facade (z=8.6), the first by the menu
+# boards, clear of Via Porcile's carriageway (x < -8.8) and its zebra crossing.
+PALM_FRONTAGE_X = (-3.3, 5.36)
+PALM_CENTRES_X = (-1.13, 3.20)
 PALM_CENTRE_Z = 8.6
 
 # Six trees in two rows, all shifted SOUTH (left in the top-down render) as in the owner's
@@ -88,12 +89,15 @@ PALM_CENTRE_Z = 8.6
 # alberi piccoli"): three SMALL slender olive-like trees in the front row by the kerb
 # (thin multi-stems, sparse silvery-green canopy, each centred in a low square concrete
 # bed flush with the slab paving, small shrub at the base), and THREE big whitewashed
-# ficus on the building side of them, each roughly aligned with a small tree. The
-# southernmost big ficus (x=-5.0) stands on the slab in front of Via Porcile's mouth,
-# clear of the carriageway and the zebra crossing, as in the photo foreground.
+# ficus on the building side of them. The three big trees (the lower row in the top-down
+# render) sit a further 2 m SOUTH (owner correction 2026-12-12: "anche i tre alberi in
+# basso più a sinistra. Devono essere davanti agli altri"), each 5 m south of its small
+# tree, in front of the other row; the southernmost (x=-7.0) stands on the slab squarely
+# in front of Via Porcile's mouth, clear of the carriageway and the zebra crossing, as in
+# the photo foreground.
 SMALL_TREE_CENTRES_X = (-2.0, 4.0, 10.0)
 SMALL_TREE_CENTRE_Z = 15.9
-BIG_TREE_CENTRES_X = (-5.0, 1.0, 7.0)
+BIG_TREE_CENTRES_X = (-7.0, -1.0, 5.0)
 BIG_TREE_CENTRE_Z = 13.4
 
 
@@ -816,8 +820,8 @@ def build() -> Builder:
         B.add(iron, tube([(x - half_w * math.cos(yaw), hinge_y + 0.01, z + half_w * math.sin(yaw)),
                           (x + half_w * math.cos(yaw), hinge_y + 0.01, z - half_w * math.sin(yaw))], 0.016, 6))
 
-    menu_board(0.05, 10.45, 0.05, "menu_list_partenope")
-    menu_board(1.3, 10.45, -0.03, "menu_partenope")
+    menu_board(-1.95, 10.45, 0.05, "menu_list_partenope")
+    menu_board(-0.7, 10.45, -0.03, "menu_partenope")
 
     # wooden pallet planter with lime troughs beside the terrace (video)
     bx(wood_tex, 11.6, 0.55, 7.2, 0.75, 1.1, 2.6, tile=1.3)
@@ -858,9 +862,10 @@ def build() -> Builder:
                    260, 0.52, seed * 7 + 3)
 
     # THREE big whitewashed ficus in front of the three small trees (building side, z=13.4),
-    # shifted south with them (owner photo 2026-12-12): the first stands in front of Via
-    # Porcile's mouth on the slab, the other two were missing. They sit well out from the
-    # veranda/awning (z=13.4 against the facade at z=0), offset south of each small tree.
+    # the lower row in the top-down render, shifted further south/left so they stand in
+    # front of the other row (owner corrections 2026-12-12): the first stands squarely in
+    # front of Via Porcile's mouth on the slab. They sit well out from the veranda/awning
+    # (z=13.4 against the facade at z=0), each 5 m south of its small tree.
     for i, tx in enumerate(BIG_TREE_CENTRES_X):
         ficus(tx, BIG_TREE_CENTRE_Z, 37 + i * 11, 1.06 - 0.04 * i)
 
@@ -918,8 +923,8 @@ def build() -> Builder:
     iron_bench(-7.0, 10.6)   # beside the big ficus in front of Via Porcile, as in the photo   # black slatted iron benches facing the sea (owner photo)
     iron_bench(10.6, 12.7)
     place(B, library.lamp_lungomare_swan(), -5.6, 8.9, math.pi)
-    place(B, library.lamp_lungomare_swan(), 3.03, 8.9, math.pi)   # centred between the two palms
-    place(B, library.bin_cast_iron(), 4.0, 12.5)
+    place(B, library.lamp_lungomare_swan(), 1.03, 8.9, math.pi)   # centred between the two palms
+    place(B, library.bin_cast_iron(), 2.0, 12.5)   # between the big ficus beds, clear of them
     grey_pot_tree(-7.5, 6.4, h=1.7, seed=71)
     grey_pot_tree(11.9, 10.8, h=1.8, seed=73)
     return B
@@ -952,12 +957,12 @@ META = {
         {"poly": [[-9.28, 0.0], [9.36, 0.0], [8.47, -13.25],
                   [-10.64, -11.65], [-10.43, -9.91], [-10.20, -7.92]], "top": 10.8},
         {"box": [-9.2, 0.2, 0.8, 3.85], "top": 3.5},
-        {"box": [-1.0, 7.25, 2.75, 9.95], "top": 0.65},   # palm planters, centred pair shifted south (PALM_CENTRES_X)
-        {"box": [3.32, 7.25, 7.08, 9.95], "top": 0.65},
+        {"box": [-3.0, 7.25, 0.75, 9.95], "top": 0.65},   # palm planters, centred pair shifted south (PALM_CENTRES_X)
+        {"box": [1.32, 7.25, 5.08, 9.95], "top": 0.65},
         {"box": [11.2, 5.9, 12.0, 8.5], "top": 1.35},
-        {"box": [-6.1, 12.3, -3.9, 14.5], "top": 0.3},   # three big ficus beds, building side of the small row
-        {"box": [-0.1, 12.3, 2.1, 14.5], "top": 0.3},
-        {"box": [5.9, 12.3, 8.1, 14.5], "top": 0.3},
+        {"box": [-8.1, 12.3, -5.9, 14.5], "top": 0.3},   # three big ficus beds, building side of the small row
+        {"box": [-2.1, 12.3, 0.1, 14.5], "top": 0.3},
+        {"box": [3.9, 12.3, 6.1, 14.5], "top": 0.3},
         {"box": [-2.85, 15.05, -1.15, 16.75], "top": 0.22},   # three small olive beds, front row
         {"box": [3.15, 15.05, 4.85, 16.75], "top": 0.22},
         {"box": [9.15, 15.05, 10.85, 16.75], "top": 0.22},

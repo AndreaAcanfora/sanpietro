@@ -59,11 +59,14 @@ def test_partenope_position():
     assert {"floor": [-8.8, 0.0, 13.5, 18.8], "h": 0.06} in partenope.META["collide"]
     # six trees in two rows, all shifted south/left (owner photo 2026-12-12): three SMALL
     # olive-like trees in the front row by the kerb and THREE big whitewashed ficus on the
-    # building side of them, the southernmost big one in front of Via Porcile's mouth but
-    # clear of the carriageway (x > -8.8) and the zebra crossing
+    # building side of them, the lower row in the top-down render shifted a further 2 m
+    # south so they stand in front of the other row ("devono essere davanti agli altri"),
+    # the southernmost big one squarely in front of Via Porcile's mouth but clear of the
+    # carriageway (x > -8.8) and the zebra crossing
     assert {"floor": [13.5, 4.9, 24.2, 18.8], "h": 0.06} in partenope.META["collide"]
     assert partenope.SMALL_TREE_CENTRES_X == (-2.0, 4.0, 10.0)
-    assert partenope.BIG_TREE_CENTRES_X == (-5.0, 1.0, 7.0)
+    assert partenope.BIG_TREE_CENTRES_X == (-7.0, -1.0, 5.0)
+    assert all(sx - bx == 5.0 for sx, bx in zip(partenope.SMALL_TREE_CENTRES_X, partenope.BIG_TREE_CENTRES_X))
     assert partenope.BIG_TREE_CENTRES_X[0] - 1.1 > partenope.ZEBRA_ROAD_X[1]
     beds = [c["box"] for c in partenope.META["collide"] if c.get("top") == 0.22]
     assert beds == [[x - 0.85, 15.05, x + 0.85, 16.75] for x in partenope.SMALL_TREE_CENTRES_X]
@@ -86,7 +89,7 @@ def test_partenope_position():
     # the two palms are centred as a pair along the terrace frontage and shifted south/left
     # (owner corrections 2026-12-12): quarter/three-quarter points, equal end margins, pair
     # centre = frontage centre, planters wholly inside the frontage and clear of the crossing
-    assert partenope.PALM_CENTRES_X == (0.87, 5.20)
+    assert partenope.PALM_CENTRES_X == (-1.13, 3.20)
     fx0, fx1 = partenope.PALM_FRONTAGE_X
     p0, p1 = partenope.PALM_CENTRES_X
     assert abs((p0 + p1) / 2 - (fx0 + fx1) / 2) < 0.02
