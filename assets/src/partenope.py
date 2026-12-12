@@ -124,6 +124,33 @@ SMALL_TREE_CENTRE_Z = 15.9
 BIG_TREE_CENTRES_X = (-7.0, -1.0, 5.0)
 BIG_TREE_CENTRE_Z = 13.4
 
+# Bar Napoleone, south of Via Porcile (owner correction 2026-12-12, top-down render):
+# its stone-slab pavement was too short -- only the small extension piece by Via Porcile
+# (x -23.5..-15.2, z 11..18.8) reached the cobbled strip. That piece now runs the WHOLE
+# Napoleone frontage (front x -39.3..-14.2 in this frame) at the same depth, continuous
+# to the Via Porcile setts. Its FOUR big ficus move onto the same row line as Partenope's
+# three (z=13.4, 6 m pitch, the row interrupted only by Via Porcile's 6.4 m carriageway
+# x -15.2..-8.8, where the x=-13 tree would stand in the road): x -19/-25/-31/-37.
+# The hero ficus row trees they replace (world z -702/-696.2/-690.4/-684.6, at local
+# z ~8) are removed in the hero source and filtered in the client until the next world
+# build; these four are built here in square beds like Partenope's three, so the seven
+# big trees read as one aligned row across the street.
+NAPOLEONE_PAVEMENT_X = (-39.3, -15.2)
+NAPOLEONE_BIG_TREE_CENTRES_X = (-37.0, -31.0, -25.0, -19.0)
+
+# Via Giuseppe Garibaldi, south of Bar Napoleone (owner 2026-12-12: fix its entrance
+# exactly like Via Porcile): the last stretch is only sanpietrini setts, 6.4 m wide
+# between the Napoleone south wall (x=-39.3) and the south side (x=-45.7), from the
+# building line (z=0) to the cobbled strip / Corso Cavour edge (z=18.8), at Corso
+# Cavour asphalt level (ROAD_TOP), zebra crossing wholly on the setts, kerbs with
+# dropped-kerb ramps, stone-slab pavement extended on both sides (Napoleone side
+# above; south side x -54..-45.7 at the same depth as the extension piece), hero
+# paving cut underneath, no tree in the road (the hero row tree at world
+# (3422.27,-678.8), local (-42.1,7.6), stood in the mouth and is removed/filtered).
+GARIBALDI_ROAD_X = (-45.7, -39.3)
+GARIBALDI_ZEBRA_BAR_CENTRES_X = tuple(-45.0 + i for i in range(6))
+GARIBALDI_SOUTH_PAVEMENT_X = (-54.0, -45.7)
+
 
 # ----------------------------------------------------------------------------------------------- textures
 def _noise(base, amp=7, n=512, blotch=26):
@@ -738,15 +765,24 @@ def build() -> Builder:
     # width between the buildings and run straight out to Corso Cavour
     prism(sanpietrini_tex, [(-15.2, 0.0), (-8.8, 0.0), (-8.8, ROAD_END_Z), (-15.2, ROAD_END_Z)],
           ROAD_TOP - 0.3, ROAD_TOP, 1.8)
-    prism(stone_tex, [(-23.5, 11.0), (-15.2, 11.0), (-15.2, 18.8), (-23.5, 18.8)], -0.24, SLAB_TOP, 2.3)
-    # cobbled strip + kerb only on the Napoleone pavement, never across the road mouth
-    prism(cobble_tex, [(-23.5, 17.3), (-15.2, 17.3), (-15.2, 18.8), (-23.5, 18.8)], -0.2, 0.065, 1.9)
-    prism(M(B, "kerb_p", "#a79d8c", 0.95), [(-23.5, 17.11), (-15.2, 17.11), (-15.2, 17.33), (-23.5, 17.33)],
-          -0.14, 0.16, 2.3)
+    # Bar Napoleone's pavement at the extension piece's depth (z 11..18.8) along its WHOLE
+    # frontage, and the same slab on the south side of Via Garibaldi (see NAPOLEONE_* /
+    # GARIBALDI_* above): cobbled strip + kerb on both pavements, never across a road mouth
+    for px0, px1 in (NAPOLEONE_PAVEMENT_X, GARIBALDI_SOUTH_PAVEMENT_X):
+        prism(stone_tex, [(px0, 11.0), (px1, 11.0), (px1, 18.8), (px0, 18.8)], -0.24, SLAB_TOP, 2.3)
+        prism(cobble_tex, [(px0, 17.3), (px1, 17.3), (px1, 18.8), (px0, 18.8)], -0.2, 0.065, 1.9)
+        prism(M(B, "kerb_p", "#a79d8c", 0.95), [(px0, 17.11), (px1, 17.11), (px1, 17.33), (px0, 17.33)],
+              -0.14, 0.16, 2.3)
+    # Via Garibaldi's mouth in sanpietrini, same construction as Via Porcile's
+    gx0, gx1 = GARIBALDI_ROAD_X
+    prism(sanpietrini_tex, [(gx0, 0.0), (gx1, 0.0), (gx1, ROAD_END_Z), (gx0, ROAD_END_Z)],
+          ROAD_TOP - 0.3, ROAD_TOP, 1.8)
+    prism(M(B, "granite_band", "#8d8578", 0.95), [(gx0, -0.3), (gx1, -0.3), (gx1, 0.05), (gx0, 0.05)],
+          ROAD_TOP - 0.3, ROAD_TOP + 0.01, 1.9)
     # kerb stones along both edges of the setts, up to the slabs, with a gap at the zebra
     # (z 5.2..8.8) where the dropped-kerb ramps are
     kerb_mat = M(B, "kerb_p", "#a79d8c", 0.95)
-    for kx in (-8.675, -15.325):                     # Partenope edge, Napoleone edge
+    for kx in (-8.675, -15.325, -39.175, -45.825):   # Porcile edges, Garibaldi edges
         for z0, z1 in ((0.0, 5.2), (8.8, ROAD_END_Z)):
             bx(kerb_mat, kx, (KERB_TOP + ROAD_TOP) / 2, (z0 + z1) / 2,
                0.25, KERB_TOP - ROAD_TOP, z1 - z0, tile=2.3)
@@ -763,6 +799,8 @@ def build() -> Builder:
         B.add(stone_tex, planar_uv(m, 2.3))
     ramp(-8.8, -7.5, ROAD_TOP, SLAB_TOP)             # up to the Partenope slab
     ramp(-16.5, -15.2, 0.02, ROAD_TOP)               # down from the Napoleone side
+    ramp(-39.3, -38.0, ROAD_TOP, SLAB_TOP)           # Garibaldi zebra: up to Napoleone pavement
+    ramp(-47.0, -45.7, 0.02, ROAD_TOP)               # down from the south pavement
     # granite band where the setts begin, west end of the mouth, at road level
     prism(M(B, "granite_band", "#8d8578", 0.95), [(-15.2, -0.3), (-8.8, -0.3), (-8.8, 0.05), (-15.2, 0.05)],
           ROAD_TOP - 0.3, ROAD_TOP + 0.01, 1.9)
@@ -779,6 +817,8 @@ def build() -> Builder:
     # until the next world build), as are the big ficus in front of the veranda/awning.
     zebra = M(B, "zebra_white", "#e6e3da", 0.9)
     for xc in ZEBRA_BAR_CENTRES_X:
+        bx(zebra, xc, ROAD_TOP + 0.008, ZEBRA_CENTRE_Z, ZEBRA_BAR_WIDTH, 0.016, ZEBRA_BAR_LENGTH)
+    for xc in GARIBALDI_ZEBRA_BAR_CENTRES_X:         # Garibaldi zebra, same orientation/margins
         bx(zebra, xc, ROAD_TOP + 0.008, ZEBRA_CENTRE_Z, ZEBRA_BAR_WIDTH, 0.016, ZEBRA_BAR_LENGTH)
 
     # TWO tall palms in raised white planters along the terrace front, centred in their
@@ -916,6 +956,10 @@ def build() -> Builder:
     # well out from the veranda/awning (z=13.4 against the facade at z=0).
     for i, tx in enumerate(BIG_TREE_CENTRES_X):
         ficus(tx, BIG_TREE_CENTRE_Z, 37 + i * 11, 1.06 - 0.04 * i)
+    # Bar Napoleone's four big ficus on the same row line (z=13.4, 6 m pitch continuing
+    # across Via Porcile), in the same square beds: seven aligned big trees in all
+    for i, tx in enumerate(NAPOLEONE_BIG_TREE_CENTRES_X):
+        ficus(tx, BIG_TREE_CENTRE_Z, 71 + i * 13, 1.02 - 0.03 * i)
 
     def small_olive(x, z, seed):
         """Small slender olive-like tree in a low square concrete bed (owner photo):
@@ -991,7 +1035,9 @@ META = {
     # extended Bar Napoleone pavement: no hero ground paving drawn inside any of them
     "ground_cut": [[[-8.8, 0.0], [13.5, 0.0], [13.5, 4.9], [24.2, 4.9], [24.2, 18.8], [-8.8, 18.8]],
                    [[-15.2, 0.0], [-8.8, 0.0], [-8.8, 18.8], [-15.2, 18.8]],
-                   [[-23.5, 11.0], [-15.2, 11.0], [-15.2, 18.8], [-23.5, 18.8]]],
+                   [[-39.3, 11.0], [-15.2, 11.0], [-15.2, 18.8], [-39.3, 18.8]],
+                   [[-45.7, 0.0], [-39.3, 0.0], [-39.3, 18.8], [-45.7, 18.8]],
+                   [[-54.0, 11.0], [-45.7, 11.0], [-45.7, 18.8], [-54.0, 18.8]]],
     "collide": [
         # walkable slab top (y=0.06), straight south edge along Via Porcile; the dropped-kerb
         # ramp rectangle at the zebra's north end is left to its deck ramp below
@@ -1003,13 +1049,19 @@ META = {
         # the building line) at Corso Cavour asphalt level, below the slabs, and Bar
         # Napoleone's extended stone-slab pavement up at slab level
         {"floor": [-15.2, 0.0, -8.8, 18.8], "h": -0.26},
-        {"floor": [-23.5, 11.0, -15.2, 18.8], "h": 0.06},
+        {"floor": [-39.3, 11.0, -15.2, 18.8], "h": 0.06},   # Napoleone pavement, whole frontage
+        {"floor": [-45.7, 0.0, -39.3, 18.8], "h": -0.26},   # Via Garibaldi sanpietrini, Cavour level
+        {"floor": [-54.0, 11.0, -45.7, 18.8], "h": 0.06},   # south pavement of Via Garibaldi
         # dropped-kerb ramps at the zebra ends, road level up to each slab; a road-level
         # floor under each ramp carves the terrain below it so the walker rides the ramp
         {"floor": [-8.8, 5.2, -7.5, 8.8], "h": -0.26},
         {"floor": [-16.5, 5.2, -15.2, 8.8], "h": -0.26},
         {"deck": [-8.8, 5.2, -7.5, 8.8], "y": [-0.26, 0.06], "along": "x"},
         {"deck": [-16.5, 5.2, -15.2, 8.8], "y": [0.02, -0.26], "along": "x"},
+        {"floor": [-39.3, 5.2, -38.0, 8.8], "h": -0.26},    # Garibaldi dropped-kerb ramps
+        {"floor": [-47.0, 5.2, -45.7, 8.8], "h": -0.26},
+        {"deck": [-39.3, 5.2, -38.0, 8.8], "y": [-0.26, 0.06], "along": "x"},
+        {"deck": [-47.0, 5.2, -45.7, 8.8], "y": [0.02, -0.26], "along": "x"},
         # the palazzo itself: exactly the original OSM footprint (osmw1571752587)
         {"poly": [[-9.28, 0.0], [9.36, 0.0], [8.47, -13.25],
                   [-10.64, -11.65], [-10.43, -9.91], [-10.20, -7.92]], "top": 10.8},
@@ -1020,6 +1072,10 @@ META = {
         {"box": [-8.1, 12.3, -5.9, 14.5], "top": 0.3},   # three big ficus beds, building side of the small row
         {"box": [-2.1, 12.3, 0.1, 14.5], "top": 0.3},
         {"box": [3.9, 12.3, 6.1, 14.5], "top": 0.3},
+        {"box": [-38.1, 12.3, -35.9, 14.5], "top": 0.3},   # Napoleone's four big ficus beds,
+        {"box": [-32.1, 12.3, -29.9, 14.5], "top": 0.3},   # aligned with Partenope's three
+        {"box": [-26.1, 12.3, -23.9, 14.5], "top": 0.3},
+        {"box": [-20.1, 12.3, -17.9, 14.5], "top": 0.3},
         {"box": [-8.45, 15.05, -6.75, 16.75], "top": 0.22},   # three small olive beds, in front of the big ficus
         {"box": [-2.45, 15.05, -0.75, 16.75], "top": 0.22},
         {"box": [3.55, 15.05, 5.25, 16.75], "top": 0.22},

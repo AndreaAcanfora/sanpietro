@@ -32,7 +32,7 @@ def test_partenope_position():
     assert abs(partenope.META["z"] + 721.0) < 0.5
     # the promenade slab is a walkable floor (no sinking into the step) and stops short of the street
     floors = [c["floor"] for c in partenope.META["collide"] if "floor" in c]
-    assert floors and all(f[0] >= -23.5 for f in floors)
+    assert floors and all(f[0] >= -54.0 for f in floors)
     # the generated palazzo underneath is hidden (no old building/texture overlapping)
     assert partenope.META["hide"]
     # the body occupies exactly the original building's footprint (OSM way 1571752587, owner
@@ -51,7 +51,9 @@ def test_partenope_position():
     assert partenope.META["ground_cut"] == [
         [[-8.8, 0.0], [13.5, 0.0], [13.5, 4.9], [24.2, 4.9], [24.2, 18.8], [-8.8, 18.8]],
         [[-15.2, 0.0], [-8.8, 0.0], [-8.8, 18.8], [-15.2, 18.8]],
-        [[-23.5, 11.0], [-15.2, 11.0], [-15.2, 18.8], [-23.5, 18.8]]]
+        [[-39.3, 11.0], [-15.2, 11.0], [-15.2, 18.8], [-39.3, 18.8]],
+        [[-45.7, 0.0], [-39.3, 0.0], [-39.3, 18.8], [-45.7, 18.8]],
+        [[-54.0, 11.0], [-45.7, 11.0], [-45.7, 18.8], [-54.0, 18.8]]]
     # the sanpietrini mouth is a road at Corso Cavour asphalt level, BELOW the slabs, with
     # dropped-kerb ramps at the zebra ends (owner correction 2026-12-12: "la strada è sopra
     # il marciapiede, deve essere allo stesso livello di via Cavour"); the setts keep the
@@ -88,11 +90,12 @@ def test_partenope_position():
     beds = [c["box"] for c in partenope.META["collide"] if c.get("top") == 0.22]
     assert beds == [[round(x - 0.85, 2), 15.05, round(x + 0.85, 2), 16.75] for x in partenope.SMALL_TREE_CENTRES_X]
     assert [c["box"] for c in partenope.META["collide"] if c.get("top") == 0.3] == [
-        [round(x - 1.1, 2), 12.3, round(x + 1.1, 2), 14.5] for x in partenope.BIG_TREE_CENTRES_X]
+        [round(x - 1.1, 2), 12.3, round(x + 1.1, 2), 14.5]
+        for x in partenope.BIG_TREE_CENTRES_X + partenope.NAPOLEONE_BIG_TREE_CENTRES_X]
     # black slatted iron benches facing the sea, with collision (owner photo)
     assert [c["box"] for c in partenope.META["collide"] if c.get("top") == 0.95] == [
         [-7.95, 10.2, -6.05, 11.0], [9.65, 12.3, 11.55, 13.1]]
-    assert {"floor": [-23.5, 11.0, -15.2, 18.8], "h": 0.06} in partenope.META["collide"]
+    assert {"floor": [-39.3, 11.0, -15.2, 18.8], "h": 0.06} in partenope.META["collide"]
     # every zebra bar lies wholly on the 6.4 m sanpietrini carriageway, with a margin from
     # both edges, and its length stays on the setts too (owner correction 2026-12-12: the
     # stripes ran out onto the slab/asphalt)
@@ -122,3 +125,25 @@ def test_partenope_position():
     for gone_x, gone_z in ((3433.38, -713.6), (3434.39, -719.4), (3435.89, -725.2)):
         assert all(abs(t["x"] - gone_x) > 1.5 or abs(t["z"] - gone_z) > 1.5 for t in hero["trees"])
     assert any(abs(t["z"] + 731.0) < 0.1 for t in hero["trees"])
+
+    # Bar Napoleone pavement runs its whole frontage at the extension piece's depth, its
+    # four big ficus aligned with Partenope's three on one row line (z=13.4, 6 m pitch,
+    # interrupted only by Via Porcile), and Via Garibaldi's mouth is built exactly like
+    # Via Porcile's: sanpietrini at Cavour level, zebra wholly on the setts, ramps,
+    # slab pavements both sides, no tree in the road (owner corrections 2026-12-12)
+    assert partenope.NAPOLEONE_PAVEMENT_X == (-39.3, -15.2)
+    assert partenope.NAPOLEONE_BIG_TREE_CENTRES_X == (-37.0, -31.0, -25.0, -19.0)
+    row = sorted(partenope.NAPOLEONE_BIG_TREE_CENTRES_X + partenope.BIG_TREE_CENTRES_X)
+    assert [b - a for a, b in zip(row, row[1:])] == [6.0, 6.0, 6.0, 12.0, 6.0, 6.0]  # 12 = Porcile gap
+    assert partenope.GARIBALDI_ROAD_X == (-45.7, -39.3)
+    assert {"floor": [-45.7, 0.0, -39.3, 18.8], "h": partenope.ROAD_TOP} in partenope.META["collide"]
+    assert {"floor": [-54.0, 11.0, -45.7, 18.8], "h": 0.06} in partenope.META["collide"]
+    assert {"deck": [-39.3, 5.2, -38.0, 8.8], "y": [partenope.ROAD_TOP, partenope.SLAB_TOP],
+            "along": "x"} in partenope.META["collide"]
+    gx0, gx1 = partenope.GARIBALDI_ROAD_X
+    for xc in partenope.GARIBALDI_ZEBRA_BAR_CENTRES_X:
+        assert xc - partenope.ZEBRA_BAR_WIDTH / 2 >= gx0 + 0.4
+        assert xc + partenope.ZEBRA_BAR_WIDTH / 2 <= gx1 - 0.4
+    for gone_x, gone_z in ((3431.35, -702.0), (3429.35, -696.2), (3426.84, -690.4),
+                           (3424.36, -684.6), (3422.27, -678.8)):
+        assert all(abs(t["x"] - gone_x) > 1.5 or abs(t["z"] - gone_z) > 1.5 for t in hero["trees"])

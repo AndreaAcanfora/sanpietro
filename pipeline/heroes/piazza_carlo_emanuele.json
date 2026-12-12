@@ -27,56 +27,6 @@
    "species": "ficus_microcarpa"
   },
   {
-   "x": 3431.35,
-   "z": -702.0,
-   "r": 4.8,
-   "h": 8.6,
-   "species": "ficus_microcarpa",
-   "crown": 3.3,
-   "lean": 9.0,
-   "lean_dir": 0.341
-  },
-  {
-   "x": 3429.35,
-   "z": -696.2,
-   "r": 4.8,
-   "h": 8.6,
-   "species": "ficus_microcarpa",
-   "crown": 3.3,
-   "lean": 9.0,
-   "lean_dir": 0.341
-  },
-  {
-   "x": 3426.84,
-   "z": -690.4,
-   "r": 4.8,
-   "h": 8.6,
-   "species": "ficus_microcarpa",
-   "crown": 3.3,
-   "lean": 9.0,
-   "lean_dir": 0.341
-  },
-  {
-   "x": 3424.36,
-   "z": -684.6,
-   "r": 4.8,
-   "h": 8.6,
-   "species": "ficus_microcarpa",
-   "crown": 3.3,
-   "lean": 9.0,
-   "lean_dir": 0.341
-  },
-  {
-   "x": 3422.27,
-   "z": -678.8,
-   "r": 4.8,
-   "h": 8.6,
-   "species": "ficus_microcarpa",
-   "crown": 3.3,
-   "lean": 9.0,
-   "lean_dir": 0.341
-  },
-  {
    "x": 3420.2,
    "z": -673.0,
    "r": 4.2,

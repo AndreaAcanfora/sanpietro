@@ -156,7 +156,12 @@ while z <= -564:
     # veranda/awning and terrace (z=-713.6, -719.4, -725.2, owner correction 2026-12-12):
     # they blocked the facade; the small potted shrubs and the two palms stay, and the
     # whitewashed ficus row resumes north of the building (z=-731) and south at Napoleone.
-    if all(abs(z - gone) > 0.1 for gone in (-707.8, -713.6, -719.4, -725.2)):
+    # Bar Napoleone's four big ficus (z=-702..-684.6) move onto the Partenope big-tree row
+    # line (z=13.4 in that model's frame, 6 m pitch) and are built by the Partenope model
+    # in square beds, as is Via Garibaldi's mouth in sanpietrini south of the bar: the
+    # z=-678.8 tree stood in that carriageway (owner corrections 2026-12-12).
+    if all(abs(z - gone) > 0.1 for gone in (-707.8, -713.6, -719.4, -725.2,
+                                            -702.0, -696.2, -690.4, -684.6, -678.8)):
         trees.append({"x": round(curb(z) - 3.1, 2), "z": round(z, 2), "r": 4.2, "h": 6.8, "species": "ficus_microcarpa"})
     z += 5.8
 trees += [
