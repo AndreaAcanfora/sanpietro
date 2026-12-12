@@ -152,8 +152,11 @@ z = -731.0
 while z <= -564:
     # no ficus in the mouth of Via Porcile (between Bar Napoleone and Pizzeria Partenope): the
     # row is interrupted by the street there, and the z=-707.8 tree stood in the middle of the
-    # carriageway (owner correction, 2026-12-12)
-    if abs(z + 707.8) > 0.1:
+    # carriageway (owner correction, 2026-12-12). Nor the big ficus in front of Partenope's
+    # veranda/awning and terrace (z=-713.6, -719.4, -725.2, owner correction 2026-12-12):
+    # they blocked the facade; the small potted shrubs and the two palms stay, and the
+    # whitewashed ficus row resumes north of the building (z=-731) and south at Napoleone.
+    if all(abs(z - gone) > 0.1 for gone in (-707.8, -713.6, -719.4, -725.2)):
         trees.append({"x": round(curb(z) - 3.1, 2), "z": round(z, 2), "r": 4.2, "h": 6.8, "species": "ficus_microcarpa"})
     z += 5.8
 trees += [

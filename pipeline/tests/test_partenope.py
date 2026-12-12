@@ -49,13 +49,21 @@ def test_partenope_position():
     # and under Bar Napoleone's extended pavement, and nowhere else: the harbour edge is the
     # cobbled strip (z = 18.8) so Corso Cavour and its zebra crossing stay
     assert partenope.META["ground_cut"] == [
-        [[-8.8, 0.0], [13.5, 0.0], [13.5, 18.8], [-6.36, 18.8]],
-        [[-15.2, 6.0], [-8.02, 6.0], [-6.36, 18.8], [-15.2, 18.8]],
+        [[-8.8, 0.0], [13.5, 0.0], [13.5, 18.8], [-8.8, 18.8]],
+        [[-15.2, 0.0], [-8.8, 0.0], [-8.8, 18.8], [-15.2, 18.8]],
         [[-23.5, 11.0], [-15.2, 11.0], [-15.2, 18.8], [-23.5, 18.8]]]
     # the junction is walkable at slab level: setts + crossing and Napoleone extension floors
-    assert {"floor": [-15.2, 6.0, -7.0, 18.8], "h": 0.06} in partenope.META["collide"]
+    # the setts keep the full 6.4 m width between the buildings from the building line (z=0)
+    # to the harbour, straight edges (owner correction 2026-12-12)
+    assert {"floor": [-15.2, 0.0, -8.8, 18.8], "h": 0.06} in partenope.META["collide"]
+    assert {"floor": [-8.8, 0.0, 13.5, 18.8], "h": 0.06} in partenope.META["collide"]
     assert {"floor": [-23.5, 11.0, -15.2, 18.8], "h": 0.06} in partenope.META["collide"]
     # no ficus in the middle of Via Porcile's mouth (owner correction 2026-12-12): the hero
     # ficus row is interrupted by the street between Bar Napoleone and Partenope
     hero = json.loads((ROOT / "pipeline" / "heroes" / "piazza_carlo_emanuele.json").read_text())
     assert all(abs(t["x"] - 3432.37) > 1.5 or abs(t["z"] + 707.8) > 1.5 for t in hero["trees"])
+    # no big ficus in front of Partenope's veranda/awning and terrace (owner correction
+    # 2026-12-12); the row resumes north of the building and south at Bar Napoleone
+    for gone_x, gone_z in ((3433.38, -713.6), (3434.39, -719.4), (3435.89, -725.2)):
+        assert all(abs(t["x"] - gone_x) > 1.5 or abs(t["z"] - gone_z) > 1.5 for t in hero["trees"])
+    assert any(abs(t["z"] + 731.0) < 0.1 for t in hero["trees"])

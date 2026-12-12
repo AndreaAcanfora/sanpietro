@@ -531,9 +531,14 @@ export class Heroes {
     try { this.heroes = await (await fetch(`${BASE}hero.json`)).json(); } catch { this.heroes = []; }
     // the ficus-row tree at (3432.4, -707.8) stood in the middle of Via Porcile's mouth, between
     // Bar Napoleone and Pizzeria Partenope: the row is interrupted by the street there (owner
-    // correction, 2026-12-12). Removed from the hero source too; this filter only covers world
-    // releases built before that, and drops the trunk collider with the tree.
-    for (const h of this.heroes) h.trees = h.trees.filter((t) => Math.hypot(t.x - 3432.37, t.z + 707.8) > 1.5);
+    // correction, 2026-12-12). The three big ficus in front of Partenope's veranda/awning and
+    // terrace go too (owner correction, 2026-12-12): they blocked the facade. Removed from the
+    // hero source too; this filter only covers world releases built before that, and drops the
+    // trunk colliders with the trees.
+    const goneTrees: [number, number][] = [[3432.37, -707.8], [3433.38, -713.6], [3434.39, -719.4], [3435.89, -725.2]];
+    for (const h of this.heroes) {
+      h.trees = h.trees.filter((t) => goneTrees.every(([x, z]) => Math.hypot(t.x - x, t.z - z) > 1.5));
+    }
     this.exclusions = this.heroes.flatMap((h) => [{ x: h.x, z: h.z, r: h.exclude }, ...(h.excl ?? []).map(([x, z, r]) => ({ x, z, r }))]);
   }
 

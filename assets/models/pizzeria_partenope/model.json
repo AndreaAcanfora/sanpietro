@@ -48,21 +48,21 @@
         18.8
       ],
       [
-        -6.36,
+        -8.8,
         18.8
       ]
     ],
     [
       [
         -15.2,
-        6.0
+        0.0
       ],
       [
-        -8.02,
-        6.0
+        -8.8,
+        0.0
       ],
       [
-        -6.36,
+        -8.8,
         18.8
       ],
       [
@@ -92,71 +92,8 @@
   "collide": [
     {
       "floor": [
-        -8.49,
+        -8.8,
         0.0,
-        13.5,
-        2.35
-      ],
-      "h": 0.06
-    },
-    {
-      "floor": [
-        -8.19,
-        2.35,
-        13.5,
-        4.7
-      ],
-      "h": 0.06
-    },
-    {
-      "floor": [
-        -7.88,
-        4.7,
-        13.5,
-        7.05
-      ],
-      "h": 0.06
-    },
-    {
-      "floor": [
-        -7.58,
-        7.05,
-        13.5,
-        9.4
-      ],
-      "h": 0.06
-    },
-    {
-      "floor": [
-        -7.27,
-        9.4,
-        13.5,
-        11.75
-      ],
-      "h": 0.06
-    },
-    {
-      "floor": [
-        -6.97,
-        11.75,
-        13.5,
-        14.1
-      ],
-      "h": 0.06
-    },
-    {
-      "floor": [
-        -6.66,
-        14.1,
-        13.5,
-        16.45
-      ],
-      "h": 0.06
-    },
-    {
-      "floor": [
-        -6.36,
-        16.45,
         13.5,
         18.8
       ],
@@ -165,8 +102,8 @@
     {
       "floor": [
         -15.2,
-        6.0,
-        -7.0,
+        0.0,
+        -8.8,
         18.8
       ],
       "h": 0.06
@@ -229,30 +166,21 @@
     },
     {
       "box": [
-        7.9,
-        5.5,
-        8.8,
-        8.3
+        6.8,
+        7.2,
+        10.6,
+        9.9
+      ],
+      "top": 0.65
+    },
+    {
+      "box": [
+        11.2,
+        5.9,
+        12.0,
+        8.5
       ],
       "top": 1.35
-    },
-    {
-      "box": [
-        -7.0,
-        12.8,
-        -4.8,
-        15.0
-      ],
-      "top": 0.3
-    },
-    {
-      "box": [
-        -1.7,
-        13.0,
-        0.5,
-        15.2
-      ],
-      "top": 0.3
     },
     {
       "box": [
@@ -267,7 +195,7 @@
   "sources": [
     {
       "photo": "survey:video by the repository owner, Pizzeria Partenope, 2026-12-12",
-      "note": "salmon-peach palazzo (#e7b28c sampled from the video), 3 bays x 2 floors above the restaurant, pale sage-green louvered shutters mostly closed, white iron balconies on corbels, white glass veranda with gathered curtains and fairy lights on the south half, square cream cantilever umbrellas over rectangular wooden tables and black wicker chairs on the north half, tall grey pots with small trees, two menu boards by the palm in its raised white planter, gnarled whitewashed ficus trees in square pits, stone-slab promenade"
+      "note": "salmon-peach palazzo (#e7b28c sampled from the video), 3 bays x 2 floors above the restaurant, pale sage-green louvered shutters mostly closed, white iron balconies on corbels, white glass veranda with gathered curtains and fairy lights on the south half, square cream cantilever umbrellas over rectangular wooden tables and black wicker chairs on the north half, tall grey pots with small trees, two menu boards by the first of the two palms in raised white planters, gnarled whitewashed ficus trees in square pits, stone-slab promenade"
     },
     {
       "photo": "osm:Corso Cavour 6/7, Carloforte (39.146061, 8.307709)",

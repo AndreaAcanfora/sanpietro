@@ -13,8 +13,8 @@ Bar Napoleone standard (library props with real textures, no flat blobs):
 - the open terrace on the north half: two square cream cantilever umbrellas with sagging seamed canvas and dark
   wooden ribs, rectangular light-wood tables (grain texture), black woven-resin chairs from the library,
   tall grey tapered pots with small leafy trees, the two big menu boards at the palm planter;
-- the lungomare: large stone slabs with joints and tonal variation (texture), cobbled strip and kerb, a tall
-  palm with ringed trunk and leafleted fronds in the raised white planter with grass and small pots, the
+- the lungomare: large stone slabs with joints and tonal variation (texture), cobbled strip and kerb, two tall
+  palms with ringed trunks and leafleted fronds in raised white planters with grass and small pots, the
   gnarled whitewashed ficus trees in square pits with leaf-card canopies, lungomare benches, swan-neck lamps,
   cast-iron bin, wooden pallet planter with lime troughs.
 
@@ -639,10 +639,13 @@ def build() -> Builder:
         grey_pot_tree(x, z, h=1.55 + 0.25 * (i % 3), seed=20 + i)
 
     # =============================================================== lungomare
-    # The slab's south edge follows Via Porcile's north kerb, which runs diagonally in this frame:
-    # x_south(z) = -8.8 + 0.13 z (2.2-2.8 m north of the OSM centreline all the way to Corso Cavour),
-    # so the street stays open between Partenope and Bar Napoleone. Top y=0.06 everywhere, matching
-    # the `floor` collide bands; thickened downwards so no terrain gap shows at the edges.
+    # The slab's south edge is the straight line x=-8.8, parallel to Bar Napoleone's side at
+    # x=-15.2, so Via Porcile keeps ONE width (6.4 m, the width between the two buildings at
+    # their fronts) from the building line all the way to Corso Cavour (owner correction
+    # 2026-12-12: the road must be as wide as the part between the buildings and start from
+    # there; the earlier diagonal kerb made it widen towards the harbour). Top y=0.06
+    # everywhere, matching the `floor` collide shapes; thickened downwards so no terrain gap
+    # shows at the edges.
     def prism(mat, pts, y0, y1, tile):
         m = trimesh.creation.extrude_polygon(Polygon([(x, -z) for x, z in pts]), y1 - y0)
         m.apply_transform(trimesh.transformations.rotation_matrix(-math.pi / 2, [1, 0, 0]))
@@ -650,7 +653,7 @@ def build() -> Builder:
         B.add(mat, planar_uv(m, tile))
 
     def slab(mat, z0, z1, tile, top=0.06):
-        prism(mat, [(-8.8 + 0.13 * z0, z0), (13.5, z0), (13.5, z1), (-8.8 + 0.13 * z1, z1)],
+        prism(mat, [(-8.8, z0), (13.5, z0), (13.5, z1), (-8.8, z1)],
               top - 0.3, top, tile)
 
     slab(stone_tex, 0.0, 4.9, 2.3)          # apron + terrace paving in front of the front
@@ -664,70 +667,79 @@ def build() -> Builder:
     # extended east to meet the setts and the crossing — one continuous pedestrian surface at the
     # slab's level (top y=0.06, walkable `floor` shapes below, hero paving cut under all of it),
     # no asphalt anywhere in the junction. The cobbled strip and kerb run straight across.
-    prism(sanpietrini_tex, [(-15.2, 6.0), (-8.02, 6.0), (-6.36, 18.8), (-15.2, 18.8)], -0.24, 0.06, 1.8)
+    # the setts start at the building line (z=0, between the two palazzi) at the full 6.4 m
+    # width between the buildings and run straight to the cobbled strip
+    prism(sanpietrini_tex, [(-15.2, 0.0), (-8.8, 0.0), (-8.8, 18.8), (-15.2, 18.8)], -0.24, 0.06, 1.8)
     prism(stone_tex, [(-23.5, 11.0), (-15.2, 11.0), (-15.2, 18.8), (-23.5, 18.8)], -0.24, 0.06, 2.3)
-    prism(cobble_tex, [(-23.5, 17.3), (-6.36, 17.3), (-6.36, 18.8), (-23.5, 18.8)], -0.2, 0.065, 1.9)
-    prism(M(B, "kerb_p", "#a79d8c", 0.95), [(-23.5, 17.11), (-6.36, 17.11), (-6.36, 17.33), (-23.5, 17.33)],
+    prism(cobble_tex, [(-23.5, 17.3), (-8.8, 17.3), (-8.8, 18.8), (-23.5, 18.8)], -0.2, 0.065, 1.9)
+    prism(M(B, "kerb_p", "#a79d8c", 0.95), [(-23.5, 17.11), (-8.8, 17.11), (-8.8, 17.33), (-23.5, 17.33)],
           -0.14, 0.16, 2.3)
     # granite band where the setts begin, west end of the mouth
-    prism(M(B, "granite_band", "#8d8578", 0.95), [(-15.2, 5.72), (-8.05, 5.72), (-8.02, 6.05), (-15.2, 6.05)],
+    prism(M(B, "granite_band", "#8d8578", 0.95), [(-15.2, -0.3), (-8.8, -0.3), (-8.8, 0.05), (-15.2, 0.05)],
           -0.2, 0.07, 1.9)
     # zebra crossing over the setts, Napoleone side to Partenope slab: worn white stripes.
     # Pedestrians cross Via Porcile north-south (local x, from Napoleone at x < -15.2 to this
     # slab at x > -8.8), so each bar's long axis runs east-west with the traffic (local z,
     # 3.9 m long) and the bars repeat across the street's width (owner correction 2026-12-12:
-    # the first version had them the other way round). No tree pit in the setts either: the
-    # ficus-row tree that stood at local (-11.4, 7.4) was in the middle of the street mouth
-    # and is removed (piazza_carlo_emanuele hero, and filtered in the client until the next
-    # world build).
+    # the first version had them the other way round). The crossing sits well inland, by the
+    # building fronts (centre z=7.0), not at the harbour edge (owner correction 2026-12-12:
+    # in the top-down render the stripes must be further left). No tree pit in the setts
+    # either: the ficus-row tree that stood at local (-11.4, 7.4) was in the middle of the
+    # street mouth and is removed (piazza_carlo_emanuele hero, and filtered in the client
+    # until the next world build), as are the big ficus in front of the veranda/awning.
     zebra = M(B, "zebra_white", "#e6e3da", 0.9)
     for xc in (-14.6, -13.5, -12.4, -11.3, -10.2, -9.1, -8.0):
-        bx(zebra, xc, 0.068, 15.05, 0.55, 0.016, 3.9)
+        bx(zebra, xc, 0.068, 7.0, 0.55, 0.016, 3.9)
 
-    # tall palm in the raised white planter, menu boards leaning by it (video)
-    px_, pz_ = 1.9, 8.6
-    bx(cream, px_, 0.28, pz_, 3.6, 0.56, 2.5)
-    bx(cream, px_, 0.58, pz_, 3.75, 0.09, 2.65)
-    bx(grass_tex, px_, 0.6, pz_, 3.35, 0.05, 2.25, tile=1.4)
-    trunk_pts = [(px_ + 0.12 * math.sin(t * 2.2), 0.55 + t * 8.6, pz_ + 0.1 * t) for t in np.linspace(0, 1, 15)]
-    B.add(palm_trunk, tube(trunk_pts, 0.3, 12, radius_end=0.19))
-    for k in range(30):                                                            # trunk rings
-        t = k / 30
-        y = 0.75 + t * 8.3
-        r = 0.315 - 0.115 * t
-        ring = trimesh.creation.torus(r, 0.02, major_sections=16, minor_sections=5)
-        ring.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [1, 0, 0]))
-        ring.apply_translation((px_ + 0.12 * math.sin(t * 2.2), y, pz_ + 0.1 * t))
-        B.add(M(B, "palm_ring", "#4c3d30", 0.95), ring)
-    top = np.array([px_ + 0.12 * math.sin(2.2), 9.25, pz_ + 0.1])
-    rng = np.random.default_rng(7)
-    for k in range(23):                                                            # fronds with leaflets
-        a = k * 2 * math.pi / 23 + rng.uniform(-0.12, 0.12)
-        length = rng.uniform(3.3, 4.3)
-        lift = rng.uniform(0.55, 1.25)
-        pts = []
-        for s in np.linspace(0, 1, 9):
-            pts.append(tuple(top + np.array([math.cos(a) * length * s,
-                                             lift * math.sin(s * math.pi * 0.72) - 1.5 * s * s,
-                                             math.sin(a) * length * s])))
-        B.add(palm_leaf, tube(pts, 0.032, 6, radius_end=0.008))
-        side = np.array([-math.sin(a), 0, math.cos(a)])
-        for s in np.linspace(0.14, 0.98, 21):
-            base = top + np.array([math.cos(a) * length * s,
-                                   lift * math.sin(s * math.pi * 0.72) - 1.5 * s * s,
-                                   math.sin(a) * length * s])
-            ll = 1.05 * math.sin(math.pi * min(1.0, s * 1.12)) + 0.14
-            for sgn in (-1, 1):
-                tip = base + side * sgn * ll + np.array([math.cos(a) * 0.3, -0.34 * ll, math.sin(a) * 0.3])
-                mid = (base + tip) / 2 + np.array([0, 0.05, 0])
-                wdt = np.array([math.cos(a), 0, math.sin(a)]) * 0.075
-                quad(palm_leaf if (k + int(s * 20)) % 2 else palm_leaf2,
-                     tuple(base - wdt), tuple(base + wdt), tuple(tip + wdt * 0.3), tuple(tip - wdt * 0.3))
-    for dx, dz in ((-1.35, 0.75), (1.3, -0.8), (1.45, 0.7)):                       # small pots on the grass
-        pot = lathe([(0.0, 0), (0.17, 0), (0.23, 0.34), (0.0, 0.34)], seg=16)
-        pot.apply_translation((px_ + dx, 0.62, pz_ + dz))
-        B.add(M(B, "pot_light", "#cfc8ba", 0.85), pot)
-        leaf_cards(B, px_ + dx, 1.18, pz_ + dz, 0.3, 0.26, 0.3, 60, 0.24, 40 + int(dx * 10))
+    # TWO tall palms in raised white planters along the front (owner correction 2026-12-12,
+    # and the video: one by the menu boards at the veranda/terrace junction, one at the north
+    # end by the pallet planter), menu boards leaning by the first
+    def palm(px_, pz_, seed=7, height=8.6):
+     bx(cream, px_, 0.28, pz_, 3.6, 0.56, 2.5)
+     bx(cream, px_, 0.58, pz_, 3.75, 0.09, 2.65)
+     bx(grass_tex, px_, 0.6, pz_, 3.35, 0.05, 2.25, tile=1.4)
+     trunk_pts = [(px_ + 0.12 * math.sin(t * 2.2), 0.55 + t * height, pz_ + 0.1 * t) for t in np.linspace(0, 1, 15)]
+     B.add(palm_trunk, tube(trunk_pts, 0.3, 12, radius_end=0.19))
+     for k in range(30):                                                            # trunk rings
+         t = k / 30
+         y = 0.75 + t * (height - 0.3)
+         r = 0.315 - 0.115 * t
+         ring = trimesh.creation.torus(r, 0.02, major_sections=16, minor_sections=5)
+         ring.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [1, 0, 0]))
+         ring.apply_translation((px_ + 0.12 * math.sin(t * 2.2), y, pz_ + 0.1 * t))
+         B.add(M(B, "palm_ring", "#4c3d30", 0.95), ring)
+     top = np.array([px_ + 0.12 * math.sin(2.2), 0.65 + height, pz_ + 0.1])
+     rng = np.random.default_rng(seed)
+     for k in range(23):                                                            # fronds with leaflets
+         a = k * 2 * math.pi / 23 + rng.uniform(-0.12, 0.12)
+         length = rng.uniform(3.3, 4.3)
+         lift = rng.uniform(0.55, 1.25)
+         pts = []
+         for s in np.linspace(0, 1, 9):
+             pts.append(tuple(top + np.array([math.cos(a) * length * s,
+                                              lift * math.sin(s * math.pi * 0.72) - 1.5 * s * s,
+                                              math.sin(a) * length * s])))
+         B.add(palm_leaf, tube(pts, 0.032, 6, radius_end=0.008))
+         side = np.array([-math.sin(a), 0, math.cos(a)])
+         for s in np.linspace(0.14, 0.98, 21):
+             base = top + np.array([math.cos(a) * length * s,
+                                    lift * math.sin(s * math.pi * 0.72) - 1.5 * s * s,
+                                    math.sin(a) * length * s])
+             ll = 1.05 * math.sin(math.pi * min(1.0, s * 1.12)) + 0.14
+             for sgn in (-1, 1):
+                 tip = base + side * sgn * ll + np.array([math.cos(a) * 0.3, -0.34 * ll, math.sin(a) * 0.3])
+                 mid = (base + tip) / 2 + np.array([0, 0.05, 0])
+                 wdt = np.array([math.cos(a), 0, math.sin(a)]) * 0.075
+                 quad(palm_leaf if (k + int(s * 20)) % 2 else palm_leaf2,
+                      tuple(base - wdt), tuple(base + wdt), tuple(tip + wdt * 0.3), tuple(tip - wdt * 0.3))
+     for dx, dz in ((-1.35, 0.75), (1.3, -0.8), (1.45, 0.7)):                       # small pots on the grass
+         pot = lathe([(0.0, 0), (0.17, 0), (0.23, 0.34), (0.0, 0.34)], seg=16)
+         pot.apply_translation((px_ + dx, 0.62, pz_ + dz))
+         B.add(M(B, "pot_light", "#cfc8ba", 0.85), pot)
+         leaf_cards(B, px_ + dx, 1.18, pz_ + dz, 0.3, 0.26, 0.3, 60, 0.24, 40 + seed + int(dx * 10))
+
+    palm(1.9, 8.6, seed=7)
+    palm(8.7, 8.6, seed=19, height=8.1)
 
     def menu_board(x, z, yaw, tex_name):
         """A-frame menu board: two panels hinged at the top, feet spread on the ground.
@@ -768,12 +780,12 @@ def build() -> Builder:
     menu_board(1.3, 10.45, -0.03, "menu_partenope")
 
     # wooden pallet planter with lime troughs beside the terrace (video)
-    bx(wood_tex, 8.35, 0.55, 6.9, 0.75, 1.1, 2.6, tile=1.3)
+    bx(wood_tex, 11.6, 0.55, 7.2, 0.75, 1.1, 2.6, tile=1.3)
     for k in range(5):
-        bx(wood_dark, 7.95, 0.18 + k * 0.22, 6.9, 0.05, 0.13, 2.6)
+        bx(wood_dark, 11.2, 0.18 + k * 0.22, 7.2, 0.05, 0.13, 2.6)
     for dz in (-0.75, 0.75):
-        bx(lime, 8.35, 1.22, 6.9 + dz, 0.62, 0.2, 1.15)
-        leaf_cards(B, 8.35, 1.5, 6.9 + dz, 0.34, 0.24, 0.55, 80, 0.26, 60 + int(dz * 10))
+        bx(lime, 11.6, 1.22, 7.2 + dz, 0.62, 0.2, 1.15)
+        leaf_cards(B, 11.6, 1.5, 7.2 + dz, 0.34, 0.24, 0.55, 80, 0.26, 60 + int(dz * 10))
 
     # gnarled whitewashed ficus trees in square pits, benches, lamps, bin
     def ficus(x, z, seed, scale=1.0):
@@ -805,16 +817,17 @@ def build() -> Builder:
         leaf_cards(B, x + lean + 1.65 * scale, 4.95 * scale, z - 0.55, 1.2 * scale, 0.85 * scale, 1.2 * scale,
                    260, 0.52, seed * 7 + 3)
 
-    ficus(-5.9, 13.9, 11, 1.02)   # north of Via Porcile, not in it
-    ficus(-0.6, 14.1, 23, 0.94)
+    # no big ficus in front of the veranda/awning (owner correction 2026-12-12): the two that
+    # stood at (-5.9, 13.9) and (-0.6, 14.1), pits and colliders included, blocked the facade;
+    # the whitewashed row resumes north of the building. Small potted shrubs and palms stay.
     ficus(10.6, 13.9, 37, 1.06)
     place(B, library.bench_lungomare(), -6.4, 12.7, math.pi)
     place(B, library.bench_lungomare(), 7.9, 12.7, math.pi)
     place(B, library.lamp_lungomare_swan(), -5.6, 8.9, math.pi)
-    place(B, library.lamp_lungomare_swan(), 6.9, 8.9, math.pi)
+    place(B, library.lamp_lungomare_swan(), 5.3, 8.9, math.pi)
     place(B, library.bin_cast_iron(), 5.6, 12.5)
     grey_pot_tree(-7.5, 6.4, h=1.7, seed=71)
-    grey_pot_tree(9.8, 10.6, h=1.8, seed=73)
+    grey_pot_tree(11.9, 10.8, h=1.8, seed=73)
     return B
 
 
@@ -829,25 +842,24 @@ META = {
     # the promenade slab's exact outline (south edge x = -8.8 + 0.13 z along Via Porcile's kerb,
     # harbour edge z = 18.8 at the cobbled strip), the sanpietrini mouth of Via Porcile and the
     # extended Bar Napoleone pavement: no hero ground paving drawn inside any of them
-    "ground_cut": [[[-8.8, 0.0], [13.5, 0.0], [13.5, 18.8], [-6.36, 18.8]],
-                   [[-15.2, 6.0], [-8.02, 6.0], [-6.36, 18.8], [-15.2, 18.8]],
+    "ground_cut": [[[-8.8, 0.0], [13.5, 0.0], [13.5, 18.8], [-8.8, 18.8]],
+                   [[-15.2, 0.0], [-8.8, 0.0], [-8.8, 18.8], [-15.2, 18.8]],
                    [[-23.5, 11.0], [-15.2, 11.0], [-15.2, 18.8], [-23.5, 18.8]]],
     "collide": [
-        # walkable slab top (y=0.06), in bands following the diagonal Via Porcile kerb
-        *[{"floor": [round(-8.8 + 0.13 * (i + 1) * 2.35, 2), round(i * 2.35, 2), 13.5,
-                     round((i + 1) * 2.35, 2)], "h": 0.06} for i in range(8)],
-        # the sanpietrini mouth of Via Porcile with its zebra crossing, and Bar Napoleone's
-        # extended stone-slab pavement: same level, one continuous pedestrian surface
-        {"floor": [-15.2, 6.0, -7.0, 18.8], "h": 0.06},
+        # walkable slab top (y=0.06), straight south edge along Via Porcile
+        {"floor": [-8.8, 0.0, 13.5, 18.8], "h": 0.06},
+        # the sanpietrini mouth of Via Porcile (full 6.4 m width between the buildings, from
+        # the building line) with its zebra crossing, and Bar Napoleone's extended stone-slab
+        # pavement: same level, one continuous pedestrian surface
+        {"floor": [-15.2, 0.0, -8.8, 18.8], "h": 0.06},
         {"floor": [-23.5, 11.0, -15.2, 18.8], "h": 0.06},
         # the palazzo itself: exactly the original OSM footprint (osmw1571752587)
         {"poly": [[-9.28, 0.0], [9.36, 0.0], [8.47, -13.25],
                   [-10.64, -11.65], [-10.43, -9.91], [-10.20, -7.92]], "top": 10.8},
         {"box": [-9.2, 0.2, 0.8, 3.85], "top": 3.5},
         {"box": [0.0, 7.2, 3.8, 9.9], "top": 0.65},
-        {"box": [7.9, 5.5, 8.8, 8.3], "top": 1.35},
-        {"box": [-7.0, 12.8, -4.8, 15.0], "top": 0.3},
-        {"box": [-1.7, 13.0, 0.5, 15.2], "top": 0.3},
+        {"box": [6.8, 7.2, 10.6, 9.9], "top": 0.65},
+        {"box": [11.2, 5.9, 12.0, 8.5], "top": 1.35},
         {"box": [9.5, 12.8, 11.7, 15.0], "top": 0.3},
     ],
     "sources": [
@@ -856,7 +868,7 @@ META = {
                  "pale sage-green louvered shutters mostly closed, white iron balconies on corbels, "
                  "white glass veranda with gathered curtains and fairy lights on the south half, square cream "
                  "cantilever umbrellas over rectangular wooden tables and black wicker chairs on the north half, "
-                 "tall grey pots with small trees, two menu boards by the palm in its raised white planter, "
+                 "tall grey pots with small trees, two menu boards by the first of the two palms in raised white planters, "
                  "gnarled whitewashed ficus trees in square pits, stone-slab promenade"},
         {"photo": "osm:Corso Cavour 6/7, Carloforte (39.146061, 8.307709)",
          "note": "centre of the OSM footprint's harbour front (3426.1,-712.2)-(3432.3,-729.8), north of "
