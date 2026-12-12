@@ -29,7 +29,7 @@ export function camDistFor(indoor: boolean, aimed: boolean, dead: boolean): numb
 /** Activity cameras (Danilo): squatting and sitting are framed from in front-side, inside the room,
  *  so the whole character (and the barbell / red sofa) stays in shot instead of the close indoor
  *  orbit behind him clipping the diagonal wall. Sofa first person is his seated eyes towards the TV. */
-export type CapreraCam = 'squat' | 'sofa' | 'sofaFirst' | null;
+export type CapreraCam = 'squat' | 'sofa' | 'sofaFirst' | 'pullup' | 'bike' | null;
 export function capreraCamPose(mode: Exclude<CapreraCam, null>,
   pos: { x: number; y: number; z: number }, heading: number):
   { cam: [number, number, number]; target: [number, number, number] } {
@@ -40,6 +40,21 @@ export function capreraCamPose(mode: Exclude<CapreraCam, null>,
     // seated eyes (cushion 0.64 m + torso), a touch forward of the hips, looking where he faces
     const eye: [number, number, number] = [pos.x + fwd[0] * 0.08, feet + 0.98, pos.z + fwd[1] * 0.08];
     return { cam: eye, target: [eye[0] + fwd[0] * 3, eye[1] - 0.12, eye[2] + fwd[1] * 3] };
+  }
+  if (mode === 'pullup') {
+    // he hangs facing the south wall bar, so the camera stands in the room behind-side of him,
+    // framing feet-to-bar (the whole hanging character, Danilo) without entering the wall
+    return {
+      cam: [pos.x - fwd[0] * 2.55 + right[0] * 1.0, feet + 1.45, pos.z - fwd[1] * 2.55 + right[1] * 1.0],
+      target: [pos.x, feet + 1.05, pos.z],
+    };
+  }
+  if (mode === 'bike') {
+    // side-on to the spin bike (he faces the handlebar), whole rider and bike in shot
+    return {
+      cam: [pos.x + fwd[0] * 0.25 + right[0] * 2.45, feet + 0.95, pos.z + fwd[1] * 0.25 + right[1] * 2.45],
+      target: [pos.x + fwd[0] * 0.25, feet + 0.35, pos.z + fwd[1] * 0.25],
+    };
   }
   const ahead = mode === 'squat' ? 2.3 : 1.65;
   const side = mode === 'squat' ? 0.75 : 0.1;   // open floor south-west of the rack / over the rug
@@ -107,7 +122,7 @@ export function capreraZone(pos: { x: number; z: number }): CapreraZone {
 }
 
 export interface CapreraSpot {
-  id: 'sofa' | 'rack' | 'bike' | 'burners' | 'tv';
+  id: 'sofa' | 'rack' | 'bike' | 'pullup' | 'burners' | 'tv';
   /** where the prompt triggers (local), and how close you must be */
   at: [number, number]; radius: number;
   label: string; activeLabel?: string;
@@ -124,8 +139,16 @@ export const CAPRERA_SPOTS: CapreraSpot[] = [
     // under the racked bar of the relayout model (D02 centre 3.63,0.68, y 1.12, axis along x),
     // facing south into the room, towards the TV
     use: { at: [3.63, 0.68], heading: Math.PI, exit: [3.63, 1.85] } },
-  { id: 'bike', at: [1.5, 3.25], radius: 1.3, label: 'Pedala sulla cyclette', activeLabel: 'Scendi dalla cyclette',
-    use: { at: [1.42, 3.79], heading: -Math.PI / 2, exit: [1.5, 3.1] } },
+  { id: 'pullup', at: [2.6, 2.95], radius: 1.1, label: 'Appenditi alla sbarra (trazioni)',
+    activeLabel: 'Scendi dalla sbarra · clic/R2/◎: una trazione',
+    // the wall pull-up bar C06 opposite the rack (x 2.21..2.98, y 2.46, z 3.62 on the south wall):
+    // hang under its centre facing the wall; lift puts the feet clear of the floor, hands on the bar
+    use: { at: [2.6, 3.6], heading: Math.PI, exit: [2.6, 2.8], lift: 0.32 } },
+  { id: 'bike', at: [1.5, 3.25], radius: 1.3, label: 'Sali sulla cyclette (allenamento)',
+    activeLabel: 'Scendi dalla cyclette · clic/R2/◎ ripetuto: accelera la pedalata',
+    // on the saddle (C03 sella x 1.73..2.06, top y 1.13, z 3.79) facing the handlebar to the west,
+    // to the right of the pull-up bar as you face it; lift puts the hips on the saddle
+    use: { at: [1.86, 3.79], heading: Math.PI / 2, exit: [1.5, 3.05], lift: 0.52 } },
   { id: 'burners', at: [-0.55, 3.8], radius: 1.1, label: 'Accendi i fornelli', activeLabel: 'Spegni i fornelli' },
   { id: 'tv', at: [4.8, 3.45], radius: 1.4, label: 'Audio TV / palestra: accendi o spegni' },
 ];
@@ -161,6 +184,28 @@ export function capreraBarbellAt(t: number, repT: number | null = null):
 export function capreraRerackAt(u: number): { y: number; out: number } {
   const c = Math.min(1, Math.max(0, u)), e = c * c * (3 - 2 * c);
   return { y: RACK_BAR.shoulderY + (RACK_BAR.rackY - RACK_BAR.shoulderY) * e, out: 0.52 * (1 - e) };
+}
+
+/** pull-ups on the wall bar (Danilo): hang still until the shoot button asks for one repetition,
+ *  chin over the bar and back down under control; `lift` is the body height above the floor. */
+export const PULLUP = { barY: 2.46, hangLift: 0.32, rise: 0.45, cycle: 1.8 } as const;
+export function capreraPullupAt(repT: number | null):
+  { phase: 'hang' | 'rep'; lift: number } {
+  if (repT === null || repT >= PULLUP.cycle) return { phase: 'hang', lift: PULLUP.hangLift };
+  const d = 0.5 - 0.5 * Math.cos((repT / PULLUP.cycle) * Math.PI * 2);
+  return { phase: 'rep', lift: PULLUP.hangLift + PULLUP.rise * d };
+}
+
+/** spin-bike workout (Danilo): every shoot-button press pushes the cadence up, it coasts down
+ *  when he stops pressing; the pedal clip and the bike's flywheel follow the cadence. */
+export const BIKE = { maxRpm: 140, pressBoost: 16, coast: 0.25, clipRpm: 55 } as const;
+export function capreraBikeCadence(rpm: number, dt: number, presses = 0): number {
+  const pushed = Math.min(BIKE.maxRpm, Math.max(0, rpm) + BIKE.pressBoost * Math.max(0, presses));
+  return pushed * Math.exp(-BIKE.coast * Math.max(0, dt));
+}
+/** pedal-clip playback rate for a cadence (the clip as built is one revolution per 1.1 s) */
+export function capreraPedalRate(rpm: number): number {
+  return Math.min(3, Math.max(0, rpm) / BIKE.clipRpm);
 }
 
 const local = (x: number, y: number, z: number) =>
@@ -365,6 +410,11 @@ export class CapreraInterior {
   private rackT = 0;          // seconds since taking the barbell (grip -> unrack -> ready)
   private repT: number | null = null;   // seconds into the one squat repetition the shoot button asked for
   private sofaFirst = false;  // seated view: false = see him on the sofa, true = his eyes towards the TV
+  private pullT: number | null = null;   // seconds into the one pull-up the shoot button asked for
+  private pullReps = 0;
+  private bikeRpm = 0;        // spin-bike cadence: shoot presses push it up, it coasts down
+  private bikeAngle = 0;      // flywheel/crank angle, kept in step with the legs
+  private bikeParts: { o: THREE.Object3D; m: THREE.Matrix4; cx: number; cy: number }[] = [];
   private rerackT = -1;       // >= 0 while putting the barbell back
   private rackPhase = '';     // last barbell phase, to switch the clip once
   private hiddenBar: THREE.Object3D[] = [];   // the model's own barbell meshes, hidden while he holds it
@@ -377,7 +427,7 @@ export class CapreraInterior {
       setRoom?: (key: string, floors: { ring: [number, number][]; y: number }[] | null) => void };
     character?: { indoor: boolean; indoorCeilingY: number; firstPersonAuto?: boolean; heading?: number;
       activityCam?: CapreraCam; activityHeading?: number;
-      animator?: { setEmote(id: number | null, seq?: number, at?: number): void } };
+      animator?: { setEmote(id: number | null, seq?: number, at?: number): void; emoteSpeed?: number } };
     /** what stays outside: hidden while inside. The house stands on a slope (the ground rises up to 0.9 m
      *  above the room's floor to the west) and the room is larger than its footprint, so terrain, paving,
      *  neighbouring buildings and street objects would come through the floor and the walls */
@@ -449,6 +499,8 @@ export class CapreraInterior {
         || (this.active?.id === 'sofa' && this.sofaFirst));
       this.d.character.activityCam = !this.inside ? null
         : this.active?.id === 'rack' ? 'squat'
+        : this.active?.id === 'pullup' ? 'pullup'
+        : this.active?.id === 'bike' ? 'bike'
         : this.active?.id === 'sofa' ? (this.sofaFirst ? 'sofaFirst' : 'sofa') : null;
       if (this.active?.use) this.d.character.activityHeading = this.active.use.heading;
     }
@@ -535,11 +587,40 @@ export class CapreraInterior {
         if (pose.phase !== this.rackPhase) this.rackPhase = pose.phase;
       }
     }
+    // pull-ups: hang under the wall bar; one repetition per shoot press, then hang again
+    if (this.active?.id === 'pullup') {
+      if (this.pullT !== null) {
+        this.pullT += dt;
+        if (this.pullT >= PULLUP.cycle) {
+          this.pullT = null; this.pullReps++;
+          this.d.character?.animator?.setEmote(9, Math.floor(Math.random() * 1_000_000), 0.44);
+        }
+      }
+      const pose = capreraPullupAt(this.pullT);
+      const [ux, uz] = this.active.use!.at;
+      this.d.player.pos.set(CAPRERA.origin[0] + ux, CAPRERA.floorY + 1.7 + pose.lift,
+        CAPRERA.origin[1] + uz);
+    }
+    // spin-bike workout: cadence coasts down, legs/flywheel/cranks turn together at that cadence
+    if (this.active?.id === 'bike') {
+      this.bikeRpm = capreraBikeCadence(this.bikeRpm, dt);
+      if (this.d.character?.animator) this.d.character.animator.emoteSpeed = capreraPedalRate(this.bikeRpm);
+      this.bikeAngle -= (this.bikeRpm / 60) * Math.PI * 2 * dt;
+      const rot = new THREE.Matrix4(), tmp = new THREE.Matrix4();
+      for (const part of this.bikeParts) {
+        rot.makeRotationZ(this.bikeAngle);
+        tmp.makeTranslation(part.cx, part.cy, 0).multiply(rot)
+          .multiply(new THREE.Matrix4().makeTranslation(-part.cx, -part.cy, 0)).multiply(part.m);
+        tmp.decompose(part.o.position, part.o.quaternion, part.o.scale);
+      }
+    }
     // prompt: an active activity first, then the nearest interactable, then the door
     const key = this.d.touch ? '🚪' : '<kbd>F</kbd>';
     if (this.inside && this.active?.activeLabel) {
       this.prompt.hidden = false;
-      this.prompt.innerHTML = `${key} ${this.active.activeLabel}`;
+      const extra = this.active.id === 'pullup' && this.pullReps > 0 ? ` · trazioni: ${this.pullReps}`
+        : this.active.id === 'bike' ? ` · ${Math.round(this.bikeRpm)} rpm` : '';
+      this.prompt.innerHTML = `${key} ${this.active.activeLabel}${extra}`;
       return;
     }
     const spot = this.inside ? capreraSpot(pos) : null;
@@ -580,6 +661,27 @@ export class CapreraInterior {
       this.d.character?.animator?.setEmote(8, Math.floor(Math.random() * 1_000_000));
       return;
     }
+    if (spot.id === 'pullup') {   // hang from the wall bar, still, until the shoot button asks a rep
+      this.pullT = null; this.pullReps = 0;
+      this.d.character?.animator?.setEmote(9, Math.floor(Math.random() * 1_000_000));
+      return;
+    }
+    if (spot.id === 'bike') {
+      // climb on and start from a standstill: presses build the cadence, it coasts when he stops.
+      // The model's flywheel/cranks/pedals turn with the legs (their baked matrices, spun about
+      // the crank centre 1.54,0.45 / flywheel centre 1.22,0.45 in the model's own coordinates)
+      this.bikeRpm = 0; this.bikeAngle = 0; this.bikeParts = [];
+      this.d.models.group.traverse((o) => {
+        if (/^C03_(volano|pedivella|pedale)/.test(o.name)) {
+          o.updateMatrix();
+          const flywheel = o.name.startsWith('C03_volano');
+          this.bikeParts.push({ o, m: o.matrix.clone(), cx: flywheel ? 1.22 : 1.54, cy: 0.45 });
+        }
+      });
+      if (this.d.character?.animator) this.d.character.animator.emoteSpeed = 0;
+      this.d.character?.animator?.setEmote(6, Math.floor(Math.random() * 1_000_000));
+      return;
+    }
     if (spot.id === 'sofa') {   // see him seated first; the shoot button toggles to his eyes
       this.sofaFirst = false;
       this.d.player.yaw = spot.use.heading; this.d.player.pitch = -0.04;
@@ -590,7 +692,12 @@ export class CapreraInterior {
   private stopSpot(): void {
     const spot = this.active;
     this.active = null;
-    this.repT = null; this.sofaFirst = false;
+    this.repT = null; this.sofaFirst = false; this.pullT = null;
+    if (spot?.id === 'bike') {   // flywheel/cranks back where the model has them, legs stop
+      for (const part of this.bikeParts) part.m.decompose(part.o.position, part.o.quaternion, part.o.scale);
+      this.bikeParts = []; this.bikeRpm = 0;
+      if (this.d.character?.animator) this.d.character.animator.emoteSpeed = 1;
+    }
     if (this.d.character) { this.d.character.activityCam = null; this.d.character.firstPersonAuto = false; }
     this.rerackT = -1; this.rackPhase = '';
     if (spot?.id === 'rack') {   // the bar is back on its supports: the model's own barbell returns
@@ -618,6 +725,17 @@ export class CapreraInterior {
       }
       return true;
     }
+    if (this.active.id === 'pullup') {
+      if (this.pullT === null) {
+        this.pullT = 0;
+        this.d.character?.animator?.setEmote(10, Math.floor(Math.random() * 1_000_000));
+      }
+      return true;
+    }
+    if (this.active.id === 'bike') {
+      this.bikeRpm = capreraBikeCadence(this.bikeRpm, 0, 1);   // one press: pedal harder
+      return true;
+    }
     if (this.active.id === 'sofa') {
       this.sofaFirst = !this.sofaFirst;
       if (this.sofaFirst && this.active.use) {
@@ -629,7 +747,8 @@ export class CapreraInterior {
   }
   /** an activity the shoot button drives (main.ts shows ◎ and keeps the pistol away meanwhile) */
   get actionActive(): boolean {
-    return this.inside && (this.active?.id === 'rack' || this.active?.id === 'sofa');
+    return this.inside && (this.active?.id === 'rack' || this.active?.id === 'sofa'
+      || this.active?.id === 'pullup' || this.active?.id === 'bike');
   }
 
   /** F / X / touch button: enter/leave by the doors, or use the nearest interactable inside.
@@ -638,6 +757,7 @@ export class CapreraInterior {
     if (this.busy) return false;
     if (this.inside && this.active) {
       if (this.active.id === 'rack' && this.repT !== null) return true;   // let the repetition finish
+      if (this.active.id === 'pullup' && this.pullT !== null) return true;   // finish the pull-up first
       if (this.active.id === 'rack' && this.rerackT < 0) {
         // put the barbell back first: step back under the supports and lower it, then let go
         this.rerackT = 0;

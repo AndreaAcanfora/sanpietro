@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CAM_DIST, CAPRERA, CAPRERA_SPOTS, RACK_BAR, camDistFor, capreraBarbellAt, capreraCamPose, capreraDoorFront, capreraNear, capreraRerackAt, capreraSpawn, capreraSpot, capreraZone } from './interior';
+import { BIKE, CAM_DIST, CAPRERA, CAPRERA_SPOTS, PULLUP, RACK_BAR, camDistFor, capreraBarbellAt, capreraBikeCadence, capreraCamPose, capreraDoorFront, capreraNear, capreraPedalRate, capreraPullupAt, capreraRerackAt, capreraSpawn, capreraSpot, capreraZone } from './interior';
 
 describe('Via Caprera 51a interior entry', () => {
   it('puts the door prompt on the street by the corner doors', () => {
@@ -131,5 +131,59 @@ describe('activity cameras (Danilo: whole character, sofa views)', () => {
     expect(first.cam[1] - CAPRERA.floorY).toBeLessThan(1.45);   // seated eyes, not standing
     expect(first.target[2]).toBeGreaterThan(first.cam[2]);      // looking towards the TV wall
     expect(first.target[0]).toBeLessThan(first.cam[0]);         // square-on to the diagonal sofa
+  });
+});
+
+describe('pull-ups and bike workout (Danilo, 12 December)', () => {
+  const at = (x: number, z: number) => ({ x: CAPRERA.origin[0] + x, z: CAPRERA.origin[1] + z });
+  it('hangs him from the wall bar opposite the rack, one pull-up per shoot press', () => {
+    expect(capreraSpot(at(2.6, 2.95))?.id).toBe('pullup');
+    const bar = CAPRERA_SPOTS.find((s) => s.id === 'pullup')!;
+    // C06 wall bar spans x 2.21..2.98 at z 3.62, y 2.46, on the south wall opposite the rack (z 0.68)
+    expect(bar.use!.at[0]).toBeGreaterThan(2.21); expect(bar.use!.at[0]).toBeLessThan(2.98);
+    expect(bar.use!.at[1]).toBeCloseTo(3.62, 1);
+    expect(bar.use!.lift).toBeGreaterThan(0.2);   // feet clear of the floor while hanging
+    // no automatic repetitions: hanging still until a press starts one
+    expect(capreraPullupAt(null)).toEqual({ phase: 'hang', lift: PULLUP.hangLift });
+    const top = capreraPullupAt(PULLUP.cycle / 2);
+    expect(top.phase).toBe('rep');
+    expect(top.lift).toBeCloseTo(PULLUP.hangLift + PULLUP.rise, 5);   // chin over the 2.46 m bar
+    expect(PULLUP.hangLift + PULLUP.rise + 1.7).toBeLessThan(CAPRERA.ceiling);   // head under the ceiling
+    expect(capreraPullupAt(PULLUP.cycle).phase).toBe('hang');   // back to hanging, ready for the next press
+    // whole hanging character framed from the room, camera inside the footprint
+    const pos = { x: CAPRERA.origin[0] + bar.use!.at[0], y: CAPRERA.floorY + 1.7 + bar.use!.lift!,
+      z: CAPRERA.origin[1] + bar.use!.at[1] };
+    const pose = capreraCamPose('pullup', pos, bar.use!.heading);
+    expect(Math.hypot(pose.cam[0] - pos.x, pose.cam[2] - pos.z)).toBeGreaterThan(2.4);
+    expect(pose.cam[2] - CAPRERA.origin[1]).toBeGreaterThan(0);
+    expect(pose.cam[2] - CAPRERA.origin[1]).toBeLessThan(3.62);   // room side, not through the south wall
+    expect(pose.cam[1]).toBeLessThan(CAPRERA.floorY + CAPRERA.ceiling - 0.25);
+  });
+  it('builds bike cadence with repeated presses and coasts down when he stops', () => {
+    expect(capreraSpot(at(1.5, 3.2))?.id).toBe('bike');
+    const bike = CAPRERA_SPOTS.find((s) => s.id === 'bike')!;
+    // saddle C03 x 1.73..2.06 top y 1.13 z 3.79, right of the pull-up bar facing it; he faces the handlebar
+    expect(bike.use!.at[0]).toBeGreaterThan(1.73); expect(bike.use!.at[0]).toBeLessThan(2.06);
+    expect(bike.use!.at[0]).toBeLessThan(2.21);   // right of the bar as you face the south wall
+    const fwd = [-Math.sin(bike.use!.heading), -Math.cos(bike.use!.heading)];
+    expect(fwd[0]).toBeLessThan(-0.9);   // towards the handlebar/flywheel, west
+    let rpm = 0;
+    for (let i = 0; i < 10; i++) rpm = capreraBikeCadence(rpm, 0.4, 1);   // pressing ~2.5x a second
+    expect(rpm).toBeGreaterThan(70);   // a real workout cadence builds up
+    expect(rpm).toBeLessThanOrEqual(BIKE.maxRpm);
+    const fast = rpm;
+    for (let i = 0; i < 25; i++) rpm = capreraBikeCadence(rpm, 0.4, 0);   // 10 s without pressing
+    expect(rpm).toBeLessThan(fast * 0.2);   // coasts down towards a stop
+    expect(capreraBikeCadence(0, 1, 0)).toBe(0);   // no presses, no pedalling by itself
+    expect(capreraPedalRate(0)).toBe(0);
+    expect(capreraPedalRate(BIKE.clipRpm)).toBe(1);
+    expect(capreraPedalRate(BIKE.maxRpm)).toBeGreaterThan(2);   // legs really spin up
+    // side camera: whole rider in shot, inside the room
+    const pos = { x: CAPRERA.origin[0] + bike.use!.at[0], y: CAPRERA.floorY + 1.7 + bike.use!.lift!,
+      z: CAPRERA.origin[1] + bike.use!.at[1] };
+    const pose = capreraCamPose('bike', pos, bike.use!.heading);
+    expect(Math.hypot(pose.cam[0] - pos.x, pose.cam[2] - pos.z)).toBeGreaterThan(2.2);
+    expect(pose.cam[2] - CAPRERA.origin[1]).toBeGreaterThan(0);
+    expect(pose.cam[2] - CAPRERA.origin[1]).toBeLessThan(4.24);
   });
 });
