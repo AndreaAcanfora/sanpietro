@@ -92,12 +92,14 @@ def test_partenope_position():
         [round(x - 1.1, 2), 12.3, round(x + 1.1, 2), 14.5]
         for x in partenope.BIG_TREE_CENTRES_X + partenope.NAPOLEONE_BIG_TREE_CENTRES_X]
     # black slatted iron benches facing the sea, with collision (owner photo); the left
-    # bench is between the first and second big ficus (owner 2026-12-12), at their
-    # midpoint, clear of both ficus beds and of the Via Porcile carriageway
+    # bench is exactly between the first and second big ficus trunks and ALIGNED
+    # with them (owner 2026-12-12): midpoint x, centre z on the trunk row line,
+    # clear of both ficus beds and of the Via Porcile carriageway
     assert partenope.LEFT_BENCH_CENTRE == (
-        (partenope.BIG_TREE_CENTRES_X[0] + partenope.BIG_TREE_CENTRES_X[1]) / 2, 10.6)
+        (partenope.BIG_TREE_CENTRES_X[0] + partenope.BIG_TREE_CENTRES_X[1]) / 2,
+        partenope.BIG_TREE_CENTRE_Z)
     assert [c["box"] for c in partenope.META["collide"] if c.get("top") == 0.95] == [
-        [-4.95, 10.2, -3.05, 11.0], [9.65, 12.3, 11.55, 13.1]]
+        [-4.95, 13.0, -3.05, 13.8], [9.65, 12.3, 11.55, 13.1]]
     assert {"floor": [-39.3, 11.0, -15.2, 18.8], "h": 0.06} in partenope.META["collide"]
     # every zebra bar lies wholly on the 6.4 m sanpietrini carriageway, with a margin from
     # both edges, and its length stays on the setts too (owner correction 2026-12-12: the

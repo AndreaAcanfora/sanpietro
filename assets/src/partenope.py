@@ -125,10 +125,13 @@ BIG_TREE_CENTRES_X = (-7.0, -1.0, 5.0)
 BIG_TREE_CENTRE_Z = 13.4
 # Partenope's left black iron bench sits BETWEEN the first and second big ficus
 # (owner 2026-12-12: "la panchina di sinistra di Partenope è tra il primo e il
-# secondo albero"): midpoint x=-4.0 of the x=-7/-1 trees, same bench row (z=10.6,
-# building side of the ficus row) and facing the sea, clear of both tree beds,
+# secondo albero"): midpoint x=-4.0 of the x=-7/-1 trees, ALIGNED with the trunks
+# (owner 2026-12-12: "la panchina deve essere proprio in mezzo ai due tronchi.
+# Allineata. Ora è più in avanti"): bench centre on the trunk row line itself
+# (z=BIG_TREE_CENTRE_Z=13.4, not forward at z=10.6), facing the sea, clear of
+# both tree beds (bench x -4.95..-3.05 vs beds ending -5.9 / starting -2.1),
 # the small olive beds and the Via Porcile crossing.
-LEFT_BENCH_CENTRE = (-4.0, 10.6)
+LEFT_BENCH_CENTRE = (-4.0, BIG_TREE_CENTRE_Z)
 
 # Bar Napoleone, south of Via Porcile (owner correction 2026-12-12, top-down render):
 # its stone-slab pavement was too short -- only the small extension piece by Via Porcile
@@ -1084,7 +1087,7 @@ META = {
         {"box": [-8.45, 15.05, -6.75, 16.75], "top": 0.22},   # three small olive beds, in front of the big ficus
         {"box": [-2.45, 15.05, -0.75, 16.75], "top": 0.22},
         {"box": [3.55, 15.05, 5.25, 16.75], "top": 0.22},
-        {"box": [-4.95, 10.2, -3.05, 11.0], "top": 0.95},   # black iron benches (left one between 1st/2nd ficus)
+        {"box": [-4.95, 13.0, -3.05, 13.8], "top": 0.95},   # black iron benches (left one aligned between 1st/2nd ficus trunks)
         {"box": [9.65, 12.3, 11.55, 13.1], "top": 0.95},
     ],
     "sources": [
