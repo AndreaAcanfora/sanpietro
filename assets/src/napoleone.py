@@ -637,7 +637,10 @@ def build() -> Builder:
     B.add(alu, tube([(sign_x, SLAB, sign_z), (sign_x, 2.9, sign_z)], 0.035, 8))
     quad("nap_height_sign", (sign_x - 0.42, 2.15, sign_z + 0.02), (sign_x + 0.42, 2.15, sign_z + 0.02),
          (sign_x + 0.42, 2.99, sign_z + 0.02), (sign_x - 0.42, 2.99, sign_z + 0.02))
-    P.place(B, library.bench_black_metal(), -28.0, P.kerb_z(-28.0) - 0.85, math.pi, y=SLAB)   # bench by the bank (5.8)
+    # bench between the 2nd and 3rd big ficus from the left (trees x -37/-31/-25/-19,
+    # midpoint -28.0), on the trunk line z 13.4 facing the sea, same type as the
+    # spartitraffico benches (owner 2026-12-12)
+    P.place(B, library.bench_stone_block(), -28.0, 13.4, 0.0, y=SLAB)
     for px in (-34.2, -28.2):                               # round light planters (5.11)
         pz = P.kerb_z(px) - 0.85
         pot = lathe([(0.0, 0), (0.42, 0), (0.5, 0.55), (0.44, 0.62), (0.0, 0.62)], seg=18)
@@ -686,7 +689,7 @@ META = {
         {"box": [-30.05, 0.7, -26.95, 1.45], "top": 2.2},    # white cabinets + counter
         {"box": [-38.8, 9.35, -15.2, 10.05], "top": 1.2},    # banner/hedge planter line, both sides
         {"box": [-15.05, 1.8, -14.45, 9.9], "top": 0.9},     # white wicker planters, north side
-        {"box": [-28.95, 14.95, -27.05, 15.65], "top": 0.95},  # bench, inside the slanted kerb
+        {"box": [-29.0, 13.15, -27.0, 13.65], "top": 0.55},  # stone-block bench between 2nd/3rd ficus
         {"box": [-38.95, 13.34, -38.45, 13.84], "top": 3.0},  # height sign, left corner
     ] + [{"box": [lx - 0.22, lz - 0.22, lx + 0.22, lz + 0.22], "top": 3.2}
          for lx, lz in zip(LAMP_X, LAMP_Z)],  # lamp posts on the sidewalk corners
