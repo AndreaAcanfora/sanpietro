@@ -2,8 +2,9 @@
 
 Rebuild against the 47-item incongruence catalogue (your_files/sanpietro-napoleone-incongruenze.md):
 bank on the LEFT (south, Via Garibaldi), bar on the RIGHT (north, Via Porcile), one palazzo.
-Above the bar: 5 windows x 2 floors (not 7 x 3); central arched piano-nobile window with
-colonnettes; white rusticated pilasters; arched ground-floor openings with wrought-iron lunettes;
+Whole palazzo front: 5 bays x 2 upper floors in total (bank + bar together, not 5 above
+the bar plus 2 above the bank = 7): plain - arched - plain centre - arched - plain, the two
+arched piano-nobile windows with colonnettes; white rusticated pilasters; arched ground-floor openings with wrought-iron lunettes;
 bank sign INTESA SANPAOLO, ATM arch with white awning; Via Porcile side near-blind with 3+3
 windows; dehors with 6 taupe square umbrellas in two rows, round light-wood tables, mesh chairs
 with wooden armrests, grey hedge planters, white wicker planters on the north side, banner
@@ -18,13 +19,15 @@ menu boards, double-bell lamps, chain bollards, bench.
 
 Local frame = the Partenope model's frame (origin 3429.2,-721, yaw 1.23): x south->north
 along the front, z out towards the harbour. Front x -39.3 (Via Garibaldi) .. -15.2 (Via
-Porcile) at z=0.4; bank x -39.3..-30.5, bar x -30.5..-15.2. The pavement slab, Via Porcile
+Porcile) at z=0.4; bank ground floor under bays 1-2 (south), bar under bays 3-5 (north). The pavement slab, Via Porcile
 and Via Garibaldi setts and the ficus row are the Partenope model's; this model is the
 palazzo, its dehors and the parking context east of the cobbled strip. Built from code at
 publish time (binary GLBs cannot be pushed by the contributor tooling).
 """
 from __future__ import annotations
 
+import base64
+import io
 import json
 import math
 import sys
@@ -45,9 +48,11 @@ from library import box, disc, lathe, tube  # noqa: E402
 AUTHOR = "AndreaAcanfora"
 SLUG = "bar_napoleone_palazzo"
 FRONT_X = (-39.3, -15.2)
-BANK_X = (-39.3, -30.5)                 # bank LEFT (south), bar RIGHT (north)
-BAR_BAYS_X = (-28.95, -25.9, -22.85, -19.8, -16.75)   # 5 windows above the bar
-BANK_BAYS_X = (-37.0, -33.9)
+BANK_X = (-39.3, -29.67)                # bank LEFT (south, bays 1-2), bar RIGHT (north, bays 3-5)
+# 5 bays x 2 upper floors across the WHOLE front (video recount 2026-12-12, frames 8/10/18/48s):
+# plain (bank) - arched - plain centre with pediment balcony - arched - plain (bar end).
+BAYS_X = (-36.89, -32.07, -27.25, -22.43, -17.61)
+PILASTERS_X = (-39.05, -34.48, -29.66, -24.84, -20.02, -15.45)
 FLOORS_ABOVE_BAR = 2
 EAVE = 14.2
 GROUND_H = 4.6
@@ -198,7 +203,7 @@ def build() -> Builder:
     B.add(trim, tube([rs, rn], 0.09, 6))
 
     # white rusticated pilasters between the bays, full upper height
-    for px in (-39.05, -35.45, -32.35, -30.5, -27.42, -24.38, -21.32, -18.28, -15.45):
+    for px in PILASTERS_X:
         for k in range(12):
             bx(trim, px, GROUND_H + 0.42 + k * 0.74, 0.5, 0.62, 0.66, 0.2)
 
@@ -249,7 +254,12 @@ def build() -> Builder:
         ped = box(w + 0.3, 0.09, 0.2, (x, sill + h + 0.48, 0.54))
         B.add(trim, ped)
         bx(dark, x, cy, 0.54, w, h, 0.1)
-        if state == "open":
+        if state == "glass":          # white-framed glass, no shutters (centre/north bays)
+            bx(glass, x, cy, 0.6, w - 0.12, h - 0.12, 0.04)
+            for fx in (-w / 2 + 0.04, 0.0, w / 2 - 0.04):
+                bx(trim, x + fx, cy, 0.62, 0.06, h - 0.04, 0.05)
+            bx(trim, x, cy, 0.62, w, 0.06, 0.05)
+        elif state == "open":
             bx(glass, x, cy, 0.6, w - 0.12, h - 0.12, 0.04)
             for fx in (-w / 2 + 0.04, 0.0, w / 2 - 0.04):
                 bx(trim, x + fx, cy, 0.62, 0.06, h - 0.04, 0.05)
@@ -266,41 +276,45 @@ def build() -> Builder:
         if balcony:
             balustrade(x, sill)
 
-    # bar: 5 bays x 2 floors; mixed shutter states as in the video
-    noble_states = ("half", "closed", "arch", "open", "closed")
-    upper_states = ("closed", "closed", "half", "closed", "closed")
-    for i, x in enumerate(BAR_BAYS_X):
+    # 5 bays x 2 upper floors across the whole front (bank + bar), symmetric:
+    # noble: plain/open - arched - plain/glass with balcony - arched - plain/glass
+    # upper: closed - balcony (VENDESI) - closed - balcony - closed
+    noble_states = ("open", "arch", "glass", "arch", "glass")
+    upper_states = ("closed", "half", "closed", "half", "closed")
+    for i, x in enumerate(BAYS_X):
         if noble_states[i] != "arch":
-            window(x, NOBLE[0], NOBLE[1], noble_states[i], balcony=True)
-        window(x, UPPER[0], UPPER[1], upper_states[i], balcony=(i in (0, 2, 4)))
-    # central arched piano-nobile window with colonnettes (1.3)
-    cx, sill, h = BAR_BAYS_X[2], NOBLE[0], NOBLE[1]
-    bx(trim, cx, sill + h / 2 - 0.3, 0.5, 2.1, h - 0.4, 0.14)
-    bx(dark, cx, sill + 1.15, 0.54, 1.5, 2.3, 0.1)
-    bx(glass, cx, sill + 1.15, 0.6, 1.34, 2.16, 0.04)
-    for fx in (-0.45, 0.0, 0.45):
-        bx(trim, cx + fx, sill + 1.15, 0.63, 0.06, 2.2, 0.05)
-    arc_pts = [(cx + 0.85 * math.cos(a), sill + 2.3 + 0.85 * math.sin(a), 0.62)
-               for a in np.linspace(0, math.pi, 17)]
-    B.add(trim, tube(arc_pts, 0.11, 8))                     # arch moulding
-    lun = disc(0.72, 0.05, (0,0,0), seg=24)                          # lunette with brown shutter
-    lun.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [1, 0, 0]))
-    lun.apply_translation((cx, sill + 2.3, 0.58))
-    B.add(shutter, lun)
-    bx(facade, cx, sill + 1.95, 0.6, 1.6, 0.75, 0.06)       # mask lower half of the disc
-    bx(glass, cx, sill + 1.95, 0.62, 1.34, 0.7, 0.04)
-    for sx in (-0.92, 0.92):                                # colonnettes with capitals
-        col = lathe([(0.09, 0), (0.07, 0.12), (0.055, 0.4), (0.055, 2.1), (0.09, 2.3), (0.11, 2.42)], seg=12)
-        col.apply_translation((cx + sx, sill, 0.68))
-        B.add(trim, col)
-    balustrade(cx, sill, w=2.5, depth=1.0)
-    # VENDESI banner on the central upper balcony, no phone numbers (1.14, privacy)
-    quad("nap_vendesi", (cx - 0.85, UPPER[0] + 0.25, 1.32), (cx + 0.85, UPPER[0] + 0.25, 1.32),
-         (cx + 0.85, UPPER[0] + 0.9, 1.32), (cx - 0.85, UPPER[0] + 0.9, 1.32))
-    # bank upper floors: same order as the bar, not mirrored (2.6)
-    for x in BANK_BAYS_X:
-        window(x, NOBLE[0], NOBLE[1], "open" if x < -35 else "half", balcony=(x > -35))
-        window(x, UPPER[0], UPPER[1], "closed", balcony=False)
+            window(x, NOBLE[0], NOBLE[1], noble_states[i], balcony=(i == 2))
+        window(x, UPPER[0], UPPER[1], upper_states[i], balcony=(i in (1, 3)))
+
+    def arched_window(cx):
+        """Arched piano-nobile window with colonnettes (bays 2 and 4)."""
+        sill, h = NOBLE
+        bx(trim, cx, sill + h / 2 - 0.3, 0.5, 2.1, h - 0.4, 0.14)
+        bx(dark, cx, sill + 1.15, 0.54, 1.5, 2.3, 0.1)
+        bx(glass, cx, sill + 1.15, 0.6, 1.34, 2.16, 0.04)
+        for fx in (-0.45, 0.0, 0.45):
+            bx(trim, cx + fx, sill + 1.15, 0.63, 0.06, 2.2, 0.05)
+        arc_pts = [(cx + 0.85 * math.cos(a), sill + 2.3 + 0.85 * math.sin(a), 0.62)
+                   for a in np.linspace(0, math.pi, 17)]
+        B.add(trim, tube(arc_pts, 0.11, 8))                     # arch moulding
+        lun = disc(0.72, 0.05, (0, 0, 0), seg=24)               # lunette with brown shutter
+        lun.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [1, 0, 0]))
+        lun.apply_translation((cx, sill + 2.3, 0.58))
+        B.add(shutter, lun)
+        bx(facade, cx, sill + 1.95, 0.6, 1.6, 0.75, 0.06)       # mask lower half of the disc
+        bx(glass, cx, sill + 1.95, 0.62, 1.34, 0.7, 0.04)
+        for sx in (-0.92, 0.92):                                # colonnettes with capitals
+            col = lathe([(0.09, 0), (0.07, 0.12), (0.055, 0.4), (0.055, 2.1), (0.09, 2.3), (0.11, 2.42)], seg=12)
+            col.apply_translation((cx + sx, sill, 0.68))
+            B.add(trim, col)
+        balustrade(cx, sill, w=2.5, depth=1.0)
+
+    arched_window(BAYS_X[1])
+    arched_window(BAYS_X[3])
+    # VENDESI banner on the bay-2 upper balcony, no phone numbers (privacy)
+    vx = BAYS_X[1]
+    quad("nap_vendesi", (vx - 0.85, UPPER[0] + 0.25, 1.32), (vx + 0.85, UPPER[0] + 0.25, 1.32),
+         (vx + 0.85, UPPER[0] + 0.9, 1.32), (vx - 0.85, UPPER[0] + 0.9, 1.32))
 
     # ============================================================ ground floor arches
     def arch_opening(x, w=1.7, h=3.6, door=True):
@@ -331,8 +345,8 @@ def build() -> Builder:
             bx(glass, x, 1.6, 0.6, w - 0.24, 2.2, 0.05)
             bx(ground_stone, x, 0.4, 0.6, w - 0.1, 0.8, 0.08)
 
-    for x in BAR_BAYS_X:                                    # bar arches (1.12)
-        arch_opening(x, door=(x in (BAR_BAYS_X[1], BAR_BAYS_X[3])))
+    for x in BAYS_X[2:]:                                    # bar arches under bays 3-5
+        arch_opening(x, door=(x in (BAYS_X[2], BAYS_X[3])))
     # relief panel with garland near the north corner (1.13)
     bx(ground_dark, -15.85, 3.9, 0.58, 1.1, 0.7, 0.08)
     gar = trimesh.creation.torus(0.3, 0.045, major_sections=20, minor_sections=6)
@@ -340,21 +354,20 @@ def build() -> Builder:
     B.add(ground_stone, gar)
 
     # bank ground floor: entrance, ATM arch with white awning, sign, mailboxes (2.2-2.5, 2.8)
-    arch_opening(-31.6, w=1.5, h=3.5, door=False)
-    bx(dark, -36.6, 1.55, 0.56, 1.7, 3.1, 0.12)             # glazed entrance, off-centre
-    bx(glass, -36.6, 1.55, 0.62, 1.5, 2.95, 0.05)
-    bx(iron, -36.6, 1.55, 0.65, 0.07, 2.95, 0.05)
-    bx(alu, -36.25, 1.05, 0.7, 0.04, 0.5, 0.04)             # handle
-    bx(trim, -36.6, 3.25, 0.58, 2.0, 0.22, 0.2)
-    bx(trim, -37.85, 1.6, 0.6, 0.55, 0.4, 0.05)             # small plaque
-    quad("nap_bank_sign", (-38.9, 3.75, 0.66), (-32.3, 3.75, 0.66),
-         (-32.3, 4.35, 0.66), (-38.9, 4.35, 0.66))
-    arch_opening(-34.1, w=1.45, h=3.5, door=False)          # ATM arch
-    bx(alu, -34.1, 1.25, 0.66, 0.75, 1.5, 0.14)             # ATM machine
-    bx(dark, -34.1, 1.55, 0.74, 0.5, 0.4, 0.03)             # screen
-    bx(iron, -34.1, 1.05, 0.74, 0.42, 0.08, 0.03)
-    awn = box(1.5, 0.05, 0.85, (-34.1, 2.62, 0.95))         # white awning over the ATM
-    awn.apply_transform(trimesh.transformations.rotation_matrix(0.5, [1, 0, 0], [-34.1, 2.62, 0.95]))
+    bx(dark, -36.89, 1.55, 0.56, 1.7, 3.1, 0.12)             # glazed entrance, off-centre
+    bx(glass, -36.89, 1.55, 0.62, 1.5, 2.95, 0.05)
+    bx(iron, -36.89, 1.55, 0.65, 0.07, 2.95, 0.05)
+    bx(alu, -36.54, 1.05, 0.7, 0.04, 0.5, 0.04)             # handle
+    bx(trim, -36.89, 3.25, 0.58, 2.0, 0.22, 0.2)
+    bx(trim, -38.15, 1.6, 0.6, 0.55, 0.4, 0.05)             # small plaque
+    quad("nap_bank_sign", (-38.9, 3.75, 0.66), (-30.1, 3.75, 0.66),
+         (-30.1, 4.35, 0.66), (-38.9, 4.35, 0.66))
+    arch_opening(-32.07, w=1.45, h=3.5, door=False)          # ATM arch
+    bx(alu, -32.07, 1.25, 0.66, 0.75, 1.5, 0.14)             # ATM machine
+    bx(dark, -32.07, 1.55, 0.74, 0.5, 0.4, 0.03)             # screen
+    bx(iron, -32.07, 1.05, 0.74, 0.42, 0.08, 0.03)
+    awn = box(1.5, 0.05, 0.85, (-32.07, 2.62, 0.95))         # white awning over the ATM
+    awn.apply_transform(trimesh.transformations.rotation_matrix(0.5, [1, 0, 0], [-32.07, 2.62, 0.95]))
     B.add(white_cab, awn)
     for k in range(3):                                      # 3 green mailboxes
         bx(green_box, -38.6 + k * 0.42, 2.0, 0.62, 0.36, 0.48, 0.14)
@@ -365,7 +378,12 @@ def build() -> Builder:
         cy = sill + h / 2
         bx(trim, -15.1, cy, z, 0.14, h + 0.36, 1.55)
         bx(dark, -15.06, cy, z, 0.1, h, 1.15)
-        if state == "open":
+        if state == "glass":          # white-framed glass, no shutters (centre/north bays)
+            bx(glass, x, cy, 0.6, w - 0.12, h - 0.12, 0.04)
+            for fx in (-w / 2 + 0.04, 0.0, w / 2 - 0.04):
+                bx(trim, x + fx, cy, 0.62, 0.06, h - 0.04, 0.05)
+            bx(trim, x, cy, 0.62, w, 0.06, 0.05)
+        elif state == "open":
             bx(glass, -15.02, cy, z, 0.05, h - 0.1, 1.0)
         for dz in (-0.29, 0.29):
             # shutter leaves on the side wall (slats as thin boxes)
@@ -494,24 +512,41 @@ def build() -> Builder:
         bx(trim, -38.5 + k * 2.6, -0.225, 21.2, 0.12, 0.02, 4.2)
     bx(trim, -27.0, -0.225, 19.15, 24.0, 0.02, 0.12)
 
-    def scooter(x, z, colour):
-        body_m = M(f"nap_scooter_{colour[1:]}", colour, 0.45, 0.2)
-        for dz in (-0.62, 0.62):
-            wheel = trimesh.creation.torus(0.24, 0.075, major_sections=18, minor_sections=7)
-            wheel.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [0, 1, 0]))
-            wheel.apply_translation((x, -0.0, z + dz)); B.add(iron, wheel)
-        bx(body_m, x, 0.32, z - 0.1, 0.34, 0.42, 1.05)      # leg shield + body
-        bx(dark, x, 0.68, z + 0.28, 0.4, 0.14, 0.72)        # seat
-        bx(body_m, x, 0.92, z + 0.78, 0.44, 0.4, 0.36)      # top box
-        B.add(alu, tube([(x, 0.45, z - 0.55), (x, 1.0, z - 0.68)], 0.03, 7))
-        B.add(alu, tube([(x - 0.3, 1.02, z - 0.68), (x + 0.3, 1.02, z - 0.68)], 0.022, 6))
-        shield = box(0.46, 0.5, 0.03, (x, 1.12, z - 0.72))
-        shield.apply_transform(trimesh.transformations.rotation_matrix(0.35, [1, 0, 0], [x, 1.12, z - 0.72]))
-        B.add(glass, shield)
+    # Parked two-wheelers: real CC0 models from 3dassets.dev (embedded base64 beside this
+    # script, binary files cannot be pushed): step-through scooter (540 tris, crimson,
+    # recoloured for the second) and parked motorcycle (932 tris, teal, recoloured).
+    def two_wheeler(filename, x, z, yaw, paint_name, paint_hex):
+        data = base64.b64decode((Path(__file__).parent / filename).read_text())
+        scene = trimesh.load(io.BytesIO(data), file_type="glb")
+        place_m = trimesh.transformations.rotation_matrix(yaw, [0, 1, 0])
+        place_m[:3, 3] = [x, -0.24, z]                      # cobbled parking top
+        for node in scene.graph.nodes_geometry:
+            node_m, geom_name = scene.graph[node]
+            geom = scene.geometry[geom_name].copy()
+            if np.abs(geom.vertices).max() > 100:           # KHR_mesh_quantization: int16 normalised
+                geom.vertices = geom.vertices / 32767.0
+            geom.apply_transform(node_m)                    # dequantise node scale/offset
+            geom.apply_transform(place_m)
+            src = geom.visual.material
+            mat_name = f"nap_{paint_name}_{src.name}"
+            if src.name in ("crimson", "teal"):             # body paint, recoloured per vehicle
+                B.material(mat_name, mat(mat_name, hexrgb(paint_hex), 0.45, 0.15))
+            elif getattr(src, "baseColorTexture", None) is not None:
+                B.material(mat_name, src)
+            else:
+                rgba = [int(c) for c in src.baseColorFactor]
+                B.material(mat_name, PBRMaterial(name=mat_name, baseColorFactor=rgba,
+                                                 metallicFactor=float(src.metallicFactor or 0.0),
+                                                 roughnessFactor=float(src.roughnessFactor or 0.8)))
+            if getattr(geom.visual, "uv", None) is None:
+                geom.visual = trimesh.visual.TextureVisuals(
+                    uv=np.zeros((len(geom.vertices), 2)))
+            B.add(mat_name, geom)
 
-    for i, (sx, col) in enumerate(((-37.2, "#8a8f94"), (-34.6, "#3a3f45"),
-                                   (-32.0, "#7a2e2e"), (-29.4, "#2e4a6b"))):
-        scooter(sx, 21.0, col)
+    two_wheeler("napoleone_scooter.glb.b64", -37.2, 21.0, 0.06, "scooter_red", "#ad1f2b")
+    two_wheeler("napoleone_motorcycle.glb.b64", -34.6, 21.0, -0.05, "moto_teal", "#1a7075")
+    two_wheeler("napoleone_scooter.glb.b64", -32.0, 21.0, -0.04, "scooter_blue", "#2e4a6b")
+    two_wheeler("napoleone_motorcycle.glb.b64", -29.4, 21.0, 0.07, "moto_grey", "#4a4e52")
     # 2.50 m height-limit sign (5.9)
     B.add(alu, tube([(-40.2, -0.24, 19.6), (-40.2, 2.9, 19.6)], 0.035, 8))
     quad("nap_height_sign", (-40.62, 2.15, 19.62), (-39.78, 2.15, 19.62),
@@ -582,13 +617,18 @@ META = {
     "sources": [
         {"photo": "survey:video by the repository owner, Bar Napoleone and bank, 2026-12-12",
          "note": "bank Intesa Sanpaolo on the left (south), Bar Napoleone on the right (north), one cream-yellow "
-                 "palazzo (#eed49b): 5 windows x 2 floors above the bar, central arched piano-nobile window with "
+                 "palazzo (#eed49b): 5 bays x 2 upper floors across the whole front (plain-arched-plain centre-arched-plain), arched piano-nobile windows with "
                  "colonnettes, white rusticated pilasters, yellow-ocra balustrade balconies, brown louvered shutters "
                  "(#5d3a28) mixed open/closed, rusticated ground floor (#cbb489) with arched openings and wrought-"
                  "iron lunettes, bank sign and ATM arch with white awning, Via Porcile side near-blind 3+3 windows, "
                  "dehors with 6 taupe square umbrellas in two rows, round light-wood tables, mesh chairs with wooden "
                  "armrests, grey hedge planters, white wicker planters, banner screens, 2 white cabinets, cobbled "
                  "scooter parking, 2.50 m height sign, notice board, chain bollards"},
+        {"photo": "own:3dassets.dev Scooter and Parked Motorcycle (Indian Bazaar Street and Temple), CC0 1.0, "
+                  "https://3dassets.dev/packs/indian-bazaar-street-and-temple",
+         "note": "step-through scooter (540 triangles) and parked motorcycle (932 triangles) in the cobbled "
+                 "parking, embedded base64 in assets/src/napoleone_scooter.glb.b64 and "
+                 "napoleone_motorcycle.glb.b64, body paint recoloured for the second of each"},
         {"photo": "osm:Corso Cavour, Carloforte, between Via Garibaldi and Via Vittorio Porcile",
          "note": "front line x -39.3..-15.2 in the Partenope model frame (origin 3429.2,-721, yaw 1.23); "
                  "pavement, setts and ficus row are the pizzeria_partenope model"},

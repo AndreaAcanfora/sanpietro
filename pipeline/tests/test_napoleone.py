@@ -1,4 +1,4 @@
-"""Bar Napoleone + bank palazzo (generated model) builds, validates, 5x2 above the bar."""
+"""Bar Napoleone + bank palazzo (generated model) builds, validates, 5 bays x 2 floors total."""
 import importlib.util
 import json
 import sys
@@ -26,14 +26,19 @@ def test_napoleone_builds_and_validates(tmp_path, monkeypatch):
 
 
 def test_napoleone_layout():
-    # bank LEFT (south), bar RIGHT (north); 5 windows x 2 floors above the bar (owner 2026-12-12)
-    assert napoleone.BANK_X[1] <= napoleone.BAR_BAYS_X[0]
-    assert len(napoleone.BAR_BAYS_X) == 5
+    # bank LEFT (south), bar RIGHT (north); 5 bays x 2 upper floors across the WHOLE
+    # front (owner recount 2026-12-12: not 5 above the bar plus 2 above the bank)
+    assert len(napoleone.BAYS_X) == 5
+    assert napoleone.BAYS_X[1] < napoleone.BANK_X[1] < napoleone.BAYS_X[2]
+    assert len(napoleone.PILASTERS_X) == 6
+    # symmetric plain-arched-centre-arched-plain spacing
+    gaps = [round(b - a, 2) for a, b in zip(napoleone.BAYS_X, napoleone.BAYS_X[1:])]
+    assert len(set(gaps)) == 1
     assert napoleone.FLOORS_ABOVE_BAR == 2
     assert len(napoleone.UMBRELLAS) == 6
     assert len({z for _, z in napoleone.UMBRELLAS}) == 2  # two rows
     assert napoleone.META["hide"] and napoleone.META["replaces"] == ["osmw1571752618~2"]
-    # the building override agrees: 5 bays, floors 1 and 2 only above the ground floor
+    # the building override agrees: 5 bays total, floors 1 and 2 only above the ground floor
     ov = json.loads((ROOT / "pipeline" / "overrides" / "buildings" / "osmw1571752618~2.json").read_text())
     assert {o["f"] for o in ov["openings"]} == {0, 1, 2}
     assert len([o for o in ov["openings"] if o["f"] == 1]) == 5

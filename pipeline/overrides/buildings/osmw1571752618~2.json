@@ -160,13 +160,13 @@
  "sources": [
   {
    "photo": "survey:video by the repository owner, Bar Napoleone and bank, 2026-12-12",
-   "note": "bank left (south), bar right (north); above the bar 5 windows x 2 floors, central arched window, white rusticated pilasters, yellow-ocra balustrades, brown shutters mixed, rusticated ground floor with arches; the bar_napoleone_palazzo generated model draws this front in detail"
+   "note": "bank left (south), bar right (north); whole front 5 bays x 2 upper floors (plain-arched-plain centre-arched-plain), white rusticated pilasters, yellow-ocra balustrades, brown shutters mixed, rusticated ground floor with arches; the bar_napoleone_palazzo generated model draws this front in detail"
   },
   {
    "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",
    "note": "front line and eave"
   }
  ],
- "note": "the part of the block between Via Garibaldi and Via Porcile not covered by the bank palazzo model: the front of Bar Napoleone, 5 bays x 2 floors above the ground floor",
+ "note": "the part of the block between Via Garibaldi and Via Porcile: bank + Bar Napoleone front, 5 bays x 2 floors above the ground floor in total",
  "author": "AndreaAcanfora"
 }
