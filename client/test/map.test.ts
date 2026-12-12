@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'fs';
 import { POIS, POI_COLOR, drawPoi } from '../src/poi';
-import { PLAYER_COLORS, drawPlayerMarker, formatDistance, initials, onMinimap, playerColor } from '../src/minimap';
-import { zoomAround } from '../src/bigmap';
+import { PLAYER_COLORS, drawPlayerMarker, formatDistance, initials, onMinimap, playerColor, playerLabel, visibleMapPlayers } from '../src/minimap';
+import { placePlayerLabels, zoomAround } from '../src/bigmap';
 
 const json = (f: string) => JSON.parse(readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8'));
 const poi = (id: string) => POIS.find((p) => p.id === id)!;
@@ -123,5 +123,55 @@ describe('the big map', () => {
   it('the zoom stops at the whole island and at a few metres', () => {
     expect(zoomAround({ cx: 0, cz: 0, k: 1 }, 1e6, 0, 0, 100, 100).k).toBe(4);
     expect(zoomAround({ cx: 0, cz: 0, k: 1 }, 1e-6, 0, 0, 100, 100).k).toBe(0.04);
+  });
+});
+
+describe('everyone on the maps', () => {
+  it('all alive players with a pose are shown, however many; the dead and the poseless are not', () => {
+    const many = Array.from({ length: 80 }, (_, i) => ({ id: `p${i}`, name: `Player ${i}`, x: i * 10, z: -i * 10 }));
+    const shown = visibleMapPlayers([
+      ...many,
+      { id: 'dead', name: 'Dead', x: 0, z: 0, dead: true },
+      { id: 'nopose', name: 'No Pose' },
+      { id: 'nan', name: 'NaN', x: Number.NaN, z: 0 },
+    ]);
+    expect(shown).toHaveLength(80);
+    expect(shown.map((p) => p.id)).toEqual(many.map((p) => p.id));
+  });
+
+  it('the name written on the big map is the whole name', () => {
+    expect(playerLabel('  Mario   Rossi ')).toBe('Mario Rossi');
+    expect(playerLabel('Andrea')).toBe('Andrea');
+    expect(playerLabel('')).toBe('?');
+    expect(playerLabel('A'.repeat(30))).toBe(`${'A'.repeat(20)}…`);
+  });
+
+  it('a crowded big map stacks every name clear of the others instead of dropping any', () => {
+    const W = 1000, H = 700;
+    // forty players standing in the same square: every name still gets its own pill, inside the map
+    const spots = Array.from({ length: 40 }, () => ({ px: 500, py: 350, r: 12, w: 92 }));
+    const boxes = placePlayerLabels(spots, W, H);
+    expect(boxes).toHaveLength(40);
+    for (const b of boxes) {
+      expect(b[0]).toBeGreaterThanOrEqual(2);
+      expect(b[1]).toBeGreaterThanOrEqual(2);
+      expect(b[2]).toBeLessThanOrEqual(W - 2);
+      expect(b[3]).toBeLessThanOrEqual(H - 2);
+    }
+    for (let i = 0; i < boxes.length; i++) {
+      for (let j = i + 1; j < boxes.length; j++) {
+        const [a, b] = [boxes[i], boxes[j]];
+        expect(a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1]).toBe(false);
+      }
+    }
+  });
+
+  it('a lone name sits beside its marker, and names dodge what is already drawn', () => {
+    const [beside] = placePlayerLabels([{ px: 500, py: 350, r: 12, w: 92 }], 1000, 700);
+    expect(beside[0]).toBe(500 + 12 + 5);
+    expect((beside[1] + beside[3]) / 2).toBe(350);
+    // the right-hand place taken by a button: the name goes to the left of the marker instead
+    const [dodged] = placePlayerLabels([{ px: 500, py: 350, r: 12, w: 92 }], 1000, 700, [[517, 341, 609, 359]]);
+    expect(dodged[2]).toBeLessThan(500);
   });
 });

@@ -34,6 +34,18 @@ export class OrthoTiles {
 /** Another player as the maps need them: a pose may not have arrived yet, and the dead are not shown. */
 export interface MapPlayer { id: string; name: string; x?: number; z?: number; h?: number; dead?: boolean; peace?: boolean }
 
+/** Every other player the maps can show: alive, with a pose that has arrived. No cap: everyone online is on the maps. */
+export function visibleMapPlayers(players: readonly MapPlayer[]): MapPlayer[] {
+  return players.filter((p) => !p.dead && Number.isFinite(p.x) && Number.isFinite(p.z));
+}
+
+/** The name written next to a player's marker on the big map: the whole name (the server keeps it to 20 characters). */
+export function playerLabel(name: string): string {
+  const chars = [...name.trim().replace(/\s+/g, ' ')];
+  if (!chars.length) return '?';
+  return chars.length > 20 ? `${chars.slice(0, 20).join('')}…` : chars.join('');
+}
+
 /** Saturated enough to read over the orthophoto, dark enough for white initials. */
 export const PLAYER_COLORS = ['#d32f2f', '#ef6c00', '#8e24aa', '#1565c0', '#00897b', '#2e7d32', '#c2185b', '#3949ab'] as const;
 
@@ -62,6 +74,8 @@ export function drawPlayerMarker(c: CanvasRenderingContext2D, p: MapPlayer, px: 
   }
   c.beginPath(); c.arc(px, py, r, 0, Math.PI * 2);
   c.fillStyle = playerColor(p.id); c.fill();
+  // a dark edge under the white one, so the dot stands out on pale roofs and sand as well as on the sea
+  c.lineWidth = Math.max(2.5, r * 0.3); c.strokeStyle = 'rgba(0,0,0,.65)'; c.stroke();
   c.lineWidth = Math.max(1.5, r * 0.18); c.strokeStyle = '#fff'; c.stroke();
   c.fillStyle = '#fff'; c.font = `700 ${Math.max(7, r * 0.9)}px system-ui`;
   c.textAlign = 'center'; c.textBaseline = 'middle';
@@ -141,15 +155,14 @@ export class Minimap {
       const m = onMinimap(p.x - x, p.z - z, yaw, k, R - 13);
       drawPoi(c, p.icon, R + m.x, R + m.y, m.rim ? 6.5 : 9);
     }
-    // the other players, on the rim towards them when farther than the map shows; the nearest 24, drawn last so
-    // they stay on top of the farther ones where markers overlap
-    const near = players
-      .filter((p) => !p.dead && Number.isFinite(p.x) && Number.isFinite(p.z))
+    // every other player, as a dot where they are or on the rim towards them when farther than the map shows;
+    // the farthest first, so the nearest stay on top where markers overlap
+    const others = visibleMapPlayers(players)
       .map((p) => ({ p, d: Math.hypot(p.x! - x, p.z! - z) }))
-      .sort((a, b) => a.d - b.d).slice(0, 24);
-    for (const { p } of near.reverse()) {
+      .sort((a, b) => b.d - a.d);
+    for (const { p } of others) {
       const m = onMinimap(p.x! - x, p.z! - z, yaw, k, R - 13);
-      drawPlayerMarker(c, p, R + m.x, R + m.y, m.rim ? 8 : 10);
+      drawPlayerMarker(c, p, R + m.x, R + m.y, m.rim ? 8.5 : 10.5);
     }
     // rim, north marker, player arrow
     c.save();
