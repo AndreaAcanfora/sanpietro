@@ -14,18 +14,21 @@ export interface World {
 export interface Place { name: string; x: number; z: number; y: number; kind?: string; /** looking this way on arrival */ yaw?: number }
 export interface BuildingIndex { chunk: number; chunks: { x: number; y: number; tris: number }[] }
 
+import { worldUrl } from './version';
+
 export const BASE = './world/';
+export { worldUrl };
 
 export async function loadJSON<T>(name: string): Promise<T> {
   // no-cache: revalidate these small indexes instead of serving the previous deploy's copy
   // from the ten-minute browser cache (the big .bin/.glb data keeps the ordinary cache)
-  const r = await fetch(BASE + name, { cache: 'no-cache' });
+  const r = await fetch(worldUrl(BASE + name), { cache: 'no-cache' });
   if (!r.ok) throw new Error(`${name}: HTTP ${r.status}`);
   return r.json() as Promise<T>;
 }
 
 export async function loadHeights(name: string): Promise<Float32Array> {
-  const r = await fetch(BASE + name);
+  const r = await fetch(worldUrl(BASE + name));
   if (!r.ok) throw new Error(`${name}: HTTP ${r.status}`);
   const cm = new Int16Array(await r.arrayBuffer());
   const out = new Float32Array(cm.length);

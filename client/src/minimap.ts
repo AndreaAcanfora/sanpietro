@@ -1,4 +1,4 @@
-import { BASE, type World } from './world';
+import { BASE, worldUrl, type World } from './world';
 import { drawPoi, POIS } from './poi';
 
 /**
@@ -16,12 +16,12 @@ export class OrthoTiles {
     const key = `${ix}_${iy}`;
     if (!this.keys.has(key)) return null;
     let im = this.imgs.get(key);
-    if (!im) { im = new Image(); im.src = `${BASE}ortho/${key}.jpg`; this.imgs.set(key, im); }
+    if (!im) { im = new Image(); im.src = worldUrl(`${BASE}ortho/${key}.jpg`); this.imgs.set(key, im); }
     return im.complete && im.naturalWidth ? im : null;
   }
   /** the whole island, low resolution */
   far(): HTMLImageElement | null {
-    if (!this.farImg) { this.farImg = new Image(); this.farImg.src = `${BASE}far.jpg`; }
+    if (!this.farImg) { this.farImg = new Image(); this.farImg.src = worldUrl(`${BASE}far.jpg`); }
     return this.farImg.complete && this.farImg.naturalWidth ? this.farImg : null;
   }
   /** the far image's box in the game's x and z */

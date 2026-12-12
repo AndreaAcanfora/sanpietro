@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { worldUrl } from './version';
 
 /**
  * Textures decoded off the main thread and uploaded to the GPU a few per frame.
@@ -13,7 +14,8 @@ const canBitmap = typeof createImageBitmap === 'function' && typeof fetch === 'f
 const fallback = new THREE.TextureLoader();
 
 /** load an image as a texture; data: true for masks and lookup images (no colour conversion of any kind) */
-export async function loadTexture(url: string, data = false): Promise<THREE.Texture> {
+export async function loadTexture(rawUrl: string, data = false): Promise<THREE.Texture> {
+  const url = worldUrl(rawUrl);
   if (!canBitmap) return fallback.loadAsync(url);
   const r = await fetch(url);
   if (!r.ok) throw new Error(`${url}: ${r.status}`);

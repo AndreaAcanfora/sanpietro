@@ -3,7 +3,7 @@ import { Colliders } from './colliders';
 import { Decks } from './decks';
 import * as THREE from 'three';
 import { loadTexture, uploaded } from './texload';
-import { BASE, loadHeights, sampleGrid, type TileInfo, type World } from './world';
+import { BASE, loadHeights, worldUrl, sampleGrid, type TileInfo, type World } from './world';
 
 const SKIRT = 6;
 
@@ -283,11 +283,11 @@ export class Terrain {
   async init(): Promise<void> {
     this.black.needsUpdate = true;
     try {
-      const l = await (await fetch(BASE + 'lights.json', { cache: 'no-cache' })).json() as { tiles: string[] };
+      const l = await (await fetch(worldUrl(BASE + 'lights.json'), { cache: 'no-cache' })).json() as { tiles: string[] };
       this.lit = new Set(l.tiles);
     } catch { /* no light maps: fine */ }
     try {
-      this.crossings = (await (await fetch(BASE + 'roads.json', { cache: 'no-cache' })).json() as { crossings: Crossing[] }).crossings ?? [];
+      this.crossings = (await (await fetch(worldUrl(BASE + 'roads.json'), { cache: 'no-cache' })).json() as { crossings: Crossing[] }).crossings ?? [];
     } catch { /* no road corrections: fine */ }
     const farLights = await this.texLoader.loadAsync(BASE + 'far_lights.png').catch(() => this.black);
     const f = this.world.far;

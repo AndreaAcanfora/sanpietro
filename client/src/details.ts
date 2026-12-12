@@ -2,7 +2,7 @@ import type { Circle, Colliders, Segment } from './colliders';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { gltfLoader } from './gltf';
-import { BASE } from './world';
+import { BASE, worldUrl } from './world';
 
 export interface DetailsIndex {
   chunk: number;
@@ -402,7 +402,7 @@ export class Trees {
   async loadChunk(c: { x: number; y: number; n: number }) {
     const key = `${c.x}_${c.y}`;
     this.chunks.set(key, 'loading');
-    const buf = await (await fetch(`${BASE}trees/${key}.bin`)).arrayBuffer();
+    const buf = await (await fetch(worldUrl(`${BASE}trees/${key}.bin`))).arrayBuffer();
     const n = new DataView(buf).getUint32(0, true);
     const i16 = new Int16Array(buf, 4, n * 5);
     const u8 = new Uint8Array(buf, 4 + n * 10, n * 4);

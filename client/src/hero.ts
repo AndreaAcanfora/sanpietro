@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { gltfLoader } from './gltf';
-import { BASE } from './world';
+import { BASE, worldUrl } from './world';
 import { hideTriangles, type HideRing } from './buildings';
 import { chain, chamaeropsClump, ficusMicrocarpa, washingtonia, flowerBed, libraryAsset, libraryInstance, pavingMaterial, phoenixPalm } from './props';
 
@@ -437,7 +437,7 @@ async function buildHero(h: Hero, wallMat: THREE.Material, night: { value: numbe
   group.name = h.id;
   const loader = heroLoader;
   if (h.glb) {
-    const g = await loader.loadAsync(BASE + h.glb);
+    const g = await loader.loadAsync(worldUrl(BASE + h.glb));
     g.scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) {
       m.material = wallMat; m.castShadow = m.receiveShadow = true;
       // a model replacing a generated building hides it here too: the facade-detail
@@ -449,7 +449,7 @@ async function buildHero(h: Hero, wallMat: THREE.Material, night: { value: numbe
     group.add(g.scene);
   }
   if (h.ground) {
-    const gg = await loader.loadAsync(BASE + h.ground);
+    const gg = await loader.loadAsync(worldUrl(BASE + h.ground));
     const pav = pavingMaterial();
     gg.scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.material = pav; m.receiveShadow = true; } });
     gg.scene.position.set(h.x, 0, h.z);
@@ -537,7 +537,7 @@ export class Heroes {
   constructor(private wallMat: THREE.Material, private night: { value: number }) {}
 
   async init() {
-    try { this.heroes = await (await fetch(`${BASE}hero.json`)).json(); } catch { this.heroes = []; }
+    try { this.heroes = await (await fetch(worldUrl(`${BASE}hero.json`), { cache: 'no-cache' })).json(); } catch { this.heroes = []; }
     // the ficus-row tree at (3432.4, -707.8) stood in the middle of Via Porcile's mouth, between
     // Bar Napoleone and Pizzeria Partenope: the row is interrupted by the street there (owner
     // correction, 2026-12-12). The three big ficus in front of Partenope's veranda/awning and

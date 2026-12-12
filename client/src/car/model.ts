@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { gltfLoader } from '../gltf';
+import { worldUrl } from '../version';
 import { carEnvironment } from '../models';
 import type { CarSpec } from './physics';
 import type { Grip, Side } from './steal';
@@ -20,7 +21,7 @@ const classes = new Map<string, Promise<CarClass>>();
 
 /** the classes' specs (cars.json) */
 export function carSpecs(): Promise<Record<string, CarSpec>> {
-  specs ??= fetch(`${BASE}cars.json`).then((r) => { if (!r.ok) throw new Error(`cars.json ${r.status}`); return r.json(); });
+  specs ??= fetch(worldUrl(`${BASE}cars.json`)).then((r) => { if (!r.ok) throw new Error(`cars.json ${r.status}`); return r.json(); });
   return specs;
 }
 

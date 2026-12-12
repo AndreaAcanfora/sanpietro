@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { gltfLoader } from './gltf';
-import { BASE } from './world';
+import { BASE, worldUrl } from './world';
 import type { Segment } from './colliders';
 import type { Surface } from './decks';
 import type { Raise } from './hero';
@@ -181,7 +181,7 @@ export class Models {
 
   async init() {
     try {
-      const r = await fetch(`${BASE}models.json`, { cache: 'no-cache' });
+      const r = await fetch(worldUrl(`${BASE}models.json`), { cache: 'no-cache' });
       if (r.ok) this.models = await r.json();
     } catch { /* no models yet */ }
   }
@@ -226,7 +226,7 @@ export class Models {
       if (have || d > Models.LOAD) continue;
       const entry: { obj?: THREE.Object3D; lo?: THREE.Object3D; lights: THREE.Vector3[]; view: number; shown?: boolean; d?: number } = { lights: [], view: 450, d };
       this.loaded.set(m.slug, entry);
-      const p = this.loader.loadAsync(`${BASE}models/${m.slug}.glb`).then((g) => {
+      const p = this.loader.loadAsync(worldUrl(`${BASE}models/${m.slug}.glb`)).then((g) => {
         if (this.loaded.get(m.slug) !== entry) return undefined;   // dropped while loading
         g.scene.position.set(m.x, m.y, m.z);
         g.scene.rotation.y = m.yaw;

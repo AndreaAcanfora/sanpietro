@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isNewerBuild, reloadUrl } from '../src/version';
+import { isNewerBuild, reloadUrl, worldUrl } from '../src/version';
 
 describe('isNewerBuild', () => {
   it('a different published build is newer', () => {
@@ -27,5 +27,15 @@ describe('reloadUrl', () => {
   it('replaces an older version parameter instead of stacking them', () => {
     expect(reloadUrl('https://example.github.io/sanpietro/?v=abc123', 'def456'))
       .toBe('https://example.github.io/sanpietro/?v=def456');
+  });
+});
+
+describe('worldUrl', () => {
+  it('pins a same-named world asset to the running build', () => {
+    expect(worldUrl('./world/models/bar_napoleone_palazzo.glb', 'abc123'))
+      .toBe('./world/models/bar_napoleone_palazzo.glb?v=abc123');
+  });
+  it('dev builds keep the plain address', () => {
+    expect(worldUrl('./world/hero.json', 'dev')).toBe('./world/hero.json');
   });
 });

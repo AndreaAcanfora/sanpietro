@@ -2,6 +2,7 @@ import type * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { worldUrl } from './version';
 
 /**
  * A GLTFLoader that also reads the compressed files of the published game: meshopt geometry
@@ -18,6 +19,7 @@ let ktx2: KTX2Loader | undefined;
 
 export function gltfLoader(): GLTFLoader {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  loader.manager.setURLModifier((url) => worldUrl(url));
   if (ktx2) loader.setKTX2Loader(ktx2);
   else loaders.push(loader);
   return loader;

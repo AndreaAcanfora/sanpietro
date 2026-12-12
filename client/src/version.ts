@@ -22,6 +22,18 @@ export function reloadUrl(href: string, build: string): string {
   return url.toString();
 }
 
+/**
+ * A world-data address stamped with this build. The page and its hashed bundle refresh on a
+ * deploy, but world files keep the same names (models/bar_napoleone_palazzo.glb, hero.json,
+ * building chunks) under GitHub Pages' ten-minute cache: reloading onto a new build could
+ * still draw the previous deploy's palazzo and road. Stamping every world address with the
+ * build id makes a new deploy fetch its own data, while repeats within one build stay cached.
+ */
+export function worldUrl(url: string, build: string = BUILD_ID): string {
+  if (build === 'dev' || !/(^|\/)world\//.test(url) || url.includes('?v=')) return url;
+  return `${url}${url.includes('?') ? '&' : '?'}v=${build}`;
+}
+
 const RELOADED_FOR = 'sanpietro-reloaded-for';
 
 function reloadOnto(build: string) {

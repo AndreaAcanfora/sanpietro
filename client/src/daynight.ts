@@ -3,7 +3,7 @@ import type { Sky } from 'three/addons/objects/Sky.js';
 import { cycleAt, EL_DAY, EL_NIGHT, sunMarks, type Phase, type SunMarks } from './cycle';
 import { gameSun, romeNow } from './sun';
 import { gltfLoader } from './gltf';
-import { BASE } from './world';
+import { BASE, worldUrl } from './world';
 
 const LAT = 39.14; // Carloforte
 
@@ -257,9 +257,9 @@ async function instancedAsset(name: string, n: number, night: { value: number })
  * Each one can be moved or hidden by the editor (set). */
 export async function loadLamps(lamps: { value: number }, exclusions: { x: number; z: number; r: number }[] = []): Promise<IslandLamps> {
   const group = new THREE.Group();
-  const buf = await (await fetch(`${BASE}lamps.bin`)).arrayBuffer();
+  const buf = await (await fetch(worldUrl(`${BASE}lamps.bin`))).arrayBuffer();
   const all = new Float32Array(buf, 4, new DataView(buf).getUint32(0, true) * 3);
-  const walls = await fetch(`${BASE}lamp_walls.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null) as
+  const walls = await fetch(worldUrl(`${BASE}lamp_walls.json`)).then((r) => (r.ok ? r.json() : null)).catch(() => null) as
     { height: number; arm: number; asset: string; lamps: [number, number][];
       heads?: [number, number][]; hidden?: number[] } | null;
   const wallYaw = new Map<number, number>(walls?.lamps ?? []);
