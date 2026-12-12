@@ -32,7 +32,10 @@ def test_partenope_position():
     assert abs(partenope.META["z"] + 721.0) < 0.5
     # the promenade slab is a walkable floor (no sinking into the step) and stops short of the street
     floors = [c["floor"] for c in partenope.META["collide"] if "floor" in c]
-    assert floors and all(f[0] >= -45.7 for f in floors)
+    # south of Garibaldi only the uniform sidewalk slab floor (owner
+    # 2026-12-12: random texture strip there), nothing further south
+    assert floors and all(f[0] >= -50.5 for f in floors)
+    assert any(f[0] == -50.5 and f[2] == -45.7 for f in floors)
     # the generated palazzo underneath is hidden (no old building/texture overlapping)
     assert partenope.META["hide"]
     # the body occupies exactly the original building's footprint (OSM way 1571752587, owner

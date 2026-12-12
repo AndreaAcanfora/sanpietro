@@ -827,6 +827,17 @@ def build() -> Builder:
                             (gx1, kerb_z(gx1) + SETTS_OVERHANG),
                             (gx0, kerb_z(gx0) + SETTS_OVERHANG)],
           ROAD_TOP - 0.3, ROAD_TOP, 1.8)
+    # south/left of Via Garibaldi (owner screenshot 2026-12-12: long strip of
+    # texture placed randomly beside the road): uniform normal sidewalk slab,
+    # aligned with the road edge and the slanted kerb, no gravel strip. The
+    # ground_cut below already cuts the hero paving here; this slab is what
+    # shows instead, at the same level as the Napoleone pavement.
+    prism(stone_tex, [(-50.5, 0.0), (gx0, 0.0),
+                      (gx0, kerb_z(gx0)), (-50.5, kerb_z(-50.5))],
+          -0.24, SLAB_TOP, 2.3)
+    prism(M(B, "kerb_p", "#a79d8c", 0.95),
+          [(-50.5, kerb_z(-50.5) - 0.25), (gx0, kerb_z(gx0) - 0.25),
+           (gx0, kerb_z(gx0)), (-50.5, kerb_z(-50.5))], -0.14, 0.16, 2.3)
     def slope_box(mat, x0, x1, z0, z1, y0, y1, depth=0.3, tile=1.8):
         """box whose top slopes from y0 at z0 to y1 at z1 (inland road/kerb segments)"""
         m = box(x1 - x0, 0.4, z1 - z0, ((x0 + x1) / 2, 0.0, (z0 + z1) / 2))
@@ -1164,6 +1175,7 @@ META = {
         {"floor": [-15.2, 0.0, -8.8, round(kerb_z(-8.8) + SETTS_OVERHANG, 2)], "h": ROAD_TOP},
     ] + _napoleone_floors() + [
         {"floor": [-45.7, 0.0, -39.3, round(kerb_z(-39.3) + SETTS_OVERHANG, 2)], "h": ROAD_TOP},
+        {"floor": [-50.5, 0.0, -45.7, round(kerb_z(-45.7), 2)], "h": SLAB_TOP},  # uniform slab south of Garibaldi
         {"floor": [-45.7, -35.0, -39.3, 0.0], "h": -0.26},  # inland extension: carve under the slope
         {"deck": [-45.7, -35.0, -39.3, 0.0], "y": [0.14, -0.26], "along": "z"},
         # no floor south/left of Via Garibaldi: that sidewalk slab is removed (owner 2026-12-12)
