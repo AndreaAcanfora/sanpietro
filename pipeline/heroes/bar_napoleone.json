@@ -22,7 +22,7 @@
  "exclude": 0,
  "balcony_share": 0.0,
  "benches": false,
- "wall_lanterns": true,
+ "wall_lanterns": false,
  "lantern_points": [
   [
    3416.7,

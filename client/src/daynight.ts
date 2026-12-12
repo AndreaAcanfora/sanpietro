@@ -199,6 +199,9 @@ export class DayNight {
  * and the zebra mouths, without touching the sidewalk-corner model lamps. */
 export const NAPOLEONE_LAMP_EXCLUSIONS: { x: number; z: number; r: number }[] = [
   { x: 3454.97, z: -735.56, r: 3 }, { x: 3464.71, z: -756.28, r: 3 },
+  // generated poles standing in the side streets themselves (scene audit 2026-12-12):
+  // 235 in Via Garibaldi's sanpietrini, 281 at Via Porcile's mouth edge
+  { x: 3420.48, z: -680.09, r: 3 }, { x: 3435.3, z: -710.28, r: 3 },
   { x: 3431.2, z: -667.2, r: 7 }, { x: 3435.2, z: -676.4, r: 7 },
   { x: 3439.3, z: -685.6, r: 7 }, { x: 3443.3, z: -694.8, r: 7 },
   { x: 3447.3, z: -704.0, r: 7 }, { x: 3451.4, z: -713.2, r: 7 },

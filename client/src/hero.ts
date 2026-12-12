@@ -562,7 +562,7 @@ export class Heroes {
       // Bar Napoleone's dehors is now built by the bar_napoleone_palazzo generated model
       // (owner video 2026-12-12: 6 umbrellas in two rows, white cabinets, banner screens);
       // the hero props baked in older world releases would double it, so they are dropped.
-      if (h.id === 'bar_napoleone') h.props = [];
+      if (h.id === 'bar_napoleone') { h.props = []; h.lanterns = []; }   // the palazzo model has its own wall lanterns: the hero brackets doubled them on the facade
       // owner 2026-12-12: two rows of chain bollards stood in front of Bar
       // Napoleone; the inner/left row by the dehors (hero props, local
       // z ~10.5 in the Partenope frame) is removed, geometry and chain

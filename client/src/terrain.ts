@@ -4,6 +4,7 @@ import { Decks } from './decks';
 import * as THREE from 'three';
 import { loadTexture, uploaded } from './texload';
 import { BASE, loadHeights, worldUrl, sampleGrid, type TileInfo, type World } from './world';
+import { PAV_CUT_GLSL, pavingCuts } from './cuts';
 
 const SKIRT = 6;
 
@@ -169,6 +170,7 @@ export function detailTerrainMaterial(map: THREE.Texture, mask: THREE.Texture, l
     sh.uniforms.uMask = { value: mask };
     sh.uniforms.uLights = { value: lights };
     sh.uniforms.uNight = night;
+    Object.assign(sh.uniforms, pavingCuts);   // model paving cuts (cuts.ts): terrain under a model's slab/road is not drawn
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vTW;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvTW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
@@ -178,7 +180,9 @@ varying vec3 vTW; uniform sampler2D uMask; uniform sampler2D uLights; uniform fl
 uniform int uXN; uniform vec4 uXA[${MAX_CROSSINGS}]; uniform vec4 uXB[${MAX_CROSSINGS}];
 ${NOISE}
 ${ASPHALT}
-${SEABED}`)
+${SEABED}
+${PAV_CUT_GLSL}`)
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\nif (uPavCutN > 0 && inPavCuts(vTW.xz)) discard;`)
       .replace('#include <map_fragment>', `#include <map_fragment>
 {
   vec3 m = texture2D(uMask, vMapUv).rgb;

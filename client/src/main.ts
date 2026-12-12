@@ -9,7 +9,7 @@ import { DayNight, loadLamps, NAPOLEONE_LAMP_EXCLUSIONS } from './daynight';
 import { Heroes } from './hero';
 import type { Circle, Segment } from './colliders';
 import { Models, modelGroundCuts, modelHideBoxes, modelShapes } from './models';
-import { setPavingCuts } from './props';
+import { setPavingCuts } from './cuts';
 import { CapreraInterior } from './interior';
 import { enterLandscape, isTouch, setupTouch, toSettings } from './touch';
 import { Character } from './character';

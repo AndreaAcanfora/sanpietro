@@ -86,7 +86,7 @@ hero = {
     "exclude": 0,
     "balcony_share": 0.0,
     "benches": False,
-    "wall_lanterns": True,
+    "wall_lanterns": False,
     "lantern_points": [list(P(0.6, 0.0)), list(P(L - 0.6, 0.0))],
     "osm_names": [],
     "trees": [],

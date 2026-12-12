@@ -31,6 +31,8 @@ describe('generated poles in the Corso Cavour carriageway (Napoleone-Partenope)'
     // parking/carriageway north of Partenope (owner screenshot 2026-12-12)
     expect(excluded(3454.97, -735.56)).toBe(true);   // pole 1244
     expect(excluded(3464.71, -756.28)).toBe(true);   // pole 1245
+    expect(excluded(3420.48, -680.09)).toBe(true);   // pole 235, in Via Garibaldi
+    expect(excluded(3435.3, -710.28)).toBe(true);    // pole 281, Via Porcile mouth
   });
   it('keeps the sidewalk lamps: palazzo corners and the Partenope swan-necks', () => {
     expect(excluded(3428.3, -680.7)).toBe(false);    // Napoleone south corner
