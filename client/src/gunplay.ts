@@ -120,7 +120,9 @@ export class Gunplay {
     this.vm.traverse((o) => { o.castShadow = false; });
     this.makeUi();
     addEventListener('mousedown', (e) => {
-      if (!document.pointerLockElement) return;
+      // an indoor activity (squat/pull-up/bike/sofa) takes the shoot button even without
+      // pointer lock, so the click that asks for a repetition is never swallowed by locking
+      if (!document.pointerLockElement && !(this.actionMode && e.button === 0)) return;
       d.audio.resume();
       if (e.button === 0) this.trigger();
       if (e.button === 2) this.aimHeld = true;
