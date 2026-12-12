@@ -18,6 +18,10 @@
  *   (a glancing hit turns the car).
  * - The sea: the car floats a moment, the engine drowns, it sinks.
  *
+ * - Two-wheelers (spec.bike: the scooter and the motorcycle of assets/src/bikes.py): the same body on two tyres in line
+ *   (a narrow track), driven by the rear wheel, leaning into turns (lean: the angle that balances the turn), no roll
+ *   from the slope across.
+ *
  * Frame: the game's (x east, y up, z south); yaw as the player's (0 faces north, forward = (-sin, -cos)).
  * In the body's frame x is forward and y to the left; positive yaw rate turns left; positive steer turns left.
  */
@@ -26,10 +30,20 @@ export interface CarSpec {
   kind: string; L: number; W: number; H: number; wheelbase: number; front_overhang: number; track: number;
   wheel_radius: number; clearance: number; mass: number; torque: number; torque_rpm: number; power: number;
   gears: number[]; final: number; redline: number;
-  wheels: Record<'wheel_fl' | 'wheel_fr' | 'wheel_rl' | 'wheel_rr', [number, number, number]>;
+  /** the wheels' centres by node: a car's wheel_fl, wheel_fr, wheel_rl, wheel_rr; a two-wheeler's wheel_f, wheel_r */
+  wheels: Record<string, [number, number, number]>;
   seat: [number, number, number]; eye: [number, number, number]; stand: [number, number, number];
   hinge: [number, number, number]; handle: [number, number, number]; door_open: number; steer: { centre: [number, number, number]; radius: number };
   exhaust: [number, number, number]; headlights: [number, number, number][];
+  /** cylinders of the engine (its note: audio.ts); four when not given */
+  cylinders?: number;
+  /** a two-wheeler (assets/src/bikes.py) and what only it has: the lean on its side stand when parked (rad, to the
+   * left), the grips (at rest, left and right), the ignition key, the side stand's pivot, the axis it folds up about
+   * and by how much (rad) */
+  bike?: boolean; lean?: number; grips?: [number, number, number][]; key?: [number, number, number];
+  /** how it is sat on (steal.ts bikeStyle): 'scooter' upright, the feet forward on the floorboard; 'moto' on the pegs */
+  ride?: 'scooter' | 'moto';
+  stand_pivot?: [number, number, number]; stand_axis?: [number, number, number]; stand_up?: number;
 }
 
 /** what the driver does: pedals 0..1 (accelerator, brake), steering -1 (right) .. 1 (left), handbrake */
@@ -59,6 +73,8 @@ const REVERSE_RATIO = 3.55;
 const CG_HEIGHT = 0.52;
 const STEP_MAX = 0.3;            // the highest step the wheels climb (m)
 const MAX_STEER = 0.6;           // wheel lock at a standstill, rad (34 degrees)
+const LEAN_MAX = 0.8;            // a two-wheeler leans at most this much into a turn, rad (46 degrees)
+const TURN_G = 0.9;              // and turns at most this hard, in g (leant over by about 42 degrees)
 
 /** torque of the engine at rpm, as a share of its peak: rising to the peak's rpm, down to three quarters of it at the
  * rev limit (a small petrol engine; a turbo one peaks low and stays flat) */
@@ -114,6 +130,8 @@ export class Car {
   slopePitch = 0; slopeRoll = 0; leanPitch = 0; leanRoll = 0;
   /** rolling angle of the front and rear wheels (rad) */
   spinF = 0; spinR = 0;
+  /** a two-wheeler's lean into the turn (rad, + to the left) */
+  lean = 0;
   /** accelerations in the body frame (m/s^2), for the springs and the load transfer */
   ax = 0; ay = 0;
   private acc = 0;
@@ -176,7 +194,8 @@ export class Car {
   private slope(g: number[]) {
     const s = this.spec;
     this.slopePitch = Math.atan2((g[0] + g[1]) / 2 - (g[2] + g[3]) / 2, s.wheelbase);
-    this.slopeRoll = Math.atan2((g[0] + g[2]) / 2 - (g[1] + g[3]) / 2, s.track);
+    // on two wheels in line nothing rolls it across the slope (the rider keeps it upright)
+    this.slopeRoll = s.bike ? 0 : Math.atan2((g[0] + g[2]) / 2 - (g[1] + g[3]) / 2, s.track);
   }
 
   /** rpm of the engine if the clutch were closed, at the current speed and gear */
@@ -206,7 +225,9 @@ export class Car {
     const throttle = this.engine === 'on' ? (rev ? c.brake : c.accel) : 0;
     let brake = rev ? c.accel : c.brake;
     // ---- steering: quick at low speed, less lock and slower at speed
-    const lock = Math.max(0.1, MAX_STEER / (1 + (speed / 17) ** 2));
+    let lock = Math.max(0.1, MAX_STEER / (1 + (speed / 17) ** 2));
+    // a two-wheeler is turned by leaning it: past walking pace no tighter than the tyres hold leant over (TURN_G)
+    if (s.bike && speed > 1) lock = Math.min(lock, Math.atan((s.wheelbase * TURN_G * G) / (speed * speed)));
     const want = c.steer * lock;
     const rate = (Math.abs(want) < Math.abs(this.steer) ? 3.2 : 2.0) * (1 / (1 + speed / 30));
     this.steer += Math.max(-rate * H, Math.min(rate * H, want - this.steer));
@@ -269,10 +290,12 @@ export class Car {
     if (bR > 0.92 * gripR) { bR = 0.92 * gripR; this.abs = this.abs || speed > 2; }
     const sgn = (v: number) => (v > 0 ? 1 : v < 0 ? -1 : 0);
     const fade = (v: number) => Math.min(1, Math.abs(v) / 0.4);        // brakes and rolling fade out at a standstill
-    let FxF = drive - (bF * fade(fLong) + CRR * fzF) * sgn(fLong);
-    // the front tyres can only pass on so much: past it they spin
-    this.spin = Math.abs(drive) > gripF * 0.98 && ground;
-    if (this.spin) FxF = sgn(drive) * MU_SLIDE * fzF - (bF * fade(fLong)) * sgn(fLong);
+    // a car drives its front wheels, a two-wheeler its rear one
+    const rwd = !!s.bike, driveF = rwd ? 0 : drive, driveR = rwd ? drive : 0;
+    let FxF = driveF - (bF * fade(fLong) + CRR * fzF) * sgn(fLong);
+    // the driven tyres can only pass on so much: past it they spin
+    this.spin = Math.abs(drive) > (rwd ? gripR : gripF) * 0.98 && ground;
+    if (this.spin && !rwd) FxF = sgn(drive) * MU_SLIDE * fzF - (bF * fade(fLong)) * sgn(fLong);
     let FyF = -gripF * lateralShare(aF, 18);
     if (FxF * FxF + FyF * FyF > gripF * gripF) FyF = sgn(FyF) * Math.sqrt(Math.max(0, gripF * gripF - FxF * FxF));
     let FxR: number, FyR: number;
@@ -281,7 +304,8 @@ export class Car {
       FxR = (-MU_SLIDE * fzR * rLong) / rearSpeed; FyR = (-MU_SLIDE * fzR * rLat) / rearSpeed;
     } else {
       if (c.handbrake) bR = Math.max(bR, 0.9 * gripR);
-      FxR = -(bR * fade(rLong) + CRR * fzR) * sgn(rLong);
+      FxR = driveR - (bR * fade(rLong) + CRR * fzR) * sgn(rLong);
+      if (this.spin && rwd) FxR = sgn(drive) * MU_SLIDE * fzR - (bR * fade(rLong)) * sgn(rLong);
       FyR = -gripR * lateralShare(aR, 19);
       if (FxR * FxR + FyR * FyR > gripR * gripR) FyR = sgn(FyR) * Math.sqrt(Math.max(0, gripR * gripR - FxR * FxR));
     }
@@ -361,13 +385,19 @@ export class Car {
     // ---- what the game shows and plays
     const over = (a: number) => Math.max(0, Math.min(1, (Math.abs(a) - 0.12) / 0.25));
     const v = Math.hypot(this.vx, this.vy);
-    this.slideF = ground ? Math.max(over(aF) * Math.min(1, v / 5), this.spin ? 0.8 : 0) : 0;
-    this.slideR = ground ? Math.max(over(aR) * Math.min(1, v / 5), c.handbrake && rearSpeed > 2 ? 0.9 : 0) : 0;
+    this.slideF = ground ? Math.max(over(aF) * Math.min(1, v / 5), this.spin && !rwd ? 0.8 : 0) : 0;
+    this.slideR = ground ? Math.max(over(aR) * Math.min(1, v / 5), c.handbrake && rearSpeed > 2 ? 0.9 : 0, this.spin && rwd ? 0.8 : 0) : 0;
     this.slide = Math.max(this.slideF, this.slideR);
     this.braking = c.brake > 0.05 && !rev || c.accel > 0.05 && rev;
     this.reversing = rev;
-    this.spinF += ((this.spin ? Math.sign(drive) * 25 : fLong) / s.wheel_radius) * H;
-    this.spinR += (c.handbrake ? 0 : rLong / s.wheel_radius) * H;
+    this.spinF += ((this.spin && !rwd ? Math.sign(drive) * 25 : fLong) / s.wheel_radius) * H;
+    this.spinR += (c.handbrake ? 0 : (this.spin && rwd ? Math.sign(drive) * 25 : rLong) / s.wheel_radius) * H;
+    // two wheels: leaning in as far as balances the turn (the speed times the turn's rate against gravity), less
+    // in the air, upright at a standstill
+    if (rwd) {
+      const want = ground ? Math.max(-LEAN_MAX, Math.min(LEAN_MAX, Math.atan2(this.vx * this.r, G))) : this.lean * 0.98;
+      this.lean += (want - this.lean) * Math.min(1, H * 9);
+    }
     // the body leans on its springs: nose down braking, up accelerating, outwards in turns
     const k = Math.min(1, H * 7);
     this.leanPitch += (Math.max(-0.05, Math.min(0.05, this.ax * 0.006)) - this.leanPitch) * k;

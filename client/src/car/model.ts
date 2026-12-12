@@ -40,7 +40,8 @@ export function carClass(kind: string): Promise<CarClass> {
   return p;
 }
 
-/** what a model shows besides where it is: the lights, the door, the steering wheel, the wheels */
+/** what a model shows besides where it is: the lights, the door, the steering wheel, the wheels (a two-wheeler: the
+ * handlebar, its side stand and its lean on it) */
 export interface CarLook {
   /** dipped beams (and the tail lights) */
   lights: boolean; brake: boolean; reverse: boolean;
@@ -52,6 +53,9 @@ export interface CarLook {
   steer: number; spinF: number; spinR: number;
   /** the steering wheel's turn (rad, + left) */
   wheel: number;
+  /** a two-wheeler's side stand, 1 down .. 0 folded up, and how far it leans on it, 0 upright .. 1 (spec.lean): both
+   * 1 (parked) when not given */
+  stand?: number; lean?: number;
 }
 export const STILL: CarLook = { lights: false, brake: false, reverse: false, hazard: false, door: 0, doorR: 0, steer: 0, spinF: 0, spinR: 0, wheel: 0 };
 
@@ -96,38 +100,7 @@ export class CarModel {
     this.doors = { l: this.root.getObjectByName('door_l'), r: this.root.getObjectByName('door_r') };
     this.glass = { l: this.root.getObjectByName('glass_driver'), r: this.root.getObjectByName('glass_passenger') };
     this.steering = this.root.getObjectByName('steer');
-    const env = carEnvironment();
-    const night = lamps;
-    const reflect = (m: THREE.MeshStandardMaterial, k: number) => {
-      m.envMap = env;
-      Object.defineProperty(m, 'envMapIntensity', { get: () => k * (1 - 0.85 * night.value), set: () => {}, configurable: true });
-    };
-    const made = new Map<THREE.Material, THREE.Material>();
-    this.root.traverse((o) => {
-      const mesh = o as THREE.Mesh;
-      if (!mesh.isMesh) return;
-      const old = mesh.material as THREE.MeshStandardMaterial;
-      let m = made.get(old) as THREE.MeshStandardMaterial | undefined;
-      if (!m) {
-        if (old.name === 'car_paint') {
-          const p = new THREE.MeshPhysicalMaterial({ name: old.name, color: new THREE.Color(colour), roughness: 0.42, metalness: 0.05,
-            clearcoat: 0.7, clearcoatRoughness: 0.08 });
-          reflect(p, 0.4);
-          this.paint = p; m = p;
-        } else if (old.name === 'car_glass') {
-          m = new THREE.MeshStandardMaterial({ name: old.name, color: 0x1a2026, roughness: 0.05, metalness: 0.1, transparent: true,
-            opacity: 0.38, depthWrite: false, side: THREE.DoubleSide });
-          reflect(m, 0.9);
-        } else {
-          m = old.clone();
-          if (old.name in LIGHT) { this.lights.set(old.name as LightName, m); m.emissive = new THREE.Color(0, 0, 0); }
-          if (['car_headlight', 'car_headlight_inner', 'car_rim', 'car_trim_black'].includes(old.name)) reflect(m, old.name === 'car_trim_black' ? 0.15 : 0.5);
-        }
-        made.set(old, m);
-      }
-      mesh.material = m;
-      if (old.name === 'car_glass') { mesh.castShadow = false; mesh.renderOrder = 2; }
-    });
+    ({ paint: this.paint, lights: this.lights } = dress(this.root, colour, lamps));
   }
 
   set colour(c: string) { this.paint?.color.set(c); }
@@ -146,16 +119,7 @@ export class CarModel {
   }
 
   look(l: CarLook) {
-    const night = this.lamps.value;
-    const glow = (n: LightName, k: number) => {
-      const m = this.lights.get(n);
-      if (m) m.emissive.copy(LIGHT[n]).multiplyScalar(k);
-    };
-    glow('car_headlight', l.lights ? 2.2 : 0);
-    glow('car_headlight_inner', l.lights ? 1.6 : 0);
-    glow('car_tail_light', l.brake ? 3 : l.lights ? 0.9 + 0.4 * night : 0);
-    glow('car_reverse', l.reverse ? 2.2 : 0);
-    glow('car_indicator', l.hazard ? 2.6 : 0);
+    glowAll(this.lights, l, this.lamps.value);
     const open = THREE.MathUtils.degToRad(this.spec.door_open);
     if (this.doors.l) this.doors.l.rotation.y = -open * THREE.MathUtils.clamp(l.door, 0, 1);
     if (this.doors.r) this.doors.r.rotation.y = open * THREE.MathUtils.clamp(l.doorR ?? 0, 0, 1);
@@ -200,10 +164,167 @@ export class CarModel {
   /** the frame of the leaning body (seat, steering wheel, doors) */
   get inner(): THREE.Object3D { return this.shell.children[0]; }
 
-  dispose() {
-    this.root.removeFromParent();
-    const mats = new Set<THREE.Material>();                     // this car's own materials (the geometry is the class's)
-    this.root.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) mats.add(m); });
-    for (const m of mats) m.dispose();
+  dispose() { disposeModel(this.root); }
+}
+
+/**
+ * The materials of a model of a class: its own (the geometry stays the class's), the paint of its colour with a clear
+ * coat, see-through glass, the lights ready to light up (their emissive at 0), reflections fading at night.
+ */
+function dress(root: THREE.Object3D, colour: string, night: { value: number }) {
+  const env = carEnvironment();
+  const reflect = (m: THREE.MeshStandardMaterial, k: number) => {
+    m.envMap = env;
+    Object.defineProperty(m, 'envMapIntensity', { get: () => k * (1 - 0.85 * night.value), set: () => {}, configurable: true });
+  };
+  const made = new Map<THREE.Material, THREE.Material>();
+  const lights = new Map<LightName, THREE.MeshStandardMaterial>();
+  let paint: THREE.MeshPhysicalMaterial | undefined;
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const old = mesh.material as THREE.MeshStandardMaterial;
+    let m = made.get(old) as THREE.MeshStandardMaterial | undefined;
+    if (!m) {
+      if (old.name === 'car_paint') {
+        const p = new THREE.MeshPhysicalMaterial({ name: old.name, color: new THREE.Color(colour), roughness: 0.42, metalness: 0.05,
+          clearcoat: 0.7, clearcoatRoughness: 0.08 });
+        reflect(p, 0.4);
+        paint = p; m = p;
+      } else if (old.name === 'car_glass') {
+        m = new THREE.MeshStandardMaterial({ name: old.name, color: 0x1a2026, roughness: 0.05, metalness: 0.1, transparent: true,
+          opacity: 0.38, depthWrite: false, side: THREE.DoubleSide });
+        reflect(m, 0.9);
+      } else {
+        m = old.clone();
+        if (old.name in LIGHT) { lights.set(old.name as LightName, m); m.emissive = new THREE.Color(0, 0, 0); }
+        if (['car_headlight', 'car_headlight_inner', 'car_rim', 'car_trim_black'].includes(old.name)) reflect(m, old.name === 'car_trim_black' ? 0.15 : 0.5);
+      }
+      made.set(old, m);
+    }
+    mesh.material = m;
+    if (old.name === 'car_glass') { mesh.castShadow = false; mesh.renderOrder = 2; }
+  });
+  return { paint, lights };
+}
+
+/** the lights as a look wants them */
+function glowAll(lights: Map<LightName, THREE.MeshStandardMaterial>, l: CarLook, night: number) {
+  const glow = (n: LightName, k: number) => {
+    const m = lights.get(n);
+    if (m) m.emissive.copy(LIGHT[n]).multiplyScalar(k);
+  };
+  glow('car_headlight', l.lights ? 2.2 : 0);
+  glow('car_headlight_inner', l.lights ? 1.6 : 0);
+  glow('car_tail_light', l.brake ? 3 : l.lights ? 0.9 + 0.4 * night : 0);
+  glow('car_reverse', l.reverse ? 2.2 : 0);
+  glow('car_indicator', l.hazard ? 2.6 : 0);
+}
+
+function disposeModel(root: THREE.Object3D) {
+  root.removeFromParent();
+  const mats = new Set<THREE.Material>();                       // this model's own materials (the geometry is the class's)
+  root.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) mats.add(m); });
+  for (const m of mats) m.dispose();
+}
+
+/**
+ * One two-wheeler drawn in full (assets/src/bikes.py): the one being ridden, or left somewhere. Its paint, its lights
+ * that light up, the handlebar turning about the raked steering axis with the front wheel, the wheels rolling, the
+ * side stand folding up, and the lean: into a turn (place's roll, the whole bike about the line of its tyres) and on
+ * its side stand (look's lean, the bike alone: the rider, in `inner`, stands upright beside it).
+ */
+export class BikeModel {
+  root = new THREE.Group();
+  /** the rider's frame: the bike's place, its slope and its lean into turns, not its lean on the stand */
+  private frame = new THREE.Group();
+  /** the bike itself, leaning on its stand about the line of the tyres */
+  private tilt = new THREE.Group();
+  private fork?: THREE.Object3D;
+  private wheelF?: THREE.Object3D;
+  private wheelR?: THREE.Object3D;
+  private stand?: THREE.Object3D;
+  private lights: Map<LightName, THREE.MeshStandardMaterial>;
+  private paint?: THREE.MeshPhysicalMaterial;
+  /** the grips (left, right) and the key in the frame of the fork and of the bike */
+  private grips: THREE.Vector3[] = [];
+  private key: THREE.Vector3;
+  private standAxis: THREE.Vector3;
+  readonly spec: CarSpec;
+  /** cars only: a two-wheeler has no doors nor windows */
+  doors: Partial<Record<Side, THREE.Object3D>> = {};
+
+  constructor(cls: CarClass, colour: string, private lamps: { value: number }) {
+    const s = (this.spec = cls.spec);
+    const scene = cls.scene.clone(true);
+    this.root.add(this.frame);
+    this.frame.add(this.tilt);
+    for (const n of ['body', 'fork_axis', 'wheel_r', 'stand']) { const o = scene.getObjectByName(n); if (o) this.tilt.add(o); }
+    this.fork = this.tilt.getObjectByName('fork');
+    this.wheelF = this.tilt.getObjectByName('wheel_f');
+    this.wheelR = this.tilt.getObjectByName('wheel_r');
+    this.stand = this.tilt.getObjectByName('stand');
+    this.standAxis = new THREE.Vector3(...(s.stand_axis ?? [1, 0, 0])).normalize();
+    this.key = new THREE.Vector3(...(s.key ?? s.steer.centre));
+    // the grips into the fork's frame (built with the handlebar straight)
+    this.root.updateMatrixWorld(true);
+    const toFork = this.fork ? this.fork.matrixWorld.clone().invert() : new THREE.Matrix4();
+    for (const g of s.grips ?? [s.handle, s.handle]) this.grips.push(new THREE.Vector3(...g).applyMatrix4(toFork));
+    ({ paint: this.paint, lights: this.lights } = dress(this.root, colour, lamps));
   }
+
+  set colour(c: string) { this.paint?.color.set(c); }
+  /** cars only (a broken window) */
+  set smashed(_mask: number) { /* no glass */ }
+
+  /** place it: its middle on the ground at (x, y, z), yaw, the slope under it (rad, nose up) and its roll (left side
+   * up: minus its lean into a turn) */
+  place(x: number, y: number, z: number, yaw: number, pitch = 0, roll = 0) {
+    this.root.position.set(x, y, z);
+    this.root.rotation.set(pitch, yaw, -roll, 'YXZ');
+  }
+
+  look(l: CarLook) {
+    glowAll(this.lights, l, this.lamps.value);
+    this.tilt.rotation.z = (this.spec.lean ?? 0) * THREE.MathUtils.clamp(l.lean ?? 1, 0, 1);
+    if (this.fork) this.fork.rotation.y = l.steer;
+    this.wheelF?.rotation.set(-l.spinF, 0, 0);
+    this.wheelR?.rotation.set(-l.spinR, 0, 0);
+    if (this.stand) this.stand.quaternion.setFromAxisAngle(this.standAxis, (this.spec.stand_up ?? 0) * (1 - THREE.MathUtils.clamp(l.stand ?? 1, 0, 1)));
+  }
+
+  /** a point of the bike's frame (the rider's: upright) in the world (after place()) */
+  toWorld(p: readonly number[], out = new THREE.Vector3()): THREE.Vector3 {
+    this.root.updateMatrixWorld(true);
+    return out.set(p[0], p[1], p[2]).applyMatrix4(this.frame.matrixWorld);
+  }
+
+  /** a hand's target in the world (after place() and look()): on its grip of the handlebar (as it is turned and
+   * leaning), the palm over the grip and a little forward, the thumb round it towards the middle; the right hand at
+   * the ignition key ('column'). The other grips of a car (the door's) are the grips too */
+  hold(g: Grip, side: 'l' | 'r', _wheel = 0, _door: Side = 'l'): HandTarget {
+    this.root.updateMatrixWorld(true);
+    if (g === 'column') return { wrist: this.key.clone().applyMatrix4(this.tilt.matrixWorld).add(new THREE.Vector3(0, 0.03, 0.05).applyQuaternion(this.frame.getWorldQuaternion(new THREE.Quaternion()))) };
+    const i = side === 'l' ? 0 : 1, sg = side === 'l' ? -1 : 1;
+    const m = (this.fork ?? this.tilt).matrixWorld;
+    const at = this.grips[i].clone().applyMatrix4(m);
+    const q = (this.fork ?? this.tilt).getWorldQuaternion(new THREE.Quaternion());
+    // in the bike's frame: x right, y up, z back; the palm faces down and forward onto the grip
+    const palm = new THREE.Vector3(0, -0.75, -0.66).normalize().applyQuaternion(q);
+    const thumb = new THREE.Vector3(-sg, 0, 0).applyQuaternion(q);
+    const wrist = at.clone().addScaledVector(palm, -0.06);
+    return { wrist, bar: { at, palm, thumb, radius: 0.02 } };
+  }
+
+  /** the rider's frame (seat, eye, where one stands beside it) */
+  get inner(): THREE.Object3D { return this.frame; }
+
+  dispose() { disposeModel(this.root); }
+}
+
+/** a car or a two-wheeler, as the game handles them */
+export type VehicleModel = CarModel | BikeModel;
+/** the model of a class: a two-wheeler's (spec.bike) or a car's */
+export function makeModel(cls: CarClass, colour: string, lamps: { value: number }): VehicleModel {
+  return cls.spec.bike ? new BikeModel(cls, colour, lamps) : new CarModel(cls, colour, lamps);
 }

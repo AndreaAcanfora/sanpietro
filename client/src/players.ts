@@ -6,7 +6,7 @@ import { MAX_HP, REGEN_DELAY, REGEN_RATE, RELOAD, type Target } from './combat';
 import { MUZZLE, pistol } from './weapon';
 import { characterById, characterUrl, loadTemplate, type CharacterTemplate } from './characters';
 import type { PlayerInfo, PoseMsg } from './sync';
-import { carClass, CarModel } from './car/model';
+import { carClass, makeModel, type VehicleModel } from './car/model';
 import { rider, STEP, type CarPose, type Step } from './car/steal';
 import { passengerClip, passengerRoot, type RidePose } from './car/seats';
 import type { Fleet } from './car/fleet';
@@ -14,7 +14,7 @@ import { Track, type CarAt } from './interp';
 
 /** another player's car while they steal it, drive it or get out: its model, where their poses put it (interp.ts) */
 interface RemoteCar {
-  id: string; kind: string; model?: CarModel; loading?: boolean;
+  id: string; kind: string; model?: VehicleModel; loading?: boolean;
   cur: { x: number; y: number; z: number; yaw: number };
   /** the step's time, run on between poses */
   t: number; last: CarPose; spinF: number; spinR: number;
@@ -159,7 +159,7 @@ export class RemotePlayers {
       c.loading = true;
       carClass(cp.k).then((cls) => {
         if (r.car !== c || this.list.get(r.id) !== r) return;
-        c.model = new CarModel(cls, cp.col, this.lamps);
+        c.model = makeModel(cls, cp.col, this.lamps);
         this.group.add(c.model.root);
       }).catch((e) => console.warn('car', cp.k, e));
     }
@@ -176,11 +176,11 @@ export class RemotePlayers {
     const hips = r.t?.hips ?? [0, 0.95, 0];
     // where they stand by the door: closer to it than the class's stand point between cars side by side (drive.ts)
     const near = cp.sg < 0.55 ? { ...s, stand: [s.stand[0] + 0.55 - cp.sg, s.stand[1], s.stand[2]] as [number, number, number] } : s;
-    const rr = rider(near, hips, step, step === STEP.drive || step === STEP.crank ? Math.min(c.t, 2) : c.t, cp.sd === 1 ? 'r' : 'l');
+    const rr = rider(near, hips, step, step === STEP.drive || step === STEP.crank ? Math.min(c.t, 2) : c.t, cp.sd === 1 ? 'r' : 'l', cp.v);
     const wheel = cp.sw * 2.1;
     m.look({ lights: !!(cp.l & 1), brake: !!(cp.l & 2), reverse: !!(cp.l & 4), hazard: !!(cp.l & 8) && blink(),
       door: rr.side === 'l' ? rr.door : 0, doorR: rr.side === 'r' ? rr.door : 0,
-      steer: cp.w, spinF: c.spinF, spinR: c.spinR, wheel });
+      steer: cp.w, spinF: c.spinF, spinR: c.spinR, wheel, stand: rr.stand, lean: rr.lean });
     m.root.updateMatrixWorld(true);
     if (!r.model || !r.anim) return true;
     const mat = new THREE.Matrix4().compose(new THREE.Vector3(...rr.pos), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rr.yaw),

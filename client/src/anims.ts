@@ -358,14 +358,16 @@ export function extraClips(model: THREE.Object3D): THREE.AnimationClip[] {
     const d = 0.5 - 0.5 * Math.cos(u * Math.PI * 2);   // 0 bar over chest, 1 bar on chest
     return lie(-92 + 57 * d, 30 + 8 * d, -10 - 85 * d);
   }), 2.0));
-  clips.push(...carClips(rest, A));
+  clips.push(...carClips(rest, A), ...bikeClips(rest, A));
   return clips;
 }
 
 // ------------------------------------------------------------------------------------------------ cars
 /** the car clips and their lengths (s); the game sets their time (car/drive.ts), they do not play by themselves */
 export const CAR_CLIPS = { car_smash: 1.1, car_open: 0.9, car_enter: 1.3, car_sit: 1, car_close: 0.7, car_hotwire: 2.4, car_slide: 1.5,
-  car_smash_r: 1.1, car_open_r: 0.9, car_enter_r: 1.3, car_sit_r: 1, car_close_r: 0.7 } as const;
+  car_smash_r: 1.1, car_open_r: 0.9, car_enter_r: 1.3, car_sit_r: 1, car_close_r: 0.7,
+  // two-wheelers (car/steal.ts): off the stand, on, the key, riding; a scooter's and a motorcycle's
+  bike_unstand: 1.3, scooter_mount: 1.3, scooter_key: 0.9, scooter_ride: 1, moto_mount: 1.3, moto_key: 0.9, moto_ride: 1 } as const;
 export type CarClip = keyof typeof CAR_CLIPS;
 /** the strike of the elbow on the window, s into car_smash */
 export const SMASH_AT = 0.45;
@@ -466,6 +468,79 @@ export function carClips(rest: Map<string, Rest>, A: number): THREE.AnimationCli
   for (const name of ['car_smash', 'car_open', 'car_enter', 'car_sit', 'car_close'] as const) {
     const mk = keys.get(name)!.map((k) => ({ t: k.t, pose: mirrorPose(k.pose), hips: k.hips && [-k.hips[0], k.hips[1], k.hips[2]] as [number, number, number] }));
     out.push(buildClip(rest, `${name}_r`, mk, CAR_CLIPS[`${name}_r`]));
+  }
+  return out;
+}
+
+/**
+ * On a scooter or a motorcycle (car/steal.ts), from its left, for the shared rig (axes as above); the game moves the
+ * body (its root from beside the bike to the seat), puts the hands on the grips and the key and moves the bike:
+ * - bike_unstand: standing beside it turned to the bars, bent over to the grips, pushing the bike up off its side
+ *   stand (the hips over towards it), the right foot out under it kicking the stand up and back (played backwards
+ *   to put it down);
+ * - <style>_mount: bent over the bars, the right leg swung back and high over the seat, down on the other side and
+ *   seated, the left foot on the ground (backwards to get off);
+ * - <style>_key: seated, the right hand off the grip down to the key, turning it, back to the grip;
+ * - <style>_ride: seated, from the left foot on the ground (t 0, stopped) to both feet up (t 1, riding).
+ * The styles: 'scooter' upright, the thighs level and the feet forward on the floorboard; 'moto' leaning to the
+ * bars, the knees bent hard to the pegs under the seat and in against the tank.
+ */
+export function bikeClips(rest: Map<string, Rest>, A: number): THREE.AnimationClip[] {
+  const out: THREE.AnimationClip[] = [];
+  const add = (name: CarClip, k: Key[]) => out.push(buildClip(rest, name, k, CAR_CLIPS[name]));
+  // standing beside the bike, bent over and turned to the bars, the arms out to the grips (the hands are put on them)
+  const beside: Pose = {
+    Spine02: [['x', 18], ['y', -12], ['z', 6]], Spine01: [['x', 12], ['y', -8], ['z', 4]], neck: [['x', -6]], Head: [['x', 4], ['y', 6]],
+    LeftArm: [['z', -A + 20], ['x', -48]], LeftForeArm: [['x', -40]], RightArm: [['z', A - 34], ['x', -62]], RightForeArm: [['x', -16]],
+    LeftUpLeg: [['x', -6], ['z', 3]], LeftLeg: [['x', 10]], RightUpLeg: [['x', -10], ['z', -4]], RightLeg: [['x', 14]],
+  };
+  // pushing the bike up: the legs braced, the body over towards it
+  const push: Pose = { ...beside, Spine02: [['x', 14], ['y', -12], ['z', 12]], Spine01: [['x', 10], ['y', -8], ['z', 6]],
+    LeftUpLeg: [['x', -12], ['z', 6]], LeftLeg: [['x', 18]], RightUpLeg: [['x', 4], ['z', -2]], RightLeg: [['x', 8]] };
+  // the right foot out under the bike (in front of the stand's foot), then kicking it back and up
+  const reach: Pose = { ...push, RightUpLeg: [['x', -22], ['z', -20]], RightLeg: [['x', 26]], RightFoot: [['x', -10]],
+    LeftUpLeg: [['x', -8], ['z', 6]], LeftLeg: [['x', 16]] };
+  const kick: Pose = { ...push, RightUpLeg: [['x', 16], ['z', -16]], RightLeg: [['x', 34]], RightFoot: [['x', 16]],
+    LeftUpLeg: [['x', -8], ['z', 6]], LeftLeg: [['x', 16]] };
+  add('bike_unstand', [
+    { t: 0, pose: {} }, { t: 0.32, pose: beside }, { t: 0.72, pose: push, hips: [-0.04, -0.02, 0] }, { t: 0.82, pose: reach, hips: [-0.04, -0.02, 0] },
+    { t: 0.97, pose: kick, hips: [-0.03, -0.02, 0] }, { t: 1.12, pose: push, hips: [-0.02, -0.01, 0] }, { t: 1.3, pose: beside },
+  ]);
+  for (const style of ['scooter', 'moto'] as const) {
+    const moto = style === 'moto';
+    // riding, both feet up: the scooter's upright, the feet forward; the motorcycle's leaning to the bars, the feet back
+    const ride: Pose = moto ? {
+      Spine01: [['x', 14]], Spine02: [['x', 14]], neck: [['x', -14]], Head: [['x', -10]],
+      LeftUpLeg: [['x', -62], ['z', 10]], RightUpLeg: [['x', -62], ['z', -10]], LeftLeg: [['x', 112]], RightLeg: [['x', 112]],
+      LeftFoot: [['x', -16]], RightFoot: [['x', -16]],
+      LeftArm: [['z', -A + 20], ['x', -58]], RightArm: [['z', A - 20], ['x', -58]], LeftForeArm: [['x', -28]], RightForeArm: [['x', -28]],
+    } : {
+      Hips: [['x', -4]], Spine01: [['x', 6]], Spine02: [['x', 6]], neck: [['x', -2]], Head: [['x', 0]],
+      LeftUpLeg: [['x', -76], ['z', 8]], RightUpLeg: [['x', -76], ['z', -8]], LeftLeg: [['x', 82]], RightLeg: [['x', 82]],
+      LeftFoot: [['x', -4]], RightFoot: [['x', -4]],
+      LeftArm: [['z', -A + 18], ['x', -48]], RightArm: [['z', A - 18], ['x', -48]], LeftForeArm: [['x', -34]], RightForeArm: [['x', -34]],
+    };
+    // stopped: the left foot down beside the bike
+    const stop: Pose = { ...ride, LeftUpLeg: [['x', -12], ['z', 15]], LeftLeg: [['x', 12]], LeftFoot: [['x', 2]] };
+    add(`${style}_ride`, [{ t: 0, pose: stop }, { t: 1, pose: ride }]);
+    // getting on: over the bars, the right leg back and up over the seat, down the other side, seated
+    const lean: Pose = { ...beside, Spine02: [['x', 30], ['y', -8], ['z', 4]], Spine01: [['x', 14], ['y', -4]],
+      LeftUpLeg: [['x', -10], ['z', 4]], LeftLeg: [['x', 16]], RightUpLeg: [['x', 26], ['z', -30]], RightLeg: [['x', 64]], RightFoot: [['x', 20]] };
+    const over: Pose = { ...lean, Spine02: [['x', 26], ['y', -2], ['z', -4]], Spine01: [['x', 12]],
+      LeftUpLeg: [['x', -8], ['z', 6]], LeftLeg: [['x', 14]], RightUpLeg: [['x', 6], ['z', -78]], RightLeg: [['x', 86]], RightFoot: [['x', 10]] };
+    const down: Pose = { ...ride, LeftUpLeg: [['x', -14], ['z', 12]], LeftLeg: [['x', 14]], LeftFoot: [['x', 2]],
+      RightUpLeg: [['x', -36], ['z', -26]], RightLeg: [['x', 48]], Spine02: [['x', 16]], Spine01: [['x', 10]] };
+    add(`${style}_mount`, [
+      { t: 0, pose: beside }, { t: 0.38, pose: lean, hips: [0, 0.02, 0] }, { t: 0.72, pose: over, hips: [0, 0.07, 0] },
+      { t: 1.0, pose: down, hips: [0, 0.03, 0] }, { t: 1.3, pose: stop },
+    ]);
+    // the key: the right hand down to it (put there by the game), the wrist turned, back up to the grip
+    const toKey: Pose = { ...stop, Spine02: [['x', (moto ? 14 : 6) + 8], ['y', 6]], Head: [['x', 14]],
+      RightArm: [['z', A - 10], ['x', -36], ['y', 8]], RightForeArm: [['x', -56]], RightHand: [['x', 10]] };
+    const turned: Pose = { ...toKey, RightHand: [['x', 10], ['z', -50]] };
+    add(`${style}_key`, [
+      { t: 0, pose: stop }, { t: 0.3, pose: toKey }, { t: 0.42, pose: turned }, { t: 0.56, pose: turned }, { t: 0.72, pose: toKey }, { t: 0.9, pose: stop },
+    ]);
   }
   return out;
 }

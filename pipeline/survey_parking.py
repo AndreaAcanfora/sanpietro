@@ -17,10 +17,18 @@ Three kinds of cars:
   the town's centre). Classes and colours are drawn at random with a fixed seed, in the
   shares of the cars seen in the photos (city cars, superminis, small crossovers; white, grey and silver first).
 
+Two-wheelers (assets/src/bikes.py): far fewer than the cars. About one place in BIKE_EVERY along the streets (picked
+by the car's id, so the same ones every time) holds one or two scooters or motorcycles instead of the car, square to
+the kerb as they park in town: the rear wheel 25 cm from the kerb, the nose out to the street, side by side. Not where
+the ground climbs steeply under them or ahead of the nose (a bank across a narrow street: the rider could not get
+away; the car stays): that is read from the terrain (the 1 m DTM, or the published world's tiles).
+
 These are generic cars where cars usually park, not a record of any real car. The game lets the player steal and
 drive them (client/src/car).
 
 Needs the raw DBGT layers (data/raw/dbgt, `make fetch`). Run: .venv/bin/python pipeline/survey_parking.py
+(`--bikes`: only put the two-wheelers into the cars of the file as it is, without the raw layers; both need the
+terrain: `make world-release` is enough)
 """
 from __future__ import annotations
 
@@ -46,6 +54,18 @@ SIZES = {"tonda": (3.57, 1.63), "squadrata": (3.65, 1.64), "utilitaria": (4.02, 
 CLASSES = [("tonda", 4), ("squadrata", 5), ("utilitaria", 5), ("tre_porte", 3), ("micro", 1), ("crossover", 3)]
 COLOURS = [("#eceeee", 7), ("#f0f0ee", 3), ("#b8bcbf", 5), ("#9a9ea2", 4), ("#5b6066", 3), ("#1f2124", 4),
            ("#2c3f66", 2), ("#7d1d22", 2), ("#4a0e17", 1), ("#c8b89a", 1), ("#3d5a40", 1), ("#d8d3c4", 2), ("#3e1c22", 1)]
+# the two-wheelers of assets/src/bikes.py (length, width), their shares and colours (scooters first, many white,
+# red and black; the motorcycles darker)
+BIKE_SIZES = {"scooter": (1.88, 0.74), "moto": (2.19, 0.8)}
+BIKE_CLASSES = [("scooter", 7), ("moto", 3)]
+BIKE_COLOURS = {"scooter": [("#eceeee", 4), ("#b3261e", 3), ("#1f2124", 3), ("#9fc9c0", 2), ("#2c4a7a", 2),
+                            ("#b8bcbf", 2), ("#e8c547", 1), ("#6b8f3e", 1)],
+                "moto": [("#1f2124", 4), ("#7d1d22", 2), ("#1d3557", 2), ("#5b6066", 2), ("#d35400", 1)]}
+BIKE_EVERY = 35          # one car's place in this many (along the streets) holds two-wheelers instead
+BIKE_GAP = 1.15          # between two side by side (m)
+BIKE_BANK = 0.2          # nor where the ground climbs more steeply than this under one, or ahead of its nose
+# every kind of vehicle that parks, with its size
+KINDS = {**SIZES, **BIKE_SIZES}
 # hero surfaces a car may stand on (the rest are pavements, squares, kerbs, lawns...)
 CARRIAGEWAY = {"sanpietrini", "asphalt"}
 KERB_GAP = 0.25          # from the kerb to the side of the car
@@ -269,6 +289,63 @@ def car_id(c: dict) -> str:
     return hashlib.sha1(f"{c['x']:.1f},{c['z']:.1f}".encode()).hexdigest()[:8]
 
 
+def on_bank(ground):
+    """a test for a two-wheeler: its nose up a bank, the ground (ground(x, z)) under it or 1.5 m on ahead climbing
+    more than BIKE_BANK"""
+    def steep(b: dict) -> bool:
+        L = BIKE_SIZES[b["kind"]][0]
+        f = (-math.sin(b["yaw"]), -math.cos(b["yaw"]))
+        at = lambda d: ground(b["x"] + f[0] * d, b["z"] + f[1] * d)  # noqa: E731
+        rear, front, ahead = at(-L / 2), at(L / 2), at(L / 2 + 1.5)
+        return (front - rear) / L > BIKE_BANK or (ahead - front) / 1.5 > BIKE_BANK
+    return steep
+
+
+def two_wheelers(cars: list[dict], bank=None) -> list[dict]:
+    """the cars with about one in BIKE_EVERY of those along the streets (source dbgt: the kerb on their right) given
+    over to one or two two-wheelers, square to the kerb, nose out, unless bank(bike) (on_bank) says one would face up a
+    bank; the same ones every time (by the car's id), and none again once done (the cars they took are gone)"""
+    out = []
+    for c in cars:
+        if c.get("source") != "dbgt" or c["kind"] not in SIZES or int(c["id"], 16) % BIKE_EVERY:
+            out.append(c)
+            continue
+        rng = random.Random(c["id"])
+        L, W = SIZES[c["kind"]]
+        f = np.array([-math.sin(c["yaw"]), -math.cos(c["yaw"])])
+        right = np.array([math.cos(c["yaw"]), -math.sin(c["yaw"])])
+        kerb = np.array([c["x"], c["z"]]) + right * (W / 2 + KERB_GAP)
+        n = 2 if rng.random() < 0.55 else 1
+        bikes = []
+        for i in range(n):
+            kind = pick(rng, BIKE_CLASSES)
+            bl = BIKE_SIZES[kind][0]
+            along = (i - (n - 1) / 2) * BIKE_GAP + rng.uniform(-0.1, 0.1)
+            p = kerb - right * (KERB_GAP + bl / 2) + f * along
+            yaw = c["yaw"] + math.pi / 2 + rng.uniform(-0.12, 0.12)           # facing left of the car: the street
+            yaw = math.atan2(math.sin(yaw), math.cos(yaw))
+            bikes.append({"kind": kind, "colour": pick(rng, BIKE_COLOURS[kind]), "x": round(float(p[0]), 2),
+                          "z": round(float(p[1]), 2), "yaw": round(yaw, 4), "street": c.get("street", ""),
+                          "source": "dbgt", "id": f"{c['id']}_{i + 1}"})
+        out += [c] if bank and any(bank(b) for b in bikes) else bikes
+    return out
+
+
+def terrain_bank():
+    """on_bank over the terrain (build_models.ground_fn: the DTM, or the published world's tiles)"""
+    from build_models import ground_fn
+    return on_bank(ground_fn())
+
+
+def bikes_only():
+    """--bikes: the two-wheelers put into the file's cars as they are (no raw layers needed)"""
+    doc = json.loads(PARKING.read_text())
+    doc["cars"] = two_wheelers(doc["cars"], terrain_bank())
+    PARKING.write_text(json.dumps(doc, indent=1, ensure_ascii=False) + "\n")
+    n = sum(c["kind"] in BIKE_SIZES for c in doc["cars"])
+    print(f"{n} two-wheelers, {len(doc['cars']) - n} cars -> {PARKING}")
+
+
 def main():
     old = json.loads(PARKING.read_text()) if PARKING.exists() else {}
     photo = [c for c in old.get("cars", []) if c.get("source") == "photo"]
@@ -281,6 +358,7 @@ def main():
     every = photo + sea + cars
     for c in every:
         c.setdefault("id", car_id(c))
+    every = two_wheelers(every, terrain_bank())
     doc = {
         "about": old.get("about") or __doc__.split("\n\n")[0],
         "sources": SOURCES,
@@ -288,8 +366,11 @@ def main():
         "cars": every,
     }
     PARKING.write_text(json.dumps(doc, indent=1, ensure_ascii=False) + "\n")
-    print(f"{len(photo)} cars from photos, {len(sea)} on the Lungomare, {len(cars)} along the streets -> {PARKING}")
+    bikes = sum(c["kind"] in BIKE_SIZES for c in every)
+    print(f"{len(photo)} cars from photos, {len(sea)} on the Lungomare, {len(every) - len(photo) - len(sea) - bikes} "
+          f"along the streets and {bikes} two-wheelers -> {PARKING}")
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    bikes_only() if "--bikes" in sys.argv[1:] else main()

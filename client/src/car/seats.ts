@@ -3,7 +3,8 @@ import type { CarSpec } from './physics';
 /**
  * Passengers: at most four people in a car, the driver and up to three passengers. Seat 0 is the driver's
  * (steal.ts); the passenger seats are 1 (front, beside the driver), 2 (rear left) and 3 (rear right). The
- * two-seater (`micro`, no rear bench in the model) takes only the front passenger: two people in all.
+ * two-seater (`micro`, no rear bench in the model) takes only the front passenger: two people in all. A scooter or a
+ * motorcycle carries its rider alone.
  *
  * Pure (no three.js): the game works out where a passenger sits and whether they may board, the server
  * (server/src/index.ts) keeps the seats and is the one that assigns them, so two people cannot take the
@@ -15,8 +16,10 @@ export const MAX_OCCUPANTS = 4;
 /** a passenger seat: 1 front, 2 rear left, 3 rear right (0 is the driver's) */
 export type Seat = 1 | 2 | 3;
 export const PASSENGER_SEATS: Seat[] = [1, 2, 3];
+/** the two-wheelers (assets/src/bikes.py): no passengers */
+const ALONE = new Set(['scooter', 'moto']);
 /** how many people a car of this kind carries, driver included */
-export const capacity = (kind: string) => (kind === 'micro' ? 2 : MAX_OCCUPANTS);
+export const capacity = (kind: string) => (ALONE.has(kind) ? 1 : kind === 'micro' ? 2 : MAX_OCCUPANTS);
 /** the passenger seats a car of this kind has */
 export const passengerSeats = (kind: string): Seat[] => PASSENGER_SEATS.filter((s) => s < capacity(kind));
 /** slow enough to get in or out as a passenger (m/s, as for the driver in drive.ts) */

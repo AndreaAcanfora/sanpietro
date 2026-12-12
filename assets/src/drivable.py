@@ -21,7 +21,7 @@ third brake light), `car_reverse`, `car_indicator`. The paint is `car_paint`, wh
 
 Generic shapes, no make, no badge, blank number plates (see cars.py).
 
-Run: .venv/bin/python assets/src/drivable.py  ->  assets/cars/car_<class>.glb, assets/cars/cars.json
+Run: .venv/bin/python assets/src/drivable.py  ->  assets/cars/car_<class>.glb, assets/cars/cars.json (the cars' keys)
 """
 from __future__ import annotations
 
@@ -348,11 +348,13 @@ def build(kind: str):
 
 
 def main():
-    specs = {}
+    # the cars' specs, keeping the two-wheelers' (assets/src/bikes.py writes those)
+    path = OUT / "cars.json"
+    specs = {k: v for k, v in json.loads(path.read_text()).items() if v.get("bike")} if path.exists() else {}
     for kind in SHAPES:
         specs[kind] = build(kind)
         print(f"car_{kind:12s} {specs[kind]['triangles']:6d} triangles")
-    (OUT / "cars.json").write_text(json.dumps(specs, indent=1) + "\n")
+    path.write_text(json.dumps(specs, indent=1) + "\n")
 
 
 if __name__ == "__main__":

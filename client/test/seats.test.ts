@@ -14,13 +14,16 @@ const beside = { driverStep: 7, speed: 0, dist: 2, passengers: 0, kind: 'utilita
 describe('passenger seats (at most four people in a car)', () => {
   it('four people in all, two in the two-seater', () => {
     expect(MAX_OCCUPANTS).toBe(4);
-    for (const kind of Object.keys(specs)) expect(capacity(kind)).toBe(kind === 'micro' ? 2 : 4);
+    for (const kind of Object.keys(specs)) expect(capacity(kind)).toBe(kind === 'micro' ? 2 : specs[kind].bike ? 1 : 4);
+    // a scooter or a motorcycle: the rider alone
+    expect(passengerSeats('scooter')).toEqual([]);
+    expect(passengerSeats('moto')).toEqual([]);
     expect(passengerSeats('utilitaria')).toEqual([1, 2, 3]);
     expect(passengerSeats('micro')).toEqual([1]);
   });
 
   it('the seats are distinct places in the car: front beside the driver, rear left and right behind', () => {
-    for (const s of Object.values(specs)) {
+    for (const s of Object.values(specs).filter((c) => !c.bike)) {
       const front = seatPoint(s, 1), rl = seatPoint(s, 2), rr = seatPoint(s, 3);
       expect(front).toEqual([-s.seat[0], s.seat[1], s.seat[2]]);          // mirrored from the driver's seat
       expect(rl[0]).toBe(s.seat[0]); expect(rr[0]).toBe(-s.seat[0]);       // left and right
