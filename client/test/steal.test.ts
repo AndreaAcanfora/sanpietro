@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
-import { cleanCar, cleanLeft, rider, seatRoot, STEP, STEP_TIME, stepsIn, stepsOut, stepsRestart, STEPS_OUT, type Side, type Step } from '../src/car/steal';
+import { bikeFeet, bikeStyle, cleanCar, cleanLeft, rider, seatRoot, STEP, STEP_TIME, stepsIn, stepsOut, stepsRestart, STEPS_OUT, stepTime, type Side, type Step } from '../src/car/steal';
 import { carToWorld, cluster } from '../src/car/fleet';
 import type { CarSpec } from '../src/car/physics';
 
-const specs = JSON.parse(readFileSync(new URL('../../assets/cars/cars.json', import.meta.url), 'utf8')) as Record<string, CarSpec>;
+const all = JSON.parse(readFileSync(new URL('../../assets/cars/cars.json', import.meta.url), 'utf8')) as Record<string, CarSpec>;
+/** the cars (the two-wheelers have their own steps, below) */
+const specs = Object.fromEntries(Object.entries(all).filter(([, s]) => !s.bike));
+const bikes = Object.entries(all).filter(([, s]) => s.bike);
 const HIPS: [number, number, number] = [0, 0.95, 0.01];
 
 describe('getting into a car and out', () => {
@@ -106,6 +109,74 @@ describe('getting into a car and out', () => {
       const p = rider(s, HIPS, STEP.open, STEP_TIME[STEP.open]!).pos;
       expect(Math.hypot(p[0] - s.hinge[0], p[2] - s.hinge[2])).toBeGreaterThan(len + 0.15);
     }
+  });
+});
+
+describe('getting on a two-wheeler and off', () => {
+  it('there are two-wheelers, sat on as a scooter and as a motorcycle', () => {
+    expect(bikes.map(([k]) => k).sort()).toEqual(['moto', 'scooter']);
+    expect(bikes.map(([, s]) => bikeStyle(s)).sort()).toEqual(['moto', 'scooter']);
+  });
+
+  it('always the same steps, by the left: off the stand, on, the key, the starter; off: the key, off, the stand down', () => {
+    for (const hot of [false, true]) {
+      expect(stepsIn(true, hot, 'l', true)).toEqual([STEP.open, STEP.enter, STEP.hotwire, STEP.crank, STEP.drive]);
+    }
+    expect(stepsOut('l', true)).toEqual([STEP.outOpen, STEP.exit, STEP.outClose]);
+    // their own lengths, the cars' untouched
+    expect(stepTime(STEP.open, true)).toBe(1.3);
+    expect(stepTime(STEP.open)).toBe(STEP_TIME[STEP.open]);
+    expect(stepTime(STEP.drive, true)).toBeUndefined();
+  });
+
+  for (const [kind, s] of bikes) {
+    it(`${kind}: the body goes on from one step to the next without jumps, the bike off its stand and back on it`, () => {
+      const order = [...stepsIn(true, false, 'l', true), ...stepsOut('l', true)];
+      const end = (st: Step) => rider(s, HIPS, st, stepTime(st, true) ?? 0);
+      const start = (st: Step) => rider(s, HIPS, st, 0);
+      const same = (a: ReturnType<typeof rider>, b: ReturnType<typeof rider>) => {
+        expect(Math.hypot(a.pos[0] - b.pos[0], a.pos[1] - b.pos[1], a.pos[2] - b.pos[2])).toBeLessThan(0.02);
+        expect(Math.abs(a.yaw - b.yaw)).toBeLessThan(0.02);
+        expect(Math.abs((a.stand ?? 0) - (b.stand ?? 0))).toBeLessThan(0.02);
+        expect(Math.abs((a.lean ?? 0) - (b.lean ?? 0))).toBeLessThan(0.02);
+        expect(a.right).toBe(b.right);
+        expect(Math.abs(a.wr - b.wr)).toBeLessThan(0.02);
+      };
+      for (let i = 0; i + 1 < order.length; i++) if (order[i] !== STEP.drive) same(end(order[i]), start(order[i + 1]));
+      same(rider(s, HIPS, STEP.drive, 1, 'l', 0), start(STEP.outOpen));
+      // beside it where the game puts the player (spec.stand), turned to the bars; parked: on its stand, leaning
+      expect(start(STEP.open).pos).toEqual([s.stand[0], 0, s.stand[2]]);
+      expect(start(STEP.open).yaw).toBeGreaterThan(Math.PI / 2);
+      expect(start(STEP.open).yaw).toBeLessThan(Math.PI);
+      expect(start(STEP.open)).toMatchObject({ stand: 1, lean: 1, wl: 0, wr: 0, side: 'l', clip: 'bike_unstand' });
+      same(end(STEP.outClose), start(STEP.open));
+      // upright, the stand up, both hands on the grips before getting on; seated facing forward to ride
+      expect(end(STEP.open)).toMatchObject({ stand: 0, lean: 0, left: 'wheel', right: 'wheel', wl: 1, wr: 1 });
+      expect(end(STEP.enter).pos).toEqual(seatRoot(s, HIPS));
+      expect(end(STEP.enter).yaw).toBeCloseTo(Math.PI, 9);
+      expect(start(STEP.enter).clip).toBe(`${bikeStyle(s)}_mount`);
+      // the stand goes up after the bike is upright, comes down before it leans on it again
+      const up = [0.2, 0.5, 0.8, 1.0].map((t) => rider(s, HIPS, STEP.open, t));
+      expect(up[1].lean).toBeLessThan(1); expect(up[1].stand).toBe(1);
+      expect(up[2].lean).toBe(0);
+      expect(up[3].stand).toBe(0);
+      // the right hand at the key while it turns, on the grip before and after
+      expect(rider(s, HIPS, STEP.hotwire, 0.42)).toMatchObject({ right: 'column', left: 'wheel', wl: 1 });
+      expect(rider(s, HIPS, STEP.hotwire, 0.42).wr).toBeGreaterThan(0.9);
+      expect(rider(s, HIPS, STEP.outOpen, 0.37).right).toBe('column');
+      // no doors, nothing mirrored
+      for (const st of order) expect(start(st)).toMatchObject({ door: 0, side: 'l' });
+    });
+  }
+
+  it('the left foot down when stopped, up on the board or the pegs riding', () => {
+    expect(bikeFeet(0)).toBe(0);
+    expect(bikeFeet(-0.3)).toBe(0);
+    expect(bikeFeet(5)).toBe(1);
+    expect(bikeFeet(-5)).toBe(1);                 // backing up too
+    const s = all.scooter;
+    expect(rider(s, HIPS, STEP.drive, 3, 'l', 0)).toMatchObject({ clip: 'scooter_ride', t: 0 });
+    expect(rider(s, HIPS, STEP.drive, 3, 'l', 8)).toMatchObject({ clip: 'scooter_ride', t: 1 });
   });
 });
 

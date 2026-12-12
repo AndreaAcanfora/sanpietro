@@ -52,7 +52,8 @@ HEROES = Path(__file__).parent / "heroes"
 CARRIAGEWAY = {"sanpietrini", "asphalt", "zebra"}     # as survey_parking.py, and the crossings
 PAVEMENT = {"porfido_marciapiede", "cordolo_granito"}  # the old town's pavements and kerbs, laid over the asphalt
 SIZES = {"tonda": (3.57, 1.63), "squadrata": (3.65, 1.64), "utilitaria": (4.02, 1.72), "tre_porte": (3.62, 1.66),
-         "micro": (2.69, 1.56), "crossover": (4.25, 1.80)}   # the car classes (survey_parking.py), length x width
+         "micro": (2.69, 1.56), "crossover": (4.25, 1.80), "scooter": (1.88, 0.74),
+         "moto": (2.19, 0.8)}   # the cars and two-wheelers (survey_parking.py), length x width
 CAR_GAP = 0.3                  # m from a parked car at least
 
 MASK_PX = 512

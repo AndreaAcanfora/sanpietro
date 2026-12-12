@@ -1,7 +1,7 @@
 """Cars the player can steal and drive: publishes them to the client.
 
 - cars/car_<class>.glb and cars/cars.json: the drivable models and their specs (assets/cars, built by
-  assets/src/drivable.py);
+  assets/src/drivable.py, and by assets/src/bikes.py for the scooter and the motorcycle);
 - cars/parked.json: the parked cars of pipeline/overrides/parking.json with the ground height under them,
   [{id, kind, colour, x, y, z, yaw}] (yaw: the game's, 0 faces north).
 

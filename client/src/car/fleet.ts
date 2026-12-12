@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { boxSegments, type Colliders } from '../colliders';
 import { carEnvironment } from '../models';
-import { carClass, CarModel, STILL, type CarClass } from './model';
+import { carClass, makeModel, STILL, type CarClass, type VehicleModel } from './model';
 import type { LeftCar, Side } from './steal';
 
 /** a parked car (world/cars/parked.json: pipeline/survey_parking.py and the photographed ones) */
@@ -23,7 +23,8 @@ export function carToWorld(x: number, z: number, yaw: number, u: number, w: numb
 }
 
 /**
- * The town's parked cars, many hundreds: drawn instanced per class (paint with each car's colour, dark glass, the
+ * The town's parked cars, many hundreds, and a few dozen two-wheelers (spec.bike: leaning on their side stands, taken
+ * by the left only): drawn instanced per class (paint with each car's colour, dark glass, the
  * rest with its colours in the vertices), in full near the player and as a coarse copy (vertex clustering) further
  * out, nothing past `far`. Each is an obstacle (a box, colliders `car:<id>`).
  *
@@ -40,7 +41,7 @@ export class Fleet {
   /** taken: drawn by whoever drives it */
   private taken = new Set<string>();
   /** left somewhere: a full model */
-  private loose = new Map<string, { model: CarModel; moved: Moved; at: number }>();
+  private loose = new Map<string, { model: VehicleModel; moved: Moved; at: number }>();
   private lastX = Infinity; private lastZ = Infinity; private dirty = true; private t = 0;
   /** draw radius in full and coarse (m) */
   near = 60; far = 260;
@@ -89,7 +90,7 @@ export class Fleet {
       if (Math.abs(at.x - x) > r + 4 || Math.abs(at.z - z) > r + 4) continue;
       const s = this.cls.get(c.kind)?.spec;
       if (!s) continue;
-      for (const side of ['l', 'r'] as const) {
+      for (const side of s.bike ? ['l'] as const : ['l', 'r'] as const) {
         const [sx, sz] = carToWorld(at.x, at.z, at.yaw, side === 'l' ? s.stand[0] : -s.stand[0], s.stand[2]);
         const d = Math.hypot(sx - x, sz - z);
         if (d < bd && (!ok || ok(c, at, side))) { bd = d; best = { car: c, at, side }; }
@@ -99,7 +100,7 @@ export class Fleet {
   }
 
   /** a car is taken (by us or another player): not drawn here, no obstacle; its full model if it was loose */
-  take(id: string): CarModel | undefined {
+  take(id: string): VehicleModel | undefined {
     this.taken.add(id);
     this.colliders.remove(`car:${id}`);
     const l = this.loose.get(id);
@@ -110,14 +111,14 @@ export class Fleet {
   }
 
   /** a car left at m (by us: give its model; by another player: one is made). It stays drawn in full there */
-  leave(id: string, m: Moved, model?: CarModel) {
+  leave(id: string, m: Moved, model?: VehicleModel) {
     const c = this.byId.get(id);
     this.taken.delete(id);
     if (!c) { model?.dispose(); return; }
     const old = this.loose.get(id);
     if (old && model && old.model !== model) old.model.dispose();
     const cls = this.cls.get(c.kind);
-    const mdl = model ?? old?.model ?? (cls ? new CarModel(cls, c.colour, this.lamps) : undefined);
+    const mdl = model ?? old?.model ?? (cls ? makeModel(cls, c.colour, this.lamps) : undefined);
     if (!mdl) return;
     mdl.smashed = m.broken ? (m.glass || 1) : 0;
     mdl.look({ ...STILL });
@@ -173,10 +174,10 @@ export class Fleet {
     this.dirty = true;
   }
 
-  private placeLoose(mdl: CarModel, m: Moved) {
+  private placeLoose(mdl: VehicleModel, m: Moved) {
     const s = mdl.spec;
     const [pitch, roll] = this.slopeAt(m.x, m.z, m.yaw, s.wheelbase, s.track, s.L / 2 - s.front_overhang, m.y);
-    mdl.place(m.x, m.y, m.z, m.yaw, pitch, roll);
+    mdl.place(m.x, m.y, m.z, m.yaw, pitch, s.bike ? 0 : roll);     // a two-wheeler leans on its stand (look)
   }
 
   private collide(id: string, at: { x: number; y: number; z: number; yaw: number }, kind?: string) {
@@ -244,11 +245,11 @@ export class Fleet {
       const d = Math.hypot(c.x - x, c.z - z);
       if (d > this.far) continue;
       const lod = d < this.near ? 'near' : 'far';
+      const s = this.cls.get(c.kind)!.spec;
       let pitch = 0, roll = 0;
-      if (lod === 'near') {
-        const s = this.cls.get(c.kind)!.spec;
-        [pitch, roll] = this.slopeAt(c.x, c.z, c.yaw, s.wheelbase, s.track, s.L / 2 - s.front_overhang, c.y);
-      }
+      if (lod === 'near') [pitch, roll] = this.slopeAt(c.x, c.z, c.yaw, s.wheelbase, s.track, s.L / 2 - s.front_overhang, c.y);
+      // a two-wheeler leans to its left on the side stand (the model is built upright with the stand down)
+      if (s.bike) roll = -(s.lean ?? 0);
       m4.compose(p.set(c.x, c.y, c.z), q.setFromEuler(e.set(pitch, c.yaw, -roll, 'YXZ')), one);
       const i = n[lod]++;
       for (const part of PARTS) set[lod][part].setMatrixAt(i, m4);

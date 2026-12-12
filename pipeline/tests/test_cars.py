@@ -55,7 +55,7 @@ def test_the_parking_file_is_valid_and_sane():
     for c in cars:
         assert math.hypot(c["x"] - sp.TOWN[0], c["z"] - sp.TOWN[1]) < sp.TOWN_R + 1
     from shapely.strtree import STRtree
-    shapes = [sp.footprint(c["x"], c["z"], c["yaw"], *sp.SIZES[c["kind"]]) for c in cars]
+    shapes = [sp.footprint(c["x"], c["z"], c["yaw"], *sp.KINDS[c["kind"]]) for c in cars]
     tree = STRtree(shapes)
     for i, s in enumerate(shapes):
         for j in tree.query(s):
@@ -81,7 +81,7 @@ def test_pick_and_ids_are_stable():
     assert a == b and all(k in sp.SIZES for k in a)
     assert sp.car_id({"x": 1.0, "z": 2.0}) == sp.car_id({"x": 1.04, "z": 2.0})
     assert len(sp.car_id({"x": 1.0, "z": 2.0})) == 8
-    assert set(sp.SIZES) == set(ov.CAR_CLASSES)
+    assert set(sp.SIZES) == set(ov.CAR_CLASSES) and set(sp.BIKE_SIZES) == set(ov.BIKE_CLASSES)
 
 
 def test_publish(tmp_path):
@@ -94,7 +94,7 @@ def test_publish(tmp_path):
     assert out == [{"id": "gar1", "kind": "tonda", "colour": "#eceeee", "x": 3329.0, "y": 3.46, "z": -682.7, "yaw": 1.5708}]
     # the drivable models and their specs go with them
     assert (tmp_path / "world" / "cars" / "cars.json").exists()
-    assert {p.name for p in (tmp_path / "world" / "cars").glob("car_*.glb")} == {f"car_{k}.glb" for k in ov.CAR_CLASSES}
+    assert {p.name for p in (tmp_path / "world" / "cars").glob("car_*.glb")} == {f"car_{k}.glb" for k in ov.VEHICLES}
 
 
 def test_publish_skips_a_bad_file(tmp_path):
@@ -114,6 +114,57 @@ def test_specs_match_the_models():
         # the stand point is outside the driver's side, the handle on it, the seat inside
         assert s["stand"][0] < -W / 2 and abs(s["handle"][0]) < W / 2 + 0.05 and s["handle"][0] < 0
         assert s["wheel_radius"] > 0.2 and s["mass"] > 600
+
+
+def test_bike_specs_match_the_models():
+    """the two-wheelers (assets/src/bikes.py): their sizes, two wheels, a side stand that folds, the rider's points"""
+    specs = json.loads((build_cars.SRC / "cars.json").read_text())
+    for k in ov.BIKE_CLASSES:
+        s = specs[k]
+        L, W = sp.BIKE_SIZES[k]
+        assert s["bike"] is True and abs(s["L"] - L) < 0.05 and abs(s["W"] - W) < 0.05, k
+        assert set(s["wheels"]) == {"wheel_f", "wheel_r"} and abs(s["wheels"]["wheel_r"][2] - s["wheels"]["wheel_f"][2] - s["wheelbase"]) < 0.01
+        assert s["front_overhang"] + s["wheelbase"] < s["L"] and 0.2 < s["wheel_radius"] < 0.35
+        assert 150 < s["mass"] < 400 and s["cylinders"] in (1, 2)
+        # parked: leaning left on the stand, its foot on the ground (the bike turned about the line of its tyres)
+        foot, lean = s["stand_foot"], s["lean"]
+        assert foot[0] < 0 and abs(foot[0] * math.sin(lean) + foot[1] * math.cos(lean)) < 0.01
+        assert 1.2 < s["stand_up"] < 2.5 and abs(math.hypot(*s["stand_axis"]) - 1) < 1e-3
+        # one stands on the left, the grips either side of the middle, the seat above the wheels
+        assert s["stand"][0] < -W / 2 and s["grips"][0][0] < 0 < s["grips"][1][0]
+        assert s["seat"][1] > 2 * s["wheel_radius"]
+        assert s["triangles"] < 20000
+
+
+def test_two_wheelers_take_a_few_places():
+    d = json.loads(ov.PARKING.read_text())
+    bikes = [c for c in d["cars"] if c["kind"] in ov.BIKE_CLASSES]
+    cars = [c for c in d["cars"] if c["kind"] in ov.CAR_CLASSES]
+    # far fewer than the cars, along many streets
+    assert 25 < len(bikes) < len(cars) / 15
+    assert len({c["street"] for c in bikes}) > 15
+    # the same every time, and none taken twice: the cars they replaced are gone, the places left to cars are those
+    # where they would face up a bank (on_bank: the terrain, not here; a bank everywhere takes none)
+    assert sp.two_wheelers(d["cars"], bank=lambda b: True) == d["cars"]
+    left = [c for c in sp.two_wheelers(d["cars"]) if c not in d["cars"]]
+    assert len(left) <= 6
+    one = [{"id": "00000000", "kind": "tonda", "colour": "#eceeee", "x": 10.0, "z": 20.0, "yaw": 0.0, "source": "dbgt",
+            "street": "Via Roma"}]
+    out = sp.two_wheelers(one)
+    assert out == sp.two_wheelers(one) and 1 <= len(out) <= 2 and all(b["kind"] in sp.BIKE_SIZES for b in out)
+    # not facing up a bank: there the car stays
+    assert sp.two_wheelers(one, bank=lambda b: True) == one
+    up = sp.on_bank(lambda x, z: -0.3 * x)          # the ground climbing to the west, where the noses point
+    flat = sp.on_bank(lambda x, z: 0.0)
+    assert all(up(b) and not flat(b) for b in out)
+    for b in out:
+        # square to the kerb (on the car's right, +x for yaw 0), nose out to the street, the rear wheel by the kerb
+        assert abs(abs(math.atan2(math.sin(b["yaw"]), math.cos(b["yaw"]))) - math.pi / 2) < 0.15
+        f = (-math.sin(b["yaw"]), -math.cos(b["yaw"]))
+        assert f[0] < -0.95
+        kerb = 10.0 + sp.SIZES["tonda"][1] / 2 + sp.KERB_GAP
+        rear = b["x"] - f[0] * sp.BIKE_SIZES[b["kind"]][0] / 2
+        assert abs(kerb - rear - sp.KERB_GAP) < 0.05
 
 
 def test_the_seafront_stalls():
@@ -138,7 +189,7 @@ def test_the_seafront_stalls():
     # one per stall: 2.47 m apart along the kerb, none in another
     s = sorted(kerb.project(Point(c["x"], c["z"])) for c in cars)
     assert min(b - a for a, b in zip(s, s[1:])) > 2.3
-    shapes = [sp.footprint(c["x"], c["z"], c["yaw"], *sp.SIZES[c["kind"]]) for c in cars]
+    shapes = [sp.footprint(c["x"], c["z"], c["yaw"], *sp.KINDS[c["kind"]]) for c in cars]
     assert all(not a.intersects(b) for i, a in enumerate(shapes) for b in shapes[i + 1:])
 
 

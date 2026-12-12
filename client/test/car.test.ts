@@ -41,7 +41,7 @@ describe('engine and tyres', () => {
 
 describe('driving on the flat', () => {
   it('every class reaches 100 km/h in 9 to 18 s, changing up through the gears', () => {
-    for (const kind of Object.keys(specs)) {
+    for (const kind of Object.keys(specs).filter((k) => !specs[k].bike)) {
       const car = running(kind);
       const t = run(car, go({ accel: 1 }), flat, () => car.kmh >= 100);
       expect(t, kind).toBeGreaterThan(8);
@@ -175,6 +175,62 @@ describe('slopes, steps and walls', () => {
     run(car, go({ accel: 1 }), sea, () => car.sunk, 30);
     expect(car.engine).toBe('off');
     expect(car.sunk).toBe(true);
+  });
+});
+
+describe('two-wheelers', () => {
+  it('a scooter tops out near 100 km/h, a motorcycle gets to 100 in 5 to 10 s, both within their rev limits', () => {
+    const sc = running('scooter');
+    expect(run(sc, go({ accel: 1 }), flat, () => sc.kmh >= 80)).toBeLessThan(14);
+    run(sc, go({ accel: 1 }), flat, () => false, 30);
+    expect(sc.kmh).toBeGreaterThan(90);
+    expect(sc.kmh).toBeLessThan(115);
+    expect(sc.rpm).toBeLessThanOrEqual(specs.scooter.redline);
+    const mo = running('moto');
+    const t = run(mo, go({ accel: 1 }), flat, () => mo.kmh >= 100);
+    expect(t).toBeGreaterThan(5);
+    expect(t).toBeLessThan(10);
+  });
+
+  it('driven by the rear wheel: a hard launch spins the rear tyre, not the front', () => {
+    const mo = running('moto');
+    let rear = 0, front = 0;
+    run(mo, go({ accel: 1 }), flat, () => { rear = Math.max(rear, mo.slideR); front = Math.max(front, mo.slideF); return false; }, 1);
+    expect(rear).toBeGreaterThan(0.5);
+    expect(front).toBe(0);
+    expect(mo.spinR).toBeGreaterThan(mo.spinF);
+  });
+
+  it('leans into a turn (left with positive steer) as far as balances it, without sliding, and stands upright stopped', () => {
+    for (const kind of ['scooter', 'moto']) {
+      const b = running(kind);
+      expect(b.lean).toBe(0);
+      run(b, go({ accel: 1 }), flat, () => b.kmh >= 40);
+      expect(Math.abs(b.lean)).toBeLessThan(0.02);
+      run(b, go({ accel: 0.4 }), flat, () => false, 0.3);     // off full throttle first (the rear tyre spun up to here)
+      let slide = 0;
+      run(b, go({ accel: 0.4, steer: 1 }), flat, () => { slide = Math.max(slide, b.slide); return false; }, 2);
+      expect(b.r, kind).toBeGreaterThan(0);
+      expect(b.lean, kind).toBeGreaterThan(0.45);
+      expect(b.lean, kind).toBeLessThan(0.8);
+      expect(b.lean, kind).toBeCloseTo(Math.atan2(b.vx * b.r, 9.81), 1);
+      expect(slide, kind).toBeLessThan(0.3);
+      expect(b.kmh, kind).toBeGreaterThan(30);
+      run(b, go({ accel: 0.4, steer: -1 }), flat, () => false, 2);
+      expect(b.lean, kind).toBeLessThan(-0.45);
+      run(b, go({ brake: 1 }), flat, () => b.kmh < 0.5);
+      run(b, NO_CONTROLS, flat, () => false, 1);
+      expect(Math.abs(b.lean), kind).toBeLessThan(0.05);
+    }
+  });
+
+  it('is not rolled by a slope across it (a car is)', () => {
+    const across: CarWorld = { ground: (x) => 0.15 * x };
+    const car = running('tonda', across), bike = running('scooter', across);
+    run(car, NO_CONTROLS, across, () => false, 1);
+    run(bike, NO_CONTROLS, across, () => false, 1);
+    expect(Math.abs(car.slopeRoll)).toBeGreaterThan(0.1);
+    expect(bike.slopeRoll).toBe(0);
   });
 });
 

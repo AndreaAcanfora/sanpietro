@@ -1,5 +1,6 @@
 /**
- * The car's sounds, made with WebAudio (no recordings): the engine (a four-cylinder's firing note and its half order,
+ * The car's sounds, made with WebAudio (no recordings): the engine (its firing note from the rpm and the cylinders: a
+ * car's four, a scooter's one, a motorcycle's two; and its half order,
  * intake roar with the throttle, a rough idle), the starter motor cranking, tyres squealing, wind and road noise
  * with speed, and the one-off ones: the window smashed, the door's latch and slam, a crash, sparks of the wires,
  * the horn, the alarm.
@@ -13,6 +14,8 @@ export class CarAudio {
   private engine?: EngineVoice;
   private loops?: { tyre: GainNode; tyreF: BiquadFilterNode; wind: GainNode; road: GainNode; horn: GainNode; starter: GainNode; alarm: GainNode };
   private alarmT = 0;
+  /** cylinders of the engine heard (spec.cylinders): its firing note */
+  cylinders = 4;
 
   resume() {
     if (!this.ctx) {
@@ -92,7 +95,7 @@ export class CarAudio {
     if (!this.engine) this.start();
     const c = this.ctx, t = c.currentTime, L = this.loops!;
     const far = 1 / (1 + Math.max(0, s.dist - 2) / 6);
-    this.engine!.set(t, s.rpm, s.throttle, s.running ? far * (s.inside ? 0.85 : 1) : 0, s.inside);
+    this.engine!.set(t, s.rpm, s.throttle, s.running ? far * (s.inside ? 0.85 : 1) : 0, s.inside, this.cylinders);
     const v = Math.abs(s.speed);
     const set = (g: GainNode, x: number, k = 0.06) => g.gain.setTargetAtTime(x, t, k);
     set(L.tyre, Math.min(1, s.slide * 1.4) * Math.min(1, v / 5) * 0.32 * far);
@@ -189,7 +192,7 @@ export class CarAudio {
   }
 }
 
-/** a four-cylinder engine: its firing note (two pulses a turn) with harmonics, the half order (the lumpy rumble), the
+/** a four-stroke engine: its firing note (half a pulse a turn per cylinder) with harmonics, the half order (the lumpy rumble), the
  * intake and exhaust roar (noise, louder with the throttle), all through a filter that opens with load and rpm */
 class EngineVoice {
   private o1: OscillatorNode;
@@ -225,8 +228,8 @@ class EngineVoice {
     this.o1.start(); this.o2.start(); this.lfo.start(); noise.start();
   }
 
-  set(t: number, rpm: number, throttle: number, vol: number, inside: boolean) {
-    const f = Math.max(8, rpm / 30);                          // firing frequency: four cylinders, two pulses a turn
+  set(t: number, rpm: number, throttle: number, vol: number, inside: boolean, cylinders = 4) {
+    const f = Math.max(8, (rpm * cylinders) / 120);           // firing frequency: four cylinders, two pulses a turn
     this.o1.frequency.setTargetAtTime(f, t, 0.03);
     this.o2.frequency.setTargetAtTime(f / 2, t, 0.03);
     this.lfo.frequency.setTargetAtTime(f / 4, t, 0.05);
