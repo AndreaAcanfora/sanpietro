@@ -160,6 +160,15 @@ def test_partenope_position():
     for gone_x, gone_z in ((3433.38, -713.6), (3434.39, -719.4), (3435.89, -725.2)):
         assert all(abs(t["x"] - gone_x) > 1.5 or abs(t["z"] - gone_z) > 1.5 for t in hero["trees"])
     assert any(abs(t["z"] + 731.0) < 0.1 for t in hero["trees"])
+    # south of Via Garibaldi the pavement edge and ficus row are aligned with the
+    # Bar Napoleone kerb across the mouth, parallel to the spartitraffico (owner
+    # red line 2026-12-12): the trees of that stretch sit on one straight line
+    # 3.1 m inside a kerb through the Garibaldi corner (3427.2, -673.2)
+    south = [t for t in hero["trees"] if -674 < t["z"] < -644 and t.get("species") == "ficus_microcarpa"]
+    assert len(south) == 5
+    for a, b in zip(south, south[1:]):
+        assert abs((b["x"] - a["x"]) / (b["z"] - a["z"]) + 0.395) < 0.01
+    assert abs(south[0]["x"] + 3.1 - 3427.2) < 0.15
 
     # Bar Napoleone pavement runs its whole frontage at the extension piece's depth, its
     # four big ficus aligned with Partenope's three on one row line (z=13.4, 6 m pitch,
