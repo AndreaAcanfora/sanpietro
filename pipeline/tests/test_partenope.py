@@ -51,8 +51,8 @@ def test_partenope_position():
     assert partenope.META["ground_cut"] == [
         [[-8.8, 0.0], [13.5, 0.0], [13.5, 4.9], [24.2, 4.9], [24.2, 18.8], [-8.8, 18.8]],
         [[-15.2, 0.0], [-8.8, 0.0], [-8.8, 18.8], [-15.2, 18.8]],
-        [[-39.3, 11.0], [-15.2, 11.0], [-15.2, 18.8], [-39.3, 18.8]],
-        [[-45.7, 0.0], [-39.3, 0.0], [-39.3, 18.8], [-45.7, 18.8]]]
+        [[-39.3, 0.4], [-15.2, 0.4], [-15.2, 18.8], [-39.3, 18.8]],
+        [[-45.7, -35.0], [-39.3, -35.0], [-39.3, 18.8], [-45.7, 18.8]]]
     # the sanpietrini mouth is a road at Corso Cavour asphalt level, BELOW the slabs, with
     # dropped-kerb ramps at the zebra ends (owner correction 2026-12-12: "la strada è sopra
     # il marciapiede, deve essere allo stesso livello di via Cavour"); the setts keep the
@@ -64,9 +64,9 @@ def test_partenope_position():
     assert partenope.ROAD_END_Z == 18.8
     assert partenope.ROAD_TOP < partenope.SLAB_TOP - 0.25
     assert {"floor": [-15.2, 0.0, -8.8, 18.8], "h": partenope.ROAD_TOP} in partenope.META["collide"]
-    assert {"deck": [-8.8, 5.2, -7.5, 8.8], "y": [partenope.ROAD_TOP, partenope.SLAB_TOP],
+    assert {"deck": [-8.8, 4.9, -7.5, 9.1], "y": [partenope.ROAD_TOP, partenope.SLAB_TOP],
             "along": "x"} in partenope.META["collide"]
-    assert {"deck": [-16.5, 5.2, -15.2, 8.8], "y": [0.02, partenope.ROAD_TOP],
+    assert {"deck": [-16.5, 4.9, -15.2, 9.1], "y": [0.02, partenope.ROAD_TOP],
             "along": "x"} in partenope.META["collide"]
     assert {"floor": [-7.5, 0.0, 13.5, 18.8], "h": 0.06} in partenope.META["collide"]
     # palm planter grass sits proud of the white rim, never coplanar with it (owner
@@ -100,7 +100,15 @@ def test_partenope_position():
         partenope.BIG_TREE_CENTRE_Z)
     assert [c["box"] for c in partenope.META["collide"] if c.get("top") == 0.95] == [
         [-4.95, 13.0, -3.05, 13.8], [9.65, 12.3, 11.55, 13.1]]
-    assert {"floor": [-39.3, 11.0, -15.2, 18.8], "h": 0.06} in partenope.META["collide"]
+    assert {"floor": [-38.0, 0.4, -15.2, 18.8], "h": 0.06} in partenope.META["collide"]
+    # Napoleone pavement full depth facade->cobbles (owner 2026-12-12, right of Via
+    # Garibaldi): no gravel dehors strip left, ramp notch floored by its deck, and the
+    # ramps span the zebra width (bars z 5.05..8.95), not a narrower slot
+    assert partenope.NAPOLEONE_PAVEMENT_Z == (0.4, 18.8)
+    assert partenope.RAMP_Z[0] < partenope.ZEBRA_CENTRE_Z - partenope.ZEBRA_BAR_LENGTH / 2
+    assert partenope.RAMP_Z[1] > partenope.ZEBRA_CENTRE_Z + partenope.ZEBRA_BAR_LENGTH / 2
+    assert {"floor": [-39.3, 0.4, -38.0, 4.9], "h": 0.06} in partenope.META["collide"]
+    assert {"floor": [-39.3, 9.1, -38.0, 18.8], "h": 0.06} in partenope.META["collide"]
     # every zebra bar lies wholly on the 6.4 m sanpietrini carriageway, with a margin from
     # both edges, and its length stays on the setts too (owner correction 2026-12-12: the
     # stripes ran out onto the slab/asphalt)
@@ -144,10 +152,16 @@ def test_partenope_position():
     assert [b - a for a, b in zip(row, row[1:])] == [6.0, 6.0, 6.0, 12.0, 6.0, 6.0]  # 12 = Porcile gap
     assert partenope.GARIBALDI_ROAD_X == (-45.7, -39.3)
     assert {"floor": [-45.7, 0.0, -39.3, 18.8], "h": partenope.ROAD_TOP} in partenope.META["collide"]
+    # Garibaldi setts run 35 m longer inland, sloped with the terrain (owner
+    # 2026-12-12: "la strada deve essere più lunga"), deck collision along z
+    assert partenope.GARIBALDI_INLAND_Z == -35.0
+    assert {"deck": [-45.7, -35.0, -39.3, 0.0],
+            "y": [partenope.GARIBALDI_INLAND_TOP, partenope.ROAD_TOP],
+            "along": "z"} in partenope.META["collide"]
     assert not hasattr(partenope, "GARIBALDI_SOUTH_PAVEMENT_X")
     assert all(c.get("floor", [0])[0] >= -45.7 for c in partenope.META["collide"])
     assert all(min(pt[0] for pt in cut) >= -45.7 for cut in partenope.META["ground_cut"])
-    assert {"deck": [-39.3, 5.2, -38.0, 8.8], "y": [partenope.ROAD_TOP, partenope.SLAB_TOP],
+    assert {"deck": [-39.3, 4.9, -38.0, 9.1], "y": [partenope.ROAD_TOP, partenope.SLAB_TOP],
             "along": "x"} in partenope.META["collide"]
     gx0, gx1 = partenope.GARIBALDI_ROAD_X
     for xc in partenope.GARIBALDI_ZEBRA_BAR_CENTRES_X:

@@ -542,6 +542,27 @@ export class Heroes {
     for (const h of this.heroes) {
       h.trees = h.trees.filter((t) => goneTrees.every(([x, z]) => Math.hypot(t.x - x, t.z - z) > 1.5));
     }
+    // Bar Napoleone's pavement is now one uniform stone-slab surface at y=1.283 from
+    // the facade to the cobbled strip (pizzeria_partenope model, owner 2026-12-12:
+    // "sistema il pavimento del bar Napoleone, sulla destra della strada" -- the dehors
+    // strip was hero gravel with dark patches, below the slabs). The dehors props and
+    // the chain bollards along its edge were baked onto the old gravel plane
+    // (y 1.02-1.17); stand them on the slab instead. Covers world releases built
+    // before the slab; harmless once props are baked at slab level.
+    for (const h of this.heroes) {
+      for (const p of h.props ?? []) {
+        if (h.id === 'bar_napoleone') p.y = 1.283;
+        else if (h.id === 'piazza_carlo_emanuele'
+          && (p.asset === 'bollard_chain_grey' || p.asset === 'lamp_double_bell_grey')) {
+          // Napoleone frontage in the Partenope model's local frame (origin
+          // 3429.2,-721, yaw 1.23): pavement x -39.3..-15.2, z 0.4..18.8
+          const dx = p.x - 3429.2, dz = p.z + 721.0;
+          const lx = Math.cos(1.23) * dx - Math.sin(1.23) * dz;
+          const lz = Math.sin(1.23) * dx + Math.cos(1.23) * dz;
+          if (lx > -40 && lx < -14 && lz > 8 && lz < 13) p.y = 1.283;
+        }
+      }
+    }
     this.exclusions = this.heroes.flatMap((h) => [{ x: h.x, z: h.z, r: h.exclude }, ...(h.excl ?? []).map(([x, z, r]) => ({ x, z, r }))]);
   }
 
