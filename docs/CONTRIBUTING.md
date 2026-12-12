@@ -30,8 +30,48 @@ make test                      # pytest + vitest + tsc, the same checks as CI
 ```
 
 `client/` is the Three.js + Vite game (TypeScript), `pipeline/` the Python build of the world.
-Coordinates and conventions are in the README ("Layout") and in `CLAUDE.md`. Keep pull requests
+Coordinates and conventions are in the README ("Layout") and in `AGENTS.md`. Keep pull requests
 focused on one thing and add a test when you fix a bug in logic that can be tested.
+
+## Working with an AI agent (Claude Code, Muse Code and others)
+
+The instructions for coding agents are in `AGENTS.md` at the root: the rules, the conventions and the mistakes
+that already happened, so they do not happen again. Claude Code reads `CLAUDE.md`, which imports it; Muse Code,
+Codex, Cursor and most other agents read `AGENTS.md` directly. Keep them in one place: change `AGENTS.md`, not a
+copy per tool.
+
+Step-by-step guides for the common jobs are skills in `.claude/skills/<name>/SKILL.md`, loaded by Claude Code and
+by Muse Code: `fix-building`, `add-model`, `add-library-asset`, `hero-area`, `game-code`, `check-in-game`,
+`prepare-pr`. Ask the agent to use one (`/add-model`, or "use the add-model skill"); `AGENTS.md` also tells it
+which one fits which job. A test (`pipeline/tests/test_agent_docs.py`) checks that the skills are well formed and
+that every file they name exists, so the instructions do not drift away from the code.
+
+### Muse Code
+
+1. **Trust the workspace.** Muse Code ignores a project's `AGENTS.md`, `CLAUDE.md` and skills until you trust it:
+   it asks the first time you open the folder (or start it with `--trust-workspace`). Trust only your own clone.
+2. **Add the MCP server.** Muse Code does not read `.mcp.json`: its MCP servers are in your user settings,
+   `~/.config/muse/settings.json`. Add this block (merge it into the file if it exists), with the absolute path of
+   your clone:
+
+   ```json
+   {
+     "mcp_servers": {
+       "sanpietro": {
+         "transport": "stdio",
+         "command": "/absolute/path/to/sanpietro/.venv/bin/python",
+         "args": ["/absolute/path/to/sanpietro/contrib/server.py"],
+         "mode": "optional"
+       }
+     }
+   }
+   ```
+
+   `"mode": "optional"` lets Muse Code start without it in other projects (by default a server that fails to start
+   stops the run). Check it works by asking for `world_status`.
+3. Without the MCP server the work can still be done by hand: the skills say which files to edit and which
+   commands to run (`scripts/check_contribution.py` instead of the `check_contribution` tool, `scripts/shot.mjs`
+   for screenshots).
 
 # Improving the island with Claude
 
