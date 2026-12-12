@@ -263,6 +263,57 @@ def sanpietrini_texture():
     return im.filter(ImageFilter.GaussianBlur(0.6))
 
 
+def cubetti_texture():
+    """the piazza ficus-row walkway (hero 'cubetti', #8f8a86): 10 cm grey-brown
+    cubes in light mortar, tile = 1.2 m (12 x 12), as the client paving shader"""
+    n = 512
+    a = _noise((154, 148, 138), 6, n, 10)          # light mortar
+    im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+    d = ImageDraw.Draw(im)
+    rng = np.random.default_rng(23)
+    s = n // 12
+    for row in range(13):
+        for col in range(13):
+            x = col * s + (s // 2 if row % 2 else 0) - s // 2
+            y = row * s - s // 2
+            tone = int(rng.uniform(-22, 24))
+            d.rounded_rectangle([x + 2, y + 2, x + s - 3, y + s - 3], radius=8,
+                                fill=(143 + tone, 138 + tone, 134 + tone), outline=(105, 100, 94), width=3)
+            d.rounded_rectangle([x + 8, y + 7, x + s - 10, y + s - 12], radius=6,
+                                fill=(165 + tone, 160 + tone, 154 + tone))
+    return im.filter(ImageFilter.GaussianBlur(0.6))
+
+
+def gravel_texture():
+    """the piazza ficus-row gravel beds (hero 'gravel', #c9b79c): pale gravel speckle"""
+    n = 512
+    a = _noise((201, 183, 156), 10, n, 18)
+    rng = np.random.default_rng(29)
+    for _ in range(26000):
+        x, y = rng.integers(0, n, 2)
+        a[y, x] *= rng.uniform(0.68, 1.22)
+    return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(0.4))
+
+
+def basalt_texture():
+    """the dark bands edging the gravel beds (hero 'basalt', #77777a): 50 x 30 cm
+    slabs in staggered rows, tile = 1.5 m, as the client paving shader"""
+    n = 512
+    a = _noise((96, 96, 98), 6, n, 10)
+    im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+    d = ImageDraw.Draw(im)
+    rng = np.random.default_rng(31)
+    w, h = n // 3, n // 5
+    for row in range(6):
+        for col in range(4):
+            x = col * w + (w // 2 if row % 2 else 0) - w // 2
+            y = row * h - h // 2
+            tone = int(rng.uniform(-16, 18))
+            d.rectangle([x + 2, y + 2, x + w - 3, y + h - 3],
+                        fill=(119 + tone, 119 + tone, 122 + tone), outline=(62, 62, 64), width=3)
+    return im.filter(ImageFilter.GaussianBlur(0.5))
+
+
 def wood_texture(base=(196, 152, 96)):
     n = 384
     rng = np.random.default_rng(12)
@@ -456,6 +507,9 @@ def build() -> Builder:
     # kerb strip: NORMAL sidewalk slab texture, no cobble strip (owner 2026-12-12, Napoleone + Partenope)
     cobble_tex = stone_tex
     sanpietrini_tex = TM(B, "sanpietrini", sanpietrini_texture(), 0.95)
+    cubetti_tex = TM(B, "piazza_cubetti", cubetti_texture(), 0.95)
+    gravel_tex = TM(B, "piazza_gravel", gravel_texture(), 1.0)
+    basalt_tex = TM(B, "piazza_basalt", basalt_texture(), 0.95)
     grass_tex = TM(B, "grass_tex", grass_texture(), 1.0)
     roof_tex = TM(B, "roof_tiles", roof_texture(), 0.9)
     trunk_w = M(B, "whitewashed_trunk", "#c9bda6", 0.95)
@@ -827,14 +881,33 @@ def build() -> Builder:
                             (gx1, kerb_z(gx1) + SETTS_OVERHANG),
                             (gx0, kerb_z(gx0) + SETTS_OVERHANG)],
           ROAD_TOP - 0.3, ROAD_TOP, 1.8)
-    # south/left of Via Garibaldi (owner screenshot 2026-12-12: long strip of
-    # texture placed randomly beside the road): uniform normal sidewalk slab,
-    # aligned with the road edge and the slanted kerb, no gravel strip. The
-    # ground_cut below already cuts the hero paving here; this slab is what
-    # shows instead, at the same level as the Napoleone pavement.
-    prism(stone_tex, [(-50.5, 0.0), (gx0, 0.0),
-                      (gx0, kerb_z(gx0)), (-50.5, kerb_z(-50.5))],
-          -0.24, SLAB_TOP, 2.3)
+    # south/left of Via Garibaldi: SAME tipologia as the piazza sidewalk to
+    # its left (owner screenshot 2026-12-12: the uniform slab was fixed but
+    # must match the left side), continuous with it -- cubetti walkway, a
+    # gravel bed edged with dark basalt bands round the ficus, at the hero
+    # offsets from the kerb (gravel strip -5.1..-1.6, basalt -5.25..-0.25 in
+    # piazza_carlo_emanuele.py). The ground_cut below cuts the hero paving
+    # here; this patterned slab is what shows instead, at slab level.
+    prism(cubetti_tex, [(-50.5, 0.0), (gx0, 0.0),
+                        (gx0, kerb_z(gx0)), (-50.5, kerb_z(-50.5))],
+          -0.24, SLAB_TOP, 1.2)
+    prism(basalt_tex, [(-50.5, kerb_z(-50.5) - 5.25), (gx0, kerb_z(gx0) - 5.25),
+                       (gx0, kerb_z(gx0) - 0.25), (-50.5, kerb_z(-50.5) - 0.25)],
+          -0.2, SLAB_TOP + 0.004, 1.5)
+    prism(gravel_tex, [(-50.5, kerb_z(-50.5) - 5.1), (gx0, kerb_z(gx0) - 5.1),
+                       (gx0, kerb_z(gx0) - 1.6), (-50.5, kerb_z(-50.5) - 1.6)],
+          -0.2, SLAB_TOP + 0.008, 1.2)
+    # dark basalt bands closing the gravel bed at both ends (the cubetti
+    # crossing bands of the piazza pattern) and round the ficus pit
+    dark_band = M(B, "piazza_basalt_dark", "#4f4c4a", 0.95)
+    for bx0, bx1 in ((-50.5, -50.15), (gx0 - 0.35, gx0)):
+        prism(dark_band, [(bx0, kerb_z(bx0) - 5.25), (bx1, kerb_z(bx1) - 5.25),
+                          (bx1, kerb_z(bx1) - 0.25), (bx0, kerb_z(bx0) - 0.25)],
+              -0.2, SLAB_TOP + 0.01, 1.5)
+    prism(dark_band, [(-47.8, 10.4), (-46.2, 10.4), (-46.2, 12.0), (-47.8, 12.0)],
+          -0.2, SLAB_TOP + 0.012, 1.5)          # ficus pit frame, tree at (-47.0, 11.2)
+    prism(gravel_tex, [(-47.6, 10.6), (-46.4, 10.6), (-46.4, 11.8), (-47.6, 11.8)],
+          -0.2, SLAB_TOP + 0.014, 1.2)
     prism(M(B, "kerb_p", "#a79d8c", 0.95),
           [(-50.5, kerb_z(-50.5) - 0.25), (gx0, kerb_z(gx0) - 0.25),
            (gx0, kerb_z(gx0)), (-50.5, kerb_z(-50.5))], -0.14, 0.16, 2.3)
@@ -1175,7 +1248,7 @@ META = {
         {"floor": [-15.2, 0.0, -8.8, round(kerb_z(-8.8) + SETTS_OVERHANG, 2)], "h": ROAD_TOP},
     ] + _napoleone_floors() + [
         {"floor": [-45.7, 0.0, -39.3, round(kerb_z(-39.3) + SETTS_OVERHANG, 2)], "h": ROAD_TOP},
-        {"floor": [-50.5, 0.0, -45.7, round(kerb_z(-45.7), 2)], "h": SLAB_TOP},  # uniform slab south of Garibaldi
+        {"floor": [-50.5, 0.0, -45.7, round(kerb_z(-45.7), 2)], "h": SLAB_TOP},  # patterned piazza slab south of Garibaldi
         {"floor": [-45.7, -35.0, -39.3, 0.0], "h": -0.26},  # inland extension: carve under the slope
         {"deck": [-45.7, -35.0, -39.3, 0.0], "y": [0.14, -0.26], "along": "z"},
         # no floor south/left of Via Garibaldi: that sidewalk slab is removed (owner 2026-12-12)

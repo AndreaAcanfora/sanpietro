@@ -199,8 +199,13 @@ def test_partenope_position():
             "y": [partenope.GARIBALDI_INLAND_TOP, partenope.ROAD_TOP],
             "along": "z"} in partenope.META["collide"]
     assert not hasattr(partenope, "GARIBALDI_SOUTH_PAVEMENT_X")
-    # south of Garibaldi: uniform normal sidewalk slab only (owner
-    # 2026-12-12 random texture strip), aligned, nothing further south
+    # south of Garibaldi: SAME tipologia as the piazza sidewalk to its left
+    # (owner 2026-12-12: uniform slab fixed but must match the left side) --
+    # cubetti walkway, gravel bed, dark basalt bands round the ficus
+    psrc = (ROOT / "assets" / "src" / "partenope.py").read_text()
+    assert "piazza_cubetti" in psrc and "piazza_gravel" in psrc
+    assert "piazza_basalt" in psrc and "piazza_basalt_dark" in psrc
+    assert "kerb_z(gx0) - 5.1" in psrc and "kerb_z(gx0) - 1.6" in psrc
     assert all(c.get("floor", [0])[0] >= -50.5 for c in partenope.META["collide"])
     assert all(min(pt[0] for pt in cut) >= -50.5 for cut in partenope.META["ground_cut"])
     assert {"deck": [-39.3, 4.9, -38.0, 9.1], "y": [partenope.ROAD_TOP, partenope.SLAB_TOP],

@@ -157,6 +157,23 @@ def test_stripes_draped_and_no_lamps_in_carriageway():
     hsrc = (ROOT / "pipeline" / "heroes" / "src" / "piazza_carlo_emanuele.py").read_text()
     assert '(1.9, "lamp_lungomare_double")' not in hsrc
     assert "(3442.0, -700.0)):" not in hsrc
+    # owner 2026-12-12 again: the dark ornate pole on the right, in the road
+    # by the scooters -- the lungomare double lamp at (3448.29, -671.23)
+    lung = json.loads((ROOT / "pipeline" / "heroes" / "lungomare.json").read_text())
+    assert not any(p.get("asset") == "lamp_lungomare_double" and p["x"] == 3448.29
+                   for p in lung["props"])
+    lsrc = (ROOT / "pipeline" / "heroes" / "src" / "lungomare.py").read_text()
+    assert "for z in (-699.0," in lsrc and "(-668.0," not in lsrc
+    # no lamp base in carriageway/parking along the whole frontage, all heroes
+    for name in ("piazza_carlo_emanuele", "lungomare", "bar_napoleone"):
+        hero = json.loads((ROOT / "pipeline" / "heroes" / f"{name}.json").read_text())
+        for p in hero["props"]:
+            if "lamp" not in str(p.get("asset", "")):
+                continue
+            dx, dz = p["x"] - 3429.2, p["z"] + 721.0
+            lx = math.cos(1.23) * dx - math.sin(1.23) * dz
+            lz = math.sin(1.23) * dx + math.cos(1.23) * dz
+            assert not (-50 < lx < 25 and P.kerb_z(lx) < lz < 28), (name, p)
 
 
 def test_napoleone_original_shape_and_height():

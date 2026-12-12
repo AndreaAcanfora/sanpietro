@@ -205,8 +205,11 @@ for z in (-675.0, -727.0, -771.0, -823.0, -862.0):
         p = lm_point(z, -KERB_OFF + 1.05)
         props.append({"asset": "bench_lungomare", "x": round(p[0] + t[0] * du, 2), "z": round(p[1] + t[1] * du, 2), "yaw": round(face, 3)})
 
-# double lamps along the railing, between the bench pairs, every ~24 m (IMG_4159, 4153)
-for z in (-668.0, -699.0, -748.0, -797.0, -845.0, -875.0):
+# double lamps along the railing, between the bench pairs, every ~24 m (IMG_4159, 4153);
+# the z=-668 one (3448.29, -671.23) read as a lamp post in the middle of Corso Cavour
+# in front of Bar Napoleone (owner screenshot 2026-12-12: "quel palo a destra e'
+# ancora in mezzo alla strada, levalo"), so it is gone
+for z in (-699.0, -748.0, -797.0, -845.0, -875.0):
     p = lm_point(z, -KERB_OFF + 0.7)
     props.append({"asset": "lamp_lungomare_double", "x": round(p[0], 2), "z": round(p[1], 2), "yaw": round(math.atan2(-lm_frame(z)[1][1], lm_frame(z)[1][0]), 3)})
 
