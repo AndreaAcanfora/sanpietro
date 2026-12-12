@@ -1,12 +1,26 @@
 """Pizzeria Partenope, Corso Cavour 6/7 on the Carloforte lungomare (owner's video, 2026-12-12).
 
-The peach palazzo front (pale-green louvered shutters, white wrought-iron balconies on corbels), the
-white glass veranda/dehors with curtains and string lights, cream cantilever umbrellas over wooden
-tables and black wicker chairs, grey planters with shrubs, menu A-boards, and the lungomare stretch in
-front: stone-slab promenade, palm in a raised planter, whitewashed-trunk trees in square pits, benches,
-lamp post. Quality reference: Bar Napoleone (pipeline/heroes/src/bar_napoleone.py) — library props are
-reused (cafe chairs/tables, planters, bench, lamp, menu board); only the veranda, cantilever umbrella,
-Partenope menu board and whitewashed tree are new geometry here.
+High-quality rebuild after the owner's recheck request, frame by frame against the video and at (above) the
+Bar Napoleone standard (library props with real textures, no flat blobs):
+
+- the pale-peach palazzo: subtly varied plaster, layered string courses, dentilled cornice, tiled roof edge,
+  pale-green louvered shutters built from real angled slats (mostly closed, as in the video; a few open on
+  white-framed windows with mullions and glass), white wrought-iron balconies with individual bars, scroll
+  circles and moulded corbels;
+- the white glass veranda on the south half of the front: thick white posts and fascia, individual glass panes,
+  gathered curtains with real folds, vertical fairy-light strands with warm bulbs, and a visible interior
+  (warm back wall, framed pictures, tables and chairs);
+- the open terrace on the north half: two square cream cantilever umbrellas with sagging seamed canvas and dark
+  wooden ribs, rectangular light-wood tables (grain texture), black woven-resin chairs from the library,
+  tall grey tapered pots with small leafy trees, the two big menu boards at the palm planter;
+- the lungomare: large stone slabs with joints and tonal variation (texture), cobbled strip and kerb, a tall
+  palm with ringed trunk and leafleted fronds in the raised white planter with grass and small pots, the
+  gnarled whitewashed ficus trees in square pits with leaf-card canopies, lungomare benches, swan-neck lamps,
+  cast-iron bin, wooden pallet planter with lime troughs.
+
+Facade rule respected: nothing standing off the wall is drawn in a texture and there are no plain-colour
+patches; every object is geometry. Library models are reused where they are already good (chairs, benches,
+lamps, bin) with their textures' UVs preserved.
 
 Local frame: x along the front (south to north), z out towards the harbour, origin at the front centre.
 Built from code at publish time (binary GLBs cannot be pushed by the contributor tooling).
@@ -20,191 +34,653 @@ from pathlib import Path
 
 import numpy as np
 import trimesh
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from trimesh.visual.material import PBRMaterial
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import library  # noqa: E402
 from houses import Builder, MODELS, hexrgb, mat  # noqa: E402
-from library import box, disc, tube  # noqa: E402
+from library import box, disc, lathe, tube  # noqa: E402
 
 AUTHOR = "AndreaAcanfora"
 SLUG = "pizzeria_partenope"
+RNG = np.random.default_rng(1212)
 
 
+# ----------------------------------------------------------------------------------------------- textures
+def _noise(base, amp=7, n=512, blotch=26):
+    rng = np.random.default_rng(len(str(base)) * 31 + n)
+    a = np.zeros((n, n, 3), float) + np.array(base, float)
+    small = rng.normal(0, amp, (n // 16, n // 16, 1))
+    small_img = Image.fromarray(((small - small.min()) / (np.ptp(small) + 1e-9) * 255).astype(np.uint8)[:, :, 0])
+    up = np.asarray(small_img.resize((n, n), Image.BICUBIC), float) / 255.0 - 0.5
+    a += up[:, :, None] * blotch + rng.normal(0, amp * 0.45, (n, n, 1))
+    return a
+
+
+def plaster_texture():
+    a = _noise((243, 214, 168), 5, 512, 20)
+    rng = np.random.default_rng(4)
+    for _ in range(26):                                   # faint weather streaks
+        x = rng.integers(0, 512); y = rng.integers(0, 380); ln = rng.integers(40, 150)
+        a[y:y + ln, x:x + 2] *= 0.965
+    return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(0.6))
+
+
+def slabs_texture():
+    """large promenade slabs: 2 x 2 slabs per tile (tile = 3 m), joints, speckle, tonal drift"""
+    n = 512
+    a = _noise((186, 178, 164), 6, n, 16)
+    rng = np.random.default_rng(9)
+    for i in range(2):
+        for j in range(2):
+            a[i * 256:(i + 1) * 256, j * 256:(j + 1) * 256] *= rng.uniform(0.94, 1.05)
+    for _ in range(9000):
+        x, y = rng.integers(0, n, 2)
+        a[y, x] *= rng.uniform(0.8, 1.12)
+    im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+    d = ImageDraw.Draw(im)
+    for k in (0, 256, 511):
+        d.line([(k, 0), (k, n)], fill=(112, 104, 92), width=5)
+        d.line([(0, k), (n, k)], fill=(112, 104, 92), width=5)
+    for _ in range(14):                                   # hairline cracks
+        x, y = rng.integers(0, n, 2)
+        pts = [(x, y)]
+        for _ in range(5):
+            x += rng.integers(-46, 47); y += rng.integers(-20, 21); pts.append((x, y))
+        d.line(pts, fill=(140, 132, 118), width=2)
+    return im.filter(ImageFilter.GaussianBlur(0.5))
+
+
+def cobble_texture():
+    n = 384
+    a = _noise((128, 120, 108), 8, n, 14)
+    im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+    d = ImageDraw.Draw(im)
+    rng = np.random.default_rng(6)
+    s = 48
+    for row in range(n // s + 1):
+        for col in range(n // s + 1):
+            x = col * s + (s // 2 if row % 2 else 0) - s // 2
+            y = row * s
+            tone = int(rng.uniform(-16, 16))
+            d.rounded_rectangle([x + 3, y + 3, x + s - 4, y + s - 4], radius=11,
+                                fill=(150 + tone, 142 + tone, 128 + tone), outline=(96, 90, 80), width=4)
+    return im.filter(ImageFilter.GaussianBlur(0.7))
+
+
+def wood_texture(base=(196, 152, 96)):
+    n = 384
+    rng = np.random.default_rng(12)
+    a = np.zeros((n, n, 3), float)
+    phase = np.cumsum(rng.normal(0, 0.5, n))
+    for y in range(n):
+        grain = 0.9 + 0.1 * np.sin(np.arange(n) * 0.11 + phase[y] * 2 + 2.2 * np.sin(y * 0.05))
+        plank = 0.94 + 0.06 * ((y // 64) % 2)
+        a[y] = np.array(base, float) * grain[:, None] * plank
+        if y % 64 == 0:
+            a[y] *= 0.62
+    a += rng.normal(0, 4, (n, n, 1))
+    return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(0.5))
+
+
+def canvas_texture():
+    n = 384
+    a = _noise((238, 228, 204), 4, n, 10)
+    yy, xx = np.mgrid[0:n, 0:n]
+    a *= (0.985 + 0.015 * np.sin(xx * 2.4))[:, :, None]           # weave
+    im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+    d = ImageDraw.Draw(im)
+    for k in range(0, n + 1, 96):                                  # seams
+        d.line([(k, 0), (k, n)], fill=(206, 192, 162), width=3)
+    return im
+
+
+def grass_texture():
+    n = 256
+    rng = np.random.default_rng(3)
+    a = _noise((96, 128, 66), 10, n, 22)
+    im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+    d = ImageDraw.Draw(im)
+    for _ in range(2600):
+        x, y = rng.integers(0, n, 2)
+        d.line([(x, y), (x + rng.integers(-2, 3), y - rng.integers(3, 8))],
+               fill=tuple(int(v) for v in (70 + rng.integers(0, 60), 115 + rng.integers(0, 55), 45)))
+    return im
+
+
+def roof_texture():
+    n = 384
+    a = _noise((168, 104, 76), 7, n, 16)
+    im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+    d = ImageDraw.Draw(im)
+    for y in range(0, n, 42):
+        d.line([(0, y), (n, y)], fill=(120, 70, 50), width=5)
+        for x in range((y // 42 % 2) * 32, n, 64):
+            d.line([(x, y), (x, y + 42)], fill=(132, 80, 56), width=4)
+    return im.filter(ImageFilter.GaussianBlur(0.6))
+
+
+def _font(name, size):
+    for p in (f"/usr/share/fonts/truetype/liberation/{name}",
+              f"/usr/share/fonts/truetype/dejavu/{name.replace('Liberation', 'DejaVu')}"):
+        try:
+            return ImageFont.truetype(p, size)
+        except OSError:
+            continue
+    return ImageFont.load_default()
+
+
+def menu_texture():
+    img = Image.new("RGB", (512, 720), (26, 24, 22))
+    d = ImageDraw.Draw(img)
+    d.rectangle([10, 10, 502, 710], outline=(190, 150, 90), width=4)
+    d.text((256, 52), "Pizzeria", font=_font("LiberationSerif-Italic.ttf", 44), fill=(240, 230, 210), anchor="mm")
+    d.text((256, 112), "PARTENOPE", font=_font("LiberationSerif-Bold.ttf", 62), fill=(248, 222, 168), anchor="mm")
+    rng = np.random.default_rng(2)
+    for i, (cx, cy) in enumerate(((132, 268), (380, 268), (132, 478), (380, 478))):
+        d.ellipse((cx - 102, cy - 102, cx + 102, cy + 102), fill=(222, 172, 102), outline=(150, 100, 55), width=12)
+        d.ellipse((cx - 84, cy - 84, cx + 84, cy + 84), fill=(196, 74, 48))
+        for k in range(26):
+            a = rng.random() * 2 * math.pi; r = rng.random() * 68
+            px, py = cx + r * math.cos(a), cy + r * math.sin(a)
+            col = (240, 226, 190) if k % 3 else ((84, 128, 58) if k % 3 == 1 else (160, 44, 34))
+            d.ellipse((px - 13, py - 10, px + 13, py + 10), fill=col)
+    d.text((256, 622), "Pizza con forno a legna", font=_font("LiberationSerif-Bold.ttf", 40),
+           fill=(248, 226, 182), anchor="mm")
+    d.text((256, 668), "Corso Cavour · Carloforte", font=_font("LiberationSans.ttf", 30),
+           fill=(214, 202, 180), anchor="mm")
+    return img
+
+
+def menu_list_texture():
+    img = Image.new("RGB", (512, 720), (30, 30, 32))
+    d = ImageDraw.Draw(img)
+    d.rectangle([10, 10, 502, 710], outline=(150, 150, 150), width=3)
+    d.text((256, 54), "MENU", font=_font("LiberationSerif-Bold.ttf", 56), fill=(240, 236, 224), anchor="mm")
+    rng = np.random.default_rng(5)
+    y = 130
+    for sec in ("PIZZE", "ANTIPASTI", "PRIMI", "DOLCI"):
+        d.text((44, y), sec, font=_font("LiberationSans-Bold.ttf", 30), fill=(232, 196, 130))
+        y += 44
+        for _ in range(4):
+            w = rng.integers(190, 320)
+            d.rounded_rectangle([44, y, 44 + w, y + 11], radius=5, fill=(196, 196, 196))
+            d.text((468, y + 6), f"{rng.integers(6, 15)},00", font=_font("LiberationSans.ttf", 24),
+                   fill=(226, 226, 226), anchor="rm")
+            y += 34
+        y += 22
+    return img
+
+
+# ----------------------------------------------------------------------------------------------- helpers
 def M(B, name, colour, rough=0.85, metal=0.0):
     return B.material(name, mat(name, hexrgb(colour), rough, metal))
 
 
+def TM(B, name, tex, rough=0.9):
+    return B.material(name, PBRMaterial(name=name, baseColorTexture=tex, metallicFactor=0.0,
+                                        roughnessFactor=rough, doubleSided=True))
+
+
+def set_uv(mesh, uv):
+    mesh.visual = trimesh.visual.TextureVisuals(uv=np.asarray(uv, float))
+    return mesh
+
+
+def planar_uv(mesh, tile):
+    """UVs per face along its main axis, `tile` metres per texture repeat (as library.Model.save)."""
+    m = mesh.copy()
+    m.unmerge_vertices()
+    v, f = m.vertices, m.faces
+    ax = np.argmax(np.abs(m.face_normals), axis=1)
+    uv = np.zeros((len(v), 2))
+    for k, a in enumerate(ax):
+        i = f[k]
+        uv[i] = v[i][:, [1, 2]] if a == 0 else (v[i][:, [0, 2]] if a == 1 else v[i][:, [0, 1]])
+    return set_uv(m, uv / tile)
+
+
 def place(B, model, x, z, yaw=0.0, y=0.0):
-    """Merge a library Model (parts by material name) into B at (x, y, z) rotated by yaw."""
+    """Merge a library Model into B, preserving its texture UVs (the old version dropped them)."""
     R = trimesh.transformations.rotation_matrix(yaw, [0, 1, 0])
     for name, meshes in model.parts.items():
         B.material(name, library.MATERIALS[name])
+        textured = getattr(library.MATERIALS[name], "baseColorTexture", None) is not None
         for m in meshes:
             mm = m.copy()
+            uv = mm.metadata.get("uv")
             mm.apply_transform(R)
             mm.apply_translation((x, y, z))
+            if uv is not None:
+                set_uv(mm, uv)
+            elif textured:
+                mm = planar_uv(mm, mm.metadata.get("tile", 0.3))
             B.add(name, mm)
 
 
-def menu_texture():
-    img = Image.new("RGB", (512, 640), (24, 22, 20))
-    d = ImageDraw.Draw(img)
-    try:
-        big = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf", 52)
-        small = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 30)
-    except OSError:
-        big = small = ImageFont.load_default()
-    d.text((256, 60), "Pizzeria", font=small, fill=(240, 230, 210), anchor="mm")
-    d.text((256, 125), "PARTENOPE", font=big, fill=(245, 220, 170), anchor="mm")
-    # pizza photos as painted discs
-    for i, (cx, cy) in enumerate(((128, 260), (384, 260), (128, 470), (384, 470))):
-        d.ellipse((cx - 95, cy - 95, cx + 95, cy + 95), fill=(214, 164, 96), outline=(150, 100, 55), width=10)
-        for k in range(9):
-            a = k * 2.4 + i
-            px, py = cx + 55 * math.cos(a), cy + 55 * math.sin(a)
-            d.ellipse((px - 17, py - 17, px + 17, py + 17), fill=(178, 52, 40) if k % 2 else (90, 130, 60))
-    d.text((256, 600), "Pizza con forno a legna", font=small, fill=(240, 220, 180), anchor="mm")
-    return img
+def leaf_cards(B, cx, cy, cz, rx, ry, rz, n, size, seed, mat_name="leaves_dark_p"):
+    """Foliage as many leaf-textured cards on an ellipsoid (library texture), never solid blobs."""
+    if mat_name not in B.mats:
+        B.material(mat_name, PBRMaterial(name=mat_name, baseColorTexture=library._leaves((0.68, 0.78, 0.58)),
+                                         alphaMode="MASK", alphaCutoff=0.5, doubleSided=True,
+                                         metallicFactor=0.0, roughnessFactor=0.85))
+    rng = np.random.default_rng(seed)
+    for _ in range(n):
+        d = rng.normal(size=3)
+        d /= np.linalg.norm(d)
+        p = np.array([cx + d[0] * rx, cy + d[1] * ry, cz + d[2] * rz])
+        s = size * rng.uniform(0.75, 1.3)
+        q = box(s, s, 0.001)
+        q.apply_transform(trimesh.transformations.random_rotation_matrix(rng.random(3)))
+        q.apply_translation(p)
+        quad = trimesh.Trimesh(q.vertices[[0, 4, 6, 2]], [[0, 1, 2], [0, 2, 3]], process=False)
+        B.add(mat_name, set_uv(quad, [(0, 0), (1, 0), (1, 1), (0, 1)]))
 
 
 def build() -> Builder:
     B = Builder()
-    peach = M(B, "peach", "#f2d3a4"); cream = M(B, "cream_trim", "#f7f1e2")
-    green = M(B, "shutter_green", "#b9cdb4"); white = M(B, "white_iron", "#f4f2ec", 0.5, 0.3)
-    glass = M(B, "veranda_glass", "#9fb6b8", 0.15, 0.2); dark = M(B, "dark_glass", "#2c3436", 0.2)
-    wood = M(B, "wood_table", "#8a6844"); canvas = M(B, "canvas_cream", "#efe6d4", 0.95)
-    grey = M(B, "planter_grey", "#5a5d5c"); stone = M(B, "promenade_stone", "#b8b0a2", 0.95)
-    cobble = M(B, "cobble", "#8f887c", 0.95); trunk = M(B, "whitewashed_trunk", "#cfc8ba", 0.95)
-    leaf = M(B, "foliage_partenope", "#5d7a4a", 0.95); leaf2 = M(B, "foliage_light_p", "#74905c", 0.95)
-    soil = M(B, "soil", "#4c4238", 1.0); black = M(B, "black_metal_p", "#2e3234", 0.5, 0.4)
-    lamp = M(B, "lamp_light", "#ece8da", 0.3)
-    B.material("menu_partenope", PBRMaterial(name="menu_partenope", baseColorTexture=menu_texture(),
-                                             metallicFactor=0.0, roughnessFactor=0.6, doubleSided=True))
+    plaster = TM(B, "plaster_peach", plaster_texture(), 0.95)
+    peach = M(B, "peach_plain", "#f0d2a2")
+    cream = M(B, "cream_trim", "#f7f1e2", 0.8)
+    green = M(B, "shutter_green", "#b7cbb0", 0.7)
+    green_d = M(B, "shutter_green_dark", "#9db596", 0.7)
+    white = M(B, "white_iron", "#f4f2ec", 0.45, 0.25)
+    iron = M(B, "iron_dark_p", "#3a3f42", 0.5, 0.5)
+    glass_win = M(B, "window_glass", "#5d7076", 0.08, 0.35)
+    dark = M(B, "interior_dark", "#2a2724", 0.95)
+    warm_wall = M(B, "interior_wall", "#e6d9c2", 0.95)
+    wood_dark = M(B, "wood_dark_p", "#5d4230", 0.7)
+    wood_tex = TM(B, "wood_table_tex", wood_texture(), 0.6)
+    canvas = TM(B, "canvas_cream_tex", canvas_texture(), 0.95)
+    grey_pot = M(B, "pot_grey", "#565b5e", 0.65)
+    stone_tex = TM(B, "promenade_slabs", slabs_texture(), 0.95)
+    cobble_tex = TM(B, "cobble_tex", cobble_texture(), 0.95)
+    grass_tex = TM(B, "grass_tex", grass_texture(), 1.0)
+    roof_tex = TM(B, "roof_tiles", roof_texture(), 0.9)
+    trunk_w = M(B, "whitewashed_trunk", "#c9bda6", 0.95)
+    trunk_grey = M(B, "ficus_bark", "#b9ac98", 0.95)
+    palm_trunk = M(B, "palm_trunk", "#5d4c3a", 0.95)
+    palm_leaf = M(B, "palm_frond", "#4e7440", 0.85)
+    palm_leaf2 = M(B, "palm_frond_light", "#648c4e", 0.85)
+    soil = M(B, "soil_p", "#4c4238", 1.0)
+    lime = M(B, "lime_trough", "#b7d94e", 0.7)
+    bulb = B.material("warm_bulb_p", PBRMaterial(name="warm_bulb_p", baseColorFactor=[255, 238, 190, 255],
+                                                 emissiveFactor=[1.0, 0.82, 0.45], metallicFactor=0.0,
+                                                 roughnessFactor=0.5))
+    glass = B.material("veranda_glass_p", PBRMaterial(name="veranda_glass_p",
+                                                      baseColorFactor=[180, 202, 208, 40], metallicFactor=0.15,
+                                                      roughnessFactor=0.06, alphaMode="BLEND", doubleSided=True))
+    curtain_mat = M(B, "curtain_p", "#f2ede1", 0.95)
+    TM(B, "menu_partenope", menu_texture(), 0.55)
+    TM(B, "menu_list_partenope", menu_list_texture(), 0.55)
 
-    def bx(name, cx, cy, cz, sx, sy, sz):
-        B.add(name, box(sx, sy, sz, (cx, cy, cz)))
+    def bx(name, cx, cy, cz, sx, sy, sz, tile=None):
+        m = box(sx, sy, sz, (cx, cy, cz))
+        B.add(name, planar_uv(m, tile) if tile else m)
 
-    # ---- palazzo: 17 m front, 10 m deep, ground + 3 floors, eave 13.2 m
-    bx(peach, 0, 6.6, -5.0, 17.0, 13.2, 10.0)
-    bx(cream, 0, 13.35, -5.0, 17.4, 0.35, 10.4)                    # cornice
-    bx(M(B, "roof_p", "#a8664c"), 0, 13.9, -5.0, 16.6, 0.8, 9.6)   # shallow roof block
-    for fy in (3.6, 6.9, 10.2):                                    # string courses
-        bx(cream, 0, fy, 0.06, 17.1, 0.22, 0.14)
+    def quad(name, p0, p1, p2, p3, uv=((0, 0), (1, 0), (1, 1), (0, 1))):
+        B.quad(name, p0, p1, p2, p3, uv=uv)
+
+    # =============================================================== palazzo
+    # 17 m front, ground + 3 floors; storey heights from the video (tall piano nobile, lower top floor)
+    EAVE = 13.0
+    bx(peach, 0, EAVE / 2, -5.0, 17.0, EAVE, 10.0)
+    quad(plaster, (-8.5, 0, 0.015), (8.5, 0, 0.015), (8.5, EAVE, 0.015), (-8.5, EAVE, 0.015),
+         uv=((0, 0), (4.25, 0), (4.25, 3.25), (0, 3.25)))
+    for sx in (-1, 1):                                     # side walls, same plaster
+        x = sx * 8.515
+        quad(plaster, (x, 0, 0), (x, 0, -10), (x, EAVE, -10), (x, EAVE, 0),
+             uv=((0, 0), (2.5, 0), (2.5, 3.25), (0, 3.25)))
+    bx(M(B, "stone_base", "#8d8578", 0.95), 0, 0.45, 0.04, 17.05, 0.9, 0.1)      # grey stone plinth
+    for fy in (3.55, 6.95, 10.05):                         # layered string courses
+        bx(cream, 0, fy, 0.09, 17.12, 0.16, 0.2)
+        bx(cream, 0, fy - 0.14, 0.05, 17.06, 0.12, 0.12)
+    for sx in (-8.32, 8.32):                               # corner pilasters
+        bx(cream, sx, EAVE / 2, 0.05, 0.36, EAVE, 0.12)
+    # dentilled cornice + parapet + tiled roof
+    bx(cream, 0, EAVE - 0.28, 0.12, 17.3, 0.18, 0.34)
+    for k in range(56):
+        bx(cream, -8.25 + k * 0.3, EAVE - 0.48, 0.1, 0.15, 0.22, 0.26)
+    bx(cream, 0, EAVE + 0.02, -0.1, 17.45, 0.22, 0.7)
+    bx(peach, 0, EAVE + 0.32, -5.0, 17.0, 0.5, 10.0)
+    roof = box(16.8, 0.14, 5.6, (0, EAVE + 0.92, -2.9))
+    roof.apply_transform(trimesh.transformations.rotation_matrix(0.3, [1, 0, 0], [0, EAVE + 0.92, -2.9]))
+    B.add(roof_tex, planar_uv(roof, 2.4))
+    roof2 = box(16.8, 0.14, 5.6, (0, EAVE + 0.92, -7.1))
+    roof2.apply_transform(trimesh.transformations.rotation_matrix(-0.3, [1, 0, 0], [0, EAVE + 0.92, -7.1]))
+    B.add(roof_tex, planar_uv(roof2, 2.4))
+
     bays = (-6.4, -3.2, 0.0, 3.2, 6.4)
-    for floor, sill in ((0, 4.0), (1, 7.3), (2, 10.6)):
-        for x in bays:
-            bx(cream, x, sill + 1.15, 0.05, 1.5, 2.6, 0.1)         # surround
-            bx(dark, x, sill + 1.15, 0.09, 1.15, 2.3, 0.08)        # window
-            for sx in (-0.95, 0.95):                               # pale-green louvered shutters, open flat
-                bx(green, x + sx, sill + 1.15, 0.07, 0.55, 2.3, 0.05)
-                for k in range(7):
-                    bx(green, x + sx, sill + 0.35 + k * 0.27, 0.105, 0.48, 0.05, 0.02)
-            if floor < 2:                                          # white iron balcony on corbels
-                bx(white, x, sill - 0.08, 0.55, 2.1, 0.12, 1.1)
-                for cx in (-0.8, 0.8):
-                    bx(cream, x + cx, sill - 0.42, 0.35, 0.22, 0.6, 0.7)
-                for k in range(15):
-                    bx(white, x - 0.98 + k * 0.14, sill + 0.42, 1.08, 0.025, 0.9, 0.025)
-                bx(white, x, sill + 0.88, 1.08, 2.1, 0.05, 0.05)
-                for sz in (0.06, 1.08):
-                    bx(white, x - 1.03, sill + 0.42, sz, 0.04, 0.9, 0.04)
-                    bx(white, x + 1.03, sill + 0.42, sz, 0.04, 0.9, 0.04)
-    # ground floor behind the veranda: doors and windows
-    for x in bays:
-        bx(dark, x, 1.5, 0.06, 1.6, 3.0, 0.1)
-        bx(cream, x, 3.15, 0.06, 1.9, 0.3, 0.12)
+    # (sill y, window height, balcony?) per floor; shutters closed except the marked bays (video)
+    floors = [(3.95, 2.45, True), (7.35, 2.3, True), (10.45, 1.95, True)]
+    open_bays = {(0, 3), (1, 1), (1, 4), (2, 2)}
 
-    # ---- white glass veranda/dehors, 3.6 m out, full front width
-    bx(white, 0, 3.25, 1.8, 16.6, 0.18, 3.8)                       # flat roof
-    bx(white, 0, 3.05, 3.62, 16.6, 0.3, 0.12)                      # fascia
-    for x in np.linspace(-8.1, 8.1, 9):
-        bx(white, float(x), 1.5, 3.62, 0.12, 3.0, 0.12)            # mullions
-    bx(glass, 0, 1.55, 3.6, 16.2, 2.7, 0.04)
-    bx(M(B, "curtain", "#e8e2d4", 0.95), 0, 1.7, 3.5, 16.0, 2.2, 0.03)
-    for sx in (-8.24, 8.24):
-        bx(glass, sx, 1.55, 1.8, 0.04, 2.7, 3.6)
-        bx(white, sx, 1.5, 3.62, 0.14, 3.0, 0.14)
-    # string lights under the fascia
-    for k in range(33):
-        x = -8.0 + k * 0.5
-        y = 2.82 - 0.12 * abs(math.sin(k * math.pi / 4))
-        s = trimesh.creation.icosphere(subdivisions=1, radius=0.035)
-        s.apply_translation((x, y, 3.78))
-        B.add(lamp, s)
+    def shutter_panel(cx, cy, w, h, z=0.14):
+        """One louvered shutter leaf: stiles, rails, and real angled slats in two fields."""
+        bx(green, cx - w / 2 + 0.035, cy, z, 0.07, h, 0.045)
+        bx(green, cx + w / 2 - 0.035, cy, z, 0.07, h, 0.045)
+        for ry in (cy - h / 2 + 0.06, cy, cy + h / 2 - 0.06):
+            bx(green, cx, ry, z, w, 0.12, 0.045)
+        for field in (-1, 1):
+            y0 = cy + field * 0.08
+            y1 = cy + field * (h / 2 - 0.14)
+            n = max(6, int(abs(y1 - y0) / 0.075))
+            for k in range(n):
+                y = y0 + (y1 - y0) * (k + 0.5) / n
+                slat = box(w - 0.1, 0.016, 0.055, (cx, y, z))
+                slat.apply_transform(trimesh.transformations.rotation_matrix(0.85, [1, 0, 0], [cx, y, z]))
+                B.add(green_d if k % 2 else green, slat)
 
-    # ---- dehors terrace: cantilever umbrellas, wooden tables, black wicker chairs (library)
-    for x in (-5.6, -1.9, 1.9, 5.6):
-        # cantilever umbrella: side pole, arm, cream canopy (new geometry)
-        B.add(black, tube([(x + 1.5, 0, 6.4), (x + 1.5, 2.9, 6.4)], 0.045, 8))
-        B.add(black, tube([(x + 1.5, 2.9, 6.4), (x, 3.15, 5.9)], 0.035, 8))
-        bx(grey, x + 1.5, 0.18, 6.4, 0.7, 0.36, 0.7)
-        canopy = trimesh.creation.cone(radius=1.9, height=0.55, sections=8)
-        canopy.apply_scale((1.25, 1.0, 1.0))
-        canopy.apply_translation((x, 2.95, 5.9))
-        B.add(canvas, canopy)
-        for dx in (-0.85, 0.85):
-            bx(wood, x + dx, 0.74, 5.9, 0.95, 0.05, 0.95)
-            bx(black, x + dx, 0.37, 5.9, 0.08, 0.72, 0.08)
-            for cx, cz, yaw in ((0, -0.78, math.pi), (0, 0.78, 0.0), (-0.78, 0, math.pi / 2), (0.78, 0, -math.pi / 2)):
-                place(B, library.chair_resin_black(), x + dx + cx, 5.9 + cz, yaw)
-    # grey planters with shrubs round the terrace (library planter + pots)
-    for x in np.linspace(-7.6, 7.6, 9):
-        place(B, library.planter_box_hedge(), float(x), 7.6, 0.0)
-    for x in (-8.0, 8.0):
-        for z in (4.6, 6.2):
-            place(B, library.planter_pot_round(), x, z)
+    def balcony(x, sill, ornate):
+        w, depth = 2.15, 0.95
+        bx(cream, x, sill - 0.07, depth / 2, w + 0.16, 0.13, depth + 0.1)          # slab
+        bx(cream, x, sill - 0.16, depth / 2, w + 0.02, 0.07, depth - 0.04)         # moulding under
+        for cx in (-0.78, 0.0, 0.78):                                              # tapered corbel brackets
+            for k in range(4):
+                t = k / 3
+                bx(cream, x + cx, sill - 0.28 - t * 0.42, 0.1 + (1 - t) * 0.3,
+                   0.2 - t * 0.05, 0.16, 0.62 - t * 0.42)
+            bx(cream, x + cx, sill - 0.78, 0.08, 0.14, 0.14, 0.16)
+        rail = iron if ornate else white
+        top_y, bot_y, zf = sill + 0.92, sill + 0.06, depth - 0.03
+        B.add(rail, tube([(x - w / 2, top_y, zf), (x + w / 2, top_y, zf)], 0.028, 8))
+        B.add(rail, tube([(x - w / 2, bot_y, zf), (x + w / 2, bot_y, zf)], 0.018, 6))
+        for k in range(19):
+            bx_ = x - w / 2 + 0.06 + k * (w - 0.12) / 18
+            B.add(rail, tube([(bx_, bot_y, zf), (bx_, top_y, zf)], 0.011, 5))
+        for k in range(4):                                                         # scroll circles
+            ring = trimesh.creation.torus(0.11, 0.013, major_sections=18, minor_sections=5)
+            ring.apply_translation((x - 0.72 + k * 0.48, sill + 0.5, zf))
+            B.add(rail, ring)
+        for sx in (-1, 1):                                                         # side returns
+            B.add(rail, tube([(x + sx * w / 2, top_y, 0.04), (x + sx * w / 2, top_y, zf)], 0.024, 6))
+            for k in range(6):
+                zz = 0.1 + k * (zf - 0.12) / 5
+                B.add(rail, tube([(x + sx * w / 2, bot_y, zz), (x + sx * w / 2, top_y, zz)], 0.01, 5))
 
-    # menu A-boards at the promenade edge: Partenope board (new, textured) + library black board
-    for x, yaw in ((-2.6, 0.25), (2.9, -0.2)):
-        board = box(0.85, 1.25, 0.04, (0, 0.72, 0))
-        board.apply_transform(trimesh.transformations.rotation_matrix(-0.16, [1, 0, 0]))
-        face = box(0.8, 1.18, 0.015, (0, 0.72, 0.035))
-        face.apply_transform(trimesh.transformations.rotation_matrix(-0.16, [1, 0, 0]))
-        # planar UVs for the printed face
-        v = face.vertices
-        face.visual = trimesh.visual.TextureVisuals(
-            uv=np.column_stack(((v[:, 0] + 0.4) / 0.8, (v[:, 1] - 0.13) / 1.18)))
-        R = trimesh.transformations.rotation_matrix(yaw, [0, 1, 0])
-        for name, m in ((black, board), ("menu_partenope", face)):
-            m.apply_transform(R); m.apply_translation((x, 0, 8.6)); B.add(name, m)
-    place(B, library.menu_board_black(), -3.8, 8.6, math.pi + 0.2)
+    for fi, (sill, wh, has_balcony) in enumerate(floors):
+        for bi, x in enumerate(bays):
+            cy = sill + wh / 2
+            bx(cream, x, cy, 0.05, 1.62, wh + 0.34, 0.1)                          # surround
+            bx(cream, x, sill - 0.05, 0.12, 1.78, 0.11, 0.26)                     # sill
+            bx(cream, x, sill + wh + 0.22, 0.1, 1.78, 0.16, 0.2)                  # lintel cap
+            bx(dark, x, cy, 0.08, 1.24, wh, 0.08)                                  # reveal
+            if (fi, bi) in open_bays:
+                # white-framed window, glass, mullions; shutters open flat against the wall
+                bx(glass_win, x, cy, 0.13, 1.08, wh - 0.14, 0.03)
+                for fx in (-0.56, 0.0, 0.56):
+                    bx(white, x + fx, cy, 0.15, 0.055, wh - 0.06, 0.05)
+                for fy in (sill + 0.05, cy, sill + wh - 0.05):
+                    bx(white, x, fy, 0.15, 1.16, 0.055, 0.05)
+                shutter_panel(x - 1.02, cy, 0.58, wh)
+                shutter_panel(x + 1.02, cy, 0.58, wh)
+            else:
+                shutter_panel(x - 0.31, cy, 0.6, wh)                               # closed pair
+                shutter_panel(x + 0.31, cy, 0.6, wh)
+            if has_balcony:
+                balcony(x, sill, ornate=(fi == 0))
 
-    # ---- lungomare stretch: stone-slab promenade, cobble strip, palm planter, whitewashed trees
-    bx(stone, 0, 0.03, 10.5, 26.0, 0.06, 13.0)
-    for k in range(13):                                            # slab joints
-        bx(cobble, -12.0 + k * 2.0, 0.065, 10.5, 0.05, 0.012, 13.0)
-    for k in range(7):
-        bx(cobble, 0, 0.065, 4.6 + k * 2.0, 26.0, 0.012, 0.05)
-    bx(cobble, 0, 0.04, 17.6, 26.0, 0.08, 1.4)                     # cobbled street edge
-    # palm in raised planter (library planter_round_palm is small; big raised bed + palm trunk/fronds)
-    bx(cream, -6.8, 0.3, 9.6, 3.4, 0.6, 2.2)
-    bx(M(B, "grass_p", "#6d8a52", 1.0), -6.8, 0.62, 9.6, 3.2, 0.06, 2.0)
-    B.add(M(B, "palm_trunk", "#6b5a48", 0.95), tube([(-6.8, 0.6, 9.6), (-6.7, 7.5, 9.55)], 0.24, 10, radius_end=0.17))
-    for k in range(11):
-        a = k * 2 * math.pi / 11
-        pts = [(-6.7, 7.5, 9.55),
-               (-6.7 + 1.5 * math.cos(a), 8.35, 9.55 + 1.5 * math.sin(a)),
-               (-6.7 + 2.7 * math.cos(a), 7.7, 9.55 + 2.7 * math.sin(a))]
-        B.add(leaf2, tube(pts, 0.05, 5, radius_end=0.015))
-    for x in (-8.6, -5.0):
-        place(B, library.planter_pot_round(), x, 9.6, 0.0, y=0.6)
-    # whitewashed-trunk trees in square pits + benches + lamp (library bench/lamp reused)
-    for i, x in enumerate((-11.0, 0.5, 11.0)):
-        bx(stone, x, 0.14, 13.6, 2.0, 0.28, 2.0)
-        bx(soil, x, 0.29, 13.6, 1.7, 0.04, 1.7)
-        B.add(trunk, tube([(x, 0.25, 13.6), (x + 0.25, 2.6, 13.5), (x - 0.4, 4.4, 13.7)], 0.34, 9, radius_end=0.16))
-        for k in range(7):
-            a = k * 2.4 + i
-            cx, cy, cz = x + 1.5 * math.cos(a), 5.3 + 0.5 * math.sin(k * 1.7), 13.6 + 1.5 * math.sin(a)
-            s = trimesh.creation.icosphere(subdivisions=1, radius=1.15)
-            s.apply_scale((1.25, 0.72, 1.25)); s.apply_translation((cx, cy, cz))
-            B.add(leaf if k % 2 else leaf2, s)
-        place(B, library.bench_black_metal(), x + 1.9, 12.6, math.pi)
-    place(B, library.lamp_double_bell_grey(), -9.5, 8.8)
-    place(B, library.lamp_double_bell_grey(), 9.5, 8.8)
-    place(B, library.bin_cast_iron(), 7.8, 12.8)
+    # ground floor behind veranda/terrace: warm interior wall, doors, pictures
+    bx(warm_wall, -3.9, 1.75, 0.1, 9.2, 3.5, 0.12)
+    for x in (-6.4, -3.2, 0.0):
+        bx(wood_dark, x, 1.35, 0.2, 1.25, 2.7, 0.08)
+        bx(glass_win, x, 1.85, 0.25, 0.95, 1.5, 0.03)
+    for x in (-4.8, -1.6, 1.2):
+        bx(wood_dark, x, 2.15, 0.2, 0.72, 0.92, 0.05)
+        bx(cream, x, 2.15, 0.23, 0.6, 0.8, 0.02)
+    for x in (3.2, 6.4):                                                           # terrace-side doors
+        bx(dark, x, 1.4, 0.08, 1.35, 2.8, 0.1)
+        bx(cream, x, 2.95, 0.08, 1.65, 0.28, 0.14)
+
+    # =============================================================== veranda (south half)
+    vx0, vx1, vz, vh = -8.35, 0.65, 3.75, 3.35
+    bx(M(B, "veranda_floor", "#9a8f7c", 0.9), (vx0 + vx1) / 2, 0.05, vz / 2, vx1 - vx0, 0.1, vz)
+    bx(white, (vx0 + vx1) / 2, vh + 0.12, vz / 2, vx1 - vx0 + 0.35, 0.16, vz + 0.4)   # roof slab
+    bx(white, (vx0 + vx1) / 2, vh - 0.14, vz + 0.06, vx1 - vx0 + 0.35, 0.42, 0.14)    # fascia
+    bx(white, vx0 - 0.06, vh - 0.14, vz / 2, 0.14, 0.42, vz + 0.3)
+    for bx_ in np.linspace(vx0 + 0.5, vx1 - 0.5, 5):                               # ceiling beams
+        bx(white, float(bx_), vh - 0.04, vz / 2, 0.12, 0.14, vz)
+    posts = np.linspace(vx0, vx1, 6)
+    for px in posts:
+        bx(white, float(px), vh / 2, vz, 0.16, vh, 0.16)
+    bx(white, (vx0 + vx1) / 2, 0.09, vz, vx1 - vx0, 0.18, 0.14)                    # sill rail
+    for i in range(len(posts) - 1):                                                # individual glass panes
+        cx = (posts[i] + posts[i + 1]) / 2
+        w = posts[i + 1] - posts[i] - 0.18
+        quad(glass, (cx - w / 2, 0.2, vz), (cx + w / 2, 0.2, vz), (cx + w / 2, vh - 0.36, vz),
+             (cx - w / 2, vh - 0.36, vz))
+    for sx, px in ((-1, vx0), (1, vx1)):                                           # glass sides
+        quad(glass, (px, 0.2, 0.1), (px, 0.2, vz), (px, vh - 0.36, vz), (px, vh - 0.36, 0.1))
+        bx(white, px, vh / 2, 0.08, 0.16, vh, 0.16)
+    # gathered curtains with real folds at both ends and one post
+    def curtain(cx, cz, width=0.85, yaw=0.0):
+        seg = 28
+        verts, faces = [], []
+        for j, y in enumerate((0.12, vh - 0.38)):
+            for k in range(seg + 1):
+                t = k / seg
+                fold = 0.09 * math.sin(t * math.pi * 9) * (1 - 0.35 * j)
+                lx = (t - 0.5) * width
+                verts.append((cx + lx * math.cos(yaw) - fold * math.sin(yaw), y,
+                              cz - lx * math.sin(yaw) - fold * math.cos(yaw)))
+        for k in range(seg):
+            faces.append((k, k + 1, seg + 1 + k + 1))
+            faces.append((k, seg + 1 + k + 1, seg + 1 + k))
+        m = trimesh.Trimesh(np.array(verts), np.array(faces), process=False)
+        B.add(curtain_mat, m)
+        B.add(iron, tube([(cx - width / 2 * math.cos(yaw), vh - 0.32, cz + width / 2 * math.sin(yaw)),
+                          (cx + width / 2 * math.cos(yaw), vh - 0.32, cz - width / 2 * math.sin(yaw))], 0.014, 5))
+
+    curtain(vx0 + 0.55, vz - 0.22)
+    curtain(vx1 - 0.55, vz - 0.22)
+    curtain(-3.85, vz - 0.22, 0.7)
+    # fairy-light strands hanging inside the glass
+    for sx in np.linspace(vx0 + 0.35, vx1 - 0.35, 13):
+        B.add(iron, tube([(float(sx), vh - 0.4, vz - 0.14), (float(sx), 0.55, vz - 0.14)], 0.004, 4))
+        for k in range(9):
+            s = trimesh.creation.icosphere(subdivisions=1, radius=0.021)
+            s.apply_translation((float(sx), vh - 0.62 - k * 0.27, vz - 0.14))
+            B.add(bulb, s)
+    # interior tables and chairs (silhouettes through the glass)
+    for tx in (-6.6, -4.4, -2.2, -0.2):
+        bx(wood_dark, tx, 0.74, 2.1, 1.15, 0.05, 0.8)
+        bx(iron, tx, 0.37, 2.1, 0.07, 0.72, 0.07)
+        place(B, library.chair_resin_black(), tx - 0.35, 1.45, math.pi)
+        place(B, library.chair_resin_black(), tx + 0.35, 2.75, 0.0)
+    for lx in (-5.5, -1.2):                                                        # pendant lamps inside
+        B.add(iron, tube([(lx, vh - 0.1, 2.0), (lx, 2.45, 2.0)], 0.008, 4))
+        shade = lathe([(0.02, 2.45), (0.2, 2.28), (0.22, 2.24)], seg=16, cap_top=False, cap_bottom=False)
+        shade.apply_translation((lx, 0, 2.0))
+        B.add(iron, shade)
+        s = trimesh.creation.icosphere(subdivisions=1, radius=0.045)
+        s.apply_translation((lx, 2.22, 2.0))
+        B.add(bulb, s)
+
+    # =============================================================== terrace (north half)
+    def grey_pot_tree(x, z, h=1.9, seed=1, pot_h=0.62):
+        pot = lathe([(0.0, 0), (0.24, 0), (0.3, pot_h * 0.85), (0.33, pot_h), (0.3, pot_h), (0.0, pot_h - 0.03)], seg=20)
+        pot.apply_translation((x, 0, z))
+        B.add(grey_pot, pot)
+        B.add(trunk_grey, tube([(x, pot_h - 0.05, z), (x + 0.06, pot_h + h * 0.45, z + 0.03),
+                                (x - 0.04, pot_h + h * 0.72, z - 0.02)], 0.035, 7, radius_end=0.02))
+        leaf_cards(B, x, pot_h + h * 0.82, z, 0.52, 0.5, 0.52, 130, 0.34, seed)
+
+    def umbrella(cx, cz):
+        """Square cream cantilever umbrella: side pole, arm, sagging seamed canvas, dark ribs, valance."""
+        px, pz = cx + 1.85, cz + 0.4
+        bx(grey_pot, px, 0.22, pz, 0.72, 0.44, 0.72)
+        B.add(iron, tube([(px, 0.4, pz), (px, 3.05, pz)], 0.045, 10))
+        B.add(iron, tube([(px, 3.05, pz), (cx + 0.5, 3.32, cz + 0.15), (cx, 3.38, cz)], 0.035, 8))
+        B.add(iron, tube([(px, 2.2, pz), (cx + 1.15, 3.18, cz + 0.25)], 0.02, 6))
+        S, ye, ya = 1.85, 2.62, 3.34
+        seg = 10
+        verts, faces, uvs = [], [], []
+        for j in range(seg + 1):
+            for i in range(seg + 1):
+                u, v = i / seg * 2 - 1, j / seg * 2 - 1
+                r = max(abs(u), abs(v))
+                y = ya - (ya - ye) * r ** 1.25 - 0.07 * math.sin(math.pi * min(1.0, r)) * (1 - abs(u * v))
+                verts.append((cx + u * S, y, cz + v * S))
+                uvs.append((i / seg * 2, j / seg * 2))
+        for j in range(seg):
+            for i in range(seg):
+                a = j * (seg + 1) + i
+                faces.append((a, a + seg + 1, a + 1))
+                faces.append((a + 1, a + seg + 1, a + seg + 2))
+        canopy = trimesh.Trimesh(np.array(verts), np.array(faces), process=False)
+        B.add(canvas, set_uv(canopy, uvs))
+        for k in range(8):                                                         # dark wooden ribs
+            a = k * math.pi / 4
+            r = S / max(abs(math.cos(a)), abs(math.sin(a)))
+            B.add(wood_dark, tube([(cx, ya - 0.06, cz),
+                                   (cx + r * 0.55 * math.cos(a), ya - 0.42, cz + r * 0.55 * math.sin(a)),
+                                   (cx + r * 0.99 * math.cos(a), ye - 0.02, cz + r * 0.99 * math.sin(a))],
+                                  0.02, 6, radius_end=0.012))
+        for (x0, z0, x1, z1) in ((-S, -S, S, -S), (S, -S, S, S), (S, S, -S, S), (-S, S, -S, -S)):
+            quad(canvas, (cx + x0, ye - 0.2, cz + z0), (cx + x1, ye - 0.2, cz + z1),
+                 (cx + x1, ye + 0.02, cz + z1), (cx + x0, ye + 0.02, cz + z0),
+                 uv=((0, 0), (2, 0), (2, 0.25), (0, 0.25)))
+        fin = lathe([(0.05, 0), (0.02, 0.14), (0.0, 0.2)], seg=10)
+        fin.apply_translation((cx, ya, cz))
+        B.add(wood_dark, fin)
+
+    for ux in (2.6, 6.3):
+        umbrella(ux, 3.1)
+        for dx in (-0.95, 0.95):
+            bx(wood_tex, ux + dx, 0.75, 3.1, 1.5, 0.055, 0.92, tile=1.1)          # rectangular wood table
+            bx(iron, ux + dx, 0.72, 3.1, 1.3, 0.04, 0.72)
+            bx(iron, ux + dx, 0.36, 3.1, 0.09, 0.7, 0.09)
+            bx(iron, ux + dx, 0.025, 3.1, 0.72, 0.05, 0.5)
+            for cx_, cz_, yaw in ((-0.45, -0.78, math.pi), (0.45, -0.78, math.pi),
+                                  (-0.45, 0.78, 0.0), (0.45, 0.78, 0.0)):
+                place(B, library.chair_resin_black(), ux + dx + cx_, 3.1 + cz_, yaw)
+            for px_ in (-0.42, 0.42):                                              # plates and glasses
+                B.add(cream, disc(0.13, 0.018, (ux + dx + px_, 0.79, 3.1 - 0.24), seg=18))
+                B.add(cream, disc(0.13, 0.018, (ux + dx + px_, 0.79, 3.1 + 0.24), seg=18))
+    for i, (x, z) in enumerate(((-7.9, 4.6), (-5.4, 4.55), (-2.9, 4.55), (-0.4, 4.6),
+                                (1.1, 5.1), (4.45, 5.15), (8.1, 4.9), (8.15, 2.2))):
+        grey_pot_tree(x, z, h=1.55 + 0.25 * (i % 3), seed=20 + i)
+
+    # =============================================================== lungomare
+    bx(stone_tex, 0, 0.0, 10.6, 27.0, 0.12, 13.6, tile=2.3)                       # slab promenade
+    bx(cobble_tex, 0, 0.0, 18.05, 27.0, 0.12, 1.5, tile=1.9)                      # cobbled strip
+    bx(M(B, "kerb_p", "#a79d8c", 0.95), 0, 0.05, 17.22, 27.0, 0.22, 0.22)         # kerb
+    bx(stone_tex, 0, -0.01, 4.35, 27.0, 0.1, 1.1, tile=3.0)                       # apron in front of the front
+
+    # tall palm in the raised white planter, menu boards leaning by it (video)
+    px_, pz_ = 1.9, 8.6
+    bx(cream, px_, 0.28, pz_, 3.6, 0.56, 2.5)
+    bx(cream, px_, 0.58, pz_, 3.75, 0.09, 2.65)
+    bx(grass_tex, px_, 0.6, pz_, 3.35, 0.05, 2.25, tile=1.4)
+    trunk_pts = [(px_ + 0.12 * math.sin(t * 2.2), 0.55 + t * 8.6, pz_ + 0.1 * t) for t in np.linspace(0, 1, 15)]
+    B.add(palm_trunk, tube(trunk_pts, 0.3, 12, radius_end=0.19))
+    for k in range(30):                                                            # trunk rings
+        t = k / 30
+        y = 0.75 + t * 8.3
+        r = 0.315 - 0.115 * t
+        ring = trimesh.creation.torus(r, 0.02, major_sections=16, minor_sections=5)
+        ring.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [1, 0, 0]))
+        ring.apply_translation((px_ + 0.12 * math.sin(t * 2.2), y, pz_ + 0.1 * t))
+        B.add(M(B, "palm_ring", "#4c3d30", 0.95), ring)
+    top = np.array([px_ + 0.12 * math.sin(2.2), 9.25, pz_ + 0.1])
+    rng = np.random.default_rng(7)
+    for k in range(23):                                                            # fronds with leaflets
+        a = k * 2 * math.pi / 23 + rng.uniform(-0.12, 0.12)
+        length = rng.uniform(3.3, 4.3)
+        lift = rng.uniform(0.55, 1.25)
+        pts = []
+        for s in np.linspace(0, 1, 9):
+            pts.append(tuple(top + np.array([math.cos(a) * length * s,
+                                             lift * math.sin(s * math.pi * 0.72) - 1.5 * s * s,
+                                             math.sin(a) * length * s])))
+        B.add(palm_leaf, tube(pts, 0.032, 6, radius_end=0.008))
+        side = np.array([-math.sin(a), 0, math.cos(a)])
+        for s in np.linspace(0.14, 0.98, 21):
+            base = top + np.array([math.cos(a) * length * s,
+                                   lift * math.sin(s * math.pi * 0.72) - 1.5 * s * s,
+                                   math.sin(a) * length * s])
+            ll = 1.05 * math.sin(math.pi * min(1.0, s * 1.12)) + 0.14
+            for sgn in (-1, 1):
+                tip = base + side * sgn * ll + np.array([math.cos(a) * 0.3, -0.34 * ll, math.sin(a) * 0.3])
+                mid = (base + tip) / 2 + np.array([0, 0.05, 0])
+                wdt = np.array([math.cos(a), 0, math.sin(a)]) * 0.075
+                quad(palm_leaf if (k + int(s * 20)) % 2 else palm_leaf2,
+                     tuple(base - wdt), tuple(base + wdt), tuple(tip + wdt * 0.3), tuple(tip - wdt * 0.3))
+    for dx, dz in ((-1.35, 0.75), (1.3, -0.8), (1.45, 0.7)):                       # small pots on the grass
+        pot = lathe([(0.0, 0), (0.17, 0), (0.23, 0.34), (0.0, 0.34)], seg=16)
+        pot.apply_translation((px_ + dx, 0.62, pz_ + dz))
+        B.add(M(B, "pot_light", "#cfc8ba", 0.85), pot)
+        leaf_cards(B, px_ + dx, 1.18, pz_ + dz, 0.3, 0.26, 0.3, 60, 0.24, 40 + int(dx * 10))
+
+    def menu_board(x, z, yaw, tex_name):
+        for sgn in (-1, 1):
+            board = box(0.98, 1.42, 0.035, (0, 0.78, sgn * 0.16))
+            board.apply_transform(trimesh.transformations.rotation_matrix(sgn * 0.17, [1, 0, 0], [0, 0.78, 0]))
+            face = box(0.92, 1.34, 0.012, (0, 0.78, sgn * 0.185))
+            face.apply_transform(trimesh.transformations.rotation_matrix(sgn * 0.17, [1, 0, 0], [0, 0.78, 0]))
+            v = face.vertices
+            uv = np.column_stack(((v[:, 0] + 0.46) / 0.92 * (1 if sgn > 0 else -1) + (0 if sgn > 0 else 1),
+                                  (v[:, 1] - 0.11) / 1.34))
+            R = trimesh.transformations.rotation_matrix(yaw, [0, 1, 0])
+            for name, m, u in ((iron, board, None), (tex_name, face, uv)):
+                m.apply_transform(R)
+                m.apply_translation((x, 0, z))
+                B.add(name, set_uv(m, u) if u is not None else m)
+        B.add(iron, tube([(x - 0.42 * math.cos(yaw), 1.52, z + 0.42 * math.sin(yaw)),
+                          (x + 0.42 * math.cos(yaw), 1.52, z - 0.42 * math.sin(yaw))], 0.016, 6))
+
+    menu_board(0.1, 10.35, 0.18, "menu_list_partenope")
+    menu_board(1.35, 10.5, -0.1, "menu_partenope")
+
+    # wooden pallet planter with lime troughs beside the terrace (video)
+    bx(wood_tex, 8.35, 0.55, 6.9, 0.75, 1.1, 2.6, tile=1.3)
+    for k in range(5):
+        bx(wood_dark, 7.95, 0.18 + k * 0.22, 6.9, 0.05, 0.13, 2.6)
+    for dz in (-0.75, 0.75):
+        bx(lime, 8.35, 1.22, 6.9 + dz, 0.62, 0.2, 1.15)
+        leaf_cards(B, 8.35, 1.5, 6.9 + dz, 0.34, 0.24, 0.55, 80, 0.26, 60 + int(dz * 10))
+
+    # gnarled whitewashed ficus trees in square pits, benches, lamps, bin
+    def ficus(x, z, seed, scale=1.0):
+        bx(M(B, "pit_stone", "#b3aa99", 0.95), x, 0.13, z, 2.15, 0.26, 2.15)
+        bx(soil, x, 0.27, z, 1.85, 0.05, 1.85)
+        rng = np.random.default_rng(seed)
+        lean = rng.uniform(-0.35, 0.35)
+        main = [(x, 0.2, z), (x + lean * 0.4, 1.3 * scale, z + 0.12), (x + lean, 2.5 * scale, z - 0.08),
+                (x + lean * 1.25, 3.5 * scale, z + 0.05)]
+        B.add(trunk_w, tube(main, 0.42 * scale, 11, radius_end=0.2 * scale))
+        B.add(trunk_grey, tube([(x - 0.3, 0.2, z + 0.25), (x - 0.42, 1.1 * scale, z + 0.3),
+                                (x - 0.3, 2.1 * scale, z + 0.18)], 0.2 * scale, 9, radius_end=0.1))
+        for k in range(6):                                                         # branches into the canopy
+            a = k * 1.13 + seed
+            start = np.array(main[2]) + np.array([0, 0.35 * k / 6, 0])
+            end = start + np.array([math.cos(a) * 1.7 * scale, rng.uniform(1.2, 2.0) * scale,
+                                    math.sin(a) * 1.7 * scale])
+            mid = (start + end) / 2 + np.array([rng.uniform(-0.2, 0.2), 0.25, rng.uniform(-0.2, 0.2)])
+            B.add(trunk_w, tube([tuple(start), tuple(mid), tuple(end)], 0.13 * scale, 8, radius_end=0.05))
+        for k in range(5):                                                         # roots over the pit edge
+            a = k * 1.35 + seed * 0.7
+            B.add(trunk_grey, tube([(x, 0.42, z), (x + math.cos(a) * 0.75, 0.3, z + math.sin(a) * 0.75),
+                                    (x + math.cos(a) * 1.12, 0.24, z + math.sin(a) * 1.12)],
+                                   0.09, 7, radius_end=0.035))
+        leaf_cards(B, x + lean, 5.35 * scale, z, 2.45 * scale, 1.35 * scale, 2.45 * scale,
+                   620, 0.62, seed * 3 + 1)
+        leaf_cards(B, x + lean - 1.5 * scale, 4.7 * scale, z + 0.7, 1.35 * scale, 0.95 * scale, 1.35 * scale,
+                   300, 0.55, seed * 5 + 2)
+        leaf_cards(B, x + lean + 1.65 * scale, 4.95 * scale, z - 0.55, 1.2 * scale, 0.85 * scale, 1.2 * scale,
+                   260, 0.52, seed * 7 + 3)
+
+    ficus(-11.2, 13.9, 11, 1.02)
+    ficus(-0.6, 14.1, 23, 0.94)
+    ficus(10.6, 13.9, 37, 1.06)
+    place(B, library.bench_lungomare(), -8.6, 12.7, math.pi)
+    place(B, library.bench_lungomare(), 7.9, 12.7, math.pi)
+    place(B, library.lamp_lungomare_swan(), -5.6, 8.9, math.pi)
+    place(B, library.lamp_lungomare_swan(), 6.9, 8.9, math.pi)
+    place(B, library.bin_cast_iron(), 5.6, 12.5)
+    grey_pot_tree(-9.7, 6.4, h=1.7, seed=71)
+    grey_pot_tree(9.8, 10.6, h=1.8, seed=73)
     return B
 
 
@@ -213,19 +689,20 @@ META = {
     "x": 3428.3, "z": -718.0, "yaw": 1.22, "clear_trees": 9.0,
     "collide": [
         {"box": [-8.5, -10.0, 8.5, 0.2], "top": 13.2},
-        {"box": [-8.3, 0.2, 8.3, 3.7], "top": 3.3},
-        {"box": [-8.2, 7.3, 8.2, 7.9], "top": 1.1},
-        {"box": [-8.6, 8.4, -5.0, 10.8], "top": 0.65},
-        {"box": [-12.0, 12.5, -10.0, 14.7], "top": 0.3},
-        {"box": [-0.5, 12.5, 1.5, 14.7], "top": 0.3},
-        {"box": [10.0, 12.5, 12.0, 14.7], "top": 0.3},
+        {"box": [-8.4, 0.2, 0.7, 3.85], "top": 3.5},
+        {"box": [0.0, 7.2, 3.8, 9.9], "top": 0.65},
+        {"box": [7.9, 5.5, 8.8, 8.3], "top": 1.35},
+        {"box": [-12.3, 12.8, -10.1, 15.0], "top": 0.3},
+        {"box": [-1.7, 13.0, 0.5, 15.2], "top": 0.3},
+        {"box": [9.5, 12.8, 11.7, 15.0], "top": 0.3},
     ],
     "sources": [
         {"photo": "survey:video by the repository owner, Pizzeria Partenope, 2026-12-12",
-         "note": "peach palazzo, pale-green louvered shutters, white iron balconies on corbels, white glass "
-                 "veranda with curtains and string lights, cream cantilever umbrellas, wooden tables, black "
-                 "wicker chairs, grey planters, menu A-boards, palm in raised planter, whitewashed-trunk trees "
-                 "in square pits, benches, stone-slab promenade"},
+         "note": "peach palazzo, pale-green louvered shutters mostly closed, white iron balconies on corbels, "
+                 "white glass veranda with gathered curtains and fairy lights on the south half, square cream "
+                 "cantilever umbrellas over rectangular wooden tables and black wicker chairs on the north half, "
+                 "tall grey pots with small trees, two menu boards by the palm in its raised white planter, "
+                 "gnarled whitewashed ficus trees in square pits, stone-slab promenade"},
         {"photo": "osm:Corso Cavour 6/7, Carloforte (39.146061, 8.307709)",
          "note": "position on the lungomare front, continuing the Bar Napoleone palazzo line"},
     ],
