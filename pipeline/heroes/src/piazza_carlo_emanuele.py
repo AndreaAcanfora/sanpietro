@@ -389,11 +389,17 @@ for t in trees:
         if NAP_ZONE.contains(_Pt(t["x"], t["z"])):
             surfaces.append({"material": "grata", "color": "#6f6d69", "angle": 0,
                              "polygon": [(round(t["x"] + dx, 2), round(t["z"] + dz, 2)) for dx, dz in ((-0.7, -0.7), (0.7, -0.7), (0.7, 0.7), (-0.7, 0.7))]})
-for i, p_ in enumerate(props):
-    if p_.get("asset") == "lamp_lungomare_swan" and p_["z"] in (-697, -679):
-        p_["asset"] = "lamp_double_bell_grey"
-    if p_.get("asset") == "granite_cube" and -705 < p_["z"] < -680:
-        p_["asset"] = "bollard_chain_grey"
+# owner 2026-12-12: the ornate double-bell lamps in front of Bar Napoleone
+# belong on the sidewalk corners (built by bar_napoleone_palazzo); these two
+# hero duplicates stood in the dehors / Via Garibaldi mouth, so they go
+props = [p_ for p_ in props
+         if not (p_.get("asset") == "lamp_lungomare_swan" and p_["z"] in (-697, -679))]
+# owner 2026-12-12: in front of Bar Napoleone there were TWO rows of chain
+# bollards; the inner/left row (these granite cubes turned bollards, local
+# z ~10.5 in the Partenope frame, by the dehors) is removed -- only the
+# bar_napoleone_palazzo model's row along the slanted kerb stays
+props = [p_ for p_ in props
+         if not (p_.get("asset") == "granite_cube" and -705 < p_["z"] < -680)]
 _bol = [i for i, p_ in enumerate(props) if p_.get("asset") == "bollard_chain_grey"]
 for i in _bol:
     nxt = props[i + 1] if i + 1 < len(props) else None

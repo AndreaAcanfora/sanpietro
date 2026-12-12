@@ -73,3 +73,47 @@ def test_napoleone_parking_follows_slanted_kerb():
     for box in (c["box"] for c in napoleone.META["collide"] if "box" in c):
         if box[1] > 10 and box[0] > -39.5:                  # notice board / bench (sign stands in the bay)
             assert box[3] < P.kerb_z(box[2]) + 0.6
+
+
+def test_napoleone_single_chain_bollard_row():
+    # owner 2026-12-12: two rows of chain bollards in front of Bar Napoleone,
+    # remove the inner/left one by the dehors; only the palazzo model's kerb
+    # row stays. The hero source/JSON must not carry the inner row (local
+    # z ~10.5 in the Partenope frame), and the client filters it out of
+    # older published worlds (geometry + chain colliders).
+    import math
+    hero = json.loads((ROOT / "pipeline" / "heroes" / "piazza_carlo_emanuele.json").read_text())
+    for p in hero["props"]:
+        if p.get("asset") != "bollard_chain_grey":
+            continue
+        dx, dz = p["x"] - 3429.2, p["z"] + 721.0
+        lx = math.cos(1.23) * dx - math.sin(1.23) * dz
+        lz = math.sin(1.23) * dx + math.cos(1.23) * dz
+        assert not (-40 < lx < -14 and 8 < lz < 13), p
+    src = (ROOT / "pipeline" / "heroes" / "src" / "piazza_carlo_emanuele.py").read_text()
+    assert 'p_["asset"] = "bollard_chain_grey"' not in src
+    client = (ROOT / "client" / "src" / "hero.ts").read_text()
+    assert "inner/left row by the dehors" in client
+
+
+def test_napoleone_lamps_on_sidewalk_corners():
+    # owner 2026-12-12: the two ornate lamps were in the roadway/parking;
+    # they stand on the sidewalk at its corners (Garibaldi south, Porcile
+    # north), on the slabs inside the slanted kerb, with colliders, and no
+    # hero double-bell duplicates remain in the dehors/road mouth
+    import math
+    import partenope as P
+    assert len(napoleone.LAMP_X) == 2
+    for lx, lz in zip(napoleone.LAMP_X, napoleone.LAMP_Z):
+        assert -39.3 < lx < -15.2
+        assert lz < P.kerb_z(lx) - P.COBBLE_WIDTH  # on slabs, not cobbles/road
+        assert any(c.get("box") == [lx - 0.22, lz - 0.22, lx + 0.22, lz + 0.22]
+                   for c in napoleone.META["collide"])
+    hero = json.loads((ROOT / "pipeline" / "heroes" / "piazza_carlo_emanuele.json").read_text())
+    for p in hero["props"]:
+        if p.get("asset") != "lamp_double_bell_grey":
+            continue
+        dx, dz = p["x"] - 3429.2, p["z"] + 721.0
+        lx = math.cos(1.23) * dx - math.sin(1.23) * dz
+        lz = math.sin(1.23) * dx + math.cos(1.23) * dz
+        assert not (-42 < lx < -14 and 8 < lz < 13), p
