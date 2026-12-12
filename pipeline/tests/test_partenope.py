@@ -35,3 +35,12 @@ def test_partenope_position():
     assert floors and all(f[0] >= -8.8 for f in floors)
     # the generated palazzo underneath is hidden (no old building/texture overlapping)
     assert partenope.META["hide"]
+    # the body occupies exactly the original building's footprint (OSM way 1571752587, owner
+    # aerial correction 2026-12-12): 18.64 m front, rear wall 11.65-13.25 m back, no gap behind
+    assert partenope.META["replaces"] == ["osmw1571752587"]
+    poly = [c["poly"] for c in partenope.META["collide"] if "poly" in c]
+    assert poly == [[[-9.28, 0.0], [9.36, 0.0], [8.47, -13.25],
+                     [-10.64, -11.65], [-10.43, -9.91], [-10.20, -7.92]]]
+    # hide boxes cover the whole footprint, rear edge included
+    for x, z in poly[0]:
+        assert any(h[0] <= x <= h[2] and h[1] <= z <= h[3] for h in partenope.META["hide"])

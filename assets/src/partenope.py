@@ -23,12 +23,14 @@ patches; every object is geometry. Library models are reused where they are alre
 lamps, bin) with their textures' UVs preserved.
 
 Local frame: x along the front (south to north), z out towards the harbour, origin at the front centre.
-Placement (owner correction 2026-12-12): the palazzo stands NORTH of Via Vittorio Porcile, which runs
+Placement (owner corrections 2026-12-12): the palazzo stands NORTH of Via Vittorio Porcile, which runs
 between it and Bar Napoleone; the origin is the centre of the OSM footprint's harbour front
 (3426.1,-712.2)-(3432.3,-729.8), so the south wall lines the street's north side and the promenade
 slab stops at x=-8.8, short of the carriageway. A `floor` collide shape makes the slab a raised
 platform the walker stands on (and carves the terrain under it, so the old street texture cannot
-poke through); `hide` removes the generated palazzo underneath.
+poke through); `hide` removes the generated palazzo underneath. The body occupies EXACTLY the
+original generated building's footprint (OSM way 1571752587, 18.64 m front x 11.65-13.25 m deep,
+235.9 m2): the earlier 17 x 10 m box left a gap behind it that does not exist (owner aerial check).
 Built from code at publish time (binary GLBs cannot be pushed by the contributor tooling).
 """
 from __future__ import annotations
@@ -334,36 +336,69 @@ def build() -> Builder:
         B.quad(name, p0, p1, p2, p3, uv=uv)
 
     # =============================================================== palazzo
-    # 17 m front, ground-floor restaurant + ONLY 2 floors above it, 3 bays wide (owner correction
-    # 2026-12-12: 3 x 2 windows/balconies, not 5 x 3)
+    # Ground-floor restaurant + ONLY 2 floors above it, 3 bays wide (owner correction
+    # 2026-12-12: 3 x 2 windows/balconies, not 5 x 3). The body fills the ORIGINAL building's
+    # footprint exactly (OSM way 1571752587 in this frame, owner aerial correction 2026-12-12):
+    # 18.64 m harbour front, 11.65 m deep at the south (Via Porcile) end, 13.25 m at the north
+    # end, rear wall against the building behind -- no invented alley. Was 17.0 x 10.0 m.
     EAVE = 10.6
-    bx(peach, 0, (EAVE - 0.6) / 2, -5.0, 17.0, EAVE + 0.6, 10.0)   # body carried below ground
-    quad(plaster, (-8.5, -0.6, 0.015), (8.5, -0.6, 0.015), (8.5, EAVE, 0.015), (-8.5, EAVE, 0.015),
-         uv=((0, 0), (4.25, 0), (4.25, 2.65), (0, 2.65)))
-    for sx in (-1, 1):                                     # side walls, same plaster
-        x = sx * 8.515
-        quad(plaster, (x, -0.6, 0), (x, -0.6, -10), (x, EAVE, -10), (x, EAVE, 0),
-             uv=((0, 0), (2.5, 0), (2.5, 2.65), (0, 2.65)))
-    bx(M(B, "stone_base", "#8d8578", 0.95), 0, 0.15, 0.04, 17.05, 1.5, 0.1)      # grey stone plinth, below ground
+    FOOTPRINT = [(-9.28, 0.0), (9.36, 0.0), (8.47, -13.25),
+                 (-10.64, -11.65), (-10.43, -9.91), (-10.20, -7.92)]
+    body = trimesh.creation.extrude_polygon(Polygon(FOOTPRINT), EAVE + 0.6)
+    body.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [1, 0, 0]))
+    body.apply_translation((0, EAVE, 0))                   # carried below ground
+    B.add(peach, body)
+    # plaster skin on every exposed wall (front, both sides, rear), offset just off the body
+    centroid = np.array(Polygon(FOOTPRINT).centroid.coords[0])
+    for i in range(len(FOOTPRINT)):
+        a = np.array(FOOTPRINT[i], float)
+        b = np.array(FOOTPRINT[(i + 1) % len(FOOTPRINT)], float)
+        edge = b - a
+        n = np.array([edge[1], -edge[0]])
+        n /= np.linalg.norm(n)
+        if np.dot((a + b) / 2 + n * 0.05 - centroid, n) < 0:
+            n = -n
+        a2, b2 = a + n * 0.015, b + n * 0.015
+        ln = np.linalg.norm(edge)
+        quad(plaster, (a2[0], -0.6, a2[1]), (b2[0], -0.6, b2[1]),
+             (b2[0], EAVE, b2[1]), (a2[0], EAVE, a2[1]),
+             uv=((0, 0), (ln / 4, 0), (ln / 4, 2.65), (0, 2.65)))
+    bx(M(B, "stone_base", "#8d8578", 0.95), 0.04, 0.15, 0.04, 18.7, 1.5, 0.1)    # grey stone plinth, below ground
     for fy in (3.55, 6.95, 10.05):                         # layered string courses
-        bx(cream, 0, fy, 0.09, 17.12, 0.16, 0.2)
-        bx(cream, 0, fy - 0.14, 0.05, 17.06, 0.12, 0.12)
-    for sx in (-8.32, 8.32):                               # corner pilasters
+        bx(cream, 0.04, fy, 0.09, 18.76, 0.16, 0.2)
+        bx(cream, 0.04, fy - 0.14, 0.05, 18.7, 0.12, 0.12)
+    for sx in (-9.1, 9.18):                                # corner pilasters
         bx(cream, sx, EAVE / 2, 0.05, 0.36, EAVE, 0.12)
-    # dentilled cornice + parapet + tiled roof
-    bx(cream, 0, EAVE - 0.28, 0.12, 17.3, 0.18, 0.34)
-    for k in range(56):
-        bx(cream, -8.25 + k * 0.3, EAVE - 0.48, 0.1, 0.15, 0.22, 0.26)
-    bx(cream, 0, EAVE + 0.02, -0.1, 17.45, 0.22, 0.7)
-    bx(peach, 0, EAVE + 0.32, -5.0, 17.0, 0.5, 10.0)
-    roof = box(16.8, 0.14, 5.6, (0, EAVE + 0.92, -2.9))
-    roof.apply_transform(trimesh.transformations.rotation_matrix(0.3, [1, 0, 0], [0, EAVE + 0.92, -2.9]))
-    B.add(roof_tex, planar_uv(roof, 2.4))
-    roof2 = box(16.8, 0.14, 5.6, (0, EAVE + 0.92, -7.1))
-    roof2.apply_transform(trimesh.transformations.rotation_matrix(-0.3, [1, 0, 0], [0, EAVE + 0.92, -7.1]))
-    B.add(roof_tex, planar_uv(roof2, 2.4))
+    # dentilled cornice + parapet + tiled hipped roof over the FULL footprint depth
+    bx(cream, 0.04, EAVE - 0.28, 0.12, 18.94, 0.18, 0.34)
+    for k in range(62):
+        bx(cream, -9.11 + k * 0.3, EAVE - 0.48, 0.1, 0.15, 0.22, 0.26)
+    bx(cream, 0.04, EAVE + 0.02, -0.1, 19.09, 0.22, 0.7)
+    ridge_y, ridge_z = EAVE + 1.95, -6.4
+    rs, rn = (-9.95, ridge_y, ridge_z), (8.9, ridge_y, ridge_z)   # ridge ends (south, north)
+    fs, fn = (-9.28, EAVE + 0.15, 0.25), (9.36, EAVE + 0.15, 0.25)  # front eave corners
+    bs, bn = (-10.64, EAVE + 0.15, -11.65), (8.47, EAVE + 0.15, -13.25)  # rear eave corners
 
-    bays = (-5.2, 0.0, 5.2)
+    def roof_face(pts):
+        """One tiled roof plane (thickened quad/triangle) with planar tile UVs."""
+        me = trimesh.Trimesh(np.array(pts, float),
+                             np.array([(0, 1, 2), (0, 2, 3)] if len(pts) == 4 else [(0, 1, 2)]),
+                             process=False)
+        if me.face_normals[0][1] < 0:
+            me.invert()
+        B.add(roof_tex, planar_uv(me, 2.4))
+        under = me.copy()
+        under.apply_translation((0, -0.14, 0))
+        under.invert()
+        B.add(roof_tex, planar_uv(under, 2.4))
+
+    roof_face([fs, fn, rn, rs])                            # harbour slope
+    roof_face([bn, bs, rs, rn])                            # rear slope, to the rear wall
+    roof_face([bs, fs, rs])                                # south hip (Via Porcile side)
+    roof_face([fn, bn, rn])                                # north hip
+    B.add(cream, tube([rs, rn], 0.09, 6))                  # ridge roll
+
+    bays = (-5.66, 0.04, 5.74)
     # (sill y, window height, balcony?) per floor; shutters closed except the centre bay of the
     # first floor, open in the video
     floors = [(3.95, 2.45, True), (7.35, 2.3, True)]
@@ -435,7 +470,7 @@ def build() -> Builder:
                 balcony(x, sill, ornate=(fi == 0))
 
     # ground floor behind veranda/terrace: warm interior wall, doors, pictures
-    bx(warm_wall, -3.9, 1.75, 0.1, 9.2, 3.5, 0.12)
+    bx(warm_wall, -4.2, 1.75, 0.1, 9.8, 3.5, 0.12)
     for x in (-6.4, -3.2, 0.0):
         bx(wood_dark, x, 1.35, 0.2, 1.25, 2.7, 0.08)
         bx(glass_win, x, 1.85, 0.25, 0.95, 1.5, 0.03)
@@ -447,7 +482,7 @@ def build() -> Builder:
         bx(cream, x, 2.95, 0.08, 1.65, 0.28, 0.14)
 
     # =============================================================== veranda (south half)
-    vx0, vx1, vz, vh = -8.35, 0.65, 3.75, 3.35
+    vx0, vx1, vz, vh = -9.1, 0.7, 3.75, 3.35
     bx(M(B, "veranda_floor", "#9a8f7c", 0.9), (vx0 + vx1) / 2, 0.05, vz / 2, vx1 - vx0, 0.1, vz)
     bx(white, (vx0 + vx1) / 2, vh + 0.12, vz / 2, vx1 - vx0 + 0.35, 0.16, vz + 0.4)   # roof slab
     bx(white, (vx0 + vx1) / 2, vh - 0.14, vz + 0.06, vx1 - vx0 + 0.35, 0.42, 0.14)    # fascia
@@ -732,13 +767,19 @@ def build() -> Builder:
 META = {
     "name": "Pizzeria Partenope, Corso Cavour 6/7, with glass veranda, dehors and lungomare stretch",
     "x": 3429.2, "z": -721.0, "yaw": 1.23, "clear_trees": 9.0,
-    "hide": [[-9.6, -11.0, 9.6, 0.6]],
+    "replaces": ["osmw1571752587"],
+    # stepped boxes covering the whole original footprint (rear edge runs z=-11.65 at the south
+    # end to z=-13.25 at the north end), without reaching the building behind it
+    "hide": [[-11.0, -12.0, -4.0, 0.6], [-4.0, -12.6, 2.0, 0.6],
+             [2.0, -13.1, 6.0, 0.6], [6.0, -13.6, 9.7, 0.6]],
     "collide": [
         # walkable slab top (y=0.06), in bands following the diagonal Via Porcile kerb
         *[{"floor": [round(-8.8 + 0.13 * (i + 1) * 2.35, 2), round(i * 2.35, 2), 13.5,
                      round((i + 1) * 2.35, 2)], "h": 0.06} for i in range(8)],
-        {"box": [-8.5, -10.0, 8.5, 0.2], "top": 10.8},
-        {"box": [-8.4, 0.2, 0.7, 3.85], "top": 3.5},
+        # the palazzo itself: exactly the original OSM footprint (osmw1571752587)
+        {"poly": [[-9.28, 0.0], [9.36, 0.0], [8.47, -13.25],
+                  [-10.64, -11.65], [-10.43, -9.91], [-10.20, -7.92]], "top": 10.8},
+        {"box": [-9.2, 0.2, 0.8, 3.85], "top": 3.5},
         {"box": [0.0, 7.2, 3.8, 9.9], "top": 0.65},
         {"box": [7.9, 5.5, 8.8, 8.3], "top": 1.35},
         {"box": [-7.0, 12.8, -4.8, 15.0], "top": 0.3},
@@ -755,7 +796,9 @@ META = {
                  "gnarled whitewashed ficus trees in square pits, stone-slab promenade"},
         {"photo": "osm:Corso Cavour 6/7, Carloforte (39.146061, 8.307709)",
          "note": "centre of the OSM footprint's harbour front (3426.1,-712.2)-(3432.3,-729.8), north of "
-                 "Via Vittorio Porcile, which separates it from Bar Napoleone"},
+                 "Via Vittorio Porcile, which separates it from Bar Napoleone; body fills the original "
+                 "building's footprint exactly (OSM way 1571752587, 18.64 m front, 11.65-13.25 m deep, "
+                 "235.9 m2), rear wall against the building behind, no gap"},
     ],
     "license": "CC BY-SA 4.0", "author": AUTHOR,
 }
