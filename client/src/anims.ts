@@ -875,7 +875,7 @@ export class Animator {
         for (let k = 1; k < layers.length; k++) if (layers[k][1] > 1e-3) b.quaternion.slerp(layers[k][0][i][1], Math.min(1, layers[k][1]));
       });
     };
-    const g = this.car ? this.grip : { l: 0, r: 0 };
+    const g = this.car || this.hands ? this.grip : { l: 0, r: 0 };   // fingers close round a bar too (pull-ups)
     if (h.right) set(this.fingersR, [[h.right.relaxed, 1], [h.right.straight, wGun], [h.right.trigger, wAimed],
       [h.right.squeeze, Math.max(Math.min(1, this.kick * 1.5) * wAimed, g.r)]]);
     if (h.left) {

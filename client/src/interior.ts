@@ -3,6 +3,7 @@ import { modelShapes, type Models } from './models';
 import type { Colliders } from './colliders';
 import type { Decks } from './decks';
 import type { Player } from './player';
+import type { CarHands } from './anims';
 
 /**
  * Entering a house: Via Caprera 51a (Danilo's ochre house). The two granite-framed doors by the
@@ -31,7 +32,8 @@ export function camDistFor(indoor: boolean, aimed: boolean, dead: boolean): numb
  *  orbit behind him clipping the diagonal wall. Sofa first person is his seated eyes towards the TV. */
 export type CapreraCam = 'squat' | 'sofa' | 'sofaFirst' | 'pullup' | 'bike' | null;
 export function capreraCamPose(mode: Exclude<CapreraCam, null>,
-  pos: { x: number; y: number; z: number }, heading: number):
+  pos: { x: number; y: number; z: number }, heading: number,
+  view?: { yaw: number; pitch: number }):
   { cam: [number, number, number]; target: [number, number, number] } {
   const feet = pos.y - 1.7;
   const fwd: [number, number] = [-Math.sin(heading), -Math.cos(heading)];
@@ -59,15 +61,27 @@ export function capreraCamPose(mode: Exclude<CapreraCam, null>,
       target: [pos.x + fwd[0] * 0.3, feet + 0.38, pos.z + fwd[1] * 0.3],
     };
   }
+  if (mode === 'sofa') {
+    // mobile view while seated (Danilo): mouse / touch / pad yaw+pitch orbit the camera freely
+    // around him on the sofa (default: in front over the rug, seeing him seated facing the TV);
+    // clamped inside the room so orbiting never puts the camera through a wall or the ceiling
+    const yaw = view?.yaw ?? heading + Math.PI;   // default: in front of him, looking back
+    const pitch = Math.min(0.55, Math.max(-0.35, view?.pitch ?? -0.04));
+    const target: [number, number, number] = [pos.x, feet + 0.72, pos.z];
+    const dist = 2.3, cp = Math.cos(pitch);
+    const look: [number, number, number] = [-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp];
+    const cam: [number, number, number] = [
+      Math.min(CAPRERA.origin[0] + 8.2, Math.max(CAPRERA.origin[0] - 1.3, target[0] - look[0] * dist)),
+      Math.min(feet + 2.7, Math.max(feet + 0.35, target[1] - look[1] * dist)),
+      Math.min(CAPRERA.origin[1] + 4.05, Math.max(CAPRERA.origin[1] + 0.25, target[2] - look[2] * dist)),
+    ];
+    return { cam, target };
+  }
   // squat: south-west in the open room, about 3.0 m from him (farther, Danilo; front-east the
-  // red sofa crosses his legs), whole body and both plate ends in frame; sofa: over the rug
-  const ahead = mode === 'squat' ? 1.25 : 1.65;
-  const side = mode === 'squat' ? 2.7 : 0.1;
-  const camY = feet + (mode === 'squat' ? 1.62 : 1.35);
-  const tgtY = feet + (mode === 'squat' ? 0.88 : 0.72);
+  // red sofa crosses his legs), whole body and both plate ends in frame
   return {
-    cam: [pos.x + fwd[0] * ahead + right[0] * side, camY, pos.z + fwd[1] * ahead + right[1] * side],
-    target: [pos.x, tgtY, pos.z],
+    cam: [pos.x + fwd[0] * 1.25 + right[0] * 2.7, feet + 1.62, pos.z + fwd[1] * 1.25 + right[1] * 2.7],
+    target: [pos.x, feet + 0.88, pos.z],
   };
 }
 
@@ -135,11 +149,13 @@ export interface CapreraSpot {
   use?: { at: [number, number]; heading: number; exit: [number, number]; lift?: number };
 }
 export const CAPRERA_SPOTS: CapreraSpot[] = [
-  { id: 'sofa', at: [6.4, 2.35], radius: 1.5, label: 'Siediti sul divano rosso', activeLabel: 'Alzati dal divano · clic/R2/◎: prima/terza persona',
-    // on seat cushion 2 of the relayout model (x 6.26..7.15, z 1.32..2.12, top 0.64 m), hips a touch
-    // towards the backrest, facing the TV square-on to the diagonal sofa (yaw 2.65);
-    // lift 0.22 puts the seated hips on the cushion, not in it or in the wall behind
-    use: { at: [6.72, 1.68], heading: 2.65, exit: [6.35, 2.6], lift: 0.22 } },
+  { id: 'sofa', at: [4.91, 2.30], radius: 1.5, label: 'Siediti sul divano rosso', activeLabel: 'Alzati dal divano · clic/R2/◎: prima/terza persona · guarda intorno col mouse',
+    // CENTRE seat cushion of the relayout model, measured in the GLB (E01_divano_cuscino_seduta_2
+    // centroid 5.29,1.27, top 0.64 m; the three cushions run 4.57,0.99 / 5.29,1.27 / 6.03,1.52 along
+    // the diagonal — he was sitting in the corner on the south armrest, Danilo). Hips a touch
+    // towards the backrest from the cushion centre, facing the TV square-on to the diagonal sofa;
+    // lift 0.22 puts the seated hips on the cushion, not in it, the backrest or the wall behind
+    use: { at: [5.32, 1.19], heading: 2.85, exit: [4.91, 2.30], lift: 0.22 } },
   { id: 'rack', at: [3.62, 1.72], radius: 1.15, label: 'Prendi il bilanciere (squat)', activeLabel: 'Rimetti il bilanciere · clic/R2/◎: una ripetizione',
     // under the racked bar as baked in the model (D02 centre 3.43,0.93, y 1.12, its axis turned
     // 20.5 degrees with the diagonal wall), facing square-on out of the rack into the room
@@ -221,6 +237,13 @@ export function capreraRerackAt(u: number): { y: number; out: number; back: numb
 /** pull-ups on the wall bar (Danilo): hang still until the shoot button asks for one repetition,
  *  chin over the bar and back down under control; `lift` is the body height above the floor. */
 export const PULLUP = { barY: 2.46, hangLift: 0.16, rise: 0.45, cycle: 1.8 } as const;
+/** where the hands grip the bar (Danilo: hands hanging on the bar, not floating): the bar
+ *  C06_barra_trazioni as baked (x 2.21..2.98, y 2.44..2.48, z 3.60..3.63), palms facing the
+ *  wall (overhand), thumbs towards the middle; interior.ts feeds these to the animator's
+ *  two-bone hand IK + finger grip every frame while hanging / doing a repetition */
+export function capreraPullupHands(): { left: [number, number, number]; right: [number, number, number] } {
+  return { left: [2.88, PULLUP.barY, 3.615], right: [2.32, PULLUP.barY, 3.615] };
+}
 export function capreraPullupAt(repT: number | null):
   { phase: 'hang' | 'rep'; lift: number } {
   if (repT === null || repT >= PULLUP.cycle) return { phase: 'hang', lift: PULLUP.hangLift };
@@ -462,7 +485,8 @@ export class CapreraInterior {
       setRoom?: (key: string, floors: { ring: [number, number][]; y: number }[] | null) => void };
     character?: { indoor: boolean; indoorCeilingY: number; firstPersonAuto?: boolean; heading?: number;
       activityCam?: CapreraCam; activityHeading?: number;
-      animator?: { setEmote(id: number | null, seq?: number, at?: number): void; emoteSpeed?: number } };
+      animator?: { setEmote(id: number | null, seq?: number, at?: number): void; emoteSpeed?: number;
+      hands: CarHands | null; grip: { l: number; r: number } } };
     /** what stays outside: hidden while inside. The house stands on a slope (the ground rises up to 0.9 m
      *  above the room's floor to the west) and the room is larger than its footprint, so terrain, paving,
      *  neighbouring buildings and street objects would come through the floor and the walls */
@@ -642,6 +666,18 @@ export class CapreraInterior {
       const [ux, uz] = this.active.use!.at;
       this.d.player.pos.set(CAPRERA.origin[0] + ux, CAPRERA.floorY + 1.7 + pose.lift,
         CAPRERA.origin[1] + uz);
+      // hands on the bar (Danilo): two-bone IK wrists + closed fingers round it, all the rep
+      const anim = this.d.character?.animator;
+      if (anim) {
+        const h = capreraPullupHands();
+        const target = (at: [number, number, number], thumbX: number) => ({
+          wrist: local(...at),
+          bar: { at: local(...at), palm: new THREE.Vector3(0, 0, 1),
+            thumb: new THREE.Vector3(thumbX, 0, 0), radius: 0.02 },
+        });
+        anim.hands = { left: target(h.left, -1), right: target(h.right, 1), wl: 1, wr: 1 };
+        anim.grip = { l: 1, r: 1 };
+      }
     }
     // spin-bike workout: cadence coasts down, legs/flywheel/cranks turn together at that cadence
     if (this.active?.id === 'bike') {
@@ -739,9 +775,9 @@ export class CapreraInterior {
       this.d.character?.animator?.setEmote(6, Math.floor(Math.random() * 1_000_000));
       return;
     }
-    if (spot.id === 'sofa') {   // see him seated first; the shoot button toggles to his eyes
-      this.sofaFirst = false;
-      this.d.player.yaw = spot.use.heading; this.d.player.pitch = -0.04;
+    if (spot.id === 'sofa') {   // see him seated first (camera in front, looking back at him);
+      this.sofaFirst = false;   // mouse/touch/pad then orbit freely round him (Danilo)
+      this.d.player.yaw = spot.use.heading + Math.PI; this.d.player.pitch = -0.04;
     }
     const emote = spot.id === 'sofa' ? 3 : 6;   // sit / pedal (anims.ts)
     this.d.character?.animator?.setEmote(emote, Math.floor(Math.random() * 1_000_000));
@@ -763,6 +799,7 @@ export class CapreraInterior {
       this.hiddenBar = [];
     }
     this.d.character?.animator?.setEmote(null);
+    if (this.d.character?.animator) { this.d.character.animator.hands = null; this.d.character.animator.grip = { l: 0, r: 0 }; }
     this.d.player.seated = false;
     if (spot?.use) {
       const [ex, ez] = spot.use.exit;
@@ -795,8 +832,9 @@ export class CapreraInterior {
     }
     if (this.active.id === 'sofa') {
       this.sofaFirst = !this.sofaFirst;
-      if (this.sofaFirst && this.active.use) {
-        this.d.player.yaw = this.active.use.heading; this.d.player.pitch = -0.04;
+      if (this.active.use) {   // first person starts facing the TV, third in front of him;
+        this.d.player.yaw = this.active.use.heading + (this.sofaFirst ? 0 : Math.PI);
+        this.d.player.pitch = -0.04;   // then the look/orbit is free (Danilo)
       }
       return true;
     }

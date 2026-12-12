@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { BIKE, CAM_DIST, CAPRERA, CAPRERA_SPOTS, PULLUP, RACK_BAR, camDistFor, capreraBarbellAt, capreraBikeCadence, capreraCycleSpot, capreraExitAction, capreraCamPose, capreraDoorFront, capreraNear, capreraPedalRate, capreraPullupAt, capreraRerackAt, capreraSpawn, capreraSpot, capreraSpots, capreraZone } from './interior';
+import { BIKE, CAM_DIST, CAPRERA, CAPRERA_SPOTS, PULLUP, RACK_BAR, camDistFor, capreraBarbellAt, capreraBikeCadence, capreraCycleSpot, capreraExitAction, capreraCamPose, capreraDoorFront, capreraNear, capreraPedalRate, capreraPullupAt, capreraPullupHands, capreraRerackAt, capreraSpawn, capreraSpot, capreraSpots, capreraZone } from './interior';
 
 describe('Via Caprera 51a interior entry', () => {
   it('puts the door prompt on the street by the corner doors', () => {
@@ -51,7 +51,7 @@ describe('room improvements: zones and interactables', () => {
     expect(capreraZone(at(1.85, 0.85))).toBe('room');   // the spawn
   });
   it('offers sofa, rack, bike, burners and TV where they stand', () => {
-    expect(capreraSpot(at(6.4, 2.35))?.id).toBe('sofa');
+    expect(capreraSpot(at(4.91, 2.30))?.id).toBe('sofa');   // in front of the centre cushion
     expect(capreraSpot(at(3.62, 1.72))?.id).toBe('rack');
     expect(capreraSpot(at(1.72, 3.08))?.id).toBe('bike');
     expect(capreraSpot(at(2.60, 3.02))?.id).toBe('pullup');   // the bar prompt, not swallowed by the bike's
@@ -70,14 +70,18 @@ describe('room improvements: zones and interactables', () => {
 describe('sofa sit and rack barbell (Danilo, 12 December)', () => {
   it('sits him on the sofa cushion facing the TV, not in the sofa or the wall', () => {
     const sofa = CAPRERA_SPOTS.find((s) => s.id === 'sofa')!;
-    // seat cushion 2 spans x 6.26..7.15, z 1.32..2.12, top 0.64 m in the relayout model
-    expect(sofa.use!.at[0]).toBeGreaterThan(6.26); expect(sofa.use!.at[0]).toBeLessThan(7.15);
-    expect(sofa.use!.at[1]).toBeGreaterThan(1.32); expect(sofa.use!.at[1]).toBeLessThan(2.12);
+    // CENTRE cushion measured in the GLB (E01_divano_cuscino_seduta_2 centroid 5.29,1.27,
+    // top 0.64 m; cushions at 4.57,0.99 / 5.29,1.27 / 6.03,1.52): he sits in the middle,
+    // not in the corner on the south armrest (6.28..6.78, 1.31..2.01) — Danilo
+    expect(Math.hypot(sofa.use!.at[0] - 5.29, sofa.use!.at[1] - 1.27)).toBeLessThan(0.15);
+    expect(sofa.use!.at[0]).toBeLessThan(6.28);   // clear of the south armrest/corner
+    // hips clear of the backrest cushions (centroid 5.36,1.09) and the diagonal wall behind
+    expect(Math.hypot(sofa.use!.at[0] - 5.36, sofa.use!.at[1] - 1.09)).toBeGreaterThan(0.08);
     // the sit clip drops the hips 0.42 m: the lift puts him on the 0.64 m cushion
     expect(sofa.use!.lift).toBeGreaterThan(0.15);
     // facing square-on to the diagonal sofa towards the TV (south wall), not due south into the backrest
     const fwd = [-Math.sin(sofa.use!.heading), -Math.cos(sofa.use!.heading)];
-    expect(fwd[1]).toBeGreaterThan(0.8); expect(fwd[0]).toBeLessThan(-0.35);   // towards the TV at 6.6,3.6
+    expect(fwd[1]).toBeGreaterThan(0.9); expect(fwd[0]).toBeLessThan(-0.2);   // towards the TV (4.79,4.09)
   });
   it('takes the barbell off the supports, squats with it, and reracks it', () => {
     const grip = capreraBarbellAt(0.4);
@@ -139,6 +143,32 @@ describe('activity cameras (Danilo: whole character, sofa views)', () => {
     expect(first.cam[1] - CAPRERA.floorY).toBeLessThan(1.45);   // seated eyes, not standing
     expect(first.target[2]).toBeGreaterThan(first.cam[2]);      // looking towards the TV wall
     expect(first.target[0]).toBeLessThan(first.cam[0]);         // square-on to the diagonal sofa
+  });
+  it('seated view is mobile: yaw/pitch orbit the camera round him, clamped in the room', () => {
+    const pos = world(sofa, sofa.use!.lift);
+    const front = capreraCamPose('sofa', pos, sofa.use!.heading, { yaw: sofa.use!.heading + Math.PI, pitch: -0.04 });
+    const side = capreraCamPose('sofa', pos, sofa.use!.heading, { yaw: sofa.use!.heading + Math.PI + 1.2, pitch: 0.3 });
+    const behind = capreraCamPose('sofa', pos, sofa.use!.heading, { yaw: sofa.use!.heading, pitch: -0.35 });
+    // orbiting really moves the camera around the seated character
+    expect(Math.hypot(side.cam[0] - front.cam[0], side.cam[2] - front.cam[2])).toBeGreaterThan(1.5);
+    expect(Math.hypot(behind.cam[0] - front.cam[0], behind.cam[2] - front.cam[2])).toBeGreaterThan(2.5);
+    for (const pose of [front, side, behind]) {
+      expect(pose.cam[0] - CAPRERA.origin[0]).toBeGreaterThan(-1.53);
+      expect(pose.cam[0] - CAPRERA.origin[0]).toBeLessThan(8.4);
+      expect(pose.cam[2] - CAPRERA.origin[1]).toBeGreaterThan(0);
+      expect(pose.cam[2] - CAPRERA.origin[1]).toBeLessThan(4.24);   // never through a wall
+      expect(pose.cam[1] - CAPRERA.floorY).toBeLessThan(CAPRERA.ceiling);
+      expect(pose.target).toEqual(front.target);   // always looking at him seated
+    }
+  });
+  it('pull-up hands grip the bar itself, not floating near it', () => {
+    const h = capreraPullupHands();
+    for (const hand of [h.left, h.right]) {
+      expect(hand[0]).toBeGreaterThan(2.21); expect(hand[0]).toBeLessThan(2.98);   // on the bar span
+      expect(hand[1]).toBeCloseTo(2.46, 2);                                        // bar centre height
+      expect(hand[2]).toBeGreaterThan(3.60); expect(hand[2]).toBeLessThan(3.63);   // bar depth
+    }
+    expect(h.left[0] - h.right[0]).toBeGreaterThan(0.4);   // shoulder-width grip
   });
 });
 
