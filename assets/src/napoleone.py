@@ -666,7 +666,7 @@ META = {
     "name": "Bar Napoleone and Intesa Sanpaolo bank palazzo, lungomare, with dehors",
     "x": 3429.2, "z": -721.0, "yaw": 1.23,
     "replaces": ["osmw1571752618~2"],
-    "hide": [[-40.2, -16.8, -13.4, 1.0]],   # whole original footprint: no generated duplicate
+    "hide": [[-40.2, -16.8, -13.4, 2.4]],   # whole original footprint + protruding hero balconies (z to 1.3)
     # no ground_cut: the parking bay east of the slanted kerb keeps the original
     # hero asphalt surface, only the white stall stripes are ours
     "lights": [[-38.9, 3.78, 1.4], [-15.5, 3.78, 1.4], [-14.25, 3.78, -1.2], [-14.25, 3.78, -7.5]],

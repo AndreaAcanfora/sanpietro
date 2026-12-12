@@ -188,7 +188,7 @@ def test_napoleone_original_shape_and_height():
     # hide box covers the WHOLE original footprint, so no generated
     # duplicate shows behind/above the model in the published world
     (x0, z0, x1, z1), = napoleone.META["hide"]
-    assert x0 <= -39.5 and x1 >= -14.1 and z0 <= -15.9 and z1 >= 0.5
+    assert x0 <= -39.5 and x1 >= -14.1 and z0 <= -15.9 and z1 >= 2.4  # incl. protruding hero balconies
     poly = napoleone.META["collide"][0]["poly"]
     assert min(p[1] for p in poly) == -15.6
     # side walls: 3+3 shuttered windows on both Garibaldi and Porcile sides

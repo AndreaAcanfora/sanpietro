@@ -196,19 +196,25 @@ const inHide = (x: number, z: number, boxes: HideRing[]) => boxes.some((b) => in
 /** Drop the triangles whose centre lies in a hide ring (positions are chunk-local; offset is the chunk's
  * place in the world). Returns how many triangles were dropped. */
 export function hideTriangles(geometry: THREE.BufferGeometry, offsetX: number, offsetZ: number, boxes: HideRing[]): number {
-  const index = geometry.getIndex(), pos = geometry.getAttribute('position');
-  if (!index || !pos || !boxes.length) return 0;
+  const pos = geometry.getAttribute('position');
+  if (!pos || !boxes.length) return 0;
+  // indexed (building chunks) or plain triangle soup (hero facade meshes): a
+  // replaced building lives in both, and hiding only the chunk left the hero
+  // facade-detail mesh standing over the model (Bar Napoleone, 2026-12-12)
+  const index = geometry.getIndex();
+  const count = index ? index.count : pos.count;
+  const at = (t: number) => (index ? index.getX(t) : t);
   const kept: number[] = [];
   let dropped = 0;
-  for (let t = 0; t + 2 < index.count; t += 3) {
+  for (let t = 0; t + 2 < count; t += 3) {
     let cx = 0, cz = 0;
     for (let k = 0; k < 3; k++) {
-      const i = index.getX(t + k);
+      const i = at(t + k);
       cx += pos.getX(i) + offsetX;
       cz += pos.getZ(i) + offsetZ;
     }
     if (inHide(cx / 3, cz / 3, boxes)) dropped++;
-    else kept.push(index.getX(t), index.getX(t + 1), index.getX(t + 2));
+    else kept.push(at(t), at(t + 1), at(t + 2));
   }
   if (dropped) geometry.setIndex(kept);
   return dropped;

@@ -320,6 +320,7 @@ async function main() {
   // a model that replaces a generated building hides it in the client too, until a world release rebuilds
   // the buildings without it (the published world still has the old textured building under the model)
   buildingStream.hideBoxes = community.models.flatMap(modelHideBoxes);
+  heroes.hideBoxes = buildingStream.hideBoxes;   // and the hero facade-detail meshes over the same buildings
   // a model that laid its own paving (Partenope's lungomare slab) cuts the hero ground paving under
   // it: that mesh follows the DTM and its asphalt poked through the flat slab in dark blotches
   setPavingCuts(community.models.flatMap(modelGroundCuts));

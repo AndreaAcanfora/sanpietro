@@ -30,6 +30,19 @@ describe('hiding a replaced building', () => {
     expect(hideTriangles(g, 3000, 0, [])).toBe(0);
   });
 
+  it('drops the hero facade-detail mesh too (non-indexed triangle soup)', () => {
+    // hero/<id>.glb geometry is local to the hero centre and may be non-indexed:
+    // Bar Napoleone's facade skin/windows/balconies stood over the palazzo model
+    // because only the building chunk was filtered (owner, 2026-12-12)
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
+      -20, 0, -10, 20, 0, -10, 20, 16, -10, // replaced facade, centre in the ring
+      -60, 0, -10, -40, 0, -10, -40, 9, -10, // neighbour facade
+    ]), 3));
+    expect(hideTriangles(g, 3359.2, -403.8, [box])).toBe(1);
+    expect(Array.from(g.getIndex()!.array)).toEqual([3, 4, 5]);
+  });
+
   it('drops the replaced building collision outline, keeps the neighbour', () => {
     const segs = [
       { x0: 3338.5, z0: -424, x1: 3379.8, z1: -424, top: 16.8 },

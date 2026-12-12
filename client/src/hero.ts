@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { gltfLoader } from './gltf';
 import { BASE } from './world';
+import { hideTriangles, type HideRing } from './buildings';
 import { chain, chamaeropsClump, ficusMicrocarpa, washingtonia, flowerBed, libraryAsset, libraryInstance, pavingMaterial, phoenixPalm } from './props';
 
 export interface HeroTree { x: number; z: number; y: number; r: number; h: number; bench?: number; crown?: number; dy?: number }
@@ -431,13 +432,19 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.45, 0.36, 0.2), step(0.93, sh2(f
 const heroLoader = gltfLoader();
 
 /** Everything of one hero area: facade details, paving, props, trees, benches, lanterns. */
-async function buildHero(h: Hero, wallMat: THREE.Material, night: { value: number }): Promise<THREE.Group> {
+async function buildHero(h: Hero, wallMat: THREE.Material, night: { value: number }, hideBoxes: HideRing[] = []): Promise<THREE.Group> {
   const group = new THREE.Group();
   group.name = h.id;
   const loader = heroLoader;
   if (h.glb) {
     const g = await loader.loadAsync(BASE + h.glb);
-    g.scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.material = wallMat; m.castShadow = m.receiveShadow = true; } });
+    g.scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) {
+      m.material = wallMat; m.castShadow = m.receiveShadow = true;
+      // a model replacing a generated building hides it here too: the facade-detail
+      // mesh of the last world release (skin, windows, balconies) otherwise stands
+      // over the model as a second, overlapped building (Bar Napoleone, 2026-12-12)
+      if (hideBoxes.length) hideTriangles(m.geometry, h.x, h.z, hideBoxes);
+    } });
     g.scene.position.set(h.x, 0, h.z);
     group.add(g.scene);
   }
@@ -525,6 +532,8 @@ export class Heroes {
   private groups = new Map<string, THREE.Group>();
   /** called once for every area when it is built (the editor registers its objects) */
   onBuilt?: (g: THREE.Group) => void;
+  /** where a community model replaces a generated building (set from models.json before streaming) */
+  hideBoxes: HideRing[] = [];
   constructor(private wallMat: THREE.Material, private night: { value: number }) {}
 
   async init() {
@@ -595,7 +604,7 @@ export class Heroes {
       if (d < Heroes.LOAD) {
         let p = this.built.get(h.id);
         if (!p) {
-          p = buildHero(h, this.wallMat, this.night).then((g) => { this.groups.set(h.id, g); this.onBuilt?.(g); return g; });
+          p = buildHero(h, this.wallMat, this.night, this.hideBoxes).then((g) => { this.groups.set(h.id, g); this.onBuilt?.(g); return g; });
           this.built.set(h.id, p);
         }
         waits.push(p.then((g) => { if (!g.parent) this.group.add(g); }));
