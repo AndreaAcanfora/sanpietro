@@ -1,10 +1,11 @@
 import * as THREE from 'three';
-import { gltfLoader } from './gltf';
+import { gltfLoader, useRenderer } from './gltf';
 import { BASE } from './world';
 
 /** ?asset=<name>[&yaw=deg&dist=m&h=m&night]: one library asset on a neutral ground, for checking models against photos. */
 export async function previewAsset(canvas: HTMLCanvasElement, name: string, params: URLSearchParams) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  useRenderer(renderer);   // the published assets have KTX2 textures (gltf.ts)
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.setSize(innerWidth, innerHeight);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;

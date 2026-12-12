@@ -45,6 +45,10 @@ jobs:
         working-directory: client
       - run: npx playwright install --with-deps chromium
         working-directory: client
+      - name: gltfpack (KTX2 textures for the published models, scripts/compress_glb.mjs)
+        run: |
+          scripts/install_gltfpack.sh "$RUNNER_TEMP/bin"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - run: npx vite build
         working-directory: client
       - name: Smoke test

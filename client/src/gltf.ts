@@ -1,11 +1,31 @@
+import type * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 /**
- * A GLTFLoader that also reads meshopt-compressed files (EXT_meshopt_compression): the published community models
- * and asset library are compressed at build time (scripts/compress_glb.mjs), the files in the repository and on the
- * dev server are not. Every loader of the game comes from here.
+ * A GLTFLoader that also reads the compressed files of the published game: meshopt geometry
+ * (EXT_meshopt_compression) and KTX2 textures (KHR_texture_basisu, BasisU ETC1S). The community models and the asset
+ * library are compressed at build time (scripts/compress_glb.mjs); the files in the repository and on the dev server
+ * are not. Every loader of the game comes from here.
+ *
+ * KTX2 textures are transcoded in workers to the format the GPU reads compressed (BC, ETC2 or ASTC), which needs the
+ * renderer: main.ts calls useRenderer as soon as it has one, and the loaders made before then get it too. The
+ * transcoder (three's basis_transcoder.js/.wasm) is found by KTX2Loader itself, so Vite publishes it with the game.
  */
+const loaders: GLTFLoader[] = [];
+let ktx2: KTX2Loader | undefined;
+
 export function gltfLoader(): GLTFLoader {
-  return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  if (ktx2) loader.setKTX2Loader(ktx2);
+  else loaders.push(loader);
+  return loader;
+}
+
+/** the renderer the KTX2 textures are for: once, before the first compressed model is read */
+export function useRenderer(renderer: THREE.WebGLRenderer): void {
+  if (ktx2) return;
+  ktx2 = new KTX2Loader().detectSupport(renderer);
+  for (const l of loaders.splice(0)) l.setKTX2Loader(ktx2);
 }

@@ -1,6 +1,7 @@
 import { propInstances } from './instances';
 import { pumpUploads } from './texload';
 import * as THREE from 'three';
+import { useRenderer } from './gltf';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { buildingMaterial, Buildings } from './buildings';
 import { Boats, Trees, Walls, setDeckCuts, setWallCuts, wallMaterial, type DetailsIndex } from './details';
@@ -127,6 +128,7 @@ async function main() {
   // ?logdepth forces the old logarithmic buffer back, for comparison.
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance',
     reversedDepthBuffer: !params.has('logdepth'), logarithmicDepthBuffer: params.has('logdepth') });
+  useRenderer(renderer);   // the KTX2 textures of the published models are transcoded for this GPU (gltf.ts)
   const coarse = matchMedia('(pointer: coarse)').matches || params.has('touch');
   // graphics quality (quality.ts): the player's choice, or what this device affords
   const device = globalThis.navigator as globalThis.Navigator & { deviceMemory?: number };

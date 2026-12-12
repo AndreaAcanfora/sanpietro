@@ -41,6 +41,10 @@ jobs:
       - name: Models and asset library from this commit
         working-directory: pipeline
         run: python build_models.py
+      - name: gltfpack (KTX2 textures for the published models, scripts/compress_glb.mjs)
+        run: |
+          scripts/install_gltfpack.sh "$RUNNER_TEMP/bin"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - run: npm ci
         working-directory: client
       - run: npm run build
