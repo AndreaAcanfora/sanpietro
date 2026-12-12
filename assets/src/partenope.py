@@ -61,6 +61,35 @@ AUTHOR = "AndreaAcanfora"
 SLUG = "pizzeria_partenope"
 RNG = np.random.default_rng(1212)
 
+# Via Porcile zebra crossing, local frame: the sanpietrini carriageway spans x -15.2..-8.8
+# (6.4 m between the buildings) and z 0..18.8. Every bar must lie wholly on the setts, with
+# a margin from both edges: 6 bars 0.5 m wide at 1.0 m pitch span x -14.75..-9.25, leaving
+# 0.45 m of setts at each side (the earlier 7 bars at 1.1 m pitch ran past x=-8.8 onto the
+# Partenope slab — owner correction 2026-12-12, "le strisce escono dall'asfalto").
+ZEBRA_ROAD_X = (-15.2, -8.8)
+ZEBRA_BAR_CENTRES_X = tuple(-14.5 + i for i in range(6))
+ZEBRA_BAR_WIDTH = 0.5          # across the street (local x)
+ZEBRA_BAR_LENGTH = 3.9         # along the traffic (local z)
+ZEBRA_CENTRE_Z = 7.0
+
+# The two palms, local frame: centred in their raised planters (vertical trunk through the
+# planter centre, canopy over it) and symmetric as a pair along the terrace frontage, from
+# the veranda's north end (x=0.7) to the building's north end (x=9.36): they stand at the
+# quarter and three-quarter points, so the pair's centre (5.03) is the frontage centre, the
+# end margins are equal (2.17 m) and both are the same distance from the facade (z=8.6)
+# (owner correction 2026-12-12: "le palme non sono centrate"; in the video both palms are
+# on the terrace front, the first by the menu boards).
+PALM_FRONTAGE_X = (0.7, 9.36)
+PALM_CENTRES_X = (2.87, 7.20)
+PALM_CENTRE_Z = 8.6
+
+# Three SMALL slender olive-like trees in the front row by the kerb (owner photo
+# 2026-12-12: "davanti devono avere 3 alberi piccoli" — thin multi-stems, sparse
+# silvery-green canopy, each centred in a low square concrete bed flush with the slab
+# paving, small shrub at the base; the big whitewashed ficus stays behind them).
+SMALL_TREE_CENTRES_X = (4.0, 10.0, 16.0)
+SMALL_TREE_CENTRE_Z = 15.9
+
 
 # ----------------------------------------------------------------------------------------------- textures
 def _noise(base, amp=7, n=512, blotch=26):
@@ -652,14 +681,16 @@ def build() -> Builder:
         m.apply_translation((0, y0, 0))
         B.add(mat, planar_uv(m, tile))
 
-    def slab(mat, z0, z1, tile, top=0.06):
-        prism(mat, [(-8.8, z0), (13.5, z0), (13.5, z1), (-8.8, z1)],
+    def slab(mat, z0, z1, tile, top=0.06, x1=13.5):
+        prism(mat, [(-8.8, z0), (x1, z0), (x1, z1), (-8.8, z1)],
               top - 0.3, top, tile)
 
     slab(stone_tex, 0.0, 4.9, 2.3)          # apron + terrace paving in front of the front
-    slab(stone_tex, 4.9, 17.3, 2.3)         # slab promenade
-    slab(cobble_tex, 17.3, 18.8, 1.9)       # cobbled strip
-    slab(M(B, "kerb_p", "#a79d8c", 0.95), 17.11, 17.33, 2.3, top=0.16)   # kerb
+    # promenade band runs on north (right in top view) under the front row of three small
+    # olive-like trees (owner photo 2026-12-12)
+    slab(stone_tex, 4.9, 17.3, 2.3, x1=24.2)         # slab promenade
+    slab(cobble_tex, 17.3, 18.8, 1.9, x1=24.2)       # cobbled strip
+    slab(M(B, "kerb_p", "#a79d8c", 0.95), 17.11, 17.33, 2.3, top=0.16, x1=24.2)   # kerb
 
     # The mouth of Via Porcile, between Bar Napoleone (south, x < -15.2) and this slab (owner's
     # local knowledge, 2026-12-12): the last stretch is ONLY sanpietrini setts, with the zebra
@@ -681,24 +712,27 @@ def build() -> Builder:
     # Pedestrians cross Via Porcile north-south (local x, from Napoleone at x < -15.2 to this
     # slab at x > -8.8), so each bar's long axis runs east-west with the traffic (local z,
     # 3.9 m long) and the bars repeat across the street's width (owner correction 2026-12-12:
-    # the first version had them the other way round). The crossing sits well inland, by the
+    # the first version had them the other way round). All six bars stay on the setts with
+    # 0.45 m to spare at both edges (see ZEBRA_* above). The crossing sits well inland, by the
     # building fronts (centre z=7.0), not at the harbour edge (owner correction 2026-12-12:
     # in the top-down render the stripes must be further left). No tree pit in the setts
     # either: the ficus-row tree that stood at local (-11.4, 7.4) was in the middle of the
     # street mouth and is removed (piazza_carlo_emanuele hero, and filtered in the client
     # until the next world build), as are the big ficus in front of the veranda/awning.
     zebra = M(B, "zebra_white", "#e6e3da", 0.9)
-    for xc in (-14.6, -13.5, -12.4, -11.3, -10.2, -9.1, -8.0):
-        bx(zebra, xc, 0.068, 7.0, 0.55, 0.016, 3.9)
+    for xc in ZEBRA_BAR_CENTRES_X:
+        bx(zebra, xc, 0.068, ZEBRA_CENTRE_Z, ZEBRA_BAR_WIDTH, 0.016, ZEBRA_BAR_LENGTH)
 
-    # TWO tall palms in raised white planters along the front (owner correction 2026-12-12,
-    # and the video: one by the menu boards at the veranda/terrace junction, one at the north
-    # end by the pallet planter), menu boards leaning by the first
+    # TWO tall palms in raised white planters along the terrace front, centred in their
+    # planters and symmetric as a pair (see PALM_* above; owner corrections 2026-12-12, and
+    # the video: both on the terrace front, the first by the menu boards), menu boards
+    # leaning in front of the first planter
     def palm(px_, pz_, seed=7, height=8.6):
      bx(cream, px_, 0.28, pz_, 3.6, 0.56, 2.5)
      bx(cream, px_, 0.58, pz_, 3.75, 0.09, 2.65)
      bx(grass_tex, px_, 0.6, pz_, 3.35, 0.05, 2.25, tile=1.4)
-     trunk_pts = [(px_ + 0.12 * math.sin(t * 2.2), 0.55 + t * height, pz_ + 0.1 * t) for t in np.linspace(0, 1, 15)]
+     # vertical trunk through the exact centre of the planter (no lean off-centre)
+     trunk_pts = [(px_, 0.55 + t * height, pz_) for t in np.linspace(0, 1, 15)]
      B.add(palm_trunk, tube(trunk_pts, 0.3, 12, radius_end=0.19))
      for k in range(30):                                                            # trunk rings
          t = k / 30
@@ -706,9 +740,9 @@ def build() -> Builder:
          r = 0.315 - 0.115 * t
          ring = trimesh.creation.torus(r, 0.02, major_sections=16, minor_sections=5)
          ring.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [1, 0, 0]))
-         ring.apply_translation((px_ + 0.12 * math.sin(t * 2.2), y, pz_ + 0.1 * t))
+         ring.apply_translation((px_, y, pz_))
          B.add(M(B, "palm_ring", "#4c3d30", 0.95), ring)
-     top = np.array([px_ + 0.12 * math.sin(2.2), 0.65 + height, pz_ + 0.1])
+     top = np.array([px_, 0.65 + height, pz_])   # canopy centred over the planter
      rng = np.random.default_rng(seed)
      for k in range(23):                                                            # fronds with leaflets
          a = k * 2 * math.pi / 23 + rng.uniform(-0.12, 0.12)
@@ -732,14 +766,14 @@ def build() -> Builder:
                  wdt = np.array([math.cos(a), 0, math.sin(a)]) * 0.075
                  quad(palm_leaf if (k + int(s * 20)) % 2 else palm_leaf2,
                       tuple(base - wdt), tuple(base + wdt), tuple(tip + wdt * 0.3), tuple(tip - wdt * 0.3))
-     for dx, dz in ((-1.35, 0.75), (1.3, -0.8), (1.45, 0.7)):                       # small pots on the grass
+     for dx, dz in ((-1.35, 0.75), (1.35, 0.75), (0.0, -0.8)):   # pots symmetric about the trunk                       # small pots on the grass
          pot = lathe([(0.0, 0), (0.17, 0), (0.23, 0.34), (0.0, 0.34)], seg=16)
          pot.apply_translation((px_ + dx, 0.62, pz_ + dz))
          B.add(M(B, "pot_light", "#cfc8ba", 0.85), pot)
          leaf_cards(B, px_ + dx, 1.18, pz_ + dz, 0.3, 0.26, 0.3, 60, 0.24, 40 + seed + int(dx * 10))
 
-    palm(1.9, 8.6, seed=7)
-    palm(8.7, 8.6, seed=19, height=8.1)
+    palm(PALM_CENTRES_X[0], PALM_CENTRE_Z, seed=7)
+    palm(PALM_CENTRES_X[1], PALM_CENTRE_Z, seed=19)   # same height, same z: a centred pair
 
     def menu_board(x, z, yaw, tex_name):
         """A-frame menu board: two panels hinged at the top, feet spread on the ground.
@@ -820,11 +854,63 @@ def build() -> Builder:
     # no big ficus in front of the veranda/awning (owner correction 2026-12-12): the two that
     # stood at (-5.9, 13.9) and (-0.6, 14.1), pits and colliders included, blocked the facade;
     # the whitewashed row resumes north of the building. Small potted shrubs and palms stay.
-    ficus(10.6, 13.9, 37, 1.06)
-    place(B, library.bench_lungomare(), -6.4, 12.7, math.pi)
-    place(B, library.bench_lungomare(), 7.9, 12.7, math.pi)
+    ficus(12.8, 13.4, 37, 1.06)   # the one big whitewashed ficus, behind/beside the small front row
+
+    def small_olive(x, z, seed):
+        """Small slender olive-like tree in a low square concrete bed (owner photo):
+        bed flush with the slab, soil and a small shrub at the base, three thin curved
+        stems, sparse silvery-green canopy. Centred in its bed."""
+        bx(M(B, "bed_concrete", "#a49a8a", 0.95), x, 0.14, z, 1.7, 0.16, 1.7)
+        bx(soil, x, 0.21, z, 1.42, 0.05, 1.42)
+        leaf_cards(B, x, 0.38, z, 0.34, 0.16, 0.34, 70, 0.2, seed + 5)   # shrub at the base
+        rng = np.random.default_rng(seed)
+        for k, (dx, dz) in enumerate(((-0.14, 0.05), (0.13, -0.08), (0.02, 0.15))):
+            lean = rng.uniform(0.25, 0.5) * (1 if k % 2 else -1)
+            pts = [(x + dx, 0.2, z + dz), (x + dx + lean * 0.35, 1.15, z + dz + 0.08),
+                   (x + dx + lean * 0.7, 2.05, z + dz - 0.05), (x + lean, 2.75, z + dz)]
+            B.add(M(B, "olive_stem", "#6b6257", 0.9), tube(pts, 0.045, 7, radius_end=0.018))
+            for b in range(3):   # thin branches into the canopy
+                a = rng.uniform(0, 6.28)
+                start = np.array(pts[2]) + np.array([0, 0.25 * b, 0])
+                end = start + np.array([math.cos(a) * rng.uniform(0.55, 0.95),
+                                        rng.uniform(0.45, 0.8), math.sin(a) * rng.uniform(0.55, 0.95)])
+                B.add(M(B, "olive_stem", "#6b6257", 0.9), tube([tuple(start), tuple((start + end) / 2), tuple(end)],
+                                       0.016, 5, radius_end=0.006))
+        leaf_cards(B, x - 0.35, 3.2, z, 0.8, 0.62, 0.8, 75, 0.3, seed, mat_name="leaves_olive_p")
+        leaf_cards(B, x + 0.42, 3.45, z + 0.15, 0.72, 0.55, 0.72, 65, 0.3, seed + 3, mat_name="leaves_olive_p")
+
+    for i, tx in enumerate(SMALL_TREE_CENTRES_X):
+        small_olive(tx, SMALL_TREE_CENTRE_Z, 51 + i * 7)
+
+    def iron_bench(x, z):
+        """Bench as in the owner's photo: dark/black metal, horizontal thin slats with gaps
+        for seat and backrest (no wood), ornate curved wrought-iron side frames with scroll
+        armrests. Sitter faces the sea/road (+z); backrest on the -z side."""
+        iron_dark = M(B, "bench_iron", "#23262a", 0.6)
+        L = 1.9
+        for i in range(5):    # seat slats
+            bx(iron_dark, x, 0.45, z - 0.2 + i * 0.11, L, 0.025, 0.075)
+        for i in range(5):    # backrest slats, leaning back slightly
+            bx(iron_dark, x, 0.62 + i * 0.11, z - 0.27 - i * 0.022, L, 0.075, 0.025)
+        for sx in (-L / 2 + 0.07, L / 2 - 0.07):   # ornate side frames
+            # front leg curving into the scroll armrest, back leg rising to the backrest
+            B.add(iron_dark, tube([(x + sx, 0.02, z + 0.26), (x + sx, 0.3, z + 0.24),
+                                   (x + sx, 0.52, z + 0.27), (x + sx, 0.66, z + 0.18),
+                                   (x + sx, 0.68, z + 0.02), (x + sx, 0.6, z - 0.08),
+                                   (x + sx, 0.52, z - 0.02)], 0.026, 8))
+            B.add(iron_dark, tube([(x + sx, 0.02, z - 0.3), (x + sx, 0.45, z - 0.28),
+                                   (x + sx, 0.78, z - 0.33), (x + sx, 1.06, z - 0.38)], 0.026, 8))
+            # foot bar and a decorative scroll circle under the armrest
+            B.add(iron_dark, tube([(x + sx, 0.04, z - 0.32), (x + sx, 0.04, z + 0.3)], 0.022, 8))
+            ring = trimesh.creation.torus(0.11, 0.018, major_sections=20, minor_sections=6)
+            ring.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [0, 1, 0]))
+            ring.apply_translation((x + sx, 0.3, z - 0.02))
+            B.add(iron_dark, ring)
+            B.add(iron_dark, tube([(x + sx, 0.44, z - 0.26), (x + sx, 0.44, z + 0.26)], 0.02, 8))
+    iron_bench(-6.4, 12.7)   # black slatted iron benches facing the sea (owner photo)
+    iron_bench(7.9, 12.7)
     place(B, library.lamp_lungomare_swan(), -5.6, 8.9, math.pi)
-    place(B, library.lamp_lungomare_swan(), 5.3, 8.9, math.pi)
+    place(B, library.lamp_lungomare_swan(), 5.03, 8.9, math.pi)   # centred between the two palms
     place(B, library.bin_cast_iron(), 5.6, 12.5)
     grey_pot_tree(-7.5, 6.4, h=1.7, seed=71)
     grey_pot_tree(11.9, 10.8, h=1.8, seed=73)
@@ -842,12 +928,13 @@ META = {
     # the promenade slab's exact outline (south edge x = -8.8 + 0.13 z along Via Porcile's kerb,
     # harbour edge z = 18.8 at the cobbled strip), the sanpietrini mouth of Via Porcile and the
     # extended Bar Napoleone pavement: no hero ground paving drawn inside any of them
-    "ground_cut": [[[-8.8, 0.0], [13.5, 0.0], [13.5, 18.8], [-8.8, 18.8]],
+    "ground_cut": [[[-8.8, 0.0], [13.5, 0.0], [13.5, 4.9], [24.2, 4.9], [24.2, 18.8], [-8.8, 18.8]],
                    [[-15.2, 0.0], [-8.8, 0.0], [-8.8, 18.8], [-15.2, 18.8]],
                    [[-23.5, 11.0], [-15.2, 11.0], [-15.2, 18.8], [-23.5, 18.8]]],
     "collide": [
         # walkable slab top (y=0.06), straight south edge along Via Porcile
         {"floor": [-8.8, 0.0, 13.5, 18.8], "h": 0.06},
+        {"floor": [13.5, 4.9, 24.2, 18.8], "h": 0.06},   # promenade under the small front-row trees
         # the sanpietrini mouth of Via Porcile (full 6.4 m width between the buildings, from
         # the building line) with its zebra crossing, and Bar Napoleone's extended stone-slab
         # pavement: same level, one continuous pedestrian surface
@@ -857,10 +944,15 @@ META = {
         {"poly": [[-9.28, 0.0], [9.36, 0.0], [8.47, -13.25],
                   [-10.64, -11.65], [-10.43, -9.91], [-10.20, -7.92]], "top": 10.8},
         {"box": [-9.2, 0.2, 0.8, 3.85], "top": 3.5},
-        {"box": [0.0, 7.2, 3.8, 9.9], "top": 0.65},
-        {"box": [6.8, 7.2, 10.6, 9.9], "top": 0.65},
+        {"box": [1.0, 7.25, 4.75, 9.95], "top": 0.65},   # palm planters, centred pair (PALM_CENTRES_X)
+        {"box": [5.32, 7.25, 9.08, 9.95], "top": 0.65},
         {"box": [11.2, 5.9, 12.0, 8.5], "top": 1.35},
-        {"box": [9.5, 12.8, 11.7, 15.0], "top": 0.3},
+        {"box": [11.7, 12.3, 13.9, 14.5], "top": 0.3},   # big ficus bed behind the front row
+        {"box": [3.15, 15.05, 4.85, 16.75], "top": 0.22},   # three small olive beds, front row
+        {"box": [9.15, 15.05, 10.85, 16.75], "top": 0.22},
+        {"box": [15.15, 15.05, 16.85, 16.75], "top": 0.22},
+        {"box": [-7.35, 12.3, -5.45, 13.1], "top": 0.95},   # black iron benches
+        {"box": [6.95, 12.3, 8.85, 13.1], "top": 0.95},
     ],
     "sources": [
         {"photo": "survey:video by the repository owner, Pizzeria Partenope, 2026-12-12",

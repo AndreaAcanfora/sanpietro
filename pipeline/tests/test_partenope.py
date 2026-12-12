@@ -49,7 +49,7 @@ def test_partenope_position():
     # and under Bar Napoleone's extended pavement, and nowhere else: the harbour edge is the
     # cobbled strip (z = 18.8) so Corso Cavour and its zebra crossing stay
     assert partenope.META["ground_cut"] == [
-        [[-8.8, 0.0], [13.5, 0.0], [13.5, 18.8], [-8.8, 18.8]],
+        [[-8.8, 0.0], [13.5, 0.0], [13.5, 4.9], [24.2, 4.9], [24.2, 18.8], [-8.8, 18.8]],
         [[-15.2, 0.0], [-8.8, 0.0], [-8.8, 18.8], [-15.2, 18.8]],
         [[-23.5, 11.0], [-15.2, 11.0], [-15.2, 18.8], [-23.5, 18.8]]]
     # the junction is walkable at slab level: setts + crossing and Napoleone extension floors
@@ -57,7 +57,37 @@ def test_partenope_position():
     # to the harbour, straight edges (owner correction 2026-12-12)
     assert {"floor": [-15.2, 0.0, -8.8, 18.8], "h": 0.06} in partenope.META["collide"]
     assert {"floor": [-8.8, 0.0, 13.5, 18.8], "h": 0.06} in partenope.META["collide"]
+    # three SMALL olive-like trees in the front row by the kerb (owner photo 2026-12-12),
+    # evenly spaced, centred in low square beds on the promenade; the one big ficus bed
+    # stays behind them and no big tree stands in front of the veranda
+    assert {"floor": [13.5, 4.9, 24.2, 18.8], "h": 0.06} in partenope.META["collide"]
+    assert partenope.SMALL_TREE_CENTRES_X == (4.0, 10.0, 16.0)
+    beds = [c["box"] for c in partenope.META["collide"] if c.get("top") == 0.22]
+    assert beds == [[x - 0.85, 15.05, x + 0.85, 16.75] for x in partenope.SMALL_TREE_CENTRES_X]
+    assert [c["box"] for c in partenope.META["collide"] if c.get("top") == 0.3] == [[11.7, 12.3, 13.9, 14.5]]
+    # black slatted iron benches facing the sea, with collision (owner photo)
+    assert [c["box"] for c in partenope.META["collide"] if c.get("top") == 0.95] == [
+        [-7.35, 12.3, -5.45, 13.1], [6.95, 12.3, 8.85, 13.1]]
     assert {"floor": [-23.5, 11.0, -15.2, 18.8], "h": 0.06} in partenope.META["collide"]
+    # every zebra bar lies wholly on the 6.4 m sanpietrini carriageway, with a margin from
+    # both edges, and its length stays on the setts too (owner correction 2026-12-12: the
+    # stripes ran out onto the slab/asphalt)
+    road_x0, road_x1 = partenope.ZEBRA_ROAD_X
+    assert (road_x0, road_x1) == (-15.2, -8.8)
+    for xc in partenope.ZEBRA_BAR_CENTRES_X:
+        assert xc - partenope.ZEBRA_BAR_WIDTH / 2 >= road_x0 + 0.4
+        assert xc + partenope.ZEBRA_BAR_WIDTH / 2 <= road_x1 - 0.4
+    assert partenope.ZEBRA_CENTRE_Z - partenope.ZEBRA_BAR_LENGTH / 2 > 0.0
+    assert partenope.ZEBRA_CENTRE_Z + partenope.ZEBRA_BAR_LENGTH / 2 < 17.3
+    # the two palms are centred as a pair along the terrace frontage (owner correction
+    # 2026-12-12): quarter/three-quarter points, equal end margins, pair centre = frontage
+    # centre, planters wholly inside the frontage and clear of the zebra crossing
+    fx0, fx1 = partenope.PALM_FRONTAGE_X
+    p0, p1 = partenope.PALM_CENTRES_X
+    assert abs((p0 + p1) / 2 - (fx0 + fx1) / 2) < 0.02
+    assert abs((p0 - fx0) - (fx1 - p1)) < 0.02
+    assert fx0 < p0 - 1.875 and p1 + 1.875 < fx1 + 0.5
+    assert p0 - 1.875 > road_x1
     # no ficus in the middle of Via Porcile's mouth (owner correction 2026-12-12): the hero
     # ficus row is interrupted by the street between Bar Napoleone and Partenope
     hero = json.loads((ROOT / "pipeline" / "heroes" / "piazza_carlo_emanuele.json").read_text())
