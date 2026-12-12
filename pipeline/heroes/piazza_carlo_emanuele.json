@@ -226,19 +226,6 @@
    "seat_to": 95
   },
   {
-   "asset": "lamp_double_bell_grey",
-   "x": 3432.2,
-   "z": -697,
-   "yaw": -1.5707963267948966,
-   "dy": 0.116
-  },
-  {
-   "asset": "lamp_double_bell_grey",
-   "x": 3424.84,
-   "z": -679,
-   "yaw": -1.5707963267948966
-  },
-  {
    "asset": "lamp_lungomare_swan",
    "x": 3421.78,
    "z": -661,
@@ -267,51 +254,6 @@
    "x": 3403.03,
    "z": -571,
    "yaw": -1.5707963267948966
-  },
-  {
-   "asset": "bollard_chain_grey",
-   "x": 3434.28,
-   "z": -703.0,
-   "yaw": 0.1,
-   "chain_to_next": true,
-   "dy": 0.107
-  },
-  {
-   "asset": "bollard_chain_grey",
-   "x": 3433.58,
-   "z": -699.6,
-   "yaw": 0.1,
-   "dy": 0.13
-  },
-  {
-   "asset": "bollard_chain_grey",
-   "x": 3430.63,
-   "z": -692.8,
-   "yaw": 0.1,
-   "chain_to_next": true,
-   "dy": 0.079
-  },
-  {
-   "asset": "bollard_chain_grey",
-   "x": 3429.16,
-   "z": -689.4,
-   "yaw": 0.1,
-   "chain_to_next": true,
-   "dy": 0.132
-  },
-  {
-   "asset": "bollard_chain_grey",
-   "x": 3427.68,
-   "z": -686.0,
-   "yaw": 0.1,
-   "chain_to_next": true,
-   "dy": 0.079
-  },
-  {
-   "asset": "bollard_chain_grey",
-   "x": 3426.39,
-   "z": -682.6,
-   "yaw": 0.1
   },
   {
    "asset": "granite_cube",

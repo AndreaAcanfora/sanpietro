@@ -69,6 +69,12 @@ SLAB = 0.06                             # pavement top (Partenope model), local
 # kerb is constant and it no longer reaches the median at the north end.
 PARKING_X = (-40.2, -13.8)
 PARKING_DEPTH = 4.9
+# owner 2026-12-12: the two ornate double-bell lamps stood in the roadway/
+# parking; they belong ON the sidewalk at its corners -- south corner by
+# Via Garibaldi and north corner by Via Porcile, on the stone slabs well
+# inside the slanted kerb (kerb_z - 2.1, clear of the cobbled strip)
+LAMP_X = (-38.2, -16.4)
+LAMP_Z = tuple(round(P.kerb_z(x) - 2.1, 2) for x in LAMP_X)
 UMBRELLAS = tuple((x, 4.3) for x in (-28.2, -23.0, -17.8)) + tuple((x + 1.3, 8.0) for x in (-28.2, -23.0, -17.8))  # 6, two staggered rows
 
 
@@ -620,8 +626,8 @@ def build() -> Builder:
         pot = lathe([(0.0, 0), (0.42, 0), (0.5, 0.55), (0.44, 0.62), (0.0, 0.62)], seg=18)
         pot.apply_translation((px, SLAB, pz)); B.add(white_wicker, pot)
         P.leaf_cards(B, px, SLAB + 0.85, pz, 0.4, 0.28, 0.4, 80, 0.28, int(-px))
-    for lx in (-34.0, -22.0):                               # ornate double-bell lamps (5.6)
-        P.place(B, library.lamp_double_bell_grey(), lx, P.kerb_z(lx) - 1.0, 0.0, y=SLAB)
+    for lx, lz in zip(LAMP_X, LAMP_Z):                      # ornate double-bell lamps (5.6), sidewalk corners
+        P.place(B, library.lamp_double_bell_grey(), lx, lz, 0.0, y=SLAB)
     # chain bollards along the slanted pavement edge in front of the bank (5.7)
     bollards = list(np.arange(-39.0, -14.9, 3.0))
     for bx_ in bollards:
@@ -683,7 +689,8 @@ META = {
         {"box": [-36.45, 13.5, -34.55, 13.8], "top": 2.0},  # notice board, inside the slanted kerb
         {"box": [-28.95, 14.95, -27.05, 15.65], "top": 0.95},  # bench, inside the slanted kerb
         {"box": [-40.25, 15.05, -39.75, 15.55], "top": 3.0},  # height sign
-    ],
+    ] + [{"box": [lx - 0.22, lz - 0.22, lx + 0.22, lz + 0.22], "top": 3.2}
+         for lx, lz in zip(LAMP_X, LAMP_Z)],  # lamp posts on the sidewalk corners
     "sources": [
         {"photo": "survey:video by the repository owner, Bar Napoleone and bank, 2026-12-12",
          "note": "bank Intesa Sanpaolo on the left (south), Bar Napoleone on the right (north), one cream-yellow "

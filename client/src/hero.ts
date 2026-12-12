@@ -554,16 +554,21 @@ export class Heroes {
       // (owner video 2026-12-12: 6 umbrellas in two rows, white cabinets, banner screens);
       // the hero props baked in older world releases would double it, so they are dropped.
       if (h.id === 'bar_napoleone') h.props = [];
-      for (const p of h.props ?? []) {
-        if (h.id === 'piazza_carlo_emanuele'
-          && (p.asset === 'bollard_chain_grey' || p.asset === 'lamp_double_bell_grey')) {
-          // Napoleone frontage in the Partenope model's local frame (origin
-          // 3429.2,-721, yaw 1.23): pavement x -39.3..-15.2, z 0.4..18.8
+      // owner 2026-12-12: two rows of chain bollards stood in front of Bar
+      // Napoleone; the inner/left row by the dehors (hero props, local
+      // z ~10.5 in the Partenope frame) is removed, geometry and chain
+      // colliders alike -- only the palazzo model's kerb row stays. The two
+      // hero double-bell lamp duplicates (dehors / Via Garibaldi mouth) go
+      // too: the palazzo model's lamps stand on the sidewalk corners.
+      // Covers world releases built before the hero source dropped them.
+      if (h.id === 'piazza_carlo_emanuele') {
+        h.props = (h.props ?? []).filter((p) => {
+          if (p.asset !== 'bollard_chain_grey' && p.asset !== 'lamp_double_bell_grey') return true;
           const dx = p.x - 3429.2, dz = p.z + 721.0;
           const lx = Math.cos(1.23) * dx - Math.sin(1.23) * dz;
           const lz = Math.sin(1.23) * dx + Math.cos(1.23) * dz;
-          if (lx > -40 && lx < -14 && lz > 8 && lz < 13) p.y = 1.283;
-        }
+          return !(lx > -42 && lx < -14 && lz > 8 && lz < 13);
+        });
       }
     }
     this.exclusions = this.heroes.flatMap((h) => [{ x: h.x, z: h.z, r: h.exclude }, ...(h.excl ?? []).map(([x, z, r]) => ({ x, z, r }))]);
