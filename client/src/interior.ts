@@ -63,16 +63,235 @@ export function capreraNear(pos: { x: number; y: number; z: number }, inside: bo
   return Math.hypot(pos.x - d.x, pos.z - d.z) < 2.6 && Math.abs(pos.y - (CAPRERA.floorY + 1.7)) < 3;
 }
 
+
+/** --- Danilo's room improvements (all of them, 12 December 2026) -------------------------------
+ * Daylight shaft + semi-open curtains at the diagonal window over the rack, a bathroom mirror
+ * with a fake reflection and LED frame, the TV on with an animated picture and procedural
+ * ambient audio (WebAudio, no external media), interactables (sit on the red sofa, squat in
+ * the rack, pedal the spin bike, light the burners, toggle the TV sound) on the same
+ * F / touch / pad-X prompt as the door, and automatic first person in the tight stanzino and
+ * bathroom. Everything is client-side overlay geometry at the model's own coordinates
+ * (caprera_relayout.py); the Planner footprint, proportions, height and layout Danilo
+ * approved are untouched. Local coordinates below are metres from CAPRERA.origin, floor = 0. */
+export type CapreraZone = 'room' | 'stanzino' | 'bathroom';
+export function capreraZone(pos: { x: number; z: number }): CapreraZone {
+  const lx = pos.x - CAPRERA.origin[0], lz = pos.z - CAPRERA.origin[1];
+  if (lx < 0.44 && lz > 3.25) return 'stanzino';       // the alcove off the west wall's south end
+  if (lx > 6.88) return 'bathroom';                    // east of the plant partition
+  return 'room';
+}
+
+export interface CapreraSpot {
+  id: 'sofa' | 'rack' | 'bike' | 'burners' | 'tv';
+  /** where the prompt triggers (local), and how close you must be */
+  at: [number, number]; radius: number;
+  label: string; activeLabel?: string;
+  /** where using it puts you (local), facing heading; exit puts you back clear of the furniture */
+  use?: { at: [number, number]; heading: number; exit: [number, number] };
+}
+export const CAPRERA_SPOTS: CapreraSpot[] = [
+  { id: 'sofa', at: [5.2, 1.75], radius: 1.5, label: 'Siediti sul divano rosso', activeLabel: 'Alzati dal divano',
+    use: { at: [5.35, 1.18], heading: Math.PI, exit: [5.2, 2.15] } },
+  { id: 'rack', at: [3.5, 1.55], radius: 1.3, label: 'Usa il power rack (squat)', activeLabel: 'Lascia il rack',
+    use: { at: [3.5, 0.78], heading: Math.PI, exit: [3.5, 1.95] } },
+  { id: 'bike', at: [1.5, 3.25], radius: 1.3, label: 'Pedala sulla cyclette', activeLabel: 'Scendi dalla cyclette',
+    use: { at: [1.42, 3.79], heading: -Math.PI / 2, exit: [1.5, 3.1] } },
+  { id: 'burners', at: [-0.55, 3.8], radius: 1.1, label: 'Accendi i fornelli', activeLabel: 'Spegni i fornelli' },
+  { id: 'tv', at: [4.8, 3.45], radius: 1.4, label: 'Audio TV / palestra: accendi o spegni' },
+];
+export function capreraSpot(pos: { x: number; z: number }): CapreraSpot | null {
+  const lx = pos.x - CAPRERA.origin[0], lz = pos.z - CAPRERA.origin[1];
+  let best: CapreraSpot | null = null, bd = Infinity;
+  for (const s of CAPRERA_SPOTS) {
+    const d = Math.hypot(lx - s.at[0], lz - s.at[1]);
+    if (d < s.radius && d < bd) { best = s; bd = d; }
+  }
+  return best;
+}
+
+const local = (x: number, y: number, z: number) =>
+  new THREE.Vector3(CAPRERA.origin[0] + x, CAPRERA.floorY + y, CAPRERA.origin[1] + z);
+
+/** the overlay effects group: built once, shown only while inside */
+function buildEffects(): {
+  group: THREE.Group; tvCanvas: HTMLCanvasElement; flames: THREE.Mesh[];
+  flameLight: THREE.PointLight; mirrorLed: THREE.MeshStandardMaterial;
+} {
+  const group = new THREE.Group();
+  group.visible = false;
+
+  // -- daylight: a soft shaft from the diagonal window (over the rack, x 3.13..4.20, y 1.38..2.41,
+  //    z 0.02..0.58) falling into the room, plus semi-open dark curtains gathered at its sides
+  const shaftMat = new THREE.MeshBasicMaterial({ color: 0xfff2cf, transparent: true, opacity: 0.13,
+    blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const winA = local(3.2, 2.35, 0.08), winB = local(4.12, 2.35, 0.52);
+  const winC = local(4.12, 1.45, 0.52), winD = local(3.2, 1.45, 0.08);
+  const drop = new THREE.Vector3(0.55, -1.45, 1.65);   // sunlight falls south-east onto the floor
+  const shaftGeo = new THREE.BufferGeometry();
+  const quad = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3) =>
+    [a, b, c, a, c, d].flatMap((v) => [v.x, v.y, v.z]);
+  shaftGeo.setAttribute('position', new THREE.Float32BufferAttribute([
+    ...quad(winA, winB, winB.clone().add(drop), winA.clone().add(drop)),
+    ...quad(winD, winC, winC.clone().add(drop), winD.clone().add(drop)),
+    ...quad(winA, winD, winD.clone().add(drop), winA.clone().add(drop)),
+    ...quad(winB, winC, winC.clone().add(drop), winB.clone().add(drop)),
+  ], 3));
+  shaftGeo.computeVertexNormals();
+  group.add(new THREE.Mesh(shaftGeo, shaftMat));
+  const sunPatch = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 1.9),
+    new THREE.MeshBasicMaterial({ color: 0xffedb8, transparent: true, opacity: 0.16,
+      blending: THREE.AdditiveBlending, depthWrite: false }));
+  sunPatch.rotation.set(-Math.PI / 2, 0, 0.45);
+  sunPatch.position.copy(local(4.05, 0.012, 2.05));
+  group.add(sunPatch);
+  const curtainMat = new THREE.MeshStandardMaterial({ color: 0x2e2a33, roughness: 0.95, side: THREE.DoubleSide });
+  for (const side of [0, 1]) {
+    const geo = new THREE.PlaneGeometry(0.34, 1.25, 12, 1);
+    const pos = geo.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) pos.setZ(i, Math.sin(pos.getX(i) * 42) * 0.035);   // gathered folds
+    geo.computeVertexNormals();
+    const curtain = new THREE.Mesh(geo, curtainMat);
+    const t = side === 0 ? 0.06 : 0.94;
+    curtain.position.copy(winA.clone().lerp(winB, t)).add(new THREE.Vector3(0.03, -0.55, 0.1));
+    curtain.rotation.y = -Math.atan2(winB.z - winA.z, winB.x - winA.x);
+    group.add(curtain);
+  }
+
+  // -- TV on: an animated picture (canvas, redrawn a few times a second) just in front of the
+  //    screen mesh (x 4.14..5.43, y 0.94..1.70, z 4.10, facing north into the room)
+  const tvCanvas = document.createElement('canvas');
+  tvCanvas.width = 256; tvCanvas.height = 144;
+  const tvTex = new THREE.CanvasTexture(tvCanvas);
+  tvTex.colorSpace = THREE.SRGBColorSpace;
+  const tv = new THREE.Mesh(new THREE.PlaneGeometry(1.24, 0.71),
+    new THREE.MeshBasicMaterial({ map: tvTex }));
+  tv.position.copy(local(4.785, 1.32, 4.085));
+  tv.rotation.y = Math.PI;
+  group.add(tv);
+
+  // -- bathroom mirror (x 8.32, y 1.12..2.18, z 2.80..3.19, facing west): a fake reflection
+  //    (soft gradient, the room's shapes blurred in) inside an LED frame that glows
+  const mc = document.createElement('canvas'); mc.width = 128; mc.height = 256;
+  const mg = mc.getContext('2d')!;
+  const grad = mg.createLinearGradient(0, 0, 128, 256);
+  grad.addColorStop(0, '#cfdde6'); grad.addColorStop(0.55, '#93a7b4'); grad.addColorStop(1, '#6d818f');
+  mg.fillStyle = grad; mg.fillRect(0, 0, 128, 256);
+  mg.globalAlpha = 0.35; mg.fillStyle = '#e8f2f8';
+  mg.beginPath(); mg.ellipse(42, 70, 30, 46, 0.3, 0, Math.PI * 2); mg.fill();   // window light blob
+  mg.globalAlpha = 0.28; mg.fillStyle = '#7a4a52';
+  mg.fillRect(58, 150, 62, 70);                                                  // warm shapes opposite
+  mg.globalAlpha = 0.5; mg.fillStyle = '#ffffff';
+  mg.save(); mg.translate(64, 128); mg.rotate(-0.5); mg.fillRect(-90, -118, 34, 236); mg.restore();
+  const mirrorTex = new THREE.CanvasTexture(mc);
+  mirrorTex.colorSpace = THREE.SRGBColorSpace;
+  const mirror = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 1.0),
+    new THREE.MeshBasicMaterial({ map: mirrorTex }));
+  mirror.position.copy(local(8.305, 1.65, 2.995));
+  mirror.rotation.y = -Math.PI / 2;
+  group.add(mirror);
+  const mirrorLed = new THREE.MeshStandardMaterial({ color: 0xf4fbff, emissive: 0xd8ecff, emissiveIntensity: 1.6 });
+  for (const [w, h, dy, dz] of [[0.02, 1.08, 0, -0.21], [0.02, 1.08, 0, 0.21],
+                                [0.44, 0.02, 0.54, 0], [0.44, 0.02, -0.54, 0]] as const) {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.015, h === 0.02 ? 0.02 : h, w === 0.02 ? 0.02 : w), mirrorLed);
+    bar.position.copy(local(8.3, 1.65 + dy, 2.995 + dz));
+    group.add(bar);
+  }
+
+  // -- burner flames (stanzino hob, x -1.47..-1.06, z 3.69..4.16, top y 1.02): blue cones, lit on demand
+  const flames: THREE.Mesh[] = [];
+  const flameMat = new THREE.MeshBasicMaterial({ color: 0x4da3ff, transparent: true, opacity: 0.75,
+    blending: THREE.AdditiveBlending, depthWrite: false });
+  for (const [fx, fz] of [[-1.36, 3.82], [-1.17, 3.82], [-1.36, 4.03], [-1.17, 4.03]] as const) {
+    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.16, 10), flameMat);
+    flame.position.copy(local(fx, 1.1, fz));
+    flame.visible = false;
+    flames.push(flame); group.add(flame);
+  }
+  const flameLight = new THREE.PointLight(0x6fb2ff, 0, 2.2, 1.8);
+  flameLight.position.copy(local(-1.26, 1.3, 3.92));
+  group.add(flameLight);
+
+  return { group, tvCanvas, flames, flameLight, mirrorLed };
+}
+
+/** procedural ambient audio: a low room hum with soft gym clanks and a TV murmur, all WebAudio
+ *  (no external media). Starts on the enter gesture (autoplay-safe), toggled at the TV spot. */
+class RoomAudio {
+  private ctx?: AudioContext;
+  private master?: GainNode;
+  private clankTimer = 0;
+  on = true;
+  start(): void {
+    if (this.ctx) { void this.ctx.resume(); this.apply(); return; }
+    try {
+      const ctx = new AudioContext();
+      this.ctx = ctx;
+      this.master = ctx.createGain();
+      this.master.gain.value = 0;
+      this.master.connect(ctx.destination);
+      // room tone: filtered noise, very low
+      const len = ctx.sampleRate * 2;
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      let last = 0;
+      for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; last = (last + 0.02 * w) / 1.02; data[i] = last * 3; }
+      const noise = ctx.createBufferSource(); noise.buffer = buf; noise.loop = true;
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 320;
+      const ng = ctx.createGain(); ng.gain.value = 0.5;
+      noise.connect(lp).connect(ng).connect(this.master); noise.start();
+      // TV murmur: a wandering band-passed noise, like voices through a wall
+      const tv = ctx.createBufferSource(); tv.buffer = buf; tv.loop = true; tv.playbackRate.value = 1.7;
+      const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 900; bp.Q.value = 2.5;
+      const tg = ctx.createGain(); tg.gain.value = 0.06;
+      const lfo = ctx.createOscillator(); lfo.frequency.value = 0.23;
+      const lfoG = ctx.createGain(); lfoG.gain.value = 260;
+      lfo.connect(lfoG).connect(bp.frequency); lfo.start();
+      tv.connect(bp).connect(tg).connect(this.master); tv.start();
+      this.apply();
+    } catch { /* no audio in this browser: the room stays silent */ }
+  }
+  private apply(): void {
+    if (this.ctx && this.master) {
+      this.master.gain.setTargetAtTime(this.on ? 0.16 : 0, this.ctx.currentTime, 0.4);
+    }
+  }
+  toggle(): boolean { this.on = !this.on; this.start(); this.apply(); return this.on; }
+  stop(): void {
+    if (this.ctx && this.master) this.master.gain.setTargetAtTime(0, this.ctx.currentTime, 0.2);
+  }
+  /** an occasional soft plate clank while inside */
+  tick(dt: number, inside: boolean): void {
+    if (!inside || !this.ctx || !this.master || !this.on) return;
+    this.clankTimer -= dt;
+    if (this.clankTimer > 0) return;
+    this.clankTimer = 7 + Math.random() * 14;
+    const ctx = this.ctx, t = ctx.currentTime;
+    for (const f of [1240, 1870, 2630]) {
+      const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = f * (0.94 + Math.random() * 0.12);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.05, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+      o.connect(g).connect(this.master); o.start(t); o.stop(t + 0.55);
+    }
+  }
+}
+
 export class CapreraInterior {
   inside = false;
   private prompt: HTMLButtonElement;
   private lights: THREE.PointLight[] = [];
   private busy = false;
+  private fx = buildEffects();
+  private audio = new RoomAudio();
+  private active: CapreraSpot | null = null;   // sofa/rack/bike in use
+  private burnersOn = false;
+  private lastT = performance.now() / 1000;
+  private tvT = 0;
 
   constructor(private d: { player: Player; models: Models; scene: THREE.Scene; touch: boolean;
     terrain: { colliders: Colliders; decks: Decks;
       setRoom?: (key: string, floors: { ring: [number, number][]; y: number }[] | null) => void };
-    character?: { indoor: boolean; indoorCeilingY: number };
+    character?: { indoor: boolean; indoorCeilingY: number; firstPersonAuto?: boolean; heading?: number;
+      animator?: { setEmote(id: number | null, seq?: number): void } };
     /** what stays outside: hidden while inside. The house stands on a slope (the ground rises up to 0.9 m
      *  above the room's floor to the west) and the room is larger than its footprint, so terrain, paving,
      *  neighbouring buildings and street objects would come through the floor and the walls */
@@ -82,6 +301,7 @@ export class CapreraInterior {
     this.prompt.hidden = true;
     this.prompt.addEventListener('click', () => void this.interact());
     document.body.appendChild(this.prompt);
+    d.scene.add(this.fx.group);
     // ceiling lights for the room (just under the 3 m ceiling; the
     // visible plafoniere in the model sit at these spots), created now
     // (adding lights later rebuilds shaders) at zero intensity. Warm main
@@ -102,7 +322,7 @@ export class CapreraInterior {
     // F by the doors enters/leaves instead of toggling fly (player.ts listens on bubble)
     addEventListener('keydown', (e) => {
       if (e.code !== 'KeyF' || e.repeat || e.target instanceof HTMLInputElement) return;
-      if (capreraNear(this.d.player.pos, this.inside)) {
+      if (capreraNear(this.d.player.pos, this.inside) || (this.inside && (this.active || capreraSpot(this.d.player.pos)))) {
         e.stopImmediatePropagation();
         void this.interact();
       }
@@ -131,26 +351,148 @@ export class CapreraInterior {
     }
   }
 
-  /** per frame: the prompt by the doors, in or out */
+  /** per frame: prompts (door, interactables), first-person zones, TV picture, flames, audio */
   update(): void {
-    const near = capreraNear(this.d.player.pos, this.inside);
+    const now = performance.now() / 1000;
+    const dt = Math.min(0.1, now - this.lastT);
+    this.lastT = now;
+    const pos = this.d.player.pos;
+    // automatic first person in the tight stanzino/bathroom; indoor third person elsewhere inside
+    if (this.d.character) {
+      this.d.character.firstPersonAuto = this.inside && capreraZone(pos) !== 'room' && !this.active;
+    }
+    this.audio.tick(dt, this.inside);
+    if (this.inside) {
+      // TV picture: a little animated scene (sea, sun, a boat) redrawn ~8 times a second
+      this.tvT += dt;
+      if (this.tvT > 0.12) {
+        this.tvT = 0;
+        const g = this.fx.tvCanvas.getContext('2d')!;
+        const t = now;
+        const sky = g.createLinearGradient(0, 0, 0, 144);
+        sky.addColorStop(0, '#7ec8e8'); sky.addColorStop(0.62, '#cfeef7'); sky.addColorStop(0.63, '#1d6f9e');
+        sky.addColorStop(1, '#14506f');
+        g.fillStyle = sky; g.fillRect(0, 0, 256, 144);
+        g.fillStyle = '#fff3b0';
+        g.beginPath(); g.arc(205 + Math.sin(t * 0.1) * 8, 34, 15, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = 'rgba(255,255,255,.65)'; g.lineWidth = 2;
+        for (let i = 0; i < 5; i++) {
+          g.beginPath();
+          for (let x = 0; x <= 256; x += 8) {
+            const y = 98 + i * 9 + Math.sin(x * 0.06 + t * 2.2 + i) * 2.4;
+            if (x === 0) g.moveTo(x, y); else g.lineTo(x, y);
+          }
+          g.stroke();
+        }
+        const bx = 128 + Math.sin(t * 0.35) * 62, by = 92 + Math.sin(t * 2.2) * 2;
+        g.fillStyle = '#8a4b2a'; g.beginPath();
+        g.moveTo(bx - 20, by); g.lineTo(bx + 20, by); g.lineTo(bx + 12, by + 9); g.lineTo(bx - 12, by + 9);
+        g.closePath(); g.fill();
+        g.fillStyle = '#ffffff'; g.beginPath();
+        g.moveTo(bx, by - 2); g.lineTo(bx, by - 30); g.lineTo(bx + 16, by - 2); g.closePath(); g.fill();
+        g.fillStyle = 'rgba(10,25,40,.75)'; g.fillRect(0, 126, 256, 18);
+        g.fillStyle = '#fff'; g.font = '600 11px system-ui';
+        g.fillText('San Pietro TV · il mare di Carloforte', 10, 139);
+        const tex = (this.fx.group.children.find((c) => c instanceof THREE.Mesh
+          && (c.material as THREE.MeshBasicMaterial).map?.image === this.fx.tvCanvas) as THREE.Mesh | undefined)
+          ?.material as THREE.MeshBasicMaterial | undefined;
+        if (tex?.map) tex.map.needsUpdate = true;
+      }
+      // burner flames flicker
+      if (this.burnersOn) {
+        this.fx.flames.forEach((f, i) => {
+          f.visible = true;
+          const s = 0.85 + Math.sin(now * 17 + i * 1.7) * 0.18;
+          f.scale.set(1, s, 1);
+        });
+        this.fx.flameLight.intensity = 2.4 + Math.sin(now * 13) * 0.5;
+      }
+    }
+    // prompt: an active activity first, then the nearest interactable, then the door
+    const key = this.d.touch ? '🚪' : '<kbd>F</kbd>';
+    if (this.inside && this.active?.activeLabel) {
+      this.prompt.hidden = false;
+      this.prompt.innerHTML = `${key} ${this.active.activeLabel}`;
+      return;
+    }
+    const spot = this.inside ? capreraSpot(pos) : null;
+    if (spot) {
+      this.prompt.hidden = false;
+      const label = spot.id === 'burners' && this.burnersOn ? spot.activeLabel! : spot.label;
+      this.prompt.innerHTML = `${key} ${label}`;
+      return;
+    }
+    const near = capreraNear(pos, this.inside);
     this.prompt.hidden = !near;
     if (near) {
-      const key = this.d.touch ? '🚪' : '<kbd>F</kbd>';
       this.prompt.innerHTML = this.inside ? `${key} Esci in Via Caprera` : `${key} Entra in Via Caprera 51a`;
     }
   }
 
-  /** F / X / touch button: enter when by the street doors, leave when by the room's door.
+  /** start/stop using the sofa, rack or bike: pose + seated lock, F again to get up cleanly */
+  private useSpot(spot: CapreraSpot): void {
+    const player = this.d.player;
+    if (this.active === spot) { this.stopSpot(); return; }
+    if (!spot.use) return;
+    this.active = spot;
+    const [ux, uz] = spot.use.at;
+    player.place(CAPRERA.origin[0] + ux, CAPRERA.origin[1] + uz, spot.use.heading,
+      CAPRERA.floorY + 1.7);
+    player.seated = true;   // no walking/gravity while using it; camera still looks
+    if (this.d.character) this.d.character.heading = spot.use.heading;
+    const emote = spot.id === 'sofa' ? 3 : spot.id === 'bike' ? 6 : 7;   // sit / pedal / squat (anims.ts)
+    this.d.character?.animator?.setEmote(emote, Math.floor(Math.random() * 1_000_000));
+  }
+  private stopSpot(): void {
+    const spot = this.active;
+    this.active = null;
+    this.d.character?.animator?.setEmote(null);
+    this.d.player.seated = false;
+    if (spot?.use) {
+      const [ex, ez] = spot.use.exit;
+      this.d.player.place(CAPRERA.origin[0] + ex, CAPRERA.origin[1] + ez, spot.use.heading,
+        CAPRERA.floorY + 1.7);
+    }
+  }
+
+  /** F / X / touch button: enter/leave by the doors, or use the nearest interactable inside.
    *  True when the interior took it (main's pad handling falls through otherwise). */
   async interact(): Promise<boolean> {
-    if (this.busy || !capreraNear(this.d.player.pos, this.inside)) return false;
+    if (this.busy) return false;
+    if (this.inside && this.active) { this.stopSpot(); return true; }
+    if (this.inside) {
+      const spot = capreraSpot(this.d.player.pos);
+      if (spot) {
+        if (spot.id === 'burners') {
+          this.burnersOn = !this.burnersOn;
+          if (!this.burnersOn) {
+            for (const f of this.fx.flames) f.visible = false;
+            this.fx.flameLight.intensity = 0;
+          }
+        } else if (spot.id === 'tv') {
+          this.audio.toggle();
+        } else {
+          this.useSpot(spot);
+        }
+        return true;
+      }
+    }
+    if (!capreraNear(this.d.player.pos, this.inside)) return false;
     this.busy = true;
     try {
       if (this.inside) {
         const d = capreraDoorFront();
         this.inside = false;
-        if (this.d.character) this.d.character.indoor = false;   // normal outdoor camera again
+        this.stopSpot();
+        this.burnersOn = false;
+        for (const f of this.fx.flames) f.visible = false;
+        this.fx.flameLight.intensity = 0;
+        this.fx.group.visible = false;
+        this.audio.stop();
+        if (this.d.character) {
+          this.d.character.indoor = false;   // normal outdoor camera again
+          this.d.character.firstPersonAuto = false;
+        }
         this.setCollision(false);
         this.d.models.setShown(CAPRERA.slug, false);
         this.d.models.setShown('via_caprera_51a', true);
@@ -165,6 +507,8 @@ export class CapreraInterior {
         if (!m) return false;
         await this.d.models.update(m.x, m.z);
         this.inside = true;
+        this.fx.group.visible = true;
+        this.audio.start();   // the enter press is the user gesture autoplay policies want
         if (this.d.character) {   // closer camera inside the building (Danilo)
           this.d.character.indoor = true;
           this.d.character.indoorCeilingY = CAPRERA.floorY + CAPRERA.ceiling;

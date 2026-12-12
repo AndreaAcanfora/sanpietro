@@ -31,6 +31,9 @@ export class Character {
   /** inside a building: the camera comes closer (interior.ts sets this) */
   indoor = false;
   indoorCeilingY = Infinity;
+  /** automatic first person in tight indoor zones (stanzino/bathroom, interior.ts sets this):
+   *  the model hides and the camera stays at the eyes, whatever thirdPerson says */
+  firstPersonAuto = false;
   private last = new THREE.Vector3();
   private speed = 0;
   private camDist = 3.4;
@@ -88,7 +91,7 @@ export class Character {
     if (this.ride) { this.riding(dt); return; }
     if (this.anim?.car) { this.anim.car = null; this.anim.hands = null; }
     this.headBone?.scale.setScalar(1);
-    const show = this.enabled && this.thirdPerson && !p.fly;
+    const show = this.enabled && this.thirdPerson && !this.firstPersonAuto && !p.fly;
     this.root.visible = show;
     if (!this.enabled) return;
     // horizontal speed, smoothed

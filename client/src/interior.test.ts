@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CAM_DIST, CAPRERA, camDistFor, capreraDoorFront, capreraNear, capreraSpawn } from './interior';
+import { CAM_DIST, CAPRERA, CAPRERA_SPOTS, camDistFor, capreraDoorFront, capreraNear, capreraSpawn, capreraSpot, capreraZone } from './interior';
 
 describe('Via Caprera 51a interior entry', () => {
   it('puts the door prompt on the street by the corner doors', () => {
@@ -38,5 +38,29 @@ describe('interior camera', () => {
     expect(camDistFor(false, false, false)).toBe(CAM_DIST.outdoor);
     expect(camDistFor(true, true, false)).toBeLessThan(camDistFor(false, true, false));
     expect(camDistFor(true, false, true)).toBe(CAM_DIST.dead);
+  });
+});
+
+describe('room improvements: zones and interactables', () => {
+  const at = (x: number, z: number) => ({ x: CAPRERA.origin[0] + x, z: CAPRERA.origin[1] + z });
+  it('knows the tight zones for automatic first person', () => {
+    expect(capreraZone(at(-0.8, 3.8))).toBe('stanzino');
+    expect(capreraZone(at(7.6, 3.0))).toBe('bathroom');
+    expect(capreraZone(at(3.5, 2.0))).toBe('room');
+    expect(capreraZone(at(1.85, 0.85))).toBe('room');   // the spawn
+  });
+  it('offers sofa, rack, bike, burners and TV where they stand', () => {
+    expect(capreraSpot(at(5.2, 1.9))?.id).toBe('sofa');
+    expect(capreraSpot(at(3.5, 1.7))?.id).toBe('rack');
+    expect(capreraSpot(at(1.5, 3.2))?.id).toBe('bike');
+    expect(capreraSpot(at(-0.55, 3.8))?.id).toBe('burners');
+    expect(capreraSpot(at(4.8, 3.5))?.id).toBe('tv');
+    expect(capreraSpot(at(1.85, 0.85))).toBeNull();     // nothing at the door spawn
+    for (const s of CAPRERA_SPOTS) {
+      if (s.use) {   // using it and getting up stay inside the room footprint
+        expect(s.use.at[0]).toBeGreaterThan(-1.53); expect(s.use.at[0]).toBeLessThan(8.4);
+        expect(s.use.exit[1]).toBeGreaterThan(0); expect(s.use.exit[1]).toBeLessThan(4.24);
+      }
+    }
   });
 });
