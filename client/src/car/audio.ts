@@ -1,3 +1,5 @@
+import { ASPHALT, type Surface } from './surface';
+
 /**
  * The car's sounds, made with WebAudio (no recordings): the engine (its firing note from the rpm and the cylinders: a
  * car's four, a scooter's one, a motorcycle's two; and its half order,
@@ -5,14 +7,71 @@
  * with speed, and the one-off ones: the window smashed, the door's latch and slam, a crash, sparks of the wires,
  * the horn, the alarm.
  *
+ * What the tyres say depends on the ground (surface.ts, tyreMix): they squeal only on asphalt and paving; on a dirt
+ * track and bare ground the gravel crunches under them, more when they slide; grass and macchia swish; the paving's
+ * joints drum faster with speed. The engine bounces on the rev limiter, thumps through an upshift under load, and
+ * crackles and pops on the overrun (Overrun) when the throttle is lifted at high rpm.
+ *
  * The context starts on a click or a key (browsers start audio only then): resume().
  */
+
+/** what the tyres sound like on what they roll on: loudness of each voice (0..1-ish) and the rates that move */
+export interface TyreMix { squeal: number; squealHz: number; gravel: number; swish: number; rumble: number; rumbleHz: number; road: number }
+
+/** the tyres' voices for a car at speed (m/s) sliding this much (0..1), its front and rear wheels on these grounds */
+export function tyreMix(speed: number, slide: number, front: Surface, rear: Surface): TyreMix {
+  const v = Math.abs(speed);
+  const share = (f: (s: Surface) => boolean) => ((f(front) ? 1 : 0) + (f(rear) ? 1 : 0)) / 2;
+  const paved = share((s) => s.kind === 'asphalt' || s.kind === 'paving');
+  const loose = share((s) => s.kind === 'dirt' || s.kind === 'ground' || s.kind === 'wood');
+  const soft = share((s) => s.kind === 'grass' || s.kind === 'scrub');
+  const slabs = share((s) => s.kind === 'paving');
+  const rough = Math.max(front.bump, rear.bump);
+  const rolling = Math.min(1, v / 5);
+  return {
+    squeal: Math.min(1, slide * 1.4) * rolling * 0.32 * paved,
+    squealHz: 900 + 500 * slide + v * 6,
+    gravel: (Math.min(1, v / 14) * 0.16 + Math.min(1, slide * 1.2) * 0.34) * rolling * loose,
+    swish: (Math.min(1, v / 12) * 0.14 + Math.min(1, slide) * 0.16) * rolling * soft,
+    rumble: Math.min(1, v / 10) * 0.16 * slabs,
+    rumbleHz: v / 0.6,                                    // a joint every 0.6 m
+    road: Math.min(0.25, (v / 30) * 0.12) * (1 + rough * 25),
+  };
+}
+
+/**
+ * The overrun's crackle: lift off the throttle at high rpm and the exhaust pops and crackles for a moment (unburnt fuel
+ * lighting in the exhaust), a few pops on an upshift under load. update() says how many pops this frame.
+ */
+export class Overrun {
+  private left = 0;
+  private wasOn = false;
+  private acc = 0;
+  constructor(private rnd: () => number = Math.random) {}
+  update(dt: number, rpm: number, throttle: number, speed: number, upshift: boolean): number {
+    const on = throttle > 0.5;
+    if (this.wasOn && throttle < 0.1 && rpm > 3200 && Math.abs(speed) > 8) this.left = 0.5 + 0.5 * Math.min(1, (rpm - 3200) / 2500);
+    if (upshift && throttle > 0.7 && rpm > 4000) this.left = Math.max(this.left, 0.12);
+    this.wasOn = on;
+    if (this.left <= 0) { this.acc = 0; return 0; }
+    if (throttle > 0.3) { this.left = 0; return 0; }    // back on the throttle: the fuel burns in the engine again
+    this.left -= dt;
+    // most pops at first, thinning out; never a steady stream
+    this.acc += dt * (6 + 16 * Math.min(1, this.left / 0.5)) * (0.4 + this.rnd() * 1.2);
+    let n = 0;
+    while (this.acc >= 1) { this.acc -= 1; n++; }
+    return n;
+  }
+}
 export class CarAudio {
   private ctx?: AudioContext;
   private noise?: AudioBuffer;
   private out?: GainNode;
   private engine?: EngineVoice;
-  private loops?: { tyre: GainNode; tyreF: BiquadFilterNode; wind: GainNode; road: GainNode; horn: GainNode; starter: GainNode; alarm: GainNode };
+  private loops?: { tyre: GainNode; tyreF: BiquadFilterNode; wind: GainNode; road: GainNode; horn: GainNode; starter: GainNode; alarm: GainNode;
+    gravel: GainNode; swish: GainNode; rumble: GainNode; rumbleLfo: OscillatorNode };
+  private overrun = new Overrun();
+  private gear = 0;
   private alarmT = 0;
   /** cylinders of the engine heard (spec.cylinders): its firing note */
   cylinders = 4;
@@ -83,25 +142,65 @@ export class CarAudio {
     const sg = c.createGain(); sg.gain.value = 380; sweep.connect(sg); sg.connect(ao.frequency);
     const af = c.createBiquadFilter(); af.type = 'lowpass'; af.frequency.value = 2500;
     ao.connect(af); af.connect(alarm); alarm.connect(o); ao.start(); sweep.start();
-    this.loops = { tyre, tyreF, wind, road, horn, starter, alarm };
+    // gravel: crunching grains (bright noise broken up by a fast, uneven flutter)
+    const gravel = loop((n) => {
+      const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2600; f.Q.value = 0.8;
+      const grit = c.createGain(); grit.gain.value = 0.5;
+      const fl = c.createOscillator(); fl.type = 'square'; fl.frequency.value = 37;
+      const fl2 = c.createOscillator(); fl2.type = 'square'; fl2.frequency.value = 23.3;
+      const flg = c.createGain(); flg.gain.value = 0.25; fl.connect(flg); fl2.connect(flg); flg.connect(grit.gain);
+      fl.start(); fl2.start();
+      n.connect(f); f.connect(grit);
+      return grit;
+    });
+    // grass and macchia: a soft swish
+    const swish = loop((n) => { const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 650; f.Q.value = 0.6; n.connect(f); return f; });
+    // paving: the slabs' joints drumming, faster with speed
+    const rumbleLfo = c.createOscillator(); rumbleLfo.type = 'square'; rumbleLfo.frequency.value = 10;
+    const rumble = loop((n) => {
+      const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 220;
+      const beat = c.createGain(); beat.gain.value = 0.5;
+      const bg = c.createGain(); bg.gain.value = 0.5; rumbleLfo.connect(bg); bg.connect(beat.gain);
+      n.connect(f); f.connect(beat);
+      return beat;
+    });
+    rumbleLfo.start();
+    this.loops = { tyre, tyreF, wind, road, horn, starter, alarm, gravel, swish, rumble, rumbleLfo };
   }
 
   /**
    * every frame while near the car: rpm, throttle 0..1, the engine running, cranking, speed (m/s), how hard the tyres
    * slide (0..1), the horn held, the distance from the listener (m; 0 inside)
    */
-  update(dt: number, s: { rpm: number; throttle: number; running: boolean; cranking: boolean; speed: number; slide: number; horn: boolean; dist: number; inside: boolean }) {
+  update(dt: number, s: { rpm: number; throttle: number; running: boolean; cranking: boolean; speed: number; slide: number; horn: boolean; dist: number; inside: boolean;
+    /** what the front and rear wheels roll on (asphalt when not given), the gear, the rev limiter cutting in */
+    front?: Surface; rear?: Surface; gear?: number; limiter?: boolean; airborne?: boolean }) {
     if (!this.ctx || this.ctx.state !== 'running') return;
     if (!this.engine) this.start();
     const c = this.ctx, t = c.currentTime, L = this.loops!;
     const far = 1 / (1 + Math.max(0, s.dist - 2) / 6);
-    this.engine!.set(t, s.rpm, s.throttle, s.running ? far * (s.inside ? 0.85 : 1) : 0, s.inside, this.cylinders);
+    // the rev limiter: the engine bounces, cutting in and out about 14 times a second
+    const bounce = s.limiter && Math.floor(t * 14) % 2 === 0;
+    this.engine!.set(t, s.rpm, bounce ? 0 : s.throttle, s.running ? far * (s.inside ? 0.85 : 1) * (bounce ? 0.55 : 1) : 0, s.inside, this.cylinders, bounce ? 0.012 : 0.04);
     const v = Math.abs(s.speed);
     const set = (g: GainNode, x: number, k = 0.06) => g.gain.setTargetAtTime(x, t, k);
-    set(L.tyre, Math.min(1, s.slide * 1.4) * Math.min(1, v / 5) * 0.32 * far);
-    L.tyreF.frequency.setTargetAtTime(900 + 500 * s.slide + v * 6, t, 0.1);
+    const mix = tyreMix(v, s.airborne ? 0 : s.slide, s.front ?? ASPHALT, s.rear ?? ASPHALT);
+    const ground = s.airborne ? 0 : 1;
+    set(L.tyre, mix.squeal * far);
+    L.tyreF.frequency.setTargetAtTime(mix.squealHz, t, 0.1);
+    set(L.gravel, mix.gravel * ground * far * (s.inside ? 0.7 : 1), 0.05);
+    set(L.swish, mix.swish * ground * far, 0.08);
+    set(L.rumble, mix.rumble * ground * far, 0.08);
+    L.rumbleLfo.frequency.setTargetAtTime(Math.max(1, mix.rumbleHz), t, 0.1);
     set(L.wind, Math.min(0.5, (v / 38) ** 2 * 0.45) * (s.inside ? 0.7 : 1) * far, 0.2);
-    set(L.road, Math.min(0.25, v / 30 * 0.12) * far, 0.15);
+    set(L.road, mix.road * ground * far, 0.15);
+    // an upshift under load thumps; the overrun crackles
+    const gear = s.gear ?? 0, up = gear > this.gear && this.gear > 0;
+    if (up && s.throttle > 0.6 && s.running) this.thump(far);
+    this.gear = gear;
+    const pops = s.running ? this.overrun.update(dt, s.rpm, s.throttle, v, up) : 0;
+    for (let i = 0; i < pops; i++) this.pop(far * (s.inside ? 0.6 : 1), t + Math.random() * dt);
+    this.popped += pops;
     set(L.horn, s.horn ? 0.22 * far : 0, 0.015);
     set(L.starter, s.cranking ? 0.3 * far : 0, 0.03);
     this.alarmT = Math.max(0, this.alarmT - dt);
@@ -113,7 +212,24 @@ export class CarAudio {
     if (!this.ctx || !this.engine) return;
     const t = this.ctx.currentTime, L = this.loops!;
     this.engine.set(t, 0, 0, 0, false);
-    for (const g of [L.tyre, L.wind, L.road, L.horn, L.starter, L.alarm]) g.gain.setTargetAtTime(0, t, 0.05);
+    for (const g of [L.tyre, L.wind, L.road, L.horn, L.starter, L.alarm, L.gravel, L.swish, L.rumble]) g.gain.setTargetAtTime(0, t, 0.05);
+  }
+
+  /** pops since last asked (the exhaust's flames: drive.ts) */
+  private popped = 0;
+  takePops(): number { const n = this.popped; this.popped = 0; return n; }
+
+  /** a pop or crack of the exhaust on the overrun */
+  private pop(vol: number, at: number) {
+    const loud = 0.25 + Math.random() * 0.45;
+    this.burst(at, 0.03 + Math.random() * 0.05, loud * vol, 'lowpass', 1800 + Math.random() * 1500, 180);
+    if (Math.random() < 0.4) this.tone(at, 90 + Math.random() * 60, 40, 0.07, 0.35 * loud * vol);
+  }
+  /** the drivetrain's thump through an upshift under load */
+  private thump(vol: number) {
+    const t = this.ctx!.currentTime;
+    this.tone(t, 70, 40, 0.12, 0.25 * vol);
+    this.burst(t, 0.06, 0.12 * vol, 'lowpass', 600, 150);
   }
 
   /** the alarm for s seconds */
@@ -228,7 +344,7 @@ class EngineVoice {
     this.o1.start(); this.o2.start(); this.lfo.start(); noise.start();
   }
 
-  set(t: number, rpm: number, throttle: number, vol: number, inside: boolean, cylinders = 4) {
+  set(t: number, rpm: number, throttle: number, vol: number, inside: boolean, cylinders = 4, k = 0.04) {
     const f = Math.max(8, (rpm * cylinders) / 120);           // firing frequency: four cylinders, two pulses a turn
     this.o1.frequency.setTargetAtTime(f, t, 0.03);
     this.o2.frequency.setTargetAtTime(f / 2, t, 0.03);
@@ -240,7 +356,7 @@ class EngineVoice {
     const idle = rpm < 1200 ? 1 : 0;
     this.trem.gain.setTargetAtTime(1 - 0.12 * idle, t, 0.1);
     const level = rpm < 300 ? 0 : (0.22 + 0.3 * load + 0.12 * Math.min(1, rpm / 6000)) * vol;
-    this.g.gain.setTargetAtTime(level, t, rpm < 300 ? 0.12 : 0.04);
+    this.g.gain.setTargetAtTime(level, t, rpm < 300 ? 0.12 : k);
   }
 }
 
