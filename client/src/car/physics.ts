@@ -1,3 +1,5 @@
+import { ASPHALT, type Surface } from './surface';
+
 /**
  * How a car moves: a rigid body on four tyres, stepped at 120 Hz. Pure (no three.js), so it is tested on its own
  * (test/car.test.ts).
@@ -17,6 +19,8 @@
  * - Obstacles: three circles along the car against the world's colliders, with an impulse at the contact point
  *   (a glancing hit turns the car).
  * - The sea: the car floats a moment, the engine drowns, it sinks.
+ * - The ground (surface.ts): each axle's tyres grip, roll and drift by what is under them (asphalt, paving, a dirt
+ *   track, grass, macchia); rough ground shakes the body.
  *
  * - Two-wheelers (spec.bike: the scooter and the motorcycle of assets/src/bikes.py): the same body on two tyres in line
  *   (a narrow track), driven by the rear wheel, leaning into turns (lean: the angle that balances the turn), no roll
@@ -58,6 +62,8 @@ export interface CarWorld {
   push?(x: number, z: number, y: number, r: number): [number, number] | null;
   /** the sea's surface at (x, z) */
   sea?(x: number, z: number): number;
+  /** what the ground is at (x, z) for a wheel at height y (surface.ts); asphalt when not given */
+  surface?(x: number, z: number, y: number): Surface;
 }
 
 /** where the car is drawn: its pose between the last two physics steps (Car.view) */
@@ -102,6 +108,13 @@ export function torqueShare(rpm: number, peakRpm: number, redline: number): numb
   if (rpm < peakRpm) return 0.55 + 0.45 * Math.sin(((rpm / peakRpm) * Math.PI) / 2);
   const u = Math.min(1.2, (rpm - peakRpm) / Math.max(1, redline - peakRpm));
   return 1 - 0.25 * u * u;
+}
+
+/** smooth noise -1..1 along a distance (m): bumps of rough ground, one every metre and a half or so */
+export function bumps(d: number): number {
+  const i = Math.floor(d / 1.5), f = d / 1.5 - i, u = f * f * (3 - 2 * f);
+  const h = (n: number) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return (x - Math.floor(x)) * 2 - 1; };
+  return h(i) + (h(i + 1) - h(i)) * u;
 }
 
 /** lateral force of a tyre as a share of its grip, for slip angle a (rad): peaks near 8 degrees, falls a little after */
@@ -151,6 +164,10 @@ export class Car {
   heave = 0;
   /** how fast the body's pitch, roll and heave change (their springs) */
   private pitchV = 0; private rollV = 0; private heaveV = 0;
+  /** what the front and the rear wheels are on (surface.ts) */
+  surfF: Surface = ASPHALT; surfR: Surface = ASPHALT;
+  /** metres rolled, for the roughness of the ground */
+  private odo = 0;
   /** rolling angle of the front and rear wheels (rad) */
   spinF = 0; spinR = 0;
   /** a two-wheeler's lean into the turn (rad, + to the left) */
@@ -271,6 +288,13 @@ export class Car {
       else if (c.accel > 0.1 && this.gear < 0) { this.gear = 1; this.reverseHold = 0; }
       else if (c.brake <= 0.1) this.reverseHold = 0;
     }
+    // ---- the ground under each axle
+    {
+      const f = this.fwd();
+      this.surfF = world.surface?.(this.x + f[0] * this.a, this.z + f[1] * this.a, this.y) ?? ASPHALT;
+      this.surfR = world.surface?.(this.x - f[0] * this.b, this.z - f[1] * this.b, this.y) ?? ASPHALT;
+    }
+    const sF = this.surfF, sR = this.surfR, held = (sF.grip + sR.grip) / 2;
     const rev = this.gear < 0;
     const throttle = this.engine === 'on' ? (rev ? c.brake : c.accel) : 0;
     let brake = rev ? c.accel : c.brake;
@@ -280,7 +304,7 @@ export class Car {
     if (s.bike && speed > 1) lock = Math.min(lock, Math.atan((s.wheelbase * TURN_G * G) / (speed * speed)));
     // a car: no more lock than the tightest turn its tyres hold at this speed, so full lock turns hard and does not
     // slide (the same angle at a standstill: MAX_STEER)
-    else if (!s.bike) lock = Math.min(MAX_STEER, Math.max(0.09, Math.atan((s.wheelbase * TURN_LIMIT * G) / Math.max(speed * speed, 1e-3)) + PEAK_SLIP));
+    else if (!s.bike) lock = Math.min(MAX_STEER, Math.max(0.09, Math.atan((s.wheelbase * TURN_LIMIT * held * G) / Math.max(speed * speed, 1e-3)) + PEAK_SLIP));
     // and its front wheels steer into a slide, as the driver's hands would: the body's slip angle past a few degrees
     let counter = 0;
     if (!s.bike && speed > 4 && !this.airborne && !c.handbrake) {
@@ -341,7 +365,9 @@ export class Car {
     const rLong = this.vx, rLat = vry;
     const slip = (lat: number, long: number) => Math.atan2(lat, Math.max(Math.abs(long), 2));
     const aF = slip(fLat, fLong), aR = slip(rLat, rLong);
-    const gripF = MU * fzF, gripR = MU * fzR * (s.bike ? 1 : REAR_GRIP);
+    // on loose ground the rear's extra grip fades (gripping less, the tail lets go more readily: a car drifts on a dirt
+    // track and does not on asphalt)
+    const gripF = MU * sF.grip * fzF, gripR = MU * sR.grip * fzR * (s.bike ? 1 : 1 + (REAR_GRIP - 1) * sR.grip * sR.grip);
     // brakes: 70 % front, with ABS (each axle at most 92 % of its grip, so it keeps steering)
     const total = brake * 1.05 * m * G;
     let bF = total * 0.7, bR = total * 0.3;
@@ -352,21 +378,21 @@ export class Car {
     const fade = (v: number) => Math.min(1, Math.abs(v) / 0.4);        // brakes and rolling fade out at a standstill
     // a car drives its front wheels, a two-wheeler its rear one
     const rwd = !!s.bike, driveF = rwd ? 0 : drive, driveR = rwd ? drive : 0;
-    let FxF = driveF - (bF * fade(fLong) + CRR * fzF) * sgn(fLong);
+    let FxF = driveF - (bF * fade(fLong) + (CRR + sF.roll) * fzF) * sgn(fLong);
     // the driven tyres can only pass on so much: past it they spin
     this.spin = Math.abs(drive) > (rwd ? gripR : gripF) * 0.98 && ground;
-    if (this.spin && !rwd) FxF = sgn(drive) * MU_SLIDE * fzF - (bF * fade(fLong)) * sgn(fLong);
-    let FyF = -gripF * lateralShare(aF, 18);
+    if (this.spin && !rwd) FxF = sgn(drive) * MU_SLIDE * sF.grip * fzF - (bF * fade(fLong)) * sgn(fLong);
+    let FyF = -gripF * lateralShare(aF, sF.B);
     if (FxF * FxF + FyF * FyF > gripF * gripF) FyF = sgn(FyF) * Math.sqrt(Math.max(0, gripF * gripF - FxF * FxF));
     let FxR: number, FyR: number;
     const rearSpeed = Math.hypot(rLong, rLat);
     if (c.handbrake && rearSpeed > 0.3) {                  // locked rear wheels slide against their motion
-      FxR = (-MU_SLIDE * fzR * rLong) / rearSpeed; FyR = (-MU_SLIDE * fzR * rLat) / rearSpeed;
+      FxR = (-MU_SLIDE * sR.grip * fzR * rLong) / rearSpeed; FyR = (-MU_SLIDE * sR.grip * fzR * rLat) / rearSpeed;
     } else {
       if (c.handbrake) bR = Math.max(bR, 0.9 * gripR);
-      FxR = driveR - (bR * fade(rLong) + CRR * fzR) * sgn(rLong);
-      if (this.spin && rwd) FxR = sgn(drive) * MU_SLIDE * fzR - (bR * fade(rLong)) * sgn(rLong);
-      FyR = -gripR * lateralShare(aR, 19);
+      FxR = driveR - (bR * fade(rLong) + (CRR + sR.roll) * fzR) * sgn(rLong);
+      if (this.spin && rwd) FxR = sgn(drive) * MU_SLIDE * sR.grip * fzR - (bR * fade(rLong)) * sgn(rLong);
+      FyR = -gripR * lateralShare(aR, sR.B + 1);
       if (FxR * FxR + FyR * FyR > gripR * gripR) FyR = sgn(FyR) * Math.sqrt(Math.max(0, gripR * gripR - FxR * FxR));
     }
     if (!ground) { FxF = FyF = FxR = FyR = 0; }
@@ -389,10 +415,10 @@ export class Car {
     // stability (a car, on the ground, the handbrake off): a yaw rate beyond what the steering asks, and beyond what the
     // tyres can hold at this speed, is taken out (the spin that braking in a bend or a quick flick started)
     if (!s.bike && ground && !c.handbrake && speed > 3) {
-      const ask = (this.vx * Math.tan(this.steer)) / s.wheelbase, most = (MU * G) / speed;
+      const ask = (this.vx * Math.tan(this.steer)) / s.wheelbase, most = (MU * held * G) / speed;
       const target = Math.max(-most, Math.min(most, ask));
       const excess = this.r - target;
-      if (excess * this.r > 0) this.r -= excess * Math.min(1, H * ESC);
+      if (excess * this.r > 0) this.r -= excess * Math.min(1, H * ESC * held * held);
     }
     this.ax += (axb - this.ax) * Math.min(1, H * 12);
     this.ay += (ayb - this.ay) * Math.min(1, H * 12);
@@ -476,7 +502,12 @@ export class Car {
     const spring = (x: number, v: number, to: number, w: number, z: number) => v + (w * w * (to - x) - 2 * z * w * v) * H;
     this.pitchV = spring(this.leanPitch, this.pitchV, Math.max(-0.07, Math.min(0.07, this.ax * 0.008)), 9, 0.45);
     this.rollV = spring(this.leanRoll, this.rollV, rwd ? 0 : Math.max(-0.09, Math.min(0.09, -this.ay * 0.0085)), 8, 0.4);
-    this.heaveV = spring(this.heave, this.heaveV, 0, 12, 0.45);
+    // rough ground (surface.ts): the wheels follow its bumps, about every metre and a half, more with speed
+    this.odo += Math.abs(this.vx) * H;
+    const rough = ground ? Math.max(sF.bump, sR.bump) * Math.min(3, Math.abs(this.vx) / 10) : 0;
+    const bumpY = rough * bumps(this.odo), bumpR = rough * bumps(this.odo * 0.8 + 37);
+    this.heaveV = spring(this.heave, this.heaveV, bumpY, 12, 0.45);
+    if (!rwd) this.rollV += (bumpR - bumpY) * 0.6 * 8 * 8 * H;
     this.leanPitch += this.pitchV * H; this.leanRoll += this.rollV * H; this.heave += this.heaveV * H;
     this.leanPitch = Math.max(-0.09, Math.min(0.09, this.leanPitch));
     this.leanRoll = Math.max(-0.11, Math.min(0.11, this.leanRoll));

@@ -752,7 +752,8 @@ async function main() {
   // cars: steal one (F by one of its front doors), drive it, leave it (car/drive.ts)
   drive = new Driving({
     player, character, camera, scene, fleet, touch, lamps: daynight.lamps,
-    world: { ground: (x, z, y) => terrain.floorAt(x, z, y), push: (x, z, y, r) => terrain.colliders.push(x, z, y, r), sea: (x, z) => water.heightAt(x, z) },
+    world: { ground: (x, z, y) => terrain.floorAt(x, z, y), push: (x, z, y, r) => terrain.colliders.push(x, z, y, r), sea: (x, z) => water.heightAt(x, z),
+      surface: (x, z, y) => terrain.surfaceAt(x, z, y) },
     ray: (x0, z0, y0, x1, z1, y1) => terrain.ray(x0, z0, y0, x1, z1, y1),
     heightAt: (x, z) => terrain.heightAt(x, z),
     blocked: () => editor.active || !menu.hidden || !!editor.carryInfo() || bigmap.isOpen,
