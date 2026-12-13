@@ -60,8 +60,10 @@ ROAD_X = -45.7
 ATT_X = (-53.7, -46.7)
 ATT_Z = (-8.6, -4.4)
 LANE_Z = (-4.4, -1.2)
-FPERG_X = (-60.7, -46.7)
-FPERG_UNITS = [(-60.7, -54.3), (-52.8, -46.7)]  # two front tendoni, ornate lamp in the gap
+# Owner 2026-12-13: the second (south) front tendone is smaller and
+# closer to the other, otherwise it stands over the planter row.
+FPERG_X = (-58.8, -46.7)
+FPERG_UNITS = [(-58.8, -53.9), (-52.8, -46.7)]  # two front tendoni, ornate lamp in the gap
 FPERG_Z = (-1.2, 2.8)
 PLANTER_Z = 3.45
 TENDONI = [
@@ -437,9 +439,9 @@ def build() -> Builder:
             moulded_chair(tx + 0.95 * math.cos(a), tz + 0.95 * math.sin(a),
                           -a + math.pi / 2, white_chair)
     # rattan chairs inside the front pergola (library model reused, video f24)
-    for cx, cz, yaw in ((-58.3, 0.2, 2.6), (-57.1, 1.4, 0.6), (-50.8, 0.2, 3.0), (-49.6, 1.4, -0.4)):
+    for cx, cz, yaw in ((-57.7, 0.2, 2.6), (-56.5, 1.4, 0.6), (-50.8, 0.2, 3.0), (-49.6, 1.4, -0.4)):
         P.place(B, library.chair_resin_beige(), cx, cz, yaw)
-    for tx, tz in ((-57.7, 0.8), (-50.2, 0.8)):
+    for tx, tz in ((-57.1, 0.8), (-50.2, 0.8)):
         B.add(black, disc(0.42, 0.04, (tx, 0.74, tz), seg=20))
         bx(black, tx, 0.37, tz, 0.06, 0.72, 0.06)
 
@@ -604,7 +606,7 @@ META = {
     "hide": [[-68.6, -13.2, -47.7, -8.7], [-69.4, -23.2, -49.8, -12.6],
              [-70.7, -33.3, -54.2, -22.6]],
     "lights": [[map_pt(-50.2, -6.5)[0], 3.0, map_pt(-50.2, -6.5)[1]],
-               [map_pt(-57.5, 0.8)[0], 3.0, map_pt(-57.5, 0.8)[1]],
+               [map_pt(-56.9, 0.8)[0], 3.0, map_pt(-56.9, 0.8)[1]],
                [map_pt(-49.7, 0.8)[0], 3.0, map_pt(-49.7, 0.8)[1]],
                [map_pt(-46.3, -11.0)[0], 3.5, map_pt(-46.3, -11.0)[1]]],
     "collide": COLLIDE,

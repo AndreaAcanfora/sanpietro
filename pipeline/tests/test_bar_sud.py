@@ -50,7 +50,11 @@ def test_bar_sud_layout():
     assert abs(bar_sud.ATT_X[1] - (bar_sud.ROAD_X - 1.0)) < 0.05
     assert abs(bar_sud.FPERG_X[1] - (bar_sud.ROAD_X - 1.0)) < 0.05
     assert bar_sud.ATT_X[0] > -54.0  # attached tendone, northern part only
-    assert bar_sud.FPERG_X[0] > -61.0
+    assert bar_sud.FPERG_X[0] > -59.0
+    # second front tendone smaller, closer to the other, off the planter
+    south, north = bar_sud.TENDONI[1], bar_sud.TENDONI[2]
+    assert south[2] - south[1] < north[2] - north[1]
+    assert 0.8 < north[1] - south[2] <= 1.2  # lamp gap preserved
     for tx, tz in bar_sud.TABLES_GREY + bar_sud.TABLES_ROUND:
         assert bar_sud.ATT_Z[0] < tz < bar_sud.ATT_Z[1]
         assert bar_sud.ATT_X[0] < tx < bar_sud.ATT_X[1]
