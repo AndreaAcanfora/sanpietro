@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { BENCH, BIKE, CAM_DIST, CAPRERA, CAPRERA_SPOTS, PULLUP, camDistFor, capreraBenchAt, capreraBenchHands, capreraBenchRerackAt, capreraBikeCadence, capreraBikeHands, capreraCycleSpot, capreraExitAction, capreraCamPose, capreraDoorFront, capreraNear, capreraPedalRate, capreraPullupAt, capreraPullupHands, capreraSpawn, capreraSpot, capreraSpots, capreraZone } from './interior';
+import { BENCH, BIKE, CAM_DIST, CAPRERA, CAPRERA_SPOTS, PULLUP, camDistFor, capreraBenchAt, capreraBenchHands, capreraBenchRerackAt, capreraBikeCadence, capreraBikeHands, capreraCycleSpot, capreraExitAction, capreraCamPose, capreraDoorFront, capreraNear, capreraPedalRate, capreraPullupAt, capreraPullupHands, capreraSpawn, capreraSpot, capreraSpots, capreraZone, capreraAdjustLoad, capreraExerciseStats, EXERCISE } from './interior';
 
 describe('Via Caprera 51a interior entry', () => {
   it('puts the door prompt on the street by the corner doors', () => {
@@ -433,5 +433,26 @@ describe('exit always works + overlapping prompt choice (Danilo)', () => {
     // at each equipment its own prompt is offered too
     expect(capreraSpots(at(2.60, 3.02)).map((s) => s.id)).toContain('pullup');
     expect(capreraSpots(at(1.72, 3.08)).map((s) => s.id)).toContain('bike');
+  });
+});
+
+
+describe('compact exercise HUD: load and target repetitions (Danilo)', () => {
+  it('adjusts bench load in plate steps and clamps at both ends', () => {
+    expect(capreraAdjustLoad('rack', 60, 1)).toBe(80);
+    expect(capreraAdjustLoad('rack', 80, 1)).toBe(100);
+    expect(capreraAdjustLoad('rack', 100, 1)).toBe(100);
+    expect(capreraAdjustLoad('rack', 40, -1)).toBe(40);
+    expect(capreraAdjustLoad('pullup', 0, 1)).toBe(5);
+    expect(capreraAdjustLoad('bike', 5, -1)).toBe(4);
+  });
+  it('shows load number and reps done over target, set complete at target', () => {
+    expect(capreraExerciseStats('rack', 80, 3, 10)).toEqual({ load: '80 kg', reps: '3/10 rip.', done: false });
+    expect(capreraExerciseStats('rack', 60, 10, 10).done).toBe(true);
+    expect(capreraExerciseStats('pullup', 0, 2, 8).load).toBe('Corpo libero');
+    expect(capreraExerciseStats('pullup', 10, 8, 8).reps).toContain('✓');
+    expect(capreraExerciseStats('bike', 5, 12.7, 50, 83)).toEqual(
+      { load: 'Liv. 5', reps: '12/50 giri · 83 rpm', done: false });
+    expect(EXERCISE.rack.target).toBe(10);
   });
 });
