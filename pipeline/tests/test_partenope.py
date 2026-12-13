@@ -33,8 +33,9 @@ def test_partenope_position():
     # the promenade slab is a walkable floor (no sinking into the step) and stops short of the street
     floors = [c["floor"] for c in partenope.META["collide"] if "floor" in c]
     # south of Garibaldi only the uniform sidewalk slab floor (owner
-    # 2026-12-12: random texture strip there), nothing further south
-    assert floors and all(f[0] >= -50.5 for f in floors)
+    # 2026-12-12: random texture strip there); inland the Garibaldi channel
+    # itself shifts south to x~-62.6 at z=-56 (wall-following strip)
+    assert floors and all(f[0] >= -65.0 for f in floors)
     assert any(f[0] == -50.5 and f[2] == -45.7 for f in floors)
     # the generated palazzo underneath is hidden (no old building/texture overlapping)
     assert partenope.META["hide"]
@@ -65,11 +66,16 @@ def test_partenope_position():
          [-14.07, round(partenope.CROSSING_Z, 2)]],
         [[-39.3, 0.4], [-14.07, 0.4], [-14.07, round(partenope.CROSSING_Z, 2)],
          [-39.3, round(partenope.kerb_z(-39.3), 2)]],
-        # Garibaldi cut widened 1.5 m past both edges (grey triangular
-        # terrain patches poked in along the edges, owner aerial 2026-12-12)
-        [[-47.2, -56.0], [-37.8, -56.0],
-         [-37.8, round(partenope.kerb_z(-37.8) + partenope.SETTS_OVERHANG, 2)],
-         [-47.2, round(partenope.kerb_z(-47.2) + partenope.SETTS_OVERHANG, 2)]],
+        # Garibaldi cut follows the wall-to-wall channel, widened 1.5 m
+        # past both walls (grey triangular terrain patches poked in along
+        # the edges, owner aerial 2026-12-12; strip must touch the right
+        # building, owner top screenshot 2026-12-13)
+        [[round(partenope.garibaldi_south_x(z) - 1.5, 2), z]
+         for z in (0.0, -12.24, -32.67, -52.47, -56.0)]
+        + [[round(partenope.garibaldi_north_x(z) + 1.5, 2), z]
+           for z in (-56.0, -48.42, -34.24, -14.75, 0.0)]
+        + [[-37.8, round(partenope.kerb_z(-37.8) + partenope.SETTS_OVERHANG, 2)],
+           [-47.2, round(partenope.kerb_z(-47.2) + partenope.SETTS_OVERHANG, 2)]],
         # south/left strip of Via Garibaldi, cut the whole inland length
         [[-50.5, -56.0], [-45.7, -56.0],
          [-45.7, round(partenope.kerb_z(-45.7) + partenope.SETTS_OVERHANG, 2)],
@@ -212,10 +218,20 @@ def test_partenope_position():
     # poked through the old 0.38 profile inland); carve/cut widened past
     # both edges for the same reason
     assert partenope.GARIBALDI_INLAND_TOP >= 0.6
-    decks = [c for c in partenope.META["collide"] if c.get("deck", [0])[0] == -45.7]
-    assert len(decks) == 4 and decks[0]["y"][0] == partenope.GARIBALDI_INLAND_TOP
-    assert {"floor": [-47.2, -56.0, -37.8, 0.0], "h": partenope.ROAD_TOP} in partenope.META["collide"]
-    assert any(min(pt[0] for pt in cut) == -47.2 and min(pt[1] for pt in cut) == -56.0
+    # strip follows the road shape wall to wall (owner top screenshot
+    # 2026-12-13: it did not touch the building on the right): channel
+    # shifts south inland, width stays ~6.3-6.7 m the whole length
+    for z in (0.0, -12.24, -20.0, -34.24, -48.42, -56.0):
+        w = partenope.garibaldi_north_x(z) - partenope.garibaldi_south_x(z)
+        assert 6.1 < w < 6.8, (z, w)
+    assert partenope.garibaldi_north_x(-56.0) < -55.0
+    assert partenope.garibaldi_south_x(-56.0) < -62.0
+    decks = [c for c in partenope.META["collide"]
+             if c.get("deck") and c["deck"][3] <= 0.0 and c["deck"][1] >= -56.0
+             and c.get("along") == "z"]
+    assert len(decks) == 14
+    assert max(d["y"][0] for d in decks) == partenope.GARIBALDI_INLAND_TOP
+    assert any(min(pt[0] for pt in cut) < -63.0 and min(pt[1] for pt in cut) == -56.0
                for cut in partenope.META["ground_cut"])
     assert any(min(pt[1] for pt in cut) == -56.0 for cut in partenope.META["ground_cut"])
     assert not hasattr(partenope, "GARIBALDI_SOUTH_PAVEMENT_X")
@@ -226,8 +242,8 @@ def test_partenope_position():
     assert "piazza_cubetti" in psrc and "piazza_gravel" in psrc
     assert "piazza_basalt" in psrc and "piazza_basalt_dark" in psrc
     assert "kerb_z(gx0) - 5.1" in psrc and "kerb_z(gx0) - 1.6" in psrc
-    assert all(c.get("floor", [0])[0] >= -50.5 for c in partenope.META["collide"])
-    assert all(min(pt[0] for pt in cut) >= -50.5 for cut in partenope.META["ground_cut"])
+    assert all(c.get("floor", [0])[0] >= -65.0 for c in partenope.META["collide"])
+    assert all(min(pt[0] for pt in cut) >= -65.0 for cut in partenope.META["ground_cut"])
     assert {"deck": [-39.3, 4.9, -38.0, 9.1], "y": [partenope.ROAD_TOP, partenope.SLAB_TOP],
             "along": "x"} in partenope.META["collide"]
     gx0, gx1 = partenope.GARIBALDI_ROAD_X

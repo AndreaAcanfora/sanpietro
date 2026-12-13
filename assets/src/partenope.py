@@ -214,6 +214,48 @@ GARIBALDI_EDGE = 1.0           # old-town composite (owner 2026-12-13: bring it 
 GARIBALDI_KERB = 0.15          # 1 m porphyry-sett pavement each side, 15 cm granite kerb, fan-arc cubetti centre,
                                # exactly the centro_storico hero paving that stops inland at z=-56
 GARIBALDI_ZEBRA_BAR_CENTRES_X = tuple(-45.0 + i for i in range(6))
+# The street channel is NOT the rectangle x -45.7..-39.3 inland: both walls
+# step south-west as it runs inland (owner top screenshot 2026-12-13: the
+# composite strip must follow the road shape and touch the building on the
+# right). Wall lines measured on the published collide outlines in this
+# frame: north = palazzo corner, its Garibaldi wall to the adjoining
+# building, then that block's street wall; south = mouth corner, then the
+# Mercato Civico north wall and the block behind it. Width stays ~6.3-6.7 m
+# while the whole channel shifts ~17 m south over the 56 m length.
+GARIBALDI_NORTH_WALL = ((0.4, -39.3), (-14.75, -42.79), (-34.24, -48.85),
+                        (-48.42, -53.46), (-56.0, -55.97))
+GARIBALDI_SOUTH_WALL = ((0.0, -45.7), (-12.24, -48.37), (-32.67, -55.09),
+                        (-52.47, -61.47), (-56.0, -62.61))
+
+
+def _wall_x(wall, z):
+    for (za, xa), (zb, xb) in zip(wall, wall[1:]):
+        if zb <= z <= za:
+            return xa + (xb - xa) * (z - za) / (zb - za)
+    return wall[-1][1] if z < wall[-1][0] else wall[0][1]
+
+
+def garibaldi_north_x(z):
+    """Local x of the north (palazzo-side) wall of Via Garibaldi at local z."""
+    return _wall_x(GARIBALDI_NORTH_WALL, z)
+
+
+# measured terrain profile along the centreline (world y 0.97 at z=0 to 1.78
+# at z=-56, local = world - 1.223), kept 5-8 cm proud of the DTM
+GARIBALDI_PROFILE = ((0.0, -0.26), (-10.0, 0.02), (-20.0, 0.05), (-30.0, 0.15),
+                     (-40.0, 0.32), (-50.0, 0.45), (GARIBALDI_INLAND_Z, GARIBALDI_INLAND_TOP))
+
+
+def _garibaldi_top(z):
+    for (za, ya), (zb, yb) in zip(GARIBALDI_PROFILE, GARIBALDI_PROFILE[1:]):
+        if zb <= z <= za:
+            return ya + (yb - ya) * (z - za) / (zb - za)
+    return GARIBALDI_PROFILE[-1][1] if z < GARIBALDI_INLAND_Z else GARIBALDI_PROFILE[0][1]
+
+
+def garibaldi_south_x(z):
+    """Local x of the south (Mercato-side) wall of Via Garibaldi at local z."""
+    return _wall_x(GARIBALDI_SOUTH_WALL, z)
 
 
 # ----------------------------------------------------------------------------------------------- textures
@@ -990,36 +1032,46 @@ def build() -> Builder:
     # (world y 0.97 at z=0, 1.19 at -20, 1.30 at -30, 1.47 at -40, 1.60 at
     # -50, 1.78 at -56; local = world - 1.223), kept 5-8 cm proud of it the
     # whole way so no DTM triangle pokes through the setts
-    _profile = ((0.0, ROAD_TOP), (-10.0, 0.02), (-20.0, 0.05), (-30.0, 0.15),
-                (-40.0, 0.32), (-50.0, 0.45), (GARIBALDI_INLAND_Z, GARIBALDI_INLAND_TOP))
-    def garibaldi_top(z):
-        for (za, ya), (zb, yb) in zip(_profile, _profile[1:]):
-            if zb <= z <= za:
-                return ya + (yb - ya) * (z - za) / (zb - za)
-        return _profile[-1][1] if z < GARIBALDI_INLAND_Z else ROAD_TOP
+    garibaldi_top = _garibaldi_top
     # inland road type: the centro-storico composite (owner 2026-12-13: "falla
     # arrivare fino qua, fino all'angolo del palazzo") -- 1 m porphyry-sett
     # pavement both sides, 15 cm granite kerb, fan-arc cubetti centre, all on
     # the same gentle slope at one level (not raised, as in the hero streets),
     # continuous from where the hero paving stops inland (z=-56) up to the
     # palazzo corner (z=0); the mouth east of the corner keeps its zebra setts
+    def slope_strip(mat, xa0, xa1, za, xb0, xb1, zb, ya, yb, tile, depth=0.3):
+        """trapezoid strip segment: x edges xa* at za to xb* at zb, top ya->yb"""
+        m = trimesh.creation.extrude_polygon(
+            Polygon([(xa0, -za), (xa1, -za), (xb1, -zb), (xb0, -zb)]), depth)
+        m.apply_transform(trimesh.transformations.rotation_matrix(-math.pi / 2, [1, 0, 0]))
+        v = m.vertices.copy()
+        top = v[:, 1] > depth / 2
+        v[top, 1] = ya + (yb - ya) * (v[top, 2] - za) / (zb - za)
+        v[~top, 1] = min(ya, yb) - depth
+        m.vertices = v
+        B.add(mat, planar_uv(m, tile))
+    # edges follow the walls (see GARIBALDI_*_WALL): 1 m porphyry pavement
+    # against each wall, 15 cm granite kerb, fan cubetti centre between
     seg = -GARIBALDI_INLAND_Z / 14                       # 4 m sloped segments inland
     for k in range(14):
         za, zb = GARIBALDI_INLAND_Z + seg * k, GARIBALDI_INLAND_Z + seg * (k + 1)
-        slope_box(fan_tex, gx0 + GARIBALDI_EDGE + GARIBALDI_KERB,
-                  gx1 - GARIBALDI_EDGE - GARIBALDI_KERB,
-                  za, zb, garibaldi_top(za), garibaldi_top(zb), tile=1.6)
-        for ex0, ex1 in ((gx0, gx0 + GARIBALDI_EDGE), (gx1 - GARIBALDI_EDGE, gx1)):
-            slope_box(porfido_tex, ex0, ex1, za, zb,
-                      garibaldi_top(za), garibaldi_top(zb), tile=1.0)
-        for kx0, kx1 in ((gx0 + GARIBALDI_EDGE, gx0 + GARIBALDI_EDGE + GARIBALDI_KERB),
-                         (gx1 - GARIBALDI_EDGE - GARIBALDI_KERB, gx1 - GARIBALDI_EDGE)):
-            slope_box(cordolo_tex, kx0, kx1, za, zb,
-                      garibaldi_top(za) + 0.002, garibaldi_top(zb) + 0.002,
-                      depth=0.2, tile=1.8)
+        na, nb = garibaldi_north_x(za) + 0.05, garibaldi_north_x(zb) + 0.05
+        sa, sb = garibaldi_south_x(za) - 0.05, garibaldi_south_x(zb) - 0.05
+        e, kb = GARIBALDI_EDGE, GARIBALDI_KERB
+        ya, yb = garibaldi_top(za), garibaldi_top(zb)
+        slope_strip(fan_tex, sa + e + kb, na - e - kb, za, sb + e + kb, nb - e - kb, zb,
+                    ya, yb, tile=1.6)
+        slope_strip(porfido_tex, sa, sa + e, za, sb, sb + e, zb, ya, yb, tile=1.0)
+        slope_strip(porfido_tex, na - e, na, za, nb - e, nb, zb, ya, yb, tile=1.0)
+        slope_strip(cordolo_tex, sa + e, sa + e + kb, za, sb + e, sb + e + kb, zb,
+                    ya + 0.002, yb + 0.002, tile=1.8, depth=0.2)
+        slope_strip(cordolo_tex, na - e - kb, na - e, za, nb - e - kb, nb - e, zb,
+                    ya + 0.002, yb + 0.002, tile=1.8, depth=0.2)
     prism(M(B, "granite_band", "#8d8578", 0.95),
-          [(gx0, GARIBALDI_INLAND_Z - 0.35), (gx1, GARIBALDI_INLAND_Z - 0.35),
-           (gx1, GARIBALDI_INLAND_Z + 0.05), (gx0, GARIBALDI_INLAND_Z + 0.05)],
+          [(garibaldi_south_x(GARIBALDI_INLAND_Z), GARIBALDI_INLAND_Z - 0.35),
+           (garibaldi_north_x(GARIBALDI_INLAND_Z), GARIBALDI_INLAND_Z - 0.35),
+           (garibaldi_north_x(GARIBALDI_INLAND_Z), GARIBALDI_INLAND_Z + 0.05),
+           (garibaldi_south_x(GARIBALDI_INLAND_Z), GARIBALDI_INLAND_Z + 0.05)],
           GARIBALDI_INLAND_TOP - 0.3, GARIBALDI_INLAND_TOP + 0.01, 1.9)
     # kerb stones along both edges of the setts, up to the slabs, with a gap at the zebra
     # (RAMP_Z, the zebra width) where the dropped-kerb ramps are
@@ -1329,9 +1381,10 @@ META = {
                    # widened 1.5 m past both edges: hero/terrain triangles
                    # from vertices outside the road poked in as grey
                    # triangular patches along the edges (owner aerial)
-                   [[-47.2, GARIBALDI_INLAND_Z], [-37.8, GARIBALDI_INLAND_Z],
-                    _pt(-37.8, kerb_z(-37.8) + SETTS_OVERHANG),
-                    _pt(-47.2, kerb_z(-47.2) + SETTS_OVERHANG)],
+                   [[round(garibaldi_south_x(z) - 1.5, 2), z] for z in (0.0, -12.24, -32.67, -52.47, GARIBALDI_INLAND_Z)]
+                   + [[round(garibaldi_north_x(z) + 1.5, 2), z] for z in (GARIBALDI_INLAND_Z, -48.42, -34.24, -14.75, 0.0)]
+                   + [_pt(-37.8, kerb_z(-37.8) + SETTS_OVERHANG),
+                      _pt(-47.2, kerb_z(-47.2) + SETTS_OVERHANG)],
                    # south/left strip of Via Garibaldi: hero cobble paving
                    # showed through as a bugged texture beside the setts
                    # (owner screenshot 2026-12-12); cut it the whole length
@@ -1348,12 +1401,16 @@ META = {
         {"floor": [-50.5, 0.0, -45.7, round(kerb_z(-45.7), 2)], "h": SLAB_TOP},  # patterned piazza slab south of Garibaldi
         # inland extension: carve under the slope, widened past both edges
         # so terrain triangles from outside vertices cannot poke in
-        {"floor": [-47.2, GARIBALDI_INLAND_Z, -37.8, 0.0], "h": ROAD_TOP},
-        # deck in four flights following the measured profile (see garibaldi_top)
-        {"deck": [-45.7, -56.0, -39.3, -42.0], "y": [0.62, 0.35], "along": "z"},
-        {"deck": [-45.7, -42.0, -39.3, -28.0], "y": [0.35, 0.13], "along": "z"},
-        {"deck": [-45.7, -28.0, -39.3, -14.0], "y": [0.13, 0.04], "along": "z"},
-        {"deck": [-45.7, -14.0, -39.3, 0.0], "y": [0.04, ROAD_TOP], "along": "z"},
+        {"floor": [garibaldi_south_x(GARIBALDI_INLAND_Z) - 1.5, GARIBALDI_INLAND_Z,
+                   garibaldi_north_x(0.0) + 1.5, 0.0], "h": ROAD_TOP},
+        # deck flights following the measured profile (see garibaldi_top)
+        # and the shifting channel: one rect per 4 m segment spanning the
+        # trapezoid's bounding box, wall to wall
+        *[{"deck": [round(garibaldi_south_x(zb), 2), zb,
+                     round(garibaldi_north_x(za), 2), za],
+           "y": [round(_garibaldi_top(zb), 3), round(_garibaldi_top(za), 3)],
+           "along": "z"}
+          for za, zb in (( -4.0 * k, -4.0 * (k + 1)) for k in range(14))],
         # no floor south/left of Via Garibaldi: that sidewalk slab is removed (owner 2026-12-12)
         # dropped-kerb ramps at the zebra ends, road level up to each slab; a road-level
         # floor under each ramp carves the terrain below it so the walker rides the ramp
