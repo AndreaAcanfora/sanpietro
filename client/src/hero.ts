@@ -555,7 +555,7 @@ export class Heroes {
       h.props = (h.props ?? []).filter((p) => !p.asset || !napoleoneRoadLamp(p.asset, p.x, p.z));
       h.trees = h.trees.filter((t) => goneTrees.every(([x, z]) => Math.hypot(t.x - x, t.z - z) > 1.5));
     }
-    // Bar Napoleone's pavement is now one uniform stone-slab surface at y=1.283 from
+    // Bar Napoleone's pavement is now one uniform stone-slab surface at y=1.083 (12 cm above the road, like the sidewalk to the left) from
     // the facade to the cobbled strip (pizzeria_partenope model, owner 2026-12-12:
     // "sistema il pavimento del bar Napoleone, sulla destra della strada" -- the dehors
     // strip was hero gravel with dark patches, below the slabs). The dehors props and

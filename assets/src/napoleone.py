@@ -111,7 +111,8 @@ DEPTH_Z = -15.6                         # back wall, original footprint depth
 # south-west x -48.9..-32.1, z -37.6..-14.7 in this frame) are separate
 # originals and must stay visible -- do not stretch this model over the
 # whole block again (that replaced them with one red roof).
-SLAB = 0.06                             # pavement top (Partenope model), local
+SLAB = -0.14                            # pavement top (Partenope model), local: 12 cm above the road,
+                                        # like the sidewalk to the left, not a raised platform (owner 2026-12-13)
 # Scooter parking east of the kerb: the bay follows the kerb/median slant
 # (partenope.kerb_z, owner orthophoto check 2026-12-12), so its depth from the
 # kerb is constant and it no longer reaches the median at the north end.
@@ -815,11 +816,11 @@ META = {
     "collide": [
         {"poly": [[-39.3, 0.4], [-14.07, 0.43], [-16.24, -15.88], [-42.98, -15.6]], "top": 17.5},
     ] + _parking_floors() + [
-        {"box": [-30.05, 0.7, -26.95, 1.45], "top": 2.2},    # white cabinets + counter
-        {"box": [-30.4, 9.35, -15.2, 10.05], "top": 1.2},    # banner/hedge planter line (south planters removed)
-        {"box": [-30.65, 1.15, -30.15, 7.25], "top": 1.2},  # hedge planters, left/south side of dehors
-        {"box": [-15.3, 1.8, -14.07, 9.9], "top": 0.9},      # white wicker planters, north side, on extended sidewalk
-        {"box": [-29.0, 13.15, -27.0, 13.65], "top": 0.55},  # stone-block bench between 2nd/3rd ficus
+        {"box": [-30.05, 0.7, -26.95, 1.45], "top": 2.0},    # white cabinets + counter
+        {"box": [-30.4, 9.35, -15.2, 10.05], "top": 1.0},    # banner/hedge planter line (south planters removed)
+        {"box": [-30.65, 1.15, -30.15, 7.25], "top": 1.0},  # hedge planters, left/south side of dehors
+        {"box": [-15.3, 1.8, -14.07, 9.9], "top": 0.7},      # white wicker planters, north side, on extended sidewalk
+        {"box": [-29.0, 13.15, -27.0, 13.65], "top": 0.35},  # stone-block bench between 2nd/3rd ficus
         {"box": [-38.95, 13.34, -38.45, 13.84], "top": 3.0},  # height sign, left corner
     ] + [{"box": [lx - 0.22, lz - 0.22, lx + 0.22, lz + 0.22], "top": 3.2}
          for lx, lz in zip(LAMP_X, LAMP_Z)],  # lamp posts on the sidewalk corners

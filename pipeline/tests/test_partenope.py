@@ -84,11 +84,13 @@ def test_partenope_position():
     # dropped-kerb ramps at the zebra ends (owner correction 2026-12-12: "la strada è sopra
     # il marciapiede, deve essere allo stesso livello di via Cavour"); the setts keep the
     # full 6.4 m width between the buildings from the building line (z=0) to the harbour
-    assert partenope.ROAD_TOP == -0.26 and partenope.SLAB_TOP == 0.06
+    assert partenope.ROAD_TOP == -0.26 and partenope.SLAB_TOP == -0.14
     # the setts reach Corso Cavour and run 1.2 m past the slanted kerb line, flush
     # into the asphalt: no hero gravel strip at the mouth end (owner audit), and
     # not protruding further (owner 2026-12-12: "la strada ora sporge troppo")
-    assert partenope.ROAD_TOP < partenope.SLAB_TOP - 0.25
+    # sidewalk only 12 cm above the road, like the one to the left -- not a
+    # raised platform (owner screenshot 2026-12-13)
+    assert partenope.SLAB_TOP - partenope.ROAD_TOP == 0.12
     assert {"floor": [-14.07, 0.0, -8.8,
                       round(partenope.kerb_z(-8.8) + partenope.SETTS_OVERHANG, 2)],
             "h": partenope.ROAD_TOP} in partenope.META["collide"]
@@ -104,7 +106,7 @@ def test_partenope_position():
     assert max(f[3] for f in slab_floors if f[0] >= 13.5) > 18.5
     assert {"deck": [-8.8, 4.9, -7.5, 9.1], "y": [partenope.ROAD_TOP, partenope.SLAB_TOP],
             "along": "x"} in partenope.META["collide"]
-    assert {"deck": [-15.37, 4.9, -14.07, 9.1], "y": [0.02, partenope.ROAD_TOP],
+    assert {"deck": [-15.37, 4.9, -14.07, 9.1], "y": [partenope.SLAB_TOP, partenope.ROAD_TOP],
             "along": "x"} in partenope.META["collide"]
     assert any(f[0] == -7.5 and f[1] == 0.0 and f[3] > 16.9 for f in floors)
     # palm planter grass sits proud of the white rim, never coplanar with it (owner
@@ -124,9 +126,9 @@ def test_partenope_position():
     assert all(abs((bx - sx) - 0.6) < 1e-9 for sx, bx in zip(partenope.SMALL_TREE_CENTRES_X, partenope.BIG_TREE_CENTRES_X))
     assert partenope.SMALL_TREE_CENTRES_X[0] - 0.85 > partenope.ZEBRA_ROAD_X[1]
     assert partenope.BIG_TREE_CENTRES_X[0] - 1.1 > partenope.ZEBRA_ROAD_X[1]
-    beds = [c["box"] for c in partenope.META["collide"] if c.get("top") == 0.22]
+    beds = [c["box"] for c in partenope.META["collide"] if c.get("top") == 0.1 and c["box"][1] > 15]
     assert beds == [[round(x - 0.85, 2), 15.05, round(x + 0.85, 2), 16.75] for x in partenope.SMALL_TREE_CENTRES_X]
-    assert [c["box"] for c in partenope.META["collide"] if c.get("top") == 0.3] == [
+    assert [c["box"] for c in partenope.META["collide"] if c.get("top") == 0.1 and c["box"][1] < 15] == [
         [round(x - 1.1, 2), 12.3, round(x + 1.1, 2), 14.5]
         for x in partenope.BIG_TREE_CENTRES_X + partenope.NAPOLEONE_BIG_TREE_CENTRES_X]
     # black slatted iron benches facing the sea, with collision (owner photo); the left
@@ -136,7 +138,7 @@ def test_partenope_position():
     assert partenope.LEFT_BENCH_CENTRE == (
         (partenope.BIG_TREE_CENTRES_X[0] + partenope.BIG_TREE_CENTRES_X[1]) / 2,
         partenope.BIG_TREE_CENTRE_Z)
-    assert [c["box"] for c in partenope.META["collide"] if c.get("top") == 0.95] == [
+    assert [c["box"] for c in partenope.META["collide"] if c.get("top") == 0.75] == [
         [-4.95, 13.0, -3.05, 13.8], [9.65, 12.3, 11.55, 13.1]]
     assert any(f[0] == -38.0 and f[1] == 0.4 for f in floors)
     # Napoleone pavement full depth facade->cobbles (owner 2026-12-12, right of Via
@@ -145,7 +147,7 @@ def test_partenope_position():
     assert partenope.NAPOLEONE_PAVEMENT_Z0 == 0.4
     assert partenope.RAMP_Z[0] < partenope.ZEBRA_CENTRE_Z - partenope.ZEBRA_BAR_LENGTH / 2
     assert partenope.RAMP_Z[1] > partenope.ZEBRA_CENTRE_Z + partenope.ZEBRA_BAR_LENGTH / 2
-    assert {"floor": [-39.3, 0.4, -38.0, 4.9], "h": 0.06} in partenope.META["collide"]
+    assert {"floor": [-39.3, 0.4, -38.0, 4.9], "h": -0.14} in partenope.META["collide"]
     assert any(f[0] == -39.3 and f[1] == 9.1 and f[3] < 14.7 for f in floors)
     # every zebra bar lies wholly on the 6.4 m sanpietrini carriageway, with a margin from
     # both edges, and its length stays on the setts too (owner correction 2026-12-12: the
