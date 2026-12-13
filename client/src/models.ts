@@ -36,7 +36,7 @@ export interface PlacedModel {
  * older published models.json still lists them: via_garibaldi_palazzo_banca is the old bank
  * palazzo, now the south half of bar_napoleone_palazzo, and stood whole, collisions and all,
  * over the new palazzo (owner check 2026-12-13). Mirrors SUPERSEDED_MODELS in pipeline/overrides.py. */
-export const SUPERSEDED_MODELS = new Set(['via_garibaldi_palazzo_banca']);
+export const SUPERSEDED_MODELS = new Set(['via_garibaldi_palazzo_banca', 'pergole_porto']);
 export const publishedModels = (models: PlacedModel[]): PlacedModel[] =>
   models.filter((m) => !SUPERSEDED_MODELS.has(m.slug));
 
@@ -72,8 +72,9 @@ export function tileModelTextures(root: THREE.Object3D) {
     if (!mesh.isMesh) return;
     for (const mat of (Array.isArray(mesh.material) ? mesh.material : [mesh.material]) as THREE.MeshStandardMaterial[]) {
       if (!mat.map) continue;
+      // before the first upload, so no needsUpdate: forcing a re-upload of a
+      // compressed (KTX2) texture can leave it incomplete on some GPUs
       mat.map.wrapS = mat.map.wrapT = THREE.RepeatWrapping;
-      mat.map.needsUpdate = true;
     }
   });
 }

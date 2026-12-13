@@ -1072,6 +1072,22 @@ def build() -> Builder:
                     ya + 0.002, yb + 0.002, tile=1.8, depth=0.2)
         slope_strip(cordolo_tex, na - e - kb, na - e, za, nb - e - kb, nb - e, zb,
                     ya + 0.002, yb + 0.002, tile=1.8, depth=0.2)
+    # South side, building line to the Mercato corner (z 0..-12.24), the
+    # ground_cut ring is widened 1.5 m past the south wall, but there the
+    # widening is open piazza, not building: the 1.45 m between the cut edge
+    # and the composite pavement was cut from the hero paving and covered by
+    # nothing, so the water showed through as the pale-blue strip beside the
+    # pergola (owner screenshot 2026-12-13, still there after c7ffcec cut
+    # only the slab ring). Lay the same porphyry pavement over that strip, at
+    # the road profile, up to the cut edge; inland of the Mercato corner the
+    # widening runs inside the buildings, and on the north side inside the
+    # palazzo and the block behind it, so no other stretch is uncovered.
+    for za, zb in ((-12.24, -8.0), (-8.0, -4.0), (-4.0, 0.0)):
+        slope_strip(porfido_tex, garibaldi_south_x(za) - 1.5,
+                    garibaldi_south_x(za) - 0.05, za,
+                    garibaldi_south_x(zb) - 1.5,
+                    garibaldi_south_x(zb) - 0.05, zb,
+                    garibaldi_top(za), garibaldi_top(zb), tile=1.0)
     prism(M(B, "granite_band", "#8d8578", 0.95),
           [(garibaldi_south_x(GARIBALDI_INLAND_Z), GARIBALDI_INLAND_Z - 0.35),
            (garibaldi_north_x(GARIBALDI_INLAND_Z), GARIBALDI_INLAND_Z - 0.35),
@@ -1390,10 +1406,15 @@ META = {
                    + [[round(garibaldi_north_x(z) + 1.5, 2), z] for z in (GARIBALDI_INLAND_Z, -48.42, -34.24, -14.75, 0.0)]
                    + [_pt(-37.8, kerb_z(-37.8) + SETTS_OVERHANG),
                       _pt(-47.2, kerb_z(-47.2) + SETTS_OVERHANG)],
-                   # south/left strip of Via Garibaldi: hero cobble paving
-                   # showed through as a bugged texture beside the setts
-                   # (owner screenshot 2026-12-12); cut it the whole length
-                   [[-50.5, GARIBALDI_INLAND_Z], [-45.7, GARIBALDI_INLAND_Z],
+                   # south/left slab of Via Garibaldi (cubetti/gravel/basalt,
+                   # z 0..kerb): cut the hero paving under the slab only.
+                   # Cutting this strip the whole inland length left a hole
+                   # west of the building line where the model lays no paving:
+                   # hero and terrain discarded, the water showed through as
+                   # the pale-blue patch by the pergola (owner 2026-12-13).
+                   # Inland, the widened channel ring above already cuts
+                   # under the composite road strip.
+                   [[-50.5, 0.0], [-45.7, 0.0],
                     _pt(-45.7, kerb_z(-45.7) + SETTS_OVERHANG),
                     _pt(-50.5, kerb_z(-50.5) + SETTS_OVERHANG)]],
     "collide": _partenope_floors() + [
