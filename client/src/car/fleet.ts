@@ -4,6 +4,7 @@ import { boxSegments, type Colliders } from '../colliders';
 import { carEnvironment } from '../models';
 import { carClass, makeModel, STILL, type CarClass, type VehicleModel } from './model';
 import type { LeftCar, Side } from './steal';
+import { fetchJSON, worldUrl } from '../world';
 
 /** a parked car (world/cars/parked.json: pipeline/survey_parking.py and the photographed ones) */
 export interface Parked { id: string; kind: string; colour: string; x: number; y: number; z: number; yaw: number }
@@ -56,9 +57,8 @@ export class Fleet {
   }
 
   async init(): Promise<void> {
-    const r = await fetch(`${import.meta.env.BASE_URL}world/cars/parked.json`);
-    if (!r.ok) return;
-    this.cars = await r.json();
+    try { this.cars = await fetchJSON<Parked[]>(worldUrl(`${import.meta.env.BASE_URL}world/cars/parked.json`)); }
+    catch { return; }   // no parked cars this session rather than a half-loaded fleet
     for (const c of this.cars) this.byId.set(c.id, c);
     const kinds = [...new Set(this.cars.map((c) => c.kind))];
     await Promise.all(kinds.map(async (k) => {

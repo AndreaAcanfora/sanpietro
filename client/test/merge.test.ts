@@ -89,3 +89,23 @@ describe('mergeByMaterial', () => {
     expect(meshes(root)).toHaveLength(4);
   });
 });
+
+describe('mergeByMaterial with a truncated part', () => {
+  it('leaves a part with non-finite or no vertices unmerged, no NaN sphere', () => {
+    const root = new THREE.Group();
+    const a = new THREE.MeshStandardMaterial();
+    const good = [box(a, 0), box(a, 2)];
+    const nanGeo = new THREE.BoxGeometry();
+    (nanGeo.getAttribute('position') as THREE.BufferAttribute).setX(0, NaN);
+    const bad = new THREE.Mesh(nanGeo, a); bad.position.set(4, 0, 0);
+    const empty = new THREE.Mesh(new THREE.BufferGeometry(), a);
+    empty.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(0), 3));
+    root.add(...good, bad, empty);
+    expect(mergeByMaterial(root)).toBe(1);          // only the two good boxes merge
+    expect(bad.parent).toBe(root);
+    expect(empty.parent).toBe(root);
+    for (const m of meshes(root).filter((x) => x.name.startsWith('merged'))) {
+      expect(Number.isFinite(m.geometry.boundingSphere!.radius)).toBe(true);
+    }
+  });
+});

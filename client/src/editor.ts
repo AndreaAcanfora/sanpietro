@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { LINKS, snapPose } from './snap';
 import { boxSegments, type Circle, type Colliders, type Segment } from './colliders';
 import { libraryAsset } from './props';
-import { BASE, worldUrl } from './world';
+import { BASE, fetchJSON, worldUrl } from './world';
 import { lampLight, type IslandLamps } from './daynight';
 import type { Ground } from './player';
 import { applyOp, emptyEdits, inverse, napoleoneRoadLamp, napoleoneScooterBay, type Edits, type Op, type Pose } from './edits';
@@ -81,7 +81,7 @@ export class Editor {
     this.ui.id = 'editor';
     this.ui.hidden = true;
     document.body.appendChild(this.ui);
-    fetch(worldUrl(`${BASE}library/index.json`)).then((r) => r.json()).then((ix: { name: string }[]) => {
+    fetchJSON<{ name: string }[]>(worldUrl(`${BASE}library/index.json`)).then((ix) => {
       this.assets = ix.map((a) => a.name).filter((n) => !n.endsWith('_lo'));
     }).catch(() => { /* no library */ });
     if (lamps) {

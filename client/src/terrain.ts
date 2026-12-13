@@ -3,7 +3,7 @@ import { Colliders } from './colliders';
 import { Decks } from './decks';
 import * as THREE from 'three';
 import { loadTexture, uploaded } from './texload';
-import { BASE, loadHeights, worldUrl, sampleGrid, type TileInfo, type World } from './world';
+import { BASE, fetchJSON, loadHeights, worldUrl, sampleGrid, type TileInfo, type World } from './world';
 import { PAV_CUT_GLSL, pavingCuts } from './cuts';
 
 const SKIRT = 6;
@@ -16,7 +16,8 @@ export function gridGeometry(h: Float32Array, n: number, rowsN: number, step: nu
   const pos = new Float32Array(vcount * 3);
   const nrm = new Float32Array(vcount * 3);
   const uv = new Float32Array(vcount * 2);
-  const at = (c: number, r: number) => h[Math.min(r, rowsN - 1) * n + Math.min(c, n - 1)];
+  // a missing or non-finite height is sea level, never NaN into the geometry (bounding sphere)
+  const at = (c: number, r: number) => { const v = h[Math.min(r, rowsN - 1) * n + Math.min(c, n - 1)]; return Number.isFinite(v) ? v : 0; };
   let v = 0;
   for (let r = 0; r < hh; r++) {
     for (let c = 0; c < w; c++) {
@@ -287,11 +288,11 @@ export class Terrain {
   async init(): Promise<void> {
     this.black.needsUpdate = true;
     try {
-      const l = await (await fetch(worldUrl(BASE + 'lights.json'), { cache: 'no-cache' })).json() as { tiles: string[] };
+      const l = await fetchJSON<{ tiles: string[] }>(worldUrl(BASE + 'lights.json'), { cache: 'no-cache' });
       this.lit = new Set(l.tiles);
     } catch { /* no light maps: fine */ }
     try {
-      this.crossings = (await (await fetch(worldUrl(BASE + 'roads.json'), { cache: 'no-cache' })).json() as { crossings: Crossing[] }).crossings ?? [];
+      this.crossings = (await fetchJSON<{ crossings: Crossing[] }>(worldUrl(BASE + 'roads.json'), { cache: 'no-cache' })).crossings ?? [];
     } catch { /* no road corrections: fine */ }
     const farLights = await this.texLoader.loadAsync(BASE + 'far_lights.png').catch(() => this.black);
     const f = this.world.far;

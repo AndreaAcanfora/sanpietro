@@ -48,6 +48,17 @@ function compressedModels(): Plugin {
 // onto it instead of staying in the browser's ten-minute cache (src/version.ts).
 const BUILD_ID = process.env.GITHUB_SHA?.slice(0, 12) ?? `build-${Date.now().toString(36)}`;
 
+// The manifest link stamped with the build id, like the world data (src/version.ts worldUrl):
+// unstamped, a phone could fetch it from the previous deploy's cache, and during a deploy the
+// empty body Pages sometimes answers with was a manifest syntax error in the console.
+function stampedManifest(): Plugin {
+  return {
+    name: 'stamped-manifest',
+    apply: 'build',
+    transformIndexHtml: (html) => html.replace('./manifest.webmanifest', `./manifest.webmanifest?v=${BUILD_ID}`),
+  };
+}
+
 function versionFile(): Plugin {
   let outDir = '';
   return {
@@ -65,5 +76,5 @@ export default defineConfig({
   server: { host: true },
   define: { 'import.meta.env.VITE_BUILD_ID': JSON.stringify(BUILD_ID) },
   build: { target: 'es2022', chunkSizeWarningLimit: 1500 },
-  plugins: [desktopCharacter(), compressedModels(), versionFile()],
+  plugins: [desktopCharacter(), compressedModels(), versionFile(), stampedManifest()],
 });

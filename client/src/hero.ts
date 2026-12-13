@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { gltfLoader } from './gltf';
-import { BASE, worldUrl } from './world';
+import { BASE, fetchJSON, worldUrl } from './world';
 import { napoleoneRoadLamp } from './edits';
 import { hideTriangles, type HideRing } from './buildings';
 import { chain, chamaeropsClump, ficusMicrocarpa, washingtonia, flowerBed, libraryAsset, libraryInstance, pavingMaterial, phoenixPalm } from './props';
@@ -538,7 +538,7 @@ export class Heroes {
   constructor(private wallMat: THREE.Material, private night: { value: number }) {}
 
   async init() {
-    try { this.heroes = await (await fetch(worldUrl(`${BASE}hero.json`), { cache: 'no-cache' })).json(); } catch { this.heroes = []; }
+    try { this.heroes = await fetchJSON(worldUrl(`${BASE}hero.json`), { cache: 'no-cache' }); } catch { this.heroes = []; }
     // the ficus-row tree at (3432.4, -707.8) stood in the middle of Via Porcile's mouth, between
     // Bar Napoleone and Pizzeria Partenope: the row is interrupted by the street there (owner
     // correction, 2026-12-12). The three big ficus in front of Partenope's veranda/awning and

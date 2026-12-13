@@ -48,6 +48,10 @@ function mergeable(o: THREE.Object3D): o is THREE.Mesh {
   if (g.drawRange.start !== 0 || g.drawRange.count !== Infinity) return false;
   const p = g.getAttribute('position') as THREE.BufferAttribute | undefined;
   if (!p || (p as unknown as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute || p.normalized || !(p.array instanceof Float32Array)) return false;
+  // a part with no vertices, or a non-finite one (a truncated model), is left as it is:
+  // merging it would put NaN into the merged bounding sphere and warn in the console
+  if (!p.count) return false;
+  for (let i = 0; i < p.array.length; i++) if (!Number.isFinite(p.array[i])) return false;
   for (const k in g.attributes) if ((g.attributes[k] as unknown as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute) return false;
   return true;
 }
