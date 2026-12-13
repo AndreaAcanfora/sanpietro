@@ -48,6 +48,27 @@ PERG_Z = (-8.6, 1.5)
 TABLES_GREY = [(-63.5, -4.5), (-63.5, -0.5), (-59.5, -4.5), (-59.5, -0.5),
                (-55.5, -4.5), (-51.5, -4.5), (-51.5, -0.5), (-49.5, -4.5)]
 TABLES_ROUND = [(-57.0, 0.2), (-53.0, -1.8)]
+# Original generated building footprint (published collide polygon, world
+# (3397.6,-660.2)->(3401.5,-679.5) east front etc.) converted to this frame.
+# Owner 2026-12-13: the building must keep exactly this shape, the old one
+# removed; the rectangular model's north-east corner stood in Via Garibaldi.
+FOOT = [(-67.87, -9.46), (-48.37, -12.24), (-55.09, -32.67), (-64.46, -29.77),
+        (-65.31, -31.59), (-70.33, -31.08), (-66.77, -19.82), (-69.03, -19.34)]
+# The model is authored on a straight front (x -66..-47 at z=FRONT_Z); map it
+# onto the original front edge FOOT[0]->FOOT[1] so facade and pergola follow
+# the real building line and the corner stays out of the road.
+MAP_S = FOOT[0]
+_fx, _fz = FOOT[1][0] - FOOT[0][0], FOOT[1][1] - FOOT[0][1]
+_fl = math.hypot(_fx, _fz)
+MAP_U = (_fx / _fl, _fz / _fl)
+MAP_N = (-MAP_U[1], MAP_U[0])
+MAP_THETA = math.asin(-MAP_U[1])
+
+
+def map_pt(x, z):
+    dx, dz = x + 66.0, z - FRONT_Z
+    return (round(MAP_S[0] + dx * MAP_U[0] + dz * MAP_N[0], 2),
+            round(MAP_S[1] + dx * MAP_U[1] + dz * MAP_N[1], 2))
 
 
 def _font(size):
@@ -168,7 +189,6 @@ def build() -> Builder:
         B.quad(name, p0, p1, p2, p3, uv=uv)
 
     # ------------------------------------------------------------ palazzo body
-    FOOT = [(-66.0, FRONT_Z), (-47.0, FRONT_Z), (-47.0, -22.0), (-66.0, -22.0)]
     body = trimesh.creation.extrude_polygon(Polygon(FOOT), EAVE + 0.6)
     body.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [1, 0, 0]))
     body.apply_translation((0, EAVE, 0))
@@ -187,10 +207,16 @@ def build() -> Builder:
     bx(trim, -56.5, EAVE - 0.2, FRONT_Z + 0.16, 19.5, 0.26, 0.4)
     for k in range(62):
         bx(trim, -65.8 + k * 0.31, EAVE - 0.48, FRONT_Z + 0.12, 0.15, 0.28, 0.3)
-    # hipped tiled roof
-    ridge = [(-63.5, EAVE + 1.25, -15.5), (-49.5, EAVE + 1.25, -15.5)]
-    eave_pts = [(-66.4, EAVE + 0.1, FRONT_Z + 0.4), (-46.6, EAVE + 0.1, FRONT_Z + 0.4),
-                (-46.6, EAVE + 0.1, -22.4), (-66.4, EAVE + 0.1, -22.4)]
+    # hipped tiled roof over the original footprint: eave ring pushed out
+    # from the centroid, ridge ring scaled toward it, cap fan on top.
+    _cx = sum(q[0] for q in FOOT) / len(FOOT)
+    _cz = sum(q[1] for q in FOOT) / len(FOOT)
+    eave_pts, ridge_pts = [], []
+    for qx, qz in FOOT:
+        vx, vz = qx - _cx, qz - _cz
+        vl = math.hypot(vx, vz)
+        eave_pts.append((qx + vx / vl * 0.35, EAVE + 0.08, qz + vz / vl * 0.35))
+        ridge_pts.append((_cx + vx * 0.42, EAVE + 1.7, _cz + vz * 0.42))
 
     def roof_face(pts):
         me = trimesh.Trimesh(np.array(pts, float),
@@ -199,14 +225,11 @@ def build() -> Builder:
         if me.face_normals[0][1] < 0:
             me.invert()
         B.add(roof_tex, P.planar_uv(me, 2.4))
-        under = me.copy(); under.apply_translation((0, -0.14, 0)); under.invert()
-        B.add(roof_tex, P.planar_uv(under, 2.4))
 
-    roof_face([eave_pts[0], eave_pts[1], ridge[1], ridge[0]])
-    roof_face([eave_pts[2], eave_pts[3], ridge[0], ridge[1]])
-    roof_face([eave_pts[3], eave_pts[0], ridge[0]])
-    roof_face([eave_pts[1], eave_pts[2], ridge[1]])
-    B.add(trim, tube(ridge, 0.09, 6))
+    for i in range(len(FOOT)):
+        j = (i + 1) % len(FOOT)
+        roof_face([eave_pts[i], eave_pts[j], ridge_pts[j], ridge_pts[i]])
+        roof_face([ridge_pts[i], ridge_pts[j], (_cx, EAVE + 1.78, _cz)])
 
     # ------------------------------------------------------------ windows
     def shutter_panel(cx, cy, w, h, z):
@@ -500,34 +523,51 @@ def build() -> Builder:
     B.add(black, tube([(-46.9, 3.6, -11.0), (-46.35, 3.75, -11.0)], 0.025, 6))
     B.add(led_warm, disc(0.16, 0.22, (-46.3, 3.5, -11.0), seg=12))
     bx(black, -46.3, 3.66, -11.0, 0.42, 0.06, 0.42)
+    # map facade/pergola/furniture onto the original front edge
+    for name, meshes in B.parts.items():
+        for m in meshes:
+            if name in (pink, roof_tex):
+                continue  # body + roof already on the original footprint
+            m.apply_translation((66.0, 0, -FRONT_Z))
+            m.apply_transform(trimesh.transformations.rotation_matrix(MAP_THETA, [0, 1, 0]))
+            m.apply_translation((MAP_S[0], 0, MAP_S[1]))
     return B
 
 
 COLLIDE = [
-    {"poly": [[-66.0, -22.0], [-47.0, -22.0], [-47.0, FRONT_Z], [-66.0, FRONT_Z]], "top": 13.0},
+    {"poly": [list(q) for q in FOOT], "top": 13.0},
 ]
+
+
+def _box_poly(x0, z0, x1, z1, top):
+    return {"poly": [list(map_pt(x0, z0)), list(map_pt(x1, z0)),
+                     list(map_pt(x1, z1)), list(map_pt(x0, z1))], "top": top}
 for _px in [PERG_X[0] + i * (PERG_X[1] - PERG_X[0]) / 4 for i in range(5)]:
     for _pz in (PERG_Z[0] + 0.12, PERG_Z[1] - 0.12):
-        COLLIDE.append({"box": [round(_px - 0.14, 2), round(_pz - 0.14, 2),
-                                round(_px + 0.14, 2), round(_pz + 0.14, 2)], "top": 3.4})
+        COLLIDE.append(_box_poly(_px - 0.14, _pz - 0.14, _px + 0.14, _pz + 0.14, 3.4))
 COLLIDE += [
-    {"box": [-48.25, PERG_Z[0], -47.8, PERG_Z[1]], "top": 3.1},          # north screen
-    {"box": [-65.0, 1.32, -56.5, 1.62], "top": 3.0},                     # east screens
-    {"box": [-65.4, 1.95, -49.6, 2.75], "top": 0.62},                    # east planter row
-    {"box": [-47.3, -8.0, -46.5, 2.2], "top": 0.62},                     # north planter row
-    {"box": [-64.7, -2.0, -63.7, 1.0], "top": 2.35},                     # heaters
-    {"box": [-52.6, 2.2, -51.8, 3.0], "top": 0.95},                      # barrel
-    {"box": [-47.4, 2.3, -46.2, 3.5], "top": 0.8},                       # stone stack
+    _box_poly(-48.25, PERG_Z[0], -47.8, PERG_Z[1], 3.1),          # north screen
+    _box_poly(-65.0, 1.32, -56.5, 1.62, 3.0),                     # east screens
+    _box_poly(-65.4, 1.95, -49.6, 2.75, 0.62),                    # east planter row
+    _box_poly(-47.3, -8.0, -46.5, 2.2, 0.62),                     # north planter row
+    _box_poly(-64.7, -2.0, -63.7, 1.0, 2.35),                     # heaters
+    _box_poly(-52.6, 2.2, -51.8, 3.0, 0.95),                      # barrel
+    _box_poly(-47.4, 2.3, -46.2, 3.5, 0.8),                       # stone stack
 ]
 for _tx, _tz in TABLES_GREY + TABLES_ROUND:
-    COLLIDE.append({"box": [round(_tx - 0.5, 2), round(_tz - 0.5, 2),
-                            round(_tx + 0.5, 2), round(_tz + 0.5, 2)], "top": 0.85})
+    COLLIDE.append(_box_poly(_tx - 0.5, _tz - 0.5, _tx + 0.5, _tz + 0.5, 0.85))
 
 META = {
     "name": "Bar opposite Bar Napoleone, south of Via Garibaldi, pink palazzo and pergola dehor",
     "x": 3429.2, "z": -721.0, "y": 1.223, "yaw": 1.23,
-    "hide": [[-67.0, -23.0, -46.0, -8.2]],
-    "lights": [[-56.5, 3.0, -3.5], [-50.0, 3.0, -3.5], [-63.0, 3.0, -3.5], [-46.3, 3.5, -11.0]],
+    # hide boxes tile the whole original footprint (rear reaches z=-32.7,
+    # x=-70.3) so no part of the generated building remains visible
+    "hide": [[-68.6, -13.2, -47.7, -8.7], [-69.4, -23.2, -49.8, -12.6],
+             [-70.7, -33.3, -54.2, -22.6]],
+    "lights": [[map_pt(-56.5, -3.5)[0], 3.0, map_pt(-56.5, -3.5)[1]],
+               [map_pt(-50.0, -3.5)[0], 3.0, map_pt(-50.0, -3.5)[1]],
+               [map_pt(-63.0, -3.5)[0], 3.0, map_pt(-63.0, -3.5)[1]],
+               [map_pt(-46.3, -11.0)[0], 3.5, map_pt(-46.3, -11.0)[1]]],
     "collide": COLLIDE,
     "sources": [
         {"photo": "survey:video by the repository owner, bar south of Via Garibaldi, 13 December 2026",

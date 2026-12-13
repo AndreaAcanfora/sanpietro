@@ -38,5 +38,14 @@ def test_bar_sud_layout():
     assert len(bar_sud.TABLES_GREY) == 8
     assert len(bar_sud.TABLES_ROUND) == 2
     assert bar_sud.META["hide"]
+    # owner 2026-12-13: same shape as the original generated building, corner
+    # out of Via Garibaldi; collide polygon is that exact footprint and the
+    # hide boxes cover its whole bounding box (rear z=-32.7, x=-70.3)
+    assert bar_sud.COLLIDE[0]["poly"] == [list(q) for q in bar_sud.FOOT]
+    assert bar_sud.FOOT[1][0] < -48.0
+    xs = [q[0] for q in bar_sud.FOOT]; zs = [q[1] for q in bar_sud.FOOT]
+    for x, z in bar_sud.FOOT:
+        assert any(h[0] <= x <= h[2] and h[1] <= z <= h[3] for h in bar_sud.META["hide"])
+    assert min(xs) >= -70.4 and min(zs) >= -32.8
     # the simple pergolas it replaces must not be published alongside it
     assert "pergole_porto" in SUPERSEDED_MODELS
