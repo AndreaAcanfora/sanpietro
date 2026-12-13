@@ -67,6 +67,27 @@ PORCILE_ANGLE = math.atan(PORCILE_SLOPE)  # rotation.y aligning +z boxes to the 
 def porcile_wall_x(z: float) -> float:
     """Local x of the Via Porcile wall plane at local z."""
     return PORCILE_WALL[0][0] + PORCILE_SLOPE * (z - PORCILE_WALL[0][1])
+
+
+# Via Garibaldi (south) wall: same treatment (owner 2026-12-13, photo in
+# Via Garibaldi: align the wall on the other side too). Measured on the
+# published collide outlines in this frame: the palazzo front corner is
+# (-39.31, 0.46) and the adjoining original building behind/left starts at
+# (-42.79, -14.75); across the street the Mercato Civico north wall runs
+# (-48.37, -12.24) to (-55.09, -32.67), slope 0.329. The old straight
+# x=-39.3 wall stepped against the adjoining building and tapered Via
+# Garibaldi (width to the Mercato wall ~5.0 m at the front, ~10 m inland);
+# on the slanted line to the adjoining corner the wall is attached to that
+# building and near-parallel to the Mercato wall (slope 0.230), so the
+# street keeps a near-uniform width.
+GARIBALDI_WALL = ((-39.3, 0.4), (-42.79, -14.75))
+GARIBALDI_SLOPE = (GARIBALDI_WALL[1][0] - GARIBALDI_WALL[0][0]) / (GARIBALDI_WALL[1][1] - GARIBALDI_WALL[0][1])
+GARIBALDI_ANGLE = math.atan(GARIBALDI_SLOPE)
+
+
+def garibaldi_wall_x(z: float) -> float:
+    """Local x of the Via Garibaldi wall plane at local z."""
+    return GARIBALDI_WALL[0][0] + GARIBALDI_SLOPE * (z - GARIBALDI_WALL[0][1])
 BANK_X = (-39.3, -29.67)                # bank LEFT (south, bays 1-2), bar RIGHT (north, bays 3-5)
 # 5 bays x 2 upper floors across the WHOLE front (video recount 2026-12-12, frames 8/10/18/48s):
 # plain (bank) - arched - plain centre with pediment balcony - arched - plain (bar end).
@@ -220,7 +241,7 @@ def build() -> Builder:
         B.quad(name, p0, p1, p2, p3, uv=uv)
 
     # ============================================================ palazzo body
-    FOOT = [(-39.3, 0.4), PORCILE_WALL[0], PORCILE_WALL[1], (-39.3, DEPTH_Z)]
+    FOOT = [GARIBALDI_WALL[0], PORCILE_WALL[0], PORCILE_WALL[1], (garibaldi_wall_x(DEPTH_Z), DEPTH_Z)]
     body = trimesh.creation.extrude_polygon(Polygon(FOOT), EAVE + 0.6)
     body.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [1, 0, 0]))
     body.apply_translation((0, EAVE, 0))
@@ -232,31 +253,33 @@ def build() -> Builder:
     _wx1, _wz1 = PORCILE_WALL[1][0] + 0.02, PORCILE_WALL[1][1]
     quad(facade_side, (_wx0, -0.6, _wz0), (_wx1, -0.6, _wz1),
          (_wx1, EAVE, _wz1), (_wx0, EAVE, _wz0))
-    quad(facade_side, (-39.32, -0.6, DEPTH_Z), (-39.32, -0.6, 0.4),
-         (-39.32, EAVE, 0.4), (-39.32, EAVE, DEPTH_Z))
-    quad(facade, (-39.3, -0.6, DEPTH_Z - 0.02), (PORCILE_WALL[1][0], -0.6, PORCILE_WALL[1][1] - 0.02),
-         (PORCILE_WALL[1][0], EAVE, PORCILE_WALL[1][1] - 0.02), (-39.3, EAVE, DEPTH_Z - 0.02))
+    _gx0, _gz0 = GARIBALDI_WALL[0][0] - 0.02, GARIBALDI_WALL[0][1]
+    _gx1, _gz1 = garibaldi_wall_x(DEPTH_Z) - 0.02, DEPTH_Z
+    quad(facade_side, (_gx1, -0.6, _gz1), (_gx0, -0.6, _gz0),
+         (_gx0, EAVE, _gz0), (_gx1, EAVE, _gz1))
+    quad(facade, (garibaldi_wall_x(DEPTH_Z), -0.6, DEPTH_Z - 0.02), (PORCILE_WALL[1][0], -0.6, PORCILE_WALL[1][1] - 0.02),
+         (PORCILE_WALL[1][0], EAVE, PORCILE_WALL[1][1] - 0.02), (garibaldi_wall_x(DEPTH_Z), EAVE, DEPTH_Z - 0.02))
     # rusticated ground floor: horizontal stone courses, front + both sides
     for k in range(8):
         y = 0.35 + k * 0.62
         bx(ground_stone if k % 2 else ground_dark, -26.7, y, 0.48, 25.4, 0.56, 0.16)
         rbx(ground_stone if k % 2 else ground_dark, porcile_wall_x(-7.6) + 0.08, y, -7.6, 0.16, 0.56, 16.6)
-        bx(ground_stone if k % 2 else ground_dark, -39.38, y, -7.6, 0.16, 0.56, 16.2)
+        rbx(ground_stone if k % 2 else ground_dark, garibaldi_wall_x(-7.6) - 0.08, y, -7.6, 0.16, 0.56, 16.6, GARIBALDI_ANGLE)
     # string courses + dentilled cornice, front and sides
     for fy in (GROUND_H, 10.6, 15.3):
         bx(trim, -26.7, fy, 0.52, 25.6, 0.22, 0.28)
         rbx(trim, porcile_wall_x(-7.6) + 0.12, fy, -7.6, 0.28, 0.22, 16.7)
-        bx(trim, -39.42, fy, -7.6, 0.28, 0.22, 16.4)
+        rbx(trim, garibaldi_wall_x(-7.6) - 0.12, fy, -7.6, 0.28, 0.22, 16.7, GARIBALDI_ANGLE)
     bx(trim, -26.7, EAVE - 0.25, 0.6, 25.8, 0.24, 0.44)
     for k in range(84):
         bx(trim, -39.15 + k * 0.3, EAVE - 0.52, 0.56, 0.15, 0.26, 0.34)
     rbx(trim, porcile_wall_x(-7.6) + 0.18, EAVE - 0.25, -7.6, 0.44, 0.24, 16.8)
-    bx(trim, -39.48, EAVE - 0.25, -7.6, 0.44, 0.24, 16.5)
+    rbx(trim, garibaldi_wall_x(-7.6) - 0.18, EAVE - 0.25, -7.6, 0.44, 0.24, 16.8, GARIBALDI_ANGLE)
     # hipped tiled roof over the full footprint
     ridge_y, ridge_z = EAVE + 1.27, -7.6
     rs, rn = (-37.5, ridge_y, ridge_z), (-17.0, ridge_y, ridge_z)
     fs, fn = (-39.5, EAVE + 0.12, 0.65), (-13.85, EAVE + 0.12, 0.65)
-    bs, bn = (-39.5, EAVE + 0.12, DEPTH_Z - 0.25), (-16.05, EAVE + 0.12, PORCILE_WALL[1][1] - 0.2)
+    bs, bn = (garibaldi_wall_x(DEPTH_Z) - 0.2, EAVE + 0.12, DEPTH_Z - 0.25), (-16.05, EAVE + 0.12, PORCILE_WALL[1][1] - 0.2)
 
     def roof_face(pts):
         me = trimesh.Trimesh(np.array(pts, float),
@@ -483,11 +506,13 @@ def build() -> Builder:
     # white surround, lintel and pediment, real louvered shutter panels,
     # rusticated pilasters between the bays, dentils under the cornice and
     # ground arches with iron lunettes like the front.
-    def south_shutter_panel(cz, cy, w, h, x=-39.62):
-        bx(shutter, x, cy, cz - w / 2 + 0.035, 0.045, h, 0.07)
-        bx(shutter, x, cy, cz + w / 2 - 0.035, 0.045, h, 0.07)
+    def south_shutter_panel(cz, cy, w, h):
+        # on the slanted Via Garibaldi wall plane, rotated to it
+        x = garibaldi_wall_x(cz) - 0.32
+        rbx(shutter, garibaldi_wall_x(cz - w / 2 + 0.035) - 0.32, cy, cz - w / 2 + 0.035, 0.045, h, 0.07, GARIBALDI_ANGLE)
+        rbx(shutter, garibaldi_wall_x(cz + w / 2 - 0.035) - 0.32, cy, cz + w / 2 - 0.035, 0.045, h, 0.07, GARIBALDI_ANGLE)
         for ry in (cy - h / 2 + 0.06, cy, cy + h / 2 - 0.06):
-            bx(shutter, x, ry, cz, 0.045, 0.12, w)
+            rbx(shutter, x, ry, cz, 0.045, 0.12, w, GARIBALDI_ANGLE)
         for field in (-1, 1):
             y0, y1 = cy + field * 0.08, cy + field * (h / 2 - 0.14)
             n = max(6, int(abs(y1 - y0) / 0.075))
@@ -495,22 +520,24 @@ def build() -> Builder:
                 y = y0 + (y1 - y0) * (k + 0.5) / n
                 slat = box(0.055, 0.016, w - 0.1, (x, y, cz))
                 slat.apply_transform(trimesh.transformations.rotation_matrix(0.85, [0, 0, 1], [x, y, cz]))
+                slat.apply_transform(trimesh.transformations.rotation_matrix(GARIBALDI_ANGLE, [0, 1, 0], [x, y, cz]))
                 B.add(shutter_d if k % 2 else shutter, slat)
 
     def south_window(z, sill, h, state="closed", w=1.08):
         cy = sill + h / 2
-        bx(trim, -39.42, cy, z, 0.16, h + 0.32, w + 0.3)     # white surround, as the facade
-        bx(trim, -39.5, sill - 0.06, z, 0.32, 0.12, w + 0.58)  # sill
-        bx(trim, -39.48, sill + h + 0.3, z, 0.26, 0.18, w + 0.58)  # lintel
-        bx(trim, -39.46, sill + h + 0.48, z, 0.22, 0.09, w + 0.3)  # pediment cap
+        wx = garibaldi_wall_x(z)
+        rbx(trim, wx - 0.12, cy, z, 0.16, h + 0.32, w + 0.3, GARIBALDI_ANGLE)  # white surround
+        rbx(trim, wx - 0.2, sill - 0.06, z, 0.32, 0.12, w + 0.58, GARIBALDI_ANGLE)  # sill
+        rbx(trim, wx - 0.18, sill + h + 0.3, z, 0.26, 0.18, w + 0.58, GARIBALDI_ANGLE)  # lintel
+        rbx(trim, wx - 0.16, sill + h + 0.48, z, 0.22, 0.09, w + 0.3, GARIBALDI_ANGLE)  # pediment
         for dz in (-w / 2 + 0.12, w / 2 - 0.12):              # sill corbels
-            bx(trim, -39.46, sill - 0.24, z + dz, 0.24, 0.24, 0.16)
-        bx(dark, -39.48, cy, z, 0.1, h, w)
+            rbx(trim, garibaldi_wall_x(z + dz) - 0.16, sill - 0.24, z + dz, 0.24, 0.24, 0.16, GARIBALDI_ANGLE)
+        rbx(dark, wx - 0.18, cy, z, 0.1, h, w, GARIBALDI_ANGLE)
         if state in ("glass", "open", "half"):
-            bx(glass, -39.55, cy, z, 0.04, h - 0.12, w - 0.12)
+            rbx(glass, wx - 0.25, cy, z, 0.04, h - 0.12, w - 0.12, GARIBALDI_ANGLE)
             for dz in (-w / 2 + 0.04, 0.0, w / 2 - 0.04):
-                bx(trim, -39.57, cy, z + dz, 0.05, h - 0.04, 0.06)
-            bx(trim, -39.57, cy, z, 0.05, 0.06, w)
+                rbx(trim, garibaldi_wall_x(z + dz) - 0.27, cy, z + dz, 0.05, h - 0.04, 0.06, GARIBALDI_ANGLE)
+            rbx(trim, wx - 0.27, cy, z, 0.05, 0.06, w, GARIBALDI_ANGLE)
         if state == "open":
             south_shutter_panel(z - w / 2 - 0.28, cy, 0.52, h)
             south_shutter_panel(z + w / 2 + 0.28, cy, 0.52, h)
@@ -529,38 +556,43 @@ def build() -> Builder:
     # and dentils under the cornice, matching the front
     for pz in (-0.15, -5.3, -9.9, -14.9):
         for k in range(13):
-            bx(trim, -39.42, GROUND_H + 0.42 + k * 0.82, pz, 0.18, 0.74, 0.5)
+            rbx(trim, garibaldi_wall_x(pz) - 0.12, GROUND_H + 0.42 + k * 0.82, pz, 0.18, 0.74, 0.5, GARIBALDI_ANGLE)
     for k in range(52):
-        bx(trim, -39.48, EAVE - 0.52, 0.25 - k * 0.3, 0.34, 0.26, 0.15)
+        dz = 0.25 - k * 0.3
+        rbx(trim, garibaldi_wall_x(dz) - 0.18, EAVE - 0.52, dz, 0.34, 0.26, 0.15, GARIBALDI_ANGLE)
     # ground arches with wrought-iron lunettes, like the front
     for z, door in ((-3.0, True), (-7.6, False), (-12.2, False)):
         w, h = 1.7, 3.6
-        bx(ground_dark, -39.42, h / 2, z, 0.16, h, w + 0.36)
-        bx(dark, -39.48, (h - w / 2) / 2, z, 0.1, h - w / 2, w)
+        wx = garibaldi_wall_x(z)
+        rbx(ground_dark, wx - 0.12, h / 2, z, 0.16, h, w + 0.36, GARIBALDI_ANGLE)
+        rbx(dark, wx - 0.18, (h - w / 2) / 2, z, 0.1, h - w / 2, w, GARIBALDI_ANGLE)
         top = disc(w / 2, 0.08, (0, 0, 0), seg=24)
         top.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [0, 0, 1]))
-        top.apply_translation((-39.48, h - w / 2, z))
+        top.apply_transform(trimesh.transformations.rotation_matrix(GARIBALDI_ANGLE, [0, 1, 0]))
+        top.apply_translation((wx - 0.18, h - w / 2, z))
         B.add(dark, top)
-        arc = [(-39.55, h - w / 2 + (w / 2 + 0.12) * math.sin(a), z + (w / 2 + 0.12) * math.cos(a))
+        arc = [(garibaldi_wall_x(z + (w / 2 + 0.12) * math.cos(a)) - 0.25,
+                h - w / 2 + (w / 2 + 0.12) * math.sin(a), z + (w / 2 + 0.12) * math.cos(a))
                for a in np.linspace(0, math.pi, 15)]
         B.add(ground_stone, tube(arc, 0.1, 8))
-        bx(trim, -39.55, h + 0.08, z, 0.16, 0.42, 0.24)       # keystone
+        rbx(trim, wx - 0.25, h + 0.08, z, 0.16, 0.42, 0.24, GARIBALDI_ANGLE)  # keystone
         for a in np.linspace(0.15, math.pi - 0.15, 7):        # radial lunette bars
-            B.add(iron, tube([(-39.56, h - w / 2, z),
-                              (-39.56, h - w / 2 + (w / 2 - 0.05) * math.sin(a),
-                               z + (w / 2 - 0.05) * math.cos(a))], 0.014, 5))
+            ez = z + (w / 2 - 0.05) * math.cos(a)
+            B.add(iron, tube([(wx - 0.26, h - w / 2, z),
+                              (garibaldi_wall_x(ez) - 0.26, h - w / 2 + (w / 2 - 0.05) * math.sin(a),
+                               ez)], 0.014, 5))
         for dz in (-w / 4, w / 4):                            # scroll circles
             ring = trimesh.creation.torus(0.13, 0.015, major_sections=16, minor_sections=5)
-            ring.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [0, 1, 0]))
-            ring.apply_translation((-39.56, h - w / 2 + 0.22, z + dz))
+            ring.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2 + GARIBALDI_ANGLE, [0, 1, 0]))
+            ring.apply_translation((garibaldi_wall_x(z + dz) - 0.26, h - w / 2 + 0.22, z + dz))
             B.add(iron, ring)
         if door:
-            bx(glass, -39.54, 1.35, z, 0.05, 2.7, w - 0.24)
-            bx(iron, -39.57, 1.35, z, 0.05, 2.7, 0.06)
-            bx(iron, -39.57, 2.72, z, 0.05, 0.07, w - 0.2)
+            rbx(glass, wx - 0.24, 1.35, z, 0.05, 2.7, w - 0.24, GARIBALDI_ANGLE)
+            rbx(iron, wx - 0.27, 1.35, z, 0.05, 2.7, 0.06, GARIBALDI_ANGLE)
+            rbx(iron, wx - 0.27, 2.72, z, 0.05, 0.07, w - 0.2, GARIBALDI_ANGLE)
         else:
-            bx(glass, -39.54, 1.6, z, 0.05, 2.2, w - 0.24)
-            bx(ground_stone, -39.54, 0.4, z, 0.08, 0.8, w - 0.1)
+            rbx(glass, wx - 0.24, 1.6, z, 0.05, 2.2, w - 0.24, GARIBALDI_ANGLE)
+            rbx(ground_stone, wx - 0.24, 0.4, z, 0.08, 0.8, w - 0.1, GARIBALDI_ANGLE)
 
     def wall_lantern(x, y, z, yaw):
         """Wrought-iron bracket lantern; yaw rotates the arm direction in plan."""
@@ -579,12 +611,12 @@ def build() -> Builder:
               wall_lantern(-15.5, 3.9, 0.55, 0.0),
               wall_lantern(porcile_wall_x(-1.2) + 0.1, 3.9, -1.2, math.pi / 2 + PORCILE_ANGLE),  # Porcile side x2 (3.2)
               wall_lantern(porcile_wall_x(-7.5) + 0.1, 3.9, -7.5, math.pi / 2 + PORCILE_ANGLE),
-              wall_lantern(-39.4, 3.9, -1.2, -math.pi / 2),  # Garibaldi side x2, like Porcile
-              wall_lantern(-39.4, 3.9, -7.5, -math.pi / 2)]
+              wall_lantern(garibaldi_wall_x(-1.2) - 0.1, 3.9, -1.2, -math.pi / 2 + GARIBALDI_ANGLE),
+              wall_lantern(garibaldi_wall_x(-7.5) - 0.1, 3.9, -7.5, -math.pi / 2 + GARIBALDI_ANGLE)]
     # cables along front and sides (3.5)
     B.add(iron, tube([(-39.2, 4.85, 0.62), (-27.0, 4.72, 0.62), (-15.3, 4.85, 0.62)], 0.012, 5))
     B.add(iron, tube([(porcile_wall_x(0.3) + 0.2, 4.85, 0.3), (porcile_wall_x(-6.0) + 0.2, 4.7, -6.0), (porcile_wall_x(-12.8) + 0.2, 4.85, -12.8)], 0.012, 5))
-    B.add(iron, tube([(-39.55, 4.85, 0.3), (-39.55, 4.7, -6.0), (-39.55, 4.85, -12.8)], 0.012, 5))
+    B.add(iron, tube([(garibaldi_wall_x(0.3) - 0.25, 4.85, 0.3), (garibaldi_wall_x(-6.0) - 0.25, 4.7, -6.0), (garibaldi_wall_x(-12.8) - 0.25, 4.85, -12.8)], 0.012, 5))
     # bins + pots at the Porcile corner (menu panel removed, owner 2026-12-12)
     for i, (bx_, bz, col) in enumerate(((porcile_wall_x(-0.6) + 0.55, -0.6, green_box), (porcile_wall_x(-1.5) + 0.55, -1.5, iron))):
         bin_ = lathe([(0.3, 0), (0.34, 0.1), (0.32, 0.95), (0.36, 1.05)], seg=14)
@@ -775,9 +807,9 @@ META = {
     # no ground_cut: the parking bay east of the slanted kerb keeps the original
     # hero asphalt surface, only the white stall stripes are ours
     "lights": [[-38.9, 3.78, 1.4], [-15.5, 3.78, 1.4], [-13.35, 3.78, -1.2], [-14.2, 3.78, -7.5],
-               [-40.25, 3.78, -1.2], [-40.25, 3.78, -7.5]],
+               [-40.6, 3.78, -1.0], [-42.05, 3.78, -7.3]],
     "collide": [
-        {"poly": [[-39.3, 0.4], [-14.07, 0.43], [-16.24, -15.88], [-39.3, -15.6]], "top": 17.5},
+        {"poly": [[-39.3, 0.4], [-14.07, 0.43], [-16.24, -15.88], [-42.98, -15.6]], "top": 17.5},
     ] + _parking_floors() + [
         {"box": [-30.05, 0.7, -26.95, 1.45], "top": 2.2},    # white cabinets + counter
         {"box": [-30.4, 9.35, -15.2, 10.05], "top": 1.2},    # banner/hedge planter line (south planters removed)
@@ -803,7 +835,7 @@ META = {
                  "4.9 m deep from the kerb at constant distance from the median; diagonal short "
                  "stall stripes and scooters on the original asphalt, no grey skin"},
         {"photo": "osm:Corso Cavour, Carloforte, between Via Garibaldi and Via Vittorio Porcile",
-         "note": "front line x -39.3..-14.07 in the Partenope model frame (origin 3429.2,-721, yaw 1.23), ""Via Porcile wall on the original slanted line (-14.07,0.43)-(-16.24,-15.88) aligned with the ""Partenope south wall across the street (owner 2026-12-13); "
+         "note": "front line x -39.3..-14.07 in the Partenope model frame (origin 3429.2,-721, yaw 1.23), ""Via Porcile wall on the original slanted line (-14.07,0.43)-(-16.24,-15.88) aligned with the ""Partenope south wall across the street (owner 2026-12-13), Via Garibaldi wall on the slanted line " "(-39.3,0.4)-(-42.79,-14.75) attached to the adjoining building and near-parallel to the Mercato " "Civico wall opposite (owner 2026-12-13); "
                  "pavement, setts and ficus row are the pizzeria_partenope model"},
     ],
     "license": "CC BY-SA 4.0", "author": AUTHOR,
