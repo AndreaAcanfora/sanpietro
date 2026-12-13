@@ -257,3 +257,41 @@ def test_partenope_position():
     for gone_x, gone_z in ((3431.35, -702.0), (3429.35, -696.2), (3426.84, -690.4),
                            (3424.36, -684.6), (3422.27, -678.8)):
         assert all(abs(t["x"] - gone_x) > 1.5 or abs(t["z"] - gone_z) > 1.5 for t in hero["trees"])
+
+
+def _inside(pt, ring):
+    x, z = pt
+    inside = False
+    for (ax, az), (bx, bz) in zip(ring, ring[1:] + ring[:1]):
+        if (az > z) != (bz > z) and x < (bx - ax) * (z - az) / (bz - az) + ax:
+            inside = not inside
+    return inside
+
+
+def test_garibaldi_south_open_strip_is_paved():
+    # The channel ground_cut is widened 1.5 m past both walls, but the
+    # composite paving stops 0.05 m short of each wall. On the south side
+    # from the building line to the Mercato corner (z 0..-12.24) that
+    # widening is open piazza: cut from the hero paving and covered by
+    # nothing, the water showed through as a pale-blue strip beside the
+    # pergola (owner screenshot 2026-12-13, still there after c7ffcec).
+    # The model now lays porphyry pavement over exactly that strip.
+    channel = partenope.META["ground_cut"][3]
+    strip = ([(partenope.garibaldi_south_x(z) - 1.5, z)
+              for z in (0.0, -4.0, -8.0, -12.24)]
+             + [(partenope.garibaldi_south_x(z) - 0.05, z)
+                for z in (-12.24, -8.0, -4.0, 0.0)])
+    for z in (-0.5, -3.0, -6.0, -9.0, -11.5):
+        pt = (partenope.garibaldi_south_x(z) - 0.8, z)
+        assert _inside(pt, channel), pt        # hero paving is cut here...
+        assert _inside(pt, strip), pt          # ...and the model paves it
+    psrc = (ROOT / "assets" / "src" / "partenope.py").read_text()
+    assert "(-12.24, -8.0), (-8.0, -4.0), (-4.0, 0.0)" in psrc
+    # No second uncovered segment: inland of the Mercato corner the south
+    # widening runs inside the buildings south of the wall, and the north
+    # widening inside the palazzo/block north of its wall, the whole length.
+    for z in (-20.0, -40.0, -55.0):
+        assert partenope.garibaldi_south_x(z) - 0.8 < partenope.garibaldi_south_x(z)
+        assert _inside((partenope.garibaldi_south_x(z) - 0.8, z), channel)
+    for z in (-6.0, -20.0, -40.0, -55.0):
+        assert _inside((partenope.garibaldi_north_x(z) + 0.8, z), channel)
