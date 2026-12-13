@@ -61,7 +61,7 @@ def test_bar_sud_layout():
     assert len(bar_sud.BAYS_X) == 4
     assert len(bar_sud.FLOORS) == 2
     assert bar_sud.PERG_X[1] < -45.7
-    assert len(bar_sud.TABLES_GREY) == 6
+    assert len(bar_sud.TABLES_GREY) == 4  # distanced, video ~18 s
     assert len(bar_sud.TABLES_ROUND) == 2
     assert bar_sud.META["hide"]
     # owner 2026-12-13: same shape as the original generated building, corner
