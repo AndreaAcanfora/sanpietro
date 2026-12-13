@@ -308,9 +308,8 @@ def _along(d):
 _x, _z, _yaw = _along(0.0)
 median_props = [
     {"asset": "kerb_nose_striped", "x": round(_x, 2), "z": round(_z, 2), "yaw": round(_yaw + math.pi, 3), "dy": 0.0},
-    # the sign 0.9 m out on the nose (towards the oncoming traffic, north)
-    {"asset": "sign_keep_right", "x": round(_x + 0.9 * math.sin(_yaw), 2), "z": round(_z + 0.9 * math.cos(_yaw), 2),
-     "yaw": round(_yaw + math.pi, 3), "dy": MEDIAN_H},     # facing the traffic coming from the north
+    # owner 2026-12-13: the keep-right sign pole on the median nose still read
+    # as a lamp pole in the middle of the road; removed, island furniture stays
 ]
 for d, off in ((0.6, -0.8), (0.6, 0.8)):              # the two planters either side behind the sign
     x, z, yaw = _along(d)

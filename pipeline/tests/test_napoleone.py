@@ -185,12 +185,22 @@ def test_napoleone_original_shape_and_height():
     # (model origin y 1.223 -> local eave 16.2, ridge 17.47)
     assert napoleone.EAVE == 16.2
     assert napoleone.DEPTH_Z == -15.6
-    # hide box covers the WHOLE original footprint, so no generated
-    # duplicate shows behind/above the model in the published world
+    # hide box covers the WHOLE block footprint (owner 2026-12-13 aerial:
+    # still two buildings one over the other -- the rear and south-west
+    # generated parts and their hero facade meshes stood behind the model),
+    # so no generated duplicate shows behind/above the model
     (x0, z0, x1, z1), = napoleone.META["hide"]
-    assert x0 <= -39.5 and x1 >= -14.1 and z0 <= -15.9 and z1 >= 2.4  # incl. protruding hero balconies
+    assert x0 <= -48.9 and x1 >= -14.1 and z0 <= -37.6 and z1 >= 2.4  # incl. protruding hero balconies
     poly = napoleone.META["collide"][0]["poly"]
-    assert min(p[1] for p in poly) == -15.6
+    assert poly == [list(p) for p in napoleone.FOOT]
+    assert min(p[1] for p in poly) == -37.6 and min(p[0] for p in poly) == -48.9
+    # walls flush with the neighbours: south wall straight on Via Garibaldi
+    # then diagonal into the left neighbour, north wall to the rear party line
+    assert (-39.3, -15.6) in napoleone.FOOT and (-42.8, -14.7) in napoleone.FOOT
+    assert (-15.2, -15.6) in napoleone.FOOT and (-20.7, -27.9) in napoleone.FOOT
+    # the median-nose sign pole read as a lamp pole in the road: gone
+    hero = json.loads((ROOT / "pipeline" / "heroes" / "piazza_carlo_emanuele.json").read_text())
+    assert not any(p.get("asset") == "sign_keep_right" for p in hero["props"])
     # side walls: 3+3 shuttered windows on both Garibaldi and Porcile sides
     src = (ROOT / "assets" / "src" / "napoleone.py").read_text()
     assert "side_window(z, NOBLE[0], 3.2" in src
