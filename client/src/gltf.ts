@@ -2,7 +2,7 @@ import type * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { worldUrl } from './version';
+import { retryUrl, worldUrl } from './version';
 
 /**
  * A GLTFLoader that also reads the compressed files of the published game: meshopt geometry
@@ -20,6 +20,22 @@ let ktx2: KTX2Loader | undefined;
 export function gltfLoader(): GLTFLoader {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   loader.manager.setURLModifier((url) => worldUrl(url));
+  // A model fetched while a deploy goes live can come back as an empty or truncated body and
+  // fail to parse; retry it twice with a cache-busting stamp before giving up (the callers'
+  // fallbacks then run as before). A genuinely missing file (a _lo copy that was never made)
+  // just takes the two short retries to reach the same fallback.
+  const load = loader.loadAsync.bind(loader);
+  loader.loadAsync = async (url, onProgress) => {
+    let last: unknown;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try { return await load(attempt ? retryUrl(url, attempt) : url, onProgress); }
+      catch (e) {
+        last = e;
+        if (attempt < 2) await new Promise((r) => setTimeout(r, attempt ? 750 : 250));
+      }
+    }
+    throw last;
+  };
   if (ktx2) loader.setKTX2Loader(ktx2);
   else loaders.push(loader);
   return loader;

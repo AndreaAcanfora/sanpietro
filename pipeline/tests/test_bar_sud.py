@@ -30,13 +30,44 @@ def test_bar_sud_builds_and_validates(tmp_path, monkeypatch):
 
 
 def test_bar_sud_layout():
-    # owner video 2026-12-13: 4 bays x 2 floors above the bar, pergola the whole
-    # frontage, south of Via Garibaldi (x < -45.7 in the Partenope frame)
+    # owner video 2026-12-13: 4 bays x 2 floors above the bar, south of
+    # Via Garibaldi (x < -45.7 in the Partenope frame). Owner correction
+    # 2026-12-13: exactly three tendoni -- one in front of the bar, then
+    # two in front of the planter row, pedestrian lane between them.
+    assert len(bar_sud.TENDONI) == 3
+    assert [t[0] for t in bar_sud.TENDONI] == ["attached", "front_south", "front_north"]
+    assert bar_sud.TENDONI[0][3:5] == bar_sud.ATT_Z
+    for t in bar_sud.TENDONI[1:]:
+        assert t[3:5] == bar_sud.FPERG_Z
+        assert t[4] < bar_sud.PLANTER_Z  # in front of the planter row
+        assert t[5] == 2  # corner posts only, one roof each
+    # the two front tendoni are separate, with the lamp gap between them
+    assert bar_sud.TENDONI[1][2] < bar_sud.TENDONI[2][1]
+    assert bar_sud.ATT_Z[1] == bar_sud.LANE_Z[0]
+    assert bar_sud.LANE_Z[1] == bar_sud.FPERG_Z[0]
+    assert bar_sud.LANE_Z[1] - bar_sud.LANE_Z[0] >= 3.0
+    # owner red-marked top view: north ends about 1 m from the road edge
+    assert abs(bar_sud.ATT_X[1] - (bar_sud.ROAD_X - 1.0)) < 0.05
+    assert abs(bar_sud.FPERG_X[1] - (bar_sud.ROAD_X - 1.0)) < 0.05
+    assert bar_sud.ATT_X[0] > -54.0  # attached tendone, northern part only
+    assert bar_sud.FPERG_X[0] > -61.0
+    for tx, tz in bar_sud.TABLES_GREY + bar_sud.TABLES_ROUND:
+        assert bar_sud.ATT_Z[0] < tz < bar_sud.ATT_Z[1]
+        assert bar_sud.ATT_X[0] < tx < bar_sud.ATT_X[1]
     assert len(bar_sud.BAYS_X) == 4
     assert len(bar_sud.FLOORS) == 2
     assert bar_sud.PERG_X[1] < -45.7
-    assert len(bar_sud.TABLES_GREY) == 8
+    assert len(bar_sud.TABLES_GREY) == 6
     assert len(bar_sud.TABLES_ROUND) == 2
     assert bar_sud.META["hide"]
+    # owner 2026-12-13: same shape as the original generated building, corner
+    # out of Via Garibaldi; collide polygon is that exact footprint and the
+    # hide boxes cover its whole bounding box (rear z=-32.7, x=-70.3)
+    assert bar_sud.COLLIDE[0]["poly"] == [list(q) for q in bar_sud.FOOT]
+    assert bar_sud.FOOT[1][0] < -48.0
+    xs = [q[0] for q in bar_sud.FOOT]; zs = [q[1] for q in bar_sud.FOOT]
+    for x, z in bar_sud.FOOT:
+        assert any(h[0] <= x <= h[2] and h[1] <= z <= h[3] for h in bar_sud.META["hide"])
+    assert min(xs) >= -70.4 and min(zs) >= -32.8
     # the simple pergolas it replaces must not be published alongside it
     assert "pergole_porto" in SUPERSEDED_MODELS

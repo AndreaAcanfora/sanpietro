@@ -34,6 +34,15 @@ describe('DynamicResolution', () => {
     expect(d.scale).toBe(1);
   });
 
+  it('does not lower the resolution for a few hitches in smooth frames', () => {
+    const d = new DynamicResolution();
+    for (let w = 0; w < 10; w++) {
+      // per window of 45 frames: three hitches of a quarter of a second, the rest at 60 fps (the mean is 31 ms)
+      for (let i = 0; i < 45; i++) expect(d.frame(i % 15 === 7 ? 0.25 : 1 / 60)).toBeUndefined();
+    }
+    expect(d.scale).toBe(1);
+  });
+
   it('does not oscillate around the target', () => {
     const d = new DynamicResolution();
     run(d, 0.018, 45 * 10);         // just under the down threshold

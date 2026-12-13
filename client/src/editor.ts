@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { LINKS, snapPose } from './snap';
 import { boxSegments, type Circle, type Colliders, type Segment } from './colliders';
 import { libraryAsset } from './props';
-import { BASE, worldUrl } from './world';
+import { BASE, fetchJSON, worldUrl } from './world';
 import { lampLight, type IslandLamps } from './daynight';
 import type { Ground } from './player';
 import { applyOp, emptyEdits, inverse, napoleoneRoadLamp, napoleoneScooterBay, type Edits, type Op, type Pose } from './edits';
@@ -81,7 +81,7 @@ export class Editor {
     this.ui.id = 'editor';
     this.ui.hidden = true;
     document.body.appendChild(this.ui);
-    fetch(worldUrl(`${BASE}library/index.json`)).then((r) => r.json()).then((ix: { name: string }[]) => {
+    fetchJSON<{ name: string }[]>(worldUrl(`${BASE}library/index.json`)).then((ix) => {
       this.assets = ix.map((a) => a.name).filter((n) => !n.endsWith('_lo'));
     }).catch(() => { /* no library */ });
     if (lamps) {
@@ -558,12 +558,21 @@ const lightHeights: Record<string, number> = {
   lamp_wall_bracket: -0.3, lamp_hanging: -0.8,
 };
 
-/** A fixed pool of warm point lights placed on the nearest lit lamps (fixed count: no shader recompiles). */
+/**
+ * A fixed pool of warm point lights placed on the nearest lit lamps (fixed count: no shader recompiles).
+ *
+ * The number of visible lights is part of every lit material's shader: the pool is hidden by day as a whole and
+ * shown at dusk as a whole (warmup.ts compiles the night's shaders ahead, `alternates`), and at night a light with no
+ * lamp near enough stays visible at zero strength: hiding it changed the count, and walking out of town at night
+ * compiled every material again each time one more lamp fell out of reach.
+ */
 export class LampLights {
   group = new THREE.Group();
   private lights: THREE.PointLight[] = [];
   private pts: THREE.Vector3[];
   private t = 0;
+  /** lamps found near the player: the first `used` lights stand on them */
+  private used = 0;
   constructor(count: number, private lamps: { value: number }) {
     for (let i = 0; i < count; i++) {
       const l = new THREE.PointLight(0xffb066, 0, 22, 1.6);
@@ -571,6 +580,8 @@ export class LampLights {
     }
     this.pts = this.lights.map(() => new THREE.Vector3());
   }
+  /** the lights of the pool (warmup.ts compiles the night's shaders with them) */
+  get all(): readonly THREE.PointLight[] { return this.lights; }
   update(dt: number, editor: Editor, x: number, z: number, extra: THREE.Vector3[] = []) {
     const on = this.lamps.value;
     // hidden by day, not just dimmed: a visible point light is paid for by every fragment of
@@ -580,9 +591,9 @@ export class LampLights {
     this.t -= dt;
     if (this.t <= 0) {
       this.t = 0.3;
-      const n = editor.lampLights(x, z, 90, this.pts, extra);
-      this.lights.forEach((l, i) => { l.visible = i < n; if (i < n) l.position.copy(this.pts[i]); });
+      this.used = editor.lampLights(x, z, 90, this.pts, extra);
+      for (let i = 0; i < this.used; i++) this.lights[i].position.copy(this.pts[i]);
     }
-    for (const l of this.lights) l.intensity = 38 * on;
+    this.lights.forEach((l, i) => { l.intensity = i < this.used ? 38 * on : 0; });
   }
 }

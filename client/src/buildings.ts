@@ -1,7 +1,7 @@
 import type { Colliders, Segment } from './colliders';
 import * as THREE from 'three';
 import { gltfLoader } from './gltf';
-import { BASE, worldUrl, type BuildingIndex } from './world';
+import { BASE, fetchJSON, worldUrl, type BuildingIndex } from './world';
 import { relief, RELIEF_GLSL } from './relief';
 
 /**
@@ -244,7 +244,7 @@ export class Buildings {
     const c = this.colliders;
     if (!c) return;
     if (!on) { c.remove(`b:${key}`); return; }
-    fetch(worldUrl(`${BASE}collide/${key}.json`)).then((r) => (r.ok ? r.json() : [])).then((list: { p: number[]; t: number }[]) => {
+    fetchJSON<{ p: number[]; t: number }[]>(worldUrl(`${BASE}collide/${key}.json`)).then((list) => {
       const segs: Segment[] = [];
       for (const b of list) {
         const n = b.p.length / 2;

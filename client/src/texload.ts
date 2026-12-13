@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { worldUrl } from './version';
+import { fetchBuffer } from './world';
 
 /**
  * Textures decoded off the main thread and uploaded to the GPU a few per frame.
@@ -17,9 +18,8 @@ const fallback = new THREE.TextureLoader();
 export async function loadTexture(rawUrl: string, data = false): Promise<THREE.Texture> {
   const url = worldUrl(rawUrl);
   if (!canBitmap) return fallback.loadAsync(url);
-  const r = await fetch(url);
-  if (!r.ok) throw new Error(`${url}: ${r.status}`);
-  const bitmap = await createImageBitmap(await r.blob(), {
+  // fetchBuffer retries the empty body a deploy can answer with, instead of a decode error
+  const bitmap = await createImageBitmap(new Blob([await fetchBuffer(url)]), {
     imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: data ? 'none' : 'default',
   });
   const tex = new THREE.Texture(bitmap as unknown as HTMLImageElement);

@@ -34,6 +34,12 @@ export function worldUrl(url: string, build: string = BUILD_ID): string {
   return `${url}${url.includes('?') ? '&' : '?'}v=${build}`;
 }
 
+/** the same address with a retry stamp, so a retry does not get an empty deploy-window body
+ *  again from cache (world.ts fetchParsed, gltf.ts model loads) */
+export function retryUrl(url: string, attempt: number): string {
+  return `${url}${url.includes('?') ? '&' : '?'}retry=${attempt}`;
+}
+
 const RELOADED_FOR = 'sanpietro-reloaded-for';
 
 function reloadOnto(build: string) {

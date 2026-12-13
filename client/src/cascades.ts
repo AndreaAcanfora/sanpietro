@@ -79,14 +79,15 @@ export class Cascades {
    */
   update(sun: THREE.DirectionalLight, lightDir: THREE.Vector3, camera: THREE.PerspectiveCamera | THREE.OrthographicCamera) {
     if (camera !== this.camera) { this.camera = camera; this.csm.camera = camera; this.csm.updateFrustums(); this.refresh(); }
-    const shadows = sun.castShadow;
     sun.visible = false;
     this.csm.lightDirection.copy(lightDir).negate().normalize();
-    this.csm.lights.forEach((l, i) => {
+    this.csm.lights.forEach((l) => {
       l.color.copy(sun.color);
-      // without shadows the cascades are plain lights, all added up: one carries the sun, the others are off
-      l.intensity = shadows || i === 0 ? sun.intensity : 0;
-      l.castShadow = shadows;
+      // the cascades always cast shadows, as far as the shaders know (each lights its own slice of the view): the sun's
+      // shadows fade with their strength (DayNight), so no material is compiled again at dusk and dawn
+      l.intensity = sun.intensity;
+      l.castShadow = true;
+      l.shadow.intensity = sun.shadow.intensity;
       const cam = l.shadow.camera;
       l.shadow.normalBias = ((cam.right - cam.left) / this.size) * 1.5;   // about a texel and a half of this cascade
     });
