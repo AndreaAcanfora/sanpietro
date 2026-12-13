@@ -73,8 +73,9 @@ export function tileModelTextures(root: THREE.Object3D) {
     if (!mesh.isMesh) return;
     for (const mat of (Array.isArray(mesh.material) ? mesh.material : [mesh.material]) as THREE.MeshStandardMaterial[]) {
       if (!mat.map) continue;
+      // before the first upload, so no needsUpdate: forcing a re-upload of a
+      // compressed (KTX2) texture can leave it incomplete on some GPUs
       mat.map.wrapS = mat.map.wrapT = THREE.RepeatWrapping;
-      mat.map.needsUpdate = true;
     }
   });
 }

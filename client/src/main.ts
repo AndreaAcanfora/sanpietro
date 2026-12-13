@@ -56,6 +56,7 @@ import { onSurface, surfaceY } from './decks';
 import { Fleet } from './car/fleet';
 import { Driving } from './car/drive';
 import { Navigator } from './navigator';
+import { mapNavCancelLabel } from './nav-hud';
 import { shipMesh } from './ferry/model';
 import { loadJSON, toUTM, type BuildingIndex, type Place, type World } from './world';
 import { watchForNewVersion } from './version';
@@ -521,7 +522,7 @@ async function main() {
     if (document.pointerLockElement) pauseTitle.textContent = 'Pausa';
   });
   const esc = (t: string) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
-  menu.innerHTML = '<h2>Luoghi</h2><p class="nav-help">🧭 Tocca un punto sulla mappa, o 📍 accanto a un luogo, per impostare la destinazione del navigatore. Il nome teletrasporta, come sempre.</p><input id="q" placeholder="Cerca…" autocomplete="off">' +
+  menu.innerHTML = '<h2>Luoghi</h2><p class="nav-help">🧭 Tocca un punto sulla mappa, o 📍 accanto a un luogo, per impostare la destinazione del navigatore. Il nome teletrasporta, come sempre.</p><button type="button" class="nav-cancel-map" data-nav-cancel="1" hidden></button><input id="q" placeholder="Cerca…" autocomplete="off">' +
     places.map((p, i) => `<div class="place-row"><button data-i="${i}">${esc(p.name)} <small>${esc(p.kind ?? '')}</small></button><button data-nav="${i}" class="place-nav" title="Imposta come destinazione" aria-label="Imposta ${esc(p.name)} come destinazione">📍</button></div>`).join('') +
     `<p class="cred">${esc($('credits').textContent ?? '')}</p>`;
   const q = menu.querySelector<HTMLInputElement>('#q')!;
@@ -529,6 +530,14 @@ async function main() {
     const term = q.value.toLowerCase();
     menu.querySelectorAll<HTMLElement>('.place-row').forEach((r) => { r.hidden = !r.textContent!.toLowerCase().includes(term); });
   });
+  // cancelling must be clickable where the mouse is free: on desktop the panel buttons are
+  // unreachable while the pointer is locked, so the map offers it whenever a destination is set
+  const navCancelBtn = menu.querySelector<HTMLButtonElement>('.nav-cancel-map')!;
+  const refreshNavCancel = () => {
+    const label = mapNavCancelLabel(nav?.destination);
+    navCancelBtn.hidden = !label;
+    navCancelBtn.textContent = label ?? '';
+  };
   let cancelEmote: (standUp?: boolean) => void = () => {};
   const teleport = (p: Place) => {
     cancelEmote(false);
@@ -540,6 +549,13 @@ async function main() {
   menu.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest('button');
     if (!b) return;
+    if (b.dataset.navCancel !== undefined) {
+      // stay on the map: the route line and this button disappear, a new destination can be
+      // picked straight away, and closing the map returns to the game as usual
+      nav?.cancel();
+      refreshNavCancel();
+      return;
+    }
     if (b.dataset.nav !== undefined) {
       const p = places[Number(b.dataset.nav)];
       void nav?.setDestination(p.x, p.z, p.name);
@@ -593,6 +609,7 @@ async function main() {
     if (!entered || bigmap.isOpen) return;
     bigmap.open(player.pos.x, player.pos.z, heading());
     renderPlayers();
+    refreshNavCancel();
     menu.hidden = false;
     if (!touch) document.exitPointerLock();
     pause.hidden = true; q.value = ''; q.dispatchEvent(new Event('input'));
@@ -1131,7 +1148,7 @@ async function main() {
     if (e.target instanceof HTMLInputElement) return;
     if (e.code === 'KeyM') toggleMenu();
     if (e.code === 'KeyJ' && !e.repeat) nav?.toggleAutopilot();
-    if (e.code === 'KeyK' && !e.repeat) nav?.cancel();
+    if (e.code === 'KeyK' && !e.repeat) { nav?.cancel(); refreshNavCancel(); }
   });
   const goto = params.get('place');
   if (goto) { const p = places.find((pl) => pl.name.toLowerCase().includes(goto.toLowerCase())); if (p) teleport(p); }
