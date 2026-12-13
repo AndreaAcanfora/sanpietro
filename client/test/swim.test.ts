@@ -164,6 +164,15 @@ describe('animations made in code', () => {
     expect(world(bpTop, 'LeftHand').y).toBeGreaterThan(world(bpTop, 'Hips').y + 0.35);   // bar up
     expect(world(bpBot, 'LeftHand').y).toBeLessThan(world(bpTop, 'LeftHand').y - 0.15);   // bar to chest
     expect(Math.abs(world(bpBot, 'LeftForeArm').x)).toBeGreaterThan(Math.abs(world(bpBot, 'LeftArm').x));   // elbows out
+    // body static through the rep, only the arms move (Danilo): head/hips/feet identical
+    // top and bottom, back flat (head level with hips), elbows descend downwards to the ribs
+    for (const bone of ['Hips', 'Head', 'LeftFoot', 'RightFoot']) {
+      const a = world(bpTop, bone), b = world(bpBot, bone);
+      expect(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)).toBeLessThan(0.01);
+    }
+    expect(world(bpBot, 'LeftForeArm').y).toBeLessThan(world(bpTop, 'LeftForeArm').y - 0.25);   // elbows down
+    expect(world(bpBot, 'LeftForeArm').y).toBeLessThan(world(bpBot, 'LeftArm').y);              // below the shoulder
+    expect(world(bpTop, 'LeftForeArm').y).toBeGreaterThan(world(bpTop, 'LeftArm').y + 0.15);    // extended up at the top
     // pull-up: elbows travel down towards the ribs, not flaring out sideways (Danilo)
     const hang = pose('emote_hang', 0.44), top = pose('emote_pullup', 0.9);
     expect(world(top, 'LeftForeArm').y).toBeLessThan(world(hang, 'LeftForeArm').y);

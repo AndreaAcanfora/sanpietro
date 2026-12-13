@@ -336,18 +336,22 @@ export function extraClips(model: THREE.Object3D): THREE.AnimationClip[] {
       LeftFoot: [['x', 28]], RightFoot: [['x', 28]],
     };
   }), 1.8));
-  // flat bench press (Danilo, instead of the squat: the bench is already in the rack): supine
-  // centred on the bench, head towards the racked bar, feet planted either side, arms up
-  // holding the bar over the chest; the rep lowers it to the chest (elbows down and out) and
-  // presses it back up. interior.ts IKs the palms onto the bar itself all the way.
+  // flat bench press (Danilo, instead of the squat: the bench is already in the rack): back
+  // flat on the bench, head at the bench's end and never beyond it (interior.ts places the
+  // hips for that), feet planted on the floor past the foot end. The body is STATIC through
+  // the repetition — only the arms move (Danilo): elbows descend downwards as the bar comes
+  // to the chest, then the arms extend to press it up and away. interior.ts IKs the palms
+  // onto the bar itself all the way, with the elbow pole pointing down.
   const lieLegs: Pose = {
     LeftUpLeg: [['x', 30], ['z', 14]], RightUpLeg: [['x', 30], ['z', -14]],
     LeftLeg: [['x', 50]], RightLeg: [['x', 50]],
     LeftFoot: [['x', -70]], RightFoot: [['x', -70]],
   };
   const lie = (armX: number, out: number, fore: number): Pose => ({
-    Hips: [['x', -88]], Spine02: [['x', -4]], Spine01: [['x', -2]],
-    neck: [['x', 12]], Head: [['x', 10]],
+    // hips exactly flat (-90: back on the cushion, chest up), spine straight, head resting
+    // back with a slight chin tuck — not arched up off the bench
+    Hips: [['x', -90]], Spine02: [['x', -1]], Spine01: [['x', -1]],
+    neck: [['x', 5]], Head: [['x', 4]],
     ...arms(armX, armX, out), LeftForeArm: [['x', fore]], RightForeArm: [['x', fore]],
     LeftHand: [['x', -14]], RightHand: [['x', -14]], ...lieLegs,
   });
@@ -356,7 +360,10 @@ export function extraClips(model: THREE.Object3D): THREE.AnimationClip[] {
   ], 0.8));
   clips.push(buildClip(rest, 'emote_bench', cycle(2.0, 12, (u) => {
     const d = 0.5 - 0.5 * Math.cos(u * Math.PI * 2);   // 0 bar over chest, 1 bar on chest
-    return lie(-92 + 57 * d, 30 + 8 * d, -10 - 85 * d);
+    // upper arms swing from straight up (-92) to elbows-down (+40: in the supine frame that
+    // points the elbows at the floor by the ribs), forearms fold so the hands stay on the bar
+    // over the chest; pressing is the reverse, arm extension only
+    return lie(-92 + 132 * d, 30 + 8 * d, -10 - 78 * d);
   }), 2.0));
   clips.push(...carClips(rest, A), ...bikeClips(rest, A));
   return clips;
