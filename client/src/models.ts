@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { gltfLoader } from './gltf';
+import { mergeByMaterial } from './merge';
 import { BASE, worldUrl } from './world';
 import type { Segment } from './colliders';
 import type { Surface } from './decks';
@@ -184,13 +185,17 @@ export function modelShapes(m: PlacedModel): { segments: Segment[]; raises: Rais
   return { segments, raises, decks };
 }
 
+/** Models whose parts are not merged per material when they load (merge.ts): one whose parts the game moves, hides
+ * or looks up by name goes here (the interiors never are merged). */
+export const KEEP_PARTS = new Set<string>([]);
+
 /** Community models (assets/models, published by pipeline/build_models.py), with their own materials.
  * models.json is read at start (credits); each model is loaded when the player comes within LOAD m. */
 export class Models {
   group = new THREE.Group();
   models: PlacedModel[] = [];
   static LOAD = 450;
-  static LOD_FAR = 120;   // beyond this a big model is drawn from its simplified copy (distantCopy)
+  static LOD_FAR = 120;   // beyond this a model is drawn from its distant copy (distantCopy)
   static DROP = 800;   // beyond this the model is unloaded and freed (it reloads on return)
   private loader = gltfLoader();
   private loaded = new Map<string, { obj?: THREE.Object3D; lo?: THREE.Object3D; lights: THREE.Vector3[]; view: number; shown?: boolean; d?: number }>();
@@ -262,6 +267,9 @@ export class Models {
         tileModelTextures(g.scene);
         glowLampGlass(g.scene, this.lamps);
         carFinish(g.scene, this.lamps);
+        // a draw call per material instead of one per part (merge.ts); not the interiors, whose parts the game moves
+        // and finds by name (interior.ts), nor the models listed in KEEP_PARTS
+        if (!m.interior && !KEEP_PARTS.has(m.slug)) mergeByMaterial(g.scene);
         entry.lights = modelLights(m);
         this.lights.push(...entry.lights);
         entry.obj = g.scene;
@@ -269,7 +277,7 @@ export class Models {
         entry.view = THREE.MathUtils.clamp(sphere.radius * 45, 200, 2500);
         g.scene.traverse((o) => { o.matrixAutoUpdate = false; o.updateMatrix(); });
         this.group.add(g.scene);
-        if (!m.interior) void distantCopy(g.scene).then((lo) => {          // a lighter copy beyond LOD_FAR (worker)
+        if (!m.interior) void distantCopy(g.scene).then((lo) => {          // a lighter copy beyond LOD_FAR
           if (!lo || this.loaded.get(m.slug) !== entry) return;
           lo.traverse((o) => { o.matrixAutoUpdate = false; o.updateMatrix(); });
           entry.lo = lo;
@@ -289,8 +297,9 @@ export class Models {
 }
 
 
-/** Simplified copies of the big community models (more than MIN_TRIS triangles), made in a worker
- * (simplify.worker.ts, three's SimplifyModifier): the same materials, about KEEP of the vertices of each mesh. */
+/** Distant copies of the community models: the big ones (more than MIN_TRIS triangles) simplified in a worker
+ * (simplify.worker.ts, three's SimplifyModifier, about KEEP of the vertices of each mesh); in all of them the plain parts
+ * drawn with a few shared materials (flatten), the other parts with their own. */
 const MIN_TRIS = 3000, KEEP = 0.3;
 let worker: Worker | undefined;
 let jobs = 0;
@@ -326,15 +335,67 @@ function triangles(root: THREE.Object3D): number {
   return n;
 }
 
-async function distantCopy(scene: THREE.Object3D): Promise<THREE.Object3D | undefined> {
-  if (triangles(scene) < MIN_TRIS) return undefined;
+export async function distantCopy(scene: THREE.Object3D): Promise<THREE.Object3D | undefined> {
+  // a small model is not simplified, but its plain parts still go into fewer draw calls (flatten)
+  const small = triangles(scene) < MIN_TRIS;
   const lo = scene.clone(true);
   const meshes: THREE.Mesh[] = [];
   lo.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !(m as THREE.SkinnedMesh).isSkinnedMesh) meshes.push(m); });
-  await Promise.all(meshes.map(async (m) => {
+  const simplified = new Set<THREE.Mesh>();
+  if (!small) await Promise.all(meshes.map(async (m) => {
     if ((m.geometry.getIndex()?.count ?? m.geometry.getAttribute('position').count) / 3 < 200) return;   // small parts as they are
     const g = await simplifyOff(m.geometry);
-    if (g) { m.geometry = g; m.castShadow = false; }
+    if (g) { m.geometry = g; m.castShadow = false; simplified.add(m); }
   }));
-  return lo;
+  flatten(meshes, simplified);
+  const merged = mergeByMaterial(lo);
+  return small && !merged ? undefined : lo;                 // nothing lighter to draw far away: the model itself
+}
+
+/** a plain material: one colour, opaque, no texture, no code of its own (what flatten may draw with vertex colours) */
+const MAPS = ['map', 'normalMap', 'bumpMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'alphaMap', 'aoMap', 'lightMap',
+  'displacementMap', 'envMap'] as const;
+export function plainMaterial(m: THREE.Material): m is THREE.MeshStandardMaterial {
+  const s = m as THREE.MeshStandardMaterial;
+  if (s.type !== 'MeshStandardMaterial' || s.transparent || s.opacity < 1 || s.alphaTest > 0 || s.wireframe || s.polygonOffset) return false;
+  if (!s.depthWrite || !s.depthTest || !s.colorWrite || !s.visible) return false;
+  if (Object.prototype.hasOwnProperty.call(s, 'onBeforeCompile') || Object.prototype.hasOwnProperty.call(s, 'customProgramCacheKey')) return false;
+  if (MAPS.some((k) => (s as unknown as Record<string, unknown>)[k])) return false;
+  return s.emissiveIntensity === 0 || s.emissive.getHex() === 0;
+}
+
+/** the materials the distant copies' plain parts are drawn with, by side, roughness and metalness (rounded) */
+const flatMaterials = new Map<string, THREE.MeshStandardMaterial>();
+
+/**
+ * A distant copy's plain parts (plainMaterial) drawn with a few shared materials: each part's colour baked into its
+ * vertices, its roughness and metalness rounded, so mergeByMaterial draws them in one call per kind of surface
+ * instead of one per colour. Beyond LOD_FAR a model is a few dozen pixels across: the distant copies made two thirds of
+ * the models' draw calls on the lungomare (198 of 315) for what they show. Textured, transparent and glowing parts
+ * (the lamp glass at night) keep their own materials.
+ */
+function flatten(meshes: THREE.Mesh[], simplified: Set<THREE.Mesh>) {
+  for (const m of meshes) {
+    const mat = m.material as THREE.Material;
+    if (Array.isArray(m.material) || !plainMaterial(mat)) continue;
+    const r = Math.round(mat.roughness * 4) / 4, k = Math.round(mat.metalness * 2) / 2;
+    const key = `${mat.side}|${r}|${k}|${mat.flatShading}`;
+    let flat = flatMaterials.get(key);
+    if (!flat) flatMaterials.set(key, flat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: r, metalness: k, side: mat.side,
+      flatShading: mat.flatShading }));
+    // the small parts share their geometry with the detailed model: a copy of their own to colour
+    const g = simplified.has(m) ? m.geometry : m.geometry.clone();
+    for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal' && name !== 'color') g.deleteAttribute(name);
+    if (!g.getAttribute('normal')) g.computeVertexNormals();
+    const n = g.getAttribute('position').count, own = mat.vertexColors ? g.getAttribute('color') : undefined;
+    const c = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      c[i * 3] = mat.color.r * (own ? own.getX(i) : 1);
+      c[i * 3 + 1] = mat.color.g * (own ? own.getY(i) : 1);
+      c[i * 3 + 2] = mat.color.b * (own ? own.getZ(i) : 1);
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    m.geometry = g;
+    m.material = flat;
+  }
 }
