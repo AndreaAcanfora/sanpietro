@@ -1,6 +1,9 @@
 /**
  * The navigator panel: next turn, destination, distance and time left, and the two buttons that
  * matter while moving — autopilot on/off and cancel. Destination picking lives on the big map.
+ * On desktop the pointer is locked while playing, so the panel buttons cannot be clicked: their
+ * labels carry the keyboard shortcuts (J and K, wired in main.ts) where the player can see them.
+ * The key hints are hidden on touch devices by CSS (body.touch .nav-key in style.css).
  */
 export interface NavHudState {
   dest: string;
@@ -15,6 +18,20 @@ export interface NavHudState {
   autopilotLabel: string;
 }
 
+/** a panel button's label with its desktop keyboard shortcut, e.g. "🚶 Cammina per me · J" */
+export function navButtonText(label: string, key: string): string {
+  return `${label} · ${key}`;
+}
+
+/**
+ * The map/places cancel button's label, or null when no destination is active and the button
+ * stays hidden. The map is where the mouse is free on desktop, so cancelling must be clickable
+ * there, not only on the (pointer-locked) panel or the K key.
+ */
+export function mapNavCancelLabel(dest: { name: string } | null | undefined): string | null {
+  return dest ? `✕ Annulla destinazione: ${dest.name}` : null;
+}
+
 export class NavHud {
   readonly el: HTMLDivElement;
   onCancel?: () => void;
@@ -24,6 +41,7 @@ export class NavHud {
   private sumEl: HTMLElement;
   private noteEl: HTMLElement;
   private autoBtn: HTMLButtonElement;
+  private autoLabelEl: HTMLElement;
   private shown = '';
 
   constructor() {
@@ -38,8 +56,8 @@ export class NavHud {
         <div class="nav-note"></div>
       </div>
       <div class="nav-btns">
-        <button type="button" class="nav-auto"></button>
-        <button type="button" class="nav-cancel" title="Annulla destinazione" aria-label="Annulla destinazione">✕</button>
+        <button type="button" class="nav-auto" title="Autopilot / cammina per me (J)"><span class="nav-auto-label"></span><span class="nav-key"> · J</span></button>
+        <button type="button" class="nav-cancel" title="Annulla destinazione (K)" aria-label="Annulla destinazione">✕ Annulla<span class="nav-key"> · K</span></button>
       </div>`;
     document.body.appendChild(this.el);
     this.insEl = this.el.querySelector('.nav-ins')!;
@@ -47,6 +65,7 @@ export class NavHud {
     this.sumEl = this.el.querySelector('.nav-sum')!;
     this.noteEl = this.el.querySelector('.nav-note')!;
     this.autoBtn = this.el.querySelector('.nav-auto')!;
+    this.autoLabelEl = this.el.querySelector('.nav-auto-label')!;
     this.el.querySelector('.nav-cancel')!.addEventListener('click', () => this.onCancel?.());
     this.autoBtn.addEventListener('click', () => this.onAutopilot?.());
   }
@@ -63,7 +82,8 @@ export class NavHud {
     this.noteEl.textContent = state.note;
     this.noteEl.hidden = !state.note;
     this.autoBtn.hidden = state.autopilot === null;
-    this.autoBtn.textContent = state.autopilotLabel;
+    this.autoLabelEl.textContent = state.autopilotLabel;
+    if (state.autopilotLabel) this.autoBtn.setAttribute('aria-label', navButtonText(state.autopilotLabel, 'J'));
     this.autoBtn.classList.toggle('on', state.autopilot === true);
     this.autoBtn.setAttribute('aria-pressed', String(state.autopilot === true));
   }
