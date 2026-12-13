@@ -189,9 +189,6 @@ Coordinates: UTM 32N metres; the client uses x = east, y = up, z = south, relati
 | Scooter and motorcycle 3D models in the Bar Napoleone parking | 3dassets.dev | CC0 |
 | DBGT 10k buildings | Regione Autonoma della Sardegna | regional open data, attribution |
 
-Not used on purpose: the 2022 AGEA orthophoto (watermarked, all rights reserved) and any Google
-Maps, Street View or 3D Tiles content (their terms forbid deriving 3D models).
-
 ## Licence
 
 Code: [MIT](LICENSE). Data keep the licences above; photos, textures and models contributed to
