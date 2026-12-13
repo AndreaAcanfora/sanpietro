@@ -87,15 +87,19 @@ def test_nautico_carves_its_slab_and_wings_and_leaves_the_rest_of_the_school():
 
 def test_the_wings_stand_on_the_dbgt_and_lidar_lines():
     polys = [s for s in COMMITTED["collide"] if "poly" in s and s["top"] > 3]
-    assert sorted(s["top"] for s in polys) == [4.6, 8.3, 12.15]     # LiDAR roofs over the ground (Y0 1.27)
+    # LiDAR roofs over the ground (Y0 1.27); the annexe's fascia from photo 1
+    assert sorted(s["top"] for s in polys) == [4.6, 8.0, 8.3, 12.15]
     # the arm's front on the canal: on the DBGT's edge, its wall face 0.5 m inside it (LiDAR)
     canal = LineString([(3413.87, -251.29), (3359.49, -279.9)])
     for x, z in nautico.ARM.ring[3:5]:
         assert abs(canal.distance(Point(world(x, z))) - 0.5) < 0.1
     # the north wing's front on the street, a metre north of the DBGT's edge (LiDAR)
     street = LineString([(3403.97, -322.54), (3363.83, -322.13)])
-    for x, z in nautico.NORTH.ring[1:3]:
+    for x, z in (nautico.ANNEX.ring[1], *nautico.NORTH.ring[0:2]):
         assert street.distance(Point(world(x, z))) < 1.2
+    # the annexe and the north wing meet on one straight front on the street
+    a, m, c = (nautico.ANNEX.ring[1], nautico.NORTH.ring[0], nautico.NORTH.ring[1])
+    assert LineString([a, c]).distance(Point(m)) < 0.02
     # every wing's outline is a simple polygon, and the wings do not stand in the courtyard's building
     for blk in nautico.BLOCKS:
         ring = Polygon([world(x, z) for x, z in blk.ring])

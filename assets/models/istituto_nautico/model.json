@@ -331,6 +331,27 @@
      0.3
     ],
     [
+     47.49,
+     -9.8
+    ],
+    [
+     36.12,
+     -9.8
+    ],
+    [
+     30.6,
+     -9.8
+    ]
+   ],
+   "top": 8.0
+  },
+  {
+   "poly": [
+    [
+     47.49,
+     -9.8
+    ],
+    [
      58.83,
      -37.11
     ],
@@ -340,10 +361,6 @@
     ],
     [
      36.12,
-     -9.8
-    ],
-    [
-     30.6,
      -9.8
     ]
    ],
@@ -355,7 +372,7 @@
  "sources": [
   {
    "photo": "own:Francesco, the front on the port seen from the sea across the quay car park (photo sent by the contributor)",
-   "note": "the composition of the front: two wings of three floors and a central block of four under an overhanging slab, the window columns (pairs near the block, single wider windows at the ends), the white pilasters and cornice band, the greige ground floor band, the five travertine pilasters, the air conditioners, the garage door, the radio masts and the stairs' box on the roof; the floor levels scaled from it on the LiDAR heights"
+   "note": "the composition of the front: two wings of three floors and a central block of four under an overhanging slab, the window columns (pairs near the block, single wider windows at the ends), the white pilasters and cornice band, the greige ground floor band, the five travertine pilasters, the air conditioners, the garage door, the radio masts and the stairs' box on the roof; the floor levels scaled from it on the LiDAR heights; at its right edge the annexe: the white concrete frame and fascia, the red brick bands, the ribbon windows of its two floors, the grey tower and the white box on its roof"
   },
   {
    "photo": "own:Francesco, the entrance from the south-east, an older photo (photo sent by the contributor)",

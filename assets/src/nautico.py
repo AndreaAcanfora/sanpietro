@@ -28,10 +28,11 @@ entrance from the south-east):
   it, the gate between two rendered pillars in front of the entrance (the zebra crossing leads to it).
 The back, on the school's courtyard, is in no photo: it is drawn like the front (the same wings, block, band and
 windows), without the entrance: windows instead of the doors, no lettering, no flags, no fence.
-The rest of the school's block around the courtyard (the arm along the canal, the north wing on the street and the
-annexe beside the slab) is in no photo either: it is drawn, as the contributor asked, in the pattern and the colours
-of the front, on the LiDAR's plans and heights (see "the other wings"). The annexe's real front on the port, at the
-right edge of the photo from the sea, is white with red brick; here it follows the wings like the rest.
+The rest of the school's block around the courtyard (the arm along the canal and the north wing on the street) is in
+no photo either: it is drawn, as the contributor asked, in the pattern and the colours of the front, on the LiDAR's
+plans and heights (see "the other wings"). The annexe beside the slab, at the right edge of the photo from the sea,
+is drawn as the photo shows it: a white concrete frame with red brick bands and ribbon windows, a grey tower on its
+roof (facade_annex).
 
 Model frame: x along the front from south to north, y up, z out of the front towards the port (yaw 1.975), origin
 on the ground at the entrance, on the line of the DBGT front.
@@ -213,6 +214,53 @@ def tex_pv(n=256) -> Image.Image:
     return img
 
 
+def tex_brick(n=512, seed=31) -> Image.Image:
+    """The annexe's red brick (photo 1): 1 m square, 16 courses of 25 cm bricks in running bond, light mortar."""
+    rng = np.random.default_rng(seed)
+    img = np.zeros((n, n, 3))
+    img[:] = (186, 176, 160)                                    # mortar
+    ch, bw, joint = n // 16, n // 4, 4
+    for r in range(16):
+        off = (bw // 2) * (r % 2)
+        for k in range(-1, 5):
+            x0, x1 = k * bw + off + joint // 2, (k + 1) * bw + off - joint // 2
+            y0, y1 = r * ch + joint // 2, (r + 1) * ch - joint // 2
+            col = np.array((172, 84, 54)) * rng.uniform(0.88, 1.06) + rng.normal(0, 4, 3)
+            xs = np.arange(max(x0, 0), min(x1, n))
+            img[y0:y1, xs] = col
+            if x0 < 0:                                          # the brick that wraps round the tile's edge
+                img[y0:y1, n + x0:] = col
+            if x1 > n:
+                img[y0:y1, :x1 - n] = col
+    img *= 1 + _fbm(n, seed + 3)[..., None] * 0.05
+    return _jpeg(Image.fromarray(np.clip(img, 0, 255).astype(np.uint8)))
+
+
+RIBBON = 2.4                        # the ribbon windows' texture repeats every 2.4 m: a wide pane and two narrow ones
+
+
+def tex_ribbon(w=1024, h=512) -> Image.Image:
+    """The annexe's ribbon windows (photo 1), one strip of 1.5 m a floor: the upper half the first floor's (blue
+    glass, blinds down), the lower half the ground floor's (pale glass); white frames, a wide and two narrow panes
+    every 2.4 m."""
+    img = Image.new("RGB", (w, h), (236, 236, 230))
+    d = ImageDraw.Draw(img)
+    px = w / RIBBON
+    for half, base in ((0, (96, 156, 214)), (1, (178, 192, 202))):
+        y0, y1 = half * h // 2 + 12, (half + 1) * h // 2 - 12
+        for a, b in ((0.04, 1.17), (1.23, 1.77), (1.83, 2.36)):
+            x0, x1 = int(a * px), int(b * px)
+            rng = np.random.default_rng(7 + half * 10 + x0)
+            pane = np.zeros((y1 - y0, x1 - x0, 3))
+            pane[:] = base
+            pane *= 1 + (np.sin(np.arange(x1 - x0) / 3.0) * 0.03)[None, :, None]       # the blinds' slats
+            pane *= (1 - np.linspace(0, 0.18, y1 - y0))[:, None, None]
+            pane += rng.normal(0, 3, pane.shape)
+            img.paste(Image.fromarray(np.clip(pane, 0, 255).astype(np.uint8)), (x0, y0))
+        d.rectangle([0, y1 - 26, w, y1 - 22], fill=(236, 236, 230))                    # the low transom
+    return _jpeg(img, 90)
+
+
 # the window atlas: 8 narrow slots (256 x 512) on the top row, 4 wide ones (400 x 512) and the garage door below
 ATLAS_W, ATLAS_H = 2048, 1024
 NARROW = {k: (256 * k, 0, 256 * (k + 1), 512) for k in range(8)}
@@ -388,7 +436,8 @@ def _m(name, rgb, rough=0.85, metal=0.0, tex=None, double=False, mask=False, cut
 BLUE = (194, 212, 232)              # the walls (photos: a pale sky blue)
 GREIGE = (176, 158, 144)            # the ground floor band
 CREAM = (230, 225, 212)             # the panels between the travertine pilasters
-TILE = {"blue": 3.0, "greige": 3.0, "cream": 3.0, "trav": 1.0, "roof": 2.0, "stone": 2.0}
+TILE = {"blue": 3.0, "greige": 3.0, "cream": 3.0, "trav": 1.0, "roof": 2.0, "stone": 2.0, "brick": 1.0,
+        "concrete": 3.0}
 
 
 def materials() -> dict[str, PBRMaterial]:
@@ -411,11 +460,15 @@ def materials() -> dict[str, PBRMaterial]:
         "dark": _m("dark", (40, 42, 44), 0.6, 0.2),
         "pv": _m("pv", None, 0.25, 0.3, tex=tex_pv()),
         "plaque": _m("plaque", (240, 238, 232), 0.4),
+        "brick": _m("brick", None, 0.9, tex=tex_brick()),
+        "ribbon": _m("ribbon", None, 0.35, tex=tex_ribbon()),
+        "concrete": _m("concrete", None, 0.95, tex=tex_plaster((132, 128, 122), seed=29, amount=0.05, blotch=0.06)),
     }
 
 
 # ------------------------------------------------------------------------------------------------- builder
-TEXTURED = {"blue", "greige", "cream", "trav", "roof", "windows", "letters", "stone", "rail", "flags", "pv"}
+TEXTURED = {"blue", "greige", "cream", "trav", "roof", "windows", "letters", "stone", "rail", "flags", "pv", "brick",
+            "ribbon", "concrete"}
 
 
 def planar_uv(mm: trimesh.Trimesh, name: str):
@@ -776,14 +829,16 @@ def roof_things(b: B):
 #   its west end (16 m deep, 7.5 m wide) and a one-floor room beside it (6-7, 4.6 m); at its east end it takes in
 #   the slab's back as far as the notch (the slab is 12.4 m deep there);
 # - the north wing on the street and the annexe beside the slab: two floors, the roof at 9.4-9.6 (8.3 m), 10.5 m
-#   deep, 40 m from the port road to the next building to the west.
+#   deep, 40 m from the port road to the next building to the west; the annexe, as far back as the slab's back, in
+#   its own white and red brick (photo 1), its fascia at 8.0 m.
 # The ends against the next buildings are blind; the walls the wings share with the slab, and with the courtyard's
 # red-roofed building, are not drawn.
 class Block:
-    def __init__(self, name, ring, floors, corn, top, roof, blind=(), shared=(), doors=()):
+    def __init__(self, name, ring, floors, corn, top, roof, blind=(), shared=(), doors=(), style="wing"):
         self.name, self.ring, self.floors = name, [tuple(map(float, p)) for p in ring], floors
         self.corn, self.top, self.roof = corn, top, roof
         self.blind, self.shared, self.doors = set(blind), set(shared), set(doors)
+        self.style = style
 
     def kind(self, i: int) -> str:
         return "shared" if i in self.shared else "blind" if i in self.blind else "windows"
@@ -795,9 +850,13 @@ ARM = Block("the arm along the canal",
             floors=3, corn=CORN, top=12.15, roof=11.75, blind=(0, 4), shared=(8,), doors=(7,))
 ROOM = Block("the one-floor room at the arm's west end", [(23.72, -37.10), (30.0, -37.03), (29.94, -43.95), (24.12, -39.22)],
              floors=1, corn=3.85, top=4.6, roof=4.2, shared=(0, 2))
-NORTH = Block("the north wing and the annexe", [(XN, ZF), (43.3, ZF), (58.83, -37.11), (49.13, -41.14), (36.12, ZB), (XN, ZB)],
-              floors=2, corn=7.30, top=8.30, roof=7.85, blind=(2,), shared=(5,), doors=(3,))
-BLOCKS = (ARM, ROOM, NORTH)
+# the annexe: the north wing's end on the port road, as far back as the slab's back (its lighter roof on the
+# orthophoto), in its own dress (photo 1): see facade_annex
+ANNEX = Block("the annexe", [(XN, ZF), (43.3, ZF), (47.49, ZB), (36.12, ZB), (XN, ZB)],
+              floors=2, corn=6.30, top=8.0, roof=7.6, shared=(2, 4), style="annex")
+NORTH = Block("the north wing", [(47.49, ZB), (58.83, -37.11), (49.13, -41.14), (36.12, ZB)],
+              floors=2, corn=7.30, top=8.30, roof=7.85, blind=(1,), shared=(3,), doors=(2,))
+BLOCKS = (ARM, ROOM, ANNEX, NORTH)
 BAY = 4.45                          # a window pair every 4.45 m, as on the wings (11.2, 15.75, 20.2)
 
 
@@ -813,13 +872,19 @@ def bays(length: float):
     return [(k + 0.5) * w for k in range(n)], True, w
 
 
+def _ext(k: float, depth: float) -> float:
+    """how far a band standing depth out of the wall reaches past an outer corner (k = 1 / tan(half its angle))"""
+    return depth * k + 0.01 if k else 0.0
+
+
 def facade(blk: Block, length: float, kind: str, rng, ends: tuple[float, float], strips: tuple[bool, bool],
            door: bool = False) -> B:
     """One face of a wing, built straight along x from 0 to length with its face at z = ZF looking to +z (as the
     front on the port): the greige band, the light blue walls, the white cornice band, pilasters every two bays,
     white strips at the building's corners, windows in pairs on every floor, glass doors in the middle of a face on
-    the courtyard, air conditioners here and there. ends: how far the cornice reaches past each end (to close an
-    outer corner); strips: whether each end is a corner of the building; door: glass doors in the middle bay."""
+    the courtyard, air conditioners here and there. ends: 1 / tan(half the angle) at an outer corner of the
+    building, 0 elsewhere (_ext: how far the cornice reaches past the end to close the corner); strips: whether each
+    end is a corner of the building; door: glass doors in the middle bay."""
     b = B()
     ops: list[Opening] = []
     centres, pairs, w = bays(length) if kind == "windows" else ([], False, length)
@@ -834,7 +899,7 @@ def facade(blk: Block, length: float, kind: str, rng, ends: tuple[float, float],
                 ops.append(Opening(x, 1.0, FL[fl] + SILL, FL[fl] + HEAD, NARROW[_pick(rng, NARROW_KINDS, rail)]))
     wall(b, 1, "greige", 0.0, length, -0.5, BAND, ops)
     wall(b, 1, "blue", 0.0, length, BAND, blk.corn, ops)
-    fbox(b, "white", 1, -ends[0], length + ends[1], blk.corn, blk.top, -T, 0.1)
+    fbox(b, "white", 1, -_ext(ends[0], 0.1), length + _ext(ends[1], 0.1), blk.corn, blk.top, -T, 0.1)
     if pairs and len(centres) >= 4:
         for k in range(2, len(centres) - 1, 2):
             x = k * w
@@ -889,10 +954,13 @@ def wings(b: B):
                 nb = (i - 1) % n if v == i else j          # the wing's other face at that corner
                 ang, convex = turn(v)
                 corner = convex and kinds[nb] != "shared"
-                ends.append(0.1 / math.tan(ang / 2) + 0.01 if corner else 0.0)
+                ends.append(1 / math.tan(ang / 2) if corner else 0.0)
                 strips.append(corner)
-            local = facade(blk, length, kinds[i], np.random.default_rng(seed + i), tuple(ends), tuple(strips),
-                           door=i in blk.doors)
+            if blk.style == "annex":
+                local = facade_annex(length, tuple(ends))
+            else:
+                local = facade(blk, length, kinds[i], np.random.default_rng(seed + i), tuple(ends), tuple(strips),
+                               door=i in blk.doors)
             M = np.array([[t[0], 0, nrm[0], p[0] - ZF * nrm[0]],
                           [0, 1, 0, 0],
                           [t[1], 0, nrm[1], p[1] - ZF * nrm[1]],
@@ -916,6 +984,41 @@ def wings(b: B):
     # a few air conditioners on the arm's roof
     for x, z in ((-12.0, -18.0), (-9.5, -20.0), (6.0, -33.0), (14.0, -40.5)):
         b.box("ac", x - 0.45, x + 0.45, ARM.roof, ARM.roof + 0.7, z - 0.35, z + 0.35)
+    # on the annexe's roof, against the slab's end (photo 1, over its fascia): the grey concrete tower of the stairs
+    # with a slit window, as high as the slab, and a lower white box beside it
+    tz0, tz1 = -5.0, -1.2
+    b.box("concrete", XN, XN + 2.35, ANNEX.roof - 0.05, 12.2, tz0, tz1)
+    b.box("dark", XN + 0.85, XN + 1.1, 8.1, 9.75, tz1, tz1 + 0.02)
+    b.box("white", XN + 2.35, XN + 3.55, ANNEX.roof - 0.05, 11.1, tz0 + 1.0, tz1 - 0.3)
+    b.box("coping", XN + 2.3, XN + 3.6, 11.1, 11.2, tz0 + 0.95, tz1 - 0.25)
+
+
+ANNEX_BRICK = ((-0.5, 1.45), (2.95, 4.80))           # the red brick bands (photo 1, scaled on the slab's floors)
+ANNEX_RIBBON = ((1.45, 2.95, 0.0, 0.5), (4.80, 6.30, 0.5, 1.0))   # the ribbon windows: y0, y1, v0, v1 in tex_ribbon
+
+
+def facade_annex(length: float, ends: tuple[float, float]) -> B:
+    """One face of the annexe, built like facade (along x, its face at z = ZF looking to +z), in its own dress
+    (photo 1, the right edge): a white concrete frame, its pillars at the ends and about every 4.2 m, the red brick
+    bands and the ribbon windows of the two floors between them, set back in the brick; on top a white beam, the
+    white fascia and its deeper top edge."""
+    b = B()
+    n = max(1, round(length / 4.2))
+    w = length / n
+    pillars = [min(max(k * w, 0.15), length - 0.15) for k in range(n + 1)]
+    for y0, y1 in ANNEX_BRICK:
+        fbox(b, "brick", 1, 0.0, length, y0, y1, -T, 0.0)
+    for y0, y1, v0, v1 in ANNEX_RIBBON:
+        for xa, xb in zip(pillars, pillars[1:]):
+            xa, xb = xa + 0.15, xb - 0.15
+            fquad(b, "ribbon", 1, xa, xb, y0, y1, -0.12, (xa / RIBBON, v0, xb / RIBBON, v1))
+            fbox(b, "white", 1, xa, xb, y0 - 0.05, y0, -0.12, 0.04)                 # the sill
+    for x in pillars:
+        fbox(b, "white", 1, x - 0.15, x + 0.15, -0.5, ANNEX.corn, -T, 0.12)
+    fbox(b, "white", 1, -_ext(ends[0], 0.08), length + _ext(ends[1], 0.08), ANNEX.corn, 6.65, -T, 0.08)
+    fbox(b, "white", 1, -_ext(ends[0], 0.22), length + _ext(ends[1], 0.22), 6.65, 7.5, -T, 0.22)
+    fbox(b, "white", 1, -_ext(ends[0], 0.35), length + _ext(ends[1], 0.35), 7.5, ANNEX.top, -T, 0.35)
+    return b
 
 
 # ------------------------------------------------------------------------------------------------- the fence
@@ -1011,7 +1114,9 @@ SOURCES = [
      "note": "the composition of the front: two wings of three floors and a central block of four under an overhanging slab, "
              "the window columns (pairs near the block, single wider windows at the ends), the white pilasters and cornice "
              "band, the greige ground floor band, the five travertine pilasters, the air conditioners, the garage door, "
-             "the radio masts and the stairs' box on the roof; the floor levels scaled from it on the LiDAR heights"},
+             "the radio masts and the stairs' box on the roof; the floor levels scaled from it on the LiDAR heights; at its right "
+             "edge the annexe: the white concrete frame and fascia, the red brick bands, the ribbon windows of its two "
+             "floors, the grey tower and the white box on its roof"},
     {"photo": "own:Francesco, the entrance from the south-east, an older photo (photo sent by the contributor)",
      "note": "the lettered band with the emblems and 'Carloforte', the glass doors with transoms, the plaques, the flags, "
              "the windows' railings, the fence: trachyte wall, coping, railing of bars, the rendered gate pillars"},
