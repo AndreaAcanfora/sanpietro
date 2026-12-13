@@ -64,6 +64,7 @@ LANE_Z = (-4.4, -1.2)
 # closer to the other, otherwise it stands over the planter row.
 FPERG_X = (-58.8, -46.7)
 FPERG_UNITS = [(-58.8, -53.9), (-52.8, -46.7)]  # two front tendoni, ornate lamp in the gap
+LAMP_X = (FPERG_UNITS[0][1] + FPERG_UNITS[1][0]) / 2  # ornate lamp post between them
 FPERG_Z = (-1.2, 2.8)
 PLANTER_Z = 3.45
 TENDONI = [
@@ -375,7 +376,10 @@ def build() -> Builder:
                     bx_final(shutter, hx, cy, hz, 0.55, 1.9, 0.05, yaw=yaw)
 
     # ------------------------------------------------------------ ground-floor bar
-    bx(pink, -56.5, 1.75, FRONT_Z + 0.07, 19.0, 3.5, 0.14)
+    # No separate ground-floor band: a pink box here stayed unmapped with
+    # the body (pink parts skip the facade mapping) and stood proud of
+    # the attached tendone's north end as a beige slab (owner photo).
+    # The facade skin behind carries the ground floor.
     # wide glazed openings + door, warm interior, posters, fairy lights
     for cx, w in ((-62.8, 3.4), (-58.2, 3.4), (-49.0, 3.2)):
         bx(dark, cx, 1.65, FRONT_Z + 0.16, w, 3.1, 0.1)
@@ -445,6 +449,10 @@ def build() -> Builder:
     pts = [(FPERG_UNITS[0][1] + 0.13, 2.5 - k * 0.16, FPERG_Z[0] + 0.02) for k in range(10)]
     pts = [(q[0] + 0.07 * math.sin(k * 2.2), q[1], q[2]) for k, q in enumerate(pts)]
     B.add(led_warm, tube(pts, 0.018, 5))
+    # ornate four-head piazza lamp post in the gap between the two front
+    # tendoni, rising through it above their roofs (owner photo/video);
+    # library model reused, no hero/generated lamp stands in the gap
+    P.place(B, library.lamp_piazza_four(), LAMP_X, 0.8)
 
     # ------------------------------------------------------------ furniture
     def moulded_chair(cx, cz, yaw, mat_name):
@@ -653,6 +661,7 @@ COLLIDE += [
     _box_poly(-46.9, -2.6, -45.5, -1.2, 0.8),                    # stone stack
     _box_poly(-58.2, 0.3, -57.2, 1.3, 0.85),                     # front tables
     _box_poly(-51.7, 0.3, -48.4, 1.3, 0.85),
+    _box_poly(LAMP_X - 0.35, 0.45, LAMP_X + 0.35, 1.15, 6.4),    # ornate lamp post
 ]
 for _tx, _tz in TABLES_GREY + TABLES_ROUND:
     COLLIDE.append(_box_poly(_tx - 0.5, _tz - 0.5, _tx + 0.5, _tz + 0.5, 0.85))
@@ -667,7 +676,8 @@ META = {
     "lights": [[map_pt(-50.2, -6.5)[0], 3.0, map_pt(-50.2, -6.5)[1]],
                [map_pt(-56.9, 0.8)[0], 3.0, map_pt(-56.9, 0.8)[1]],
                [map_pt(-49.7, 0.8)[0], 3.0, map_pt(-49.7, 0.8)[1]],
-               [map_pt(-46.3, -11.0)[0], 3.5, map_pt(-46.3, -11.0)[1]]],
+               [map_pt(-46.3, -11.0)[0], 3.5, map_pt(-46.3, -11.0)[1]],
+               [map_pt(LAMP_X, 0.8)[0], 5.2, map_pt(LAMP_X, 0.8)[1]]],
     "collide": COLLIDE,
     "sources": [
         {"photo": "survey:video by the repository owner, bar south of Via Garibaldi, 13 December 2026",
