@@ -41,6 +41,7 @@ import { detectTier, gpuName, storeChoice, storedChoice, TIER_NAMES, TierGuard, 
 import { Post } from './post';
 import { SkyEnvironment } from './skyenv';
 import { Cascades } from './cascades';
+import { ShadowReach } from './shadowreach';
 import { relief } from './relief';
 import { FpsCounter } from './fps';
 import { setupPauseMenu } from './pause-menu';
@@ -180,6 +181,10 @@ async function main() {
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.6;
   scene.add(sun, sun.target);
+  // shadows by distance (shadowreach.ts): small things cast theirs only near the camera. ?allshadows: every caster
+  const shadowReach = new ShadowReach();
+  shadowReach.enabled = !params.has('allshadows');
+  shadowReach.watch(scene);
 
   // time of day: the game's cycle (cycle.ts: an hour of day, ten minutes of sunset, an hour of night, ten of dawn)
   // unless ?time=HH.H
@@ -1350,6 +1355,7 @@ async function main() {
     underwater.hidden = below <= 0;
     sky.position.copy(camera.position);
     shotFx.update(dt);
+    shadowReach.update(dt, (topCam ?? camera).position);
     frameNo++;
     cascades?.update(sun, daynight.lightDir, topCam ?? camera);
     if (renderer.shadowMap.enabled && sun.castShadow && frameNo % 2 === 0) renderer.shadowMap.needsUpdate = true;

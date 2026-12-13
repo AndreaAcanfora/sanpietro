@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Decks } from '../src/decks';
 import * as THREE from 'three';
-import { modelLights, modelShapes, publishedModels, tileModelTextures, type PlacedModel } from '../src/models';
+import { distantCopy, modelLights, modelShapes, plainMaterial, publishedModels, tileModelTextures, type PlacedModel } from '../src/models';
 import { raiseAt } from '../src/terrain';
 
 const base: PlacedModel = { slug: 't', name: 't', x: 100, z: 200, y: 10, yaw: 0, scale: 1, author: 'a', license: 'CC0' };
@@ -106,5 +106,55 @@ describe('tileModelTextures', () => {
     tileModelTextures(mesh);
     expect(mat.map?.wrapS).toBe(THREE.RepeatWrapping);
     expect(mat.map?.wrapT).toBe(THREE.RepeatWrapping);
+  });
+});
+
+describe('distant copies of the models', () => {
+  const sphere = (m: THREE.Material, x: number) => { const s = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), m); s.position.x = x; return s; };
+
+  it('draws the plain parts with a few shared materials, their colours in the vertices; the rest as it was', async () => {
+    const scene = new THREE.Group();
+    const plain = [0xb33a2a, 0xe8d8b0, 0x2a5a8a, 0x6b6b6b].map((c, i) => sphere(new THREE.MeshStandardMaterial({ color: c, roughness: 0.8 }), i * 3));
+    const tex = new THREE.Texture(); tex.needsUpdate = true;
+    const textured = sphere(new THREE.MeshStandardMaterial({ map: tex }), 20);
+    const glass = sphere(new THREE.MeshStandardMaterial({ color: 0x223344, transparent: true, opacity: 0.4 }), 23);
+    const lamp = new THREE.MeshStandardMaterial({ name: 'lamp_light' }); lamp.onBeforeCompile = () => {};
+    const glowing = sphere(lamp, 26);
+    scene.add(...plain, textured, glass, glowing);
+    scene.updateMatrixWorld(true);
+    const lo = (await distantCopy(scene))!;
+    const meshes: THREE.Mesh[] = [];
+    lo.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh); });
+    const flat = meshes.filter((m) => (m.material as THREE.MeshStandardMaterial).vertexColors);
+    expect(flat).toHaveLength(1);                            // four colours, one draw call
+    expect(meshes).toHaveLength(4);                          // and the textured, the transparent, the glowing ones
+    expect(meshes.map((m) => m.material)).toEqual(expect.arrayContaining([textured.material, glass.material, lamp]));
+    // the red part's colour is in the merged mesh's vertices
+    const col = flat[0].geometry.getAttribute('color');
+    const red = new THREE.Color(0xb33a2a);
+    let found = false;
+    for (let i = 0; i < col.count && !found; i++) found = Math.abs(col.getX(i) - red.r) < 1e-6 && Math.abs(col.getY(i) - red.g) < 1e-6;
+    expect(found).toBe(true);
+    // the detailed model is untouched
+    expect(plain.every((p) => p.parent === scene && !p.geometry.getAttribute('color') && p.geometry.getAttribute('uv'))).toBe(true);
+  });
+
+  it('knows a plain material', () => {
+    expect(plainMaterial(new THREE.MeshStandardMaterial({ color: 0x808080 }))).toBe(true);
+    expect(plainMaterial(new THREE.MeshStandardMaterial({ emissive: 0xffc27a }))).toBe(false);
+    expect(plainMaterial(new THREE.MeshPhysicalMaterial())).toBe(false);
+    expect(plainMaterial(new THREE.MeshStandardMaterial({ transparent: true }))).toBe(false);
+  });
+
+  it('gives a small model a distant copy too when its plain parts go into fewer calls, and none when they do not', async () => {
+    const small = new THREE.Group();
+    small.add(...[0xb33a2a, 0xe8d8b0, 0x2a5a8a].map((c, i) => { const b = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ color: c })); b.position.x = i * 2; return b; }));
+    const lo = (await distantCopy(small))!;
+    expect(lo).toBeDefined();
+    let n = 0; lo.traverse((o) => { if ((o as THREE.Mesh).isMesh) n++; });
+    expect(n).toBe(1);
+    const one = new THREE.Group();
+    one.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ map: new THREE.Texture() })));
+    expect(await distantCopy(one)).toBeUndefined();
   });
 });
