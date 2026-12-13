@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { wallSegments } from '../src/details';
+import { hideTriangles, type HideRing } from '../src/buildings';
 import { Colliders } from '../src/colliders';
 
 /** a chunk of wall geometry as pipeline/build_details.py writes it: quads of four vertices,
@@ -55,5 +56,23 @@ describe('wallSegments', () => {
     expect(segs).toHaveLength(1);
     expect(segs[0]).toMatchObject({ x0: 0, z0: 5, x1: 3, z1: 5 });
     expect(segs[0].top).toBeCloseTo(10.6);
+  });
+});
+
+describe('walls under a model\'s hide box', () => {
+  it('drops the fence a model rebuilds, drawn and solid, and keeps the rest of the chunk', () => {
+    // two fence quads along x at z 5 in chunk 1_-2 (x 1000.., z -2000..): the first under the box of a model's gate
+    const g = chunk([face(5, 0.8, 2.1, 128),
+      { pts: [[10, 0.8, 5], [13, 0.8, 5], [13, 2.1, 5], [10, 2.1, 5]], kind: 128 }]);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', g.pos);
+    geo.setAttribute('color', g.col);
+    geo.setIndex(g.idx);
+    const box: HideRing = [[999, -1996], [1004, -1996], [1004, -1994], [999, -1994]];
+    expect(hideTriangles(geo, 1000, -2000, [box])).toBe(2);
+    const segs = wallSegments(geo.getAttribute('position') as THREE.BufferAttribute,
+      geo.getAttribute('color') as THREE.BufferAttribute, geo.getIndex(), 1000, -2000);
+    expect(segs).toHaveLength(1);
+    expect(segs[0]).toMatchObject({ x0: 1010, z0: -1995, x1: 1013, z1: -1995 });
   });
 });

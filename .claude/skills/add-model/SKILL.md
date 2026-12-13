@@ -34,8 +34,8 @@ Only the fields in `MODEL_FIELDS` (`pipeline/overrides.py`) are accepted; read t
   Measure the position on the 2022 orthophoto (`client/public/world/ortho/`) and the building outlines, not by eye.
 - **What it replaces**: `replaces` hides whole generated buildings by id; `"carve": true` cuts the model's `box`
   and `poly` outlines out of the generated blocks at the next world build (a house inside a block); `hide` (boxes
-  in the model's frame) hides the old geometry in the client until that build. Without them the old building shows
-  through the model.
+  in the model's frame) hides the old geometry in the client until that build, and the world's walls and fences
+  inside them for good (a fence the model rebuilds). Without them the old building shows through the model.
 - **Solid**: without `collide` the model is only a picture. `box`/`poly` walls with a `top`, `floor` platforms
   (one per step), `deck` floors above each other and stair flights, `bottom` for walls one walks under. See
   "Walking into models" in `docs/CONTRIBUTING.md`.

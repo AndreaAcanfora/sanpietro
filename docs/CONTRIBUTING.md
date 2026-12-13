@@ -208,7 +208,8 @@ A model that replaces a whole building can also hide it in the client meanwhile,
 `[x0, z0, x1, z1]` in the model's frame covering the replaced footprint. The generated building's geometry
 and collision outline inside them are dropped when the chunks load, so the old textured building does not
 show through the model (or block its doors) before the next world release. The Cine Teatro Cavallera does
-this for `EDIFC_89338`.
+this for `EDIFC_89338`. The world's walls, fences and hedges inside the boxes are dropped too, drawn and solid:
+a model that rebuilds a fence itself (the Istituto Nautico's wall, railing and gate) covers its line with a box.
 
 ### Old-town streets
 
