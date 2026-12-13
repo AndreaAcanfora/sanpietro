@@ -275,7 +275,7 @@ export function extraClips(model: THREE.Object3D): THREE.AnimationClip[] {
   }), (u) => [0.07 * sin(u), -0.055 + 0.03 * cos(2 * u), 0]), 2.4));
   // pedal (Danilo's spin bike): seated, leaning to the handlebar, legs circling opposite each other
   clips.push(buildClip(rest, 'emote_pedal', cycle(1.1, 12, (u) => ({
-    Spine02: [['x', 22]], Spine01: [['x', 10]], neck: [['x', -8]], Head: [['x', -6]],
+    Spine02: [['x', 34]], Spine01: [['x', 16]], neck: [['x', -14]], Head: [['x', -10]],   // leaned to the handlebar, hands on the grips
     ...arms(-62, -62, 14), LeftForeArm: [['x', -24]], RightForeArm: [['x', -24]],
     LeftUpLeg: [['x', -72 + 26 * sin(u)]], RightUpLeg: [['x', -72 - 26 * sin(u)]],
     LeftLeg: [['x', 78 - 30 * sin(u, 0.18)]], RightLeg: [['x', 78 + 30 * sin(u, 0.18)]],
