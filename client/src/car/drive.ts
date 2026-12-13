@@ -3,6 +3,7 @@ import { SMASH_AT, type CarHands } from '../anims';
 import type { Character } from '../character';
 import type { Player } from '../player';
 import { CarAudio } from './audio';
+import { ChaseCam } from './chase';
 import { CarFx } from './effects';
 import { carToWorld, type Fleet, type Moved, type Parked } from './fleet';
 import { CarHud } from './hud';
@@ -134,6 +135,8 @@ export class Driving {
   private gyroTilt = 0;
   private crank = { for: 1, fail: false, pause: 0 };
   private camYaw = 0; private orbit = 0; private orbitPitch = -0.12; private lastYaw = 0; private lastPitch = 0; private lookT = 99;
+  /** the camera behind the car while driving (chase.ts) */
+  private chase = new ChaseCam();
   private shake = 0;
   private lastImpact = 99;
   private hazardT = 0;
@@ -217,6 +220,8 @@ export class Driving {
     if (!this.car || this.step !== STEP.drive) return false;
     this.car.place(x, z, yaw, this.d.world);
     this.car.engine = 'on';
+    // straight behind the car at the start, not swinging round from where it was
+    this.camYaw = yaw; this.chase.reset(yaw, this.car.y);
     this.stopping = false;
     return true;
   }
@@ -454,7 +459,7 @@ export class Driving {
     if (this.ui.car) this.ui.car.hidden = true;
     this.d.player.riding = true;
     this.d.player.frozen = true;
-    this.camYaw = this.car.yaw; this.orbit = 0; this.camInit = false; this.side = side === 'l' ? -0.9 : 0.9; this.sideT = 0;
+    this.camYaw = this.car.yaw; this.orbit = 0; this.camInit = false; this.chase.reset(this.car.yaw, this.car.y); this.side = side === 'l' ? -0.9 : 0.9; this.sideT = 0;
     this.lastYaw = this.d.player.yaw; this.lastPitch = this.d.player.pitch;
     this.next();
   }
@@ -637,7 +642,7 @@ export class Driving {
     // drawn between the last two physics steps (physics.ts view): smooth at any frame rate
     const v = car.view(), cx = v.cx, cz = v.cz;
     // a two-wheeler rolls into its turns (its lean, left side down) instead of with the slope across
-    m.place(cx, v.y, cz, v.yaw, v.slopePitch, s.bike ? -v.lean : v.slopeRoll, v.leanPitch, v.leanRoll);
+    m.place(cx, v.y, cz, v.yaw, v.slopePitch, s.bike ? -v.lean : v.slopeRoll, v.leanPitch, v.leanRoll, v.heave);
     this.hazardT = Math.max(0, this.hazardT - dt);
     const wheelTurn = THREE.MathUtils.clamp(car.steer / 0.6, -1, 1) * 2.1;
     const r = rider(this.spec(s), this.hips(), this.step, this.t, this.way, car.vx);
@@ -807,14 +812,23 @@ export class Driving {
         this.side = best;
       }
     }
-    const cam = place(this.camYaw + this.orbit + (outside ? this.side : 0), outside ? this.side : 0);
+    let cam: THREE.Vector3;
+    if (outside) cam = place(this.camYaw + this.orbit + this.side, this.side);
+    else {
+      // seated: the chase camera (chase.ts), its heading where the car goes, springs on the distance and the height
+      const ch = this.chase.update(dt, { x: cx, y: v.y, z: cz, yaw: v.yaw, vx: car.vx, vy: car.vy, ax: car.ax, L: s.L, H: s.H,
+        orbit: this.orbit, pitch: this.orbitPitch });
+      look.copy(ch.look); cam = ch.pos.clone();
+      this.camYaw = ch.yaw;
+    }
     const t = free(cam);
     if (t < 1) cam.lerpVectors(look, cam, Math.max(0.12, t - 0.3 / Math.max(look.distanceTo(cam), 0.01)));
     const gmin = this.d.heightAt(cam.x, cam.z) + 0.4;
     if (cam.y < gmin) cam.y = gmin;
-    // smoothed (the switch from the body's camera, the steps of getting in)
+    // smoothed (the switch from the body's camera, the steps of getting in; while driving only a wall's pull, the
+    // chase camera has its own springs)
     if (!this.camInit) { this.camPos.copy(camera.position); this.camLook.copy(look); this.camInit = true; }
-    const k = this.driving && this.t > 1 ? 1 - Math.exp(-dt * 18) : 1 - Math.exp(-dt * 4);
+    const k = this.driving && this.t > 1 ? 1 - Math.exp(-dt * 30) : 1 - Math.exp(-dt * 4);
     this.camPos.lerp(cam, k); this.camLook.lerp(look, k);
     camera.position.copy(this.camPos);
     if (this.shake > 0.01) camera.position.add(new THREE.Vector3((Math.random() - 0.5), (Math.random() - 0.5), (Math.random() - 0.5)).multiplyScalar(this.shake * 0.25));

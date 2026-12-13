@@ -115,10 +115,11 @@ export class CarModel {
 
   /** place it: the car's middle on the ground at (x, y, z), yaw, the slope under it (rad, nose up; left side up) and
    * the lean on the springs (nose up; left side up) */
-  place(x: number, y: number, z: number, yaw: number, pitch = 0, roll = 0, leanPitch = 0, leanRoll = 0) {
+  place(x: number, y: number, z: number, yaw: number, pitch = 0, roll = 0, leanPitch = 0, leanRoll = 0, heave = 0) {
     this.root.position.set(x, y, z);
     this.root.rotation.set(pitch, yaw, -roll, 'YXZ');
     this.shell.rotation.set(leanPitch, 0, -leanRoll);
+    this.shell.position.y = this.spec.wheel_radius + heave;    // the body on its springs, the wheels on the ground
   }
 
   look(l: CarLook) {
