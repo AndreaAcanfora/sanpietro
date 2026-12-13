@@ -218,3 +218,15 @@ def test_no_cobble_strip_napoleone_partenope():
     # no cobble strip in front of Napoleone or Partenope
     src = (ROOT / "assets" / "src" / "partenope.py").read_text()
     assert "cobble_tex = stone_tex" in src and '"cobble_tex"' not in src
+
+
+def test_old_bank_palazzo_not_published():
+    # owner 2026-12-13, cache cleared: the whole old building was still there
+    # with collisions -- it was the separate via_garibaldi_palazzo_banca placed
+    # model (3408.4, -693) standing over the south half of the new palazzo,
+    # not the generated chunk or the hero facade mesh
+    from overrides import SUPERSEDED_MODELS, load_models
+    assert "via_garibaldi_palazzo_banca" in SUPERSEDED_MODELS
+    slugs = [m["slug"] for m in load_models()]
+    assert "via_garibaldi_palazzo_banca" not in slugs
+    assert "bar_napoleone_palazzo" in slugs

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Decks } from '../src/decks';
-import { modelLights, modelShapes, type PlacedModel } from '../src/models';
+import { modelLights, modelShapes, publishedModels, type PlacedModel } from '../src/models';
 import { raiseAt } from '../src/terrain';
 
 const base: PlacedModel = { slug: 't', name: 't', x: 100, z: 200, y: 10, yaw: 0, scale: 1, author: 'a', license: 'CC0' };
@@ -77,6 +77,14 @@ describe('model decks and raised walls', () => {
     d.set('m', decks);
     // model (2.5, 8) -> world (100 + 8, 200 - 2.5): half way up
     expect(d.floorAt(108, 197.5, 11.9)).toBeCloseTo(12);
+  });
+});
+
+describe('publishedModels', () => {
+  it('drops the old bank palazzo superseded by bar_napoleone_palazzo, geometry and collisions', () => {
+    const old: PlacedModel = { ...base, slug: 'via_garibaldi_palazzo_banca', collide: [{ box: [-7.4, -8, 7.4, 8], top: 15.8 }] };
+    const kept = publishedModels([old, { ...base, slug: 'bar_napoleone_palazzo' }]);
+    expect(kept.map((m) => m.slug)).toEqual(['bar_napoleone_palazzo']);
   });
 });
 

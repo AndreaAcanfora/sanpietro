@@ -32,6 +32,14 @@ export interface PlacedModel {
   clear_lamps?: number;
 }
 
+/** Models replaced by a newer model of the same building, never drawn or solid even if an
+ * older published models.json still lists them: via_garibaldi_palazzo_banca is the old bank
+ * palazzo, now the south half of bar_napoleone_palazzo, and stood whole, collisions and all,
+ * over the new palazzo (owner check 2026-12-13). Mirrors SUPERSEDED_MODELS in pipeline/overrides.py. */
+export const SUPERSEDED_MODELS = new Set(['via_garibaldi_palazzo_banca']);
+export const publishedModels = (models: PlacedModel[]): PlacedModel[] =>
+  models.filter((m) => !SUPERSEDED_MODELS.has(m.slug));
+
 /** The model's lamp lights in world coordinates (same transform as the collide shapes). */
 export function modelLights(m: PlacedModel): THREE.Vector3[] {
   const c = Math.cos(m.yaw), s = Math.sin(m.yaw), k = m.scale || 1;
@@ -182,7 +190,7 @@ export class Models {
   async init() {
     try {
       const r = await fetch(worldUrl(`${BASE}models.json`), { cache: 'no-cache' });
-      if (r.ok) this.models = await r.json();
+      if (r.ok) this.models = publishedModels(await r.json());
     } catch { /* no models yet */ }
   }
 

@@ -191,9 +191,19 @@ def load_building_overrides() -> dict[str, dict]:
     return out
 
 
+# Models replaced by a newer model of the same building: kept in the repo for their
+# survey, never published (geometry or collisions). via_garibaldi_palazzo_banca is the
+# old bank palazzo at the harbour corner, now the south half of bar_napoleone_palazzo;
+# publishing both stood the whole old building, with its collide box, over the new one
+# (owner check 2026-12-13, after clearing cache).
+SUPERSEDED_MODELS = {"via_garibaldi_palazzo_banca"}
+
+
 def load_models() -> list[dict]:
     out = []
     for p in sorted(MODELS.glob("*/model.json")):
+        if p.parent.name in SUPERSEDED_MODELS:
+            continue
         m = json.loads(p.read_text())
         m["slug"] = p.parent.name
         out.append(m)
