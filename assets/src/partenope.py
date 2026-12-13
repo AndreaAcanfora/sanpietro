@@ -1390,10 +1390,15 @@ META = {
                    + [[round(garibaldi_north_x(z) + 1.5, 2), z] for z in (GARIBALDI_INLAND_Z, -48.42, -34.24, -14.75, 0.0)]
                    + [_pt(-37.8, kerb_z(-37.8) + SETTS_OVERHANG),
                       _pt(-47.2, kerb_z(-47.2) + SETTS_OVERHANG)],
-                   # south/left strip of Via Garibaldi: hero cobble paving
-                   # showed through as a bugged texture beside the setts
-                   # (owner screenshot 2026-12-12); cut it the whole length
-                   [[-50.5, GARIBALDI_INLAND_Z], [-45.7, GARIBALDI_INLAND_Z],
+                   # south/left slab of Via Garibaldi (cubetti/gravel/basalt,
+                   # z 0..kerb): cut the hero paving under the slab only.
+                   # Cutting this strip the whole inland length left a hole
+                   # west of the building line where the model lays no paving:
+                   # hero and terrain discarded, the water showed through as
+                   # the pale-blue patch by the pergola (owner 2026-12-13).
+                   # Inland, the widened channel ring above already cuts
+                   # under the composite road strip.
+                   [[-50.5, 0.0], [-45.7, 0.0],
                     _pt(-45.7, kerb_z(-45.7) + SETTS_OVERHANG),
                     _pt(-50.5, kerb_z(-50.5) + SETTS_OVERHANG)]],
     "collide": _partenope_floors() + [

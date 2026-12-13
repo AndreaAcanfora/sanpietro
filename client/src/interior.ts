@@ -344,13 +344,34 @@ export function capreraBikeHands():
   return { left: [1.287, 1.23, 3.882], right: [1.287, 1.23, 3.698] };
 }
 
+export type CapreraExerciseId = 'rack' | 'pullup' | 'bike';
+export const EXERCISE = {
+  rack: { loads: [40, 60, 80, 100], target: 10 },
+  pullup: { loads: [0, 5, 10, 15, 20], target: 8 },
+  bike: { loads: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], target: 50 },
+} as const;
+export function capreraAdjustLoad(id: CapreraExerciseId, load: number, delta: number): number {
+  const loads = EXERCISE[id].loads as readonly number[];
+  const i = Math.max(0, loads.indexOf(load));
+  return loads[Math.min(loads.length - 1, Math.max(0, i + Math.sign(delta)))];
+}
+export function capreraExerciseStats(id: CapreraExerciseId, load: number, reps: number,
+  target: number, rpm = 0): { load: string; reps: string; done: boolean } {
+  const done = reps >= target;
+  return {
+    load: id === 'bike' ? `Liv. ${load}` : id === 'pullup' ? (load ? `Corpo +${load} kg` : 'Corpo libero') : `${load} kg`,
+    reps: id === 'bike' ? `${Math.floor(reps)}/${target} giri · ${Math.round(rpm)} rpm` : `${reps}/${target} rip.${done ? ' ✓' : ''}`,
+    done,
+  };
+}
+
 const local = (x: number, y: number, z: number) =>
   new THREE.Vector3(CAPRERA.origin[0] + x, CAPRERA.floorY + y, CAPRERA.origin[1] + z);
 
 /** the overlay effects group: built once, shown only while inside */
 function buildEffects(): {
   group: THREE.Group; tvCanvas: HTMLCanvasElement; flames: THREE.Mesh[];
-  flameLight: THREE.PointLight; mirrorLed: THREE.MeshStandardMaterial; barbell: THREE.Group;
+  flameLight: THREE.PointLight; mirrorLed: THREE.MeshStandardMaterial; barbell: THREE.Group; loadPlates: THREE.Mesh[];
 } {
   const group = new THREE.Group();
   group.visible = false;
@@ -450,6 +471,7 @@ function buildEffects(): {
   //    3.63,0.68, y 1.12, axis along x). Shown only while bench-pressing; the model's own
   //    barbell meshes are hidden meanwhile, so he really takes it off the supports and puts it back.
   const barbell = new THREE.Group();
+  const loadPlates: THREE.Mesh[] = [];
   const steel = new THREE.MeshStandardMaterial({ color: 0x8f979e, metalness: 0.85, roughness: 0.35 });
   const plateMat = new THREE.MeshStandardMaterial({ color: 0x1c1e22, roughness: 0.6 });
   const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 1.86, 12), steel);
@@ -466,13 +488,21 @@ function buildEffects(): {
       new THREE.MeshStandardMaterial({ color: 0xb02020, roughness: 0.5 }));
     rim.rotation.y = Math.PI / 2; rim.position.x = side * 0.76;
     barbell.add(rim);
+    // extra plates appear as the selected bench load rises: 60 kg base (bar + 2x20),
+    // then one smaller plate per side for 80 and another for 100; 40 hides the 20s' rims
+    for (const [k, r] of [[0, 0.19], [1, 0.155]] as const) {
+      const extra = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.055, 28), plateMat);
+      extra.rotation.z = Math.PI / 2; extra.position.x = side * (0.80 + k * 0.06);
+      extra.name = `loadPlate${k}`; extra.visible = false;
+      loadPlates.push(extra); barbell.add(extra);
+    }
   }
   barbell.position.copy(local(BENCH.rack[0], BENCH.rackY, BENCH.rack[1]));
   barbell.rotation.y = BENCH.barYaw;   // along the racked bar's real diagonal axis (D02)
   barbell.visible = false;
   group.add(barbell);
 
-  return { group, tvCanvas, flames, flameLight, mirrorLed, barbell };
+  return { group, tvCanvas, flames, flameLight, mirrorLed, barbell, loadPlates };
 }
 
 /** procedural ambient audio: a low room hum with soft gym clanks and a TV murmur, all WebAudio
@@ -539,6 +569,9 @@ class RoomAudio {
 export class CapreraInterior {
   inside = false;
   private prompt: HTMLDivElement;
+  private hud: HTMLDivElement;
+  private hudStats: HTMLDivElement;
+  private hudSig = '';
   private promptSig = '';
   private selectedId: string | null = null;   // chosen prompt when several overlap (sbarra/cyclette)
   private lights: THREE.PointLight[] = [];
@@ -552,6 +585,9 @@ export class CapreraInterior {
   private sofaFirst = false;  // seated view: false = see him on the sofa, true = his eyes towards the TV
   private pullT: number | null = null;   // seconds into the one pull-up the shoot button asked for
   private pullReps = 0;
+  private benchLoad = 60; private benchReps = 0; private benchTarget: number = EXERCISE.rack.target;
+  private pullLoad = 0; private pullTarget: number = EXERCISE.pullup.target;
+  private bikeLoad = 5; private bikeRevs = 0; private bikeTarget: number = EXERCISE.bike.target;
   private bikeRpm = 0;        // spin-bike cadence: shoot presses push it up, it coasts down
   private bikeAngle = 0;      // flywheel/crank angle, kept in step with the legs
   private bikeParts: { o: THREE.Object3D; m: THREE.Matrix4; cx: number; cy: number }[] = [];
@@ -580,6 +616,30 @@ export class CapreraInterior {
     for (const ev of ['pointerdown', 'mousedown', 'touchstart'] as const)
       this.prompt.addEventListener(ev, (e) => e.stopPropagation());
     document.body.appendChild(this.prompt);
+    // compact exercise HUD (Danilo: no long banner while training): small buttons on the
+    // right for execute/exit, load +/- and target +/-, with load and reps/target on top
+    this.hud = document.createElement('div');
+    this.hud.id = 'exercise-hud'; this.hud.hidden = true;
+    this.hudStats = document.createElement('div');
+    this.hudStats.className = 'stats';
+    const mk = (label: string, title: string, fn: () => void, cls = '') => {
+      const b = document.createElement('button');
+      b.textContent = label; b.title = title; b.className = cls;
+      b.addEventListener('click', (e) => { e.stopPropagation(); fn(); });
+      return b;
+    };
+    const row = (...els: HTMLElement[]) => {
+      const r = document.createElement('div'); r.className = 'row'; r.append(...els); return r;
+    };
+    this.hud.append(this.hudStats,
+      row(mk('−', 'Carico −', () => this.adjustLoad(-1)), mk('+', 'Carico +', () => this.adjustLoad(1))),
+      row(mk('◎', 'Esegui ripetizione / pedala', () => { this.action(); }, 'go'),
+        mk('✕', 'Esci dall\'esercizio', () => { void this.interact(); }, 'exit')),
+      row(mk('−', 'Ripetizioni obiettivo −', () => this.adjustTarget(-1)),
+        mk('+', 'Ripetizioni obiettivo +', () => this.adjustTarget(1))));
+    for (const ev of ['pointerdown', 'mousedown', 'touchstart'] as const)
+      this.hud.addEventListener(ev, (e) => e.stopPropagation());
+    document.body.appendChild(this.hud);
     d.scene.add(this.fx.group);
     // ceiling lights for the room (just under the 3 m ceiling; the
     // visible plafoniere in the model sit at these spots), created now
@@ -606,6 +666,8 @@ export class CapreraInterior {
         this.cycleChoice();
         return;
       }
+      if (this.inside && this.active && ['Equal', 'NumpadAdd'].includes(e.code)) { e.stopImmediatePropagation(); this.adjustLoad(1); return; }
+      if (this.inside && this.active && ['Minus', 'NumpadSubtract'].includes(e.code)) { e.stopImmediatePropagation(); this.adjustLoad(-1); return; }
       if (e.code !== 'KeyF') return;
       if (capreraNear(this.d.player.pos, this.inside) || (this.inside && (this.active || capreraSpot(this.d.player.pos)))) {
         e.stopImmediatePropagation();
@@ -729,7 +791,7 @@ export class CapreraInterior {
         if (this.repT !== null) {
           this.repT += dt;
           if (this.repT >= BENCH.cycle) {   // one repetition done: hold it over the chest again
-            this.repT = null;
+            this.repT = null; this.benchReps++;
             anim?.setEmote(12, Math.floor(Math.random() * 1_000_000), 0.79);
           }
         }
@@ -782,6 +844,7 @@ export class CapreraInterior {
       this.bikeRpm = capreraBikeCadence(this.bikeRpm, dt);
       if (this.d.character?.animator) this.d.character.animator.emoteSpeed = capreraPedalRate(this.bikeRpm);
       this.bikeAngle -= (this.bikeRpm / 60) * Math.PI * 2 * dt;
+      this.bikeRevs += (this.bikeRpm / 60) * dt;
       const rot = new THREE.Matrix4(), tmp = new THREE.Matrix4();
       for (const part of this.bikeParts) {
         rot.makeRotationZ(this.bikeAngle);
@@ -816,11 +879,11 @@ export class CapreraInterior {
       }));
     };
     if (this.inside && this.active?.activeLabel) {
-      const extra = this.active.id === 'pullup' && this.pullReps > 0 ? ` · trazioni: ${this.pullReps}`
-        : this.active.id === 'bike' ? ` · ${Math.round(this.bikeRpm / 5) * 5} rpm` : '';
-      render([{ id: this.active.id, html: `${key} ${this.active.activeLabel}${extra}`, selected: true }]);
+      render([]);   // no long banner while training (Danilo): compact right-side HUD instead
+      this.renderHud();
       return;
     }
+    this.hud.hidden = true; this.hudSig = '';
     const spots = this.inside ? capreraSpots(pos) : [];
     if (spots.length) {
       if (!spots.some((sp) => sp.id === this.selectedId)) this.selectedId = spots[0].id;
@@ -835,6 +898,46 @@ export class CapreraInterior {
     const near = capreraNear(pos, this.inside);
     render(near ? [{ id: 'door', selected: true,
       html: this.inside ? `${key} Esci in Via Caprera` : `${key} Entra in Via Caprera 51a` }] : []);
+  }
+
+  private exerciseState(): { id: CapreraExerciseId; load: number; reps: number; target: number } | null {
+    if (this.active?.id === 'rack') return { id: 'rack', load: this.benchLoad, reps: this.benchReps, target: this.benchTarget };
+    if (this.active?.id === 'pullup') return { id: 'pullup', load: this.pullLoad, reps: this.pullReps, target: this.pullTarget };
+    if (this.active?.id === 'bike') return { id: 'bike', load: this.bikeLoad, reps: this.bikeRevs, target: this.bikeTarget };
+    return null;
+  }
+  private adjustLoad(delta: number): void {
+    const st = this.exerciseState(); if (!st) return;
+    const load = capreraAdjustLoad(st.id, st.load, delta);
+    if (st.id === 'rack') { this.benchLoad = load; this.applyBenchLoad(); }
+    if (st.id === 'pullup') this.pullLoad = load;
+    if (st.id === 'bike') this.bikeLoad = load;
+    this.hudSig = '';
+  }
+  private adjustTarget(delta: number): void {
+    const st = this.exerciseState(); if (!st) return;
+    const step = st.id === 'bike' ? 10 : 1;
+    const next = Math.min(st.id === 'bike' ? 200 : 30, Math.max(step, st.target + delta * step));
+    if (st.id === 'rack') this.benchTarget = next;
+    if (st.id === 'pullup') this.pullTarget = next;
+    if (st.id === 'bike') this.bikeTarget = next;
+    this.hudSig = '';
+  }
+  private applyBenchLoad(): void {
+    const extras = this.benchLoad >= 100 ? 2 : this.benchLoad >= 80 ? 1 : 0;
+    for (const plate of this.fx.loadPlates)
+      plate.visible = Number(plate.name.slice(-1)) < extras;
+  }
+  private renderHud(): void {
+    const st = this.exerciseState();
+    this.hud.hidden = false;
+    const html = st ? (() => { const s = capreraExerciseStats(st.id, st.load, st.reps, st.target, this.bikeRpm);
+      return `<b>${s.load}</b><span>${s.reps}</span>`; })()
+      : '<b>Divano</b><span>◎ vista · ✕ alzati</span>';
+    if (html !== this.hudSig) { this.hudSig = html; this.hudStats.innerHTML = html; }
+    // load/target rows only make sense for the exercises, not the sofa
+    for (const row of [this.hud.children[1], this.hud.children[3]] as HTMLElement[])
+      row.style.display = st ? '' : 'none';
   }
 
   /** start/stop using the sofa, rack or bike: pose + seated lock, F again to get up cleanly */
@@ -852,7 +955,7 @@ export class CapreraInterior {
       // bench press: hide the model's bar/plates, show the animated one on the supports, lie
       // supine centred on the bench gripping it (emote_bench_hold); update() unracks over the
       // chest and the shoot button presses one repetition at a time. Camera orbits freely
-      this.rackT = 0; this.repT = null; this.rerackT = -1;
+      this.rackT = 0; this.repT = null; this.rerackT = -1; this.benchReps = 0; this.applyBenchLoad();
       this.d.player.yaw = spot.use.heading + Math.PI / 2 + 0.5; this.d.player.pitch = -0.16;   // foot-west diagonal (see capreraCamPose)
       this.hiddenBar = [];
       this.d.models.group.traverse((o) => {
@@ -873,7 +976,7 @@ export class CapreraInterior {
       // climb on and start from a standstill: presses build the cadence, it coasts when he stops.
       // The model's flywheel/cranks/pedals turn with the legs (their baked matrices, spun about
       // the crank centre 1.54,0.45 / flywheel centre 1.21,0.45 in the model's own coordinates)
-      this.bikeRpm = 0; this.bikeAngle = 0; this.bikeParts = [];
+      this.bikeRpm = 0; this.bikeAngle = 0; this.bikeRevs = 0; this.bikeParts = [];
       this.d.player.yaw = ACTIVITY_VIEW.bike.yaw; this.d.player.pitch = ACTIVITY_VIEW.bike.pitch;
       this.d.models.group.traverse((o) => {
         if (/^C03_(volano|pedivella|pedale)/.test(o.name)) {
@@ -925,6 +1028,7 @@ export class CapreraInterior {
     if (!this.inside || !this.active) return false;
     if (this.active.id === 'rack') {
       if (this.rerackT < 0 && this.rackT >= BENCH.out && this.repT === null) {
+        if (this.benchReps >= this.benchTarget) this.benchReps = 0;   // set complete: start a new one
         this.repT = 0;
         this.d.character?.animator?.setEmote(11, Math.floor(Math.random() * 1_000_000));
       }
@@ -932,13 +1036,14 @@ export class CapreraInterior {
     }
     if (this.active.id === 'pullup') {
       if (this.pullT === null) {
+        if (this.pullReps >= this.pullTarget) this.pullReps = 0;
         this.pullT = 0;
         this.d.character?.animator?.setEmote(10, Math.floor(Math.random() * 1_000_000));
       }
       return true;
     }
     if (this.active.id === 'bike') {
-      this.bikeRpm = capreraBikeCadence(this.bikeRpm, 0, 1);   // one press: pedal harder
+      this.bikeRpm = capreraBikeCadence(this.bikeRpm, 0, 0.7 + this.bikeLoad * 0.06);   // press: pedal harder, resistance level counts
       return true;
     }
     if (this.active.id === 'sofa') {
