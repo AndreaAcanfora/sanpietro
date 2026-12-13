@@ -195,7 +195,7 @@ def test_napoleone_original_shape_and_height():
     assert x0 <= -39.5 and x1 >= -14.1 and z0 <= -15.9 and z1 >= 2.4
     assert x0 > -48.9 and z0 > -27.9  # rear/south-west originals stay visible
     poly = napoleone.META["collide"][0]["poly"]
-    assert poly == [[-39.3, 0.4], [-15.2, 0.4], [-15.2, -15.6], [-39.3, -15.6]]
+    assert poly == [[-39.3, 0.4], [-14.07, 0.43], [-16.24, -15.88], [-42.98, -15.6]]  # Garibaldi wall slanted to adjoining building (2026-12-13)
     assert not hasattr(napoleone, "FOOT")  # no whole-block footprint
     # the median-nose sign pole read as a lamp pole in the road: gone
     hero = json.loads((ROOT / "pipeline" / "heroes" / "piazza_carlo_emanuele.json").read_text())
@@ -229,3 +229,40 @@ def test_old_bank_palazzo_not_published():
     slugs = [m["slug"] for m in load_models()]
     assert "via_garibaldi_palazzo_banca" not in slugs
     assert "bar_napoleone_palazzo" in slugs
+
+
+def test_porcile_wall_aligned_with_partenope():
+    # owner 2026-12-13 (photo in Via Porcile): move the palazzo wall in
+    # Via Porcile, it must align with the other building. The original
+    # generated wall line is (-14.07, 0.43) -> (-16.24, -15.88) in this
+    # frame (collide outline), rear corner flush with the building behind;
+    # across the street the Partenope south wall is (-9.33, 0.02) ->
+    # (-10.60, -11.63). Near-parallel: street width stays near-uniform
+    # instead of tapering against the old straight x=-15.2 wall.
+    assert napoleone.PORCILE_WALL == ((-14.07, 0.43), (-16.24, -15.88))
+    part_slope = (-10.60 + 9.33) / (-11.63 - 0.02)
+    assert abs(napoleone.PORCILE_SLOPE - part_slope) < 0.03
+    def part_x(z):
+        return -9.33 + part_slope * (z - 0.02)
+    widths = [part_x(z) - napoleone.porcile_wall_x(z) for z in (0.0, -4.0, -8.0, -11.63)]
+    assert max(widths) - min(widths) < 0.45, widths
+    assert napoleone.porcile_wall_x(-15.88) == -16.24  # flush with rear building corner
+
+
+def test_napoleone_garibaldi_wall_aligned():
+    # owner 2026-12-13 (photo in Via Garibaldi): align the wall on the other
+    # side too. South wall on the slanted line from the front corner to the
+    # adjoining original building's corner (-42.79, -14.75 in this frame,
+    # published collide outline), near-parallel to the Mercato Civico wall
+    # opposite ((-48.37,-12.24) to (-55.09,-32.67), slope 0.329), so Via
+    # Garibaldi keeps a near-uniform width instead of tapering.
+    assert napoleone.GARIBALDI_WALL == ((-39.3, 0.4), (-42.79, -14.75))
+    assert abs(napoleone.GARIBALDI_SLOPE - 0.329) < 0.11
+    poly = napoleone.META["collide"][0]["poly"]
+    assert poly[0] == [-39.3, 0.4] and poly[3] == [-42.98, -15.6]
+    # road width to the Mercato wall line varies far less than with the old
+    # straight x=-39.3 wall
+    def mercato_x(z):
+        return -48.37 + 0.329 * (z + 12.24)
+    widths = [napoleone.garibaldi_wall_x(z) - mercato_x(z) for z in (0.0, -7.5, -14.75)]
+    assert max(widths) - min(widths) < 1.6

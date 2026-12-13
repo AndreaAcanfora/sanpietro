@@ -33,8 +33,9 @@ def test_partenope_position():
     # the promenade slab is a walkable floor (no sinking into the step) and stops short of the street
     floors = [c["floor"] for c in partenope.META["collide"] if "floor" in c]
     # south of Garibaldi only the uniform sidewalk slab floor (owner
-    # 2026-12-12: random texture strip there), nothing further south
-    assert floors and all(f[0] >= -50.5 for f in floors)
+    # 2026-12-12: random texture strip there); inland the Garibaldi channel
+    # itself shifts south to x~-62.6 at z=-56 (wall-following strip)
+    assert floors and all(f[0] >= -65.0 for f in floors)
     assert any(f[0] == -50.5 and f[2] == -45.7 for f in floors)
     # the generated palazzo underneath is hidden (no old building/texture overlapping)
     assert partenope.META["hide"]
@@ -55,21 +56,26 @@ def test_partenope_position():
     # kerb z = 17.5 + 0.0752 x, so the pavement deepens from Via Garibaldi to Partenope
     assert partenope.KERB_SLOPE == 0.0752
     assert abs(partenope.kerb_z(-45.7) - 14.06) < 0.01     # Via Garibaldi mouth
-    assert abs(partenope.kerb_z(-15.2) - 16.36) < 0.01     # north end of Bar Napoleone
+    assert abs(partenope.CROSSING_Z - partenope.kerb_z(-8.8)) < 1e-9  # sidewalk east corner on the crossing line (owner 2026-12-13)
     assert partenope.kerb_z(0.0) == 17.5                    # Partenope centre
     assert partenope.META["ground_cut"] == [
         [[-8.8, 0.0], [13.5, 0.0], [13.5, 4.9], [24.2, 4.9],
          [24.2, round(partenope.kerb_z(24.2), 2)], [-8.8, round(partenope.kerb_z(-8.8), 2)]],
-        [[-15.2, 0.0], [-8.8, 0.0],
-         [-8.8, round(partenope.kerb_z(-8.8) + partenope.SETTS_OVERHANG, 2)],
-         [-15.2, round(partenope.kerb_z(-15.2) + partenope.SETTS_OVERHANG, 2)]],
-        [[-39.3, 0.4], [-15.2, 0.4], [-15.2, round(partenope.kerb_z(-15.2), 2)],
+        [[-14.07, 0.0], [-8.8, 0.0],
+         [-8.8, round(partenope.CROSSING_Z, 2)],
+         [-14.07, round(partenope.CROSSING_Z, 2)]],
+        [[-39.3, 0.4], [-14.07, 0.4], [-14.07, round(partenope.CROSSING_Z, 2)],
          [-39.3, round(partenope.kerb_z(-39.3), 2)]],
-        # Garibaldi cut widened 1.5 m past both edges (grey triangular
-        # terrain patches poked in along the edges, owner aerial 2026-12-12)
-        [[-47.2, -56.0], [-37.8, -56.0],
-         [-37.8, round(partenope.kerb_z(-37.8) + partenope.SETTS_OVERHANG, 2)],
-         [-47.2, round(partenope.kerb_z(-47.2) + partenope.SETTS_OVERHANG, 2)]],
+        # Garibaldi cut follows the wall-to-wall channel, widened 1.5 m
+        # past both walls (grey triangular terrain patches poked in along
+        # the edges, owner aerial 2026-12-12; strip must touch the right
+        # building, owner top screenshot 2026-12-13)
+        [[round(partenope.garibaldi_south_x(z) - 1.5, 2), z]
+         for z in (0.0, -12.24, -32.67, -52.47, -56.0)]
+        + [[round(partenope.garibaldi_north_x(z) + 1.5, 2), z]
+           for z in (-56.0, -48.42, -34.24, -14.75, 0.0)]
+        + [[-37.8, round(partenope.kerb_z(-37.8) + partenope.SETTS_OVERHANG, 2)],
+           [-47.2, round(partenope.kerb_z(-47.2) + partenope.SETTS_OVERHANG, 2)]],
         # south/left strip of Via Garibaldi, cut the whole inland length
         [[-50.5, -56.0], [-45.7, -56.0],
          [-45.7, round(partenope.kerb_z(-45.7) + partenope.SETTS_OVERHANG, 2)],
@@ -78,12 +84,14 @@ def test_partenope_position():
     # dropped-kerb ramps at the zebra ends (owner correction 2026-12-12: "la strada è sopra
     # il marciapiede, deve essere allo stesso livello di via Cavour"); the setts keep the
     # full 6.4 m width between the buildings from the building line (z=0) to the harbour
-    assert partenope.ROAD_TOP == -0.26 and partenope.SLAB_TOP == 0.06
+    assert partenope.ROAD_TOP == -0.26 and partenope.SLAB_TOP == -0.14
     # the setts reach Corso Cavour and run 1.2 m past the slanted kerb line, flush
     # into the asphalt: no hero gravel strip at the mouth end (owner audit), and
     # not protruding further (owner 2026-12-12: "la strada ora sporge troppo")
-    assert partenope.ROAD_TOP < partenope.SLAB_TOP - 0.25
-    assert {"floor": [-15.2, 0.0, -8.8,
+    # sidewalk only 12 cm above the road, like the one to the left -- not a
+    # raised platform (owner screenshot 2026-12-13)
+    assert partenope.SLAB_TOP - partenope.ROAD_TOP == 0.12
+    assert {"floor": [-14.07, 0.0, -8.8,
                       round(partenope.kerb_z(-8.8) + partenope.SETTS_OVERHANG, 2)],
             "h": partenope.ROAD_TOP} in partenope.META["collide"]
     # stepped slab floors follow the trapezoid: no floor reaches past the kerb by
@@ -92,12 +100,13 @@ def test_partenope_position():
                    if "floor" in c and c["h"] == partenope.SLAB_TOP]
     assert slab_floors
     for f in slab_floors:
-        assert f[3] <= partenope.kerb_z(f[2]) + 0.1
-    assert max(f[3] for f in slab_floors if f[2] <= -15.2) < 16.5
+        assert f[3] <= max(partenope.kerb_z(f[2]), partenope.CROSSING_Z) + 0.1
+    # Napoleone sidewalk corner reaches the crossing line at the incrocio
+    assert max(f[3] for f in slab_floors if f[2] <= -14.07) == round(partenope.CROSSING_Z, 2)
     assert max(f[3] for f in slab_floors if f[0] >= 13.5) > 18.5
     assert {"deck": [-8.8, 4.9, -7.5, 9.1], "y": [partenope.ROAD_TOP, partenope.SLAB_TOP],
             "along": "x"} in partenope.META["collide"]
-    assert {"deck": [-16.5, 4.9, -15.2, 9.1], "y": [0.02, partenope.ROAD_TOP],
+    assert {"deck": [-15.37, 4.9, -14.07, 9.1], "y": [partenope.SLAB_TOP, partenope.ROAD_TOP],
             "along": "x"} in partenope.META["collide"]
     assert any(f[0] == -7.5 and f[1] == 0.0 and f[3] > 16.9 for f in floors)
     # palm planter grass sits proud of the white rim, never coplanar with it (owner
@@ -117,9 +126,9 @@ def test_partenope_position():
     assert all(abs((bx - sx) - 0.6) < 1e-9 for sx, bx in zip(partenope.SMALL_TREE_CENTRES_X, partenope.BIG_TREE_CENTRES_X))
     assert partenope.SMALL_TREE_CENTRES_X[0] - 0.85 > partenope.ZEBRA_ROAD_X[1]
     assert partenope.BIG_TREE_CENTRES_X[0] - 1.1 > partenope.ZEBRA_ROAD_X[1]
-    beds = [c["box"] for c in partenope.META["collide"] if c.get("top") == 0.22]
+    beds = [c["box"] for c in partenope.META["collide"] if c.get("top") == 0.1 and c["box"][1] > 15]
     assert beds == [[round(x - 0.85, 2), 15.05, round(x + 0.85, 2), 16.75] for x in partenope.SMALL_TREE_CENTRES_X]
-    assert [c["box"] for c in partenope.META["collide"] if c.get("top") == 0.3] == [
+    assert [c["box"] for c in partenope.META["collide"] if c.get("top") == 0.1 and c["box"][1] < 15] == [
         [round(x - 1.1, 2), 12.3, round(x + 1.1, 2), 14.5]
         for x in partenope.BIG_TREE_CENTRES_X + partenope.NAPOLEONE_BIG_TREE_CENTRES_X]
     # black slatted iron benches facing the sea, with collision (owner photo); the left
@@ -129,7 +138,7 @@ def test_partenope_position():
     assert partenope.LEFT_BENCH_CENTRE == (
         (partenope.BIG_TREE_CENTRES_X[0] + partenope.BIG_TREE_CENTRES_X[1]) / 2,
         partenope.BIG_TREE_CENTRE_Z)
-    assert [c["box"] for c in partenope.META["collide"] if c.get("top") == 0.95] == [
+    assert [c["box"] for c in partenope.META["collide"] if c.get("top") == 0.75] == [
         [-4.95, 13.0, -3.05, 13.8], [9.65, 12.3, 11.55, 13.1]]
     assert any(f[0] == -38.0 and f[1] == 0.4 for f in floors)
     # Napoleone pavement full depth facade->cobbles (owner 2026-12-12, right of Via
@@ -138,18 +147,18 @@ def test_partenope_position():
     assert partenope.NAPOLEONE_PAVEMENT_Z0 == 0.4
     assert partenope.RAMP_Z[0] < partenope.ZEBRA_CENTRE_Z - partenope.ZEBRA_BAR_LENGTH / 2
     assert partenope.RAMP_Z[1] > partenope.ZEBRA_CENTRE_Z + partenope.ZEBRA_BAR_LENGTH / 2
-    assert {"floor": [-39.3, 0.4, -38.0, 4.9], "h": 0.06} in partenope.META["collide"]
+    assert {"floor": [-39.3, 0.4, -38.0, 4.9], "h": -0.14} in partenope.META["collide"]
     assert any(f[0] == -39.3 and f[1] == 9.1 and f[3] < 14.7 for f in floors)
     # every zebra bar lies wholly on the 6.4 m sanpietrini carriageway, with a margin from
     # both edges, and its length stays on the setts too (owner correction 2026-12-12: the
     # stripes ran out onto the slab/asphalt)
     road_x0, road_x1 = partenope.ZEBRA_ROAD_X
-    assert (road_x0, road_x1) == (-15.2, -8.8)
+    assert (road_x0, road_x1) == (-14.07, -8.8)  # sidewalk on palazzo corner line to the crossing (owner 2026-12-13)
     for xc in partenope.ZEBRA_BAR_CENTRES_X:
-        assert xc - partenope.ZEBRA_BAR_WIDTH / 2 >= road_x0 + 0.4
-        assert xc + partenope.ZEBRA_BAR_WIDTH / 2 <= road_x1 - 0.4
+        assert xc - partenope.ZEBRA_BAR_WIDTH / 2 >= road_x0 + 0.15
+        assert xc + partenope.ZEBRA_BAR_WIDTH / 2 <= road_x1 - 0.15
     assert partenope.ZEBRA_CENTRE_Z - partenope.ZEBRA_BAR_LENGTH / 2 > 0.0
-    assert partenope.ZEBRA_CENTRE_Z + partenope.ZEBRA_BAR_LENGTH / 2 < partenope.kerb_z(-15.2)
+    assert partenope.ZEBRA_CENTRE_Z + partenope.ZEBRA_BAR_LENGTH / 2 < partenope.CROSSING_Z
     # the two palms are centred as a pair along the terrace frontage and shifted south/left
     # (owner corrections 2026-12-12): quarter/three-quarter points, equal end margins, pair
     # centre = frontage centre, planters wholly inside the frontage and clear of the crossing
@@ -186,7 +195,7 @@ def test_partenope_position():
     # slab pavement on the Napoleone side only -- NO sidewalk slab south/left of the
     # road (owner 2026-12-12: "a sinistra della strada di sinistra c'è un
     # marciapiede, levalo"), no tree in the road
-    assert partenope.NAPOLEONE_PAVEMENT_X == (-39.3, -15.2)
+    assert partenope.NAPOLEONE_PAVEMENT_X == (-39.3, -14.07)
     assert partenope.NAPOLEONE_BIG_TREE_CENTRES_X == (-37.0, -31.0, -25.0, -19.0)
     row = sorted(partenope.NAPOLEONE_BIG_TREE_CENTRES_X + partenope.BIG_TREE_CENTRES_X)
     assert [b - a for a, b in zip(row, row[1:])] == [6.0, 6.0, 6.0, 12.0, 6.0, 6.0]  # 12 = Porcile gap
@@ -200,16 +209,31 @@ def test_partenope_position():
     # stone-slab edges, continued uniform the full length alongside the
     # building on the right to where it ends (z=-56)
     assert partenope.GARIBALDI_INLAND_Z == -56.0
-    assert partenope.GARIBALDI_EDGE == 1.1
+    assert partenope.GARIBALDI_EDGE == 1.0 and partenope.GARIBALDI_KERB == 0.15
+    # centro-storico composite up to the palazzo corner (owner 2026-12-13):
+    # porphyry pavement + granite kerb photo textures, fan cubetti centre
+    psrc_g = (ROOT / "assets" / "src" / "partenope.py").read_text()
+    assert "porfido_marciapiede_p" in psrc_g and "cordolo_granito_p" in psrc_g
+    assert "sanpietrini_fan_p" in psrc_g and "fan_sanpietrini_texture" in psrc_g
     # deck in flights following the measured DTM profile, proud of the
     # terrain the whole way (owner aerial 2026-12-12: grey asphalt triangles
     # poked through the old 0.38 profile inland); carve/cut widened past
     # both edges for the same reason
     assert partenope.GARIBALDI_INLAND_TOP >= 0.6
-    decks = [c for c in partenope.META["collide"] if c.get("deck", [0])[0] == -45.7]
-    assert len(decks) == 4 and decks[0]["y"][0] == partenope.GARIBALDI_INLAND_TOP
-    assert {"floor": [-47.2, -56.0, -37.8, 0.0], "h": partenope.ROAD_TOP} in partenope.META["collide"]
-    assert any(min(pt[0] for pt in cut) == -47.2 and min(pt[1] for pt in cut) == -56.0
+    # strip follows the road shape wall to wall (owner top screenshot
+    # 2026-12-13: it did not touch the building on the right): channel
+    # shifts south inland, width stays ~6.3-6.7 m the whole length
+    for z in (0.0, -12.24, -20.0, -34.24, -48.42, -56.0):
+        w = partenope.garibaldi_north_x(z) - partenope.garibaldi_south_x(z)
+        assert 6.1 < w < 6.8, (z, w)
+    assert partenope.garibaldi_north_x(-56.0) < -55.0
+    assert partenope.garibaldi_south_x(-56.0) < -62.0
+    decks = [c for c in partenope.META["collide"]
+             if c.get("deck") and c["deck"][3] <= 0.0 and c["deck"][1] >= -56.0
+             and c.get("along") == "z"]
+    assert len(decks) == 14
+    assert max(d["y"][0] for d in decks) == partenope.GARIBALDI_INLAND_TOP
+    assert any(min(pt[0] for pt in cut) < -63.0 and min(pt[1] for pt in cut) == -56.0
                for cut in partenope.META["ground_cut"])
     assert any(min(pt[1] for pt in cut) == -56.0 for cut in partenope.META["ground_cut"])
     assert not hasattr(partenope, "GARIBALDI_SOUTH_PAVEMENT_X")
@@ -220,8 +244,8 @@ def test_partenope_position():
     assert "piazza_cubetti" in psrc and "piazza_gravel" in psrc
     assert "piazza_basalt" in psrc and "piazza_basalt_dark" in psrc
     assert "kerb_z(gx0) - 5.1" in psrc and "kerb_z(gx0) - 1.6" in psrc
-    assert all(c.get("floor", [0])[0] >= -50.5 for c in partenope.META["collide"])
-    assert all(min(pt[0] for pt in cut) >= -50.5 for cut in partenope.META["ground_cut"])
+    assert all(c.get("floor", [0])[0] >= -65.0 for c in partenope.META["collide"])
+    assert all(min(pt[0] for pt in cut) >= -65.0 for cut in partenope.META["ground_cut"])
     assert {"deck": [-39.3, 4.9, -38.0, 9.1], "y": [partenope.ROAD_TOP, partenope.SLAB_TOP],
             "along": "x"} in partenope.META["collide"]
     gx0, gx1 = partenope.GARIBALDI_ROAD_X

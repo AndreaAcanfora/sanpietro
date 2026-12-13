@@ -14,6 +14,31 @@ export type Op =
   | { k: 'restore'; key: string }              // undo a removal
   | { k: 'add'; a: Added };                    // place a new object
 
+/**
+ * A lamp pole standing in the Corso Cavour carriageway / scooter bay in
+ * front of Bar Napoleone-Partenope (owner photos 2026-12-13, cache cleared,
+ * pole still there): every published source was audited clean -- model GLBs,
+ * hero.json props, lamps.bin -- so a surviving pole can only arrive through
+ * the shared editor state (an added/moved object, kept on the server and
+ * immune to cache clearing) or an old hero release. Local frame of the
+ * Partenope model (origin 3429.2,-721, yaw 1.23): lx along the frontage,
+ * lz east from the facade; the kerb/scooter bay sits at lz ~13-19.
+ */
+/** the carriageway / scooter-bay rectangle itself, whatever stands in it */
+export function napoleoneScooterBay(x: number, z: number): boolean {
+  const dx = x - 3429.2, dz = z + 721.0;
+  const lx = Math.cos(1.23) * dx - Math.sin(1.23) * dz;
+  const lz = Math.sin(1.23) * dx + Math.cos(1.23) * dz;
+  return lx > -48 && lx < 12 && lz > 11 && lz < 22;
+}
+
+export function napoleoneRoadLamp(asset: string, x: number, z: number): boolean {
+  // 'lampione' is the island generated lamp's editor asset name; sign_* are
+  // the other tall thin poles a shared-state edit can stand in the bay
+  if (!asset.startsWith('lamp_') && asset !== 'lampione' && !asset.startsWith('sign_')) return false;
+  return napoleoneScooterBay(x, z);
+}
+
 export const emptyEdits = (): Edits => ({ removed: [], moved: {}, added: [] });
 
 const KEY = /^[\w:.,\-]{1,80}$/;

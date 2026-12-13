@@ -5,7 +5,7 @@ import { libraryAsset } from './props';
 import { BASE, worldUrl } from './world';
 import { lampLight, type IslandLamps } from './daynight';
 import type { Ground } from './player';
-import { applyOp, emptyEdits, inverse, type Edits, type Op, type Pose } from './edits';
+import { applyOp, emptyEdits, inverse, napoleoneRoadLamp, napoleoneScooterBay, type Edits, type Op, type Pose } from './edits';
 import { esc, type Carry, type Sync } from './sync';
 
 /** One movable thing: a library asset (Object3D) or an island street lamp (instance of the lamp InstancedMesh). */
@@ -209,7 +209,19 @@ export class Editor {
   }
   private setPose(it: Item, p: Pose, visible = true) {
     this.shown.delete(it.key);                       // moved by hand: applyItem must redo it next time
-    if (it.obj) { it.obj.position.set(p.x, p.y, p.z); it.obj.rotation.y = p.yaw; it.obj.visible = visible; }
+    // a tall thin object in the Napoleone scooter bay is a pole in the road
+    // whatever its asset is called (owner photo 2026-12-13)
+    if (visible && it.obj && napoleoneScooterBay(p.x, p.z)) {
+      if (!it.local) {
+        const o = it.obj, pos = o.position.clone(), yaw = o.rotation.y;
+        o.position.set(0, 0, 0); o.rotation.y = 0; o.updateMatrixWorld(true);
+        it.local = new THREE.Box3().setFromObject(o);
+        o.position.copy(pos); o.rotation.y = yaw; o.updateMatrixWorld(true);
+      }
+      const s = it.local.getSize(new THREE.Vector3());
+      if (s.y > 2.2 && s.x < 3.5 && s.z < 3.5) visible = false;
+    }
+    if (it.obj) { it.obj.position.set(p.x, p.y, p.z); it.obj.rotation.y = p.yaw; it.obj.visible = visible; it.obj.userData.editorHidden = !visible; }
     else this.lamps!.set(it.lamp!, p.x, p.y, p.z, p.yaw, visible);
     this.collide(it, p, visible);
   }
@@ -273,7 +285,8 @@ export class Editor {
   private applyItem(it: Item, removed?: Set<string>) {
     if (it.added) return;
     const p = this.edits.moved[it.key] ?? it.orig;
-    const vis = removed ? !removed.has(it.key) : !this.edits.removed.includes(it.key);
+    const vis = (removed ? !removed.has(it.key) : !this.edits.removed.includes(it.key))
+      && !napoleoneRoadLamp(it.asset, p.x, p.z);
     const sig = `${p.x},${p.y},${p.z},${p.yaw},${vis}`;
     if (this.shown.get(it.key) === sig) return;
     this.setPose(it, p, vis);
@@ -283,11 +296,12 @@ export class Editor {
   private applyAll() {
     const removed = new Set(this.edits.removed);
     for (const it of this.items.values()) this.applyItem(it, removed);
-    const want = new Set(this.edits.added.map((a) => a.id));
+    const added = this.edits.added.filter((a) => !napoleoneRoadLamp(a.asset, a.x, a.z));
+    const want = new Set(added.map((a) => a.id));
     for (const it of [...this.items.values()]) {
       if (it.added && !want.has(it.key)) { this.group.remove(it.obj!); this.items.delete(it.key); }
     }
-    for (const a of this.edits.added) {
+    for (const a of added) {
       const it = this.items.get(a.id);
       if (it) { this.setPose(it, a); continue; }
       const placeholder: Item = { key: a.id, asset: a.asset, added: true, orig: a };

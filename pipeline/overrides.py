@@ -73,7 +73,8 @@ MODEL_FIELDS = {
     "scale": "uniform scale, default 1", "replaces": "building ids hidden by this model",
     "hide": "optional list of boxes [x0, z0, x1, z1] in the model's frame: generated building geometry and "
             "collision outlines inside them are hidden by the client, for a replaced building that is still "
-            "in the published world until the next world release",
+            "in the published world until the next world release; so are the world's walls and fences, for "
+            "one the model rebuilds itself",
     "ground_cut": "optional list of outlines [[x, z], ...] in the model's frame where the hero ground paving "
                   "is not drawn: the model has laid its own paving there, and the old surface, which follows "
                   "the DTM, would poke through the model's flat slab",
@@ -389,7 +390,7 @@ def validate_roads(o: dict) -> list[str]:
 GENERATED_MODELS = {"fontana_piazza", "faro_capo_sandalo", "via_solferino_palazzo_rosa", "via_caprera_51a",
                     "via_caprera_51a_interno", "via_porcile_arredi",
                     "le_colonne", "cineteatro_cavallera", "pizzeria_partenope", "bar_napoleone_palazzo",
-                    "hotel_riviera"}   # built from code/photos at publish time
+                    "hotel_riviera", "istituto_nautico"}   # built from code/photos at publish time
 
 
 def build_generated_models() -> None:
@@ -457,6 +458,13 @@ def build_generated_models() -> None:
     napoleone = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(napoleone)
     napoleone.build_glbs()
+    # the Istituto Tecnico Nautico on the port road, likewise from code (assets/src/nautico.py writes model.glb and
+    # model.json)
+    nautico_src = MODELS.parent / "src" / "nautico.py"
+    spec = importlib.util.spec_from_file_location("nautico", nautico_src)
+    nautico = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(nautico)
+    nautico.main()
 
 
 def validate_parking(o: dict) -> list[str]:

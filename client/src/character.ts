@@ -45,6 +45,7 @@ export class Character {
    *  every frame, so easing from camera.position would restart inside the character each frame
    *  and the activity view would never pull back (Danilo's screenshot: torso filling the shot) */
   private activityPos: THREE.Vector3 | null = null;
+  private lastActivityCam: CapreraCam = null;   // mode change: snap framed, never lerp through a wall
   private shoulder = 0.45;
   private baseFov: number;
   /** the pistol in the right hand */
@@ -140,6 +141,7 @@ export class Character {
     const fov = aimed ? this.baseFov * 0.72 : this.indoor ? this.baseFov * 1.06 : this.baseFov;
     if (Math.abs(this.camera.fov - fov) > 0.01) { this.camera.fov += (fov - this.camera.fov) * kz; this.camera.updateProjectionMatrix(); }
     if (this.activityCam === 'sofaFirst') {
+      this.lastActivityCam = 'sofaFirst'; this.activityPos = null;
       // his seated eyes towards the TV; mouse/arrows still look around from there
       const pose = capreraCamPose('sofaFirst', p.pos, this.activityHeading);
       this.camera.position.set(...pose.cam);
@@ -150,8 +152,9 @@ export class Character {
     if (this.activityCam) {
       // whole character in shot from in front-side inside the room (Danilo), easing into the
       // frame from the stored position (see activityPos), never from the eyes player.update set
+      if (this.lastActivityCam !== this.activityCam) { this.activityPos = null; this.lastActivityCam = this.activityCam; }
       const pose = capreraCamPose(this.activityCam, p.pos, this.activityHeading,
-        this.activityCam === 'sofa' || this.activityCam === 'bench' ? { yaw: p.yaw, pitch: p.pitch } : undefined);
+        { yaw: p.yaw, pitch: p.pitch });   // movable view seated/mounted (Danilo), sector-clamped in interior.ts
       const cam = new THREE.Vector3(...pose.cam);
       if (this.indoor) cam.y = Math.min(cam.y, this.indoorCeilingY - 0.25);
       if (!this.activityPos) this.activityPos = cam.clone();   // first frame: already framed whole
@@ -160,7 +163,7 @@ export class Character {
       this.camera.lookAt(new THREE.Vector3(...pose.target));
       return;
     }
-    this.activityPos = null;
+    this.activityPos = null; this.lastActivityCam = null;
     this.camDist += (camDistFor(this.indoor, aimed, this.dead) - this.camDist) * kz;
     this.shoulder += ((aimed ? 0.72 : this.indoor ? 0.32 : 0.45) - this.shoulder) * kz;
     // camera: orbit behind the shoulders, a little to the right, never under the ground

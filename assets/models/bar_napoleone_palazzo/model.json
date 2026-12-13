@@ -26,24 +26,24 @@
       1.4
     ],
     [
-      -14.25,
+      -13.35,
       3.78,
       -1.2
     ],
     [
-      -14.25,
+      -14.2,
       3.78,
       -7.5
     ],
     [
-      -40.25,
+      -40.6,
       3.78,
-      -1.2
+      -1.0
     ],
     [
-      -40.25,
+      -42.05,
       3.78,
-      -7.5
+      -7.3
     ]
   ],
   "collide": [
@@ -54,15 +54,15 @@
           0.4
         ],
         [
-          -15.2,
-          0.4
+          -14.07,
+          0.43
         ],
         [
-          -15.2,
-          -15.6
+          -16.24,
+          -15.88
         ],
         [
-          -39.3,
+          -42.98,
           -15.6
         ]
       ],
@@ -183,7 +183,7 @@
         -26.95,
         1.45
       ],
-      "top": 2.2
+      "top": 2.0
     },
     {
       "box": [
@@ -192,7 +192,7 @@
         -15.2,
         10.05
       ],
-      "top": 1.2
+      "top": 1.0
     },
     {
       "box": [
@@ -201,16 +201,16 @@
         -30.15,
         7.25
       ],
-      "top": 1.2
+      "top": 1.0
     },
     {
       "box": [
-        -15.05,
+        -15.3,
         1.8,
-        -14.45,
+        -14.07,
         9.9
       ],
-      "top": 0.9
+      "top": 0.7
     },
     {
       "box": [
@@ -219,7 +219,7 @@
         -27.0,
         13.65
       ],
-      "top": 0.55
+      "top": 0.35
     },
     {
       "box": [
@@ -242,7 +242,7 @@
     },
     {
       "photo": "osm:Corso Cavour, Carloforte, between Via Garibaldi and Via Vittorio Porcile",
-      "note": "front line x -39.3..-15.2 in the Partenope model frame (origin 3429.2,-721, yaw 1.23); pavement, setts and ficus row are the pizzeria_partenope model"
+      "note": "front line x -39.3..-14.07 in the Partenope model frame (origin 3429.2,-721, yaw 1.23), Via Porcile wall on the original slanted line (-14.07,0.43)-(-16.24,-15.88) aligned with the Partenope south wall across the street (owner 2026-12-13), Via Garibaldi wall on the slanted line (-39.3,0.4)-(-42.79,-14.75) attached to the adjoining building and near-parallel to the Mercato Civico wall opposite (owner 2026-12-13); pavement, setts and ficus row are the pizzeria_partenope model"
     }
   ],
   "license": "CC BY-SA 4.0",
