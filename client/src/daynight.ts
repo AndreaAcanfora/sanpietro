@@ -163,7 +163,10 @@ export class DayNight {
       this.sun.color.set(0x9fb4e8);
       this.sun.intensity = moonI;
     }
-    this.sun.castShadow = this.sun.intensity > 0.25;
+    // shadows fade out with the light that casts them (a dim sun at dusk, a faint moon): their strength, not
+    // castShadow. Turning castShadow off and on changed the shader of every lit material in the scene: at each dusk
+    // and dawn all of them were compiled again in one frame (57 programs, measured), the game stopped for a moment
+    this.sun.shadow.intensity = smooth(0.18, 0.32, this.sun.intensity);
     this.hemi.color.copy(keyed(el, HEMI_SKY, mixColor));
     this.hemi.groundColor.copy(HEMI_GROUND_NIGHT).lerp(HEMI_GROUND_DAY, light);
     this.hemi.intensity = THREE.MathUtils.lerp(0.28, 2.1, smooth(-8, 12, el));
