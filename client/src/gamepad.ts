@@ -539,14 +539,20 @@ export class Gamepads {
 export function mountPadSettings(el: HTMLElement, pads: Gamepads) {
   const s = pads.settings;
   el.innerHTML = `
-    <h2>🎮 Controller e volante</h2>
-    <label>Sensibilità sterzo <input type="range" data-k="steerSensitivity" min="0.4" max="1.8" step="0.05" value="${s.steerSensitivity}"></label>
-    <label>Zona morta stick <input type="range" data-k="stickDeadzone" min="0" max="0.4" step="0.01" value="${s.stickDeadzone}"></label>
-    <label>Zona morta volante <input type="range" data-k="wheelDeadzone" min="0" max="0.2" step="0.01" value="${s.wheelDeadzone}"></label>
-    <label><input type="checkbox" data-k="invertY" ${s.invertY ? 'checked' : ''}> Inverti asse Y camera</label>
-    <label><input type="checkbox" data-k="invertPedals" ${s.invertPedals ? 'checked' : ''}> Inverti pedali</label>
-    <label><input type="checkbox" data-k="swapPedals" ${s.swapPedals ? 'checked' : ''}> Scambia acceleratore e freno</label>
-    <label><input type="checkbox" data-k="rumble" ${s.rumble ? 'checked' : ''}> Vibrazione (urti e freno a mano)</label>
+    <h2>Impostazioni</h2>
+    <div class="pad-cols">
+      <div><h3>Controller</h3>
+        <label>Zona morta stick <input type="range" data-k="stickDeadzone" min="0" max="0.4" step="0.01" value="${s.stickDeadzone}"></label>
+        <label><input type="checkbox" data-k="invertY" ${s.invertY ? 'checked' : ''}> Inverti asse Y camera</label>
+        <label><input type="checkbox" data-k="rumble" ${s.rumble ? 'checked' : ''}> Vibrazione (urti e freno a mano)</label>
+      </div>
+      <div><h3>Volante e pedali</h3>
+        <label>Sensibilità sterzo <input type="range" data-k="steerSensitivity" min="0.4" max="1.8" step="0.05" value="${s.steerSensitivity}"></label>
+        <label>Zona morta volante <input type="range" data-k="wheelDeadzone" min="0" max="0.2" step="0.01" value="${s.wheelDeadzone}"></label>
+        <label><input type="checkbox" data-k="invertPedals" ${s.invertPedals ? 'checked' : ''}> Inverti pedali</label>
+        <label><input type="checkbox" data-k="swapPedals" ${s.swapPedals ? 'checked' : ''}> Scambia acceleratore e freno</label>
+      </div>
+    </div>
     <button type="button" data-calibrate>Calibra pedali (a riposo)</button>
     <p class="hint" data-pad-status></p>
     <p class="hint">Collega il dispositivo e premi un pulsante per farlo riconoscere dal browser. Controller PS5 (DualSense): cavo USB-C o Bluetooth (tieni premuti Create + PS finché la barra lampeggia, poi associalo nelle impostazioni Bluetooth del PC) — nessuna app da scaricare, meglio Chrome o Edge. Tasti: ✕ salta/freno a mano, ○ tuffati/scendi, □ sali e scendi dall’auto, △ visuale, L2 mira/freno, R2 spara/gas, L1 ricarica, R1 o L3 corri, Create mappa, Options pausa, R3 volo, D-pad su autopilot, giù microfono.</p>`;
