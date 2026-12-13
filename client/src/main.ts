@@ -1,5 +1,7 @@
 import { propInstances } from './instances';
 import { pumpUploads } from './texload';
+import { DESKTOP_BUDGET, PHONE_BUDGET, Warmup } from './warmup';
+import { see } from './drawhook';
 import * as THREE from 'three';
 import { useRenderer } from './gltf';
 import { Sky } from 'three/addons/objects/Sky.js';
@@ -1235,6 +1237,13 @@ async function main() {
     }, 20000);
   }
 
+  // the GPU made ready for what has not been drawn yet, a few ms a frame (warmup.ts): shaders, textures and geometry
+  // of everything that arrives in the scene, before a turn of the camera brings it into view. ?nowarm: off, to compare
+  const warmup = new Warmup(renderer, coarse ? PHONE_BUDGET : DESKTOP_BUDGET);
+  warmup.enabled = !params.has('nowarm');
+  warmup.watch(scene, () => topCam ?? camera, { offscreen: () => !!post, see, alternates: () => lampLights.all });
+  warmup.watch(gunplay.vmScene, () => gunplay.vmCam);
+
   let lastPending = -1;
   const underwater = document.createElement('div');
   underwater.id = 'underwater'; underwater.hidden = true;
@@ -1247,6 +1256,7 @@ async function main() {
     const t = timer.getElapsed();
     propInstances.update(dt, camera.position);
     pumpUploads(renderer, 4);                 // terrain textures to the GPU, ~4 ms a frame (texload.ts)
+    warmup.pump(dt);                          // shaders, textures, geometry of what is not drawn yet (warmup.ts)
     const pad = gamepads?.update();
     if (pad) {
       player.padStick = pad.move;
@@ -1323,7 +1333,6 @@ async function main() {
     sun.target.position.set(fx, fy, fz);
     const ld = daynight.lightDir;
     sun.position.set(fx + ld.x * 600, fy + Math.max(ld.y, 0.05) * 600, fz + ld.z * 600);
-    sun.castShadow = sun.castShadow && player.pos.y - fy < 400;
 
     // the player's own day/night choice: ease toward its hour, then hold it; back on auto, ease to the shared time
     if (timeBlend || (timePref !== 'auto' && !inPrivate())) {
@@ -1334,6 +1343,9 @@ async function main() {
       if ((timePref === 'auto' || inPrivate()) && delta < 0.02) { timeBlend = false; applyShared(); }
     }
     daynight.update(dt, t, camera);
+    // high above the island the shadow box around the player shows nothing: no shadows (their strength, see
+    // DayNight: the sun always casts them as far as the shaders know, so they never have to be compiled again)
+    if (player.pos.y - fy >= 400) sun.shadow.intensity = 0;
     skyEnv?.update(daynight.sunDir);
     water.mesh.position.set(Math.round(player.pos.x / 2) * 2, 0, Math.round(player.pos.z / 2) * 2);   // the grid's step
     water.update(t, daynight.lightDir, daynight.horizon, sun.intensity / 2.4, daynight.night.value);
@@ -1352,7 +1364,7 @@ async function main() {
     shotFx.update(dt);
     frameNo++;
     cascades?.update(sun, daynight.lightDir, topCam ?? camera);
-    if (renderer.shadowMap.enabled && sun.castShadow && frameNo % 2 === 0) renderer.shadowMap.needsUpdate = true;
+    if (renderer.shadowMap.enabled && sun.shadow.intensity > 0 && frameNo % 2 === 0) renderer.shadowMap.needsUpdate = true;
     if (post) post.draw(topCam ?? camera, daynight.night.value);
     else renderer.render(scene, topCam ?? camera);
     if (drsOn && entered) {
@@ -1410,7 +1422,7 @@ async function main() {
     readyToEnter();
   }
   frame();
-  (window as unknown as { __game: unknown }).__game = { post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, fleet, drive: driving, boatDrive, gozzo, drivable, gamepads, navigator: nav, bigmap, npcs };
+  (window as unknown as { __game: unknown }).__game = { post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, warmup, fleet, drive: driving, boatDrive, gozzo, drivable, gamepads, navigator: nav, bigmap, npcs };
 }
 
 main().catch((e) => {
