@@ -3,6 +3,12 @@ export class Chat {
   private box = document.createElement('div');
   private input = document.createElement('input');
   onSend?: (text: string) => void;
+  /** main.ts: the pause card stays away while the chat is open, the pointer locks again on close */
+  onOpenChange?: (open: boolean) => void;
+  /** main.ts: no chat while the pause card or the map owns the keyboard, or before entering */
+  canOpen?: () => boolean;
+
+  get open() { return !this.input.hidden; }
 
   constructor(touch: boolean) {
     this.box.id = 'chat';
@@ -29,14 +35,32 @@ export class Chat {
       });
       document.body.appendChild(b);
     } else {
+      // Clicking away from the field is stopping writing, like Escape: cancel the draft and
+      // close, so main.ts locks the pointer again and mouse-look comes back. Left open but
+      // unfocused, the chat would keep the pointer free and the screen would not turn.
+      // A click inside the field only places the cursor and keeps writing.
+      addEventListener('mousedown', (e) => { if (this.open && e.target !== this.input) this.close(); });
+      this.input.addEventListener('blur', () => { if (this.open) this.close(); });
       addEventListener('keydown', (e) => {
-        if (e.key !== 'Enter' || e.target instanceof HTMLInputElement || !this.onSend) return;
+        if (e.key !== 'Enter' || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement
+          || !this.onSend || this.canOpen?.() === false) return;
+        // Announce the open chat before releasing the pointer: the release makes main.ts show
+        // the pause card, whose CSS hides this very field, so it must already know not to.
+        this.input.hidden = false; this.input.value = '';
+        this.onOpenChange?.(true);
         document.exitPointerLock?.();
-        this.input.hidden = false; this.input.value = ''; this.input.focus();
+        this.input.focus();
       });
     }
   }
-  private close() { this.input.hidden = true; this.input.blur(); }
+  /** stop writing without sending, as Escape does (main.ts: the pointer locked again) */
+  cancel() { this.close(); }
+
+  private close() {
+    if (this.input.hidden) return;
+    this.input.hidden = true; this.input.blur();
+    this.onOpenChange?.(false);
+  }
 
   /** a line; `who` bold, or a grey system line when absent */
   add(text: string, who?: string) {

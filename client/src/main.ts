@@ -55,6 +55,7 @@ import { Ferry } from './ferry';
 import { Gozzo, GozzoDrive, ExternalBoat, quayWall, quayBasin, pierQuay, type DrivableBoat } from './boat';
 import { MOORINGS, QUAY_EDGES, cutEdges, type BoatType } from './moorings';
 import { onSurface, surfaceY } from './decks';
+import { patches } from './car/surface';
 import { Fleet } from './car/fleet';
 import { Driving } from './car/drive';
 import { Navigator } from './navigator';
@@ -475,7 +476,8 @@ async function main() {
   };
   const touch = isTouch();
   // (refused without a click or a key, e.g. after Esc: the pause card stays, a click locks)
-  const lock = () => { if (!touch) void Promise.resolve(canvas.requestPointerLock()).catch(() => undefined); };
+  const lock = (): Promise<boolean> => touch ? Promise.resolve(false)
+    : Promise.resolve(canvas.requestPointerLock()).then(() => true, () => false);
   loading.done();
   islandReady = true;
   readyToEnter();
@@ -519,7 +521,12 @@ async function main() {
   $('p-home').addEventListener('click', () => { askStartScreen(); location.reload(); });
   const pauseTitle = pause.querySelector('h1')!;
   document.addEventListener('pointerlockchange', () => {
-    pause.hidden = !entered || !!document.pointerLockElement || !menu.hidden;
+    // the pointer locked again while writing (a click back into the game) is stopping
+    // writing, like Escape: cancel the chat instead of leaving it open over a locked pointer
+    if (document.pointerLockElement && chat?.open) chat.cancel();
+    // the chat releases the pointer to let the player type: that is not a pause, and the
+    // pause card's CSS would hide the chat field the player is about to write in
+    pause.hidden = !entered || !!document.pointerLockElement || !menu.hidden || !!chat?.open;
     if (!pause.hidden) renderPause();
     if (document.pointerLockElement) pauseTitle.textContent = 'Pausa';
   });
@@ -752,7 +759,8 @@ async function main() {
   // cars: steal one (F by one of its front doors), drive it, leave it (car/drive.ts)
   drive = new Driving({
     player, character, camera, scene, fleet, touch, lamps: daynight.lamps,
-    world: { ground: (x, z, y) => terrain.floorAt(x, z, y), push: (x, z, y, r) => terrain.colliders.push(x, z, y, r), sea: (x, z) => water.heightAt(x, z) },
+    world: { ground: (x, z, y) => terrain.floorAt(x, z, y), push: (x, z, y, r) => terrain.colliders.push(x, z, y, r), sea: (x, z) => water.heightAt(x, z),
+      surface: (x, z, y) => terrain.surfaceAt(x, z, y) },
     ray: (x0, z0, y0, x1, z1, y1) => terrain.ray(x0, z0, y0, x1, z1, y1),
     heightAt: (x, z) => terrain.heightAt(x, z),
     blocked: () => editor.active || !menu.hidden || !!editor.carryInfo() || bigmap.isOpen,
@@ -875,6 +883,13 @@ async function main() {
     sync.onRally = (m) => race.onRally(m);
     if (sync.rallies) race.onRally(sync.rallies);
     chat.onSend = (t) => sync.chat(t);
+    chat.canOpen = () => entered && pause.hidden && !!menu.hidden;
+    chat.onOpenChange = (open) => {
+      if (open) { pause.hidden = true; return; }
+      // back into the game; if the browser refuses the lock (too soon after Esc), the
+      // pause card waits for a click instead of leaving the player without either
+      if (entered && !touch) void lock().then((ok) => { if (!ok && !chat?.open && menu.hidden) pause.hidden = false; });
+    };
     if (sync.connected) sync.onPlayers([...sync.players.values()]);   // already connected while loading
   }
   // global voice: listening always on, T (🎤 on phones) toggles our microphone
@@ -1287,6 +1302,7 @@ async function main() {
     propInstances.update(dt, camera.position);
     pumpUploads(renderer, 4);                 // terrain textures to the GPU, ~4 ms a frame (texload.ts)
     warmup.pump(dt);                          // shaders, textures, geometry of what is not drawn yet (warmup.ts)
+    patches.pump(0.6);                        // the detailed areas' paving, for the cars' grip (car/surface.ts)
     const pad = gamepads?.update();
     if (pad) {
       player.padStick = pad.move;

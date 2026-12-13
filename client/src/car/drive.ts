@@ -4,7 +4,7 @@ import type { Character } from '../character';
 import type { Player } from '../player';
 import { CarAudio } from './audio';
 import { ChaseCam } from './chase';
-import { CarFx } from './effects';
+import { CarFx, dustColour, dustRate } from './effects';
 import { carToWorld, type Fleet, type Moved, type Parked } from './fleet';
 import { CarHud } from './hud';
 import { makeModel, type VehicleModel } from './model';
@@ -146,6 +146,8 @@ export class Driving {
   private lastImpact = 99;
   private hazardT = 0;
   private exhaustAcc = 0; private smokeAcc = 0; private sparkT = 0;
+  /** dust puffs owed, per wheel */
+  private dustAcc = [0, 0, 0, 0];
   private hintT = 0; private hinted = false; private sayT = 0;
   private spot?: THREE.SpotLight;
   private baseFov: number;
@@ -863,7 +865,14 @@ export class Driving {
     this.audio.update(dt, {
       rpm: car.rpm, throttle: car.limiter ? 0.2 : throttle, running: car.engine === 'on' || car.rpm > 350, cranking: car.engine === 'cranking',
       speed: Math.hypot(car.vx, car.vy), slide: car.slide, horn: this.horn, dist: inside ? 0 : 1, inside,
+      front: car.surfF, rear: car.surfR, gear: car.gear, limiter: car.limiter, airborne: car.airborne,
     });
+    // the overrun's pops: a flame at the exhaust for each
+    const pops = this.audio.takePops();
+    if (pops > 0 && this.model) {
+      const f = car.fwd(), p = this.model.toWorld(car.spec.exhaust), dir = new THREE.Vector3(-f[0], 0, -f[1]);
+      for (let i = 0; i < Math.min(3, pops); i++) this.fx.flame(p, dir);
+    }
   }
 
   private dash(dt: number, c: Controls) {
@@ -901,12 +910,24 @@ export class Driving {
     for (let i = 0; i < 4; i++) {
       if (s.bike && i % 2) continue;                       // two tyres in line: one mark each, in the middle
       const k = i < 2 ? car.slideF : car.slideR;
+      const surf = i < 2 ? car.surfF : car.surfR, dust = dustColour(surf);
       const p = s.bike ? new THREE.Vector3((wheels[i][0] + wheels[i + 1][0]) / 2, 0, (wheels[i][1] + wheels[i + 1][1]) / 2)
         : new THREE.Vector3(wheels[i][0], 0, wheels[i][1]);
-      if (k > 0.35 && !car.airborne && car.wet < 0.1) {
+      // off the road: dust the colour of the ground, thrown up and back by the wheel, more when it slides
+      if (dust !== undefined && !car.airborne && car.wet < 0.1) {
+        this.dustAcc[i] += dt * dustRate(surf, car.vx, k) * (i < 2 ? 0.6 : 1);
+        while (this.dustAcc[i] > 1) {
+          this.dustAcc[i] -= 1;
+          const at = new THREE.Vector3(p.x, this.d.world.ground(p.x, p.z, car.y + 0.6) + 0.25, p.z);
+          const v = new THREE.Vector3(-f[0] * (0.6 + Math.abs(car.vx) * 0.08) + (Math.random() - 0.5), 0.5 + Math.random() * 0.6, -f[1] * (0.6 + Math.abs(car.vx) * 0.08) + (Math.random() - 0.5));
+          this.fx.puff(at, v, 0.45 + Math.random() * 0.3 + k * 0.3, 2 + Math.random(), dust, 0.08 + 0.12 * Math.min(1, k + Math.abs(car.vx) / 30));
+        }
+      } else this.dustAcc[i] = 0;
+      // marks: rubber on the road when the tyre slides hard; ruts in the earth as soon as it slides a little
+      if (k > (dust !== undefined ? 0.15 : 0.35) && !car.airborne && car.wet < 0.1) {
         p.y = this.d.world.ground(p.x, p.z, car.y + 0.6);
-        this.fx.mark(i, p, side, k);
-        if (i >= 2 || car.spin) {
+        this.fx.mark(i, p, side, dust !== undefined ? Math.min(1, k * 1.5) : k, dust !== undefined);
+        if (dust === undefined && (i >= 2 || car.spin)) {
           this.smokeAcc += dt * 22 * k;
           if (this.smokeAcc > 1) {
             this.smokeAcc -= 1;
