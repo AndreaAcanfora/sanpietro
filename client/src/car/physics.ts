@@ -60,6 +60,15 @@ export interface CarWorld {
   sea?(x: number, z: number): number;
 }
 
+/** where the car is drawn: its pose between the last two physics steps (Car.view) */
+export interface CarView {
+  x: number; y: number; z: number; yaw: number;
+  slopePitch: number; slopeRoll: number; leanPitch: number; leanRoll: number; lean: number;
+  /** the car's middle (the model's origin) */
+  cx: number; cz: number;
+}
+const POSE_KEYS = ['x', 'y', 'z', 'yaw', 'slopePitch', 'slopeRoll', 'leanPitch', 'leanRoll', 'lean'] as const;
+
 export const G = 9.81;
 const H = 1 / 120;              // physics step, s
 const MU = 1.05;                 // tyre grip on dry asphalt
@@ -135,6 +144,10 @@ export class Car {
   /** accelerations in the body frame (m/s^2), for the springs and the load transfer */
   ax = 0; ay = 0;
   private acc = 0;
+  /** the pose at the start of the last step, and how far the clock is past that step (0..1 of a step): for view() */
+  private before: CarView = { x: 0, y: 0, z: 0, yaw: 0, slopePitch: 0, slopeRoll: 0, leanPitch: 0, leanRoll: 0, lean: 0, cx: 0, cz: 0 };
+  private alpha = 1;
+  private drawn: CarView = { ...this.before };
   private reverseHold = 0;
   /** ground under the four wheels at the last step (fl, fr, rl, rr) */
   private wheelGround = [0, 0, 0, 0];
@@ -162,6 +175,8 @@ export class Car {
     this.wheelGround = g;
     this.y = (g[0] + g[1] + g[2] + g[3]) / 4;
     this.slope(g);
+    this.keep();
+    this.alpha = 1;
   }
 
   /** the four wheels' contact points in the world (fl, fr, rl, rr) */
@@ -209,7 +224,28 @@ export class Car {
   update(dt: number, c: Controls, world: CarWorld) {
     this.acc += Math.min(dt, 0.1);
     this.impactT += dt;
-    while (this.acc >= H) { this.acc -= H; this.step(c, world); }
+    while (this.acc >= H) { this.acc -= H; this.keep(); this.step(c, world); }
+    this.alpha = this.acc / H;
+  }
+
+  /** the pose before a step */
+  private keep() {
+    for (const k of POSE_KEYS) this.before[k] = this[k];
+  }
+
+  /**
+   * Where to draw the car now: its pose between the last two steps, as far between as the clock is past the last one.
+   * The physics runs in steps of 1/120 s and the screen at 60, 144 or anything between, so a frame saw sometimes one
+   * step, sometimes two or none: drawn at the last step, the car moved in uneven jumps (about 20 cm at 100 km/h) and
+   * looked as if the game stuttered. Drawn here it moves evenly, a fraction of a step (at most 8 ms) behind.
+   */
+  view(): CarView {
+    const b = this.before, v = this.drawn, a = this.alpha;
+    for (const k of POSE_KEYS) v[k] = b[k] + (this[k] - b[k]) * a;
+    v.yaw = b.yaw + Math.atan2(Math.sin(this.yaw - b.yaw), Math.cos(this.yaw - b.yaw)) * a;
+    const f0 = -Math.sin(v.yaw), f1 = -Math.cos(v.yaw), m = this.mid;
+    v.cx = v.x + f0 * m; v.cz = v.z + f1 * m;
+    return v;
   }
 
   private step(c: Controls, world: CarWorld) {
