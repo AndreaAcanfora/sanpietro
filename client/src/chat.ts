@@ -35,6 +35,12 @@ export class Chat {
       });
       document.body.appendChild(b);
     } else {
+      // Clicking away from the field is stopping writing, like Escape: cancel the draft and
+      // close, so main.ts locks the pointer again and mouse-look comes back. Left open but
+      // unfocused, the chat would keep the pointer free and the screen would not turn.
+      // A click inside the field only places the cursor and keeps writing.
+      addEventListener('mousedown', (e) => { if (this.open && e.target !== this.input) this.close(); });
+      this.input.addEventListener('blur', () => { if (this.open) this.close(); });
       addEventListener('keydown', (e) => {
         if (e.key !== 'Enter' || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement
           || !this.onSend || this.canOpen?.() === false) return;
@@ -47,6 +53,9 @@ export class Chat {
       });
     }
   }
+  /** stop writing without sending, as Escape does (main.ts: the pointer locked again) */
+  cancel() { this.close(); }
+
   private close() {
     if (this.input.hidden) return;
     this.input.hidden = true; this.input.blur();

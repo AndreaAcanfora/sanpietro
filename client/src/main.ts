@@ -521,6 +521,9 @@ async function main() {
   $('p-home').addEventListener('click', () => { askStartScreen(); location.reload(); });
   const pauseTitle = pause.querySelector('h1')!;
   document.addEventListener('pointerlockchange', () => {
+    // the pointer locked again while writing (a click back into the game) is stopping
+    // writing, like Escape: cancel the chat instead of leaving it open over a locked pointer
+    if (document.pointerLockElement && chat?.open) chat.cancel();
     // the chat releases the pointer to let the player type: that is not a pause, and the
     // pause card's CSS would hide the chat field the player is about to write in
     pause.hidden = !entered || !!document.pointerLockElement || !menu.hidden || !!chat?.open;

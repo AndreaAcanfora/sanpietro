@@ -17,9 +17,9 @@ class FakeEl {
 }
 class FakeInput extends FakeEl { value = ''; maxLength = 0; placeholder = ''; }
 
-let body: FakeEl, keyHandlers: ((e: never) => void)[], events: string[];
+let body: FakeEl, keyHandlers: ((e: never) => void)[], mouseHandlers: ((e: never) => void)[], events: string[];
 beforeEach(() => {
-  body = new FakeEl(); keyHandlers = []; events = [];
+  body = new FakeEl(); keyHandlers = []; mouseHandlers = []; events = [];
   Object.assign(globalThis, {
     HTMLInputElement: FakeInput,
     HTMLTextAreaElement: class extends FakeEl {},
@@ -28,13 +28,17 @@ beforeEach(() => {
       body,
       exitPointerLock: () => events.push('exitPointerLock'),
     },
-    addEventListener: (t: string, f: (e: never) => void) => { if (t === 'keydown') keyHandlers.push(f); },
+    addEventListener: (t: string, f: (e: never) => void) => {
+      if (t === 'keydown') keyHandlers.push(f);
+      if (t === 'mousedown') mouseHandlers.push(f);
+    },
   });
 });
 
 const press = (key: string, target: unknown = body) => {
   for (const f of keyHandlers) f({ key, target } as never);
 };
+const click = (target: unknown) => { for (const f of mouseHandlers) f({ target } as never); };
 const inputOf = () => body.children.find((e) => e.id === 'chat-input') as FakeInput;
 const typeKey = (input: FakeInput, key: string) => {
   let stopped = false;
@@ -85,6 +89,41 @@ describe('desktop chat (Enter to write)', () => {
     const input = inputOf();
     input.value = 'mai inviato';
     typeKey(input, 'Escape');
+    expect(sent).toEqual([]);
+    expect(chat.open).toBe(false);
+    expect(states).toEqual([true, false]);
+  });
+
+  it('clicking back into the game cancels like Escape, so the pointer locks and the screen turns again', () => {
+    const chat = new Chat(false);
+    const sent: string[] = [], states: boolean[] = [];
+    chat.onSend = (t) => sent.push(t);
+    chat.onOpenChange = (open) => states.push(open);
+    press('Enter');
+    const input = inputOf();
+    input.value = 'bozza mai inviata';
+    click(body);                                    // the canvas / anywhere outside the field
+    expect(sent).toEqual([]);
+    expect(chat.open).toBe(false);
+    expect(input.hidden).toBe(true);
+    expect(input.focused).toBe(false);
+    expect(states).toEqual([true, false]);          // main.ts re-locks the pointer on false
+    click(body);                                    // already closed: nothing more happens
+    expect(states).toEqual([true, false]);
+  });
+
+  it('clicking inside the field keeps writing, losing focus cancels', () => {
+    const chat = new Chat(false);
+    const sent: string[] = [], states: boolean[] = [];
+    chat.onSend = (t) => sent.push(t);
+    chat.onOpenChange = (open) => states.push(open);
+    press('Enter');
+    const input = inputOf();
+    input.value = 'ancora qui';
+    click(input);                                   // placing the cursor, still typing
+    expect(chat.open).toBe(true);
+    expect(states).toEqual([true]);
+    for (const f of input.listeners.get('blur') ?? []) f({} as never);
     expect(sent).toEqual([]);
     expect(chat.open).toBe(false);
     expect(states).toEqual([true, false]);
