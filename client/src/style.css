@@ -402,3 +402,125 @@ body.touch #p-social .hint2, body.touch #p-social button[data-soc="peace"] { dis
 /* the new-version banner (version.ts): shown during play when a newer deploy is live */
 #new-version { position: fixed; z-index: 45; top: 64px; left: 50%; transform: translateX(-50%); padding: 8px 16px; border: 1px solid rgba(240,194,122,.7); border-radius: 999px; background: rgba(10,25,40,.88); color: #fff; font: 600 14px system-ui; cursor: pointer; box-shadow: 0 2px 12px rgba(0,0,0,.45); }
 #new-version:hover, #new-version:focus-visible { background: rgba(40,60,80,.92); outline: none; }
+
+/* ---- the pause menu (pause-menu.ts): a centred panel, about 80% of the screen, one tab per topic.
+   The game stays visible around it; the minimap and the rest of the HUD step aside while it is open
+   (body.pause-open), so nothing is ever drawn over the menu. ---- */
+#pause { z-index: 35; background: radial-gradient(ellipse at center, rgba(6,14,24,.28), rgba(6,14,24,.62)); cursor: default; }
+body.pause-open #minimap, body.pause-open #clock, body.pause-open #place, body.pause-open #fps,
+body.pause-open #hud, body.pause-open #chat, body.pause-open #chat-hint, body.pause-open #chat-input,
+body.pause-open #nav-hud, body.pause-open #car-hud, body.pause-open #car-hint, body.pause-open #gun-hud,
+body.pause-open #editor, body.pause-open #npc-prompt, body.pause-open #interior-prompt,
+body.pause-open #race-hud, body.pause-open #emote-menu { display: none !important; }
+#pause .p-card { width: min(80vw, 1560px); height: min(calc(var(--app-h, 100vh) * .84), 980px); max-height: none;
+  display: flex; flex-direction: column; box-sizing: border-box; padding: 0; overflow: hidden;
+  border: 1px solid rgba(255,255,255,.18); border-radius: 18px;
+  background: linear-gradient(160deg, rgba(14,30,48,.93), rgba(7,16,28,.95));
+  box-shadow: 0 24px 70px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.12); }
+.p-head { display: flex; align-items: center; gap: 18px; padding: 20px 28px 14px; }
+.p-brand { min-width: 0; }
+.p-kicker { display: block; font: 700 11px/1.2 system-ui; letter-spacing: .22em; text-transform: uppercase; color: #f0c27a; }
+#pause .p-head h1 { margin: 2px 0 0; font-size: 34px; font-weight: 800; letter-spacing: -.02em; line-height: 1.05; }
+#pause #p-me { margin: 0 0 0 auto; gap: 10px; font-size: 16px; }
+#pause #p-me img { width: 34px; height: 51px; border-radius: 8px; border: 2px solid rgba(240,194,122,.8); }
+#pause #p-me small { display: block; font-size: 12px; }
+#p-close { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border-radius: 50%;
+  border: 1px solid rgba(255,255,255,.3); background: rgba(0,0,0,.35); color: #fff; font-size: 17px; cursor: pointer; }
+#p-close:hover, #p-close:focus-visible { background: #f0c27a; color: #1a1207; border-color: #f0c27a; outline: none; }
+.p-tabs { display: flex; gap: 6px; padding: 0 28px; border-bottom: 1px solid rgba(255,255,255,.16); overflow-x: auto; scrollbar-width: none; }
+.p-tabs::-webkit-scrollbar { display: none; }
+.p-tabs button { flex: 1 0 auto; padding: 13px 16px; border: 1px solid rgba(255,255,255,.1); border-bottom: 0;
+  border-radius: 11px 11px 0 0; background: rgba(255,255,255,.055); color: #d7e3ee;
+  font: 700 14px system-ui; letter-spacing: .07em; text-transform: uppercase; white-space: nowrap; cursor: pointer; }
+.p-tabs button:hover { background: rgba(255,255,255,.14); color: #fff; }
+.p-tabs button.on { background: #f0c27a; border-color: #f0c27a; color: #1a1207; }
+.p-tabs button:focus-visible { outline: 2px solid #fff; outline-offset: -3px; }
+.p-body { flex: 1; min-height: 0; overflow-y: auto; padding: 24px 28px 28px; scrollbar-color: rgba(240,194,122,.55) transparent; }
+.p-panel[hidden] { display: none; }
+.p-panel h2 { margin: 0 0 6px; font-size: 22px; font-weight: 750; }
+.p-foot { display: flex; justify-content: space-between; gap: 16px; padding: 11px 28px;
+  border-top: 1px solid rgba(255,255,255,.13); font-size: 12px; color: rgba(255,255,255,.72); }
+.p-foot kbd, .keys-group dt { font-family: system-ui; }
+.p-foot kbd { padding: 1px 7px; border-radius: 5px; border: 1px solid rgba(255,255,255,.35); border-bottom-width: 2px; background: rgba(255,255,255,.1); color: #fff; font-weight: 700; }
+/* Partita */
+.p-hero { display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap;
+  padding: 22px; border-radius: 16px; border: 1px solid rgba(240,194,122,.38);
+  background: linear-gradient(120deg, rgba(240,194,122,.18), rgba(255,255,255,.045)); }
+#pause .p-hero .go { margin: 0; font-weight: 500; color: rgba(255,255,255,.82); }
+.p-continue { padding: 15px 38px; border: 0; border-radius: 12px; background: #f0c27a; color: #1a1207;
+  font: 800 17px system-ui; cursor: pointer; box-shadow: 0 8px 24px rgba(240,194,122,.28); }
+.p-continue:hover, .p-continue:focus-visible { background: #f6d39c; outline: none; }
+#pause .prow2 { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 18px 0 0; }
+#p-social button, #p-server button, #p-graphics button { padding: 11px 19px; border-radius: 999px; font-size: 14px; }
+#p-social .hint2 { flex-basis: 100%; font-size: 13px; }
+#pause .home { margin-top: 30px; padding-top: 16px; border-top: 1px solid rgba(255,255,255,.13); font-size: 13px; }
+/* the grouped keys (Comandi, Controller e volante, the start screen's details) */
+.keys-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; align-items: start; }
+.keys-group { padding: 17px 19px; border-radius: 15px; border: 1px solid rgba(255,255,255,.1); background: rgba(255,255,255,.045); }
+.keys-group h3 { margin: 0 0 13px; font-size: 13px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: #f0c27a; }
+.keys-group dl { margin: 0; display: grid; gap: 10px; }
+.keys-group dl > div { display: grid; grid-template-columns: 122px 1fr; gap: 13px; align-items: start; }
+.keys-group dt { padding: 3px 7px; border-radius: 7px; border: 1px solid rgba(255,255,255,.2); border-bottom-width: 2px;
+  background: rgba(255,255,255,.09); color: #ffe2ae; font-size: 12.5px; font-weight: 700; text-align: center; overflow-wrap: anywhere; }
+.keys-group dd { margin: 0; color: rgba(255,255,255,.9); line-height: 1.5; }
+#s-keys .keys-grid { grid-template-columns: 1fr; gap: 10px; max-height: 46vh; overflow-y: auto; }
+#s-keys .keys-group { padding: 12px 14px; }
+/* Controller e volante: the settings under the two key groups */
+#pad-settings { margin-top: 18px; padding: 18px 19px; border: 1px solid rgba(255,255,255,.1); border-radius: 15px; background: rgba(255,255,255,.045); }
+#pad-settings h2 { margin-bottom: 14px; }
+.pad-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 8px 34px; }
+.pad-cols h3 { margin: 6px 0 4px; font-size: 13px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: #f0c27a; }
+#pad-settings label { padding: 7px 0; }
+#pad-settings button { margin-top: 14px; padding: 10px 18px; border-radius: 999px; font-size: 14px; }
+#pad-settings .hint { margin-top: 12px; font-size: 12.5px; line-height: 1.55; }
+/* Grafica: the quality tiers as option cards, then the display toggles */
+.gfx-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 13px; margin-top: 16px; }
+#p-graphics .gfx-opt { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; text-align: left;
+  padding: 18px; border-radius: 15px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.05); color: #fff; cursor: pointer; }
+#p-graphics .gfx-opt b { font-size: 18px; }
+#p-graphics .gfx-opt small { font-size: 13px; line-height: 1.45; color: rgba(255,255,255,.75); }
+#p-graphics .gfx-opt:hover { background: rgba(255,255,255,.11); }
+#p-graphics .gfx-opt.active { background: #f0c27a; border-color: #f0c27a; color: #1a1207; }
+#p-graphics .gfx-opt.active small { color: rgba(26,18,7,.78); }
+.gfx-note { margin: 14px 0 0; color: rgba(255,255,255,.72); line-height: 1.55; }
+/* Server e amici */
+#p-server h2 { font-size: 24px; }
+#p-code { padding: 11px 16px; font-size: 14px; }
+#p-server-note { margin-top: 22px; }
+#p-server-note .keys-group { max-width: 640px; }
+/* phones and narrow windows: the same tabs, nearly the whole screen, the row scrolls sideways */
+body.touch #pause .p-card { width: min(96vw, 760px); height: calc(var(--app-h, 100vh) * .92); padding: 0; }
+body.touch .p-head { padding: 12px 16px 8px; gap: 10px; }
+body.touch #pause .p-head h1 { font-size: 22px; }
+body.touch .p-kicker { display: none; }
+body.touch #pause #p-me img { width: 26px; height: 39px; }
+body.touch .p-tabs { padding: 0 12px; }
+body.touch .p-tabs button { padding: 10px 12px; font-size: 12px; }
+body.touch .p-body { padding: 14px 16px 18px; }
+body.touch .p-foot { display: none; }
+body.touch #pause .p-hero .go, body.touch #p-keys { display: block; }
+body.touch .p-hero { padding: 15px; }
+body.touch .p-continue { padding: 12px 26px; font-size: 15px; }
+body.touch .keys-grid { grid-template-columns: 1fr; }
+body.touch .keys-group dl > div { grid-template-columns: 96px 1fr; }
+body.touch #p-social button[data-soc="peace"] { display: none; }   /* peaceful is a settings row above */
+@media (max-width: 760px) {
+  #pause .p-card { width: 94vw; height: calc(var(--app-h, 100vh) * .9); }
+  .p-head, .p-body, .p-foot { padding-left: 16px; padding-right: 16px; }
+  .p-tabs { padding: 0 12px; }
+  #pause .p-head h1 { font-size: 25px; }
+  .keys-grid { grid-template-columns: 1fr; }
+  .keys-group dl > div { grid-template-columns: 100px 1fr; }
+}
+#p-pad-keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; align-items: start; }
+body.touch #p-pad-keys { grid-template-columns: 1fr; }
+.p-shortcuts { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-top: 26px; }
+.p-shortcuts button { display: flex; flex-direction: column; gap: 7px; align-items: flex-start; text-align: left;
+  padding: 19px; border-radius: 15px; border: 1px solid rgba(255,255,255,.13); background: rgba(255,255,255,.05); color: #fff; cursor: pointer; }
+.p-shortcuts button:hover, .p-shortcuts button:focus-visible { background: rgba(240,194,122,.16); border-color: rgba(240,194,122,.55); outline: none; }
+.p-shortcuts b { font-size: 17px; }
+.p-shortcuts span { color: rgba(255,255,255,.76); line-height: 1.5; }
+.p-shortcuts i { font-style: normal; font-weight: 700; color: #f0c27a; }
+#p-graphics .prow2 button { border: 1px solid rgba(255,255,255,.32); background: rgba(0,0,0,.4); color: #fff; font: 600 14px system-ui; cursor: pointer; }
+#p-graphics .prow2 button:hover { background: #f0c27a; color: #1a1207; border-color: #f0c27a; }
+#p-graphics .prow2 button.active { background: rgba(240,194,122,.55); border-color: #f0c27a; }

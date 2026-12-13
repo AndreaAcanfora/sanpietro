@@ -43,6 +43,7 @@ import { SkyEnvironment } from './skyenv';
 import { Cascades } from './cascades';
 import { relief } from './relief';
 import { FpsCounter } from './fps';
+import { setupPauseMenu } from './pause-menu';
 import { blendHours, loadTimePreference, nextTimePreference, preferenceHours, storeTimePreference, TIME_MODES, type TimePreference } from './time-mode';
 import { cycleAt, sunMarks } from './cycle';
 import { Terrain } from './terrain';
@@ -489,14 +490,25 @@ async function main() {
     const p = startScreen.profile;
     if (!p) return;
     const c = characterById(p.character);
-    $('p-me').innerHTML = `<img src="${characterThumb(c)}" alt=""> <b></b> <small>${c.name}</small>`;
+    $('p-me').innerHTML = `<img src="${characterThumb(c)}" alt=""> <span><b></b><small>${c.name}</small></span>`;
     $('p-me').querySelector('b')!.textContent = p.name;
   };
   const keys = document.getElementById('keys') as HTMLTemplateElement | null;
-  if (keys) $('p-keys').appendChild(keys.content.cloneNode(true));
+  if (keys) {
+    $('p-keys').appendChild(keys.content.cloneNode(true));
+    // the controller, wheel and server key groups belong to their own tabs, not to Comandi
+    for (const group of [...$('p-keys').querySelectorAll<HTMLElement>('[data-move]')]) {
+      $(group.dataset.move === 'pad' ? 'p-pad-keys' : 'p-server-note').appendChild(group);
+    }
+  }
+  setupPauseMenu(pause);
+  // Only an explicit way back into the game resumes it (Continua, ✕, a click outside the panel):
+  // clicks inside the panel belong to its tabs and controls, never to the pointer lock.
   pause.addEventListener('click', (e) => { const el = e.target as HTMLElement;
-    if (touch && (el === pause || el.id === 'p-close')) { pause.hidden = true; return; }   // ⚙ settings, closed by ✕ or outside
-    if (el.id !== 'p-home' && !el.closest('#pad-settings,#p-server,#p-social,#p-touch')) { gunAudio.resume(); drive?.audio.resume(); lock(); } });
+    const resume = el === pause || el.id === 'p-close' || !!el.closest('#p-continue');
+    if (!resume) return;
+    if (touch) { pause.hidden = true; return; }   // ⚙ settings, closed by ✕, Continua or outside
+    gunAudio.resume(); drive?.audio.resume(); lock(); });
   $('p-home').addEventListener('click', () => { askStartScreen(); location.reload(); });
   const pauseTitle = pause.querySelector('h1')!;
   document.addEventListener('pointerlockchange', () => {
@@ -1004,35 +1016,52 @@ async function main() {
     else if (emote && ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'KeyC', 'KeyF', 'KeyE'].includes(e.code)) cancelEmote(true);
   });
 
-  // the pause card's server and social controls: same choices as the loading bar, plus the private
-  // server's time, the peaceful toggle and the graphics quality
+  // The pause menu's live controls, one tab each: the game tab's peaceful/photo/time-of-day, the
+  // graphics tab's quality tiers, and the server tab (the same choices as the loading bar, plus
+  // the private server's time). Rebuilt on every open so the labels always say the current state.
   let setQuality: (c: Choice) => void = () => {};
+  const GFX_NOTES: Record<Choice, string> = {
+    auto: 'Consigliata: il gioco sceglie in base al dispositivo e si adatta se rallenta.',
+    low: 'Più fluida e leggera: per telefoni e computer datati, risparmia batteria.',
+    medium: 'L’equilibrio di sempre: dettaglio pieno, senza effetti extra.',
+    high: 'Ombre più nitide, bloom e riflessi del cielo su vetri e metalli: per schede grafiche forti.',
+  };
   const renderPause = () => {
     const srv = document.getElementById('p-server');
     const soc = document.getElementById('p-social');
-    if (!srv || !soc) return;
+    const gfx = document.getElementById('p-graphics');
+    if (!srv || !soc || !gfx) return;
     const timeBtns = canSetTime()
       ? `<div class="prow2"><span>Ora${inPrivate() ? ' per tutti' : ''}:</span>${[['Ciclo', ''], ['Giorno', '11'], ['Tramonto', '18'], ['Notte', '22']]
           .map(([label, h]) => `<button type="button" data-time="${h}">${label}</button>`).join('')}</div>` : '';
     srv.innerHTML = `<h2>${roomChoice ? `🔒 Server privato ${showRoomCode(roomChoice)}` : '🌍 Server globale'}</h2>
+      <p class="gfx-note">${roomChoice
+        ? 'Sei in un server privato: condividi il codice o il link di invito con chi vuoi far entrare.'
+        : 'Sei sul server globale, con tutti gli altri giocatori. Crea un server privato per giocare solo con i tuoi amici.'}</p>
       <div class="prow2"><button type="button" data-srv="new">Nuovo server</button>
       <input id="p-code" placeholder="Codice amico" autocomplete="off" maxlength="40">
       <button type="button" data-srv="join">Join</button>
       ${roomChoice ? '<button type="button" data-srv="copy">Copia invito</button><button type="button" data-srv="global">Globale</button>' : ''}</div>${timeBtns}`;
     const peaceBtn = document.getElementById('p-peace');
     if (peaceBtn) { peaceBtn.textContent = peaceful ? '🕊 Modalità pacifica: sì' : '🕊 Modalità pacifica: no'; peaceBtn.classList.toggle('active', peaceful); }
-    soc.innerHTML = `<div class="prow2"><button type="button" data-soc="peace">${peaceful ? '🕊 Pacifico: sì' : '🕊 Pacifico: no'}</button>
+    soc.innerHTML = `<div class="prow2"><button type="button" data-soc="peace" class="${peaceful ? 'active' : ''}">${peaceful ? '🕊 Pacifico: sì' : '🕊 Pacifico: no'}</button>
       <button type="button" data-soc="photo">📷 Foto</button>
-      <span class="hint2">B: emote (1 saluta, 2 indica, 3 siediti, 4 balla) · M: amici sulla mappa</span></div>
-      <div class="prow2"><span>Grafica:</span>${(['auto', ...TIERS] as Choice[]).map((c) => `<button type="button" data-gfx="${c}"${c === quality ? ' class="active"' : ''}>${
-        c === 'auto' ? `Automatica (${TIER_NAMES[tier].toLowerCase()})` : TIER_NAMES[c]}</button>`).join('')}</div>`;
+      <button type="button" data-soc="time">${inPrivate() ? `${clockIconEl.textContent} Ora per tutti` : `${TIME_MODES[timePref].icon} Ora per te: ${TIME_MODES[timePref].label}`}</button>
+      <span class="hint2">B: emote (1 saluta, 2 indica, 3 siediti, 4 balla) · M: amici sulla mappa</span></div>`;
+    gfx.innerHTML = `<h2>Qualità grafica</h2>
+      <div class="gfx-grid">${(['auto', ...TIERS] as Choice[]).map((c) => `<button type="button" class="gfx-opt${c === quality ? ' active' : ''}" data-gfx="${c}" aria-pressed="${c === quality}">
+        <b>${c === 'auto' ? `Automatica (${TIER_NAMES[tier].toLowerCase()})` : TIER_NAMES[c]}</b><small>${GFX_NOTES[c]}</small></button>`).join('')}</div>
+      <div class="prow2"><button type="button" data-fps class="${fpsCounter.enabled ? 'active' : ''}" aria-pressed="${fpsCounter.enabled}">Contatore FPS: ${fpsCounter.enabled ? 'sì' : 'no'}</button>
+      <span class="hint2">Tasto P per mostrarlo o nasconderlo in gioco.</span></div>
+      <p class="gfx-note">La scelta si applica subito e resta salvata su questo dispositivo.</p>`;
   };
   pause.addEventListener('click', (e) => {
     const el = e.target as HTMLElement;
     const b = el.closest('button');
-    if (!b || (!b.dataset.srv && !b.dataset.soc && !b.dataset.gfx && b.dataset.time === undefined)) return;
+    if (!b || (!b.dataset.srv && !b.dataset.soc && !b.dataset.gfx && b.dataset.fps === undefined && b.dataset.time === undefined)) return;
     e.stopPropagation();
     if (b.dataset.gfx) setQuality(b.dataset.gfx as Choice);
+    else if (b.dataset.fps !== undefined) { toggleFps(); renderPause(); }
     else if (b.dataset.time !== undefined) {
       const h = b.dataset.time === '' ? null : Number(b.dataset.time);
       if (sync && !devMode) sync.setTime(h === null ? 'real' : 'fixed', h ?? undefined);
@@ -1049,6 +1078,7 @@ async function main() {
       else prompt('Link di invito', link);
     } else if (b.dataset.soc === 'peace') setPeaceful(!peaceful);
     else if (b.dataset.soc === 'photo') takePhoto();
+    else if (b.dataset.soc === 'time') { toggleTimePref(); showDayNightBtn(); renderPause(); }
   });
   renderPause();
 
