@@ -53,22 +53,26 @@ FRONT_Z = -9.0
 # with a single continuous louvre roof: no bay divisions or intermediate
 # cross beams, so from above three roofs are counted, not eight panels.
 # (name, x0, x1, z0, z1, post columns along x)
-ATT_X = (-65.0, -48.0)
+# Owner red-marked top view 2026-12-13: the three tendoni sit in the
+# northern part only, their north ends about 1 m from the Via Garibaldi
+# road edge (south edge of the road channel x=-45.7 in this frame).
+ROAD_X = -45.7
+ATT_X = (-53.7, -46.7)
 ATT_Z = (-8.6, -4.4)
 LANE_Z = (-4.4, -1.2)
-FPERG_X = (-65.0, -51.0)
-FPERG_UNITS = [(-65.0, -58.6), (-57.1, -51.0)]  # two front tendoni, ornate lamp in the gap
+FPERG_X = (-60.7, -46.7)
+FPERG_UNITS = [(-60.7, -54.3), (-52.8, -46.7)]  # two front tendoni, ornate lamp in the gap
 FPERG_Z = (-1.2, 2.8)
 PLANTER_Z = 3.45
 TENDONI = [
-    ("attached", ATT_X[0], ATT_X[1], ATT_Z[0], ATT_Z[1], 5),
+    ("attached", ATT_X[0], ATT_X[1], ATT_Z[0], ATT_Z[1], 3),
     ("front_south", FPERG_UNITS[0][0], FPERG_UNITS[0][1], FPERG_Z[0], FPERG_Z[1], 2),
     ("front_north", FPERG_UNITS[1][0], FPERG_UNITS[1][1], FPERG_Z[0], FPERG_Z[1], 2),
 ]
 PERG_X = ATT_X
-TABLES_GREY = [(-63.5, -7.2), (-63.5, -5.4), (-59.5, -7.2), (-59.5, -5.4),
-               (-55.5, -7.2), (-51.5, -7.2), (-51.5, -5.4), (-49.5, -7.2)]
-TABLES_ROUND = [(-57.0, -5.6), (-53.0, -5.6)]
+TABLES_GREY = [(-52.3, -7.3), (-52.3, -5.5), (-50.1, -7.3), (-50.1, -5.5),
+               (-47.9, -7.3), (-47.9, -5.5)]
+TABLES_ROUND = [(-51.2, -6.4), (-48.9, -6.4)]
 # Original generated building footprint (published collide polygon, world
 # (3397.6,-660.2)->(3401.5,-679.5) east front etc.) converted to this frame.
 # Owner 2026-12-13: the building must keep exactly this shape, the old one
@@ -332,11 +336,11 @@ def build() -> Builder:
          (-50.5, 2.1, FRONT_Z + 0.16), (-51.3, 2.1, FRONT_Z + 0.16))
     quad(poster, (-56.6, 0.9, FRONT_Z + 0.16), (-55.8, 0.9, FRONT_Z + 0.16),
          (-55.8, 2.1, FRONT_Z + 0.16), (-56.6, 2.1, FRONT_Z + 0.16))
-    for k in range(46):                                             # fairy-light strand
-        x = -65.5 + k * 0.4
+    for k in range(18):                                             # fairy-light strand
+        x = -53.5 + k * 0.4
         y = 3.42 - 0.1 * abs(math.sin(k * 0.9))
         B.add(led_warm, disc(0.035, 0.035, (x, y, FRONT_Z + 0.35), seg=8))
-    B.add(dark, tube([(-65.5, 3.5, FRONT_Z + 0.35), (-47.5, 3.5, FRONT_Z + 0.35)], 0.012, 5))
+    B.add(dark, tube([(-53.5, 3.5, FRONT_Z + 0.35), (-46.9, 3.5, FRONT_Z + 0.35)], 0.012, 5))
 
     # ------------------------------------------------------------ pergolas
     def pergola(x0, x1, z0, z1, posts, colour_edge=True):
@@ -433,9 +437,9 @@ def build() -> Builder:
             moulded_chair(tx + 0.95 * math.cos(a), tz + 0.95 * math.sin(a),
                           -a + math.pi / 2, white_chair)
     # rattan chairs inside the front pergola (library model reused, video f24)
-    for cx, cz, yaw in ((-62.6, 0.2, 2.6), (-61.4, 1.4, 0.6), (-57.6, 0.2, 3.0), (-56.4, 1.4, -0.4)):
+    for cx, cz, yaw in ((-58.3, 0.2, 2.6), (-57.1, 1.4, 0.6), (-50.8, 0.2, 3.0), (-49.6, 1.4, -0.4)):
         P.place(B, library.chair_resin_beige(), cx, cz, yaw)
-    for tx, tz in ((-62.0, 0.8), (-57.0, 0.8)):
+    for tx, tz in ((-57.7, 0.8), (-50.2, 0.8)):
         B.add(black, disc(0.42, 0.04, (tx, 0.74, tz), seg=20))
         bx(black, tx, 0.37, tz, 0.06, 0.72, 0.06)
 
@@ -451,8 +455,8 @@ def build() -> Builder:
         for dx, dz in ((-0.28, -0.28), (0.28, -0.28), (-0.28, 0.28), (0.28, 0.28)):
             B.add(steel, tube([(cx + dx, 0.9, cz + dz), (cx + dx * 0.4, 2.3, cz + dz * 0.4)], 0.014, 5))
 
-    heater(-50.1, -0.4)
-    heater(-50.1, 1.4)
+    heater(-47.5, -0.4)
+    heater(-47.5, 1.4)
     # wine barrels + wire high stools
     def barrel(cx, cz):
         prof = [(0.001, 0), (0.27, 0), (0.33, 0.45), (0.27, 0.9), (0.001, 0.9)]
@@ -466,7 +470,7 @@ def build() -> Builder:
             B.add(black, ring)
 
     barrel(-47.6, -3.4)
-    barrel(-66.0, -2.8)
+    barrel(-54.4, -3.4)
     for sx, sz, yaw in ((-46.7, -3.1, 2.8), (-48.5, -3.0, 0.4), (-47.0, -4.1, 1.6)):
         B.add(steel, disc(0.19, 0.03, (sx, 0.78, sz), seg=16))
         for k in range(4):
@@ -496,7 +500,7 @@ def build() -> Builder:
         B.add(steel, tube([(cx - 0.36 * c, 1.2, cz + 0.36 * s), (cx + 0.36 * c, 1.2, cz - 0.36 * s)], 0.02, 6))
 
     aboard(-47.2, -2.8, 0.5)
-    aboard(-66.2, -2.8, -0.4)
+    aboard(-54.6, -2.8, -0.4)
 
     # ------------------------------------------------------------ planters & plants
     def planter(cx, cz, w, d, mat_name, h=0.52):
@@ -505,31 +509,27 @@ def build() -> Builder:
 
     # corten row along the front pergola's piazza edge + its north face
     seed = 100
-    for cx in (-62.8, -59.6, -56.4, -53.2):
+    for cx in (-59.2, -55.9, -52.6, -49.3):
         planter(cx, 3.45, 2.9, 0.62, corten)
         for dx in (-0.95, 0, 0.95):
             seed += 1
             P.leaf_cards(B, cx + dx, 1.05, 3.45, 0.42, 0.5, 0.3, 42, 0.42, seed)
             B.add(dark, tube([(cx + dx, 0.5, 3.45), (cx + dx, 0.95, 3.45)], 0.025, 5))
-    for cz in (-0.2, 1.9):
-        planter(-50.2, cz, 0.62, 1.9, corten)
-        seed += 1
-        P.leaf_cards(B, -50.2, 1.0, cz, 0.3, 0.5, 0.7, 60, 0.42, seed)
     # grey planters on the attached pergola's lane edge: banana, papaya,
     # poinsettia (video close-ups); the lane itself stays clear
-    planter(-58.6, -4.05, 1.5, 0.7, grey_pot, 0.55)
+    planter(-50.3, -4.05, 1.5, 0.7, grey_pot, 0.55)
     for k in range(7):                                              # banana leaves
         a = k / 7 * 2 * math.pi
-        tip = (-58.6 + 0.85 * math.cos(a), 2.15 - 0.25 * abs(math.sin(a)), -4.05 + 0.85 * math.sin(a))
-        leaf = trimesh.Trimesh(np.array([(-58.6, 1.15, -4.05), tip,
-                                         (-58.6 + 0.3 * math.cos(a + 0.5), 1.7, -4.05 + 0.3 * math.sin(a + 0.5))]),
+        tip = (-50.3 + 0.85 * math.cos(a), 2.15 - 0.25 * abs(math.sin(a)), -4.05 + 0.85 * math.sin(a))
+        leaf = trimesh.Trimesh(np.array([(-50.3, 1.15, -4.05), tip,
+                                         (-50.3 + 0.3 * math.cos(a + 0.5), 1.7, -4.05 + 0.3 * math.sin(a + 0.5))]),
                                np.array([(0, 1, 2)]), process=False)
         B.add(banana, leaf)
-    B.add(banana, tube([(-58.6, 0.55, -4.05), (-58.6, 1.3, -4.05)], 0.07, 8))
-    planter(-60.4, -4.05, 1.2, 0.7, grey_pot, 0.55)                 # papaya
-    B.add(dark, tube([(-60.4, 0.55, -4.05), (-60.35, 1.75, -4.05)], 0.035, 6))
-    P.leaf_cards(B, -60.35, 2.0, -4.05, 0.55, 0.35, 0.55, 55, 0.5, 777)
-    for cx, cz in ((-55.2, -4.05), (-49.6, -4.05), (-50.2, 3.45)):  # poinsettia
+    B.add(banana, tube([(-50.3, 0.55, -4.05), (-50.3, 1.3, -4.05)], 0.07, 8))
+    planter(-52.1, -4.05, 1.2, 0.7, grey_pot, 0.55)                 # papaya
+    B.add(dark, tube([(-52.1, 0.55, -4.05), (-52.05, 1.75, -4.05)], 0.035, 6))
+    P.leaf_cards(B, -52.05, 2.0, -4.05, 0.55, 0.35, 0.55, 55, 0.5, 777)
+    for cx, cz in ((-48.6, -4.05), (-46.9, 3.45)):  # poinsettia
         planter(cx, cz, 1.1, 0.65, grey_pot, 0.5)
         P.leaf_cards(B, cx, 0.78, cz, 0.34, 0.2, 0.24, 30, 0.3, int(-cx * 10))
         for k in range(7):
@@ -546,10 +546,10 @@ def build() -> Builder:
             a = k / 6 * 2 * math.pi
             B.add(red, disc(0.085, 0.03, (cx + 0.17 * math.cos(a), 0.95, cz + 0.17 * math.sin(a)), seg=8))
 
-    stone_stack(-50.2, -1.9)
-    stone_stack(-66.0, 3.45)
+    stone_stack(-46.2, -1.9)
+    stone_stack(-61.4, 3.45)
     # small trees in planters inside, bin, wall lantern on north wall
-    for cx, cz in ((-62.0, -7.6), (-54.0, -7.6)):
+    for cx, cz in ((-52.8, -7.6), (-47.6, -7.6)):
         planter(cx, cz, 0.8, 0.8, corten, 0.5)
         B.add(dark, tube([(cx, 0.5, cz), (cx + 0.1, 1.6, cz)], 0.035, 6))
         P.leaf_cards(B, cx + 0.1, 1.95, cz, 0.55, 0.5, 0.55, 60, 0.45, int(-cx * 3))
@@ -585,14 +585,13 @@ COLLIDE += [
     _box_poly(FPERG_X[1] - 0.25, FPERG_Z[0], FPERG_X[1] + 0.2, FPERG_Z[1], 3.1),  # north screen
     _box_poly(FPERG_UNITS[0][0], FPERG_Z[0] - 0.15, FPERG_UNITS[0][1], FPERG_Z[0] + 0.2, 3.0),  # lane screens
     _box_poly(FPERG_UNITS[1][0], FPERG_Z[0] - 0.15, FPERG_UNITS[1][1], FPERG_Z[0] + 0.2, 3.0),
-    _box_poly(-64.4, 3.05, -51.6, 3.85, 0.62),                   # front planter row
-    _box_poly(-50.6, -1.3, -49.8, 3.0, 0.62),                    # north planter row
-    _box_poly(-61.2, -4.45, -48.9, -3.65, 0.62),                 # attached lane-edge planters
-    _box_poly(-50.6, -0.9, -49.6, 1.9, 2.35),                    # heaters
+    _box_poly(-60.8, 3.05, -47.6, 3.85, 0.62),                   # front planter row
+    _box_poly(-52.9, -4.45, -47.9, -3.65, 0.62),                 # attached lane-edge planters
+    _box_poly(-48.0, -0.9, -47.0, 1.9, 2.35),                    # heaters
     _box_poly(-48.0, -3.8, -47.2, -3.0, 0.95),                   # barrel
-    _box_poly(-50.9, -2.6, -49.5, -1.2, 0.8),                    # stone stack
-    _box_poly(-62.5, 0.3, -61.5, 1.3, 0.85),                     # front tables
-    _box_poly(-57.5, 0.3, -56.5, 1.3, 0.85),
+    _box_poly(-46.9, -2.6, -45.5, -1.2, 0.8),                    # stone stack
+    _box_poly(-58.2, 0.3, -57.2, 1.3, 0.85),                     # front tables
+    _box_poly(-50.7, 0.3, -49.7, 1.3, 0.85),
 ]
 for _tx, _tz in TABLES_GREY + TABLES_ROUND:
     COLLIDE.append(_box_poly(_tx - 0.5, _tz - 0.5, _tx + 0.5, _tz + 0.5, 0.85))
@@ -604,10 +603,9 @@ META = {
     # x=-70.3) so no part of the generated building remains visible
     "hide": [[-68.6, -13.2, -47.7, -8.7], [-69.4, -23.2, -49.8, -12.6],
              [-70.7, -33.3, -54.2, -22.6]],
-    "lights": [[map_pt(-56.5, -6.5)[0], 3.0, map_pt(-56.5, -6.5)[1]],
-               [map_pt(-50.0, -6.5)[0], 3.0, map_pt(-50.0, -6.5)[1]],
-               [map_pt(-63.0, -6.5)[0], 3.0, map_pt(-63.0, -6.5)[1]],
-               [map_pt(-58.0, 0.8)[0], 3.0, map_pt(-58.0, 0.8)[1]],
+    "lights": [[map_pt(-50.2, -6.5)[0], 3.0, map_pt(-50.2, -6.5)[1]],
+               [map_pt(-57.5, 0.8)[0], 3.0, map_pt(-57.5, 0.8)[1]],
+               [map_pt(-49.7, 0.8)[0], 3.0, map_pt(-49.7, 0.8)[1]],
                [map_pt(-46.3, -11.0)[0], 3.5, map_pt(-46.3, -11.0)[1]]],
     "collide": COLLIDE,
     "sources": [

@@ -46,13 +46,18 @@ def test_bar_sud_layout():
     assert bar_sud.ATT_Z[1] == bar_sud.LANE_Z[0]
     assert bar_sud.LANE_Z[1] == bar_sud.FPERG_Z[0]
     assert bar_sud.LANE_Z[1] - bar_sud.LANE_Z[0] >= 3.0
-    assert bar_sud.FPERG_X[1] < bar_sud.ATT_X[1]  # lane exits north
+    # owner red-marked top view: north ends about 1 m from the road edge
+    assert abs(bar_sud.ATT_X[1] - (bar_sud.ROAD_X - 1.0)) < 0.05
+    assert abs(bar_sud.FPERG_X[1] - (bar_sud.ROAD_X - 1.0)) < 0.05
+    assert bar_sud.ATT_X[0] > -54.0  # attached tendone, northern part only
+    assert bar_sud.FPERG_X[0] > -61.0
     for tx, tz in bar_sud.TABLES_GREY + bar_sud.TABLES_ROUND:
         assert bar_sud.ATT_Z[0] < tz < bar_sud.ATT_Z[1]
+        assert bar_sud.ATT_X[0] < tx < bar_sud.ATT_X[1]
     assert len(bar_sud.BAYS_X) == 4
     assert len(bar_sud.FLOORS) == 2
     assert bar_sud.PERG_X[1] < -45.7
-    assert len(bar_sud.TABLES_GREY) == 8
+    assert len(bar_sud.TABLES_GREY) == 6
     assert len(bar_sud.TABLES_ROUND) == 2
     assert bar_sud.META["hide"]
     # owner 2026-12-13: same shape as the original generated building, corner
