@@ -79,7 +79,9 @@ MODEL_FIELDS = {
                   "is not drawn: the model has laid its own paving there, and the old surface, which follows "
                   "the DTM, would poke through the model's flat slab",
     "clear_trees": "optional radius (m) around the origin: trees found in the LiDAR there are not drawn (a monument "
-                   "or a kiosk that the canopy model took for a tree)",
+                   "or a kiosk that the canopy model took for a tree); or a list of circles [x, z, r] in the model's "
+                   "frame, one per LiDAR tree the model rebuilds (a long street whose one circle would also take the "
+                   "trees of the courtyards behind it)",
     "collide": "optional walker collision in the model's frame (metres): obstacles {box: [x0, z0, x1, z1], top} or "
                "{poly: [[x, z], ...], top}, top above the origin, with an optional bottom (a gallery's parapet: one "
                "walks under it); walkable platforms {floor: [x0, z0, x1, z1], h} (steps: one floor per step); floors "
@@ -319,8 +321,15 @@ def validate_model(m: dict, glb: Path) -> list[str]:
             errors.append(f"{k}: required")
     if m.get("license") not in ("CC BY-SA 4.0", "CC BY 4.0", "CC0"):
         errors.append("license: CC BY-SA 4.0, CC BY 4.0 or CC0")
-    if "clear_trees" in m and not (isinstance(m["clear_trees"], (int, float)) and 0 < m["clear_trees"] <= 30):
-        errors.append("clear_trees: expected metres between 0 and 30")
+    if "clear_trees" in m:
+        ct = m["clear_trees"]
+        circles = ct if isinstance(ct, list) else None
+        num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
+        if circles is None and not (num(ct) and 0 < ct <= 30):
+            errors.append("clear_trees: expected metres between 0 and 30, or a list of [x, z, r] circles")
+        elif circles is not None and not (0 < len(circles) <= 256 and all(
+                isinstance(c, list) and len(c) == 3 and all(num(v) for v in c) and 0 < c[2] <= 30 for c in circles)):
+            errors.append("clear_trees: a list (at most 256) of [x, z, r] circles, r between 0 and 30 m")
     if "clear_lamps" in m and not (isinstance(m["clear_lamps"], (int, float)) and 0 < m["clear_lamps"] <= 200):
         errors.append("clear_lamps: expected metres between 0 and 200")
     lights = m.get("lights")
