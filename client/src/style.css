@@ -322,7 +322,7 @@ body.touch #players .prow { flex-wrap: wrap; }
 #p-social .hint2 { opacity: .75; font-size: 12px; }
 /* ---- navigator (navigator.ts, nav-hud.ts): destination panel, map hint, place rows ---- */
 #nav-hud { position: fixed; top: 52px; right: calc(14px + env(safe-area-inset-right)); z-index: 7; display: flex; gap: 10px; align-items: stretch;
-  max-width: min(350px, 64vw); padding: 10px 12px; border-radius: 14px; background: rgba(8,22,38,.82); color: #fff;
+  max-width: min(400px, 92vw); padding: 10px 12px; border-radius: 14px; background: rgba(8,22,38,.82); color: #fff;
   box-shadow: 0 4px 18px #0009; backdrop-filter: blur(4px); }
 #nav-hud[hidden] { display: none; }
 #nav-hud .nav-main { min-width: 0; }
@@ -331,11 +331,13 @@ body.touch #players .prow { flex-wrap: wrap; }
 #nav-hud .nav-sum { font: 13px/1.35 system-ui; color: #9fd0ff; }
 #nav-hud .nav-note { font: 12px/1.35 system-ui; color: #f0c27a; margin-top: 2px; }
 #nav-hud .nav-btns { display: flex; flex-direction: column; gap: 6px; justify-content: center; }
-#nav-hud button { border: 1px solid #fff5; background: #ffffff1c; color: #fff; border-radius: 10px; cursor: pointer; font: 700 14px system-ui; padding: 9px 12px; touch-action: manipulation; }
+#nav-hud button { border: 1px solid #fff5; background: #ffffff1c; color: #fff; border-radius: 10px; cursor: pointer; font: 700 14px system-ui; padding: 9px 12px; touch-action: manipulation; white-space: nowrap; }
 #nav-hud button:hover { background: #ffffff33; }
 #nav-hud .nav-auto.on { background: #1a7bff; border-color: #9fd0ff; }
 #nav-hud .nav-cancel { padding: 5px 12px; opacity: .85; }
-body.touch #nav-hud { top: 76px; right: calc(10px + env(safe-area-inset-right)); padding: 8px 10px; }
+/* the J/K hints are for the pointer-locked desktop; on touch the buttons themselves are tapped */
+body.touch #nav-hud .nav-key { display: none; }
+body.touch #nav-hud { top: 76px; right: calc(10px + env(safe-area-inset-right)); padding: 8px 10px; max-width: min(350px, 78vw); }
 body.touch #nav-hud .nav-ins { font-size: 16px; }
 body.touch #nav-hud button { padding: 11px 12px; }
 #bigmap .nav-hint { position: absolute; left: 50%; top: 52px; transform: translateX(-50%); padding: 5px 12px; border-radius: 999px;
@@ -346,6 +348,10 @@ body.touch #nav-hud button { padding: 11px 12px; }
 #places .place-row button:first-child { flex: 1; min-width: 0; }
 #places .place-nav { width: auto; flex: none; font-size: 15px; padding: 5px 8px; border-radius: 8px; }
 #places .place-nav:hover { background: #1a7bff55; }
+#places .nav-cancel-map { width: calc(100% - 16px); margin: 0 8px 8px; padding: 9px 10px; border: 1px solid #ff8a7a88; border-radius: 8px;
+  background: #ff4b3e33; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#places .nav-cancel-map:hover { background: #ff4b3e55; }
+#places .nav-cancel-map[hidden] { display: none; }
 
 /* settings card on phones (⚙): every button that used to crowd the top of the HUD, in a readable grid.
    The top of the screen keeps only 💬 chat and ⚙; the clock and place name are display-only. */
