@@ -201,7 +201,12 @@ def test_partenope_position():
     # stone-slab edges, continued uniform the full length alongside the
     # building on the right to where it ends (z=-56)
     assert partenope.GARIBALDI_INLAND_Z == -56.0
-    assert partenope.GARIBALDI_EDGE == 1.1
+    assert partenope.GARIBALDI_EDGE == 1.0 and partenope.GARIBALDI_KERB == 0.15
+    # centro-storico composite up to the palazzo corner (owner 2026-12-13):
+    # porphyry pavement + granite kerb photo textures, fan cubetti centre
+    psrc_g = (ROOT / "assets" / "src" / "partenope.py").read_text()
+    assert "porfido_marciapiede_p" in psrc_g and "cordolo_granito_p" in psrc_g
+    assert "sanpietrini_fan_p" in psrc_g and "fan_sanpietrini_texture" in psrc_g
     # deck in flights following the measured DTM profile, proud of the
     # terrain the whole way (owner aerial 2026-12-12: grey asphalt triangles
     # poked through the old 0.38 profile inland); carve/cut widened past

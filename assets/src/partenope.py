@@ -210,7 +210,9 @@ GARIBALDI_ROAD_X = (-45.7, -39.3)
 # the published collide outlines).
 GARIBALDI_INLAND_Z = -56.0
 GARIBALDI_INLAND_TOP = 0.62   # above the DTM (world 1.78 at z=-56): the old 0.38 profile sank under the terrain triangles inland, grey asphalt showing through (owner aerial screenshot 2026-12-12)
-GARIBALDI_EDGE = 1.1           # stone-slab edge strips, sanpietrini centre between
+GARIBALDI_EDGE = 1.0           # old-town composite (owner 2026-12-13: bring it up to the palazzo corner):
+GARIBALDI_KERB = 0.15          # 1 m porphyry-sett pavement each side, 15 cm granite kerb, fan-arc cubetti centre,
+                               # exactly the centro_storico hero paving that stops inland at z=-56
 GARIBALDI_ZEBRA_BAR_CENTRES_X = tuple(-45.0 + i for i in range(6))
 
 
@@ -278,6 +280,49 @@ def sanpietrini_texture():
             d.rounded_rectangle([x + 9, y + 8, x + s - 11, y + s - 13], radius=8,
                                 fill=(104 + tone, 102 + tone, 98 + tone))
     return im.filter(ImageFilter.GaussianBlur(0.6))
+
+
+def fan_sanpietrini_texture():
+    """fan-arc cubetti ("coda di pavone"), tile = 1.6 m: the same formula the client
+    paving shader draws for the centro_storico hero streets (props.ts, code 26), baked
+    so the model strip of Via Garibaldi continues that paving up to the palazzo corner.
+    Texture u runs across the street, v along it (planar_uv), so shader p = (v, u)."""
+    n = 384
+    across = (np.arange(n) + 0.5) / n * 1.6
+    along = (np.arange(n) + 0.5) / n * 1.6
+    px, py = np.meshgrid(along, across)          # shader p.x along, p.y across
+    def ph(x, y):
+        p3 = np.mod(np.stack([x, y, x], -1) * 0.1031, 1.0)
+        p3 = p3 + (np.sum(p3 * (p3[..., [1, 2, 0]] + 33.33), -1, keepdims=True))
+        return np.mod((p3[..., 0] + p3[..., 1]) * p3[..., 2], 1.0)
+    cf = (np.mod(px / 1.6, 1.0) - 0.5) * 1.6
+    cy = np.mod(py / 1.6, 1.0) * 1.6
+    r = np.hypot(cf, cy + 0.3)
+    ring = r / 0.1
+    qx = np.arctan2(cf, cy + 0.3) * r / 0.1 + 0.5 * np.mod(np.floor(ring), 2.0)
+    idx, idy = np.floor(qx), np.floor(ring)
+    jitx, jity = ph(idx + 1.7, idy + 1.7) - 0.5, ph(idx + 5.3, idy + 5.3) - 0.5
+    hs = 0.43 - 0.06 * ph(idx + 9.1, idy + 9.1)
+    dd = np.abs(np.stack([np.mod(qx, 1.0) - 0.5 - jitx * 0.08,
+                          np.mod(ring, 1.0) - 0.5 - jity * 0.08], -1)) - (hs - 0.14)[..., None]
+    sd = (np.hypot(np.maximum(dd[..., 0], 0), np.maximum(dd[..., 1], 0))
+          + np.minimum(np.maximum(dd[..., 0], dd[..., 1]), 0) - 0.14) * 0.1
+    j = np.clip(-sd / 0.003, 0, 1)
+    tone = 0.7 + 0.45 * ph(idx, idy)
+    base = np.array([111.0, 103.0, 95.0])        # #6f675f, the hero cubetti colour
+    redder = np.where((ph(idx + 2.2, idy + 2.2) >= 0.65)[..., None],
+                      np.array([1.1, 0.95, 0.9]), 1.0)
+    stone = base * tone[..., None] * redder
+    mortar = np.array([163.0, 158.0, 145.0])
+    a = mortar + (stone - mortar) * j[..., None]
+    return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+
+
+def centro_storico_photo(name, size):
+    """the contributor's old-town pavement photos (client/public/textures, CC BY-SA 4.0,
+    see SOURCES.md there), rotated so u runs across the street and v along it"""
+    path = Path(__file__).resolve().parents[2] / "client" / "public" / "textures" / name
+    return Image.open(path).convert("RGB").resize(size).rotate(90, expand=True)
 
 
 def cubetti_texture():
@@ -524,6 +569,10 @@ def build() -> Builder:
     # kerb strip: NORMAL sidewalk slab texture, no cobble strip (owner 2026-12-12, Napoleone + Partenope)
     cobble_tex = stone_tex
     sanpietrini_tex = TM(B, "sanpietrini", sanpietrini_texture(), 0.95)
+    # centro-storico composite for Via Garibaldi inland (owner 2026-12-13)
+    porfido_tex = TM(B, "porfido_marciapiede_p", centro_storico_photo("marciapiede.jpg", (384, 349)), 0.95)
+    cordolo_tex = TM(B, "cordolo_granito_p", centro_storico_photo("cordolo.jpg", (384, 48)), 0.95)
+    fan_tex = TM(B, "sanpietrini_fan_p", fan_sanpietrini_texture(), 0.95)
     cubetti_tex = TM(B, "piazza_cubetti", cubetti_texture(), 0.95)
     gravel_tex = TM(B, "piazza_gravel", gravel_texture(), 1.0)
     basalt_tex = TM(B, "piazza_basalt", basalt_texture(), 0.95)
@@ -948,22 +997,26 @@ def build() -> Builder:
             if zb <= z <= za:
                 return ya + (yb - ya) * (z - za) / (zb - za)
         return _profile[-1][1] if z < GARIBALDI_INLAND_Z else ROAD_TOP
-    # inland road type (owner screenshot by the Mercato Civico): sanpietrini
-    # centre, stone-slab edges both sides, thin granite divider lines between,
-    # all on the same gentle slope, uniform and aligned the full length
-    # alongside the building on the right to where it ends (z=-56)
+    # inland road type: the centro-storico composite (owner 2026-12-13: "falla
+    # arrivare fino qua, fino all'angolo del palazzo") -- 1 m porphyry-sett
+    # pavement both sides, 15 cm granite kerb, fan-arc cubetti centre, all on
+    # the same gentle slope at one level (not raised, as in the hero streets),
+    # continuous from where the hero paving stops inland (z=-56) up to the
+    # palazzo corner (z=0); the mouth east of the corner keeps its zebra setts
     seg = -GARIBALDI_INLAND_Z / 14                       # 4 m sloped segments inland
     for k in range(14):
         za, zb = GARIBALDI_INLAND_Z + seg * k, GARIBALDI_INLAND_Z + seg * (k + 1)
-        slope_box(sanpietrini_tex, gx0 + GARIBALDI_EDGE, gx1 - GARIBALDI_EDGE,
-                  za, zb, garibaldi_top(za), garibaldi_top(zb))
+        slope_box(fan_tex, gx0 + GARIBALDI_EDGE + GARIBALDI_KERB,
+                  gx1 - GARIBALDI_EDGE - GARIBALDI_KERB,
+                  za, zb, garibaldi_top(za), garibaldi_top(zb), tile=1.6)
         for ex0, ex1 in ((gx0, gx0 + GARIBALDI_EDGE), (gx1 - GARIBALDI_EDGE, gx1)):
-            slope_box(stone_tex, ex0, ex1, za, zb,
-                      garibaldi_top(za), garibaldi_top(zb), tile=2.3)
-        for dx in (gx0 + GARIBALDI_EDGE, gx1 - GARIBALDI_EDGE):
-            slope_box(M(B, "granite_band", "#8d8578", 0.95), dx - 0.06, dx + 0.06,
-                      za, zb, garibaldi_top(za) + 0.005, garibaldi_top(zb) + 0.005,
-                      depth=0.2, tile=1.9)
+            slope_box(porfido_tex, ex0, ex1, za, zb,
+                      garibaldi_top(za), garibaldi_top(zb), tile=1.0)
+        for kx0, kx1 in ((gx0 + GARIBALDI_EDGE, gx0 + GARIBALDI_EDGE + GARIBALDI_KERB),
+                         (gx1 - GARIBALDI_EDGE - GARIBALDI_KERB, gx1 - GARIBALDI_EDGE)):
+            slope_box(cordolo_tex, kx0, kx1, za, zb,
+                      garibaldi_top(za) + 0.002, garibaldi_top(zb) + 0.002,
+                      depth=0.2, tile=1.8)
     prism(M(B, "granite_band", "#8d8578", 0.95),
           [(gx0, GARIBALDI_INLAND_Z - 0.35), (gx1, GARIBALDI_INLAND_Z - 0.35),
            (gx1, GARIBALDI_INLAND_Z + 0.05), (gx0, GARIBALDI_INLAND_Z + 0.05)],
