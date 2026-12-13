@@ -76,8 +76,10 @@ def test_partenope_position():
            for z in (-56.0, -48.42, -34.24, -14.75, 0.0)]
         + [[-37.8, round(partenope.kerb_z(-37.8) + partenope.SETTS_OVERHANG, 2)],
            [-47.2, round(partenope.kerb_z(-47.2) + partenope.SETTS_OVERHANG, 2)]],
-        # south/left strip of Via Garibaldi, cut the whole inland length
-        [[-50.5, -56.0], [-45.7, -56.0],
+        # south/left slab of Via Garibaldi, cut under the slab only: cutting
+        # inland left a hole west of the building line, water showing through
+        # as the pale-blue patch by the pergola (owner screenshot 2026-12-13)
+        [[-50.5, 0.0], [-45.7, 0.0],
          [-45.7, round(partenope.kerb_z(-45.7) + partenope.SETTS_OVERHANG, 2)],
          [-50.5, round(partenope.kerb_z(-50.5) + partenope.SETTS_OVERHANG, 2)]]]
     # the sanpietrini mouth is a road at Corso Cavour asphalt level, BELOW the slabs, with
