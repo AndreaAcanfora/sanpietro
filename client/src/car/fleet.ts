@@ -70,6 +70,27 @@ export class Fleet {
   }
 
   get(id: string): Parked | undefined { return this.byId.get(id); }
+
+  /** a class that is not parked in the streets (Paolino's race coupé), loaded in the background */
+  preload(kind: string) {
+    if (this.cls.has(kind) || this.loading.has(kind)) return;
+    this.loading.add(kind);
+    carClass(kind).then((c) => { this.cls.set(kind, c); }).catch((e) => console.warn('car class', kind, e)).finally(() => this.loading.delete(kind));
+  }
+  private loading = new Set<string>();
+  /**
+   * A car that is parked nowhere (Paolino lends his for the races): put where `p` says and drawn in full there, as a
+   * car left by a player is. Undefined while its class is still loading (preload).
+   */
+  spawn(p: Parked): Parked | undefined {
+    const have = this.byId.get(p.id);
+    if (have) return have;
+    if (!this.ready || !this.cls.has(p.kind)) { this.preload(p.kind); return undefined; }
+    this.cars.push(p);
+    this.byId.set(p.id, p);
+    this.leave(p.id, { x: p.x, y: p.y, z: p.z, yaw: p.yaw, broken: false, hot: true });
+    return p;
+  }
   classOf(kind: string): CarClass | undefined { return this.cls.get(kind); }
   /** where a car is now (moved, or parked) */
   where(id: string): Moved | undefined {
@@ -128,7 +149,9 @@ export class Fleet {
     this.collide(id, m, c.kind);
     // too many full models about: the oldest goes back to the instanced ones, where it was left
     if (this.loose.size > Fleet.LOOSE) {
-      const [oid, o] = [...this.loose].sort((a, b) => a[1].at - b[1].at)[0];
+      // (not a car parked nowhere, such as the race coupé: it has no instanced copy to go back to)
+      const [oid, o] = [...this.loose].filter(([i]) => this.inst.has(this.byId.get(i)?.kind ?? '')).sort((a, b) => a[1].at - b[1].at)[0] ?? [];
+      if (!oid || !o) { this.dirty = true; return; }
       this.loose.delete(oid);
       o.model.dispose();
       const p = this.byId.get(oid)!;

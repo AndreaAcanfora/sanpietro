@@ -8,7 +8,8 @@ import { ASPHALT, type Surface } from './surface';
  *   limited by its friction circle (grip used to drive or brake is taken from cornering). Loads move between the
  *   axles with acceleration and braking (the nose dives, the front grips more when braking).
  * - Engine: torque curve of a small petrol engine (the class's peak torque and the rpm of the peak), rev limiter,
- *   engine braking; front-wheel drive, wheelspin when the front tyres cannot take the torque.
+ *   engine braking; front-wheel drive (the race coupé, spec.drive 'rear': rear-wheel drive, the tail stepping out under
+ *   power), wheelspin when the driven tyres cannot take the torque.
  * - Gearbox: automatic, five gears and reverse; up and down shifts by rpm and throttle, a short torque cut while
  *   shifting; a slipping clutch when moving off. Reverse is engaged by holding the brake at a standstill (as in
  *   driving games): then the brake pedal drives backwards and the accelerator brakes.
@@ -41,6 +42,10 @@ export interface CarSpec {
   exhaust: [number, number, number]; headlights: [number, number, number][];
   /** cylinders of the engine (its note: audio.ts); four when not given */
   cylinders?: number;
+  /** the driven wheels: a car's front ones unless 'rear' (the race coupé); a two-wheeler's rear one */
+  drive?: 'front' | 'rear';
+  /** the share of the weight on the front wheels; 0.6 (engine in front, front-wheel drive) when not given */
+  weight_front?: number;
   /** a two-wheeler (assets/src/bikes.py) and what only it has: the lean on its side stand when parked (rad, to the
    * left), the grips (at rest, left and right), the ignition key, the side stand's pivot, the axis it folds up about
    * and by how much (rad) */
@@ -98,6 +103,8 @@ const REAR_GRIP = 1.25;          // the rear tyres grip this much more than the 
 const ESC = 9;                   // yaw rate beyond what the steering and the tyres ask for, taken out at this rate (1/s)
 const COUNTER = 0.6;             // the front wheels steer into a slide by this much of the body's slip angle...
 const COUNTER_MAX = 0.22;        // ...at most (rad), as a driver's hands would (and a real car's self-aligning wheel)
+const TRACTION = 0.96;           // a rear-driven car's drive, at most this share of its rear tyres' grip
+const ESC_RWD = 0.45;            // and its yaw limiter this much lighter: the race coupé slides more, for longer
 const LEAN_MAX = 0.8;            // a two-wheeler leans at most this much into a turn, rad (46 degrees)
 const TURN_G = 0.9;              // and turns at most this hard, in g (leant over by about 42 degrees)
 
@@ -187,7 +194,7 @@ export class Car {
   readonly iz: number;
 
   constructor(readonly spec: CarSpec) {
-    this.a = 0.4 * spec.wheelbase;            // 60 % of the weight on the front wheels (engine in front)
+    this.a = (1 - (spec.weight_front ?? 0.6)) * spec.wheelbase;   // 60 % of the weight on the front wheels (engine in front)
     this.b = spec.wheelbase - this.a;
     this.iz = (spec.mass * (spec.L * spec.L + spec.W * spec.W)) / 12;
   }
@@ -377,7 +384,11 @@ export class Car {
     const sgn = (v: number) => (v > 0 ? 1 : v < 0 ? -1 : 0);
     const fade = (v: number) => Math.min(1, Math.abs(v) / 0.4);        // brakes and rolling fade out at a standstill
     // a car drives its front wheels, a two-wheeler its rear one
-    const rwd = !!s.bike, driveF = rwd ? 0 : drive, driveR = rwd ? drive : 0;
+    const bike = !!s.bike, rwd = bike || s.drive === 'rear';
+    // a rear-driven car's traction control: no more drive than its tyres take, so it launches cleanly instead of
+    // smoking its tyres for three seconds; near the limit the friction circle still lets the tail step out
+    if (rwd && !bike && Math.abs(drive) > TRACTION * gripR) drive = Math.sign(drive) * TRACTION * gripR;
+    const driveF = rwd ? 0 : drive, driveR = rwd ? drive : 0;
     let FxF = driveF - (bF * fade(fLong) + (CRR + sF.roll) * fzF) * sgn(fLong);
     // the driven tyres can only pass on so much: past it they spin
     this.spin = Math.abs(drive) > (rwd ? gripR : gripF) * 0.98 && ground;
@@ -418,7 +429,7 @@ export class Car {
       const ask = (this.vx * Math.tan(this.steer)) / s.wheelbase, most = (MU * held * G) / speed;
       const target = Math.max(-most, Math.min(most, ask));
       const excess = this.r - target;
-      if (excess * this.r > 0) this.r -= excess * Math.min(1, H * ESC * held * held);
+      if (excess * this.r > 0) this.r -= excess * Math.min(1, H * ESC * held * held * (s.drive === 'rear' ? ESC_RWD : 1));
     }
     this.ax += (axb - this.ax) * Math.min(1, H * 12);
     this.ay += (ayb - this.ay) * Math.min(1, H * 12);
@@ -492,7 +503,7 @@ export class Car {
     this.spinR += (c.handbrake ? 0 : (this.spin && rwd ? Math.sign(drive) * 25 : rLong) / s.wheel_radius) * H;
     // two wheels: leaning in as far as balances the turn (the speed times the turn's rate against gravity), less
     // in the air, upright at a standstill
-    if (rwd) {
+    if (bike) {
       const want = ground ? Math.max(-LEAN_MAX, Math.min(LEAN_MAX, Math.atan2(this.vx * this.r, G))) : this.lean * 0.98;
       this.lean += (want - this.lean) * Math.min(1, H * 9);
     }
@@ -501,13 +512,13 @@ export class Car {
     // the accelerations stiffly; a two-wheeler's roll is its lean
     const spring = (x: number, v: number, to: number, w: number, z: number) => v + (w * w * (to - x) - 2 * z * w * v) * H;
     this.pitchV = spring(this.leanPitch, this.pitchV, Math.max(-0.07, Math.min(0.07, this.ax * 0.008)), 9, 0.45);
-    this.rollV = spring(this.leanRoll, this.rollV, rwd ? 0 : Math.max(-0.09, Math.min(0.09, -this.ay * 0.0085)), 8, 0.4);
+    this.rollV = spring(this.leanRoll, this.rollV, bike ? 0 : Math.max(-0.09, Math.min(0.09, -this.ay * 0.0085)), 8, 0.4);
     // rough ground (surface.ts): the wheels follow its bumps, about every metre and a half, more with speed
     this.odo += Math.abs(this.vx) * H;
     const rough = ground ? Math.max(sF.bump, sR.bump) * Math.min(3, Math.abs(this.vx) / 10) : 0;
     const bumpY = rough * bumps(this.odo), bumpR = rough * bumps(this.odo * 0.8 + 37);
     this.heaveV = spring(this.heave, this.heaveV, bumpY, 12, 0.45);
-    if (!rwd) this.rollV += (bumpR - bumpY) * 0.6 * 8 * 8 * H;
+    if (!bike) this.rollV += (bumpR - bumpY) * 0.6 * 8 * 8 * H;
     this.leanPitch += this.pitchV * H; this.leanRoll += this.rollV * H; this.heave += this.heaveV * H;
     this.leanPitch = Math.max(-0.09, Math.min(0.09, this.leanPitch));
     this.leanRoll = Math.max(-0.11, Math.min(0.11, this.leanRoll));
