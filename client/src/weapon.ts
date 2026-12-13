@@ -103,15 +103,21 @@ function flashTexture(): THREE.CanvasTexture | undefined {
   return t;
 }
 
-interface Fx { o: THREE.Object3D; t: number; life: number; tick: (u: number) => void }
+interface Fx { o: THREE.Object3D; t: number; life: number; tick: (u: number) => void; pool: THREE.Object3D[] }
+
+/** at most this many spare flashes, tracers and puffs kept for the next shots, each */
+const POOL_MAX = 48;
 
 /**
  * Shots seen in the world: flashes at the muzzle, tracers, puffs of dust (or red, on a player) where they hit, a
- * light at the muzzle for our own shots. Pooled; update() every frame.
+ * light at the muzzle for our own shots. Pooled: the sprites and streaks of a shot (each with its own material, for
+ * its own fade) are kept when they fade and used again by the next shots, instead of new materials made and thrown
+ * away five times a shot, every shot of every player; update() every frame.
  */
 export class ShotFx {
   group = new THREE.Group();
   private live: Fx[] = [];
+  private spare = { flash: [] as THREE.Object3D[], tracer: [] as THREE.Object3D[], puff: [] as THREE.Object3D[] };
   private flashMat: THREE.SpriteMaterial;
   private puffMat: THREE.SpriteMaterial;
   private tracerGeo = new THREE.CylinderGeometry(1, 1, 1, 5, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.5);
@@ -129,15 +135,15 @@ export class ShotFx {
   /** a shot from `from` to `to`; `hit`: what it hit (a player, or the world), `mine`: our own shot (the light) */
   shot(from: THREE.Vector3, to: THREE.Vector3, hit: 'player' | 'world' | null, mine = false) {
     // muzzle flash, turned at random
-    const f = new THREE.Sprite(this.flashMat.clone());
+    const f = this.take(this.spare.flash, () => new THREE.Sprite(this.flashMat.clone())) as THREE.Sprite;
     f.position.copy(from);
     (f.material as THREE.SpriteMaterial).rotation = Math.random() * Math.PI;
-    this.add(f, 0.06, (u) => { f.scale.setScalar(0.32 * (1 - u * 0.5)); (f.material as THREE.SpriteMaterial).opacity = 1 - u; });
+    this.add(f, 0.06, (u) => { f.scale.setScalar(0.32 * (1 - u * 0.5)); (f.material as THREE.SpriteMaterial).opacity = 1 - u; }, this.spare.flash);
     if (mine) { this.light.position.copy(from); this.light.intensity = 30; }
     // tracer: a thin streak along the shot, from a little ahead of the muzzle
     const len = from.distanceTo(to);
     if (len > 1.5) {
-      const tr = new THREE.Mesh(this.tracerGeo, this.tracerMat.clone());
+      const tr = this.take(this.spare.tracer, () => new THREE.Mesh(this.tracerGeo, this.tracerMat.clone())) as THREE.Mesh;
       tr.position.copy(from).lerp(to, 0.6 / len);
       tr.lookAt(to);
       this.add(tr, 0.07, (u) => {
@@ -145,7 +151,7 @@ export class ShotFx {
         tr.position.copy(from).lerp(to, Math.max(0.6 / len, tail));
         tr.scale.set(0.012, 0.012, Math.max(0.01, (head - tail) * len));
         (tr.material as THREE.MeshBasicMaterial).opacity = 0.85 * (1 - u);
-      });
+      }, this.spare.tracer);
     }
     if (hit) this.puff(to, hit === 'player' ? 0x9c1010 : 0xb7ab96, hit === 'player' ? 0.35 : 0.5);
   }
@@ -153,7 +159,7 @@ export class ShotFx {
   /** a puff of dust or blood */
   puff(at: THREE.Vector3, color: number, size: number) {
     for (let i = 0; i < 3; i++) {
-      const p = new THREE.Sprite(this.puffMat.clone());
+      const p = this.take(this.spare.puff, () => new THREE.Sprite(this.puffMat.clone())) as THREE.Sprite;
       (p.material as THREE.SpriteMaterial).color.setHex(color);
       const d = new THREE.Vector3((Math.random() - 0.5) * 0.6, Math.random() * 0.5, (Math.random() - 0.5) * 0.6);
       p.position.copy(at);
@@ -161,15 +167,23 @@ export class ShotFx {
         p.position.copy(at).addScaledVector(d, u);
         p.scale.setScalar(size * (0.3 + u));
         (p.material as THREE.SpriteMaterial).opacity = 0.8 * (1 - u);
-      });
+      }, this.spare.puff);
     }
   }
 
-  private add(o: THREE.Object3D, life: number, tick: (u: number) => void) {
+  /** a spare one from the pool, or a new one */
+  private take(pool: THREE.Object3D[], make: () => THREE.Object3D): THREE.Object3D {
+    return pool.pop() ?? make();
+  }
+
+  private add(o: THREE.Object3D, life: number, tick: (u: number) => void, pool: THREE.Object3D[]) {
     tick(0);
     this.group.add(o);
-    this.live.push({ o, t: 0, life, tick });
+    this.live.push({ o, t: 0, life, tick, pool });
   }
+
+  /** effects alive now (tests) */
+  get count() { return this.live.length; }
 
   update(dt: number) {
     this.light.intensity *= Math.exp(-dt * 40);
@@ -178,7 +192,8 @@ export class ShotFx {
       f.t += dt;
       if (f.t >= f.life) {
         this.group.remove(f.o);
-        ((f.o as THREE.Mesh).material as THREE.Material).dispose();
+        if (f.pool.length < POOL_MAX) f.pool.push(f.o);
+        else ((f.o as THREE.Mesh).material as THREE.Material).dispose();
         this.live.splice(i, 1);
       } else f.tick(f.t / f.life);
     }

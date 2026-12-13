@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeByMaterial } from './merge';
 import type { Circle, Segment } from './colliders';
 import type { Pt, Surface } from './decks';
 import { gltfLoader } from './gltf';
@@ -95,6 +96,7 @@ export class Passerella {
       for (const t of [0.12, len / 2, len - 0.12]) cyl(this.group, 0.012, 0.012, 0.62, sx, 0.31, t, steel);
     }
     parent.add(this.group);
+    mergeByMaterial(this.group, { dedupe: true });         // a few draw calls instead of eleven (merge.ts)
     this.pose();
   }
   get down() { return this.up < 0.02; }
@@ -217,6 +219,9 @@ export class Gozzo implements DrivableBoat {
     this.wake.rotation.x = -Math.PI / 2; this.wake.position.set(0, 0.06, 12.5); g.add(this.wake);
     // the passerella, hinged on the transom
     this.passerella = new Passerella(g, 1.42, 5.55, quay);
+    // 78 boxes and tubes on 26 materials (many alike): a few draw calls (merge.ts); the wheel, the propeller, the wake
+    // and the passerella move, and stay apart
+    mergeByMaterial(g, { keep: [this.wheel, this.prop, this.wake, this.passerella.group], dedupe: true });
 
     // ---- walkable surfaces and collisions, in world coordinates
     this.refresh();
@@ -281,6 +286,7 @@ export class ExternalBoat implements DrivableBoat {
       const bb2=new THREE.Box3().setFromObject(inner); const c=bb2.getCenter(new THREE.Vector3());
       inner.position.set(-c.x,-waterline,-c.z); inner.rotation.y=Math.PI; // bow (+z in the file) to -z
       inner.traverse((o)=>{ if(o instanceof THREE.Mesh){o.castShadow=true;o.receiveShadow=true;} });
+      mergeByMaterial(inner, { dedupe: true });             // a draw call per material, not per part (merge.ts)
       this.group.add(inner);
     }).catch(()=>{ /* offline: deck/colliders still work */ });
     this.refresh();

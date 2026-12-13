@@ -42,7 +42,7 @@ export class Fleet {
   private taken = new Set<string>();
   /** left somewhere: a full model */
   private loose = new Map<string, { model: VehicleModel; moved: Moved; at: number }>();
-  private lastX = Infinity; private lastZ = Infinity; private dirty = true; private t = 0;
+  private lastX = Infinity; private lastZ = Infinity; private lastY = 0; private dirty = true; private t = 0;
   /** draw radius in full and coarse (m) */
   near = 60; far = 260;
   ready = false;
@@ -228,12 +228,15 @@ export class Fleet {
     this.inst.set(kind, out);
   }
 
-  /** every frame: the cars around (x, z) (refilled when the player has moved a few metres) */
-  update(dt: number, x: number, z: number) {
+  /** every frame: the cars around (x, z), the eye at height y (refilled when it has moved a few metres). The distance
+   * is the eye's: flying over the town, the cars below are drawn in their light copy, not in full (they were measured
+   * on the ground alone, so from 80 m up every car within 60 m across was drawn in full and into the shadow map) */
+  update(dt: number, x: number, z: number, y?: number) {
     if (!this.ready) return;
     this.t += dt;
-    if (!this.dirty && this.t < 0.5 && Math.hypot(x - this.lastX, z - this.lastZ) < 4) return;
-    this.t = 0; this.dirty = false; this.lastX = x; this.lastZ = z;
+    const dy = y === undefined ? 0 : y - this.lastY;
+    if (!this.dirty && this.t < 0.5 && Math.hypot(x - this.lastX, z - this.lastZ, dy) < 4) return;
+    this.t = 0; this.dirty = false; this.lastX = x; this.lastZ = z; this.lastY = y ?? 0;
     const counts = new Map<string, { near: number; far: number }>();
     for (const k of this.inst.keys()) counts.set(k, { near: 0, far: 0 });
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
@@ -242,7 +245,7 @@ export class Fleet {
       if (this.taken.has(c.id) || this.loose.has(c.id)) continue;
       const set = this.inst.get(c.kind), n = counts.get(c.kind);
       if (!set || !n) continue;
-      const d = Math.hypot(c.x - x, c.z - z);
+      const d = Math.hypot(c.x - x, c.z - z, y === undefined ? 0 : y - c.y);
       if (d > this.far) continue;
       const lod = d < this.near ? 'near' : 'far';
       const s = this.cls.get(c.kind)!.spec;

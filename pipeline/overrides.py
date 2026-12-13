@@ -197,7 +197,7 @@ def load_building_overrides() -> dict[str, dict]:
 # old bank palazzo at the harbour corner, now the south half of bar_napoleone_palazzo;
 # publishing both stood the whole old building, with its collide box, over the new one
 # (owner check 2026-12-13, after clearing cache).
-SUPERSEDED_MODELS = {"via_garibaldi_palazzo_banca"}
+SUPERSEDED_MODELS = {"via_garibaldi_palazzo_banca", "pergole_porto"}  # pergole_porto: replaced by bar_garibaldi_sud (owner video 2026-12-13)
 
 
 def load_models() -> list[dict]:
@@ -390,7 +390,7 @@ def validate_roads(o: dict) -> list[str]:
 GENERATED_MODELS = {"fontana_piazza", "faro_capo_sandalo", "via_solferino_palazzo_rosa", "via_caprera_51a",
                     "via_caprera_51a_interno", "via_porcile_arredi",
                     "le_colonne", "cineteatro_cavallera", "pizzeria_partenope", "bar_napoleone_palazzo",
-                    "hotel_riviera", "istituto_nautico"}   # built from code/photos at publish time
+                    "hotel_riviera", "istituto_nautico", "bar_garibaldi_sud"}   # built from code/photos at publish time
 
 
 def build_generated_models() -> None:
@@ -465,6 +465,12 @@ def build_generated_models() -> None:
     nautico = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(nautico)
     nautico.main()
+    # the bar opposite Bar Napoleone, south of Via Garibaldi (owner's video), likewise from code
+    bar_sud_src = MODELS.parent / "src" / "bar_sud.py"
+    spec = importlib.util.spec_from_file_location("bar_sud", bar_sud_src)
+    bar_sud = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bar_sud)
+    bar_sud.build_glbs()
 
 
 def validate_parking(o: dict) -> list[str]:
