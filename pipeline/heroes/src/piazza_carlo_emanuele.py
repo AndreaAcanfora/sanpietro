@@ -196,7 +196,9 @@ trees += [
 props = [{"asset": "monument_carlo_emanuele", "x": 3404.3, "z": -631.5, "yaw": math.pi / 2}]
 props.append({"kind": "flower_bed", "x": bed_c[0], "z": bed_c[1], "rx": bed_rx, "rz": bed_rz, "seat_from": -70, "seat_to": 95})
 # swan-neck lamps along the curb, arm over the road (photos 5, 9, 10)
-for z in (-697, -679, -661, -643, -607, -589, -571):
+# owner 2026-12-13: the z=-661 swan-neck by the Napoleone scooter parking
+# read as a pole in the road -- removed with the model lamps on that frontage
+for z in (-697, -679, -643, -607, -589, -571):
     props.append({"asset": "lamp_lungomare_swan", "x": round(curb(z) - 0.6, 2), "z": z, "yaw": -math.pi / 2})
 # granite cubes along the curb (photos 9, 10)
 z = -703.0

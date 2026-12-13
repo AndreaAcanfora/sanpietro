@@ -1198,8 +1198,8 @@ def build() -> Builder:
             B.add(iron_dark, tube([(x + sx, 0.44, z - 0.26), (x + sx, 0.44, z + 0.26)], 0.02, 8))
     iron_bench(*LEFT_BENCH_CENTRE)   # left bench between 1st and 2nd big ficus (owner 2026-12-12)
     iron_bench(10.6, 12.7)
-    place(B, library.lamp_lungomare_swan(), -5.6, 8.9, math.pi)
-    place(B, library.lamp_lungomare_swan(), 1.03, 8.9, math.pi)   # centred between the two palms
+    # owner 2026-12-13: the white swan-neck poles on this frontage read as
+    # standing in the road by the scooter parking -- removed entirely.
     place(B, library.bin_cast_iron(), 2.0, 12.5)   # between the big ficus beds, clear of them
     grey_pot_tree(-7.5, 6.4, h=1.7, seed=71)
     grey_pot_tree(11.9, 10.8, h=1.8, seed=73)

@@ -65,12 +65,20 @@ EAVE = 16.2
 GROUND_H = 5.2
 NOBLE = (6.0, 3.6)                      # sill, height
 UPPER = (11.8, 2.8)
-DEPTH_Z = -15.6                         # back wall, original footprint depth
-# Owner 2026-12-13 (aerial, circled): this street-facing palazzo is the one to
-# keep; the buildings behind it (rear x -33.8..-16.2, z -27.9..-13.8 and
-# south-west x -48.9..-32.1, z -37.6..-14.7 in this frame) are separate
-# originals and must stay visible -- do not stretch this model over the
-# whole block again (that replaced them with one red roof).
+DEPTH_Z = -15.6                         # front part depth; body fills the whole block (FOOT below)
+# Whole-block footprint (owner 2026-12-13, aerial: two buildings one over the
+# other; delete the other, walls must match the neighbours, attached in Via
+# Garibaldi to the building on the left and matching in Via Porcile): union of
+# the generated footprints still in the published world -- front part
+# osmw1571752618~2 (x -39.5..-14.1, z -15.9..0.5), the rear building behind it
+# (x -33.8..-16.2, z -27.9..-13.8, top 13.6) and the south-west part
+# (x -48.9..-32.1, z -37.6..-14.7, top 18.7), measured on chunk 3_0 collide
+# outlines. The palazzo body is this polygon, so its south wall runs into the
+# Garibaldi neighbour, its north/rear walls are flush with the rear
+# neighbours, and one roof covers the block. Hide covers the same polygon.
+FOOT = [(-39.3, 0.4), (-15.2, 0.4), (-15.2, -15.6), (-16.2, -15.9),
+        (-20.7, -27.9), (-33.8, -23.6), (-38.4, -37.6), (-48.9, -34.2),
+        (-42.8, -14.7), (-39.3, -15.6)]
 SLAB = 0.06                             # pavement top (Partenope model), local
 # Scooter parking east of the kerb: the bay follows the kerb/median slant
 # (partenope.kerb_z, owner orthophoto check 2026-12-12), so its depth from the
@@ -81,10 +89,10 @@ PARKING_DEPTH = 4.9
 # parking; they belong ON the sidewalk at its corners -- south corner by
 # Via Garibaldi and north corner by Via Porcile, on the stone slabs well
 # inside the slanted kerb (kerb_z - 2.1, clear of the cobbled strip).
-# owner 2026-12-13 (photo by the scooter parking): the south/Garibaldi
-# corner pole still read as standing in the road -- removed entirely,
-# geometry and collider; only the north/Porcile corner lamp remains.
-LAMP_X = (-16.4,)
+# owner 2026-12-13 (photos by the scooter parking): the corner poles still
+# read as standing in the road -- both removed entirely, geometry and
+# colliders; no lamp posts left on the Napoleone frontage.
+LAMP_X = ()
 LAMP_Z = tuple(round(P.kerb_z(x) - 2.1, 2) for x in LAMP_X)
 UMBRELLAS = tuple((x, 4.3) for x in (-28.2, -23.0, -17.8)) + tuple((x + 1.3, 8.0) for x in (-28.2, -23.0, -17.8))  # 6, two staggered rows
 # The two-wheelers parked in the bay are the game's own, drivable ones (pipeline/overrides/parking.json, written by
@@ -195,20 +203,18 @@ def build() -> Builder:
         B.quad(name, p0, p1, p2, p3, uv=uv)
 
     # ============================================================ palazzo body
-    FOOT = [(-39.3, 0.4), (-15.2, 0.4), (-15.2, DEPTH_Z), (-39.3, DEPTH_Z)]
     body = trimesh.creation.extrude_polygon(Polygon(FOOT), EAVE + 0.6)
     body.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [1, 0, 0]))
     body.apply_translation((0, EAVE, 0))
     B.add(facade, body)
-    # side skins: both side walls the same saturated yellow (the south/
-    # Garibaldi left wall in the paler facade colour read washed-out blank
-    # in full sun in game, owner 2026-12-12; rear plain facade)
-    quad(facade_side, (-15.18, -0.6, 0.4), (-15.18, -0.6, DEPTH_Z),
-         (-15.18, EAVE, DEPTH_Z), (-15.18, EAVE, 0.4))
-    quad(facade_side, (-39.32, -0.6, DEPTH_Z), (-39.32, -0.6, 0.4),
-         (-39.32, EAVE, 0.4), (-39.32, EAVE, DEPTH_Z))
-    quad(facade, (-39.3, -0.6, DEPTH_Z - 0.02), (-15.2, -0.6, DEPTH_Z - 0.02),
-         (-15.2, EAVE, DEPTH_Z - 0.02), (-39.3, EAVE, DEPTH_Z - 0.02))
+    # wall skins on every footprint edge (front keeps the facade colour, all
+    # other walls the saturated side yellow): the south/Garibaldi wall runs
+    # diagonally into the left neighbour and the rear walls follow the rear
+    # neighbours' party lines, so no step or gap is left between buildings
+    for i in range(len(FOOT)):
+        (x0, z0), (x1, z1) = FOOT[i], FOOT[(i + 1) % len(FOOT)]
+        quad(facade if i == 0 else facade_side,
+             (x0, -0.6, z0), (x1, -0.6, z1), (x1, EAVE, z1), (x0, EAVE, z0))
     # rusticated ground floor: horizontal stone courses, front + both sides
     for k in range(8):
         y = 0.35 + k * 0.62
@@ -225,11 +231,17 @@ def build() -> Builder:
         bx(trim, -39.15 + k * 0.3, EAVE - 0.52, 0.56, 0.15, 0.26, 0.34)
     bx(trim, -15.02, EAVE - 0.25, -7.6, 0.44, 0.24, 16.5)
     bx(trim, -39.48, EAVE - 0.25, -7.6, 0.44, 0.24, 16.5)
-    # hipped tiled roof over the full footprint
-    ridge_y, ridge_z = EAVE + 1.27, -7.6
-    rs, rn = (-37.5, ridge_y, ridge_z), (-17.0, ridge_y, ridge_z)
-    fs, fn = (-39.5, EAVE + 0.12, 0.65), (-15.0, EAVE + 0.12, 0.65)
-    bs, bn = (-39.5, EAVE + 0.12, DEPTH_Z - 0.25), (-15.0, EAVE + 0.12, DEPTH_Z - 0.25)
+    # one hipped tiled roof over the whole block footprint: every eave edge
+    # (slightly overhanging) rises to a single ridge segment, so from above
+    # there is one roof, not the model roof plus the generated rear roof
+    ridge_y = EAVE + 1.27
+    rs, rn = (-38.0, ridge_y, -14.0), (-18.0, ridge_y, -14.0)
+    cen = Polygon(FOOT).centroid
+    eave_pts = []
+    for x, z in FOOT:
+        dx, dz = x - cen.x, z - cen.y
+        d = math.hypot(dx, dz) or 1.0
+        eave_pts.append((x + dx / d * 0.25, EAVE + 0.12, z + dz / d * 0.25))
 
     def roof_face(pts):
         me = trimesh.Trimesh(np.array(pts, float),
@@ -241,8 +253,32 @@ def build() -> Builder:
         under = me.copy(); under.apply_translation((0, -0.14, 0)); under.invert()
         B.add(roof_tex, P.planar_uv(under, 2.4))
 
-    roof_face([fs, fn, rn, rs]); roof_face([bn, bs, rs, rn])
-    roof_face([bs, fs, rs]); roof_face([fn, bn, rn])
+    # every eave edge rises to the ridge segment: front/rear long edges as
+    # quads, other edges as hips to the nearer ridge end; the ridge sits over
+    # the block centroid so no twisted plane shows from above
+    rs, rn = (-34.0, ridge_y, -16.0), (-22.0, ridge_y, -16.0)
+    # tiled deck over the WHOLE footprint under the hip faces: the footprint
+    # is concave, so hip faces alone leave gaps where the beige body top
+    # showed through and read from above as a second building on top of the
+    # first (owner 2026-12-13, aerial screenshot). The deck is triangulated
+    # on the exact polygon, so every gap between hips is roof tiles.
+    deck_v, deck_f = trimesh.creation.triangulate_polygon(
+        Polygon(FOOT).buffer(0.28, join_style=2))
+    deck = trimesh.Trimesh(
+        np.column_stack([deck_v[:, 0],
+                         np.full(len(deck_v), EAVE + 0.14),
+                         deck_v[:, 1]]),
+        deck_f, process=False)
+    if deck.face_normals[0][1] < 0:
+        deck.invert()
+    B.add(roof_tex, P.planar_uv(deck, 2.4))
+    for i in range(len(eave_pts)):
+        a, b = eave_pts[i], eave_pts[(i + 1) % len(eave_pts)]
+        mid_x = (a[0] + b[0]) / 2
+        if i == 0 or (a[2] < -20 and b[2] < -20):
+            roof_face([a, b, rn, rs])
+        else:
+            roof_face([a, b, rs if mid_x < -28 else rn])
     B.add(trim, tube([rs, rn], 0.09, 6))
 
     # white rusticated pilasters between the bays, full upper height
@@ -744,13 +780,13 @@ META = {
     "name": "Bar Napoleone and Intesa Sanpaolo bank palazzo, lungomare, with dehors",
     "x": 3429.2, "z": -721.0, "yaw": 1.23,
     "replaces": ["osmw1571752618~2"],
-    "hide": [[-40.2, -16.8, -13.4, 2.4]],   # front palazzo only + protruding hero balconies; buildings behind stay
+    "hide": [[-49.6, -38.6, -13.4, 2.4]],   # whole block footprint: front + rear + south-west generated parts and their hero facade meshes
     # no ground_cut: the parking bay east of the slanted kerb keeps the original
     # hero asphalt surface, only the white stall stripes are ours
     "lights": [[-38.9, 3.78, 1.4], [-15.5, 3.78, 1.4], [-14.25, 3.78, -1.2], [-14.25, 3.78, -7.5],
                [-40.25, 3.78, -1.2], [-40.25, 3.78, -7.5]],
     "collide": [
-        {"poly": [[-39.3, 0.4], [-15.2, 0.4], [-15.2, -15.6], [-39.3, -15.6]], "top": 17.5},
+        {"poly": [list(p) for p in FOOT], "top": 17.5},
     ] + _parking_floors() + [
         {"box": [-30.05, 0.7, -26.95, 1.45], "top": 2.2},    # white cabinets + counter
         {"box": [-30.4, 9.35, -15.2, 10.05], "top": 1.2},    # banner/hedge planter line (south planters removed)

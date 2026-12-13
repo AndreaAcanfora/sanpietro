@@ -576,6 +576,9 @@ export class Heroes {
       // Covers world releases built before the hero source dropped them.
       if (h.id === 'piazza_carlo_emanuele') {
         h.props = (h.props ?? []).filter((p) => {
+          // owner 2026-12-13: the white swan-neck at z=-661 by the scooter
+          // parking read as a pole in the road; gone with the model lamps
+          if (p.asset === 'lamp_lungomare_swan' && p.z === -661) return false;
           if (p.asset !== 'bollard_chain_grey' && p.asset !== 'lamp_double_bell_grey') return true;
           const dx = p.x - 3429.2, dz = p.z + 721.0;
           const lx = Math.cos(1.23) * dx - Math.sin(1.23) * dz;
