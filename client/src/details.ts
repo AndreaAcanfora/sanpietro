@@ -1,6 +1,7 @@
 import type { Circle, Colliders, Segment } from './colliders';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { hideTriangles, type HideRing } from './buildings';
 import { gltfLoader } from './gltf';
 import { BASE, worldUrl } from './world';
 
@@ -246,6 +247,10 @@ export class Walls {
   radius = 1100;
   /** when set, the walls, fences and hedges of the loaded chunks are solid (wallSegments) */
   colliders?: Colliders;
+  /** the models' hide boxes (models.ts modelHideBoxes): a wall or fence a model rebuilds itself (the Istituto
+   * Nautico's fence and gate on the DBGT fence line) is dropped, drawn and solid, so it does not show through the
+   * model or close its gate */
+  hideBoxes: HideRing[] = [];
 
   constructor(private index: DetailsIndex, private mat: THREE.Material) {}
 
@@ -264,7 +269,9 @@ export class Walls {
           if (this.loaded.get(key) !== 'loading') return;
           g.scene.traverse((o) => {
             const m = o as THREE.Mesh;
-            if (m.isMesh) { m.material = this.mat; m.castShadow = true; m.receiveShadow = true; }
+            if (!m.isMesh) return;
+            m.material = this.mat; m.castShadow = true; m.receiveShadow = true;
+            if (this.hideBoxes.length) hideTriangles(m.geometry, c.x * C, -c.y * C, this.hideBoxes);
           });
           g.scene.position.set(c.x * C, 0, -c.y * C);
           g.scene.traverse((o) => { o.matrixAutoUpdate = false; o.updateMatrix(); });
