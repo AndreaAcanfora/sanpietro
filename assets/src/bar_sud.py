@@ -3,9 +3,10 @@
 Frame-by-frame facts from the 28.5 s video (HLG/BT.2020, tonemapped before sampling):
 pink palazzo, ground-floor bar + 2 floors above, 4 bays on the harbour front
 (white louvred shutters, small white balconies with AC units), 2 bays on each
-side wall. Three zones in front (owner, frame by frame): the coffee pergola
-attached to the facade, then a clear pedestrian lane people walk through,
-then separate front pergolas towards the piazza (dark-brown aluminium
+side wall. Exactly three tendoni in front (owner, 2026-12-13): one coffee
+pergola attached to the facade, then a clear pedestrian lane people walk
+through, then two separate front tendoni in front of the planter row
+towards the piazza (dark-brown aluminium
 posts/beams, cream louvre roofs with warm LED strips and a colour LED edge,
 beige roller screen on the front pergola's north end, translucent brown
 screens on its lane side), corten planters with shrubs, banana + papaya +
@@ -45,14 +46,25 @@ BAYS_X = [-62.8, -58.2, -53.6, -49.0]      # 4 bays, harbour front
 FLOORS = [5.1, 8.5]                        # window centres, 2 floors above the bar
 EAVE = 11.3
 FRONT_Z = -9.0
-# Three zones (x south->north, z facade->piazza): attached coffee pergola,
-# clear pedestrian lane, separate front pergola on the southern stretch.
+# Exactly three tendoni (x south->north, z facade->piazza): one attached
+# coffee pergola in front of the bar, a clear pedestrian lane, then two
+# front tendoni in front of the planter row (planter centres z=3.45), with
+# the ornate lamp in the gap between them. Each tendone is ONE structure
+# with a single continuous louvre roof: no bay divisions or intermediate
+# cross beams, so from above three roofs are counted, not eight panels.
+# (name, x0, x1, z0, z1, post columns along x)
 ATT_X = (-65.0, -48.0)
 ATT_Z = (-8.6, -4.4)
 LANE_Z = (-4.4, -1.2)
 FPERG_X = (-65.0, -51.0)
 FPERG_UNITS = [(-65.0, -58.6), (-57.1, -51.0)]  # two front tendoni, ornate lamp in the gap
 FPERG_Z = (-1.2, 2.8)
+PLANTER_Z = 3.45
+TENDONI = [
+    ("attached", ATT_X[0], ATT_X[1], ATT_Z[0], ATT_Z[1], 5),
+    ("front_south", FPERG_UNITS[0][0], FPERG_UNITS[0][1], FPERG_Z[0], FPERG_Z[1], 2),
+    ("front_north", FPERG_UNITS[1][0], FPERG_UNITS[1][1], FPERG_Z[0], FPERG_Z[1], 2),
+]
 PERG_X = ATT_X
 TABLES_GREY = [(-63.5, -7.2), (-63.5, -5.4), (-59.5, -7.2), (-59.5, -5.4),
                (-55.5, -7.2), (-51.5, -7.2), (-51.5, -5.4), (-49.5, -7.2)]
@@ -327,41 +339,39 @@ def build() -> Builder:
     B.add(dark, tube([(-65.5, 3.5, FRONT_Z + 0.35), (-47.5, 3.5, FRONT_Z + 0.35)], 0.012, 5))
 
     # ------------------------------------------------------------ pergolas
-    def pergola(x0, x1, z0, z1, bays, colour_edge=True):
-        post_xs = [x0 + i * (x1 - x0) / bays for i in range(bays + 1)]
+    def pergola(x0, x1, z0, z1, posts, colour_edge=True):
+        """One tendone: one continuous louvre roof, cross beams at the two
+        ends only. Intermediate post columns (attached tendone) support the
+        long beams but do not divide the roof into separate panels."""
+        post_xs = [x0 + i * (x1 - x0) / (posts - 1) for i in range(posts)]
         for px in post_xs:
             for pz in (z0 + 0.12, z1 - 0.12):
                 bx(frame, px, 1.55, pz, 0.2, 3.1, 0.2)
                 bx(frame, px, 0.06, pz, 0.34, 0.12, 0.34)
         for pz in (z0 + 0.12, z1 - 0.12):
             bx(frame, (x0 + x1) / 2, 3.22, pz, x1 - x0 + 0.3, 0.28, 0.22)
-        for px in post_xs:
+        for px in (x0, x1):  # end beams only: the roof reads as one tendone
             bx(frame, px, 3.22, (z0 + z1) / 2, 0.2, 0.28, z1 - z0)
-        for i in range(bays):
-            bx0, bx1 = post_xs[i], post_xs[i + 1]
-            n = 22
-            for j in range(n):
-                zz = z0 + 0.25 + (j + 0.5) * (z1 - z0 - 0.5) / n
-                slat = box(bx1 - bx0 - 0.24, 0.025, 0.2, ((bx0 + bx1) / 2, 3.3, zz))
-                slat.apply_transform(trimesh.transformations.rotation_matrix(
-                    0.32, [1, 0, 0], [(bx0 + bx1) / 2, 3.3, zz]))
-                B.add(louvre, slat)
-            for f in (0.3, 0.7):
-                bx(led_warm, (bx0 + bx1) / 2, 3.12, z0 + f * (z1 - z0), bx1 - bx0 - 0.4, 0.03, 0.05)
+        n = 22
+        for j in range(n):
+            zz = z0 + 0.25 + (j + 0.5) * (z1 - z0 - 0.5) / n
+            slat = box(x1 - x0 - 0.24, 0.025, 0.2, ((x0 + x1) / 2, 3.3, zz))
+            slat.apply_transform(trimesh.transformations.rotation_matrix(
+                0.32, [1, 0, 0], [(x0 + x1) / 2, 3.3, zz]))
+            B.add(louvre, slat)
+        for f in (0.3, 0.7):
+            bx(led_warm, (x0 + x1) / 2, 3.12, z0 + f * (z1 - z0), x1 - x0 - 0.4, 0.03, 0.05)
         if colour_edge:
             bx(led_colour, (x0 + x1) / 2, 3.06, z1 - 0.02, x1 - x0, 0.04, 0.04)
             bx(led_colour, x1 - 0.02, 3.06, (z0 + z1) / 2, 0.04, 0.04, z1 - z0)
             bx(led_colour, x0 + 0.02, 3.06, (z0 + z1) / 2, 0.04, 0.04, z1 - z0)
         return post_xs
 
-    # 1) coffee pergola attached to the facade, whole frontage
-    pergola(ATT_X[0], ATT_X[1], ATT_Z[0], ATT_Z[1], 4)
-    # 2) pedestrian lane LANE_Z stays completely clear (no posts/furniture)
-    # 3) separate front pergola towards the piazza, southern stretch only,
-    #    so the lane exits north to the zebra crossing
-    front_posts = []
-    for _ux0, _ux1 in FPERG_UNITS:
-        front_posts += pergola(_ux0, _ux1, FPERG_Z[0], FPERG_Z[1], 2)
+    # Exactly three tendoni: 1 attached in front of the bar, pedestrian
+    # lane LANE_Z completely clear, 2 front tendoni in front of the
+    # planter row, so the lane exits north to the zebra crossing.
+    for _name, _x0, _x1, _z0, _z1, _posts in TENDONI:
+        pergola(_x0, _x1, _z0, _z1, _posts)
     # beige roller screen on its north end (video f01/f03), planters outside
     quad(screen, (FPERG_X[1] - 0.05, 0.05, FPERG_Z[1] - 0.25),
          (FPERG_X[1] - 0.05, 0.05, FPERG_Z[0] + 0.25),
@@ -566,11 +576,9 @@ COLLIDE = [
 def _box_poly(x0, z0, x1, z1, top):
     return {"poly": [list(map_pt(x0, z0)), list(map_pt(x1, z0)),
                      list(map_pt(x1, z1)), list(map_pt(x0, z1))], "top": top}
-for _x0, _x1, _z0, _z1, _bays in ((ATT_X[0], ATT_X[1], ATT_Z[0], ATT_Z[1], 4),
-                                  (FPERG_UNITS[0][0], FPERG_UNITS[0][1], FPERG_Z[0], FPERG_Z[1], 2),
-                                  (FPERG_UNITS[1][0], FPERG_UNITS[1][1], FPERG_Z[0], FPERG_Z[1], 2)):
-    for _i in range(_bays + 1):
-        _px = _x0 + _i * (_x1 - _x0) / _bays
+for _name, _x0, _x1, _z0, _z1, _posts in TENDONI:
+    for _i in range(_posts):
+        _px = _x0 + _i * (_x1 - _x0) / (_posts - 1)
         for _pz in (_z0 + 0.12, _z1 - 0.12):
             COLLIDE.append(_box_poly(_px - 0.14, _pz - 0.14, _px + 0.14, _pz + 0.14, 3.4))
 COLLIDE += [
@@ -604,8 +612,9 @@ META = {
     "collide": COLLIDE,
     "sources": [
         {"photo": "survey:video by the repository owner, bar south of Via Garibaldi, 13 December 2026",
-         "note": "pink palazzo 4 bays x 2 floors above the bar, attached coffee pergola, clear "
-                 "pedestrian lane, separate front pergolas with louvres/LED/screens, planters, "
+         "note": "pink palazzo 4 bays x 2 floors above the bar, exactly three tendoni: one "
+                 "attached coffee pergola, clear pedestrian lane, two front tendoni in front "
+                 "of the planter row with louvres/LED/screens, planters, "
                  "menu boards, stone stacks; colours sampled after HLG tonemapping"},
         {"photo": "ortho:Regione Sardegna, volo costa 2022",
          "note": "footprint and pergola position south of Via Garibaldi"}],

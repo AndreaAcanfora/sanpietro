@@ -31,8 +31,18 @@ def test_bar_sud_builds_and_validates(tmp_path, monkeypatch):
 
 def test_bar_sud_layout():
     # owner video 2026-12-13: 4 bays x 2 floors above the bar, south of
-    # Via Garibaldi (x < -45.7 in the Partenope frame); three zones in front:
-    # attached coffee pergola, clear pedestrian lane, separate front pergola
+    # Via Garibaldi (x < -45.7 in the Partenope frame). Owner correction
+    # 2026-12-13: exactly three tendoni -- one in front of the bar, then
+    # two in front of the planter row, pedestrian lane between them.
+    assert len(bar_sud.TENDONI) == 3
+    assert [t[0] for t in bar_sud.TENDONI] == ["attached", "front_south", "front_north"]
+    assert bar_sud.TENDONI[0][3:5] == bar_sud.ATT_Z
+    for t in bar_sud.TENDONI[1:]:
+        assert t[3:5] == bar_sud.FPERG_Z
+        assert t[4] < bar_sud.PLANTER_Z  # in front of the planter row
+        assert t[5] == 2  # corner posts only, one roof each
+    # the two front tendoni are separate, with the lamp gap between them
+    assert bar_sud.TENDONI[1][2] < bar_sud.TENDONI[2][1]
     assert bar_sud.ATT_Z[1] == bar_sud.LANE_Z[0]
     assert bar_sud.LANE_Z[1] == bar_sud.FPERG_Z[0]
     assert bar_sud.LANE_Z[1] - bar_sud.LANE_Z[0] >= 3.0

@@ -344,48 +344,6 @@
     {
       "poly": [
         [
-          -62.75,
-          -2.33
-        ],
-        [
-          -62.48,
-          -2.37
-        ],
-        [
-          -62.44,
-          -2.09
-        ],
-        [
-          -62.71,
-          -2.05
-        ]
-      ],
-      "top": 3.4
-    },
-    {
-      "poly": [
-        [
-          -62.22,
-          1.39
-        ],
-        [
-          -61.94,
-          1.35
-        ],
-        [
-          -61.91,
-          1.63
-        ],
-        [
-          -62.18,
-          1.67
-        ]
-      ],
-      "top": 3.4
-    },
-    {
-      "poly": [
-        [
           -59.58,
           -2.78
         ],
@@ -463,48 +421,6 @@
         [
           -57.53,
           1.01
-        ]
-      ],
-      "top": 3.4
-    },
-    {
-      "poly": [
-        [
-          -55.08,
-          -3.42
-        ],
-        [
-          -54.8,
-          -3.46
-        ],
-        [
-          -54.76,
-          -3.19
-        ],
-        [
-          -55.04,
-          -3.15
-        ]
-      ],
-      "top": 3.4
-    },
-    {
-      "poly": [
-        [
-          -54.55,
-          0.3
-        ],
-        [
-          -54.27,
-          0.26
-        ],
-        [
-          -54.23,
-          0.54
-        ],
-        [
-          -54.51,
-          0.57
         ]
       ],
       "top": 3.4
@@ -996,7 +912,7 @@
   "sources": [
     {
       "photo": "survey:video by the repository owner, bar south of Via Garibaldi, 13 December 2026",
-      "note": "pink palazzo 4 bays x 2 floors above the bar, attached coffee pergola, clear pedestrian lane, separate front pergolas with louvres/LED/screens, planters, menu boards, stone stacks; colours sampled after HLG tonemapping"
+      "note": "pink palazzo 4 bays x 2 floors above the bar, exactly three tendoni: one attached coffee pergola, clear pedestrian lane, two front tendoni in front of the planter row with louvres/LED/screens, planters, menu boards, stone stacks; colours sampled after HLG tonemapping"
     },
     {
       "photo": "ortho:Regione Sardegna, volo costa 2022",
