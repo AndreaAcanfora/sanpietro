@@ -60,8 +60,10 @@ ROAD_X = -45.7
 ATT_X = (-53.7, -46.7)
 ATT_Z = (-8.6, -4.4)
 LANE_Z = (-4.4, -1.2)
-FPERG_X = (-60.7, -46.7)
-FPERG_UNITS = [(-60.7, -54.3), (-52.8, -46.7)]  # two front tendoni, ornate lamp in the gap
+# Owner 2026-12-13: the second (south) front tendone is smaller and
+# closer to the other, otherwise it stands over the planter row.
+FPERG_X = (-58.8, -46.7)
+FPERG_UNITS = [(-58.8, -53.9), (-52.8, -46.7)]  # two front tendoni, ornate lamp in the gap
 FPERG_Z = (-1.2, 2.8)
 PLANTER_Z = 3.45
 TENDONI = [
@@ -70,8 +72,7 @@ TENDONI = [
     ("front_north", FPERG_UNITS[1][0], FPERG_UNITS[1][1], FPERG_Z[0], FPERG_Z[1], 2),
 ]
 PERG_X = ATT_X
-TABLES_GREY = [(-52.3, -7.3), (-52.3, -5.5), (-50.1, -7.3), (-50.1, -5.5),
-               (-47.9, -7.3), (-47.9, -5.5)]
+TABLES_GREY = [(-52.3, -7.4), (-50.1, -7.4), (-47.9, -7.4), (-52.3, -5.4)]
 TABLES_ROUND = [(-51.2, -6.4), (-48.9, -6.4)]
 # Original generated building footprint (published collide polygon, world
 # (3397.6,-660.2)->(3401.5,-679.5) east front etc.) converted to this frame.
@@ -130,7 +131,6 @@ def poster_texture():
     im = Image.new("RGB", (256, 384), (242, 238, 230))
     d = ImageDraw.Draw(im)
     d.rectangle([0, 0, 256, 70], fill=(150, 52, 44))
-    d.text((18, 18), "EVENTI", font=_font(36), fill=(255, 250, 240))
     for i, yy in enumerate(range(95, 360, 62)):
         d.rectangle([18, yy, 92, yy + 46], fill=[(176, 140, 100), (120, 140, 150), (170, 110, 90), (140, 150, 110), (160, 130, 140)][i])
         for k in range(3):
@@ -271,7 +271,7 @@ def build() -> Builder:
                 slat.apply_transform(trimesh.transformations.rotation_matrix(0.85, [1, 0, 0], [cx, y, z]))
                 B.add(shutter_d if k % 2 else shutter, slat)
 
-    def window_front(cx, cy, state):
+    def window_front(cx, cy, state, balcony=True):
         """state: closed / open / half. White frame, mullions, balcony, AC unit."""
         z = FRONT_Z
         bx(trim, cx, cy + 1.02, z + 0.09, 1.5, 0.16, 0.2)          # lintel
@@ -289,8 +289,13 @@ def build() -> Builder:
         else:
             shutter_panel(cx - 0.31, cy, 0.6, 1.92, z + 0.2)
             shutter_panel(cx + 0.95, cy, 0.6, 1.92, z + 0.14)
-        # small white balcony: slab, corbels, bars, top rail
         by = cy - 1.12
+        if not balcony:  # upper floor: light Juliet rail only (video)
+            for k in range(9):
+                bx(trim, cx - 0.56 + k * 0.14, by + 0.45, z + 0.22, 0.025, 0.85, 0.025)
+            bx(trim, cx, by + 0.9, z + 0.22, 1.3, 0.05, 0.06)
+            return
+        # small white balcony: slab, corbels, bars, top rail
         bx(trim, cx, by, z + 0.42, 1.9, 0.12, 0.85)
         for dx in (-0.7, 0, 0.7):
             bx(trim, cx + dx, by - 0.16, z + 0.3, 0.16, 0.22, 0.5)
@@ -308,7 +313,7 @@ def build() -> Builder:
     states = [["open", "closed", "open", "half"], ["closed", "open", "half", "open"]]
     for fi, cy in enumerate(FLOORS):
         for bi, cx in enumerate(BAYS_X):
-            window_front(cx, cy, states[fi][bi])
+            window_front(cx, cy, states[fi][bi], balcony=(fi == 0))
     # side walls: 2 windows per floor each
     for sx, sgn in ((-46.95, 1), (-66.05, -1)):
         for cy in FLOORS:
@@ -320,7 +325,7 @@ def build() -> Builder:
                 bx(shutter, sx + sgn * 0.06, cy, cz + 0.85, 0.05, 1.9, 0.55)
 
     # ------------------------------------------------------------ ground-floor bar
-    bx(brick, -56.5, 1.75, FRONT_Z + 0.07, 19.0, 3.5, 0.14, tile=3.2)
+    bx(pink, -56.5, 1.75, FRONT_Z + 0.07, 19.0, 3.5, 0.14)
     # wide glazed openings + door, warm interior, posters, fairy lights
     for cx, w in ((-62.8, 3.4), (-58.2, 3.4), (-49.0, 3.2)):
         bx(dark, cx, 1.65, FRONT_Z + 0.16, w, 3.1, 0.1)
@@ -343,13 +348,13 @@ def build() -> Builder:
     B.add(dark, tube([(-53.5, 3.5, FRONT_Z + 0.35), (-46.9, 3.5, FRONT_Z + 0.35)], 0.012, 5))
 
     # ------------------------------------------------------------ pergolas
-    def pergola(x0, x1, z0, z1, posts, colour_edge=True):
+    def pergola(x0, x1, z0, z1, posts, colour_edge=True, back_posts=True):
         """One tendone: one continuous louvre roof, cross beams at the two
         ends only. Intermediate post columns (attached tendone) support the
         long beams but do not divide the roof into separate panels."""
         post_xs = [x0 + i * (x1 - x0) / (posts - 1) for i in range(posts)]
         for px in post_xs:
-            for pz in (z0 + 0.12, z1 - 0.12):
+            for pz in ((z0 + 0.12, z1 - 0.12) if back_posts else (z1 - 0.12,)):
                 bx(frame, px, 1.55, pz, 0.2, 3.1, 0.2)
                 bx(frame, px, 0.06, pz, 0.34, 0.12, 0.34)
         for pz in (z0 + 0.12, z1 - 0.12):
@@ -375,7 +380,9 @@ def build() -> Builder:
     # lane LANE_Z completely clear, 2 front tendoni in front of the
     # planter row, so the lane exits north to the zebra crossing.
     for _name, _x0, _x1, _z0, _z1, _posts in TENDONI:
-        pergola(_x0, _x1, _z0, _z1, _posts)
+        pergola(_x0, _x1, _z0, _z1, _posts,
+                colour_edge=(_name != "attached"),
+                back_posts=(_name != "attached"))
     # beige roller screen on its north end (video f01/f03), planters outside
     quad(screen, (FPERG_X[1] - 0.05, 0.05, FPERG_Z[1] - 0.25),
          (FPERG_X[1] - 0.05, 0.05, FPERG_Z[0] + 0.25),
@@ -384,6 +391,11 @@ def build() -> Builder:
          uv=((0, 0), (3.4, 0), (3.4, 1), (0, 1)))
     bx(frame, FPERG_X[1] - 0.05, 3.1, (FPERG_Z[0] + FPERG_Z[1]) / 2,
        0.14, 0.14, FPERG_Z[1] - FPERG_Z[0] - 0.3)
+    quad(screen, (FPERG_UNITS[1][0] + 0.1, 0.05, FPERG_Z[1] - 0.05),
+         (FPERG_UNITS[1][1] - 0.1, 0.05, FPERG_Z[1] - 0.05),
+         (FPERG_UNITS[1][1] - 0.1, 3.0, FPERG_Z[1] - 0.05),
+         (FPERG_UNITS[1][0] + 0.1, 3.0, FPERG_Z[1] - 0.05),
+         uv=((0, 0), (5.6, 0), (5.6, 1), (0, 1)))
     # translucent brown screens on the lane side, southern bays (video f24);
     # the piazza side stays open
     for sx0, sx1 in ((FPERG_UNITS[0][0] + 0.12, FPERG_UNITS[0][1] - 0.12),
@@ -392,7 +404,7 @@ def build() -> Builder:
              (sx1, 0.05, FPERG_Z[0] + 0.05), (sx1, 3.0, FPERG_Z[0] + 0.05),
              (sx0, 3.0, FPERG_Z[0] + 0.05))
     # white squiggle light on the front pergola's north-east post (video)
-    pts = [(FPERG_X[1] - 0.13, 2.5 - k * 0.16, FPERG_Z[1] + 0.02) for k in range(10)]
+    pts = [(FPERG_UNITS[0][1] + 0.13, 2.5 - k * 0.16, FPERG_Z[0] + 0.02) for k in range(10)]
     pts = [(q[0] + 0.07 * math.sin(k * 2.2), q[1], q[2]) for k, q in enumerate(pts)]
     B.add(led_warm, tube(pts, 0.018, 5))
 
@@ -437,9 +449,14 @@ def build() -> Builder:
             moulded_chair(tx + 0.95 * math.cos(a), tz + 0.95 * math.sin(a),
                           -a + math.pi / 2, white_chair)
     # rattan chairs inside the front pergola (library model reused, video f24)
-    for cx, cz, yaw in ((-58.3, 0.2, 2.6), (-57.1, 1.4, 0.6), (-50.8, 0.2, 3.0), (-49.6, 1.4, -0.4)):
+    for cx, cz, yaw in ((-57.7, 0.2, 2.6), (-56.5, 1.4, 0.6), (-55.2, 0.2, 3.0)):
         P.place(B, library.chair_resin_beige(), cx, cz, yaw)
-    for tx, tz in ((-57.7, 0.8), (-50.2, 0.8)):
+    for tx, tz in ((-51.2, 0.8), (-48.9, 0.8)):  # grey tables, front north
+        bx(table_grey, tx, 0.74, tz, 0.85, 0.05, 0.85)
+        bx(black, tx, 0.37, tz, 0.07, 0.72, 0.07)
+        moulded_chair(tx, tz - 0.72, 0.0, grey_chair)
+        moulded_chair(tx, tz + 0.72, math.pi, grey_chair)
+    for tx, tz in ((-57.1, 0.8),):
         B.add(black, disc(0.42, 0.04, (tx, 0.74, tz), seg=20))
         bx(black, tx, 0.37, tz, 0.06, 0.72, 0.06)
 
@@ -455,8 +472,8 @@ def build() -> Builder:
         for dx, dz in ((-0.28, -0.28), (0.28, -0.28), (-0.28, 0.28), (0.28, 0.28)):
             B.add(steel, tube([(cx + dx, 0.9, cz + dz), (cx + dx * 0.4, 2.3, cz + dz * 0.4)], 0.014, 5))
 
-    heater(-47.5, -0.4)
-    heater(-47.5, 1.4)
+    heater(-46.05, 0.3)
+    heater(-46.05, 1.7)
     # wine barrels + wire high stools
     def barrel(cx, cz):
         prof = [(0.001, 0), (0.27, 0), (0.33, 0.45), (0.27, 0.9), (0.001, 0.9)]
@@ -469,7 +486,7 @@ def build() -> Builder:
             ring.apply_translation((cx, hy, cz))
             B.add(black, ring)
 
-    barrel(-47.6, -3.4)
+    barrel(-46.9, -3.2)
     barrel(-54.4, -3.4)
     for sx, sz, yaw in ((-46.7, -3.1, 2.8), (-48.5, -3.0, 0.4), (-47.0, -4.1, 1.6)):
         B.add(steel, disc(0.19, 0.03, (sx, 0.78, sz), seg=16))
@@ -479,8 +496,8 @@ def build() -> Builder:
                                (sx + 0.2 * math.cos(a), 0, sz + 0.2 * math.sin(a))], 0.012, 5))
         B.add(steel, tube([(sx - 0.17, 0.25, sz), (sx + 0.17, 0.25, sz)], 0.012, 5))
     # wicker cabinet by the south-east corner
-    bx(black, -48.3, 0.55, -3.4, 0.6, 1.1, 0.6)
-    bx(table_grey, -48.3, 1.12, -3.4, 0.66, 0.05, 0.66)
+    bx(black, -47.7, 0.55, -3.2, 0.6, 1.1, 0.6)
+    bx(table_grey, -47.7, 1.12, -3.2, 0.66, 0.05, 0.66)
     # A-board menus x2, legible both faces, feet on the ground
     def aboard(cx, cz, yaw):
         c, s = math.cos(yaw), math.sin(yaw)
@@ -499,7 +516,7 @@ def build() -> Builder:
             quad(black, p[0], p[1], (p[1][0], p[1][1] + 0.05, p[1][2]), (p[0][0], p[0][1] + 0.05, p[0][2]))
         B.add(steel, tube([(cx - 0.36 * c, 1.2, cz + 0.36 * s), (cx + 0.36 * c, 1.2, cz - 0.36 * s)], 0.02, 6))
 
-    aboard(-47.2, -2.8, 0.5)
+    aboard(-46.1, 3.1, 0.5)
     aboard(-54.6, -2.8, -0.4)
 
     # ------------------------------------------------------------ planters & plants
@@ -509,15 +526,15 @@ def build() -> Builder:
 
     # corten row along the front pergola's piazza edge + its north face
     seed = 100
-    for cx in (-59.2, -55.9, -52.6, -49.3):
-        planter(cx, 3.45, 2.9, 0.62, corten)
-        for dx in (-0.95, 0, 0.95):
+    for cx in (-57.3, -53.9, -50.5):
+        planter(cx, 3.45, 2.7, 0.62, corten)
+        for dx in (-0.65, 0.65):
             seed += 1
-            P.leaf_cards(B, cx + dx, 1.05, 3.45, 0.42, 0.5, 0.3, 42, 0.42, seed)
-            B.add(dark, tube([(cx + dx, 0.5, 3.45), (cx + dx, 0.95, 3.45)], 0.025, 5))
+            P.leaf_cards(B, cx + dx, 0.82, 3.45, 0.3, 0.3, 0.17, 18, 0.3, seed)
+            B.add(dark, tube([(cx + dx, 0.5, 3.45), (cx + dx, 0.72, 3.45)], 0.02, 5))
     # grey planters on the attached pergola's lane edge: banana, papaya,
     # poinsettia (video close-ups); the lane itself stays clear
-    planter(-50.3, -4.05, 1.5, 0.7, grey_pot, 0.55)
+    planter(-50.3, -4.05, 1.7, 0.7, corten, 0.55)
     for k in range(7):                                              # banana leaves
         a = k / 7 * 2 * math.pi
         tip = (-50.3 + 0.85 * math.cos(a), 2.15 - 0.25 * abs(math.sin(a)), -4.05 + 0.85 * math.sin(a))
@@ -526,11 +543,11 @@ def build() -> Builder:
                                np.array([(0, 1, 2)]), process=False)
         B.add(banana, leaf)
     B.add(banana, tube([(-50.3, 0.55, -4.05), (-50.3, 1.3, -4.05)], 0.07, 8))
-    planter(-52.1, -4.05, 1.2, 0.7, grey_pot, 0.55)                 # papaya
+    planter(-52.1, -4.05, 1.5, 0.7, corten, 0.55)                 # papaya
     B.add(dark, tube([(-52.1, 0.55, -4.05), (-52.05, 1.75, -4.05)], 0.035, 6))
     P.leaf_cards(B, -52.05, 2.0, -4.05, 0.55, 0.35, 0.55, 55, 0.5, 777)
     for cx, cz in ((-48.6, -4.05), (-46.9, 3.45)):  # poinsettia
-        planter(cx, cz, 1.1, 0.65, grey_pot, 0.5)
+        planter(cx, cz, 1.3, 0.65, corten, 0.5)
         P.leaf_cards(B, cx, 0.78, cz, 0.34, 0.2, 0.24, 30, 0.3, int(-cx * 10))
         for k in range(7):
             a = k / 7 * 2 * math.pi
@@ -547,12 +564,19 @@ def build() -> Builder:
             B.add(red, disc(0.085, 0.03, (cx + 0.17 * math.cos(a), 0.95, cz + 0.17 * math.sin(a)), seg=8))
 
     stone_stack(-46.2, -1.9)
-    stone_stack(-61.4, 3.45)
-    # small trees in planters inside, bin, wall lantern on north wall
-    for cx, cz in ((-52.8, -7.6), (-47.6, -7.6)):
+        # small trees in planters inside, bin, wall lantern on north wall
+    for cx, cz in ((-46.05, -0.55), (-46.05, 2.55)):
         planter(cx, cz, 0.8, 0.8, corten, 0.5)
         B.add(dark, tube([(cx, 0.5, cz), (cx + 0.1, 1.6, cz)], 0.035, 6))
         P.leaf_cards(B, cx + 0.1, 1.95, cz, 0.55, 0.5, 0.55, 60, 0.45, int(-cx * 3))
+    for wx in (-46.55, -45.55):  # bicycle leaning by the heaters
+        wheel = trimesh.creation.torus(major_radius=0.34, minor_radius=0.025)
+        wheel.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [0, 1, 0]))
+        wheel.apply_translation((wx, 0.34, -1.15))
+        B.add(black, wheel)
+    B.add(steel, tube([(-46.55, 0.34, -1.15), (-46.05, 0.85, -1.15), (-45.6, 0.95, -1.15)], 0.022, 6))
+    B.add(steel, tube([(-46.05, 0.85, -1.15), (-45.95, 0.35, -1.15), (-46.55, 0.34, -1.15)], 0.022, 6))
+    bx(black, -46.12, 0.92, -1.15, 0.28, 0.05, 0.16)
     P.place(B, library.bin_cast_iron(), -47.4, -7.8)
     B.add(black, tube([(-46.9, 3.6, -11.0), (-46.35, 3.75, -11.0)], 0.025, 6))
     B.add(led_warm, disc(0.16, 0.22, (-46.3, 3.5, -11.0), seg=12))
@@ -587,11 +611,11 @@ COLLIDE += [
     _box_poly(FPERG_UNITS[1][0], FPERG_Z[0] - 0.15, FPERG_UNITS[1][1], FPERG_Z[0] + 0.2, 3.0),
     _box_poly(-60.8, 3.05, -47.6, 3.85, 0.62),                   # front planter row
     _box_poly(-52.9, -4.45, -47.9, -3.65, 0.62),                 # attached lane-edge planters
-    _box_poly(-48.0, -0.9, -47.0, 1.9, 2.35),                    # heaters
+    _box_poly(-46.5, -0.1, -45.6, 2.1, 2.35),                    # heaters outside north end
     _box_poly(-48.0, -3.8, -47.2, -3.0, 0.95),                   # barrel
     _box_poly(-46.9, -2.6, -45.5, -1.2, 0.8),                    # stone stack
     _box_poly(-58.2, 0.3, -57.2, 1.3, 0.85),                     # front tables
-    _box_poly(-50.7, 0.3, -49.7, 1.3, 0.85),
+    _box_poly(-51.7, 0.3, -48.4, 1.3, 0.85),
 ]
 for _tx, _tz in TABLES_GREY + TABLES_ROUND:
     COLLIDE.append(_box_poly(_tx - 0.5, _tz - 0.5, _tx + 0.5, _tz + 0.5, 0.85))
@@ -604,7 +628,7 @@ META = {
     "hide": [[-68.6, -13.2, -47.7, -8.7], [-69.4, -23.2, -49.8, -12.6],
              [-70.7, -33.3, -54.2, -22.6]],
     "lights": [[map_pt(-50.2, -6.5)[0], 3.0, map_pt(-50.2, -6.5)[1]],
-               [map_pt(-57.5, 0.8)[0], 3.0, map_pt(-57.5, 0.8)[1]],
+               [map_pt(-56.9, 0.8)[0], 3.0, map_pt(-56.9, 0.8)[1]],
                [map_pt(-49.7, 0.8)[0], 3.0, map_pt(-49.7, 0.8)[1]],
                [map_pt(-46.3, -11.0)[0], 3.5, map_pt(-46.3, -11.0)[1]]],
     "collide": COLLIDE,
