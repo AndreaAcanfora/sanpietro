@@ -64,3 +64,14 @@ def test_via_solferino_strips_side_by_side():
     # the square's slabs stop where the lane starts
     square = Polygon(hero["surfaces"][0]["polygon"])
     assert square.intersection(cob).area < 0.01
+
+
+def test_no_generated_road_signs_in_hero_areas():
+    # the OSM-derived road signs (#172) stood in the middle of streets: their generator was removed
+    # (owner 2026-12-13) and no hero area may carry them again
+    import json
+    heroes = Path(__file__).resolve().parent.parent / "heroes"
+    assert not (heroes / "src" / "segni_stradali.py").exists()
+    for f in heroes.glob("*.json"):
+        props = json.loads(f.read_text()).get("props", [])
+        assert not [p for p in props if p.get("osm_sign")], f.name
