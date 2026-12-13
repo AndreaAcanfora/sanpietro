@@ -84,51 +84,136 @@
         <p id="credits"></p>
       </div>
     </div>
-    <!-- in the game (Esc): the pause card; name and character are shown, not changed -->
+    <!-- in the game (Esc): the pause menu, one tab per topic (pause-menu.ts); name and character are shown, not changed -->
     <div id="pause" hidden>
-      <div class="card">
-        <button id="p-close" type="button" aria-label="Chiudi">✕</button>
-        <h1>Pausa</h1>
-        <p id="p-me"></p>
-        <!-- phones: every button that used to crowd the top of the HUD lives here (touch.ts, main.ts) -->
-        <div id="p-touch">
-          <button id="p-peace" type="button" class="set-btn" data-soc="peace">🕊 Modalità pacifica: no</button>
+      <div class="card p-card" role="dialog" aria-modal="true" aria-labelledby="p-title">
+        <header class="p-head">
+          <div class="p-brand"><span class="p-kicker">Isola di San Pietro 1:1</span><h1 id="p-title">Pausa</h1></div>
+          <p id="p-me"></p>
+          <button id="p-close" type="button" aria-label="Chiudi e continua">✕</button>
+        </header>
+        <nav class="p-tabs" role="tablist" aria-label="Menù di pausa">
+          <button type="button" role="tab" id="p-tab-game" data-pause-tab="game" aria-controls="p-panel-game" aria-selected="true">Partita</button>
+          <button type="button" role="tab" id="p-tab-keys" data-pause-tab="keys" aria-controls="p-panel-keys" aria-selected="false" tabindex="-1">Comandi</button>
+          <button type="button" role="tab" id="p-tab-pad" data-pause-tab="pad" aria-controls="p-panel-pad" aria-selected="false" tabindex="-1">Controller e volante</button>
+          <button type="button" role="tab" id="p-tab-graphics" data-pause-tab="graphics" aria-controls="p-panel-graphics" aria-selected="false" tabindex="-1">Grafica</button>
+          <button type="button" role="tab" id="p-tab-server" data-pause-tab="server" aria-controls="p-panel-server" aria-selected="false" tabindex="-1">Server e amici</button>
+        </nav>
+        <div class="p-body">
+          <section class="p-panel" data-pause-panel="game" id="p-panel-game" role="tabpanel" aria-labelledby="p-tab-game">
+            <div class="p-hero">
+              <div><h2>Pronto a ripartire?</h2><p class="go">Torna sull’isola da dove eri rimasto.</p></div>
+              <button id="p-continue" type="button" class="p-continue">▶ Continua</button>
+            </div>
+            <!-- phones: every button that used to crowd the top of the HUD lives here (touch.ts, main.ts) -->
+            <div id="p-touch">
+              <button id="p-peace" type="button" class="set-btn" data-soc="peace">🕊 Modalità pacifica: no</button>
+            </div>
+            <div id="p-social"></div>
+            <div class="p-shortcuts">
+              <button type="button" data-pause-goto="keys"><b>Comandi</b><span>WASD, auto, mappa e navigatore, chat: tutto raggruppato, niente muro di testo.</span><i>Apri ›</i></button>
+              <button type="button" data-pause-goto="pad"><b>Controller e volante</b><span>Tasti, sensibilità, zone morte e calibrazione dei pedali.</span><i>Apri ›</i></button>
+              <button type="button" data-pause-goto="graphics"><b>Grafica</b><span>Qualità automatica o a mano, e il contatore FPS.</span><i>Apri ›</i></button>
+              <button type="button" data-pause-goto="server"><b>Server e amici</b><span>Server globale o privato, codice amico e link di invito.</span><i>Apri ›</i></button>
+            </div>
+            <p class="home">Nome e personaggio si cambiano dalla schermata iniziale. <button id="p-home" type="button" class="link">Esci dalla partita</button></p>
+          </section>
+          <section class="p-panel" data-pause-panel="keys" id="p-panel-keys" role="tabpanel" aria-labelledby="p-tab-keys" hidden>
+            <div id="p-keys"></div>
+          </section>
+          <section class="p-panel" data-pause-panel="pad" id="p-panel-pad" role="tabpanel" aria-labelledby="p-tab-pad" hidden>
+            <div id="p-pad-keys"></div>
+            <div id="pad-settings"></div>
+          </section>
+          <section class="p-panel" data-pause-panel="graphics" id="p-panel-graphics" role="tabpanel" aria-labelledby="p-tab-graphics" hidden>
+            <div id="p-graphics"></div>
+          </section>
+          <section class="p-panel" data-pause-panel="server" id="p-panel-server" role="tabpanel" aria-labelledby="p-tab-server" hidden>
+            <div id="p-server"></div>
+            <div id="p-server-note"></div>
+          </section>
         </div>
-        <div id="p-server"></div>
-        <div id="p-social"></div>
-        <p class="go">Clicca per continuare</p>
-        <div id="p-keys"></div>
-        <div id="pad-settings"></div>
-        <p class="home">Nome e personaggio si cambiano dalla schermata iniziale. <button id="p-home" type="button" class="link">Esci dalla partita</button></p>
+        <footer class="p-foot"><span><kbd>Esc</kbd> pausa</span><span>Clicca fuori dal pannello per continuare</span></footer>
       </div>
     </div>
+    <!-- the keys, grouped by topic: the start screen shows them all, the pause menu moves the
+         controller, wheel and server groups into their own tabs (main.ts) -->
     <template id="keys">
-      <table>
-        <tr><td>Clic</td><td>entra e guarda col mouse</td></tr>
-        <tr><td>W A S D</td><td>muoviti</td></tr>
-        <tr><td>Shift</td><td>corri</td></tr>
-        <tr><td>Spazio</td><td>salta (in volo e sott’acqua: sali)</td></tr>
-        <tr><td>C</td><td>in mare: tuffati e nuota sott’acqua dove guardi</td></tr>
-        <tr><td>Tasto destro</td><td>mira con la pistola</td></tr>
-        <tr><td>Tasto sinistro</td><td>spara · R ricarica</td></tr>
-        <tr><td>F</td><td>vicino a un’auto: rubala e sali (o scendi); altrove volo libero</td></tr>
-        <tr><td>In auto</td><td>W/S gas e freno (fermo: retro) · A/D sterzo · Spazio freno a mano · L fari · B clacson · V visuale · J autopilot</td></tr>
-        <tr><td>M</td><td>mappa e luoghi (anche clic sulla minimappa); tocca un punto della mappa o 📍 accanto a un luogo per impostare la destinazione del navigatore: compare la linea con le frecce a terra</td></tr>
-        <tr><td>J</td><td>autopilot verso la destinazione (al volante o a piedi; anche pulsante nel pannello navigatore, D-pad su, pulsante 12 del volante). Tocca un comando per riprendere il controllo</td></tr>
-        <tr><td>K</td><td>annulla la destinazione del navigatore (anche ✕ nel pannello)</td></tr>
-        <tr><td>V</td><td>terza / prima persona</td></tr>
-        <tr><td>E</td><td>modifica oggetti: avvicinati, G prendi/posa, X elimina, N nuovo</td></tr>
-        <tr><td>Invio</td><td>scrivi in chat</td></tr>
-        <tr><td>T</td><td>microfono: ti sentono tutti i giocatori online (senti sempre chi parla, anche a microfono spento)</td></tr>
-        <tr><td>H</td><td>pannello tecnico</td></tr>
-        <tr><td>Controller</td><td>stick sinistro muoviti, stick destro camera, A/✕ salta, B/○ tuffati (in auto scendi), X/□ ruba/sali e scendi dall’auto, Y/△ visuale, RB/R1 o L3 corri, LT/L2 mira, RT/R2 spara, LB/L1 ricarica, Back/Create mappa, Start/Options pausa, R3 volo, D-pad giù microfono; in auto stick sterza, RT/R2 gas, LT/L2 freno e retro, A/✕ freno a mano, D-pad su autopilot. PS5 DualSense: USB-C o Bluetooth, nessuna app da scaricare (meglio Chrome o Edge); collega e premi un pulsante</td></tr>
-        <tr><td>Volante</td><td>in auto: volante sterza, pedali gas e freno, pulsante 0 freno a mano, X scendi, Y visuale, palette guarda a sinistra/destra, pulsante 12 autopilot, Back mappa, Start pausa; sensibilità, zone morte, inversione e calibrazione pedali nella scheda Pausa</td></tr>
-        <tr><td>P</td><td>contatore FPS: mostra o nascondi (sul telefono: ⚙ Impostazioni)</td></tr>
-        <tr><td>O</td><td>ora per te: 🌓 ciclo automatico, ☀️ giorno, 🌙 notte (anche toccando il simbolo accanto all’orologio; cambia solo la tua vista, non quella degli altri). In un server privato cambia l’ora per tutti</td></tr>
-        <tr><td>B / 1–4</td><td>emote: 1 saluta, 2 indica, 3 siediti (su una panchina o sedia vicina, o a terra), 4 balla; muoviti per smettere</td></tr>
-        <tr><td>Server</td><td>si parte sul server globale; in alto nel caricamento <b>Nuovo server</b> crea un server privato con un codice da dare agli amici, <b>Join</b> entra con il loro codice. Nel privato Y cambia l’ora per tutti. Dalla pausa: server, ora e modalità pacifica 🕊</td></tr>
-        <tr><td>Telefono</td><td>in alto solo 💬 chat e ⚙ impostazioni: dentro ⚙ ci sono mappa, volo ✈, visuale, FPS, microfono, emote, editor, giorno/notte e modalità pacifica 🕊. La vita persa perché ti hanno sparato torna da sola, piano, dopo qualche secondo senza colpi</td></tr>
-      </table>
+      <div class="keys-grid">
+        <section class="keys-group"><h3>A piedi</h3><dl>
+          <div><dt>Clic</dt><dd>entra e guarda col mouse</dd></div>
+          <div><dt>W A S D</dt><dd>muoviti</dd></div>
+          <div><dt>Shift</dt><dd>corri</dd></div>
+          <div><dt>Spazio</dt><dd>salta (in volo e sott’acqua: sali)</dd></div>
+          <div><dt>C</dt><dd>in mare: tuffati e nuota sott’acqua dove guardi</dd></div>
+          <div><dt>F</dt><dd>vicino a un’auto: rubala e sali (o scendi); altrove volo libero</dd></div>
+          <div><dt>V</dt><dd>terza / prima persona</dd></div>
+          <div><dt>B / 1–4</dt><dd>emote: 1 saluta, 2 indica, 3 siediti (su una panchina o sedia vicina, o a terra), 4 balla; muoviti per smettere</dd></div>
+        </dl></section>
+        <section class="keys-group"><h3>Combattimento</h3><dl>
+          <div><dt>Tasto destro</dt><dd>mira con la pistola</dd></div>
+          <div><dt>Tasto sinistro</dt><dd>spara</dd></div>
+          <div><dt>R</dt><dd>ricarica</dd></div>
+        </dl></section>
+        <section class="keys-group"><h3>In auto</h3><dl>
+          <div><dt>W / S</dt><dd>gas e freno (fermo: retro)</dd></div>
+          <div><dt>A / D</dt><dd>sterzo</dd></div>
+          <div><dt>Spazio</dt><dd>freno a mano</dd></div>
+          <div><dt>L</dt><dd>fari</dd></div>
+          <div><dt>B</dt><dd>clacson</dd></div>
+          <div><dt>V</dt><dd>visuale</dd></div>
+          <div><dt>J</dt><dd>autopilot</dd></div>
+          <div><dt>F</dt><dd>scendi dall’auto</dd></div>
+        </dl></section>
+        <section class="keys-group"><h3>Mappa e navigatore</h3><dl>
+          <div><dt>M</dt><dd>mappa e luoghi (anche clic sulla minimappa); tocca un punto della mappa o 📍 accanto a un luogo per impostare la destinazione del navigatore: compare la linea con le frecce a terra</dd></div>
+          <div><dt>J</dt><dd>autopilot verso la destinazione (al volante o a piedi; anche pulsante nel pannello navigatore, D-pad su, pulsante 12 del volante). Tocca un comando per riprendere il controllo</dd></div>
+          <div><dt>K</dt><dd>annulla la destinazione del navigatore (anche ✕ nel pannello)</dd></div>
+        </dl></section>
+        <section class="keys-group"><h3>Chat e sociale</h3><dl>
+          <div><dt>Invio</dt><dd>scrivi in chat</dd></div>
+          <div><dt>T</dt><dd>microfono: ti sentono tutti i giocatori online (senti sempre chi parla, anche a microfono spento)</dd></div>
+        </dl></section>
+        <section class="keys-group"><h3>Editor e altro</h3><dl>
+          <div><dt>E</dt><dd>modifica oggetti: avvicinati, G prendi/posa, X elimina, N nuovo</dd></div>
+          <div><dt>H</dt><dd>pannello tecnico</dd></div>
+          <div><dt>P</dt><dd>contatore FPS: mostra o nascondi (sul telefono: ⚙ Impostazioni)</dd></div>
+          <div><dt>O</dt><dd>ora per te: 🌓 ciclo automatico, ☀️ giorno, 🌙 notte (anche toccando il simbolo accanto all’orologio; cambia solo la tua vista, non quella degli altri). In un server privato cambia l’ora per tutti</dd></div>
+          <div><dt>Telefono</dt><dd>in alto solo 💬 chat e ⚙ impostazioni: dentro ⚙ ci sono mappa, volo ✈, visuale, FPS, microfono, emote, editor, giorno/notte e modalità pacifica 🕊. La vita persa perché ti hanno sparato torna da sola, piano, dopo qualche secondo senza colpi</dd></div>
+        </dl></section>
+        <section class="keys-group" data-move="pad"><h3>Controller</h3><dl>
+          <div><dt>Stick</dt><dd>sinistro: muoviti · destro: camera</dd></div>
+          <div><dt>A / ✕</dt><dd>salta (in auto: freno a mano)</dd></div>
+          <div><dt>B / ○</dt><dd>tuffati (in auto: scendi)</dd></div>
+          <div><dt>X / □</dt><dd>ruba/sali e scendi dall’auto</dd></div>
+          <div><dt>Y / △</dt><dd>visuale</dd></div>
+          <div><dt>RB / R1 · L3</dt><dd>corri</dd></div>
+          <div><dt>LT / L2</dt><dd>mira (in auto: freno e retro)</dd></div>
+          <div><dt>RT / R2</dt><dd>spara (in auto: gas)</dd></div>
+          <div><dt>LB / L1</dt><dd>ricarica</dd></div>
+          <div><dt>Back / Create</dt><dd>mappa</dd></div>
+          <div><dt>Start / Options</dt><dd>pausa</dd></div>
+          <div><dt>R3</dt><dd>volo</dd></div>
+          <div><dt>D-pad</dt><dd>su: autopilot · giù: microfono</dd></div>
+          <div><dt>PS5 DualSense</dt><dd>USB-C o Bluetooth, nessuna app da scaricare (meglio Chrome o Edge); collega e premi un pulsante</dd></div>
+        </dl></section>
+        <section class="keys-group" data-move="pad"><h3>Volante</h3><dl>
+          <div><dt>Volante e pedali</dt><dd>in auto: volante sterza, pedali gas e freno</dd></div>
+          <div><dt>Pulsante 0</dt><dd>freno a mano</dd></div>
+          <div><dt>X</dt><dd>scendi</dd></div>
+          <div><dt>Y</dt><dd>visuale</dd></div>
+          <div><dt>Palette</dt><dd>guarda a sinistra/destra</dd></div>
+          <div><dt>Pulsante 12</dt><dd>autopilot</dd></div>
+          <div><dt>Back · Start</dt><dd>mappa · pausa</dd></div>
+          <div><dt>Impostazioni</dt><dd>sensibilità, zone morte, inversione e calibrazione pedali qui sotto, in questa scheda</dd></div>
+        </dl></section>
+        <section class="keys-group" data-move="server"><h3>Come funziona</h3><dl>
+          <div><dt>Server globale</dt><dd>si parte sul server globale, con tutti gli altri giocatori</dd></div>
+          <div><dt>Nuovo server</dt><dd>crea un server privato con un codice da dare agli amici</dd></div>
+          <div><dt>Join</dt><dd>entra nel server privato di un amico con il suo codice</dd></div>
+          <div><dt>Nel privato</dt><dd>Y cambia l’ora per tutti; dalla pausa trovi server, ora e modalità pacifica 🕊</dd></div>
+        </dl></section>
+      </div>
     </template>
     <div id="places" hidden></div>
     <script type="module" src="./src/main.ts"></script>
