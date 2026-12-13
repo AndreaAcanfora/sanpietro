@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Decks } from '../src/decks';
-import { modelLights, modelShapes, publishedModels, type PlacedModel } from '../src/models';
+import * as THREE from 'three';
+import { modelLights, modelShapes, publishedModels, tileModelTextures, type PlacedModel } from '../src/models';
 import { raiseAt } from '../src/terrain';
 
 const base: PlacedModel = { slug: 't', name: 't', x: 100, z: 200, y: 10, yaw: 0, scale: 1, author: 'a', license: 'CC0' };
@@ -95,5 +96,15 @@ describe('modelLights', () => {
     expect(a.x).toBeCloseTo(100);
     expect(a.z).toBeCloseTo(198);
     expect(a.y).toBeCloseTo(13.5);
+  });
+});
+
+describe('tileModelTextures', () => {
+  it('repeats model maps so metre-scale UVs tile instead of clamping to one edge texel', () => {
+    const mat = new THREE.MeshStandardMaterial({ name: 'piazza_cubetti', map: new THREE.Texture() });
+    const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
+    tileModelTextures(mesh);
+    expect(mat.map?.wrapS).toBe(THREE.RepeatWrapping);
+    expect(mat.map?.wrapT).toBe(THREE.RepeatWrapping);
   });
 });
