@@ -763,6 +763,7 @@ async function main() {
     blocked: () => editor.active || !menu.hidden || !!editor.carryInfo() || bigmap.isOpen,
     dead: () => gunplay.dead,
     onBump: (strength) => gamepads?.rumble(strength, 150),
+    onRespawnKey: () => { race.respawn(); },
     autopilot: (manual, dt) => nav?.driveControls(manual, dt) ?? null,
     left: sync ? (c) => sync.leftCar(c) : undefined,
     // passengers (car/seats.ts): who drives what, and the server assigns the seats
@@ -792,9 +793,10 @@ async function main() {
     player: () => ({ x: player.pos.x, z: player.pos.z }),
     car: () => {
       if (!driving.driving || !driving.car) return null;
-      const [x, z] = driving.car.centre();
-      return { x, z, speed: driving.car.speed };
+      const v = driving.car.view();
+      return { x: v.cx, z: v.cz, speed: driving.car.speed, y: v.y, yaw: v.yaw, sunk: driving.car.wet > 0.5 };
     },
+    ghostModel: () => driving.ghostModel(),
     heightAt: (x, z) => terrain.heightAt(x, z),
     restartCar: (x, z, yaw) => driving.teleport(x, z, yaw),
     startCar: (x, z, yaw) => driving.raceStart(x, z, yaw),
@@ -1459,7 +1461,7 @@ async function main() {
     readyToEnter();
   }
   frame();
-  (window as unknown as { __game: unknown }).__game = { post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, warmup, fleet, drive: driving, boatDrive, gozzo, drivable, gamepads, navigator: nav, bigmap, npcs };
+  (window as unknown as { __game: unknown }).__game = { post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, warmup, fleet, drive: driving, boatDrive, gozzo, drivable, gamepads, navigator: nav, bigmap, npcs, race };
 }
 
 main().catch((e) => {
