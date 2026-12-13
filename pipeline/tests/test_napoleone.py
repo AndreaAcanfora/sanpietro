@@ -103,7 +103,7 @@ def test_napoleone_lamps_on_sidewalk_corners():
     # hero double-bell duplicates remain in the dehors/road mouth
     import math
     import partenope as P
-    assert len(napoleone.LAMP_X) == 2
+    assert napoleone.LAMP_X == (-16.4,)  # south pole removed 2026-12-13
     for lx, lz in zip(napoleone.LAMP_X, napoleone.LAMP_Z):
         assert -39.3 < lx < -15.2
         assert lz < P.kerb_z(lx) - P.COBBLE_WIDTH  # on slabs, not cobbles/road

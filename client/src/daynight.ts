@@ -202,6 +202,7 @@ export const NAPOLEONE_LAMP_EXCLUSIONS: { x: number; z: number; r: number }[] = 
   // generated poles standing in the side streets themselves (scene audit 2026-12-12):
   // 235 in Via Garibaldi's sanpietrini, 281 at Via Porcile's mouth edge
   { x: 3420.48, z: -680.09, r: 3 }, { x: 3435.3, z: -710.28, r: 3 },
+  { x: 3434.97, z: -666.57, r: 3 },  // pole 1491, carriageway south of Garibaldi mouth (audit 2026-12-13)
   { x: 3431.2, z: -667.2, r: 7 }, { x: 3435.2, z: -676.4, r: 7 },
   { x: 3439.3, z: -685.6, r: 7 }, { x: 3443.3, z: -694.8, r: 7 },
   { x: 3447.3, z: -704.0, r: 7 }, { x: 3451.4, z: -713.2, r: 7 },

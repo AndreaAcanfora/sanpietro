@@ -88,8 +88,11 @@ PARKING_DEPTH = 4.9
 # owner 2026-12-12: the two ornate double-bell lamps stood in the roadway/
 # parking; they belong ON the sidewalk at its corners -- south corner by
 # Via Garibaldi and north corner by Via Porcile, on the stone slabs well
-# inside the slanted kerb (kerb_z - 2.1, clear of the cobbled strip)
-LAMP_X = (-38.2, -16.4)
+# inside the slanted kerb (kerb_z - 2.1, clear of the cobbled strip).
+# owner 2026-12-13 (photo by the scooter parking): the south/Garibaldi
+# corner pole still read as standing in the road -- removed entirely,
+# geometry and collider; only the north/Porcile corner lamp remains.
+LAMP_X = (-16.4,)
 LAMP_Z = tuple(round(P.kerb_z(x) - 2.1, 2) for x in LAMP_X)
 UMBRELLAS = tuple((x, 4.3) for x in (-28.2, -23.0, -17.8)) + tuple((x + 1.3, 8.0) for x in (-28.2, -23.0, -17.8))  # 6, two staggered rows
 # The two-wheelers parked in the bay are the game's own, drivable ones (pipeline/overrides/parking.json, written by
