@@ -1,10 +1,24 @@
 import * as THREE from 'three';
+import type { Surface, SurfaceKind } from './surface';
 
 /**
  * What a car leaves about: pieces of the smashed window falling and bouncing, sparks from the wires, exhaust puffs
  * (more on starting and revving), smoke of tyres that slide or spin, and dark skid marks on the road (a ring of quads
- * that fade, the oldest reused).
+ * that fade, the oldest reused). Off the road (surface.ts) the wheels throw up dust the colour of the ground and leave
+ * earth-coloured ruts instead of rubber; a pop of the exhaust on the overrun shows a short flame.
  */
+
+/** the dust a wheel raises on each ground (none on asphalt and paving) */
+const DUST: Partial<Record<SurfaceKind, number>> = { dirt: 0xc9b48e, ground: 0xb3a48a, wood: 0x8f7d60, scrub: 0xa69878, grass: 0x9c9a72 };
+export function dustColour(s: Surface): number | undefined { return DUST[s.kind]; }
+/** dust puffs a second from one wheel rolling at speed (m/s) and sliding this much (0..1) on the ground s */
+export function dustRate(s: Surface, speed: number, slide: number): number {
+  if (!DUST[s.kind]) return 0;
+  const v = Math.abs(speed);
+  if (v < 2) return 0;
+  const k = s.kind === 'grass' ? 0.35 : s.kind === 'dirt' ? 1 : 0.7;   // a dirt track is the dustiest
+  return k * (Math.min(1, v / 20) * 4 + slide * Math.min(1, v / 8) * 12);
+}
 export class CarFx {
   group = new THREE.Group();
   // glass: small triangles, instanced
@@ -17,6 +31,7 @@ export class CarFx {
   private skid: THREE.Mesh;
   private skidPos: Float32Array;
   private skidAlpha: Float32Array;
+  private skidTone: Float32Array;
   private skidN = 0;
   private lastMark = new Map<number, THREE.Vector3>();
   private static SKIDS = 1400;
@@ -29,20 +44,23 @@ export class CarFx {
       transparent: true, opacity: 0.8, side: THREE.DoubleSide }), 90);
     this.shards.count = 0; this.shards.frustumCulled = false;
     this.sparks = new Particles(220, 0.06, true);
-    this.smoke = new Particles(260, 0.9, false);
+    this.smoke = new Particles(420, 0.9, false);
     const n = CarFx.SKIDS;
     this.skidPos = new Float32Array(n * 4 * 3);
     this.skidAlpha = new Float32Array(n * 4);
+    this.skidTone = new Float32Array(n * 4);
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(this.skidPos, 3));
     g.setAttribute('alpha', new THREE.BufferAttribute(this.skidAlpha, 1));
+    g.setAttribute('tone', new THREE.BufferAttribute(this.skidTone, 1));
     const idx: number[] = [];
     for (let i = 0; i < n; i++) idx.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
     g.setIndex(idx);
     this.skid = new THREE.Mesh(g, new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-      vertexShader: 'attribute float alpha; varying float a; void main(){ a = alpha; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'varying float a; void main(){ gl_FragColor = vec4(0.05, 0.05, 0.05, a * 0.55); }',
+      // tone 0: rubber on the road (near black), 1: a rut in the earth (dark brown, softer)
+      vertexShader: 'attribute float alpha; attribute float tone; varying float a; varying float t; void main(){ a = alpha; t = tone; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'varying float a; varying float t; void main(){ gl_FragColor = vec4(mix(vec3(0.05), vec3(0.21, 0.16, 0.1), t), a * mix(0.55, 0.42, t)); }',
     }));
     this.skid.frustumCulled = false;
     this.skid.renderOrder = 1;
@@ -66,7 +84,7 @@ export class CarFx {
   spark(p: THREE.Vector3, n = 14) {
     for (let i = 0; i < n; i++) {
       const v = new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.8, Math.random() - 0.5).multiplyScalar(3);
-      this.sparks.add(p, v, 0.25 + Math.random() * 0.35, 0xffd27a, 1);
+      this.sparks.add(p, v, 0.25 + Math.random() * 0.35, 0xffd27a, 1, 0.06);
     }
   }
 
@@ -76,7 +94,7 @@ export class CarFx {
   }
 
   /** a stretch of skid mark for wheel w (0..3) at p (on the ground), across the car's side direction (unit) */
-  mark(w: number, p: THREE.Vector3, side: THREE.Vector3, k: number) {
+  mark(w: number, p: THREE.Vector3, side: THREE.Vector3, k: number, rut = false) {
     const last = this.lastMark.get(w);
     if (!last || last.distanceTo(p) > 1.5) { this.lastMark.set(w, p.clone()); return; }
     if (last.distanceTo(p) < 0.25) return;
@@ -85,11 +103,20 @@ export class CarFx {
       this.skidPos[o + j * 3] = q.x + side.x * hw * s; this.skidPos[o + j * 3 + 1] = q.y + 0.02; this.skidPos[o + j * 3 + 2] = q.z + side.z * hw * s;
     };
     put(0, last, -1); put(1, last, 1); put(2, p, 1); put(3, p, -1);
-    for (let j = 0; j < 4; j++) this.skidAlpha[i * 4 + j] = Math.min(1, k);
+    for (let j = 0; j < 4; j++) { this.skidAlpha[i * 4 + j] = Math.min(1, k); this.skidTone[i * 4 + j] = rut ? 1 : 0; }
     last.copy(p);
     const g = this.skid.geometry;
     (g.attributes.position as THREE.BufferAttribute).needsUpdate = true;
     (g.attributes.alpha as THREE.BufferAttribute).needsUpdate = true;
+    (g.attributes.tone as THREE.BufferAttribute).needsUpdate = true;
+  }
+  /** a pop of the exhaust at p, the pipe pointing along dir: a short orange flame and a wisp */
+  flame(p: THREE.Vector3, dir: THREE.Vector3) {
+    for (let i = 0; i < 6; i++) {
+      const v = dir.clone().multiplyScalar(2 + Math.random() * 3);
+      v.x += (Math.random() - 0.5) * 0.6; v.y += Math.random() * 0.4; v.z += (Math.random() - 0.5) * 0.6;
+      this.sparks.add(p, v, 0.05 + Math.random() * 0.07, i < 2 ? 0xfff0b0 : 0xff8a2a, 1, 0.16 + Math.random() * 0.1);
+    }
   }
   /** wheel w lifted: the next mark starts afresh */
   lift(w: number) { this.lastMark.delete(w); }
