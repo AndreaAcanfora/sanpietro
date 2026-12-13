@@ -61,6 +61,23 @@ export function modelGroundCuts(m: PlacedModel): [number, number][][] {
   return (m.ground_cut ?? []).map((ring) => ring.map(w));
 }
 
+/** Model textures tile: the generators lay paving/roof/wood UVs in metres per repeat, far outside
+ * 0..1 (the Partenope slab's cubetti run to u=-42), but the published GLBs carry no sampler, so
+ * the loader's clamp-to-edge sampled one edge texel over the whole slab -- the uniform pale-blue
+ * patch in front of the dehors (owner screenshot 2026-12-13). Repeat wrapping restores the tile;
+ * photo/sign textures mapped 0..1 are unaffected. */
+export function tileModelTextures(root: THREE.Object3D) {
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    for (const mat of (Array.isArray(mesh.material) ? mesh.material : [mesh.material]) as THREE.MeshStandardMaterial[]) {
+      if (!mat.map) continue;
+      mat.map.wrapS = mat.map.wrapT = THREE.RepeatWrapping;
+      mat.map.needsUpdate = true;
+    }
+  });
+}
+
 /** Lamp glass (material `lamp_light`) glows with the lamps uniform, as the library lamps do. */
 export function glowLampGlass(root: THREE.Object3D, lamps: { value: number }) {
   root.traverse((o) => {
@@ -241,6 +258,7 @@ export class Models {
         g.scene.scale.setScalar(m.scale);
         g.scene.traverse((o) => { const mesh = o as THREE.Mesh; if (mesh.isMesh) { mesh.castShadow = !m.interior; mesh.receiveShadow = true; } });
         if (m.interior) g.scene.visible = !!entry.shown;
+        tileModelTextures(g.scene);
         glowLampGlass(g.scene, this.lamps);
         carFinish(g.scene, this.lamps);
         entry.lights = modelLights(m);
