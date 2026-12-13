@@ -634,9 +634,10 @@ export class Driving {
       else ctl = { ...ctl, accel: car.gear < 0 ? 1 : 0, brake: car.gear < 0 ? 0 : 1 };
     }
     car.update(dt, ctl, world);
-    const [cx, cz] = car.centre();
+    // drawn between the last two physics steps (physics.ts view): smooth at any frame rate
+    const v = car.view(), cx = v.cx, cz = v.cz;
     // a two-wheeler rolls into its turns (its lean, left side down) instead of with the slope across
-    m.place(cx, car.y, cz, car.yaw, car.slopePitch, s.bike ? -car.lean : car.slopeRoll, car.leanPitch, car.leanRoll);
+    m.place(cx, v.y, cz, v.yaw, v.slopePitch, s.bike ? -v.lean : v.slopeRoll, v.leanPitch, v.leanRoll);
     this.hazardT = Math.max(0, this.hazardT - dt);
     const wheelTurn = THREE.MathUtils.clamp(car.steer / 0.6, -1, 1) * 2.1;
     const r = rider(this.spec(s), this.hips(), this.step, this.t, this.way, car.vx);
@@ -656,7 +657,7 @@ export class Driving {
     this.hands.wl = r.wl; this.hands.wr = r.wr;
     const inside = this.seated && !character.thirdPerson;
     character.ride = { matrix: mat, clip: r.clip, t: r.t, hands: this.hands, grip: { l: Math.min(1, r.wl * 1.4), r: Math.min(1, r.wr * 1.4) }, head: !inside };
-    player.pos.set(cx, car.y + 1.7, cz);
+    player.pos.set(cx, v.y + 1.7, cz);
     this.camera(dt, inside);
     this.sound(dt, ctl, inside);
     this.dash(dt, ctl);
@@ -766,10 +767,10 @@ export class Driving {
       this.camInit = false;
       return;
     }
-    // behind the car: its heading followed with a little lag (not when it spins on the spot)
-    const [cx, cz] = car.centre();
+    // behind the car: its heading followed with a little lag (not when it spins on the spot); where the car is drawn
+    const v = car.view(), cx = v.cx, cz = v.cz;
     const follow = this.driving ? Math.min(1, dt * (2.2 + car.kmh / 25)) : Math.min(1, dt * 1.5);
-    const vYaw = Math.hypot(car.vx, car.vy) > 3 && car.vx > 0 ? car.yaw - Math.atan2(car.vy, car.vx) * 0.6 : car.yaw;
+    const vYaw = Math.hypot(car.vx, car.vy) > 3 && car.vx > 0 ? v.yaw - Math.atan2(car.vy, car.vx) * 0.6 : v.yaw;
     this.camYaw += Math.atan2(Math.sin(vYaw - this.camYaw), Math.cos(vYaw - this.camYaw)) * follow;
     const outside = !this.seated;
     const dist = (outside ? 3.6 : 2.7 + s.L * 0.85) * (1 + Math.min(0.15, car.kmh / 600));
@@ -777,11 +778,11 @@ export class Driving {
     // (a wall by the door) high enough to look down past the roof
     const sg = this.way === 'l' ? 1 : -1;
     const pitchAt = (off: number) => this.orbitPitch - (!outside ? 0.08 : sg * off > -0.35 ? 0.62 : 0.26);
-    const look = new THREE.Vector3(cx, car.y + (outside ? 1.15 : 1.05 + s.H * 0.2), cz);
+    const look = new THREE.Vector3(cx, v.y + (outside ? 1.15 : 1.05 + s.H * 0.2), cz);
     if (outside) {
       // the body by the door in the middle of the picture
       const p = this.d.character.root.position;
-      look.set(p.x, p.y + 1.1, p.z).lerp(new THREE.Vector3(cx, car.y + 0.9, cz), 0.3);
+      look.set(p.x, p.y + 1.1, p.z).lerp(new THREE.Vector3(cx, v.y + 0.9, cz), 0.3);
     }
     const place = (yaw: number, off: number) => {
       const pitch = pitchAt(off);

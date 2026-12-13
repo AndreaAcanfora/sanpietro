@@ -246,3 +246,43 @@ describe('colliders push a wide circle out', () => {
     expect(col.push(0.5, 0, 1.2, 0.8)).toBeNull();                 // over the post
   });
 });
+
+describe('drawing between the steps', () => {
+  it('a car cruising at a steady speed is drawn moving evenly at 144 Hz, though the physics steps at 120', () => {
+    const car = running('tonda');
+    run(car, go({ accel: 1 }), flat, () => car.kmh >= 90);
+    const moves: number[] = [];
+    let last = car.view().cz;
+    for (let k = 0; k < 144; k++) {
+      car.update(1 / 144, go({ accel: 0.2 }), flat);
+      const z = car.view().cz;
+      moves.push(Math.abs(z - last));
+      last = z;
+    }
+    // drawn at the last step it moved 0 or one step's distance a frame (frames with no step at all); drawn between
+    // the steps every frame moves about the same
+    const avg = moves.reduce((a, b) => a + b, 0) / moves.length;
+    expect(Math.min(...moves)).toBeGreaterThan(avg * 0.8);
+    expect(Math.max(...moves)).toBeLessThan(avg * 1.2);
+  });
+
+  it('is drawn where it was put, at once', () => {
+    const car = running('tonda');
+    run(car, go({ accel: 1 }), flat, () => car.kmh >= 50);
+    car.place(500, -300, 1, flat);
+    const v = car.view();
+    const [cx, cz] = car.centre();
+    expect(v.cx).toBeCloseTo(cx, 6);
+    expect(v.cz).toBeCloseTo(cz, 6);
+    expect(v.yaw).toBeCloseTo(1, 9);
+  });
+
+  it('turns the short way round between two steps across ±π', () => {
+    const car = running('tonda');
+    car.place(0, 0, Math.PI - 0.001, flat);
+    (car as unknown as { before: { yaw: number } }).before.yaw = Math.PI - 0.001;
+    car.yaw = -Math.PI + 0.001;
+    (car as unknown as { alpha: number }).alpha = 0.5;
+    expect(Math.abs(Math.abs(car.view().yaw) - Math.PI)).toBeLessThan(0.0011);
+  });
+});
