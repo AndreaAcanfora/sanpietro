@@ -55,6 +55,7 @@ import { Ferry } from './ferry';
 import { Gozzo, GozzoDrive, ExternalBoat, quayWall, quayBasin, pierQuay, type DrivableBoat } from './boat';
 import { MOORINGS, QUAY_EDGES, cutEdges, type BoatType } from './moorings';
 import { onSurface, surfaceY } from './decks';
+import { patches } from './car/surface';
 import { Fleet } from './car/fleet';
 import { Driving } from './car/drive';
 import { Navigator } from './navigator';
@@ -1280,6 +1281,7 @@ async function main() {
     propInstances.update(dt, camera.position);
     pumpUploads(renderer, 4);                 // terrain textures to the GPU, ~4 ms a frame (texload.ts)
     warmup.pump(dt);                          // shaders, textures, geometry of what is not drawn yet (warmup.ts)
+    patches.pump(0.6);                        // the detailed areas' paving, for the cars' grip (car/surface.ts)
     const pad = gamepads?.update();
     if (pad) {
       player.padStick = pad.move;

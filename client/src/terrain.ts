@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { loadTexture, uploaded } from './texload';
 import { BASE, fetchJSON, loadHeights, worldUrl, sampleGrid, type TileInfo, type World } from './world';
 import { PAV_CUT_GLSL, pavingCuts } from './cuts';
-import { ASPHALT as SMOOTH, sampleSurface, surfaceGrid, type Surface } from './car/surface';
+import { ASPHALT as SMOOTH, patches, sampleSurface, surfaceGrid, type Surface } from './car/surface';
 
 const SKIRT = 6;
 
@@ -408,6 +408,8 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
     const t = this.tiles.get(`${ix}_${iy}`);
     if (!t || t.state !== 'ready' || !t.mask) return SMOOTH;
     if (y > -Infinity && this.decks.floorAt(x, z, y) > this.heightAt(x, z) + 0.15) return SMOOTH;
+    const laid = patches.at(x, z);                       // a detailed area's paving over the terrain
+    if (laid) return laid;
     if (t.surface === undefined) t.surface = readSurface(t.mask);
     if (!t.surface) return SMOOTH;
     return sampleSurface(t.surface, SURF_N, SURF_N, (x - ix * T) / T, (z + (iy + 1) * T) / T);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { Car, NO_CONTROLS, type CarSpec, type CarWorld, type Controls } from '../src/car/physics';
-import { classify, sampleSurface, surfaceGrid, SURFACES, type SurfaceKind } from '../src/car/surface';
+import { classify, Patches, patternSurface, sampleSurface, surfaceGrid, SURFACES, type SurfaceKind } from '../src/car/surface';
 
 const specs = JSON.parse(readFileSync(new URL('../../assets/cars/cars.json', import.meta.url), 'utf8')) as Record<string, CarSpec>;
 const go = (c: Partial<Controls>): Controls => ({ ...NO_CONTROLS, ...c });
@@ -90,5 +90,54 @@ describe('the car on each ground', () => {
     c.update(1 / 60, NO_CONTROLS, w);
     expect(c.surfF.kind).toBe('asphalt');
     expect(c.surfR.kind).toBe('grass');
+  });
+});
+
+describe('the paving of the detailed areas', () => {
+  it('reads the pattern codes as the paving shader does', () => {
+    expect(kind(patternSurface(1.0))).toBe('paving');        // granite
+    expect(kind(patternSurface(0.78))).toBe('paving');       // cubetti
+    expect(kind(patternSurface(0.67))).toBe('dirt');         // gravel
+    expect(kind(patternSurface(0.59))).toBe('asphalt');
+    expect(kind(patternSurface(0.55))).toBe('asphalt');      // concrete
+    expect(kind(patternSurface(0.39))).toBe('asphalt');      // zebra stripes
+    expect(kind(patternSurface(0.31))).toBe('grass');
+    expect(kind(patternSurface(0.2588))).toBe('paving');     // old-town pavement
+    expect(kind(patternSurface(0.102))).toBe('paving');      // sanpietrini
+  });
+
+  it('fills the cells its triangles cover, and only those', () => {
+    const p = new Patches();
+    // a 10 x 4 m rectangle of asphalt (two triangles) at x 100..110, z -50..-46, and a grass triangle elsewhere
+    p.add([100, 0, -50, 110, 0, -50, 110, 0, -46, 100, 0, -46], [0, 1, 2, 0, 2, 3], () => 0);
+    p.add([-40, 0, 7, -30, 0, 7, -40, 0, 17], null, () => 3);
+    expect(p.at(105, -48)).toBeUndefined();                  // drawn a little at a time, by pump()
+    expect(p.pending).toBe(3);
+    p.flush();
+    expect(p.pending).toBe(0);
+    expect(p.at(105, -48)?.kind).toBe('asphalt');
+    expect(p.at(100.6, -49.4)?.kind).toBe('asphalt');
+    expect(p.at(112, -48)).toBeUndefined();
+    expect(p.at(105, -44)).toBeUndefined();
+    expect(p.at(-38, 9)?.kind).toBe('grass');
+    expect(p.at(-31, 16)).toBeUndefined();                    // the far side of the hypotenuse
+    // a later surface wins where they overlap (a zebra over a road)
+    p.add([104, 0, -50, 106, 0, -50, 106, 0, -46, 104, 0, -46], [0, 1, 2, 0, 2, 3], () => 1);
+    p.flush();
+    expect(p.at(105, -48)?.kind).toBe('paving');
+    expect(p.at(102, -48)?.kind).toBe('asphalt');
+  });
+
+  it('draws a little at a time within its budget', () => {
+    const p = new Patches();
+    const pos: number[] = [], idx: number[] = [];
+    for (let i = 0; i < 5000; i++) { pos.push(i, 0, 0, i + 1, 0, 0, i, 0, 1); idx.push(i * 3, i * 3 + 1, i * 3 + 2); }
+    p.add(pos, idx, () => 0);
+    let clock = 0;
+    p.pump(1, () => (clock += 0.6));                          // every look at the clock: 0.6 ms more
+    expect(p.pending).toBeGreaterThan(0);
+    expect(p.pending).toBeLessThan(5000);
+    p.flush();
+    expect(p.at(2500.2, 0.2)?.kind).toBe('asphalt');
   });
 });
