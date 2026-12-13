@@ -475,7 +475,8 @@ async function main() {
   };
   const touch = isTouch();
   // (refused without a click or a key, e.g. after Esc: the pause card stays, a click locks)
-  const lock = () => { if (!touch) void Promise.resolve(canvas.requestPointerLock()).catch(() => undefined); };
+  const lock = (): Promise<boolean> => touch ? Promise.resolve(false)
+    : Promise.resolve(canvas.requestPointerLock()).then(() => true, () => false);
   loading.done();
   islandReady = true;
   readyToEnter();
@@ -519,7 +520,9 @@ async function main() {
   $('p-home').addEventListener('click', () => { askStartScreen(); location.reload(); });
   const pauseTitle = pause.querySelector('h1')!;
   document.addEventListener('pointerlockchange', () => {
-    pause.hidden = !entered || !!document.pointerLockElement || !menu.hidden;
+    // the chat releases the pointer to let the player type: that is not a pause, and the
+    // pause card's CSS would hide the chat field the player is about to write in
+    pause.hidden = !entered || !!document.pointerLockElement || !menu.hidden || !!chat?.open;
     if (!pause.hidden) renderPause();
     if (document.pointerLockElement) pauseTitle.textContent = 'Pausa';
   });
@@ -867,6 +870,13 @@ async function main() {
     // the server's answer to a request for a passenger seat
     sync.onSeat = (ok, car, seat, why) => driving.seatAck(ok, car, seat, why);
     chat.onSend = (t) => sync.chat(t);
+    chat.canOpen = () => entered && pause.hidden && !!menu.hidden;
+    chat.onOpenChange = (open) => {
+      if (open) { pause.hidden = true; return; }
+      // back into the game; if the browser refuses the lock (too soon after Esc), the
+      // pause card waits for a click instead of leaving the player without either
+      if (entered && !touch) void lock().then((ok) => { if (!ok && !chat?.open && menu.hidden) pause.hidden = false; });
+    };
     if (sync.connected) sync.onPlayers([...sync.players.values()]);   // already connected while loading
   }
   // global voice: listening always on, T (🎤 on phones) toggles our microphone

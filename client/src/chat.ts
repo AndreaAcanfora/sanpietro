@@ -3,6 +3,12 @@ export class Chat {
   private box = document.createElement('div');
   private input = document.createElement('input');
   onSend?: (text: string) => void;
+  /** main.ts: the pause card stays away while the chat is open, the pointer locks again on close */
+  onOpenChange?: (open: boolean) => void;
+  /** main.ts: no chat while the pause card or the map owns the keyboard, or before entering */
+  canOpen?: () => boolean;
+
+  get open() { return !this.input.hidden; }
 
   constructor(touch: boolean) {
     this.box.id = 'chat';
@@ -30,13 +36,22 @@ export class Chat {
       document.body.appendChild(b);
     } else {
       addEventListener('keydown', (e) => {
-        if (e.key !== 'Enter' || e.target instanceof HTMLInputElement || !this.onSend) return;
+        if (e.key !== 'Enter' || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement
+          || !this.onSend || this.canOpen?.() === false) return;
+        // Announce the open chat before releasing the pointer: the release makes main.ts show
+        // the pause card, whose CSS hides this very field, so it must already know not to.
+        this.input.hidden = false; this.input.value = '';
+        this.onOpenChange?.(true);
         document.exitPointerLock?.();
-        this.input.hidden = false; this.input.value = ''; this.input.focus();
+        this.input.focus();
       });
     }
   }
-  private close() { this.input.hidden = true; this.input.blur(); }
+  private close() {
+    if (this.input.hidden) return;
+    this.input.hidden = true; this.input.blur();
+    this.onOpenChange?.(false);
+  }
 
   /** a line; `who` bold, or a grey system line when absent */
   add(text: string, who?: string) {
