@@ -19,8 +19,11 @@ standing off the wall is drawn in a texture. Library models reused: parasols, ba
 double-bell lamps, chain bollards, bench.
 
 Local frame = the Partenope model's frame (origin 3429.2,-721, yaw 1.23): x south->north
-along the front, z out towards the harbour. Front x -39.3 (Via Garibaldi) .. -15.2 (Via
-Porcile) at z=0.4; bank ground floor under bays 1-2 (south), bar under bays 3-5 (north). The pavement slab, Via Porcile
+along the front, z out towards the harbour. Front x -39.3 (Via Garibaldi) .. -14.07 (Via
+Porcile) at z=0.4; the Via Porcile wall is the original slanted line to
+(-16.24, -15.88), aligned with the Partenope south wall across the street
+(owner 2026-12-13: move the palazzo wall in Via Porcile, it must align
+with the other building -- the straight x=-15.2 wall tapered the street). bank ground floor under bays 1-2 (south), bar under bays 3-5 (north). The pavement slab, Via Porcile
 and Via Garibaldi setts and the ficus row are the Partenope model's; this model is the
 palazzo, its dehors and the parking context east of the slanted Corso Cavour kerb
 (parallel to the median, partenope.kerb_z), on the original asphalt with white stripes only (owner, 2026-12-12). Built from code at
@@ -47,7 +50,23 @@ from library import box, disc, lathe, tube  # noqa: E402
 
 AUTHOR = "AndreaAcanfora"
 SLUG = "bar_napoleone_palazzo"
-FRONT_X = (-39.3, -15.2)
+FRONT_X = (-39.3, -14.07)
+# Via Porcile (north) wall: the ORIGINAL generated building's wall line
+# (collide outline osmw1571752618~2 in this frame), measured 2026-12-13:
+# front corner (-14.07, 0.43) to rear corner (-16.24, -15.88), the rear
+# corner flush with the building behind. Across the street the Partenope
+# south wall runs (-9.33, 0.02) to (-10.60, -11.63): the two walls are
+# near-parallel (slopes 0.133 vs 0.109), so Via Porcile keeps a near-uniform
+# width (~4.7 m at the fronts, ~5.1 m inland) instead of tapering against
+# the model's old straight x=-15.2 wall.
+PORCILE_WALL = ((-14.07, 0.43), (-16.24, -15.88))
+PORCILE_SLOPE = (PORCILE_WALL[1][0] - PORCILE_WALL[0][0]) / (PORCILE_WALL[1][1] - PORCILE_WALL[0][1])
+PORCILE_ANGLE = math.atan(PORCILE_SLOPE)  # rotation.y aligning +z boxes to the wall
+
+
+def porcile_wall_x(z: float) -> float:
+    """Local x of the Via Porcile wall plane at local z."""
+    return PORCILE_WALL[0][0] + PORCILE_SLOPE * (z - PORCILE_WALL[0][1])
 BANK_X = (-39.3, -29.67)                # bank LEFT (south, bays 1-2), bar RIGHT (north, bays 3-5)
 # 5 bays x 2 upper floors across the WHOLE front (video recount 2026-12-12, frames 8/10/18/48s):
 # plain (bank) - arched - plain centre with pediment balcony - arched - plain (bar end).
@@ -191,11 +210,17 @@ def build() -> Builder:
         m = box(sx, sy, sz, (cx, cy, cz))
         B.add(name, P.planar_uv(m, tile) if tile else m)
 
+    def rbx(name, cx, cy, cz, sx, sy, sz, rot_y=PORCILE_ANGLE):
+        """box rotated in plan (Via Porcile wall elements follow the slant)"""
+        m = box(sx, sy, sz, (cx, cy, cz))
+        m.apply_transform(trimesh.transformations.rotation_matrix(rot_y, [0, 1, 0], [cx, cy, cz]))
+        B.add(name, m)
+
     def quad(name, p0, p1, p2, p3, uv=((0, 0), (1, 0), (1, 1), (0, 1))):
         B.quad(name, p0, p1, p2, p3, uv=uv)
 
     # ============================================================ palazzo body
-    FOOT = [(-39.3, 0.4), (-15.2, 0.4), (-15.2, DEPTH_Z), (-39.3, DEPTH_Z)]
+    FOOT = [(-39.3, 0.4), PORCILE_WALL[0], PORCILE_WALL[1], (-39.3, DEPTH_Z)]
     body = trimesh.creation.extrude_polygon(Polygon(FOOT), EAVE + 0.6)
     body.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [1, 0, 0]))
     body.apply_translation((0, EAVE, 0))
@@ -203,33 +228,35 @@ def build() -> Builder:
     # side skins: both side walls the same saturated yellow (the south/
     # Garibaldi left wall in the paler facade colour read washed-out blank
     # in full sun in game, owner 2026-12-12; rear plain facade)
-    quad(facade_side, (-15.18, -0.6, 0.4), (-15.18, -0.6, DEPTH_Z),
-         (-15.18, EAVE, DEPTH_Z), (-15.18, EAVE, 0.4))
+    _wx0, _wz0 = PORCILE_WALL[0][0] + 0.02, PORCILE_WALL[0][1]
+    _wx1, _wz1 = PORCILE_WALL[1][0] + 0.02, PORCILE_WALL[1][1]
+    quad(facade_side, (_wx0, -0.6, _wz0), (_wx1, -0.6, _wz1),
+         (_wx1, EAVE, _wz1), (_wx0, EAVE, _wz0))
     quad(facade_side, (-39.32, -0.6, DEPTH_Z), (-39.32, -0.6, 0.4),
          (-39.32, EAVE, 0.4), (-39.32, EAVE, DEPTH_Z))
-    quad(facade, (-39.3, -0.6, DEPTH_Z - 0.02), (-15.2, -0.6, DEPTH_Z - 0.02),
-         (-15.2, EAVE, DEPTH_Z - 0.02), (-39.3, EAVE, DEPTH_Z - 0.02))
+    quad(facade, (-39.3, -0.6, DEPTH_Z - 0.02), (PORCILE_WALL[1][0], -0.6, PORCILE_WALL[1][1] - 0.02),
+         (PORCILE_WALL[1][0], EAVE, PORCILE_WALL[1][1] - 0.02), (-39.3, EAVE, DEPTH_Z - 0.02))
     # rusticated ground floor: horizontal stone courses, front + both sides
     for k in range(8):
         y = 0.35 + k * 0.62
-        bx(ground_stone if k % 2 else ground_dark, -27.25, y, 0.48, 24.3, 0.56, 0.16)
-        bx(ground_stone if k % 2 else ground_dark, -15.12, y, -7.6, 0.16, 0.56, 16.2)
+        bx(ground_stone if k % 2 else ground_dark, -26.7, y, 0.48, 25.4, 0.56, 0.16)
+        rbx(ground_stone if k % 2 else ground_dark, porcile_wall_x(-7.6) + 0.08, y, -7.6, 0.16, 0.56, 16.6)
         bx(ground_stone if k % 2 else ground_dark, -39.38, y, -7.6, 0.16, 0.56, 16.2)
     # string courses + dentilled cornice, front and sides
     for fy in (GROUND_H, 10.6, 15.3):
-        bx(trim, -27.25, fy, 0.52, 24.5, 0.22, 0.28)
-        bx(trim, -15.08, fy, -7.6, 0.28, 0.22, 16.4)
+        bx(trim, -26.7, fy, 0.52, 25.6, 0.22, 0.28)
+        rbx(trim, porcile_wall_x(-7.6) + 0.12, fy, -7.6, 0.28, 0.22, 16.7)
         bx(trim, -39.42, fy, -7.6, 0.28, 0.22, 16.4)
-    bx(trim, -27.25, EAVE - 0.25, 0.6, 24.7, 0.24, 0.44)
-    for k in range(80):
+    bx(trim, -26.7, EAVE - 0.25, 0.6, 25.8, 0.24, 0.44)
+    for k in range(84):
         bx(trim, -39.15 + k * 0.3, EAVE - 0.52, 0.56, 0.15, 0.26, 0.34)
-    bx(trim, -15.02, EAVE - 0.25, -7.6, 0.44, 0.24, 16.5)
+    rbx(trim, porcile_wall_x(-7.6) + 0.18, EAVE - 0.25, -7.6, 0.44, 0.24, 16.8)
     bx(trim, -39.48, EAVE - 0.25, -7.6, 0.44, 0.24, 16.5)
     # hipped tiled roof over the full footprint
     ridge_y, ridge_z = EAVE + 1.27, -7.6
     rs, rn = (-37.5, ridge_y, ridge_z), (-17.0, ridge_y, ridge_z)
-    fs, fn = (-39.5, EAVE + 0.12, 0.65), (-15.0, EAVE + 0.12, 0.65)
-    bs, bn = (-39.5, EAVE + 0.12, DEPTH_Z - 0.25), (-15.0, EAVE + 0.12, DEPTH_Z - 0.25)
+    fs, fn = (-39.5, EAVE + 0.12, 0.65), (-13.85, EAVE + 0.12, 0.65)
+    bs, bn = (-39.5, EAVE + 0.12, DEPTH_Z - 0.25), (-16.05, EAVE + 0.12, PORCILE_WALL[1][1] - 0.2)
 
     def roof_face(pts):
         me = trimesh.Trimesh(np.array(pts, float),
@@ -420,33 +447,33 @@ def build() -> Builder:
 
     # ============================================================ Via Porcile side (3.x)
     def side_window(z, sill, h, state="closed"):
+        # on the slanted Via Porcile wall plane (porcile_wall_x), rotated to it
         cy = sill + h / 2
-        bx(trim, -15.1, cy, z, 0.14, h + 0.32, 1.3)
-        bx(dark, -15.06, cy, z, 0.1, h, 0.95)
-        if state == "glass":          # white-framed glass, no shutters (centre/north bays)
-            bx(glass, x, cy, 0.6, w - 0.12, h - 0.12, 0.04)
-            for fx in (-w / 2 + 0.04, 0.0, w / 2 - 0.04):
-                bx(trim, x + fx, cy, 0.62, 0.06, h - 0.04, 0.05)
-            bx(trim, x, cy, 0.62, w, 0.06, 0.05)
-        elif state == "open":
-            bx(glass, -15.02, cy, z, 0.05, h - 0.1, 1.0)
+        wx = porcile_wall_x(z)
+        rbx(trim, wx + 0.1, cy, z, 0.14, h + 0.32, 1.3)
+        rbx(dark, wx + 0.14, cy, z, 0.1, h, 0.95)
+        if state == "open":
+            rbx(glass, wx + 0.18, cy, z, 0.05, h - 0.1, 1.0)
         for dz in (-0.29, 0.29):
             # shutter leaves on the side wall (slats as thin boxes)
-            bx(shutter, -15.0, cy, z + dz, 0.05, h, 0.56)
+            rbx(shutter, wx + 0.2 + PORCILE_SLOPE * dz, cy, z + dz, 0.05, h, 0.56)
             for k in range(9):
-                bx(shutter_d, -14.96, sill + 0.25 + k * (h - 0.5) / 8, z + dz, 0.03, 0.05, 0.48)
-        bx(trim, -15.02, sill - 0.06, z, 0.3, 0.12, 1.7)
+                rbx(shutter_d, wx + 0.24 + PORCILE_SLOPE * dz,
+                    sill + 0.25 + k * (h - 0.5) / 8, z + dz, 0.03, 0.05, 0.48)
+        rbx(trim, wx + 0.18, sill - 0.06, z, 0.3, 0.12, 1.7)
 
     for z in (-3.0, -7.6, -12.2):                           # 3 + 3 windows, near-blind side
         side_window(z, NOBLE[0], 3.2, "closed")
         side_window(z, UPPER[0], 2.4, "half")
     for z, door in ((-3.0, True), (-7.6, False), (-12.2, False)):  # ground arches on the side
-        bx(ground_dark, -15.08, 1.8, z, 0.14, 3.6, 1.7)
-        bx(glass if door else dark, -15.02, 1.45, z, 0.08, 2.9, 1.3)
-        arc = [(-15.0, 2.9 + 0.8 * math.sin(a), z + 0.8 * math.cos(a))
+        wx = porcile_wall_x(z)
+        rbx(ground_dark, wx + 0.12, 1.8, z, 0.14, 3.6, 1.7)
+        rbx(glass if door else dark, wx + 0.18, 1.45, z, 0.08, 2.9, 1.3)
+        arc = [(wx + 0.2 + PORCILE_SLOPE * 0.8 * math.cos(a),
+                2.9 + 0.8 * math.sin(a), z + 0.8 * math.cos(a))
                for a in np.linspace(0, math.pi, 13)]
         B.add(ground_stone, tube(arc, 0.09, 7))
-        bx(trim, -15.0, 3.85, z, 0.16, 0.4, 0.22)
+        rbx(trim, wx + 0.2, 3.85, z, 0.16, 0.4, 0.22)
     # south side (Via Garibaldi, the LEFT wall facing the front): same
     # quality as the facade and the Porcile side (owner 2026-12-12: right
     # wall and facade very good, left wall to fix -- in game it read as a
@@ -550,22 +577,22 @@ def build() -> Builder:
 
     lights = [wall_lantern(-38.9, 3.9, 0.55, 0.0),          # bank corner (2.9)
               wall_lantern(-15.5, 3.9, 0.55, 0.0),
-              wall_lantern(-15.1, 3.9, -1.2, math.pi / 2),  # Porcile side x2 (3.2)
-              wall_lantern(-15.1, 3.9, -7.5, math.pi / 2),
+              wall_lantern(porcile_wall_x(-1.2) + 0.1, 3.9, -1.2, math.pi / 2 + PORCILE_ANGLE),  # Porcile side x2 (3.2)
+              wall_lantern(porcile_wall_x(-7.5) + 0.1, 3.9, -7.5, math.pi / 2 + PORCILE_ANGLE),
               wall_lantern(-39.4, 3.9, -1.2, -math.pi / 2),  # Garibaldi side x2, like Porcile
               wall_lantern(-39.4, 3.9, -7.5, -math.pi / 2)]
     # cables along front and sides (3.5)
     B.add(iron, tube([(-39.2, 4.85, 0.62), (-27.0, 4.72, 0.62), (-15.3, 4.85, 0.62)], 0.012, 5))
-    B.add(iron, tube([(-15.0, 4.85, 0.3), (-15.0, 4.7, -6.0), (-15.0, 4.85, -12.8)], 0.012, 5))
+    B.add(iron, tube([(porcile_wall_x(0.3) + 0.2, 4.85, 0.3), (porcile_wall_x(-6.0) + 0.2, 4.7, -6.0), (porcile_wall_x(-12.8) + 0.2, 4.85, -12.8)], 0.012, 5))
     B.add(iron, tube([(-39.55, 4.85, 0.3), (-39.55, 4.7, -6.0), (-39.55, 4.85, -12.8)], 0.012, 5))
     # bins + pots at the Porcile corner (menu panel removed, owner 2026-12-12)
-    for i, (bx_, bz, col) in enumerate(((-14.6, -0.6, green_box), (-14.6, -1.5, iron))):
+    for i, (bx_, bz, col) in enumerate(((porcile_wall_x(-0.6) + 0.55, -0.6, green_box), (porcile_wall_x(-1.5) + 0.55, -1.5, iron))):
         bin_ = lathe([(0.3, 0), (0.34, 0.1), (0.32, 0.95), (0.36, 1.05)], seg=14)
         bin_.apply_translation((bx_, SLAB, bz)); B.add(col, bin_)
     for pz in (-3.6, -8.6):
         pot = lathe([(0.0, 0), (0.26, 0), (0.32, 0.55), (0.0, 0.55)], seg=14)
-        pot.apply_translation((-14.65, SLAB, pz)); B.add(grey_pot, pot)
-        P.leaf_cards(B, -14.65, SLAB + 0.95, pz, 0.42, 0.4, 0.42, 90, 0.3, int(-pz * 10))
+        pot.apply_translation((porcile_wall_x(pz) + 0.55, SLAB, pz)); B.add(grey_pot, pot)
+        P.leaf_cards(B, porcile_wall_x(pz) + 0.55, SLAB + 0.95, pz, 0.42, 0.4, 0.42, 90, 0.3, int(-pz * 10))
 
     # ============================================================ dehors (4.x)
     def chair(x, z, yaw):
@@ -747,10 +774,10 @@ META = {
     "hide": [[-40.2, -16.8, -13.4, 2.4]],   # front palazzo only + protruding hero balconies; buildings behind stay
     # no ground_cut: the parking bay east of the slanted kerb keeps the original
     # hero asphalt surface, only the white stall stripes are ours
-    "lights": [[-38.9, 3.78, 1.4], [-15.5, 3.78, 1.4], [-14.25, 3.78, -1.2], [-14.25, 3.78, -7.5],
+    "lights": [[-38.9, 3.78, 1.4], [-15.5, 3.78, 1.4], [-13.35, 3.78, -1.2], [-14.2, 3.78, -7.5],
                [-40.25, 3.78, -1.2], [-40.25, 3.78, -7.5]],
     "collide": [
-        {"poly": [[-39.3, 0.4], [-15.2, 0.4], [-15.2, -15.6], [-39.3, -15.6]], "top": 17.5},
+        {"poly": [[-39.3, 0.4], [-14.07, 0.43], [-16.24, -15.88], [-39.3, -15.6]], "top": 17.5},
     ] + _parking_floors() + [
         {"box": [-30.05, 0.7, -26.95, 1.45], "top": 2.2},    # white cabinets + counter
         {"box": [-30.4, 9.35, -15.2, 10.05], "top": 1.2},    # banner/hedge planter line (south planters removed)
@@ -776,7 +803,7 @@ META = {
                  "4.9 m deep from the kerb at constant distance from the median; diagonal short "
                  "stall stripes and scooters on the original asphalt, no grey skin"},
         {"photo": "osm:Corso Cavour, Carloforte, between Via Garibaldi and Via Vittorio Porcile",
-         "note": "front line x -39.3..-15.2 in the Partenope model frame (origin 3429.2,-721, yaw 1.23); "
+         "note": "front line x -39.3..-14.07 in the Partenope model frame (origin 3429.2,-721, yaw 1.23), ""Via Porcile wall on the original slanted line (-14.07,0.43)-(-16.24,-15.88) aligned with the ""Partenope south wall across the street (owner 2026-12-13); "
                  "pavement, setts and ficus row are the pizzeria_partenope model"},
     ],
     "license": "CC BY-SA 4.0", "author": AUTHOR,
