@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { loadTexture, uploaded } from './texload';
 import { BASE, fetchJSON, loadHeights, worldUrl, sampleGrid, type TileInfo, type World } from './world';
 import { PAV_CUT_GLSL, pavingCuts } from './cuts';
+import { ASPHALT as SMOOTH, patches, sampleSurface, surfaceGrid, type Surface } from './car/surface';
 
 const SKIRT = 6;
 
@@ -76,7 +77,32 @@ interface Loaded {
   tex?: THREE.Texture;
   mask?: THREE.Texture;
   lights?: THREE.Texture;
+  /** what the ground is (car/surface.ts), read from the mask the first time a car asks; null: it could not be read */
+  surface?: Uint8Array | null;
   state: 'loading' | 'ready';
+}
+
+/** the surface grid's size per tile: about 1 m a cell (the mask has 0.5 m pixels; roads are several metres wide) */
+const SURF_N = 256;
+let surfCanvas: { ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D } | null | undefined;
+/** the surfaces of a tile from its mask texture's image (an ImageBitmap, or an <img> without createImageBitmap) */
+function readSurface(mask: THREE.Texture): Uint8Array | null {
+  try {
+    if (surfCanvas === undefined) {
+      const c = typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(SURF_N, SURF_N)
+        : typeof document !== 'undefined' ? Object.assign(document.createElement('canvas'), { width: SURF_N, height: SURF_N }) : null;
+      const ctx = c?.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null | undefined;
+      surfCanvas = ctx ? { ctx } : null;
+    }
+    if (!surfCanvas || !mask.image) return null;
+    const { ctx } = surfCanvas;
+    ctx.imageSmoothingEnabled = false;       // the classes are exact values: no blending between them
+    ctx.drawImage(mask.image as CanvasImageSource, 0, 0, SURF_N, SURF_N);
+    // decoded with flipY (texload.ts) the image's first row is the tile's south edge
+    return surfaceGrid(ctx.getImageData(0, 0, SURF_N, SURF_N).data, SURF_N, SURF_N, !mask.flipY);
+  } catch {
+    return null;
+  }
 }
 
 const NOISE = /* glsl */ `
@@ -370,6 +396,23 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
   /** what a walker with feet at feet stands on: the ground, or a deck it can step onto */
   floorAt(x: number, z: number, feet: number): number {
     return Math.max(this.heightAt(x, z), this.decks.floorAt(x, z, feet));
+  }
+  /**
+   * What the ground is at (x, z) for a wheel at height y (car/surface.ts): from the detailed tile's mask; on a deck
+   * (a quay, a pier, a model's floor) a smooth built surface; asphalt where no detailed tile is loaded. The mask is read
+   * once per tile, the first time a car asks (a millisecond or two, one tile every few seconds at speed).
+   */
+  surfaceAt(x: number, z: number, y = -Infinity): Surface {
+    const T = this.world.tile;
+    const ix = Math.floor(x / T), iy = Math.floor(-z / T);
+    const t = this.tiles.get(`${ix}_${iy}`);
+    if (!t || t.state !== 'ready' || !t.mask) return SMOOTH;
+    if (y > -Infinity && this.decks.floorAt(x, z, y) > this.heightAt(x, z) + 0.15) return SMOOTH;
+    const laid = patches.at(x, z);                       // a detailed area's paving over the terrain
+    if (laid) return laid;
+    if (t.surface === undefined) t.surface = readSurface(t.mask);
+    if (!t.surface) return SMOOTH;
+    return sampleSurface(t.surface, SURF_N, SURF_N, (x - ix * T) / T, (z + (iy + 1) * T) / T);
   }
   /** the highest thing to stand on at (x, z) */
   topAt(x: number, z: number): number {
