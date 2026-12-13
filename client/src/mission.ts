@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { formatDelta, GhostRecorder, ghostAt, loadGhost, saveGhost, splitDelta, type GhostRun } from './ghost';
 
 /**
  * Paolino's mission: the car race from the statue to La Caletta.
@@ -9,6 +10,10 @@ import * as THREE from 'three';
  * ring on the beach road — Giunco, Guidi, La Bobba — then straight on to La Caletta,
  * in order, against the clock. The best time is kept in localStorage and Paolino shows it whenever
  * you talk to him.
+ *
+ * Racing against yourself (ghost.ts): your best run drives beside you as a see-through car, and every checkpoint shows
+ * how far ahead or behind it you are. Off the road, in the sea or stuck: R (or ⟲) puts the car back on the last
+ * checkpoint, facing the next; in the sea it goes back by itself. The countdown beeps.
  */
 
 export interface Checkpoint { x: number; z: number; name?: string }
@@ -57,6 +62,19 @@ export const RACES: Race[] = [
     [3354.9,-5076.8]]), { x: 3508.3, z: -5141.6, name: 'La Punta' }] },
 ];
 
+/** where R puts the car back: on the last checkpoint passed (the start before the first), facing the next one */
+export function respawnAt(route: Checkpoint[], next: number): { x: number; z: number; yaw: number } {
+  const from = next > 0 ? route[next - 1] : RACE_START, to = route[Math.min(next, route.length - 1)];
+  return { x: from.x, z: from.z, yaw: Math.atan2(-(to.x - from.x), -(to.z - from.z)) };
+}
+/** past the next checkpoint without going through it: the one after is nearer, and this one well behind (60 m) */
+export function missedCheckpoint(at: { x: number; z: number }, route: Checkpoint[], next: number): boolean {
+  const cp = route[next], after = route[next + 1];
+  if (!cp || !after) return false;
+  const d = Math.hypot(at.x - cp.x, at.z - cp.z);
+  return d > 60 && Math.hypot(at.x - after.x, at.z - after.z) < d;
+}
+
 const BEST_KEY = 'sanpietro-race-paolino-best';
 export function formatTime(s: number): string {
   const m = Math.floor(s / 60), sec = s - m * 60;
@@ -81,7 +99,9 @@ export interface MissionDeps {
   npcSpot: () => { x: number; z: number };
   /** the player's place, and whether they are driving (with the car's centre and speed) */
   player: () => { x: number; z: number };
-  car: () => { x: number; z: number; speed: number } | null;
+  car: () => { x: number; z: number; speed: number; y?: number; yaw?: number; sunk?: boolean } | null;
+  /** a see-through copy of the car being driven, for the ghost (null on foot) */
+  ghostModel?: () => THREE.Object3D | null;
   heightAt: (x: number, z: number) => number;
   /** put the driven car back at the start, facing the first checkpoint */
   restartCar: (x: number, z: number, yaw: number) => boolean;
@@ -108,6 +128,15 @@ export class RaceMission {
   private readonly rings: THREE.Group;
   private prevCar: { x: number; z: number } | null = null;
   private race: Race = RACES[2];
+  /** this run, and the best one to race against (ghost.ts) */
+  private rec = new GhostRecorder();
+  private best: GhostRun | null = null;
+  private ghost: THREE.Object3D | null = null;
+  private readonly split: HTMLDivElement;
+  private splitT = 0;
+  private wetT = 0;
+  private beeps?: AudioContext;
+  private beeped = 0;
 
   constructor(private d: MissionDeps) {
     const ringGeo = new THREE.TorusGeometry(9, 0.45, 10, 40);
@@ -133,8 +162,11 @@ export class RaceMission {
     this.hud = mk('race-hud');
     this.big = mk('race-big');
     this.tools = mk('race-tools');
-    this.tools.innerHTML = '<button id="race-restart" title="Riavvia la gara">↻</button>' +
+    this.split = mk('race-split');
+    this.tools.innerHTML = '<button id="race-respawn" title="Torna sull\'ultimo checkpoint (R)">⟲</button>' +
+      '<button id="race-restart" title="Riavvia la gara">↻</button>' +
       '<button id="race-cancel" title="Annulla la gara">✕</button>';
+    this.tools.querySelector('#race-respawn')!.addEventListener('click', () => this.respawn());
     this.tools.querySelector('#race-restart')!.addEventListener('click', () => this.restart());
     this.tools.querySelector('#race-cancel')!.addEventListener('click', () => this.cancel());
     addEventListener('keydown', (e) => {
@@ -181,22 +213,26 @@ export class RaceMission {
       `<div class="row"><button id="npc-close">Chiudi</button></div>`;
     this.panel.hidden = false;
     this.panel.querySelector('#npc-close')!.addEventListener('click', () => { this.panel.hidden = true; });
-    this.panel.querySelectorAll('.race-pick').forEach((b) => b.addEventListener('click', () => {
-      this.race = RACES.find((r) => r.id === (b as HTMLElement).dataset.race) ?? RACES[2];
-      this.panel.hidden = true;
-      this.next = 0; this.time = 0;
-      this.buildRings();
-      this.showTarget(RACE_START);
-      const cp = this.route[0];
-      const yaw = Math.atan2(-(cp.x - RACE_START.x), -(cp.z - RACE_START.z));
-      this.rings.visible = true;
-      if (this.d.startCar(RACE_START.x, RACE_START.z, yaw)) {
-        this.phase = 'countdown'; this.count = 3.999; this.navNext();
-      } else {
-        this.phase = 'toStart';
-        this.say(`🏁 Gara ${this.race.name} accettata: prendi una macchina e fermati nel cerchio giallo alla statua`);
-      }
-    }));
+    this.panel.querySelectorAll('.race-pick').forEach((b) => b.addEventListener('click', () => this.start((b as HTMLElement).dataset.race ?? 'caletta')));
+  }
+
+  /** a race picked: straight into a car at the start and the countdown, or told to take one there */
+  start(id: string) {
+    this.race = RACES.find((r) => r.id === id) ?? RACES[2];
+    this.best = loadGhost(this.race.id);
+    this.panel.hidden = true;
+    this.next = 0; this.time = 0; this.beeped = 0;
+    this.buildRings();
+    this.showTarget(RACE_START);
+    const cp = this.route[0];
+    const yaw = Math.atan2(-(cp.x - RACE_START.x), -(cp.z - RACE_START.z));
+    this.rings.visible = true;
+    if (this.d.startCar(RACE_START.x, RACE_START.z, yaw)) {
+      this.phase = 'countdown'; this.count = 2.999; this.navNext();
+    } else {
+      this.phase = 'toStart';
+      this.say(`🏁 Gara ${this.race.name} accettata: prendi una macchina e fermati nel cerchio giallo alla statua`);
+    }
   }
 
   private say(text: string) {
@@ -226,7 +262,7 @@ export class RaceMission {
 
     if (this.phase === 'toStart') {
       if (car && Math.hypot(car.x - RACE_START.x, car.z - RACE_START.z) < 16 && Math.abs(car.speed) < 2) {
-        this.phase = 'countdown'; this.count = 3.999;
+        this.phase = 'countdown'; this.count = 2.999;
       } else {
         const dist = Math.round(Math.hypot(p.x - RACE_START.x, p.z - RACE_START.z));
         this.say(`🏁 Vai alla statua in macchina e fermati nel cerchio giallo · ${dist} m`);
@@ -241,13 +277,23 @@ export class RaceMission {
       const n = Math.ceil(this.count);
       this.big.hidden = false;
       this.big.textContent = this.count > 0 ? String(n) : 'VIA! 🏁';
+      // a beep on 3, 2, 1, a higher one on VIA
+      const say = this.count > 0 ? n : 0;
+      if (say !== this.beeped && say <= 3) { this.beeped = say; this.beep(say > 0 ? 660 : 1320, say > 0 ? 0.12 : 0.35); }
       if (this.count <= -0.8) {
         this.big.hidden = true;
         this.phase = 'racing'; this.time = 0; this.next = 0; this.prevCar = null;
+        this.rec = new GhostRecorder();
+        this.showGhost();
         this.showTarget(this.route[0]); this.navNext();
       }
     } else if (this.phase === 'racing') {
       this.time += dt;
+      if (car && car.y !== undefined && car.yaw !== undefined) this.rec.sample(this.time, { x: car.x, y: car.y, z: car.z, yaw: car.yaw });
+      this.moveGhost();
+      // in the sea: back on the route by itself after a moment
+      this.wetT = car?.sunk ? this.wetT + dt : 0;
+      if (this.wetT > 1.2) { this.wetT = 0; this.respawn(); }
       const cp = this.route[this.next];
       const at = car ?? p;
       const dist = Math.hypot(at.x - cp.x, at.z - cp.z);
@@ -260,14 +306,19 @@ export class RaceMission {
       }
       if (car) this.prevCar = { x: car.x, z: car.z };
       if (car && passed) {
+        this.rec.split(this.time);
+        this.showSplit(splitDelta(this.best, this.next, this.time));
         this.next++;
         if (this.next >= this.route.length) { this.finish(); return; }
         this.showTarget(this.route[this.next]); this.navNext();
       }
       const target = this.route[this.next];
+      const d = Math.hypot(at.x - target.x, at.z - target.z);
+      const missed = missedCheckpoint(at, this.route, this.next);
       this.say(`⏱️ <b>${formatTime(this.time)}</b> · checkpoint ${this.next}/${this.route.length} · ` +
-        `${Math.round(Math.hypot(at.x - target.x, at.z - target.z))} m` +
-        (car ? '' : ' · torna in macchina!'));
+        `${Math.round(d)} m` +
+        (car ? (missed ? ' · ↩️ checkpoint mancato: torna indietro o premi <b>R</b>' : '') : ' · torna in macchina!'));
+      if (this.splitT > 0 && (this.splitT -= dt) <= 0) this.split.hidden = true;
     }
   }
 
@@ -280,25 +331,82 @@ export class RaceMission {
       this.phase = 'toStart'; this.showTarget(RACE_START);
       return;
     }
-    this.phase = 'countdown'; this.count = 3.999; this.next = 0; this.time = 0; this.prevCar = null;
+    this.phase = 'countdown'; this.count = 2.999; this.next = 0; this.time = 0; this.prevCar = null; this.beeped = 0;
+    this.hideGhost(); this.split.hidden = true;
     this.rings.visible = true;
     this.showTarget(RACE_START); this.navNext();
   }
   private cancel() {
+    this.hideGhost(); this.split.hidden = true;
     this.phase = 'idle'; this.big.hidden = true; this.hud.hidden = true; this.hideTarget();
     this.rings.visible = false; this.d.navOff();
+  }
+
+  /**
+   * R or ⟲: the car back on the route, stopped, on the last checkpoint passed (the start before the first), facing the
+   * next one. The clock runs on: the time lost is the price.
+   */
+  respawn(): boolean {
+    if (this.phase !== 'racing') return false;
+    const p = respawnAt(this.route, this.next);
+    if (!this.d.restartCar(p.x, p.z, p.yaw)) return false;
+    this.prevCar = null;
+    return true;
+  }
+
+  private beep(f: number, dur: number) {
+    try {
+      const AC = (globalThis as unknown as { AudioContext?: typeof AudioContext }).AudioContext;
+      if (!AC) return;
+      this.beeps ??= new AC();
+      const c = this.beeps, t = c.currentTime, o = c.createOscillator(), g = c.createGain();
+      o.type = 'square'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.12, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + dur + 0.02);
+    } catch { /* no sound: the numbers are on screen */ }
+  }
+
+  /** ahead of (green) or behind (red) the best run at this checkpoint, for a few seconds */
+  private showSplit(d: number | undefined) {
+    if (d === undefined) return;
+    this.split.textContent = formatDelta(d);
+    this.split.className = d < 0 ? 'ahead' : 'behind';
+    this.split.hidden = false;
+    this.splitT = 2.5;
+  }
+
+  private showGhost() {
+    this.hideGhost();
+    if (!this.best || !this.d.ghostModel) return;
+    this.ghost = this.d.ghostModel();
+    if (this.ghost) { this.ghost.visible = false; this.d.scene.add(this.ghost); }
+  }
+  private moveGhost() {
+    if (!this.ghost || !this.best) return;
+    const p = ghostAt(this.best, this.time);
+    this.ghost.visible = !!p;
+    if (p) { this.ghost.position.set(p.x, p.y, p.z); this.ghost.rotation.set(0, p.yaw, 0); }
+  }
+  private hideGhost() {
+    if (!this.ghost) return;
+    this.d.scene.remove(this.ghost);
+    this.ghost = null;
   }
 
   private finish() {
     this.phase = 'done';
     this.hideTarget(); this.rings.visible = false; this.d.navOff();
+    this.hideGhost();
+    const before = loadBest(this.race.id);
     const record = saveBest(this.time, this.race.id);
+    if (record) saveGhost(this.race.id, this.rec.run(this.time));
     const best = loadBest(this.race.id);
     this.big.hidden = false;
     this.big.textContent = `🏁 ${formatTime(this.time)}`;
     setTimeout(() => { this.big.hidden = true; }, 4000);
     this.say(`🏁 Arrivato a ${this.race.dest} in <b>${formatTime(this.time)}</b>` +
-      (record ? ' · 🏆 nuovo tempo migliore!' : ` · tempo migliore ${best !== null ? formatTime(best) : ''}`) +
+      (record ? ` · 🏆 nuovo tempo migliore!${before !== null ? ` (${formatDelta(this.time - before)})` : ''}`
+        : ` · tempo migliore ${best !== null ? formatTime(best) : ''} (${formatDelta(this.time - (best ?? this.time))})`) +
       ' · torna da Paolino al traghetto');
     setTimeout(() => { if (this.phase === 'done') { this.phase = 'idle'; this.hud.hidden = true; } }, 12000);
   }

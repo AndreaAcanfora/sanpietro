@@ -38,6 +38,8 @@ export interface DriveDeps {
   online?: () => boolean;
   /** a crash (strength 0..1): the gamepad/wheel vibrates, if the player left it on (gamepad.ts) */
   onBump?: (strength: number) => void;
+  /** R while driving: back on the race's route (mission.ts) */
+  onRespawnKey?: () => void;
   /** navigator autopilot: given the driver's own controls, returns the controls to use instead
    *  while it is engaged (navigator.ts), or null to drive manually */
   autopilot?: (manual: Controls, dt: number) => Controls | null;
@@ -52,6 +54,9 @@ export function gyroSteer(ax: number, ay: number, angle: number): number {
   const s = Math.sign(tilt) * Math.max(0, (Math.abs(tilt) - dead) / (full - dead));
   return Math.max(-1, Math.min(1, -s)) || 0;   // sign checked on a real phone: tilt right must steer right
 }
+
+/** the race's ghost car: pale blue glass, seen through, casting nothing */
+const GHOST = new THREE.MeshBasicMaterial({ color: 0x8fd3ff, transparent: true, opacity: 0.3, depthWrite: false });
 
 /** slow enough to get out (m/s) */
 const STOPPED = 0.7;
@@ -182,6 +187,7 @@ export class Driving {
       if (['KeyE', 'KeyR', 'KeyC', 'Space', 'KeyQ'].includes(k)) e.stopImmediatePropagation();     // no editor, reload, dive, jump
       if (e.repeat) return;
       if (k === 'KeyL' && this.seated) this.toggleLights();
+      if (k === 'KeyR' && this.step === STEP.drive) this.d.onRespawnKey?.();
       if (k === 'KeyB' && this.seated) this.horn = true;
     }, true);
     addEventListener('keyup', (e) => { this.keys.delete(e.code); if (e.code === 'KeyB') this.horn = false; }, true);
@@ -215,6 +221,14 @@ export class Driving {
     this.queue = [STEP.drive];
     this.next();
     return this.teleport(x, z, yaw);
+  }
+  /** a see-through copy of the car being driven: the race's ghost (mission.ts); null on foot */
+  ghostModel(): THREE.Object3D | null {
+    const cls = this.parked ? this.d.fleet.classOf(this.parked.kind) : undefined;
+    if (!cls) return null;
+    const m = makeModel(cls, '#8fd3ff', { value: 0 });
+    m.root.traverse((o) => { const mesh = o as THREE.Mesh; if (mesh.isMesh) { mesh.material = GHOST; mesh.castShadow = mesh.receiveShadow = false; } });
+    return m.root;
   }
   teleport(x: number, z: number, yaw: number) {
     if (!this.car || this.step !== STEP.drive) return false;
