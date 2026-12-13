@@ -297,6 +297,53 @@ check('one set of credentials for everybody', relayIn(iceOf(other)?.iceServers) 
 stranger.ws.close(); other.ws.close();
 fakeCloudflare.close();
 
+// races (client/src/racenet.ts): laps on the leaderboard, a record told to everybody, a group race started together
+const racer = await open('racer'), mate = await open('mate');
+await sleep(300);
+racer.ws.send(JSON.stringify({ t: 'lap', race: 'giunco', time: 10 }));              // faster than the route allows
+await sleep(300);
+check('impossible lap refused', !racer.msgs.some((m) => m.t === 'boards'));
+racer.ws.send(JSON.stringify({ t: 'lap', race: 'giunco', time: 200.04 }));
+await sleep(400);
+const board = racer.msgs.filter((m) => m.t === 'boards').pop();
+check('lap kept, boards sent back', board?.boards?.giunco?.[0]?.name === 'racer' && board.boards.giunco[0].time === 200, JSON.stringify(board));
+check('new record told to everybody', mate.msgs.some((m) => m.t === 'record' && m.race === 'giunco' && m.name === 'racer' && m.time === 200));
+racer.ws.send(JSON.stringify({ t: 'lap', race: 'giunco', time: 150 }));             // again at once: limited
+mate.ws.send(JSON.stringify({ t: 'boards' }));
+await sleep(400);
+const seen = mate.msgs.filter((m) => m.t === 'boards').pop();
+check('a lap again within 15 s is ignored', seen?.boards?.giunco?.[0]?.time === 200, JSON.stringify(seen));
+racer.ws.send(JSON.stringify({ t: 'rally', op: 'open', race: 'giunco' }));
+await sleep(450);
+const listed = mate.msgs.filter((m) => m.t === 'rally' && m.op === 'list').pop();
+check('a group opened is listed to everybody', listed?.list?.length === 1 && listed.list[0].hostName === 'racer', JSON.stringify(listed));
+mate.ws.send(JSON.stringify({ t: 'rally', op: 'join', id: listed?.list?.[0]?.id }));
+await sleep(450);
+const grp = racer.msgs.filter((m) => m.t === 'rally' && m.op === 'group').pop();
+check('joined: the members told', grp?.rally?.members?.map((x) => x.name).join() === 'racer,mate', JSON.stringify(grp));
+mate.ws.send(JSON.stringify({ t: 'rally', op: 'go' }));
+await sleep(450);
+check('only the host starts it', mate.msgs.some((m) => m.t === 'rally' && m.op === 'refused' && m.why === 'host'));
+racer.ws.send(JSON.stringify({ t: 'rally', op: 'go' }));
+await sleep(450);
+const starts = [racer, mate].map((c) => c.msgs.find((m) => m.t === 'rally' && m.op === 'start'));
+check('started together, each on its place of the grid', starts.every((m) => m && m.race === 'giunco' && m.at - m.now === 6000)
+  && starts[0].at === starts[1].at && starts[0].grid === 0 && starts[1].grid === 1, JSON.stringify(starts));
+mate.ws.send(JSON.stringify({ t: 'rally', op: 'cp', n: 1, at: 1 }));                 // before the start: not counted
+await sleep(6200);
+mate.ws.send(JSON.stringify({ t: 'rally', op: 'cp', n: 1, at: 5.5 }));
+await sleep(450);
+mate.ws.send(JSON.stringify({ t: 'rally', op: 'done', time: 30 }));                  // faster than the route allows
+await sleep(450);
+const cps = racer.msgs.filter((m) => m.t === 'rally' && m.op === 'cp');
+check('a checkpoint passed goes to the group, after the start only', cps.length === 1 && cps[0].name === 'mate' && cps[0].n === 1 && cps[0].at === 5.5, JSON.stringify(cps));
+check('an impossible finish is not passed on', !racer.msgs.some((m) => m.t === 'rally' && m.op === 'done'));
+mate.ws.close();
+await sleep(500);
+const after = racer.msgs.filter((m) => m.t === 'rally' && m.op === 'group').pop();
+check('a member gone: the group races on without them', after?.rally?.members?.map((x) => x.name).join() === 'racer', JSON.stringify(after));
+racer.ws.close();
+
 for (const c of [adm, v, v2, watcher]) c.ws.close();
 console.log(results.join('\n'));
 process.exit(results.some((x) => x.startsWith('FAIL')) ? 1 : 0);

@@ -4,6 +4,7 @@ import { cleanBoat, type LeftBoat } from './boatsave';
 import { cleanIce, STUN, type IceServer } from './ice';
 import { cleanRide, type BoardRefusal, type RidePose, type Seat } from './car/seats';
 import { decodePose, encodePose } from './posewire';
+import { cleanBoards, type Boards } from './racenet';
 
 /** what a player shows to the others: feet position, heading, speed (animation), flying, carried object, voice on,
  * character picked (c), what they are doing (m: 0 ground, 1 air, 2 swimming, 3 under water), the pistol aimed
@@ -133,6 +134,12 @@ export class Sync {
   /** our peaceful choice, sent on hello so a reconnect keeps it */
   peaceful = false;
   onWelcome?: (room: string | null) => void;
+  /** the races' leaderboards (racenet.ts), a new first place, and the group races' messages (checked by mission.ts) */
+  onBoards?: (b: Boards) => void;
+  onRecord?: (race: string, name: string, time: number) => void;
+  onRally?: (m: Record<string, unknown>) => void;
+  /** the open group races as the server last listed them (the list can come before the game is listening) */
+  rallies?: Record<string, unknown>;
   private ws?: WebSocket;
   private retry = 1000;
   private queue: string[] = [];
@@ -240,6 +247,9 @@ export class Sync {
         }
         case 'boat': { const b = cleanBoat(m); if (b) { this.boats.set(b.id, b); this.onBoats?.([b]); } break; }
         case 'ice': { const list = cleanIce(m.iceServers); for (const f of this.icePending.splice(0)) f(list); break; }
+        case 'boards': this.onBoards?.(cleanBoards(m.boards)); break;
+        case 'record': if (typeof m.race === 'string' && typeof m.name === 'string' && typeof m.time === 'number') this.onRecord?.(m.race, m.name, m.time); break;
+        case 'rally': if (m.op === 'list') this.rallies = m; this.onRally?.(m); break;
         case 'seat': this.onSeat?.(!!m.ok, (m.car as string) ?? '', m.seat as Seat | undefined, m.why as BoardRefusal | undefined); break;
         case 'seats': {
           const list = (Array.isArray(m.list) ? m.list : [])
@@ -309,4 +319,10 @@ export class Sync {
   leftBoat(b: LeftBoat) { if (this.connected) this.ws!.send(JSON.stringify({ t: 'boat', ...b })); }
   /** ask the server for a passenger seat in that car (it decides: car/seats.ts), or give ours up (null) */
   seatRequest(car: string | null) { if (this.connected) this.ws!.send(JSON.stringify({ t: 'seat', car })); }
+  /** a race finished in `time` (the server keeps our best: racenet.ts) */
+  lap(race: string, time: number) { if (this.connected) this.ws!.send(JSON.stringify({ t: 'lap', race, time })); }
+  /** the leaderboards, please */
+  askBoards() { if (this.connected) this.ws!.send(JSON.stringify({ t: 'boards' })); }
+  /** a group race message (open, join, leave, go, cp, done) */
+  rally(m: Record<string, unknown>) { if (this.connected) this.ws!.send(JSON.stringify({ ...m, t: 'rally' })); }
 }

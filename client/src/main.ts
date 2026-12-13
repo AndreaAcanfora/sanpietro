@@ -797,6 +797,8 @@ async function main() {
     startCar: (x, z, yaw) => driving.raceStart(x, z, yaw),
     navTo: (x, z, name) => { nav?.setAutopilotBlocked(true); void nav?.setDestination(x, z, name); },
     navOff: () => { nav?.cancel(); nav?.setAutopilotBlocked(false); },
+    // the shared leaderboard and the group races (racenet.ts), through the server
+    net: sync ? { id: () => sync.id, online: () => sync.connected, lap: (r, t) => sync.lap(r, t), askBoards: () => sync.askBoards(), rally: (m) => sync.rally(m) } : undefined,
   });
   gunplay.peaceful = peaceful;
   // the navigator (navigator.ts): destination from the map/places, route line on the ground, autopilot
@@ -868,6 +870,10 @@ async function main() {
     boatDrive.place([...sync.boats.values()], true);
     // the server's answer to a request for a passenger seat
     sync.onSeat = (ok, car, seat, why) => driving.seatAck(ok, car, seat, why);
+    sync.onBoards = (b) => race.boards(b);
+    sync.onRecord = (r, name, time) => race.record(r, name, time);
+    sync.onRally = (m) => race.onRally(m);
+    if (sync.rallies) race.onRally(sync.rallies);
     chat.onSend = (t) => sync.chat(t);
     if (sync.connected) sync.onPlayers([...sync.players.values()]);   // already connected while loading
   }
