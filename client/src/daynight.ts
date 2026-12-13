@@ -225,6 +225,33 @@ export interface IslandLamps {
   /** the lanterns' bar above the street, and the arm from the wall to the lantern (m) */
   lantern: { height: number; arm: number };
   set(i: number, x: number, y: number, z: number, yaw: number, visible: boolean): void;
+  /** the lamps drawn around the camera, each in the detail its distance calls for (pickLamps): every frame, it
+   * does the work only when the camera has moved a few metres or a lamp was moved */
+  update(x: number, y: number, z: number): void;
+}
+
+/** a wall lantern's full model within this distance of the camera (m), its light copy up to LANTERN_FAR, nothing
+ * farther (a lantern half a metre tall is a pixel or two at 400 m); poles and their heads up to POLE_FAR */
+export const LANTERN_NEAR = 50, LANTERN_FAR = 400, POLE_FAR = 1200;
+
+/**
+ * Which lamps to draw from (x, y, z), and how: `poles` (a pole and its head), `near` (a wall lantern's full model),
+ * `far` (its light copy). Hidden lamps and the ones too far are left out. `walls`: the lanterns are there (without
+ * them every lamp is a pole).
+ */
+export function pickLamps(pos: Float32Array, wall: Uint8Array, shown: Uint8Array, walls: boolean, x: number, y: number, z: number,
+  out: { poles: number[]; near: number[]; far: number[] } = { poles: [], near: [], far: [] }) {
+  out.poles.length = 0; out.near.length = 0; out.far.length = 0;
+  const n = pos.length / 3;
+  for (let i = 0; i < n; i++) {
+    if (!shown[i]) continue;
+    const d = Math.hypot(pos[i * 3] - x, pos[i * 3 + 2] - y, pos[i * 3 + 1] - z);
+    if (walls && wall[i]) {
+      if (d < LANTERN_NEAR) out.near.push(i);
+      else if (d < LANTERN_FAR) out.far.push(i);
+    } else if (d < POLE_FAR) out.poles.push(i);
+  }
+  return out;
 }
 
 /** where a lamp's light is: on top of its pole, or in its lantern on the wall */
@@ -252,8 +279,8 @@ async function instancedAsset(name: string, n: number, night: { value: number })
       };
     }
     const mesh = new THREE.InstancedMesh(m.geometry.clone().applyMatrix4(m.matrixWorld), mat, n);
-    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
-    for (let i = 0; i < n; i++) mesh.setMatrixAt(i, zero);
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.count = 0;
     out.push(mesh);
   });
   return out;
@@ -261,7 +288,13 @@ async function instancedAsset(name: string, n: number, night: { value: number })
 
 /** Street lamps: instanced poles and heads; the heads glow with the `lamps` uniform. In the old town and the
  * narrow streets (lamp_walls.json) they are lanterns on brackets on the facades (library lamp_wall_lantern).
- * Each one can be moved or hidden by the editor (set). */
+ * Each one can be moved or hidden by the editor (set).
+ *
+ * Drawn by distance from the camera (update, pickLamps): the lanterns' full model near, their light copy
+ * (lamp_wall_lantern_lo) farther, none beyond; poles up to 1.2 km. Each mesh holds only the lamps it draws. Before, every
+ * mesh held all 2338 lamps island-wide, the ones of the other kind shrunk to nothing: the 161 lanterns' full model
+ * was drawn 2338 times, 4.25 million triangles every frame wherever the camera was, about two thirds of all the
+ * triangles the game drew. */
 export async function loadLamps(lamps: { value: number }, exclusions: { x: number; z: number; r: number }[] = []): Promise<IslandLamps> {
   const group = new THREE.Group();
   const buf = await (await fetch(worldUrl(`${BASE}lamps.bin`))).arrayBuffer();
@@ -285,7 +318,11 @@ export async function loadLamps(lamps: { value: number }, exclusions: { x: numbe
   const n = f.length / 3;
   const wall = new Uint8Array(keptWall);
   const lantern = { height: walls?.height ?? 3.7, arm: walls?.arm ?? 0.7 };
-  const lanterns = wall.some((w) => w) ? await instancedAsset(walls!.asset, n, lamps).catch(() => []) : [];
+  const nWall = wall.reduce((a, w) => a + w, 0);
+  const lanterns = nWall ? await instancedAsset(walls!.asset, nWall, lamps).catch(() => []) : [];
+  // the light copy for the lanterns farther away; the full model again if there is none
+  const lanternsFar = lanterns.length ? await instancedAsset(`${walls!.asset}_lo`, nWall, lamps).catch(() => []) : [];
+  const far = lanternsFar.length ? lanternsFar : lanterns.map((l) => new THREE.InstancedMesh(l.geometry, l.material, nWall));
   const poleGeo = new THREE.CylinderGeometry(0.06, 0.09, 5, 6);
   poleGeo.translate(0, 2.5, 0);
   const headGeo = new THREE.BoxGeometry(0.5, 0.16, 0.28);
@@ -299,26 +336,41 @@ export async function loadLamps(lamps: { value: number }, exclusions: { x: numbe
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance = vec3(1.0, 0.76, 0.48) * 6.0 * uNight;');
   };
   const head = new THREE.InstancedMesh(headGeo, headMat, n);
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
-  const zero = new THREE.Vector3(0, 0, 0);
-  const yaw = new Float32Array(n);
-  const onWall = (i: number) => wall[i] === 1 && lanterns.length > 0;
+  const yaw = new Float32Array(keptYaw);
+  const shown = new Uint8Array(n).fill(1);
+  const hasWalls = lanterns.length > 0;
+  // without the lanterns every lamp is a pole
+  const wallOut = hasWalls ? wall : new Uint8Array(n);
+  let dirty = true, lastX = Infinity, lastY = Infinity, lastZ = Infinity;
   const set = (i: number, x: number, y: number, z: number, a: number, visible: boolean) => {
     f[i * 3] = x; f[i * 3 + 1] = z; f[i * 3 + 2] = y; yaw[i] = a;
-    q.setFromAxisAngle(up, a);
-    const w = onWall(i);
-    m.compose(new THREE.Vector3(x, y - 0.1, z), q, visible && !w ? one : zero);
-    pole.setMatrixAt(i, m); head.setMatrixAt(i, m);
-    pole.instanceMatrix.needsUpdate = head.instanceMatrix.needsUpdate = true;
-    if (lanterns.length) {
-      m.compose(new THREE.Vector3(x, y + lantern.height, z), q, visible && w ? one : zero);
-      for (const l of lanterns) { l.setMatrixAt(i, m); l.instanceMatrix.needsUpdate = true; }
-    }
+    shown[i] = visible ? 1 : 0;
+    dirty = true;
   };
-  for (let i = 0; i < n; i++) set(i, f[i * 3], f[i * 3 + 2], f[i * 3 + 1], keptYaw[i], true);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
+  const at = new THREE.Vector3();
+  const picked = { poles: [] as number[], near: [] as number[], far: [] as number[] };
+  // the lamps of a list into the first instances of these meshes, dy above the ground
+  const place = (meshes: THREE.InstancedMesh[], list: number[], dy: number) => {
+    for (let j = 0; j < list.length; j++) {
+      const i = list[j];
+      m.compose(at.set(f[i * 3], f[i * 3 + 2] + dy, f[i * 3 + 1]), q.setFromAxisAngle(up, yaw[i]), one);
+      for (const mesh of meshes) mesh.setMatrixAt(j, m);
+    }
+    for (const mesh of meshes) { mesh.count = list.length; mesh.instanceMatrix.needsUpdate = true; }
+  };
+  const update = (x: number, y: number, z: number) => {
+    if (!dirty && Math.hypot(x - lastX, y - lastY, z - lastZ) < 8) return;
+    dirty = false; lastX = x; lastY = y; lastZ = z;
+    pickLamps(f, wallOut, shown, hasWalls, x, y, z, picked);
+    place([pole, head], picked.poles, -0.1);
+    if (hasWalls) { place(lanterns, picked.near, lantern.height); place(far, picked.far, lantern.height); }
+  };
+  for (const mesh of [pole, head]) mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  pole.count = head.count = 0;
   // the lamps cover the whole island and move with the editor: no per-mesh culling (recomputing the bounding
-  // sphere of 2300 instances on every move made each edit take seconds)
+  // sphere of 2300 instances on every move made each edit take seconds); the distance does the culling (update)
   // thin poles: no shadow (the whole island's lamps would be drawn into every shadow map)
-  for (const mesh of [pole, head, ...lanterns]) { mesh.castShadow = false; mesh.frustumCulled = false; group.add(mesh); }
-  return { group, pos: f, pole, head, yaw, wall: lanterns.length ? wall : new Uint8Array(n), lantern, set };
+  for (const mesh of [pole, head, ...lanterns, ...far]) { mesh.castShadow = false; mesh.frustumCulled = false; group.add(mesh); }
+  return { group, pos: f, pole, head, yaw, wall: wallOut, lantern, set, update };
 }

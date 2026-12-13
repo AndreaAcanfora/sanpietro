@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { lampLight, type IslandLamps } from '../src/daynight';
+import { LANTERN_FAR, LANTERN_NEAR, lampLight, pickLamps, POLE_FAR, type IslandLamps } from '../src/daynight';
 
 function lamps(wall: number, yaw: number): IslandLamps {
   return {
@@ -58,5 +58,41 @@ describe('lamp poles in the Napoleone scooter bay, any source', () => {
     expect(napoleoneScooterBay(3428.3, -680.7)).toBe(true);
     expect(napoleoneScooterBay(3422, -690)).toBe(false);   // dehors slab
     expect(napoleoneScooterBay(3450, -680)).toBe(false);   // median
+  });
+});
+
+describe('street lamps by distance (pickLamps)', () => {
+  // x, z, y (ground) per lamp, as lamps.bin
+  const pos = new Float32Array([
+    0, 0, 10,          // 0: a pole by the camera
+    0, -1100, 10,      // 1: a pole 1.1 km away
+    0, -1300, 10,      // 2: a pole 1.3 km away
+    30, 0, 10,         // 3: a wall lantern 30 m away
+    200, 0, 10,        // 4: a wall lantern 200 m away
+    600, 0, 10,        // 5: a wall lantern 600 m away
+    10, 0, 10,         // 6: a wall lantern, hidden in the editor
+  ]);
+  const wall = new Uint8Array([0, 0, 0, 1, 1, 1, 1]);
+  const shown = new Uint8Array([1, 1, 1, 1, 1, 1, 0]);
+
+  it('draws each lamp once, in the detail its distance calls for, and none of the far or hidden ones', () => {
+    const p = pickLamps(pos, wall, shown, true, 0, 11.7, 0);
+    expect(p.poles).toEqual([0, 1]);
+    expect(p.near).toEqual([3]);
+    expect(p.far).toEqual([4]);
+    expect(POLE_FAR).toBeGreaterThan(1100);
+    expect(LANTERN_FAR).toBeLessThan(600);
+  });
+
+  it('counts the height of the eye: flying over a lantern it is drawn in its light copy', () => {
+    const p = pickLamps(pos, wall, shown, true, 30, 10 + LANTERN_NEAR + 20, 0);
+    expect(p.near).toEqual([]);
+    expect(p.far).toContain(3);
+  });
+
+  it('without the lanterns every lamp is a pole', () => {
+    const p = pickLamps(pos, wall, shown, false, 0, 11.7, 0);
+    expect(p.poles).toEqual([0, 1, 3, 4, 5]);
+    expect(p.near).toEqual([]);
   });
 });
