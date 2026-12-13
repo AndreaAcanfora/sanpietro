@@ -41,15 +41,22 @@ describe('generated poles in the Corso Cavour carriageway (Napoleone-Partenope)'
   });
 });
 
-import { napoleoneRoadLamp } from '../src/edits';
+import { napoleoneRoadLamp, napoleoneScooterBay } from '../src/edits';
 
 describe('lamp poles in the Napoleone scooter bay, any source', () => {
   it('catches the white pole in the south stall of the owner photo', () => {
     expect(napoleoneRoadLamp('lamp_lungomare_swan', 3428.3, -680.7)).toBe(true);
     expect(napoleoneRoadLamp('lamp_double_bell_grey', 3437.1, -700.8)).toBe(true);
+    expect(napoleoneRoadLamp('lampione', 3428.3, -680.7)).toBe(true);
+    expect(napoleoneRoadLamp('sign_no_parking', 3428.3, -680.7)).toBe(true);
   });
   it('keeps lamps on the pavement and elsewhere, and non-lamps in the bay', () => {
     expect(napoleoneRoadLamp('lamp_lungomare_swan', 3415.27, -643)).toBe(false);
     expect(napoleoneRoadLamp('bench_lungomare', 3428.3, -680.7)).toBe(false);
+  });
+  it('the bay rectangle itself, for the geometry guard in instances/editor', () => {
+    expect(napoleoneScooterBay(3428.3, -680.7)).toBe(true);
+    expect(napoleoneScooterBay(3422, -690)).toBe(false);   // dehors slab
+    expect(napoleoneScooterBay(3450, -680)).toBe(false);   // median
   });
 });

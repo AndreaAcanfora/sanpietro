@@ -605,7 +605,9 @@ export class Heroes {
         const r = child.userData.cullR as number | undefined;
         if (r === undefined) continue;
         const dx = child.position.x - x, dz = child.position.z - z;
-        child.visible = dx * dx + dz * dz < r * r;
+        // never resurrect an object the editor hid (removed, or a lamp pole
+        // stood in the Napoleone scooter bay): culling only hides far things
+        child.visible = !child.userData.editorHidden && dx * dx + dz * dz < r * r;
         if (child.visible && camera && (child as THREE.LOD).isLOD) (child as THREE.LOD).update(camera);
       }
     }

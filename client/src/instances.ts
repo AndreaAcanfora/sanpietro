@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { napoleoneScooterBay } from './edits';
 
 /**
  * Instanced drawing of the library objects of the detailed areas (benches, lamps, bollards, kerbs, tables...).
@@ -69,6 +70,12 @@ class Cell {
       s.lod = -1;
       if (!visibleInScene(s.proxy)) continue;
       const p = s.proxy.matrixWorld.elements;
+      // no tall thin thing stands in the Napoleone scooter bay, whatever
+      // asset or layer placed it there (owner photo 2026-12-13, pole still
+      // there after every named source was removed): judged by geometry
+      // and position, not by asset name
+      const size = this.t.box.getSize(new THREE.Vector3());
+      if (size.y > 2.2 && size.x < 3.5 && size.z < 3.5 && napoleoneScooterBay(p[12], p[14])) continue;
       const d = Math.hypot(p[12] - eye.x, p[14] - eye.z);
       if (d > s.cullR) continue;
       s.lod = d < LOD_FAR ? 0 : 1;
