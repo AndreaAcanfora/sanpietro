@@ -31,72 +31,94 @@ export function camDistFor(indoor: boolean, aimed: boolean, dead: boolean): numb
  *  so the whole character (and the barbell / red sofa) stays in shot instead of the close indoor
  *  orbit behind him clipping the diagonal wall. Sofa first person is his seated eyes towards the TV. */
 export type CapreraCam = 'bench' | 'sofa' | 'sofaFirst' | 'pullup' | 'bike' | null;
+/** the room's inner outline (local, caprera_interior.json collide poly): activity cameras are
+ *  pulled towards their target until inside it with a margin, so orbiting never puts the
+ *  camera through the diagonal wall, the south wall or the ceiling (Danilo) */
+const ROOM_POLY: [number, number][] = [[0.321, 0.05], [3.274, 0.05], [3.778, 0.256], [4.872, 0.654],
+  [6.703, 1.352], [8.352, 2.15], [8.339, 4.177], [0.439, 4.193], [-1.484, 4.193], [-1.484, 3.364],
+  [0.489, 3.364], [0.489, 0.349]];
+function camInRoom(cam: [number, number, number], target: [number, number, number]):
+  [number, number, number] {
+  const inside = (x: number, z: number) => {
+    let c = false;
+    for (let i = 0, j = ROOM_POLY.length - 1; i < ROOM_POLY.length; j = i++) {
+      const [xi, zi] = ROOM_POLY[i], [xj, zj] = ROOM_POLY[j];
+      if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c;
+      const dx = xj - xi, dz = zj - zi, L2 = dx * dx + dz * dz;
+      const t = L2 ? Math.max(0, Math.min(1, ((x - xi) * dx + (z - zi) * dz) / L2)) : 0;
+      if (Math.hypot(x - (xi + t * dx), z - (zi + t * dz)) < 0.15) return false;   // wall margin
+    }
+    return c;
+  };
+  const lx = cam[0] - CAPRERA.origin[0], lz = cam[2] - CAPRERA.origin[1];
+  if (inside(lx, lz)) return cam;
+  let lo = 0, hi = 1;   // target is inside: binary-search the pull-in along target->cam
+  for (let i = 0; i < 24; i++) {
+    const mid = (lo + hi) / 2;
+    if (inside(lx * mid + (target[0] - CAPRERA.origin[0]) * (1 - mid),
+               lz * mid + (target[2] - CAPRERA.origin[1]) * (1 - mid))) lo = mid; else hi = mid;
+  }
+  return [target[0] + (cam[0] - target[0]) * lo, cam[1],
+          target[2] + (cam[2] - target[2]) * lo];
+}
+/** orbit camera round a target: yaw kept to a sector round the default view (the open side of
+ *  the room), pitch clamped, pulled inside the room outline (Danilo: movable view, no wall clip) */
+function orbitCam(target: [number, number, number], dist: number, yaw0: number, pitch0: number,
+  view: { yaw: number; pitch: number } | undefined, sector: number,
+  pitchMin: number, pitchMax: number): { cam: [number, number, number]; target: [number, number, number] } {
+  let dyaw = (view?.yaw ?? yaw0) - yaw0;
+  dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
+  const yaw = yaw0 + Math.min(sector, Math.max(-sector, dyaw));
+  const pitch = Math.min(pitchMax, Math.max(pitchMin, view?.pitch ?? pitch0));
+  const cp = Math.cos(pitch);
+  const look: [number, number, number] = [-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp];
+  const cam: [number, number, number] = [
+    target[0] - look[0] * dist,
+    Math.min(CAPRERA.floorY + CAPRERA.ceiling - 0.3, Math.max(CAPRERA.floorY + 0.4, target[1] - look[1] * dist)),
+    target[2] - look[2] * dist];
+  return { cam: camInRoom(cam, target), target };
+}
+/** default orbit views when mounting (interior.ts sets the player's yaw/pitch to these) */
+export const ACTIVITY_VIEW = {
+  pullup: { yaw: -2.63, pitch: -0.12 },   // north-west in the open room, whole hang in frame
+  bike: { yaw: 2.26, pitch: -0.22 },      // north-east side-on to rider and bike
+} as const;
 export function capreraCamPose(mode: Exclude<CapreraCam, null>,
   pos: { x: number; y: number; z: number }, heading: number,
   view?: { yaw: number; pitch: number }):
   { cam: [number, number, number]; target: [number, number, number] } {
   const feet = pos.y - 1.7;
   const fwd: [number, number] = [-Math.sin(heading), -Math.cos(heading)];
-  const right: [number, number] = [Math.cos(heading), -Math.sin(heading)];
   if (mode === 'sofaFirst') {
-    // seated eyes (cushion 0.64 m + torso), a touch forward of the hips, looking where he faces
-    const eye: [number, number, number] = [pos.x + fwd[0] * 0.08, feet + 0.98, pos.z + fwd[1] * 0.08];
-    return { cam: eye, target: [eye[0] + fwd[0] * 3, eye[1] - 0.12, eye[2] + fwd[1] * 3] };
+    // seated eyes: cushion top 0.64 m + seated torso, a touch forward of the hips, towards the TV
+    const eye: [number, number, number] = [pos.x + fwd[0] * 0.1, CAPRERA.floorY + 1.47, pos.z + fwd[1] * 0.1];
+    return { cam: eye, target: [eye[0] + fwd[0] * 3, eye[1] - 0.15, eye[2] + fwd[1] * 3] };
   }
   if (mode === 'pullup') {
-    // he hangs facing the south wall bar, so the camera stands in the room behind-side of him,
-    // farther back (Danilo): about 3.2 m away north-west in the open room (east would put the
-    // rack uprights in front of him), feet-to-bar and the whole character in frame
-    return {
-      cam: [pos.x - fwd[0] * 2.75 - right[0] * -1.55, feet + 1.55, pos.z - fwd[1] * 2.75 - right[1] * -1.55],
-      target: [pos.x, feet + 1.18, pos.z],
-    };
+    // hangs facing the south wall bar; camera anchored to the floor (not the moving body, so a
+    // repetition does not lift the view), orbit sector on the open north-west side (Danilo)
+    const target: [number, number, number] = [pos.x, CAPRERA.floorY + 1.6, pos.z];
+    return orbitCam(target, 3.16, ACTIVITY_VIEW.pullup.yaw, ACTIVITY_VIEW.pullup.pitch, view, 0.85, -0.45, 0.1);
   }
   if (mode === 'bike') {
-    // side-on to the spin bike (he faces the handlebar), from the open middle of the room
-    // north-east of it (due north the pendulum/leg bench cross the shot, north-east the rack
-    // wall does) so rider and bike stay whole in shot, about 3.0 m from the bike's centre
-    return {
-      cam: [pos.x + fwd[0] * -2.0 + right[0] * 1.9, feet + 1.05, pos.z + fwd[1] * -2.0 + right[1] * 1.9],
-      target: [pos.x + fwd[0] * 0.3, feet + 0.38, pos.z + fwd[1] * 0.3],
-    };
+    // side-on to the spin bike from the open middle of the room, orbit sector round that view
+    const target: [number, number, number] = [pos.x + fwd[0] * 0.3, CAPRERA.floorY + 1.02, pos.z + fwd[1] * 0.3];
+    return orbitCam(target, 3.05, ACTIVITY_VIEW.bike.yaw, ACTIVITY_VIEW.bike.pitch, view, 0.85, -0.5, 0.05);
   }
   if (mode === 'sofa') {
-    // mobile view while seated (Danilo): mouse / touch / pad yaw+pitch orbit the camera freely
-    // around him on the sofa (default: in front over the rug, seeing him seated facing the TV);
-    // clamped inside the room so orbiting never puts the camera through a wall or the ceiling
-    const yaw = view?.yaw ?? heading + Math.PI;   // default: in front of him, looking back
-    const pitch = Math.min(0.55, Math.max(-0.35, view?.pitch ?? -0.04));
+    // mobile view while seated (Danilo): default in front over the rug seeing him facing the TV;
+    // the sector stops short of behind-the-sofa (the diagonal wall is there) and the room
+    // outline pull-in keeps every orbit angle inside, never through a wall or the ceiling
     const target: [number, number, number] = [pos.x, feet + 0.72, pos.z];
-    const dist = 2.3, cp = Math.cos(pitch);
-    const look: [number, number, number] = [-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp];
-    const cam: [number, number, number] = [
-      Math.min(CAPRERA.origin[0] + 8.2, Math.max(CAPRERA.origin[0] - 1.3, target[0] - look[0] * dist)),
-      Math.min(feet + 2.7, Math.max(feet + 0.35, target[1] - look[1] * dist)),
-      Math.min(CAPRERA.origin[1] + 4.05, Math.max(CAPRERA.origin[1] + 0.25, target[2] - look[2] * dist)),
-    ];
-    return { cam, target };
+    return orbitCam(target, 2.3, heading + Math.PI, -0.04, view, 2.0, -0.35, 0.55);
   }
-  // bench press: mobile orbit (Danilo), default side-on from the open room WEST of the bench
-  // (yaw heading + pi/2 puts the camera at smaller x: heading - pi/2 was east, inside the
-  // sofa/diagonal wall — the camera clipped the wall and the bench was seen badly), about
-  // 2.95 m away and a little above, so the whole supine body, bench and both plate ends stay
-  // in frame. The orbit is kept to the west sector and clamped inside the room polygon's
-  // open part, so orbiting never crosses a wall, the sofa or the ceiling.
-  const yaw0 = heading + Math.PI / 2;
-  let dyaw = (view?.yaw ?? yaw0) - yaw0;
-  dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
-  const yaw = yaw0 + Math.min(1.15, Math.max(-1.15, dyaw));
-  const pitch = Math.min(0.05, Math.max(-0.5, view?.pitch ?? -0.16));
-  const target: [number, number, number] = [pos.x, CAPRERA.floorY + 0.62, pos.z - 0.25];
-  const dist = 2.95, cp = Math.cos(pitch);
-  const look: [number, number, number] = [-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp];
-  const cam: [number, number, number] = [
-    Math.min(CAPRERA.origin[0] + 5.2, Math.max(CAPRERA.origin[0] + 0.45, target[0] - look[0] * dist)),
-    Math.min(CAPRERA.floorY + 2.65, Math.max(CAPRERA.floorY + 0.45, target[1] - look[1] * dist)),
-    Math.min(CAPRERA.origin[1] + 3.55, Math.max(CAPRERA.origin[1] + 0.35, target[2] - look[2] * dist)),
-  ];
-  return { cam, target };
+  // bench press: mobile orbit, default diagonal from the foot-west side (the rack stands
+  // turned along the diagonal, so the bench axis is too: BENCH; dead side-on looks along the
+  // bar and the near plate hides the body), whole supine body, bench and both plate ends in
+  // frame; west sector + room outline, never wall/sofa/ceiling (Danilo: seen badly, in the wall)
+  const target: [number, number, number] = [CAPRERA.origin[0] + BENCH.centre[0],
+    CAPRERA.floorY + 0.62, CAPRERA.origin[1] + BENCH.centre[1]];
+  return orbitCam(target, 2.6, heading + Math.PI / 2 + 0.5, -0.16, view, 1.15, -0.5, 0.05);
 }
 
 export const CAPRERA = {
@@ -130,7 +152,7 @@ export function capreraSpawn(): { x: number; z: number; yaw: number; y: number }
 export function capreraNear(pos: { x: number; y: number; z: number }, inside: boolean): boolean {
   if (inside) {
     const s = capreraSpawn();
-    return Math.hypot(pos.x - s.x, pos.z - s.z) < 2.2 && Math.abs(pos.y - s.y) < 3;
+    return Math.hypot(pos.x - s.x, pos.z - s.z) < 1.3   // by the door/spawn, not mid-room && Math.abs(pos.y - s.y) < 3;
   }
   const d = capreraDoorFront();
   return Math.hypot(pos.x - d.x, pos.z - d.z) < 2.6 && Math.abs(pos.y - (CAPRERA.floorY + 1.7)) < 3;
@@ -170,32 +192,33 @@ export const CAPRERA_SPOTS: CapreraSpot[] = [
     // towards the backrest from the cushion centre, facing the TV square-on to the diagonal sofa;
     // lift 0.22 puts the seated hips on the cushion, not in it, the backrest or the wall behind
     use: { at: [5.32, 1.19], heading: 2.85, exit: [4.91, 2.30], lift: 0.22 } },
-  { id: 'rack', at: [3.62, 1.72], radius: 1.15, label: 'Panca piana nel rack', activeLabel: 'Rimetti il bilanciere · clic/R2/◎: una ripetizione · guarda intorno col mouse',
-    // flat bench D08 as baked in the model: cushion x 3.50..3.76, top y 0.505, z 0.52..1.57,
-    // racked bar D02 centre 3.63,0.68 at y 1.12 over the head end. He lies supine with his
-    // back flat on the cushion and his head AT the head end, never beyond it (Danilo: at
-    // hips z 1.02 the ~0.81 m hips-to-crown torso put the head at z ~0.21, past the end):
-    // hips z 1.34 puts the crown at z ~0.53, shoulders z ~0.84 under the unracked bar, feet
-    // planted on the floor past the foot end; heading pi so the chest faces up; lift -0.35
-    // puts the hips/back on the bench top, not in it (Danilo: bench press instead of squat)
-    use: { at: [3.63, 1.34], heading: Math.PI, exit: [3.78, 1.95], lift: -0.35 } },
+  { id: 'rack', at: [3.35, 2.05], radius: 1.15, label: 'Panca piana nel rack', activeLabel: 'Rimetti il bilanciere · clic/R2/◎: una ripetizione · guarda intorno col mouse',
+    // the rack stands turned along the diagonal (caprera_relayout.py on_wall): the D08 cushion
+    // runs head end (3.49,0.78) to foot end (3.12,1.76), top y 0.505, axis (-0.351,0.936) —
+    // NOT axis-aligned (the old pose lay across it diagonally, Danilo: bench badly done).
+    // He lies supine along that axis, back flat, crown AT the head end never beyond it:
+    // hips (3.24,1.44) put the crown at the head end (measured on the rig), shoulders under the bar,
+    // feet planted past the foot end; lift -0.35 puts hips/back on the bench top, not in it
+    use: { at: [3.236, 1.444], heading: 2.783, exit: [2.72, 2.18], exitHeading: -0.6, lift: -0.35 } },
   { id: 'pullup', at: [2.60, 3.02], radius: 0.78, label: 'Appenditi alla sbarra (trazioni)',
     activeLabel: 'Scendi dalla sbarra · clic/R2/◎: una trazione',
     // the wall pull-up bar C06 opposite the rack, as baked in the model (x 2.21..2.98, y 2.46,
     // z 3.61, brackets to the south wall): hang under its centre facing the wall; the lift puts
     // the overhead hands on the bar (reach ~2.30 m) with the feet clear of the floor. The prompt
     // stands just north of the bar, clear of the bike's prompt to the west (Danilo: it had vanished)
-    use: { at: [2.60, 3.61], heading: Math.PI, exit: [2.60, 2.92], lift: 0.42 } },
+    use: { at: [2.60, 3.61], heading: Math.PI, exit: [2.60, 2.92], exitHeading: 0, lift: 0.72 } },
   { id: 'bike', at: [1.72, 3.08], radius: 0.82, label: 'Sali sulla cyclette (allenamento)',
     activeLabel: 'Scendi dalla cyclette · clic/R2/◎ ripetuto: accelera la pedalata',
     // on the saddle as baked in the model (C03 sella x 1.73..2.06, top y 1.13, z 3.71..3.88),
     // facing west to the handlebar (x 1.24..1.39, y 1.23) over the crank (x 1.54, y 0.45) and
     // flywheel (x 1.21): butt on the saddle, face and hands to the handlebar, not reversed
     // (Danilo). The pedal clip drops the hips 0.34 m, so the lift sits them on the saddle top
+    // hips at the saddle's front half and a touch lower, so the hands really reach the
+    // handlebar grips (measured: at 1.88/lift 0.64 the palms stopped 0.17 m short of them)
     // dismount onto clear floor east of the platform (Danilo: he got stuck among the objects:
     // the old exit 1.88,3.02 is inside the platform/bike collision box 0.80..2.11 x 2.97..4.17
     // and the pendulum box; 2.52,2.70 is clear of platform, pendulum, rack, sofa and TV boxes)
-    use: { at: [1.88, 3.79], heading: Math.PI / 2, exit: [2.52, 2.70], exitHeading: -Math.PI / 2, lift: 0.64 } },
+    use: { at: [1.80, 3.79], heading: Math.PI / 2, exit: [2.52, 2.70], exitHeading: -Math.PI / 2, lift: 0.58 } },
   { id: 'burners', at: [-0.55, 3.8], radius: 1.1, label: 'Accendi i fornelli', activeLabel: 'Spegni i fornelli' },
   { id: 'tv', at: [4.8, 3.45], radius: 1.4, label: 'Audio TV / palestra: accendi o spegni' },
 ];
@@ -226,49 +249,68 @@ export function capreraExitAction(id: string, rackT = 0, rerackT = -1): 'stop' |
 }
 
 /** flat bench press in the rack (Danilo, instead of the squat: the bench is already there):
- *  lie supine centred on the D08 cushion (top 0.505 m), grip the racked bar over the head end,
- *  unrack it over the chest, one repetition per shoot press (down to the chest, press up),
- *  rerack and stand on exit. `y`/`z` are the bar centre in local room coordinates. */
-export const BENCH = { benchTop: 0.505, centreX: 3.63, hipsZ: 1.34, cushionZ: [0.52, 1.57],
-  headZ: 0.53, shoulderZ: 0.84, rackY: 1.12, rackZ: 0.68,
-  topY: 1.16, topZ: 0.84, chestY: 0.80, chestZ: 0.90, grip: 0.9, out: 1.7, cycle: 2.0,
-  rerack: 1.4, handHalf: 0.42 } as const;
+ *  lie supine along the D08 cushion, grip the racked bar over the head end, unrack it over
+ *  the chest, one repetition per shoot press (down to the chest, press up), rerack and stand
+ *  on exit. The rack/bench/bar are turned with the diagonal wall (relayout matrix: local +z
+ *  -> (-0.351,0.936), local +x -> (0.936,0.351)), so every point below is in the room frame
+ *  along that axis — axis-aligned coordinates lay him across the bench (Danilo). `s` is metres
+ *  along the bench axis from the shoulders, positive towards the feet. */
+export const BENCH = { benchTop: 0.505,
+  axis: [-0.3509481, 0.9363949] as const,        // head end -> foot end
+  barAxis: [0.9363949, 0.3509481] as const,      // along the barbell, towards his left hand
+  centre: [3.300, 1.270] as const,               // cushion centre (D08, top 0.505)
+  headEnd: [3.485, 0.779] as const, footEnd: [3.117, 1.761] as const,
+  hips: [3.236, 1.444] as const,                 // crown at the head end, measured on the rig
+  shoulder: [3.412, 0.976] as const,             // under the unracked bar
+  rack: [3.428, 0.932] as const,                 // D02 bar centre on the supports
+  // topY/chestY/handHalf from the rig's real reach (shoulder y 0.56 on the bench, arm ~0.45 m
+  // on the shortest character): at topY 1.16 with a 0.84 m grip the palms hung 0.2 m under
+  // the bar; 0.96 / 0.68 m grip keeps hands closed on it through the repetition (Danilo)
+  rackY: 1.12, topY: 0.96, chestY: 0.78, sRack: -0.05, sTop: 0, sChest: 0.06,
+  grip: 0.5, out: 1.5, cycle: 2.0, rerack: 1.4, handHalf: 0.34,
+  barYaw: -0.358 } as const;                     // overlay barbell rotation.y onto the bar axis
+const benchCentre = (y: number, sAlong: number) => ({
+  x: BENCH.shoulder[0] + BENCH.axis[0] * sAlong, y,
+  z: BENCH.shoulder[1] + BENCH.axis[1] * sAlong });
 export function capreraBenchAt(t: number, repT: number | null = null):
-  { phase: 'grip' | 'unrack' | 'ready' | 'rep'; y: number; z: number } {
+  { phase: 'grip' | 'unrack' | 'ready' | 'rep'; x: number; y: number; z: number } {
   const ease = (u: number) => { const c = Math.min(1, Math.max(0, u)); return c * c * (3 - 2 * c); };
-  if (t < BENCH.grip) return { phase: 'grip', y: BENCH.rackY, z: BENCH.rackZ };
+  if (t < BENCH.grip) return { phase: 'grip', x: BENCH.rack[0], y: BENCH.rackY, z: BENCH.rack[1] };
   if (t < BENCH.out) {
     const u = ease((t - BENCH.grip) / (BENCH.out - BENCH.grip));
-    return { phase: 'unrack', y: BENCH.rackY + (BENCH.topY - BENCH.rackY) * u,
-      z: BENCH.rackZ + (BENCH.topZ - BENCH.rackZ) * u };
+    return { phase: 'unrack', ...benchCentre(BENCH.rackY + (BENCH.topY - BENCH.rackY) * u,
+      BENCH.sRack + (BENCH.sTop - BENCH.sRack) * u) };
   }
   // holding it over the chest: no automatic repetitions, one per shoot press (Danilo)
-  if (repT === null || repT >= BENCH.cycle) return { phase: 'ready', y: BENCH.topY, z: BENCH.topZ };
+  if (repT === null || repT >= BENCH.cycle) return { phase: 'ready', ...benchCentre(BENCH.topY, BENCH.sTop) };
   const d = 0.5 - 0.5 * Math.cos((repT / BENCH.cycle) * Math.PI * 2);
   // down to the chest (a touch towards the feet, lower chest), press back up over the shoulders
-  return { phase: 'rep', y: BENCH.topY - (BENCH.topY - BENCH.chestY) * d,
-    z: BENCH.topZ + (BENCH.chestZ - BENCH.topZ) * d };
+  return { phase: 'rep', ...benchCentre(BENCH.topY - (BENCH.topY - BENCH.chestY) * d,
+    BENCH.sTop + (BENCH.sChest - BENCH.sTop) * d) };
 }
 /** reracking from wherever the bar is (ready or mid-repetition) back onto the supports */
-export function capreraBenchRerackAt(u: number, from: { y: number; z: number }):
-  { y: number; z: number } {
+export function capreraBenchRerackAt(u: number, from: { x: number; y: number; z: number }):
+  { x: number; y: number; z: number } {
   const c = Math.min(1, Math.max(0, u)), e = c * c * (3 - 2 * c);
-  return { y: from.y + (BENCH.rackY - from.y) * e, z: from.z + (BENCH.rackZ - from.z) * e };
+  return { x: from.x + (BENCH.rack[0] - from.x) * e, y: from.y + (BENCH.rackY - from.y) * e,
+    z: from.z + (BENCH.rack[1] - from.z) * e };
 }
-/** where the hands grip the bench bar (local): shoulder-width on the bar itself, so the IK
- *  palms close on it and hands and bar move together through the repetition (Danilo: contact) */
-export function capreraBenchHands(bar: { y: number; z: number }):
+/** where the hands grip the bench bar (local): shoulder-width on the bar itself along its real
+ *  (diagonal) axis, so the IK palms close on it and hands and bar move together (Danilo) */
+export function capreraBenchHands(bar: { x: number; y: number; z: number }):
   { left: [number, number, number]; right: [number, number, number] } {
-  return { left: [BENCH.centreX - BENCH.handHalf, bar.y, bar.z],
-    right: [BENCH.centreX + BENCH.handHalf, bar.y, bar.z] };
+  const [ax, az] = BENCH.barAxis;
+  return { left: [bar.x + ax * BENCH.handHalf, bar.y, bar.z + az * BENCH.handHalf],
+    right: [bar.x - ax * BENCH.handHalf, bar.y, bar.z - az * BENCH.handHalf] };
 }
 
 /** pull-ups on the wall bar (Danilo): hang still until the shoot button asks for one repetition,
  *  chin over the bar and back down under control; `lift` is the body height above the floor. */
-export const PULLUP = { barY: 2.46, hangLift: 0.42, rise: 0.45, cycle: 1.8 } as const;
-// hangLift 0.42: shoulders ~1.87 m, one straight arm (~0.59 m) below the 2.46 m bar, so the
-// IK hands really close on the bar with zero gap (Danilo: he did not touch it, moving without
-// physical contact); feet hang 0.42 m clear, chin clears the bar at the top, head under 3 m
+export const PULLUP = { barY: 2.46, hangLift: 0.72, rise: 0.42, cycle: 1.8 } as const;
+// hangLift 0.72, measured on the rig (shoulder ~1.30 m standing, arm ~0.45 m on the shortest
+// character): at 0.42 the IK palms stopped 0.28 m under the 2.46 m bar — hanging without
+// contact (Danilo). At 0.72 the hands close on the bar hanging and through the rep, feet
+// hang clear, chin reaches the bar at the top, crown stays under the 3 m ceiling
 /** where the hands grip the bar (Danilo: hands hanging on the bar, not floating): the bar
  *  C06_barra_trazioni as baked (x 2.21..2.98, y 2.44..2.48, z 3.60..3.63), palms facing the
  *  wall (overhand), thumbs towards the middle; interior.ts feeds these to the animator's
@@ -293,6 +335,13 @@ export function capreraBikeCadence(rpm: number, dt: number, presses = 0): number
 /** pedal-clip playback rate for a cadence (the clip as built is one revolution per 1.1 s) */
 export function capreraPedalRate(rpm: number): number {
   return Math.min(3, Math.max(0, rpm) / BIKE.clipRpm);
+}
+
+/** where the hands grip the spin bike's handlebar (local): the C03_manubrio grips as baked
+ *  (x 1.24..1.34, y 1.23, z 3.70 / 3.88), palms down on them — contact, not hovering (Danilo) */
+export function capreraBikeHands():
+  { left: [number, number, number]; right: [number, number, number] } {
+  return { left: [1.287, 1.23, 3.882], right: [1.287, 1.23, 3.698] };
 }
 
 const local = (x: number, y: number, z: number) =>
@@ -418,8 +467,8 @@ function buildEffects(): {
     rim.rotation.y = Math.PI / 2; rim.position.x = side * 0.76;
     barbell.add(rim);
   }
-  barbell.position.copy(local(BENCH.centreX, BENCH.rackY, BENCH.rackZ));
-  barbell.rotation.y = 0;   // the racked bar's axis along x, as baked in the model (D02)
+  barbell.position.copy(local(BENCH.rack[0], BENCH.rackY, BENCH.rack[1]));
+  barbell.rotation.y = BENCH.barYaw;   // along the racked bar's real diagonal axis (D02)
   barbell.visible = false;
   group.add(barbell);
 
@@ -499,7 +548,7 @@ export class CapreraInterior {
   private active: CapreraSpot | null = null;   // sofa/rack/bike in use
   private rackT = 0;          // seconds since lying on the bench (grip -> unrack -> ready)
   private repT: number | null = null;   // seconds into the one bench repetition the shoot button asked for
-  private rerackFrom: { y: number; z: number } = { y: BENCH.topY, z: BENCH.topZ };   // bar pose when exit asked to rerack
+  private rerackFrom: { x: number; y: number; z: number } = capreraBenchAt(BENCH.out);   // bar pose when exit asked to rerack
   private sofaFirst = false;  // seated view: false = see him on the sofa, true = his eyes towards the TV
   private pullT: number | null = null;   // seconds into the one pull-up the shoot button asked for
   private pullReps = 0;
@@ -655,17 +704,19 @@ export class CapreraInterior {
     // press; F again reracks it (from ready or mid-rep) before he stands (stopSpot restores it)
     if (this.active?.id === 'rack') {
       const anim = this.d.character?.animator;
-      const setBar = (bar: { y: number; z: number }) => {
-        this.fx.barbell.position.copy(local(BENCH.centreX, bar.y, bar.z));
+      const setBar = (bar: { x: number; y: number; z: number }) => {
+        this.fx.barbell.position.copy(local(bar.x, bar.y, bar.z));
         if (anim) {   // hands closed on the bar itself, moving with it (Danilo: contact)
           const h = capreraBenchHands(bar);
-          const target = (at: [number, number, number], thumbX: number, poleX: number) => ({
+          const [bx, bz] = BENCH.barAxis, [ax, az] = BENCH.axis;
+          const target = (at: [number, number, number], side: number) => ({
             wrist: local(...at),
             bar: { at: local(...at), palm: new THREE.Vector3(0, 1, 0),
-              thumb: new THREE.Vector3(thumbX, 0, 0), radius: 0.02 },
-            pole: new THREE.Vector3(poleX, -1, 0.15),   // elbows descend downwards (Danilo), a touch out
+              thumb: new THREE.Vector3(-side * bx, 0, -side * bz), radius: 0.02 },
+            // elbows descend downwards towards the ribs (Danilo), a touch out along the bar
+            pole: new THREE.Vector3(side * bx * 0.3 + ax * 0.15, -1, side * bz * 0.3 + az * 0.15),
           });
-          anim.hands = { left: target(h.left, 1, -0.3), right: target(h.right, -1, 0.3), wl: 1, wr: 1 };
+          anim.hands = { left: target(h.left, 1), right: target(h.right, -1), wl: 1, wr: 1 };
           anim.grip = { l: 1, r: 1 };
         }
       };
@@ -716,6 +767,18 @@ export class CapreraInterior {
     }
     // spin-bike workout: cadence coasts down, legs/flywheel/cranks turn together at that cadence
     if (this.active?.id === 'bike') {
+      const anim = this.d.character?.animator;
+      if (anim) {   // hands closed on the handlebar grips (Danilo: contact, not hovering)
+        const h = capreraBikeHands();
+        const target = (at: [number, number, number], side: number) => ({
+          wrist: local(...at),
+          bar: { at: local(...at), palm: new THREE.Vector3(0, -1, 0),
+            thumb: new THREE.Vector3(0, 0, -side), radius: 0.02 },
+          pole: new THREE.Vector3(0.45, -1, side * 0.2),   // elbows down and back
+        });
+        anim.hands = { left: target(h.left, 1), right: target(h.right, -1), wl: 1, wr: 1 };
+        anim.grip = { l: 1, r: 1 };
+      }
       this.bikeRpm = capreraBikeCadence(this.bikeRpm, dt);
       if (this.d.character?.animator) this.d.character.animator.emoteSpeed = capreraPedalRate(this.bikeRpm);
       this.bikeAngle -= (this.bikeRpm / 60) * Math.PI * 2 * dt;
@@ -731,9 +794,18 @@ export class CapreraInterior {
     // overlap: both stay visible and selectable, Danilo), then the door
     const key = this.d.touch ? '🚪' : '<kbd>F</kbd>';
     const render = (items: { id: string; html: string; selected: boolean }[]) => {
-      const sig = items.map((i) => `${i.id}:${i.selected ? 1 : 0}:${i.html}`).join('|');
+      // rebuild only when the choices/selection change; a changing label (bike rpm) updates
+      // the existing button in place, so a tap on the exit prompt is never lost to a DOM
+      // replacement between pointerdown and click (Danilo: exit must always work)
+      const sig = items.map((i) => `${i.id}:${i.selected ? 1 : 0}`).join('|');
       this.prompt.hidden = !items.length;
-      if (sig === this.promptSig) return;
+      if (sig === this.promptSig) {
+        items.forEach((i, k) => {
+          const b = this.prompt.children[k] as HTMLButtonElement | undefined;
+          if (b && b.innerHTML !== i.html) b.innerHTML = i.html;
+        });
+        return;
+      }
       this.promptSig = sig;
       this.prompt.replaceChildren(...items.map((i) => {
         const b = document.createElement('button');
@@ -745,7 +817,7 @@ export class CapreraInterior {
     };
     if (this.inside && this.active?.activeLabel) {
       const extra = this.active.id === 'pullup' && this.pullReps > 0 ? ` · trazioni: ${this.pullReps}`
-        : this.active.id === 'bike' ? ` · ${Math.round(this.bikeRpm)} rpm` : '';
+        : this.active.id === 'bike' ? ` · ${Math.round(this.bikeRpm / 5) * 5} rpm` : '';
       render([{ id: this.active.id, html: `${key} ${this.active.activeLabel}${extra}`, selected: true }]);
       return;
     }
@@ -755,7 +827,7 @@ export class CapreraInterior {
       const hint = spots.length > 1 && !this.d.touch ? ' · <kbd>Q</kbd>/D-pad: scegli' : '';
       render(spots.map((sp) => ({
         id: sp.id, selected: sp.id === this.selectedId,
-        html: `${sp.id === this.selectedId ? key : '·'} ${sp.id === 'burners' && this.burnersOn ? sp.activeLabel! : sp.label}${sp.id === this.selectedId ? hint : ''}`,
+        html: `${sp.id === this.selectedId ? key : '·'} ${sp.id === 'burners' && this.burnersOn ? sp.activeLabel! : sp.id === 'tv' ? `Audio TV / palestra: ${this.audio.on ? 'spegni' : 'accendi'}` : sp.label}${sp.id === this.selectedId ? hint : ''}`,
       })));
       return;
     }
@@ -781,18 +853,19 @@ export class CapreraInterior {
       // supine centred on the bench gripping it (emote_bench_hold); update() unracks over the
       // chest and the shoot button presses one repetition at a time. Camera orbits freely
       this.rackT = 0; this.repT = null; this.rerackT = -1;
-      this.d.player.yaw = spot.use.heading + Math.PI / 2; this.d.player.pitch = -0.16;   // west-side camera (see capreraCamPose)
+      this.d.player.yaw = spot.use.heading + Math.PI / 2 + 0.5; this.d.player.pitch = -0.16;   // foot-west diagonal (see capreraCamPose)
       this.hiddenBar = [];
       this.d.models.group.traverse((o) => {
         if (/^D0[23]_/.test(o.name) && o.visible) { o.visible = false; this.hiddenBar.push(o); }
       });
       this.fx.barbell.visible = true;
-      this.fx.barbell.position.copy(local(BENCH.centreX, BENCH.rackY, BENCH.rackZ));
+      this.fx.barbell.position.copy(local(BENCH.rack[0], BENCH.rackY, BENCH.rack[1]));
       this.d.character?.animator?.setEmote(12, Math.floor(Math.random() * 1_000_000));
       return;
     }
     if (spot.id === 'pullup') {   // hang from the wall bar, still, until the shoot button asks a rep
       this.pullT = null; this.pullReps = 0;
+      this.d.player.yaw = ACTIVITY_VIEW.pullup.yaw; this.d.player.pitch = ACTIVITY_VIEW.pullup.pitch;
       this.d.character?.animator?.setEmote(9, Math.floor(Math.random() * 1_000_000));
       return;
     }
@@ -801,6 +874,7 @@ export class CapreraInterior {
       // The model's flywheel/cranks/pedals turn with the legs (their baked matrices, spun about
       // the crank centre 1.54,0.45 / flywheel centre 1.21,0.45 in the model's own coordinates)
       this.bikeRpm = 0; this.bikeAngle = 0; this.bikeParts = [];
+      this.d.player.yaw = ACTIVITY_VIEW.bike.yaw; this.d.player.pitch = ACTIVITY_VIEW.bike.pitch;
       this.d.models.group.traverse((o) => {
         if (/^C03_(volano|pedivella|pedale)/.test(o.name)) {
           o.updateMatrix();

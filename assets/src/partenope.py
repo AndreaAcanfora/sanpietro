@@ -61,14 +61,18 @@ AUTHOR = "AndreaAcanfora"
 SLUG = "pizzeria_partenope"
 RNG = np.random.default_rng(1212)
 
-# Via Porcile zebra crossing, local frame: the sanpietrini carriageway spans x -14.7..-8.8
-# and z 0..kerb_z(x). The Napoleone sidewalk was extended ~0.5 m north (owner
-# 2026-12-13: aligned with the palazzo, hedge planters fully on it -- they stood
-# at x=-14.75, overhanging the old x=-15.2 slab edge onto the setts). Every bar
-# must lie wholly on the setts: 6 bars 0.5 m wide at 1.0 m pitch span
-# x -14.5..-9.0, leaving 0.2 m of setts at each side.
-ZEBRA_ROAD_X = (-14.7, -8.8)
-ZEBRA_BAR_CENTRES_X = tuple(-14.25 + i for i in range(6))
+# Via Porcile zebra crossing, local frame: the sanpietrini carriageway spans
+# x -14.07..-8.8 and z 0..CROSSING_Z. The Napoleone sidewalk was extended
+# north in two steps (owner 2026-12-13: first ~0.5 m so the hedge planters
+# sit fully on it, then "ancora piu lungo, in modo che arrivi all'incrocio"):
+# its north edge now runs on the palazzo corner line x=-14.07 (the front
+# corner (-14.07, 0.43)) and its east corner reaches the crossing line
+# z=kerb_z(-8.8), aligned with the Partenope slab corner across the mouth,
+# instead of stopping short on the slanted kerb. Every zebra bar must lie
+# wholly on the setts: 6 bars 0.5 m wide span x -13.87..-9.0, leaving
+# 0.2 m of setts at each side.
+ZEBRA_ROAD_X = (-14.07, -8.8)
+ZEBRA_BAR_CENTRES_X = tuple(-13.62 + 0.874 * i for i in range(6))
 ZEBRA_BAR_WIDTH = 0.5          # across the street (local x)
 ZEBRA_BAR_LENGTH = 3.9         # along the traffic (local z)
 ZEBRA_CENTRE_Z = 7.0
@@ -102,6 +106,12 @@ SETTS_OVERHANG = 0.0           # setts end flush on the slanted kerb line, align
 def kerb_z(x):
     """Local z of the Corso Cavour kerb at local x (parallel to the median)."""
     return KERB_Z_AT_ORIGIN + KERB_SLOPE * x
+
+
+# East corner of the Napoleone sidewalk / Via Porcile mouth: the crossing
+# line aligned with the Partenope slab corner across the street (owner
+# 2026-12-13, see ZEBRA_* above), a straight mouth edge at the incrocio.
+CROSSING_Z = kerb_z(-8.8)
 
 # The two palms, local frame: centred in their raised planters (vertical trunk through the
 # planter centre, canopy over it) and symmetric as a pair along the terrace frontage. The
@@ -160,7 +170,7 @@ LEFT_BENCH_CENTRE = (-4.0, BIG_TREE_CENTRE_Z)
 # z ~8) are removed in the hero source and filtered in the client until the next world
 # build; these four are built here in square beds like Partenope's three, so the seven
 # big trees read as one aligned row across the street.
-NAPOLEONE_PAVEMENT_X = (-39.3, -14.7)   # north edge extended 0.5 m, owner 2026-12-13 (see ZEBRA_*)
+NAPOLEONE_PAVEMENT_X = (-39.3, -14.07)  # north edge on palazzo corner line, owner 2026-12-13 (see ZEBRA_*)
 # The pavement runs the FULL depth from the Napoleone facade (z=0.4) to the slanted
 # kerb, not just the promenade band: the dehors strip z 0.4..11 was left
 # as the hero gravel plane with dark paving patches, at a lower level than the slabs,
@@ -200,7 +210,9 @@ GARIBALDI_ROAD_X = (-45.7, -39.3)
 # the published collide outlines).
 GARIBALDI_INLAND_Z = -56.0
 GARIBALDI_INLAND_TOP = 0.62   # above the DTM (world 1.78 at z=-56): the old 0.38 profile sank under the terrain triangles inland, grey asphalt showing through (owner aerial screenshot 2026-12-12)
-GARIBALDI_EDGE = 1.1           # stone-slab edge strips, sanpietrini centre between
+GARIBALDI_EDGE = 1.0           # old-town composite (owner 2026-12-13: bring it up to the palazzo corner):
+GARIBALDI_KERB = 0.15          # 1 m porphyry-sett pavement each side, 15 cm granite kerb, fan-arc cubetti centre,
+                               # exactly the centro_storico hero paving that stops inland at z=-56
 GARIBALDI_ZEBRA_BAR_CENTRES_X = tuple(-45.0 + i for i in range(6))
 
 
@@ -268,6 +280,49 @@ def sanpietrini_texture():
             d.rounded_rectangle([x + 9, y + 8, x + s - 11, y + s - 13], radius=8,
                                 fill=(104 + tone, 102 + tone, 98 + tone))
     return im.filter(ImageFilter.GaussianBlur(0.6))
+
+
+def fan_sanpietrini_texture():
+    """fan-arc cubetti ("coda di pavone"), tile = 1.6 m: the same formula the client
+    paving shader draws for the centro_storico hero streets (props.ts, code 26), baked
+    so the model strip of Via Garibaldi continues that paving up to the palazzo corner.
+    Texture u runs across the street, v along it (planar_uv), so shader p = (v, u)."""
+    n = 384
+    across = (np.arange(n) + 0.5) / n * 1.6
+    along = (np.arange(n) + 0.5) / n * 1.6
+    px, py = np.meshgrid(along, across)          # shader p.x along, p.y across
+    def ph(x, y):
+        p3 = np.mod(np.stack([x, y, x], -1) * 0.1031, 1.0)
+        p3 = p3 + (np.sum(p3 * (p3[..., [1, 2, 0]] + 33.33), -1, keepdims=True))
+        return np.mod((p3[..., 0] + p3[..., 1]) * p3[..., 2], 1.0)
+    cf = (np.mod(px / 1.6, 1.0) - 0.5) * 1.6
+    cy = np.mod(py / 1.6, 1.0) * 1.6
+    r = np.hypot(cf, cy + 0.3)
+    ring = r / 0.1
+    qx = np.arctan2(cf, cy + 0.3) * r / 0.1 + 0.5 * np.mod(np.floor(ring), 2.0)
+    idx, idy = np.floor(qx), np.floor(ring)
+    jitx, jity = ph(idx + 1.7, idy + 1.7) - 0.5, ph(idx + 5.3, idy + 5.3) - 0.5
+    hs = 0.43 - 0.06 * ph(idx + 9.1, idy + 9.1)
+    dd = np.abs(np.stack([np.mod(qx, 1.0) - 0.5 - jitx * 0.08,
+                          np.mod(ring, 1.0) - 0.5 - jity * 0.08], -1)) - (hs - 0.14)[..., None]
+    sd = (np.hypot(np.maximum(dd[..., 0], 0), np.maximum(dd[..., 1], 0))
+          + np.minimum(np.maximum(dd[..., 0], dd[..., 1]), 0) - 0.14) * 0.1
+    j = np.clip(-sd / 0.003, 0, 1)
+    tone = 0.7 + 0.45 * ph(idx, idy)
+    base = np.array([111.0, 103.0, 95.0])        # #6f675f, the hero cubetti colour
+    redder = np.where((ph(idx + 2.2, idy + 2.2) >= 0.65)[..., None],
+                      np.array([1.1, 0.95, 0.9]), 1.0)
+    stone = base * tone[..., None] * redder
+    mortar = np.array([163.0, 158.0, 145.0])
+    a = mortar + (stone - mortar) * j[..., None]
+    return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+
+
+def centro_storico_photo(name, size):
+    """the contributor's old-town pavement photos (client/public/textures, CC BY-SA 4.0,
+    see SOURCES.md there), rotated so u runs across the street and v along it"""
+    path = Path(__file__).resolve().parents[2] / "client" / "public" / "textures" / name
+    return Image.open(path).convert("RGB").resize(size).rotate(90, expand=True)
 
 
 def cubetti_texture():
@@ -514,6 +569,10 @@ def build() -> Builder:
     # kerb strip: NORMAL sidewalk slab texture, no cobble strip (owner 2026-12-12, Napoleone + Partenope)
     cobble_tex = stone_tex
     sanpietrini_tex = TM(B, "sanpietrini", sanpietrini_texture(), 0.95)
+    # centro-storico composite for Via Garibaldi inland (owner 2026-12-13)
+    porfido_tex = TM(B, "porfido_marciapiede_p", centro_storico_photo("marciapiede.jpg", (384, 349)), 0.95)
+    cordolo_tex = TM(B, "cordolo_granito_p", centro_storico_photo("cordolo.jpg", (384, 48)), 0.95)
+    fan_tex = TM(B, "sanpietrini_fan_p", fan_sanpietrini_texture(), 0.95)
     cubetti_tex = TM(B, "piazza_cubetti", cubetti_texture(), 0.95)
     gravel_tex = TM(B, "piazza_gravel", gravel_texture(), 1.0)
     basalt_tex = TM(B, "piazza_basalt", basalt_texture(), 0.95)
@@ -820,7 +879,7 @@ def build() -> Builder:
 
     # =============================================================== lungomare
     # The slab's south edge is the straight line x=-8.8, parallel to Bar Napoleone's side at
-    # x=-14.7 (extended 0.5 m, owner 2026-12-13), so Via Porcile keeps ONE width (5.9 m,
+    # x=-14.07 (palazzo corner line, owner 2026-12-13), so Via Porcile keeps ONE width (5.27 m,
     # their fronts) from the building line all the way to Corso Cavour (owner correction
     # 2026-12-12: the road must be as wide as the part between the buildings and start from
     # there; the earlier diagonal kerb made it widen towards the harbour). Top y=0.06
@@ -847,7 +906,7 @@ def build() -> Builder:
           [(-8.8, kerb_z(-8.8) - 0.25), (24.2, kerb_z(24.2) - 0.25),
            (24.2, kerb_z(24.2)), (-8.8, kerb_z(-8.8))], -0.14, 0.16, 2.3)
 
-    # The mouth of Via Porcile, between Bar Napoleone (south, x < -14.7) and this slab (owner's
+    # The mouth of Via Porcile, between Bar Napoleone (south, x < -14.07) and this slab (owner's
     # local knowledge, 2026-12-12): the last stretch is ONLY sanpietrini setts, with the zebra
     # crossing from the Napoleone side to the Partenope side, and Napoleone's stone-slab pavement
     # extended east to meet the setts and the crossing, no asphalt anywhere in the junction.
@@ -857,9 +916,9 @@ def build() -> Builder:
     # 1.2 m past the slanted kerb line into the Corso Cavour junction at the same
     # level. The setts start at the building line (z=0, between the two palazzi) at
     # the full 6.4 m width between the buildings.
-    prism(sanpietrini_tex, [(-14.7, 0.0), (-8.8, 0.0),
-                            (-8.8, kerb_z(-8.8) + SETTS_OVERHANG),
-                            (-14.7, kerb_z(-14.7) + SETTS_OVERHANG)],
+    prism(sanpietrini_tex, [(-14.07, 0.0), (-8.8, 0.0),
+                            (-8.8, CROSSING_Z),
+                            (-14.07, CROSSING_Z)],
           ROAD_TOP - 0.3, ROAD_TOP, 1.8)
     # Bar Napoleone's pavement along its WHOLE frontage (see NAPOLEONE_* above),
     # trapezoidal to the same slanted kerb: cobbled strip + kerb stones following
@@ -871,17 +930,17 @@ def build() -> Builder:
         # full-depth slab with a notch where the Garibaldi ramp wedge sits, so the
         # ramp surface (road level up to slab level) is not buried under the slab
         prism(stone_tex, [(px0, pz0), (px1, pz0),
-                          (px1, kerb_z(px1) - COBBLE_WIDTH),
+                          (px1, CROSSING_Z - COBBLE_WIDTH),
                           (px0, kerb_z(px0) - COBBLE_WIDTH),
                           (px0, rz1), (px0 + 1.3, rz1), (px0 + 1.3, rz0), (px0, rz0)],
               -0.24, SLAB_TOP, 2.3)
         prism(cobble_tex, [(px0, kerb_z(px0) - COBBLE_WIDTH),
-                           (px1, kerb_z(px1) - COBBLE_WIDTH),
-                           (px1, kerb_z(px1) - 0.25), (px0, kerb_z(px0) - 0.25)],
+                           (px1, CROSSING_Z - COBBLE_WIDTH),
+                           (px1, CROSSING_Z - 0.25), (px0, kerb_z(px0) - 0.25)],
               -0.2, 0.065, 1.9)
         prism(M(B, "kerb_p", "#a79d8c", 0.95),
-              [(px0, kerb_z(px0) - 0.25), (px1, kerb_z(px1) - 0.25),
-               (px1, kerb_z(px1)), (px0, kerb_z(px0))], -0.14, 0.16, 2.3)
+              [(px0, kerb_z(px0) - 0.25), (px1, CROSSING_Z - 0.25),
+               (px1, CROSSING_Z), (px0, kerb_z(px0))], -0.14, 0.16, 2.3)
     # Via Garibaldi's mouth in sanpietrini, same construction as Via Porcile's
     gx0, gx1 = GARIBALDI_ROAD_X
     prism(sanpietrini_tex, [(gx0, 0.0), (gx1, 0.0),
@@ -938,22 +997,26 @@ def build() -> Builder:
             if zb <= z <= za:
                 return ya + (yb - ya) * (z - za) / (zb - za)
         return _profile[-1][1] if z < GARIBALDI_INLAND_Z else ROAD_TOP
-    # inland road type (owner screenshot by the Mercato Civico): sanpietrini
-    # centre, stone-slab edges both sides, thin granite divider lines between,
-    # all on the same gentle slope, uniform and aligned the full length
-    # alongside the building on the right to where it ends (z=-56)
+    # inland road type: the centro-storico composite (owner 2026-12-13: "falla
+    # arrivare fino qua, fino all'angolo del palazzo") -- 1 m porphyry-sett
+    # pavement both sides, 15 cm granite kerb, fan-arc cubetti centre, all on
+    # the same gentle slope at one level (not raised, as in the hero streets),
+    # continuous from where the hero paving stops inland (z=-56) up to the
+    # palazzo corner (z=0); the mouth east of the corner keeps its zebra setts
     seg = -GARIBALDI_INLAND_Z / 14                       # 4 m sloped segments inland
     for k in range(14):
         za, zb = GARIBALDI_INLAND_Z + seg * k, GARIBALDI_INLAND_Z + seg * (k + 1)
-        slope_box(sanpietrini_tex, gx0 + GARIBALDI_EDGE, gx1 - GARIBALDI_EDGE,
-                  za, zb, garibaldi_top(za), garibaldi_top(zb))
+        slope_box(fan_tex, gx0 + GARIBALDI_EDGE + GARIBALDI_KERB,
+                  gx1 - GARIBALDI_EDGE - GARIBALDI_KERB,
+                  za, zb, garibaldi_top(za), garibaldi_top(zb), tile=1.6)
         for ex0, ex1 in ((gx0, gx0 + GARIBALDI_EDGE), (gx1 - GARIBALDI_EDGE, gx1)):
-            slope_box(stone_tex, ex0, ex1, za, zb,
-                      garibaldi_top(za), garibaldi_top(zb), tile=2.3)
-        for dx in (gx0 + GARIBALDI_EDGE, gx1 - GARIBALDI_EDGE):
-            slope_box(M(B, "granite_band", "#8d8578", 0.95), dx - 0.06, dx + 0.06,
-                      za, zb, garibaldi_top(za) + 0.005, garibaldi_top(zb) + 0.005,
-                      depth=0.2, tile=1.9)
+            slope_box(porfido_tex, ex0, ex1, za, zb,
+                      garibaldi_top(za), garibaldi_top(zb), tile=1.0)
+        for kx0, kx1 in ((gx0 + GARIBALDI_EDGE, gx0 + GARIBALDI_EDGE + GARIBALDI_KERB),
+                         (gx1 - GARIBALDI_EDGE - GARIBALDI_KERB, gx1 - GARIBALDI_EDGE)):
+            slope_box(cordolo_tex, kx0, kx1, za, zb,
+                      garibaldi_top(za) + 0.002, garibaldi_top(zb) + 0.002,
+                      depth=0.2, tile=1.8)
     prism(M(B, "granite_band", "#8d8578", 0.95),
           [(gx0, GARIBALDI_INLAND_Z - 0.35), (gx1, GARIBALDI_INLAND_Z - 0.35),
            (gx1, GARIBALDI_INLAND_Z + 0.05), (gx0, GARIBALDI_INLAND_Z + 0.05)],
@@ -961,8 +1024,10 @@ def build() -> Builder:
     # kerb stones along both edges of the setts, up to the slabs, with a gap at the zebra
     # (RAMP_Z, the zebra width) where the dropped-kerb ramps are
     kerb_mat = M(B, "kerb_p", "#a79d8c", 0.95)
-    for kx in (-8.675, -14.825, -39.175, -45.825):   # Porcile edges, Garibaldi edges
-        for z0, z1 in ((0.0, RAMP_Z[0]), (RAMP_Z[1], kerb_z(kx))):
+    for kx in (-8.675, -14.195, -39.175, -45.825):   # Porcile edges, Garibaldi edges
+        # the Napoleone-side Porcile kerb runs east to the crossing corner
+        kend = CROSSING_Z if kx == -14.195 else kerb_z(kx)
+        for z0, z1 in ((0.0, RAMP_Z[0]), (RAMP_Z[1], kend)):
             bx(kerb_mat, kx, (KERB_TOP + ROAD_TOP) / 2, (z0 + z1) / 2,
                0.25, KERB_TOP - ROAD_TOP, z1 - z0, tile=2.3)
     # the side kerbs end on the slanted Corso Cavour kerb line: clean junction
@@ -983,14 +1048,14 @@ def build() -> Builder:
         if y1 > yb + 0.01:
             quad(kerb_mat, (x1, yb, z0), (x1, yb, z1), (x1, y1, z1), (x1, y1, z0))
     ramp(-8.8, -7.5, ROAD_TOP, SLAB_TOP)             # up to the Partenope slab
-    ramp(-16.0, -14.7, 0.02, ROAD_TOP)               # down from the Napoleone side
+    ramp(-15.37, -14.07, 0.02, ROAD_TOP)               # down from the Napoleone side
     ramp(-39.3, -38.0, ROAD_TOP, SLAB_TOP)           # Garibaldi zebra: up to Napoleone pavement
     # no ramp/slab south of Garibaldi: the crossing meets the restored original ground
     # granite band where the setts begin, west end of the mouth, at road level
-    prism(M(B, "granite_band", "#8d8578", 0.95), [(-14.7, -0.3), (-8.8, -0.3), (-8.8, 0.05), (-14.7, 0.05)],
+    prism(M(B, "granite_band", "#8d8578", 0.95), [(-14.07, -0.3), (-8.8, -0.3), (-8.8, 0.05), (-14.07, 0.05)],
           ROAD_TOP - 0.3, ROAD_TOP + 0.01, 1.9)
     # zebra crossing over the setts, Napoleone side to Partenope slab: worn white stripes.
-    # Pedestrians cross Via Porcile north-south (local x, from Napoleone at x < -14.7 to this
+    # Pedestrians cross Via Porcile north-south (local x, from Napoleone at x < -14.07 to this
     # slab at x > -8.8), so each bar's long axis runs east-west with the traffic (local z,
     # 3.9 m long) and the bars repeat across the street's width (owner correction 2026-12-12:
     # the first version had them the other way round). All six bars stay on the setts with
@@ -1235,7 +1300,10 @@ def _napoleone_floors():
     # west strip split around the Via Garibaldi dropped-kerb ramp (z 4.9..9.1)
     floors = [{"floor": [-39.3, NAPOLEONE_PAVEMENT_Z0, -38.0, RAMP_Z[0]], "h": SLAB_TOP},
               {"floor": [-39.3, RAMP_Z[1], -38.0, round(kerb_z(-38.65), 2)], "h": SLAB_TOP}]
-    floors += _slab_floors(-38.0, -14.7, NAPOLEONE_PAVEMENT_Z0)
+    floors += _slab_floors(-38.0, -14.07, NAPOLEONE_PAVEMENT_Z0)
+    # corner fill east to the crossing line (see CROSSING_Z)
+    floors.append({"floor": [-16.0, round(kerb_z(-15.03), 2), -14.07,
+                             round(CROSSING_Z, 2)], "h": SLAB_TOP})
     return floors
 
 
@@ -1253,10 +1321,10 @@ META = {
     # Napoleone pavement: no hero ground paving drawn inside any of them
     "ground_cut": [[[-8.8, 0.0], [13.5, 0.0], [13.5, 4.9], [24.2, 4.9],
                     _pt(24.2, kerb_z(24.2)), _pt(-8.8, kerb_z(-8.8))],
-                   [[-14.7, 0.0], [-8.8, 0.0],
-                    _pt(-8.8, kerb_z(-8.8) + SETTS_OVERHANG),
-                    _pt(-14.7, kerb_z(-14.7) + SETTS_OVERHANG)],
-                   [[-39.3, 0.4], [-14.7, 0.4], _pt(-14.7, kerb_z(-14.7)),
+                   [[-14.07, 0.0], [-8.8, 0.0],
+                    _pt(-8.8, CROSSING_Z),
+                    _pt(-14.07, CROSSING_Z)],
+                   [[-39.3, 0.4], [-14.07, 0.4], _pt(-14.07, CROSSING_Z),
                     _pt(-39.3, kerb_z(-39.3))],
                    # widened 1.5 m past both edges: hero/terrain triangles
                    # from vertices outside the road poked in as grey
@@ -1274,7 +1342,7 @@ META = {
         # the sanpietrini mouth of Via Porcile (full 6.4 m width between the buildings, from
         # the building line) at Corso Cavour asphalt level, below the slabs, running
         # past the slanted kerb; Bar Napoleone's trapezoidal pavement at slab level
-        {"floor": [-14.7, 0.0, -8.8, round(kerb_z(-8.8) + SETTS_OVERHANG, 2)], "h": ROAD_TOP},
+        {"floor": [-14.07, 0.0, -8.8, round(kerb_z(-8.8) + SETTS_OVERHANG, 2)], "h": ROAD_TOP},
     ] + _napoleone_floors() + [
         {"floor": [-45.7, 0.0, -39.3, round(kerb_z(-39.3) + SETTS_OVERHANG, 2)], "h": ROAD_TOP},
         {"floor": [-50.5, 0.0, -45.7, round(kerb_z(-45.7), 2)], "h": SLAB_TOP},  # patterned piazza slab south of Garibaldi
@@ -1290,9 +1358,9 @@ META = {
         # dropped-kerb ramps at the zebra ends, road level up to each slab; a road-level
         # floor under each ramp carves the terrain below it so the walker rides the ramp
         {"floor": [-8.8, 4.9, -7.5, 9.1], "h": -0.26},
-        {"floor": [-16.0, 4.9, -14.7, 9.1], "h": -0.26},
+        {"floor": [-15.37, 4.9, -14.07, 9.1], "h": -0.26},
         {"deck": [-8.8, 4.9, -7.5, 9.1], "y": [-0.26, 0.06], "along": "x"},
-        {"deck": [-16.0, 4.9, -14.7, 9.1], "y": [0.02, -0.26], "along": "x"},
+        {"deck": [-15.37, 4.9, -14.07, 9.1], "y": [0.02, -0.26], "along": "x"},
         {"floor": [-39.3, 4.9, -38.0, 9.1], "h": -0.26},    # Garibaldi dropped-kerb ramp (Napoleone side)
         {"deck": [-39.3, 4.9, -38.0, 9.1], "y": [-0.26, 0.06], "along": "x"},
         # the palazzo itself: exactly the original OSM footprint (osmw1571752587)

@@ -681,9 +681,10 @@ def build() -> Builder:
         bx(soil, -30.4, SLAB + 0.66, pz, 0.42, 0.05, 1.6)
         P.leaf_cards(B, -30.4, SLAB + 1.15, pz, 0.3, 0.45, 0.85, 170, 0.34, int(pz * 11))
     # white wicker low planters along the north side (4.5), tall grey square pots (4.6)
-    # centred x=-15.0 so planter + hedge sit fully on the sidewalk extended to
-    # x=-14.7 (owner 2026-12-13: extend ~0.5 m, aligned with the palazzo,
-    # bushes on the sidewalk; at x=-14.75 they overhung the old x=-15.2 edge)
+    # centred x=-15.0 so planter + hedge sit fully on the sidewalk, whose
+    # north edge now runs on the palazzo corner line x=-14.07 east to the
+    # crossing (owner 2026-12-13: extend it, bushes on the sidewalk, "ancora
+    # piu lungo, in modo che arrivi all'incrocio")
     for pz in (2.2, 4.4, 6.6, 8.8):
         bx(white_wicker, -15.0, SLAB + 0.26, pz, 0.55, 0.52, 1.9)
         P.leaf_cards(B, -15.0, SLAB + 0.85, pz, 0.3, 0.35, 0.9, 130, 0.32, int(pz * 13))
@@ -817,7 +818,7 @@ META = {
         {"box": [-30.05, 0.7, -26.95, 1.45], "top": 2.2},    # white cabinets + counter
         {"box": [-30.4, 9.35, -15.2, 10.05], "top": 1.2},    # banner/hedge planter line (south planters removed)
         {"box": [-30.65, 1.15, -30.15, 7.25], "top": 1.2},  # hedge planters, left/south side of dehors
-        {"box": [-15.3, 1.8, -14.7, 9.9], "top": 0.9},       # white wicker planters, north side, on extended sidewalk
+        {"box": [-15.3, 1.8, -14.07, 9.9], "top": 0.9},      # white wicker planters, north side, on extended sidewalk
         {"box": [-29.0, 13.15, -27.0, 13.65], "top": 0.55},  # stone-block bench between 2nd/3rd ficus
         {"box": [-38.95, 13.34, -38.45, 13.84], "top": 3.0},  # height sign, left corner
     ] + [{"box": [lx - 0.22, lz - 0.22, lx + 0.22, lz + 0.22], "top": 3.2}
