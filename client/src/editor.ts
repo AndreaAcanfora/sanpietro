@@ -5,7 +5,7 @@ import { libraryAsset } from './props';
 import { BASE, worldUrl } from './world';
 import { lampLight, type IslandLamps } from './daynight';
 import type { Ground } from './player';
-import { applyOp, emptyEdits, inverse, type Edits, type Op, type Pose } from './edits';
+import { applyOp, emptyEdits, inverse, napoleoneRoadLamp, type Edits, type Op, type Pose } from './edits';
 import { esc, type Carry, type Sync } from './sync';
 
 /** One movable thing: a library asset (Object3D) or an island street lamp (instance of the lamp InstancedMesh). */
@@ -273,7 +273,8 @@ export class Editor {
   private applyItem(it: Item, removed?: Set<string>) {
     if (it.added) return;
     const p = this.edits.moved[it.key] ?? it.orig;
-    const vis = removed ? !removed.has(it.key) : !this.edits.removed.includes(it.key);
+    const vis = (removed ? !removed.has(it.key) : !this.edits.removed.includes(it.key))
+      && !napoleoneRoadLamp(it.asset, p.x, p.z);
     const sig = `${p.x},${p.y},${p.z},${p.yaw},${vis}`;
     if (this.shown.get(it.key) === sig) return;
     this.setPose(it, p, vis);
@@ -283,11 +284,12 @@ export class Editor {
   private applyAll() {
     const removed = new Set(this.edits.removed);
     for (const it of this.items.values()) this.applyItem(it, removed);
-    const want = new Set(this.edits.added.map((a) => a.id));
+    const added = this.edits.added.filter((a) => !napoleoneRoadLamp(a.asset, a.x, a.z));
+    const want = new Set(added.map((a) => a.id));
     for (const it of [...this.items.values()]) {
       if (it.added && !want.has(it.key)) { this.group.remove(it.obj!); this.items.delete(it.key); }
     }
-    for (const a of this.edits.added) {
+    for (const a of added) {
       const it = this.items.get(a.id);
       if (it) { this.setPose(it, a); continue; }
       const placeholder: Item = { key: a.id, asset: a.asset, added: true, orig: a };

@@ -40,3 +40,16 @@ describe('generated poles in the Corso Cavour carriageway (Napoleone-Partenope)'
     expect(excluded(3454.96, -751.12)).toBe(false);  // generated pole on the pavement
   });
 });
+
+import { napoleoneRoadLamp } from '../src/edits';
+
+describe('lamp poles in the Napoleone scooter bay, any source', () => {
+  it('catches the white pole in the south stall of the owner photo', () => {
+    expect(napoleoneRoadLamp('lamp_lungomare_swan', 3428.3, -680.7)).toBe(true);
+    expect(napoleoneRoadLamp('lamp_double_bell_grey', 3437.1, -700.8)).toBe(true);
+  });
+  it('keeps lamps on the pavement and elsewhere, and non-lamps in the bay', () => {
+    expect(napoleoneRoadLamp('lamp_lungomare_swan', 3415.27, -643)).toBe(false);
+    expect(napoleoneRoadLamp('bench_lungomare', 3428.3, -680.7)).toBe(false);
+  });
+});

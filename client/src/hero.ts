@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { gltfLoader } from './gltf';
 import { BASE, worldUrl } from './world';
+import { napoleoneRoadLamp } from './edits';
 import { hideTriangles, type HideRing } from './buildings';
 import { chain, chamaeropsClump, ficusMicrocarpa, washingtonia, flowerBed, libraryAsset, libraryInstance, pavingMaterial, phoenixPalm } from './props';
 
@@ -549,6 +550,9 @@ export class Heroes {
       // square beds) and the z=-678.8 tree stood in Via Garibaldi's sanpietrini mouth (owner 2026-12-12)
       [3431.35, -702.0], [3429.35, -696.2], [3426.84, -690.4], [3424.36, -684.6], [3422.27, -678.8]];
     for (const h of this.heroes) {
+      // no lamp pole in the Napoleone carriageway/scooter bay, whatever
+      // hero area or old world release it arrives from (owner 2026-12-13)
+      h.props = (h.props ?? []).filter((p) => !p.asset || !napoleoneRoadLamp(p.asset, p.x, p.z));
       h.trees = h.trees.filter((t) => goneTrees.every(([x, z]) => Math.hypot(t.x - x, t.z - z) > 1.5));
     }
     // Bar Napoleone's pavement is now one uniform stone-slab surface at y=1.283 from
