@@ -286,3 +286,57 @@ describe('drawing between the steps', () => {
     expect(Math.abs(Math.abs(car.view().yaw) - Math.PI)).toBeLessThan(0.0011);
   });
 });
+
+describe('handling made to be driven', () => {
+  // a steering key: to full lock in about a third of a second, back a little faster (drive.ts controls)
+  const key = (cur: number, want: number, dt: number) => { const r = want === 0 ? 5 : 3.2; return cur + Math.max(-dt * r, Math.min(dt * r, want - cur)); };
+  const slip = (c: Car) => Math.abs(Math.atan2(c.vy, Math.max(0.1, Math.abs(c.vx))));
+
+  it('holding a steering key at any speed turns as hard as the tyres allow and does not spin', () => {
+    for (const kmh of [40, 70, 100, 130]) {
+      const car = running();
+      run(car, go({ accel: 1 }), flat, () => car.kmh >= kmh);
+      let s = 0, most = 0, g = 0;
+      for (let i = 0; i < 120; i++) { s = key(s, 1, 1 / 60); car.update(1 / 60, go({ accel: 0.5, steer: s }), flat); most = Math.max(most, slip(car)); g = Math.max(g, Math.abs(car.ay) / 9.81); }
+      expect(most, `${kmh} km/h`).toBeLessThan(0.12);           // it was 34 to 68 degrees: round it went
+      expect(g, `${kmh} km/h`).toBeGreaterThan(0.85);           // and it turns hard
+      for (let i = 0; i < 60; i++) { s = key(s, 0, 1 / 60); car.update(1 / 60, go({ accel: 0.5, steer: s }), flat); }
+      expect(Math.abs(car.r), `${kmh} km/h`).toBeLessThan(0.05);  // straight again within a second of letting go
+    }
+  });
+
+  it('a slalom at 80 and hard braking in a bend at 90 keep it pointing where it goes', () => {
+    const car = running();
+    run(car, go({ accel: 1 }), flat, () => car.kmh >= 80);
+    let s = 0, most = 0;
+    for (let i = 0; i < 360; i++) { s = key(s, Math.floor(i / 60) % 2 ? -1 : 1, 1 / 60); car.update(1 / 60, go({ accel: 0.6, steer: s }), flat); most = Math.max(most, slip(car)); }
+    expect(most).toBeLessThan(0.1);
+    const b = running();
+    run(b, go({ accel: 1 }), flat, () => b.kmh >= 90);
+    s = 0; most = 0;
+    for (let i = 0; i < 90; i++) { s = key(s, 0.6, 1 / 60); b.update(1 / 60, go({ brake: i > 20 ? 1 : 0, accel: i > 20 ? 0 : 0.5, steer: s }), flat); most = Math.max(most, slip(b)); }
+    expect(most).toBeLessThan(0.4);                           // a little tail, no spin (it was 80 degrees)
+  });
+
+  it('a handbrake turn swings it round, and it comes straight again when let go', () => {
+    const car = running();
+    run(car, go({ accel: 1 }), flat, () => car.kmh >= 50);
+    const yaw0 = car.yaw;
+    let s = 0;
+    for (let i = 0; i < 42; i++) { s = key(s, 1, 1 / 60); car.update(1 / 60, go({ steer: s, handbrake: true }), flat); }
+    expect(car.yaw - yaw0).toBeGreaterThan(0.8);              // more than 45 degrees in 0.7 s
+    for (let i = 0; i < 90; i++) { s = key(s, 0, 1 / 60); car.update(1 / 60, go({ accel: 0.6, steer: s }), flat); }
+    expect(Math.abs(car.r)).toBeLessThan(0.1);
+    expect(slip(car)).toBeLessThan(0.05);
+  });
+
+  it('the body pitches and rolls on its springs, past where it settles and back', () => {
+    const car = running();
+    run(car, go({ accel: 1 }), flat, () => car.kmh >= 60);
+    let peak = 0;
+    for (let i = 0; i < 90; i++) { car.update(1 / 60, go({ brake: 1 }), flat); peak = Math.min(peak, car.leanPitch); }
+    expect(peak).toBeLessThan(-0.04);                         // nose down braking
+    run(car, NO_CONTROLS, flat, () => false, 2);
+    expect(Math.abs(car.leanPitch)).toBeLessThan(0.01);       // and level again, stopped
+  });
+});

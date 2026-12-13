@@ -63,11 +63,11 @@ export interface CarWorld {
 /** where the car is drawn: its pose between the last two physics steps (Car.view) */
 export interface CarView {
   x: number; y: number; z: number; yaw: number;
-  slopePitch: number; slopeRoll: number; leanPitch: number; leanRoll: number; lean: number;
+  slopePitch: number; slopeRoll: number; leanPitch: number; leanRoll: number; lean: number; heave: number;
   /** the car's middle (the model's origin) */
   cx: number; cz: number;
 }
-const POSE_KEYS = ['x', 'y', 'z', 'yaw', 'slopePitch', 'slopeRoll', 'leanPitch', 'leanRoll', 'lean'] as const;
+const POSE_KEYS = ['x', 'y', 'z', 'yaw', 'slopePitch', 'slopeRoll', 'leanPitch', 'leanRoll', 'lean', 'heave'] as const;
 
 export const G = 9.81;
 const H = 1 / 120;              // physics step, s
@@ -82,6 +82,16 @@ const REVERSE_RATIO = 3.55;
 const CG_HEIGHT = 0.52;
 const STEP_MAX = 0.3;            // the highest step the wheels climb (m)
 const MAX_STEER = 0.6;           // wheel lock at a standstill, rad (34 degrees)
+// Handling of a car (not a two-wheeler) made to be driven, as in a driving game rather than a simulator: measured
+// before, holding a steering key for two seconds spun the car round at any speed from 40 km/h, a slalom at 80 spun it,
+// and braking hard in a bend left it sideways (slip angles of 34 to 80 degrees). Now it turns as hard as its tyres
+// allow and stays pointing where it goes; the handbrake still throws the tail out, and the assists let it come back.
+const TURN_LIMIT = 0.95;         // at speed, full lock is the steering angle of a turn at this many g...
+const PEAK_SLIP = 0.11;          // ...plus about the front tyres' peak slip angle (rad)
+const REAR_GRIP = 1.25;          // the rear tyres grip this much more than the front: the car understeers, it does not spin
+const ESC = 9;                   // yaw rate beyond what the steering and the tyres ask for, taken out at this rate (1/s)
+const COUNTER = 0.6;             // the front wheels steer into a slide by this much of the body's slip angle...
+const COUNTER_MAX = 0.22;        // ...at most (rad), as a driver's hands would (and a real car's self-aligning wheel)
 const LEAN_MAX = 0.8;            // a two-wheeler leans at most this much into a turn, rad (46 degrees)
 const TURN_G = 0.9;              // and turns at most this hard, in g (leant over by about 42 degrees)
 
@@ -137,6 +147,10 @@ export class Car {
   wet = 0; sunk = false;
   /** the slope under the car (rad, nose up; left side up) and the body's lean on its springs (visual) */
   slopePitch = 0; slopeRoll = 0; leanPitch = 0; leanRoll = 0;
+  /** the body up (+) or down on its springs, over the wheels (m, visual: bumps, landings) */
+  heave = 0;
+  /** how fast the body's pitch, roll and heave change (their springs) */
+  private pitchV = 0; private rollV = 0; private heaveV = 0;
   /** rolling angle of the front and rear wheels (rad) */
   spinF = 0; spinR = 0;
   /** a two-wheeler's lean into the turn (rad, + to the left) */
@@ -145,7 +159,7 @@ export class Car {
   ax = 0; ay = 0;
   private acc = 0;
   /** the pose at the start of the last step, and how far the clock is past that step (0..1 of a step): for view() */
-  private before: CarView = { x: 0, y: 0, z: 0, yaw: 0, slopePitch: 0, slopeRoll: 0, leanPitch: 0, leanRoll: 0, lean: 0, cx: 0, cz: 0 };
+  private before: CarView = { x: 0, y: 0, z: 0, yaw: 0, slopePitch: 0, slopeRoll: 0, leanPitch: 0, leanRoll: 0, lean: 0, heave: 0, cx: 0, cz: 0 };
   private alpha = 1;
   private drawn: CarView = { ...this.before };
   private reverseHold = 0;
@@ -169,7 +183,7 @@ export class Car {
 
   /** put the car's middle (the model's origin) at (x, z) facing yaw, on the ground, still */
   place(x: number, z: number, yaw: number, world: CarWorld) {
-    Object.assign(this, { yaw, vx: 0, vy: 0, r: 0, vUp: 0, steer: 0, airborne: false });
+    Object.assign(this, { yaw, vx: 0, vy: 0, r: 0, vUp: 0, steer: 0, airborne: false, leanPitch: 0, leanRoll: 0, heave: 0, pitchV: 0, rollV: 0, heaveV: 0 });
     this.setCentre(x, z);
     const g = this.wheels(world);
     this.wheelGround = g;
@@ -264,7 +278,17 @@ export class Car {
     let lock = Math.max(0.1, MAX_STEER / (1 + (speed / 17) ** 2));
     // a two-wheeler is turned by leaning it: past walking pace no tighter than the tyres hold leant over (TURN_G)
     if (s.bike && speed > 1) lock = Math.min(lock, Math.atan((s.wheelbase * TURN_G * G) / (speed * speed)));
-    const want = c.steer * lock;
+    // a car: no more lock than the tightest turn its tyres hold at this speed, so full lock turns hard and does not
+    // slide (the same angle at a standstill: MAX_STEER)
+    else if (!s.bike) lock = Math.min(MAX_STEER, Math.max(0.09, Math.atan((s.wheelbase * TURN_LIMIT * G) / Math.max(speed * speed, 1e-3)) + PEAK_SLIP));
+    // and its front wheels steer into a slide, as the driver's hands would: the body's slip angle past a few degrees
+    let counter = 0;
+    if (!s.bike && speed > 4 && !this.airborne && !c.handbrake) {
+      const beta = Math.atan2(this.vy, Math.abs(this.vx));
+      const over = Math.sign(beta) * Math.max(0, Math.abs(beta) - 0.05);
+      counter = Math.max(-COUNTER_MAX, Math.min(COUNTER_MAX, over * COUNTER)) * (this.vx < 0 ? -1 : 1);
+    }
+    const want = c.steer * lock + counter;
     const rate = (Math.abs(want) < Math.abs(this.steer) ? 3.2 : 2.0) * (1 / (1 + speed / 30));
     this.steer += Math.max(-rate * H, Math.min(rate * H, want - this.steer));
     // ---- engine and gearbox
@@ -317,7 +341,7 @@ export class Car {
     const rLong = this.vx, rLat = vry;
     const slip = (lat: number, long: number) => Math.atan2(lat, Math.max(Math.abs(long), 2));
     const aF = slip(fLat, fLong), aR = slip(rLat, rLong);
-    const gripF = MU * fzF, gripR = MU * fzR;
+    const gripF = MU * fzF, gripR = MU * fzR * (s.bike ? 1 : REAR_GRIP);
     // brakes: 70 % front, with ABS (each axle at most 92 % of its grip, so it keeps steering)
     const total = brake * 1.05 * m * G;
     let bF = total * 0.7, bR = total * 0.3;
@@ -362,6 +386,14 @@ export class Car {
     this.vx += (axb + this.vy * this.r) * H;
     this.vy += (ayb - this.vx * this.r) * H;
     this.r += (Mz / this.iz) * H;
+    // stability (a car, on the ground, the handbrake off): a yaw rate beyond what the steering asks, and beyond what the
+    // tyres can hold at this speed, is taken out (the spin that braking in a bend or a quick flick started)
+    if (!s.bike && ground && !c.handbrake && speed > 3) {
+      const ask = (this.vx * Math.tan(this.steer)) / s.wheelbase, most = (MU * G) / speed;
+      const target = Math.max(-most, Math.min(most, ask));
+      const excess = this.r - target;
+      if (excess * this.r > 0) this.r -= excess * Math.min(1, H * ESC);
+    }
     this.ax += (axb - this.ax) * Math.min(1, H * 12);
     this.ay += (ayb - this.ay) * Math.min(1, H * 12);
     // slow: blend into rolling without slip (the tyre model is stiff there)
@@ -397,6 +429,7 @@ export class Car {
       this.y += this.vUp * H;
       if (this.y <= target) {
         if (this.vUp < -2.5) { this.impact = -this.vUp; this.impactT = 0; this.impactAt = this.centre(); }
+        this.heaveV += this.vUp * 0.5;                     // the springs take the landing: the body sinks, comes back
         this.y = target; this.vUp = 0; this.airborne = false;
       }
     } else {
@@ -405,8 +438,11 @@ export class Car {
         this.airborne = true;
         this.y = free; this.vUp -= G * H;
       } else {
+        const was = this.vUp;
         this.vUp += ((target - prevGround) / H - this.vUp) * 0.5;
         this.y = target;
+        // a bump pushes the wheels up faster than the body follows: the body dips and rises on its springs
+        this.heaveV -= (this.vUp - was) * 0.35;
       }
     }
     this.wheelGround = g;
@@ -434,10 +470,17 @@ export class Car {
       const want = ground ? Math.max(-LEAN_MAX, Math.min(LEAN_MAX, Math.atan2(this.vx * this.r, G))) : this.lean * 0.98;
       this.lean += (want - this.lean) * Math.min(1, H * 9);
     }
-    // the body leans on its springs: nose down braking, up accelerating, outwards in turns
-    const k = Math.min(1, H * 7);
-    this.leanPitch += (Math.max(-0.05, Math.min(0.05, this.ax * 0.006)) - this.leanPitch) * k;
-    this.leanRoll += (Math.max(-0.06, Math.min(0.06, -this.ay * 0.007)) - this.leanRoll) * k;
+    // the body on its springs: nose down braking, up accelerating, outwards in turns, with the little overshoot and the
+    // settling of a body with weight (pitch about 1.4 Hz, roll 1.3, heave 1.9, under-damped), where it used to follow
+    // the accelerations stiffly; a two-wheeler's roll is its lean
+    const spring = (x: number, v: number, to: number, w: number, z: number) => v + (w * w * (to - x) - 2 * z * w * v) * H;
+    this.pitchV = spring(this.leanPitch, this.pitchV, Math.max(-0.07, Math.min(0.07, this.ax * 0.008)), 9, 0.45);
+    this.rollV = spring(this.leanRoll, this.rollV, rwd ? 0 : Math.max(-0.09, Math.min(0.09, -this.ay * 0.0085)), 8, 0.4);
+    this.heaveV = spring(this.heave, this.heaveV, 0, 12, 0.45);
+    this.leanPitch += this.pitchV * H; this.leanRoll += this.rollV * H; this.heave += this.heaveV * H;
+    this.leanPitch = Math.max(-0.09, Math.min(0.09, this.leanPitch));
+    this.leanRoll = Math.max(-0.11, Math.min(0.11, this.leanRoll));
+    if (Math.abs(this.heave) > 0.09) { this.heave = Math.sign(this.heave) * 0.09; this.heaveV *= -0.3; }
   }
 
   /** impulse at a contact point with normal (nx, nz) (world, pointing out of the obstacle) */
