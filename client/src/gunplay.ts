@@ -108,8 +108,9 @@ export class Gunplay {
   private sinceHurt = Infinity;
   private btns: Partial<Record<'fire' | 'aim' | 'reload', HTMLButtonElement>> = {};
   // first person: the pistol drawn over the view
-  private vmScene = new THREE.Scene();
-  private vmCam = new THREE.PerspectiveCamera(60, 1, 0.01, 10);
+  /** drawn over the view after the scene (drawViewModel); its shaders are compiled ahead too (warmup.ts) */
+  readonly vmScene = new THREE.Scene();
+  readonly vmCam = new THREE.PerspectiveCamera(60, 1, 0.01, 10);
   private vm = pistol();
   private vmLight = new THREE.HemisphereLight(0xffffff, 0x556677, 2.2);
   private vmKick = 0;
@@ -117,7 +118,13 @@ export class Gunplay {
   constructor(private d: GunplayDeps) {
     this.vmScene.add(this.vmLight, this.vm);
     const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(1, 2, 1); this.vmScene.add(sun);
-    this.vm.traverse((o) => { o.castShadow = false; });
+    // materials of its own: the pistols in the other players' hands share pistol()'s, and the same material drawn
+    // under two scenes' lights in one frame had its shader picked again twice a frame
+    this.vm.traverse((o) => {
+      o.castShadow = false;
+      const m = o as THREE.Mesh;
+      if (m.isMesh) m.material = (m.material as THREE.Material).clone();
+    });
     this.makeUi();
     addEventListener('mousedown', (e) => {
       if ((e.target as HTMLElement | null)?.closest?.('#interior-prompt, #exercise-hud')) return;   // prompt press = interact, never a repetition

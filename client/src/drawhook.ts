@@ -11,6 +11,11 @@ const watches = new Set<Watch>();
 let watched: THREE.Scene | undefined;
 const plain = THREE.Object3D.prototype.onBeforeRender;
 
+/** show a material to the watchers before it is drawn, as its first draw would (warmup.ts compiles ahead of it) */
+export function see(m: THREE.Material) {
+  for (const w of watches) w(m);
+}
+
 export function onDraw(scene: THREE.Scene, fn: Watch): () => void {
   watched = scene;
   watches.add(fn);
