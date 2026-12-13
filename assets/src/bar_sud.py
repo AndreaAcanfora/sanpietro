@@ -8,8 +8,8 @@ pergola attached to the facade, then a clear pedestrian lane people walk
 through, then two separate front tendoni in front of the planter row
 towards the piazza (dark-brown aluminium
 posts/beams, cream louvre roofs with warm LED strips and a colour LED edge,
-beige roller screen on the front pergola's north end, translucent brown
-screens on its lane side), corten planters with shrubs, banana + papaya +
+beige roller screens closing both front tendoni on the piazza side, open
+on the lane side), corten planters with shrubs, banana + papaya +
 poinsettia in grey planters, grey square tables with grey moulded chairs,
 two round pale-wood tables with white chairs, rattan chairs in the north bay,
 two pyramid glass patio heaters, wine barrels, wire high stools, stacked-stone
@@ -182,7 +182,6 @@ def build() -> Builder:
     frame = M("sud_frame", "#4a3a32", 0.5, 0.35)
     louvre = M("sud_louvre", "#e6ddc8", 0.6)
     screen = TM("sud_screen", screen_texture(), 0.9)
-    screen_brown = M("sud_screen_brown", "#8a7358", 0.9)
     corten = M("sud_corten", "#5a4034", 0.8)
     grey_pot = M("sud_pot_grey", "#7a766e", 0.85)
     soil = M("sud_soil", "#4c4238", 1.0)
@@ -213,6 +212,39 @@ def build() -> Builder:
     def quad(name, p0, p1, p2, p3, uv=((0, 0), (1, 0), (1, 1), (0, 1))):
         B.quad(name, p0, p1, p2, p3, uv=uv)
 
+    def add_final(name, mesh):
+        """Add a mesh authored in final footprint coordinates: pre-apply
+        the inverse of the facade mapping applied at the end of build(),
+        so it lands exactly where authored (side walls on FOOT edges)."""
+        mesh.apply_translation((-MAP_S[0], 0, -MAP_S[1]))
+        mesh.apply_transform(trimesh.transformations.rotation_matrix(-MAP_THETA, [0, 1, 0]))
+        mesh.apply_translation((-66.0, 0, FRONT_Z))
+        B.add(name, mesh)
+
+    def quad_final(name, p0, p1, p2, p3):
+        me = trimesh.Trimesh(np.array([p0, p1, p2, p3], float),
+                             np.array([(0, 1, 2), (0, 2, 3)]), process=False)
+        add_final(name, me)
+
+    def bx_final(name, cx, cy, cz, sx, sy, sz, yaw=0.0):
+        m = box(sx, sy, sz, (cx, cy, cz))
+        if yaw:
+            m.apply_transform(trimesh.transformations.rotation_matrix(yaw, [0, 1, 0], [cx, cy, cz]))
+        add_final(name, m)
+
+    _centroid = (sum(q[0] for q in FOOT) / len(FOOT), sum(q[1] for q in FOOT) / len(FOOT))
+
+    def edge_frame(a, b):
+        """Unit direction a->b and outward normal of that footprint edge."""
+        ux, uz = b[0] - a[0], b[1] - a[1]
+        ln = math.hypot(ux, uz)
+        ux, uz = ux / ln, uz / ln
+        nx, nz = uz, -ux
+        mx, mz = (a[0] + b[0]) / 2 - _centroid[0], (a[1] + b[1]) / 2 - _centroid[1]
+        if nx * mx + nz * mz < 0:
+            nx, nz = -nx, -nz
+        return (ux, uz), (nx, nz), ln
+
     # ------------------------------------------------------------ palazzo body
     body = trimesh.creation.extrude_polygon(Polygon(FOOT), EAVE + 0.6)
     body.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [1, 0, 0]))
@@ -222,13 +254,23 @@ def build() -> Builder:
     quad(facade, (-66, -0.4, FRONT_Z + 0.03), (-47, -0.4, FRONT_Z + 0.03),
          (-47, EAVE, FRONT_Z + 0.03), (-66, EAVE, FRONT_Z + 0.03),
          uv=((0, 0), (6, 0), (6, 3.6), (0, 3.6)))
-    for sx, nm in ((-47.0, pink_side), (-66.0, pink_side)):
-        quad(nm, (sx + (0.03 if sx < -60 else -0.03), -0.4, -22), (sx + (0.03 if sx < -60 else -0.03), -0.4, FRONT_Z),
-             (sx + (0.03 if sx < -60 else -0.03), EAVE, FRONT_Z), (sx + (0.03 if sx < -60 else -0.03), EAVE, -22))
+    # Side skins follow the original footprint edges exactly (owner
+    # 2026-12-14: the old rectangular side skin stood proud of the
+    # diagonal north wall as a pink half-wall fragment in the street).
+    for i in range(1, len(FOOT)):
+        a, b = FOOT[i], FOOT[(i + 1) % len(FOOT)]
+        _u, n, _ln = edge_frame(a, b)
+        quad_final(pink_side,
+                   (a[0] + n[0] * 0.03, -0.4, a[1] + n[1] * 0.03),
+                   (b[0] + n[0] * 0.03, -0.4, b[1] + n[1] * 0.03),
+                   (b[0] + n[0] * 0.03, EAVE, b[1] + n[1] * 0.03),
+                   (a[0] + n[0] * 0.03, EAVE, a[1] + n[1] * 0.03))
     for fy in (3.7, 7.05, 10.35):
         bx(trim, -56.5, fy, FRONT_Z + 0.1, 19.3, 0.2, 0.24)
-        bx(trim, -46.9, fy, -15.5, 0.24, 0.2, 13.3)
-        bx(trim, -66.1, fy, -15.5, 0.24, 0.2, 13.3)
+        for a, b in ((FOOT[1], FOOT[2]), (FOOT[7], FOOT[0])):
+            u, n, ln = edge_frame(a, b)
+            mx, mz = (a[0] + b[0]) / 2 + n[0] * 0.08, (a[1] + b[1]) / 2 + n[1] * 0.08
+            bx_final(trim, mx, fy, mz, ln, 0.2, 0.24, yaw=math.atan2(-u[1], u[0]))
     bx(trim, -56.5, EAVE - 0.2, FRONT_Z + 0.16, 19.5, 0.26, 0.4)
     for k in range(62):
         bx(trim, -65.8 + k * 0.31, EAVE - 0.48, FRONT_Z + 0.12, 0.15, 0.28, 0.3)
@@ -314,15 +356,23 @@ def build() -> Builder:
     for fi, cy in enumerate(FLOORS):
         for bi, cx in enumerate(BAYS_X):
             window_front(cx, cy, states[fi][bi], balcony=(fi == 0))
-    # side walls: 2 windows per floor each
-    for sx, sgn in ((-46.95, 1), (-66.05, -1)):
+    # side walls: 2 windows per floor each, on the footprint edges
+    # (north edge FOOT[1]->FOOT[2], south edge FOOT[7]->FOOT[0])
+    for a, b, dists in ((FOOT[1], FOOT[2], (3.5, 9.5)),
+                        (FOOT[0], FOOT[7], (3.5, 8.0))):
+        u, n, _ln = edge_frame(a, b)
+        yaw = math.atan2(-u[1], u[0])
         for cy in FLOORS:
-            for cz in (-12.5, -18.5):
-                bx(trim, sx, cy + 1.0, cz, 0.18, 0.15, 1.3)
-                bx(dark, sx, cy, cz, 0.1, 1.9, 1.1)
-                bx(glass, sx + sgn * 0.04, cy, cz, 0.05, 1.75, 0.95)
-                bx(shutter, sx + sgn * 0.06, cy, cz - 0.85, 0.05, 1.9, 0.55)
-                bx(shutter, sx + sgn * 0.06, cy, cz + 0.85, 0.05, 1.9, 0.55)
+            for d in dists:
+                cx, cz = a[0] + u[0] * d + n[0] * 0.06, a[1] + u[1] * d + n[1] * 0.06
+                bx_final(trim, cx, cy + 1.0, cz, 1.3, 0.15, 0.18, yaw=yaw)
+                bx_final(dark, cx, cy, cz, 1.1, 1.9, 0.1, yaw=yaw)
+                gx, gz = cx + n[0] * 0.04, cz + n[1] * 0.04
+                bx_final(glass, gx, cy, gz, 0.95, 1.75, 0.05, yaw=yaw)
+                for sgn in (-1, 1):
+                    hx = cx + u[0] * 0.85 * sgn + n[0] * 0.06
+                    hz = cz + u[1] * 0.85 * sgn + n[1] * 0.06
+                    bx_final(shutter, hx, cy, hz, 0.55, 1.9, 0.05, yaw=yaw)
 
     # ------------------------------------------------------------ ground-floor bar
     bx(pink, -56.5, 1.75, FRONT_Z + 0.07, 19.0, 3.5, 0.14)
@@ -383,26 +433,14 @@ def build() -> Builder:
         pergola(_x0, _x1, _z0, _z1, _posts,
                 colour_edge=(_name != "attached"),
                 back_posts=(_name != "attached"))
-    # beige roller screen on its north end (video f01/f03), planters outside
-    quad(screen, (FPERG_X[1] - 0.05, 0.05, FPERG_Z[1] - 0.25),
-         (FPERG_X[1] - 0.05, 0.05, FPERG_Z[0] + 0.25),
-         (FPERG_X[1] - 0.05, 3.05, FPERG_Z[0] + 0.25),
-         (FPERG_X[1] - 0.05, 3.05, FPERG_Z[1] - 0.25),
-         uv=((0, 0), (3.4, 0), (3.4, 1), (0, 1)))
-    bx(frame, FPERG_X[1] - 0.05, 3.1, (FPERG_Z[0] + FPERG_Z[1]) / 2,
-       0.14, 0.14, FPERG_Z[1] - FPERG_Z[0] - 0.3)
-    quad(screen, (FPERG_UNITS[1][0] + 0.1, 0.05, FPERG_Z[1] - 0.05),
-         (FPERG_UNITS[1][1] - 0.1, 0.05, FPERG_Z[1] - 0.05),
-         (FPERG_UNITS[1][1] - 0.1, 3.0, FPERG_Z[1] - 0.05),
-         (FPERG_UNITS[1][0] + 0.1, 3.0, FPERG_Z[1] - 0.05),
-         uv=((0, 0), (5.6, 0), (5.6, 1), (0, 1)))
-    # translucent brown screens on the lane side, southern bays (video f24);
-    # the piazza side stays open
-    for sx0, sx1 in ((FPERG_UNITS[0][0] + 0.12, FPERG_UNITS[0][1] - 0.12),
-                     (FPERG_UNITS[1][0] + 0.12, FPERG_UNITS[1][1] - 0.12)):
-        quad(screen_brown, (sx0, 0.05, FPERG_Z[0] + 0.05),
-             (sx1, 0.05, FPERG_Z[0] + 0.05), (sx1, 3.0, FPERG_Z[0] + 0.05),
-             (sx0, 3.0, FPERG_Z[0] + 0.05))
+    # Both front tendoni are closed with beige roller screens on the
+    # piazza side and open on the lane side (owner, 13 December 2026).
+    for sx0, sx1 in FPERG_UNITS:
+        quad(screen, (sx0 + 0.1, 0.05, FPERG_Z[1] - 0.05),
+             (sx1 - 0.1, 0.05, FPERG_Z[1] - 0.05),
+             (sx1 - 0.1, 3.0, FPERG_Z[1] - 0.05),
+             (sx0 + 0.1, 3.0, FPERG_Z[1] - 0.05),
+             uv=((0, 0), (5.6, 0), (5.6, 1), (0, 1)))
     # white squiggle light on the front pergola's north-east post (video)
     pts = [(FPERG_UNITS[0][1] + 0.13, 2.5 - k * 0.16, FPERG_Z[0] + 0.02) for k in range(10)]
     pts = [(q[0] + 0.07 * math.sin(k * 2.2), q[1], q[2]) for k, q in enumerate(pts)]
@@ -606,9 +644,8 @@ for _name, _x0, _x1, _z0, _z1, _posts in TENDONI:
         for _pz in (_z0 + 0.12, _z1 - 0.12):
             COLLIDE.append(_box_poly(_px - 0.14, _pz - 0.14, _px + 0.14, _pz + 0.14, 3.4))
 COLLIDE += [
-    _box_poly(FPERG_X[1] - 0.25, FPERG_Z[0], FPERG_X[1] + 0.2, FPERG_Z[1], 3.1),  # north screen
-    _box_poly(FPERG_UNITS[0][0], FPERG_Z[0] - 0.15, FPERG_UNITS[0][1], FPERG_Z[0] + 0.2, 3.0),  # lane screens
-    _box_poly(FPERG_UNITS[1][0], FPERG_Z[0] - 0.15, FPERG_UNITS[1][1], FPERG_Z[0] + 0.2, 3.0),
+    _box_poly(FPERG_UNITS[0][0], FPERG_Z[1] - 0.2, FPERG_UNITS[0][1], FPERG_Z[1] + 0.15, 3.0),  # piazza screens
+    _box_poly(FPERG_UNITS[1][0], FPERG_Z[1] - 0.2, FPERG_UNITS[1][1], FPERG_Z[1] + 0.15, 3.0),
     _box_poly(-60.8, 3.05, -47.6, 3.85, 0.62),                   # front planter row
     _box_poly(-52.9, -4.45, -47.9, -3.65, 0.62),                 # attached lane-edge planters
     _box_poly(-46.5, -0.1, -45.6, 2.1, 2.35),                    # heaters outside north end
