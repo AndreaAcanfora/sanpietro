@@ -1273,9 +1273,10 @@ async function main() {
     nav?.update(dt, t);
     character.update(dt);
     boatDrive?.update(dt);
-    fleet.update(dt, player.pos.x, player.pos.z);
+    fleet.update(dt, camera.position.x, camera.position.z, camera.position.y);
     editor.update();
     lampLights.update(dt, editor, player.pos.x, player.pos.z, community.lights);
+    { const v = (topCam ?? camera).position; islandLamps.update(v.x, v.y, v.z); }   // by distance (daynight.ts pickLamps)
     others.update(dt, player.pos.x, player.pos.z);
     npcs.update(dt, player.pos.x, player.pos.z);
     race.update(dt);
