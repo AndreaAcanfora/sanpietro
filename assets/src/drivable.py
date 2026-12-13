@@ -40,6 +40,7 @@ from houses import Builder, mat  # noqa: E402
 
 OUT = Path(__file__).resolve().parent.parent / "cars"
 INSET = 0.03            # inner skin, metres inside the body
+SEAT_SINK = 0.14        # how much lower a low car's seats are
 EPS = 1e-6
 
 # car frame of cars.py (x forward, y up, z right) -> game frame (x right, y up, z backward)
@@ -67,6 +68,9 @@ ENGINES = {
                   final=4.2, redline=6100),
     "crossover": dict(mass=1350, torque=190, torque_rpm=2200, power=88, gears=[3.909, 2.238, 1.444, 1.029, 0.767],
                       final=3.833, redline=6000),
+    # a six-cylinder sports coupé: rear-wheel drive, the weight even on the axles, six gears, revving to 7,400
+    "sportiva": dict(mass=1320, torque=330, torque_rpm=4600, power=210, gears=[3.82, 2.36, 1.69, 1.31, 1.0, 0.82],
+                     final=3.62, redline=7400, cylinders=6, drive="rear", weight_front=0.5),
 }
 
 
@@ -174,7 +178,9 @@ def interior(kind: str, body, parts: Parts) -> dict:
     # the dashboard's back face 41 cm behind the windscreen's base, the steering wheel 12 cm out of it, the hip 47 cm
     # behind the wheel, the backrest 13 cm behind the hip
     x_wheel = X(s.ws + 0.41) - 0.12
-    hip = np.array([x_wheel - 0.47, floor + 0.36, -seat_z])
+    # a low car (the coupé) seats its driver lower: the hip 14 cm down, the seats with it
+    sink = SEAT_SINK if s.H < 1.4 else 0.0
+    hip = np.array([x_wheel - 0.47, floor + 0.36 - sink, -seat_z])
     d_back = s.L / 2 - (hip[0] - 0.13)
 
     def box(node, material, c, size, rot=None):
@@ -186,11 +192,11 @@ def interior(kind: str, body, parts: Parts) -> dict:
 
     tilt = lambda deg: trimesh.transformations.rotation_matrix(math.radians(deg), (0, 0, 1))
     for z in (-seat_z, seat_z):
-        box("body", "car_seat", (X(d_back) + 0.25, floor + 0.24, z), (0.5, 0.12, 0.48))          # cushion
-        box("body", "car_seat", (X(d_back) - 0.02, floor + 0.58, z), (0.1, 0.62, 0.48), tilt(14))   # backrest
-        box("body", "car_seat", (X(d_back) - 0.1, floor + 0.96, z), (0.08, 0.16, 0.26), tilt(10))   # headrest
-        box("body", "car_seat", (X(d_back) + 0.22, floor + 0.1, z), (0.42, 0.18, 0.36))           # base
-    if kind != "micro":
+        box("body", "car_seat", (X(d_back) + 0.25, floor + 0.24 - sink, z), (0.5, 0.12, 0.48))          # cushion
+        box("body", "car_seat", (X(d_back) - 0.02, floor + 0.58 - sink, z), (0.1, 0.62, 0.48), tilt(14))   # backrest
+        box("body", "car_seat", (X(d_back) - 0.1, floor + 0.96 - sink, z), (0.08, 0.16, 0.26), tilt(10))   # headrest
+        box("body", "car_seat", (X(d_back) + 0.22, floor + 0.1 - sink * 0.6, z), (0.42, 0.18 - sink * 0.8, 0.36))  # base
+    if kind not in ("micro", "sportiva"):                # two-seaters: no rear bench
         d_rear = d_back + 0.78
         wb_ = 2 * (seat_z + 0.2)
         box("body", "car_seat", (X(d_rear) + 0.22, floor + 0.2, 0), (0.46, 0.14, wb_))
@@ -334,7 +340,7 @@ def build(kind: str):
         "wheel_radius": s.r, "clearance": s.clear, **e,
         "wheels": {n: game(c) for n, c in wheels.items()},
         "seat": game(hip),                                   # the driver's hip joint
-        "eye": game(hip + np.array([-0.1, 0.7, 0.0])),       # the driver's eyes
+        "eye": game(hip + np.array([-0.1, 0.7 - (0.04 if s.H < 1.4 else 0.0), 0.0])),   # the driver's eyes (reclined in the coupé)
         "stand": game([body.x(inf["d_b"]) + 0.2, 0.0, -(s.W / 2 + 0.55)]),   # where one stands to open the door
         "handle": game([body.x(inf["d_b"]) + 0.205, float(body.glasshouse(inf["d_b"])[3]) - 0.072, -(s.W / 2 + 0.02)]),
         "hinge": game(hinge),

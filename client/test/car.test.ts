@@ -40,8 +40,8 @@ describe('engine and tyres', () => {
 });
 
 describe('driving on the flat', () => {
-  it('every class reaches 100 km/h in 9 to 18 s, changing up through the gears', () => {
-    for (const kind of Object.keys(specs).filter((k) => !specs[k].bike)) {
+  it('every class of the streets reaches 100 km/h in 9 to 18 s, changing up through the gears', () => {
+    for (const kind of Object.keys(specs).filter((k) => !specs[k].bike && specs[k].drive !== 'rear')) {   // the race coupé: below
       const car = running(kind);
       const t = run(car, go({ accel: 1 }), flat, () => car.kmh >= 100);
       expect(t, kind).toBeGreaterThan(8);
@@ -338,5 +338,43 @@ describe('handling made to be driven', () => {
     expect(peak).toBeLessThan(-0.04);                         // nose down braking
     run(car, NO_CONTROLS, flat, () => false, 2);
     expect(Math.abs(car.leanPitch)).toBeLessThan(0.01);       // and level again, stopped
+  });
+});
+
+describe('the race coupé', () => {
+  const coupe = () => running('sportiva');
+  it('drives its rear wheels, launches without smoking them, and is much quicker than a city car', () => {
+    expect(specs.sportiva.drive).toBe('rear');
+    const car = coupe();
+    let spun = 0;
+    const t = run(car, go({ accel: 1 }), flat, () => { if (car.spin) spun++; return car.kmh >= 100; });
+    expect(spun).toBe(0);                                      // traction control
+    const city = running();
+    expect(t).toBeLessThan(run(city, go({ accel: 1 }), flat, () => city.kmh >= 100) * 0.6);
+    expect(t).toBeLessThan(6);
+  });
+
+  it('holds a full lock at speed, lets the tail out a little under power, and comes back', () => {
+    for (const kmh of [70, 110]) {
+      const car = coupe();
+      run(car, go({ accel: 1 }), flat, () => car.kmh >= kmh);
+      let s = 0, most = 0;
+      for (let i = 0; i < 120; i++) { s = Math.min(1, s + 3.2 / 60); car.update(1 / 60, go({ accel: 0.5, steer: s }), flat); most = Math.max(most, Math.abs(Math.atan2(car.vy, Math.max(0.1, car.vx)))); }
+      expect(most, `${kmh} km/h`).toBeLessThan(0.15);
+    }
+    const car = coupe();
+    run(car, go({ accel: 1 }), flat, () => car.kmh >= 40);
+    let s = 0, most = 0;
+    for (let i = 0; i < 150; i++) { s = Math.min(1, s + 3.2 / 60); car.update(1 / 60, go({ accel: 1, steer: s }), flat); most = Math.max(most, Math.abs(Math.atan2(car.vy, Math.max(0.1, Math.abs(car.vx))))); }
+    expect(most).toBeGreaterThan(0.05);                        // the tail steps out on the throttle...
+    expect(most).toBeLessThan(0.3);                            // ...and the car does not spin
+    for (let i = 0; i < 120; i++) { s = Math.max(0, s - 5 / 60); car.update(1 / 60, go({ accel: 0.5, steer: s }), flat); }
+    expect(Math.abs(car.r)).toBeLessThan(0.08);
+  });
+
+  it('carries its weight evenly (front-wheel-drive cars keep 60 % in front)', () => {
+    const c = coupe(), t = running();
+    expect(c.a / c.spec.wheelbase).toBeCloseTo(0.5, 6);
+    expect(t.a / t.spec.wheelbase).toBeCloseTo(0.4, 6);
   });
 });

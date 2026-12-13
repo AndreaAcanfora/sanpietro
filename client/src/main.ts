@@ -354,6 +354,7 @@ async function main() {
   fleet.ground = (x, z, y) => terrain.floorAt(x, z, y);
   scene.add(fleet.group);
   void fleet.init().catch((e) => console.warn('cars', e));
+  fleet.preload('sportiva');                 // Paolino's race coupé, lent at a race's start (car/drive.ts raceStart)
   // object editor (E / ✎) and the warm lights of the nearest lamps
   const editor = new Editor(scene, terrain, daynight.lamps, islandLamps, coarse);
   editorRef = editor;

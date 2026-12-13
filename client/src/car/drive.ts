@@ -55,6 +55,9 @@ export function gyroSteer(ax: number, ay: number, angle: number): number {
   return Math.max(-1, Math.min(1, -s)) || 0;   // sign checked on a real phone: tilt right must steer right
 }
 
+/** Paolino's car for the races (assets/src/cars.py 'sportiva'): parked nowhere, lent at the start */
+const RACE_CAR = 'sportiva', RACE_COLOUR = '#c1121f';
+
 /** the race's ghost car: pale blue glass, seen through, casting nothing */
 const GHOST = new THREE.MeshBasicMaterial({ color: 0x8fd3ff, transparent: true, opacity: 0.3, depthWrite: false });
 
@@ -142,6 +145,8 @@ export class Driving {
   private camYaw = 0; private orbit = 0; private orbitPitch = -0.12; private lastYaw = 0; private lastPitch = 0; private lookT = 99;
   /** the camera behind the car while driving (chase.ts) */
   private chase = new ChaseCam();
+  /** Paolino's coupé lent to us (one per player: other players see it by this id) */
+  private raceCarId = `paolino_${Math.random().toString(36).slice(2, 8)}`;
   private shake = 0;
   private lastImpact = 99;
   private hazardT = 0;
@@ -206,12 +211,16 @@ export class Driving {
   }
   get driving() { return this.step === STEP.drive; }
   /** put the driven car back at (x, z) facing yaw, stopped, engine on (Paolino's race restart) */
-  /** Paolino's race accepted: straight into the nearest parked car, already at the start, engine on */
+  /** Paolino's race accepted: straight into his race coupé (or, while its model loads, the nearest parked car),
+   * already at the start, engine on */
   raceStart(x: number, z: number, yaw: number) {
     if (this.driving) return this.teleport(x, z, yaw);
     if (this.busy) return false;
     let best: { car: Parked; at: Moved } | undefined, bd = Infinity;
-    for (const c of this.d.fleet.cars) {
+    const own = this.d.fleet.spawn({ id: this.raceCarId, kind: RACE_CAR, colour: RACE_COLOUR, x, y: this.d.heightAt(x, z), z, yaw });
+    const ownAt = own && this.d.fleet.where(own.id);
+    if (own && ownAt) best = { car: own, at: ownAt };
+    else for (const c of this.d.fleet.cars) {
       if (this.d.fleet.classOf(c.kind)?.spec.bike) continue;          // a race is driven in a car
       const at = this.d.fleet.where(c.id);
       if (!at) continue;
@@ -219,7 +228,7 @@ export class Driving {
       if (d < bd) { bd = d; best = { car: c, at }; }
     }
     if (!best) return false;
-    this.begin(best.car, { ...best.at, broken: true, hot: true }, 'l');
+    this.begin(best.car, { ...best.at, broken: best.car !== own, hot: true }, 'l');
     this.queue = [STEP.drive];
     this.next();
     return this.teleport(x, z, yaw);
