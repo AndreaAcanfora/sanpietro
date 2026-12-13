@@ -30,8 +30,15 @@ def test_bar_sud_builds_and_validates(tmp_path, monkeypatch):
 
 
 def test_bar_sud_layout():
-    # owner video 2026-12-13: 4 bays x 2 floors above the bar, pergola the whole
-    # frontage, south of Via Garibaldi (x < -45.7 in the Partenope frame)
+    # owner video 2026-12-13: 4 bays x 2 floors above the bar, south of
+    # Via Garibaldi (x < -45.7 in the Partenope frame); three zones in front:
+    # attached coffee pergola, clear pedestrian lane, separate front pergola
+    assert bar_sud.ATT_Z[1] == bar_sud.LANE_Z[0]
+    assert bar_sud.LANE_Z[1] == bar_sud.FPERG_Z[0]
+    assert bar_sud.LANE_Z[1] - bar_sud.LANE_Z[0] >= 3.0
+    assert bar_sud.FPERG_X[1] < bar_sud.ATT_X[1]  # lane exits north
+    for tx, tz in bar_sud.TABLES_GREY + bar_sud.TABLES_ROUND:
+        assert bar_sud.ATT_Z[0] < tz < bar_sud.ATT_Z[1]
     assert len(bar_sud.BAYS_X) == 4
     assert len(bar_sud.FLOORS) == 2
     assert bar_sud.PERG_X[1] < -45.7
