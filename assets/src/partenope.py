@@ -612,15 +612,15 @@ def build() -> Builder:
     wood_tex = TM(B, "wood_table_tex", wood_texture(), 0.6)
     canvas = TM(B, "canvas_cream_tex", canvas_texture(), 0.95)
     grey_pot = M(B, "pot_grey", "#565b5e", 0.65)
-    stone_tex = TM(B, "promenade_slabs", slabs_texture(), 0.95)
-    # kerb strip: NORMAL sidewalk slab texture, no cobble strip (owner 2026-12-12, Napoleone + Partenope)
+    stone_tex = TM(B, "piazza_cubetti", cubetti_texture(), 0.95)  # owner 2026-12-13: extend the pale dotted cubetti of this area over the pale slab patch in front of the road/dehors
+    # kerb strip: same cubetti, no cobble strip
     cobble_tex = stone_tex
     sanpietrini_tex = TM(B, "sanpietrini", sanpietrini_texture(), 0.95)
     # centro-storico composite for Via Garibaldi inland (owner 2026-12-13)
     porfido_tex = TM(B, "porfido_marciapiede_p", centro_storico_photo("marciapiede.jpg", (384, 349)), 0.95)
     cordolo_tex = TM(B, "cordolo_granito_p", centro_storico_photo("cordolo.jpg", (384, 48)), 0.95)
     fan_tex = TM(B, "sanpietrini_fan_p", fan_sanpietrini_texture(), 0.95)
-    cubetti_tex = TM(B, "piazza_cubetti", cubetti_texture(), 0.95)
+    cubetti_tex = stone_tex
     gravel_tex = TM(B, "piazza_gravel", gravel_texture(), 1.0)
     basalt_tex = TM(B, "piazza_basalt", basalt_texture(), 0.95)
     grass_tex = TM(B, "grass_tex", grass_texture(), 1.0)
@@ -944,11 +944,11 @@ def build() -> Builder:
     # the kerb stones on the edge itself.
     prism(stone_tex, [(-8.8, 0.0), (13.5, 0.0), (13.5, 4.9), (24.2, 4.9),
                       (24.2, kerb_z(24.2) - COBBLE_WIDTH),
-                      (-8.8, kerb_z(-8.8) - COBBLE_WIDTH)], -0.24, SLAB_TOP, 2.3)
+                      (-8.8, kerb_z(-8.8) - COBBLE_WIDTH)], -0.24, SLAB_TOP, 1.2)
     prism(cobble_tex, [(-8.8, kerb_z(-8.8) - COBBLE_WIDTH),
                        (24.2, kerb_z(24.2) - COBBLE_WIDTH),
                        (24.2, kerb_z(24.2) - 0.25), (-8.8, kerb_z(-8.8) - 0.25)],
-          -0.4, SLAB_TOP + 0.005, 1.9)
+          -0.4, SLAB_TOP + 0.005, 1.2)
     prism(M(B, "kerb_p", "#a79d8c", 0.95),
           [(-8.8, kerb_z(-8.8) - 0.25), (24.2, kerb_z(24.2) - 0.25),
            (24.2, kerb_z(24.2)), (-8.8, kerb_z(-8.8))], -0.34, SLAB_TOP + 0.03, 2.3)
@@ -980,11 +980,11 @@ def build() -> Builder:
                           (px1, CROSSING_Z - COBBLE_WIDTH),
                           (px0, kerb_z(px0) - COBBLE_WIDTH),
                           (px0, rz1), (px0 + 1.3, rz1), (px0 + 1.3, rz0), (px0, rz0)],
-              -0.24, SLAB_TOP, 2.3)
+              -0.24, SLAB_TOP, 1.2)
         prism(cobble_tex, [(px0, kerb_z(px0) - COBBLE_WIDTH),
                            (px1, CROSSING_Z - COBBLE_WIDTH),
                            (px1, CROSSING_Z - 0.25), (px0, kerb_z(px0) - 0.25)],
-              -0.4, SLAB_TOP + 0.005, 1.9)
+              -0.4, SLAB_TOP + 0.005, 1.2)
         prism(M(B, "kerb_p", "#a79d8c", 0.95),
               [(px0, kerb_z(px0) - 0.25), (px1, CROSSING_Z - 0.25),
                (px1, CROSSING_Z), (px0, kerb_z(px0))], -0.34, SLAB_TOP + 0.03, 2.3)
@@ -1097,7 +1097,7 @@ def build() -> Builder:
         # cheeks and end faces, bottom tucked 2 cm under road level
         yb = ROAD_TOP - 0.02
         quad(stone_tex, (x0, y0, z1), (x1, y1, z1), (x1, y1, z0), (x0, y0, z0),
-             uv=((x0 / 2.3, z1 / 2.3), (x1 / 2.3, z1 / 2.3), (x1 / 2.3, z0 / 2.3), (x0 / 2.3, z0 / 2.3)))
+             uv=((x0 / 1.2, z1 / 1.2), (x1 / 1.2, z1 / 1.2), (x1 / 1.2, z0 / 1.2), (x0 / 1.2, z0 / 1.2)))
         quad(kerb_mat, (x0, yb, z0), (x1, yb, z0), (x1, y1, z0), (x0, y0, z0))   # south cheek
         quad(kerb_mat, (x1, yb, z1), (x0, yb, z1), (x0, y0, z1), (x1, y1, z1))   # north cheek
         if y0 > yb + 0.01:
