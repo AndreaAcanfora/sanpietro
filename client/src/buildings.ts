@@ -20,7 +20,7 @@ let plasterTex: THREE.Texture | undefined;
 /** Pebble-dash plaster (owner's photo IMG_4160), greyscale, 0.6 m tile: half of the buildings use it. */
 function plaster(): THREE.Texture {
   if (!plasterTex) {
-    plasterTex = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/intonaco.jpg`);
+    plasterTex = new THREE.TextureLoader().load(worldUrl(`${import.meta.env.BASE_URL}textures/intonaco.jpg`));
     plasterTex.wrapS = plasterTex.wrapT = THREE.RepeatWrapping;
     plasterTex.colorSpace = THREE.NoColorSpace;
     plasterTex.anisotropy = 8;

@@ -22,16 +22,67 @@ export function reloadUrl(href: string, build: string): string {
   return url.toString();
 }
 
+/** the fingerprint of every published file of the FINGERPRINTED folders, by its path from the site
+ * ("world/terrain/12_3.bin"): dist/hashes.json, written at build (scripts/file_hashes.mjs); null until loaded, or in
+ * development */
+let hashes: Record<string, string> | null = null;
+export function setFileHashes(h: Record<string, string> | null) { hashes = h; }
+
+/** the published folders whose files are asked for by fingerprint (scripts/file_hashes.mjs, vite.config.ts, sw.js) */
+export const FINGERPRINTED = ['world', 'characters', 'textures', 'boats', 'weapons', 'loading'] as const;
+const PUBLISHED = new RegExp(`(?:^|/)((?:${FINGERPRINTED.join('|')})/[^?#]*)`);
+
+/** a published file's path from the site ("world/models/x.glb"), whatever its form (./world/..., an absolute URL) */
+export function worldKey(url: string): string | null {
+  const m = PUBLISHED.exec(url);
+  return m ? m[1] : null;
+}
+
 /**
- * A world-data address stamped with this build. The page and its hashed bundle refresh on a
- * deploy, but world files keep the same names (models/bar_napoleone_palazzo.glb, hero.json,
- * building chunks) under GitHub Pages' ten-minute cache: reloading onto a new build could
- * still draw the previous deploy's palazzo and road. Stamping every world address with the
- * build id makes a new deploy fetch its own data, while repeats within one build stay cached.
+ * A world-data address, made unique to its content. World files keep the same names (models/bar_napoleone_palazzo.glb,
+ * hero.json, building chunks) under GitHub Pages' ten-minute cache, so a reload onto a new build could still draw the
+ * previous deploy's palazzo. Each one is asked for by its fingerprint (?h=, hashes.json): a file that changed gets a new
+ * address, one that did not keeps its own, and the service worker (public/sw.js) serves that from the copy it kept,
+ * so after an update a returning player downloads only what changed. The same for the other published folders
+ * (FINGERPRINTED: the characters, the textures, the boats...), whose files GitHub Pages would otherwise send again
+ * after every deploy. A file missing from the list (or before the list is loaded) is stamped with the build id as it
+ * used to be: always its own data, cached for that build only.
  */
-export function worldUrl(url: string, build: string = BUILD_ID): string {
-  if (build === 'dev' || !/(^|\/)world\//.test(url) || url.includes('?v=')) return url;
-  return `${url}${url.includes('?') ? '&' : '?'}v=${build}`;
+export function worldUrl(url: string, build: string = BUILD_ID, table: Record<string, string> | null = hashes): string {
+  const key = worldKey(url);
+  if (build === 'dev' || !key || /[?&](v|h)=/.test(url)) return url;
+  const h = table?.[key];
+  return `${url}${url.includes('?') ? '&' : '?'}${h ? `h=${h}` : `v=${build}`}`;
+}
+
+/**
+ * Before the first world file: the fingerprints of this build (hashes.json, its own for each build), and the service
+ * worker that keeps the fingerprinted files between visits. ?nosw takes the worker and its copies away (should it ever
+ * serve something wrong, a link with ?nosw repairs a browser).
+ */
+export async function loadFileHashes(): Promise<void> {
+  if (!import.meta.env.PROD || BUILD_ID === 'dev') return;
+  const base = import.meta.env.BASE_URL;
+  try {
+    const r = await fetch(`${base}hashes.json?v=${BUILD_ID}`);
+    if (r.ok) {
+      const h = await r.json() as unknown;
+      if (h && typeof h === 'object') hashes = h as Record<string, string>;
+    }
+  } catch { /* offline or mid-deploy: the build stamps, as before */ }
+  const sw = navigator.serviceWorker;
+  if (!sw || !isSecureContext) return;
+  if (new URLSearchParams(location.search).has('nosw')) {
+    for (const reg of await sw.getRegistrations().catch(() => [])) await reg.unregister();
+    for (const k of await caches.keys().catch(() => [] as string[])) if (k.startsWith('sanpietro-files')) await caches.delete(k);
+    return;
+  }
+  try {
+    await sw.register(`${base}sw.js`, { scope: base });
+    // once the game is up, the worker may forget the files no fingerprint of this build points to
+    const keep = hashes ? Object.values(hashes) : null;
+    if (keep) setTimeout(() => { void sw.ready.then((reg) => reg.active?.postMessage({ keep })); }, 60_000);
+  } catch { /* no worker (private mode, a browser without one): the network as before */ }
 }
 
 /** the same address with a retry stamp, so a retry does not get an empty deploy-window body

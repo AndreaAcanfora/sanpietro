@@ -62,7 +62,7 @@ import { Navigator } from './navigator';
 import { mapNavCancelLabel } from './nav-hud';
 import { shipMesh } from './ferry/model';
 import { loadJSON, toUTM, type BuildingIndex, type Place, type World } from './world';
-import { watchForNewVersion } from './version';
+import { loadFileHashes, watchForNewVersion } from './version';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const params = new URLSearchParams(location.search);
@@ -72,6 +72,7 @@ const lite = matchMedia('(pointer: coarse)').matches || params.has('touch') || p
 const modelOf = (id: string) => { const c = characterById(id); return characterUrl(lite ? c.lite : c.hd); };
 
 async function main() {
+  const fingerprints = loadFileHashes();   // asked for at once, awaited before the first world file
   const loading = loadingScreen();
   loading.step('Preparo il motore grafico');
   const canvas = $<HTMLCanvasElement>('view');
@@ -115,8 +116,9 @@ async function main() {
   // keys move the player and open menus only in the game, not while the start screen is up
   addEventListener('keydown', (e) => { if (startScreen.visible && !startScreen.contains(e.target)) e.stopImmediatePropagation(); }, true);
   // the character picked is loaded at once (models are cached), before the island is ready; the one confirmed is
-  // worn as soon as the player's character exists (`wear` below). Entra waits for the island and that model
-  startScreen.onPick = (id) => { void loadTemplate(modelOf(id)).catch(() => undefined); };
+  // worn as soon as the player's character exists (`wear` below). Entra waits for the island and that model. It is
+  // asked for once the fingerprints are in (a moment), so a returning player's copy comes from the worker's cache
+  startScreen.onPick = (id) => { void fingerprints.then(() => loadTemplate(modelOf(id))).catch(() => undefined); };
   let wanted = startScreen.profile?.character ?? (params.has('nointro') ? characterById(null).id : undefined);
   if (wanted) startScreen.onPick(wanted);
   let wear = () => {};
@@ -225,6 +227,7 @@ async function main() {
   relief.value = tierSpec(tier, coarse).relief ? 1 : 0;
   if (params.has('speed')) { daynight.cycle = false; daynight.speed = Number(params.get('speed')); }
 
+  await fingerprints;                      // the published files' fingerprints and the worker that keeps them (version.ts)
   const world = await loadJSON<World>('world.json');
   const places = await loadJSON<Place[]>('places.json');
   const bindex = await loadJSON<BuildingIndex>('buildings.json');

@@ -46,7 +46,7 @@ let leafTexture: THREE.Texture | undefined;
 /** Leaf clusters of the ficus of Piazza della Repubblica: the owner's photo IMG_4163, sky keyed out. */
 export function ficusLeaves(): THREE.Texture {
   if (leafTexture) return leafTexture;
-  leafTexture = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/ficus_foglie.png`);
+  leafTexture = new THREE.TextureLoader().load(worldUrl(`${import.meta.env.BASE_URL}textures/ficus_foglie.png`));
   leafTexture.colorSpace = THREE.SRGBColorSpace;
   leafTexture.anisotropy = 8;
   return leafTexture;
