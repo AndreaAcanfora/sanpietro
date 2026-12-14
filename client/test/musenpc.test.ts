@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addressedToMuse, MuseBrain, parseMuseCommand } from '../src/musenpc';
+import { addressedToMuse, addressedToNpc, MuseBrain, NPC_PERSONAS, parseMuseCommand } from '../src/musenpc';
 describe('Muse NPC commands', () => {
   it('recognises being addressed', () => {
     expect(addressedToMuse('Muse seguimi')).toBe('seguimi');
@@ -7,8 +7,25 @@ describe('Muse NPC commands', () => {
     expect(addressedToMuse('Lisanna seguimi')).toBe('seguimi');
     expect(addressedToMuse('ciao a tutti')).toBeNull();
   });
+  it('recognises Valeria, Elena and Sara with distinct looks and routes', () => {
+    expect(addressedToNpc('Valeria seguimi')).toMatchObject({ id: 'valeria', rest: 'seguimi' });
+    expect(addressedToNpc('fermati, Elena')).toMatchObject({ id: 'elena', rest: 'fermati' });
+    expect(addressedToNpc('Sara vai alla statua')).toMatchObject({ id: 'sara', rest: 'vai alla statua' });
+    expect(addressedToMuse('Valeria seguimi')).toBeNull();
+    const companions = NPC_PERSONAS.slice(1);
+    expect(companions.map((p) => p.name)).toEqual(['Valeria', 'Elena', 'Sara']);
+    expect(new Set(NPC_PERSONAS.map((p) => p.character)).size).toBe(4);
+    expect(new Set(companions.map((p) => JSON.stringify(p.route))).size).toBe(3);
+    for (const p of companions) {
+      const b = new MuseBrain(p.route, p.start), x0 = b.x, z0 = b.z;
+      for (let i = 0; i < 600; i++) b.step(0.1, null);
+      expect(Math.hypot(b.x - x0, b.z - z0)).toBeGreaterThan(3);
+    }
+  });
   it('parses Italian commands', () => {
     expect(parseMuseCommand('seguimi').k).toBe('follow');
+    expect(parseMuseCommand('vieni').k).toBe('come');
+    expect(parseMuseCommand('vieni qui').k).toBe('come');
     expect(parseMuseCommand('fermati').k).toBe('stop');
     expect(parseMuseCommand('vai al faro')).toMatchObject({ k: 'goto', place: { id: 'faro' } });
     expect(parseMuseCommand('teletrasportati da me').k).toBe('teleport');
@@ -20,6 +37,9 @@ describe('Muse NPC commands', () => {
     expect(parseMuseCommand('ammazzare Roy')).toMatchObject({ k: 'hunt', target: 'roy' });
     expect(parseMuseCommand('uccidi Roy')).toMatchObject({ k: 'hunt', target: 'roy' });
     expect(parseMuseCommand('spara a Roy')).toMatchObject({ k: 'hunt', target: 'roy' });
+    expect(parseMuseCommand('uccidimi')).toMatchObject({ k: 'hunt', target: '__self__' });
+    expect(parseMuseCommand('sparami')).toMatchObject({ k: 'hunt', target: '__self__' });
+    expect(parseMuseCommand('combatti con me')).toMatchObject({ k: 'hunt', target: '__self__' });
     expect(parseMuseCommand('lascia stare')).toEqual({ k: 'stop' });
   });
   it('wanders, follows and teleports', () => {

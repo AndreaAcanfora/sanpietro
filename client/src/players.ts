@@ -403,6 +403,10 @@ export function nameSprite(name: string): THREE.Sprite {
   return s;
 }
 
+export function healthBarSprite(): THREE.Sprite {
+  const bar = new THREE.Sprite(new THREE.SpriteMaterial({ map: barTexture(), depthWrite: false }));
+  bar.scale.set(0.9, 0.09, 1); bar.position.y = 1.83; drawBar(bar, MAX_HP); return bar;
+}
 function barTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 128; c.height = 12;
@@ -411,6 +415,7 @@ function barTexture(): THREE.CanvasTexture {
   return t;
 }
 /** the health bar over the name: green, yellow, red */
+export function drawHealthBar(s: THREE.Sprite, hp: number) { drawBar(s, hp); }
 function drawBar(s: THREE.Sprite, hp: number) {
   const t = s.material.map as THREE.CanvasTexture, c = t.image as HTMLCanvasElement, g = c.getContext('2d')!;
   const f = Math.max(0, Math.min(1, hp / MAX_HP));

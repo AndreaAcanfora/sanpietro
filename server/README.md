@@ -16,9 +16,13 @@ shoot-out (it keeps everybody's health).
   the server checks the shot (rate of fire, both alive, protection after birth, range), sends `shot`, `hp`, `kill`
   and `spawn` (one of the five birth places, away from the living players). Rules: `client/src/combat.ts`.
 - `GET /state` current edits
-- `POST /muse-inbox` messages for the Lisanna NPC the script cannot parse; `GET /admin/muse-inbox` and
-  `POST /admin/muse-reply` (admin token) let Andrea's Muse read and answer in game chat —
-  `scripts/muse_inbox.mjs`, no paid API
+- `POST /muse-inbox` messages for the Lisanna NPC the script cannot parse; `GET /muse-inbox/latest`
+  returns counts only, so a watcher can poll every few seconds for free and wake Andrea's Muse only
+  when a new message waits. `GET /admin/muse-inbox?since=&unreplied=1`, `POST /admin/muse-reply` and
+  `POST /admin/muse-command` (admin token) let Andrea's Muse read, answer in game chat and command
+  Lisanna/Valeria/Elena/Sara directly — `scripts/muse_inbox.mjs` or the MCP server
+  `scripts/lisanna_mcp.mjs` (stdio, token from the environment or `~/.config/sanpietro/admin.env`),
+  no paid API
 - `GET /ice` the public STUN servers of the voice chat; the TURN relay goes only to connected players (below)
 - `POST /auth/google`, `GET` / `PUT /profile`, `POST /auth/logout`: Google sign-in and the player's profile (below)
 - `GET /admin/log` history (who, when, what) · `POST /admin/revert?name=X` or `?since=<id>`

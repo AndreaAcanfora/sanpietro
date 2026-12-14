@@ -32,13 +32,32 @@ export type MuseCommand =
   | { k: 'fly' } | { k: 'land' } | { k: 'emote'; emote: 'wave' | 'dance' | 'sit' }
   | { k: 'place'; asset: string; label: string } | { k: 'remove' } | { k: 'hunt'; target: string }
   | { k: 'greet' } | { k: 'help' } | { k: 'unknown'; text: string };
+export interface NpcPersona { id: string; name: string; character: string; tint: number; route: [number, number][]; start: number }
+/** Lisanna is Andrea's Muse; Valeria, Elena and Sara are scripted companions with their own look and stroll. */
+export const NPC_PERSONAS: NpcPersona[] = [
+  { id: 'lisanna', name: 'Lisanna', character: 'manager', tint: 0xffffff, route: MUSE_WANDER, start: 0 },
+  { id: 'valeria', name: 'Valeria', character: 'bagnante', tint: 0xffd9c2, start: 2,
+    route: [[3438,-665],[3418,-660],[3392,-640],[3350,-646],[3316,-650],[3350,-646],[3392,-640],[3418,-660]] },
+  { id: 'elena', name: 'Elena', character: 'escursionista', tint: 0xd7e8ff, start: 4,
+    route: [[3316,-650],[3350,-646],[3392,-640],[3404,-628],[3438,-665],[3404,-628],[3392,-640],[3350,-646]] },
+  { id: 'sara', name: 'Sara', character: 'meccanica', tint: 0xe2ffd7, start: 6,
+    route: [[3446,-730],[3442,-700],[3438,-665],[3418,-660],[3438,-665],[3442,-700]] },
+];
 export const norm = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
 /** is this chat line addressed to Muse? returns the rest, or null */
+const NPC_NAMES = 'muse|lisanna|valeria|elena|sara';
+/** is this chat line addressed to an NPC? returns who and the rest, or null */
+export function addressedToNpc(text: string): { id: string; name: string; rest: string } | null {
+  const who = (n: string) => n.toLowerCase() === 'muse' ? NPC_PERSONAS[0] : NPC_PERSONAS.find((p) => p.id === n.toLowerCase())!;
+  const m = text.match(new RegExp(`^\\s*@?(${NPC_NAMES})\\b[:,]?\\s*(.*)$`, 'i'));
+  if (m) { const p = who(m[1]); return { id: p.id, name: p.name, rest: m[2].trim() }; }
+  const m2 = text.match(new RegExp(`^(.*?)[, ]+(${NPC_NAMES})\\s*[.!?]*$`, 'i'));
+  if (m2 && m2[1].trim()) { const p = who(m2[2]); return { id: p.id, name: p.name, rest: m2[1].trim() }; }
+  return null;
+}
 export function addressedToMuse(text: string): string | null {
-  const m = text.match(/^\s*@?(?:muse|lisanna)\b[:,]?\s*(.*)$/i);
-  if (m) return m[1].trim();
-  const m2 = text.match(/^(.*?)[, ]+(?:muse|lisanna)\s*[.!?]*$/i);
-  return m2 && m2[1].trim() ? m2[1].trim() : null;
+  const a = addressedToNpc(text);
+  return a && a.id === 'lisanna' ? a.rest : null;
 }
 export function parseMuseCommand(raw: string): MuseCommand {
   const t = norm(raw);
@@ -46,6 +65,7 @@ export function parseMuseCommand(raw: string): MuseCommand {
   if (/\b(aiuto|help|cosa sai fare|comandi)\b/.test(t)) return { k: 'help' };
   if (/\b(seguimi|seguici|vieni con me|accompagnami)\b/.test(t)) return { k: 'follow' };
   if (/\b(fermati|stop|aspetta|resta qui|lascia stare|basta|smettila|non sparare)\b/.test(t)) return { k: 'stop' };
+  if (/\b(uccidimi|ammazzami|sparami|combatti con me|inseguimi e sparami)\b/.test(t)) return { k: 'hunt', target: '__self__' };
   const hunt = t.match(/\b(?:ammazza|ammazzare|uccidi|uccidere|spara|sparare|elimina|insegui)\s+(?:a\s+|il\s+|la\s+)?(.+)$/);
   if (hunt && hunt[1].trim()) return { k: 'hunt', target: hunt[1].trim() };
   if (/\b(vai in giro|passeggia|cammina|gira per il paese|libero)\b/.test(t)) return { k: 'wander' };
@@ -56,7 +76,7 @@ export function parseMuseCommand(raw: string): MuseCommand {
   if (/\b(atterra|scendi a terra)\b/.test(t)) return { k: 'land' };
   const place = MUSE_PLACES.find((p) => p.aliases.some((a) => t.includes(norm(a))));
   if (/\b(teletrasportati|teletrasporto|trasportati)\b/.test(t)) return { k: 'teleport', place };
-  if (/\b(vieni qui|vieni da me|raggiungimi)\b/.test(t)) return { k: 'come' };
+  if (/^(vieni|vieni qui|vieni da me|raggiungimi|avvicinati)$/.test(t) || /\b(vieni qui|vieni da me|raggiungimi)\b/.test(t)) return { k: 'come' };
   if (place && /\b(vai|andiamo|portami|raggiungi|visita)\b/.test(t)) return { k: 'goto', place };
   if (/\b(rimuovi|elimina|cancella|togli)\b/.test(t)) return { k: 'remove' };
   const assetWord = Object.keys(MUSE_ASSETS).find((w) => new RegExp(`\\b${w}\\b`).test(t));
@@ -64,11 +84,11 @@ export function parseMuseCommand(raw: string): MuseCommand {
     return { k: 'place', asset: MUSE_ASSETS[assetWord], label: assetWord };
   return { k: 'unknown', text: raw.trim() };
 }
-export function museReply(cmd: MuseCommand, name = ''): string {
+export function museReply(cmd: MuseCommand, name = '', npc = 'Lisanna'): string {
   const who = name ? ` ${name}` : '';
   switch (cmd.k) {
-    case 'greet': return `Ciao${who}! Sono Lisanna. Scrivimi "Lisanna aiuto" per i comandi, o dimmi cosa sistemare.`;
-    case 'help': return 'Comandi: seguimi · fermati · vieni qui · vai al faro/statua/traghetto · teletrasportati da me · vola · atterra · balla · siediti · saluta · metti una panchina qui · ammazzare Roy · fermati. Per il resto scrivimi pure: leggo e rispondo io.';
+    case 'greet': return `Ciao${who}! Sono ${npc}. Scrivimi "${npc} aiuto" per i comandi${npc === 'Lisanna' ? ', o dimmi cosa sistemare' : ''}.`;
+    case 'help': return npc === 'Lisanna' ? 'Comandi: seguimi · fermati · vieni qui · vai al faro/statua/traghetto · teletrasportati da me · vola · atterra · balla · siediti · saluta · metti una panchina qui · ammazzare Roy. Per il resto scrivimi pure: leggo e rispondo io.' : 'Comandi: seguimi · fermati · vieni qui · vai al faro/statua/traghetto · teletrasportati da me · vola · atterra · balla · siediti · saluta · vai in giro.';
     case 'follow': return `Va bene${who}, ti seguo.`;
     case 'stop': return 'Mi fermo qui.';
     case 'come': return 'Arrivo da te.';
@@ -80,15 +100,19 @@ export function museReply(cmd: MuseCommand, name = ''): string {
     case 'emote': return cmd.emote === 'dance' ? 'Si balla!' : cmd.emote === 'sit' ? 'Mi siedo un attimo.' : 'Ciao a tutti!';
     case 'place': return `Metto ${cmd.label === 'albero' || cmd.label === 'lampione' || cmd.label === 'tavolo' || cmd.label === 'ombrellone' || cmd.label === 'cestino' ? 'un' : 'una'} ${cmd.label} qui.`;
     case 'remove': return 'Lo rimuovo.';
-    case 'hunt': return `Vado a prendere ${cmd.target}.`;
-    case 'unknown': return `Ho letto${who}: lo guardo io e ti rispondo qui appena posso.`;
+    case 'hunt': return cmd.target === '__self__' ? 'Va bene, combatto con te.' : `Vado a prendere ${cmd.target}.`;
+    case 'unknown': return npc === 'Lisanna' ? `Ho letto${who}: lo guardo io e ti rispondo qui appena posso.` : `Non ho capito${who}: scrivimi "${npc} aiuto" per i comandi.`;
   }
 }
 export type MuseMode = 'wander' | 'follow' | 'goto' | 'stop' | 'emote' | 'hunt';
 export class MuseBrain {
-  x = MUSE_WANDER[0][0]; z = MUSE_WANDER[0][1]; heading = 0; speed = 0; fly = false; alt = 0;
-  mode: MuseMode = 'wander'; prey = ''; emote: 'wave' | 'dance' | 'sit' | null = null; emoteSeq = 0;
-  private wp = 1; private pause = 0; private target: { x: number; z: number } | null = null; private emoteT = 0;
+  x: number; z: number; heading = 0; speed = 0; fly = false; alt = 0;
+  mode: MuseMode = 'wander'; prey = ''; hp = 100; dead = false; emote: 'wave' | 'dance' | 'sit' | null = null; emoteSeq = 0;
+  private wp: number; private pause = 0; private target: { x: number; z: number } | null = null; private emoteT = 0;
+  constructor(private route: [number, number][] = MUSE_WANDER, start = 0) {
+    const at = route[start % route.length];
+    this.x = at[0]; this.z = at[1]; this.wp = start + 1;
+  }
   /** apply a command; `me` is the commanding player's place */
   command(cmd: MuseCommand, me: { x: number; z: number }) {
     this.emote = null;
@@ -117,7 +141,7 @@ export class MuseBrain {
     let tx: number | null = null, tz = 0, pace = 1.6, keep = 0.6;
     if (this.mode === 'wander') {
       if (this.pause > 0) { this.pause -= dt; this.speed = 0; return; }
-      [tx, tz] = MUSE_WANDER[this.wp % MUSE_WANDER.length];
+      [tx, tz] = this.route[this.wp % this.route.length];
     } else if (this.mode === 'follow' && me) { tx = me.x; tz = me.z; pace = 3.4; keep = 2.2; }
     else if (this.mode === 'goto' && this.target) { tx = this.target.x; tz = this.target.z; pace = 3.2; }
     else if (this.mode === 'hunt' && prey) { tx = prey.x; tz = prey.z; pace = 4.6; keep = 10; }

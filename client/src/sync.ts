@@ -316,6 +316,10 @@ export class Sync {
   shot(o: V3, e: V3, hit: { id: string; part: string } | undefined, weapon: WeaponId) {
     if (this.connected) this.ws!.send(JSON.stringify({ t: 'shot', o, e, w: weapon, ...(hit ? { hit: hit.id, part: hit.part } : {}) }));
   }
+  /** Lisanna shoots the commander who asked her to (server applies the hit to us) */
+  npcShot(o: V3, e: V3) {
+    if (this.connected) this.ws!.send(JSON.stringify({ t: 'npc-shot', npc: 'lisanna', o, e, part: 'body' }));
+  }
   /** dead long enough: be born again (the server picks where) */
   respawn() { if (this.connected) this.ws!.send(JSON.stringify({ t: 'respawn' })); }
   reload(weapon: WeaponId) { if (this.connected) this.ws!.send(JSON.stringify({ t: 'reload', w: weapon })); }
