@@ -106,6 +106,7 @@ import { Gozzo } from './boat';
 import { MUZZLE, pistol } from './weapon';
 import { NavGraph, type NavData } from './nav';
 import { loadJSON } from './world';
+import { carShot, type CarShot } from './car/glass';
 
 /** the foot road graph, loaded once for every companion's pathfinding (nav.ts) */
 let navGraph: NavGraph | null = null, navLoading = false;
@@ -115,6 +116,12 @@ function routeFoot(x: number, z: number, tx: number, tz: number) {
     return undefined;
   }
   const r = navGraph.route(x, z, tx, tz, 'foot');
+  return r ? r.points : null;
+}
+/** scooter/car rides: only car roads (one-ways included), never pavement or water */
+function routeCar(x: number, z: number, tx: number, tz: number) {
+  if (!navGraph) { routeFoot(x, z, tx, tz); return undefined; }
+  const r = navGraph.route(x, z, tx, tz, 'car');
   return r ? r.points : null;
 }
 
@@ -172,6 +179,26 @@ export class MuseNpc {
     return { x: this.brain.x, y, z: this.brain.z, heading: this.brain.heading };
   }
   command(cmd: MuseCommand, me: { x: number; z: number }) { this.brain.command(cmd, me); this.place(); }
+  /** where a shot can hit her: seated in her car at the driver's seat, else where she stands */
+  targetPos(): { x: number; y: number; z: number } {
+    const b = this.brain, s = this.spot;
+    if (b.seated && b.vehicle === 'car') {
+      const seat = this.rides.get('car')?.model?.spec.seat ?? [-0.38, 0.1, 0.2];
+      const fx = -Math.sin(b.vehicleHeading), fz = -Math.cos(b.vehicleHeading);
+      const rx = Math.cos(b.vehicleHeading), rz = -Math.sin(b.vehicleHeading);
+      return { x: b.vehicleX + rx * seat[0] - fx * seat[2], y: this.groundAt(b.vehicleX, b.vehicleZ) - 0.45, z: b.vehicleZ + rz * seat[0] - fz * seat[2] };
+    }
+    return { x: s.x, y: b.seated ? s.y - 0.45 : s.y, z: s.z };
+  }
+  /** a shot at her car while she drives it: glass breaks, body stops it */
+  shootCar(o: readonly number[], d: readonly number[], maxT: number): (CarShot & { breakIt(): void }) | null {
+    const b = this.brain, m = this.rides.get('car')?.model;
+    if (!b.vehicle || b.vehicle !== 'car' || !m) return null;
+    const hit = carShot(m.spec, { x: b.vehicleX, y: this.groundAt(b.vehicleX, b.vehicleZ), z: b.vehicleZ, yaw: b.vehicleHeading }, o, d, maxT, m.glassMask);
+    if (!hit) return null;
+    const pane = hit.pane, local = hit.local;
+    return { ...hit, breakIt: () => { if (pane) m.breakGlass(pane, local); } };
+  }
   /** she fires: recoil, and where the muzzle is (the flash/tracer start there, main.ts) */
   muzzle(): THREE.Vector3 {
     this.recoilT = 0.18;
@@ -229,7 +256,7 @@ export class MuseNpc {
   update(dt: number, px: number, pz: number, active: boolean, prey: { x: number; z: number } | null = null) {
     this.root.visible = active;
     if (!active) return;
-    this.brain.step(Math.min(dt, 0.1), { x: px, z: pz }, prey, this.collide, routeFoot);
+    this.brain.step(Math.min(dt, 0.1), { x: px, z: pz }, prey, this.collide, routeFoot, routeCar);
     this.place();
     if (Math.round(this.barDrawn) !== Math.round(this.brain.hp)) { drawHealthBar(this.bar, this.brain.hp); this.barDrawn = this.brain.hp; }
     const d = Math.hypot(this.brain.x - px, this.brain.z - pz);

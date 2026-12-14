@@ -3,6 +3,7 @@ import { damageFor, Gun, hitPlayer, MAG, MAX_HP, pickSpawn, PROTECT, RANGE, REGE
 import { Mode, type Player } from './player';
 import type { Character } from './character';
 import { pistol, Smg, type GunAudio, type ShotFx } from './weapon';
+import type { CarShot } from './car/glass';
 
 /** what a shot can run into besides the players: walls, decks (terrain.ray) and the ground */
 export interface ShotWorld {
@@ -57,6 +58,9 @@ export interface GunplayDeps {
   /** the companion NPCs (npc.ts): shootable like players, health kept on this client;
    * hit() applies the damage and says whether she died */
   npcs?: { targets(): (Target & { id: string; name: string })[]; hit(id: string, dmg: number): boolean };
+  /** cars a shot can meet (parked, other players', NPCs'): glass breaks, the body stops the
+   * shot, an occupant behind the glass is hit through it */
+  cars?: { shoot(o: readonly number[], d: readonly number[], maxT: number): (CarShot & { breakIt(): void }) | null };
   /** the server, when there is one */
   net?: {
     id: string;
@@ -281,10 +285,22 @@ export class Gunplay {
       const h = hitPlayer([start.x, start.y, start.z], [dir.x, dir.y, dir.z], t, tg);
       if (h && h.t <= t) { t = h.t; hit = undefined; npcHit = { id: tg.id, name: tg.name, part: h.part }; }
     }
+    // cars: glass in front of the target breaks and the shot goes through to the occupant;
+    // the body (door, wing, roof) in front stops it, so nobody is hit through sheet metal.
+    // Peaceful occupants are never targets (players.ts), so their glass may break but they cannot.
+    const car = this.d.cars?.shoot([start.x, start.y, start.z], [dir.x, dir.y, dir.z], w.t);
+    let glassAt: THREE.Vector3 | undefined;
+    if (car && car.t < t + (car.pane && (hit || npcHit) ? 0.35 : 0)) {
+      if (car.pane) { car.breakIt(); glassAt = start.clone().addScaledVector(dir, car.t); }
+      else { t = car.t; hit = undefined; npcHit = undefined; }
+    } else if (car?.pane && !hit && !npcHit && car.t <= t) {
+      car.breakIt(); glassAt = start.clone().addScaledVector(dir, car.t); t = car.t;
+    }
     const end = start.clone().addScaledVector(dir, t);
     const muzzle = new THREE.Vector3();
     if (!character.muzzle(muzzle)) muzzle.copy(o).add(new THREE.Vector3(0.12, -0.12, 0).applyQuaternion(camera.quaternion)).addScaledVector(dir, 0.4);
     fx.shot(muzzle, end, hit || npcHit ? 'player' : w.what && w.what !== 'water' ? 'world' : null, true);
+    if (glassAt) { fx.puff(glassAt, 0xcfe8ff, 0.55); audio.click('hit', Math.min(0.2, car!.t / 343)); }   // the pane shattering
     if (w.what === 'water' && !hit) fx.puff(end, 0xe8f4ff, 0.6);
     const r3 = (v: THREE.Vector3): [number, number, number] => [+v.x.toFixed(2), +v.y.toFixed(2), +v.z.toFixed(2)];
     this.d.net?.shot(r3(muzzle), r3(end), hit, this.gun.weapon);

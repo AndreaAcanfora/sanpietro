@@ -12,6 +12,7 @@ import { passengerClip, passengerRoot, type RidePose } from './car/seats';
 import type { Fleet } from './car/fleet';
 import { Track, type CarAt } from './interp';
 import { bubbleLines, bubbleSeconds } from './chat';
+import { carShot, type CarShot } from './car/glass';
 
 /** another player's car while they steal it, drive it or get out: its model, where their poses put it (interp.ts) */
 interface RemoteCar {
@@ -47,6 +48,9 @@ interface Remote {
   sinceHurt?: number;
   bar: THREE.Sprite; barDrawn: number;
   car?: RemoteCar;
+  /** where their body is drawn seated in a car (feet-equivalent for shots), and glass we broke on their car */
+  seatPos?: { x: number; y: number; z: number };
+  shotGlass: number;
 }
 
 /** The other players: the character each one picked (the light model), name and health above the head, the
@@ -96,7 +100,7 @@ export class RemotePlayers {
     const pi = p as PlayerInfo & { hp?: number; dead?: boolean };
     const r: Remote = { id: p.id, name: p.name, root, label, cur: { x: 0, y: 0, z: 0, h: 0, s: 0 }, vy: 0, gun, smg, weapon: 'pistol',
       track: new Track(), err: { x: 0, y: 0, z: 0 }, carErr: { x: 0, y: 0, z: 0 },
-      hp: pi.hp ?? MAX_HP, dead: !!pi.dead, bar, barDrawn: -1 };
+      hp: pi.hp ?? MAX_HP, dead: !!pi.dead, bar, barDrawn: -1, shotGlass: 0 };
     this.list.set(p.id, r);
     this.group.add(root);
     this.dress(r, p.c);
@@ -180,7 +184,7 @@ export class RemotePlayers {
     const s = m.spec;
     c.spinF += (cp.v / s.wheel_radius) * dt; c.spinR += (cp.v / s.wheel_radius) * dt;
     m.place(c.cur.x, c.cur.y, c.cur.z, c.cur.yaw, at.pi, at.ro);
-    m.smashed = cp.br;
+    m.smashed = cp.br | r.shotGlass;
     const step = cp.st as Step;
     const hips = r.t?.hips ?? [0, 0.95, 0];
     // where they stand by the door: closer to it than the class's stand point between cars side by side (drive.ts)
@@ -197,6 +201,7 @@ export class RemotePlayers {
     const pos = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
     mat.decompose(pos, q, sc);
     r.root.position.copy(pos);
+    r.seatPos = { x: pos.x, y: pos.y - 0.55, z: pos.z };
     r.model.position.set(0, 0, 0);
     r.model.quaternion.copy(q);
     r.root.updateMatrixWorld(true);
@@ -243,6 +248,7 @@ export class RemotePlayers {
     const pos = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
     mat.decompose(pos, q, sc);
     r.root.position.copy(pos);
+    r.seatPos = { x: pos.x, y: pos.y - 0.55, z: pos.z };
     r.model.position.set(0, 0, 0);
     r.model.quaternion.copy(q);
     r.root.updateMatrixWorld(true);
@@ -273,12 +279,31 @@ export class RemotePlayers {
   targets(): (Target & { id: string })[] {
     const out: (Target & { id: string })[] = [];
     for (const r of this.list.values()) {
-      if (!r.target || r.dead || r.target.peace || !r.root.visible || r.target.fly || r.target.car || r.target.ride) continue;
+      if (!r.target || r.dead || r.target.peace || !r.root.visible || r.target.fly) continue;
+      // in a car (driver or passenger) they can still be shot, through the glass: where the
+      // body is drawn seated; peaceful occupants stay protected (excluded above)
+      if (r.target.car || r.target.ride) {
+        if (r.seatPos) out.push({ id: r.id, ...r.seatPos, m: r.target.m });
+        continue;
+      }
       out.push({ id: r.id, x: r.cur.x, y: r.cur.y, z: r.cur.z, m: r.target.m });
     }
     return out;
   }
   name(id: string) { return this.list.get(id)?.name; }
+  /** a shot among the other players' cars: nearest glass/body, breaking the pane it lands on */
+  shootCar(o: readonly number[], d: readonly number[], maxT: number): (CarShot & { breakIt(): void }) | null {
+    let best: (CarShot & { breakIt(): void }) | null = null;
+    for (const r of this.list.values()) {
+      const c = r.car, m = c?.model;
+      if (!c || !m || m.spec.bike) continue;
+      const hit = carShot(m.spec, c.cur, o, d, Math.min(maxT, best?.t ?? maxT), c.last.br | r.shotGlass);
+      if (!hit) continue;
+      const pane = hit.pane, local = hit.local;
+      best = { ...hit, breakIt: () => { if (pane) { m.breakGlass(pane, local); r.shotGlass = m.glassMask; } } };
+    }
+    return best;
+  }
   /** they wrote in chat: a speech bubble over their head, facing whoever looks (a sprite, like
    *  the name), for as long as it takes to read; a new message replaces the old one. Only the
    *  others are in this list, so the sender never sees their own bubble. */

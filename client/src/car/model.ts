@@ -6,6 +6,7 @@ import { carEnvironment } from '../models';
 import type { CarSpec } from './physics';
 import type { Grip, Side } from './steal';
 import type { HandTarget } from '../anims';
+import { PANE_BIT, type Pane } from './glass';
 
 /**
  * The drivable cars' models (assets/src/drivable.py, published by pipeline/build_cars.py to world/cars/): one GLB
@@ -109,8 +110,35 @@ export class CarModel {
   set colour(c: string) { this.paint?.color.set(c); }
   /** the side windows smashed (no glass in the door): 1 the driver's, 2 the passenger's */
   set smashed(mask: number) {
+    this.glassMask = mask;
     if (this.glass.l) this.glass.l.visible = !(mask & 1);
     if (this.glass.r) this.glass.r.visible = !(mask & 2);
+  }
+  /** the panes already broken (glass.ts PANE_BIT) */
+  glassMask = 0;
+  private cracks = new Set<Pane>();
+  /** a shot broke this pane where it landed (car frame): a side window is gone, the windscreen
+   * and rear window keep a white crack star round the hole */
+  breakGlass(pane: Pane, local: readonly number[]) {
+    this.smashed = this.glassMask | PANE_BIT[pane];
+    if (pane === 'l' || pane === 'r' || this.cracks.has(pane)) return;
+    this.cracks.add(pane);
+    const pts: number[] = [];
+    const at = new THREE.Vector3(local[0], local[1], local[2]);
+    for (let i = 0; i < 9; i++) {
+      const a = i / 9 * Math.PI * 2, r = 0.16 + (i % 3) * 0.09;
+      const end = at.clone(); end.x += Math.cos(a) * r; end.y += Math.sin(a) * r;
+      end.z += (pane === 'front' ? -1 : 1) * Math.sin(a) * r * 0.55;   // along the raked pane
+      pts.push(at.x, at.y, at.z, end.x, end.y, end.z);
+      const mid = at.clone().lerp(end, 0.55), a2 = a + 0.7;
+      pts.push(mid.x, mid.y, mid.z, mid.x + Math.cos(a2) * r * 0.4, mid.y + Math.sin(a2) * r * 0.4, mid.z);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    const lines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xeaf4ff, transparent: true, opacity: 0.95 }));
+    lines.name = `crack_${pane}`;
+    lines.renderOrder = 3;
+    this.inner.add(lines);
   }
 
   /** place it: the car's middle on the ground at (x, y, z), yaw, the slope under it (rad, nose up; left side up) and
@@ -280,6 +308,8 @@ export class BikeModel {
   set colour(c: string) { this.paint?.color.set(c); }
   /** cars only (a broken window) */
   set smashed(_mask: number) { /* no glass */ }
+  glassMask = 0;
+  breakGlass(_pane: Pane, _local: readonly number[]) { /* no glass */ }
 
   /** place it: its middle on the ground at (x, y, z), yaw, the slope under it (rad, nose up) and its roll (left side
    * up: minus its lean into a turn) */

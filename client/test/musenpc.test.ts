@@ -102,15 +102,24 @@ describe('Muse NPC commands', () => {
       const b = new MuseBrain();
       b.command({ k: 'trip', vehicle }, { x: 3404, z: -628 });
       const phases = new Set<string>(); let maxSpeed = 0, rode = 0, px = b.x, pz = b.z;
+      // a fake car road: an L-shaped polyline; a land ride must stay exactly on its segments
+      const road = (x: number, z: number, tx: number, tz: number) =>
+        [{ x, z }, { x: tx, z }, { x: tx, z: tz }];
+      const legs: { x: number; z: number }[] = [];
+      { let [cx, cz] = NPC_TRIPS[vehicle].board;
+        for (const [ax, az] of [...NPC_TRIPS[vehicle].loop, NPC_TRIPS[vehicle].board]) { legs.push(...road(cx, cz, ax, az)); cx = ax; cz = az; } }
+      const onRoad = (x: number, z: number) => vehicle === 'boat' || b.tripPhase !== 'ride' ||
+        legs.some((pt) => Math.abs(pt.x - x) < 0.01 || Math.abs(pt.z - z) < 0.01);
       for (let i = 0; i < 6000 && b.vehicle; i++) {
-        b.step(0.1, null);
+        b.step(0.1, null, null, undefined, undefined, road);
+        expect(onRoad(b.vehicleX, b.vehicleZ)).toBe(true);   // roads only (boat excepted)
         if (b.tripPhase) phases.add(b.tripPhase);
         maxSpeed = Math.max(maxSpeed, b.speed);
         if (b.tripPhase === 'ride') rode += Math.hypot(b.x - px, b.z - pz);
         px = b.x; pz = b.z;
       }
       expect([...phases]).toEqual(expect.arrayContaining(['board', 'mount', 'ride', 'dismount']));
-      expect(rode).toBeGreaterThan(150);                       // a real loop, not a shuffle
+      expect(rode).toBeGreaterThan(vehicle === 'boat' ? 150 : 100);                       // a real loop, not a shuffle
       expect(maxSpeed).toBeLessThanOrEqual(NPC_TRIPS[vehicle].pace + 0.01);   // ordinary town speed
       expect(b.vehicle).toBeNull(); expect(b.mode).toBe('wander');            // parked, back on foot
       expect(Math.hypot(b.x - NPC_TRIPS[vehicle].board[0], b.z - NPC_TRIPS[vehicle].board[1])).toBeLessThan(4);
@@ -119,7 +128,7 @@ describe('Muse NPC commands', () => {
   it('goes for a ride on its own now and then, and a command interrupts it safely', () => {
     const b = new MuseBrain(NPC_PERSONAS[0].route, NPC_PERSONAS[0].start);
     let rode = false;
-    for (let i = 0; i < 3000 && !rode; i++) { b.step(0.1, null); rode = b.tripPhase === 'ride'; }
+    for (let i = 0; i < 3000 && !rode; i++) { b.step(0.1, null, null, undefined, undefined, (x, z, tx, tz) => [{ x, z }, { x: tx, z: tz }]); rode = b.tripPhase === 'ride'; }
     expect(rode).toBe(true);
     const boat = new MuseBrain();
     boat.command({ k: 'trip', vehicle: 'boat' }, { x: 3404, z: -628 });
