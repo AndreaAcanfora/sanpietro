@@ -907,22 +907,30 @@ def build() -> Builder:
         fin.apply_translation((cx, ya, cz))
         B.add(wood_dark, fin)
 
-    for ux in (2.6, 6.3):
-        umbrella(ux, 3.1)
-        for dx in (-0.95, 0.95):
-            bx(wood_tex, ux + dx, 0.75, 3.1, 1.5, 0.055, 0.92, tile=1.1)          # rectangular wood table
-            bx(iron, ux + dx, 0.72, 3.1, 1.3, 0.04, 0.72)
-            bx(iron, ux + dx, 0.36, 3.1, 0.09, 0.7, 0.09)
-            bx(iron, ux + dx, 0.025, 3.1, 0.72, 0.05, 0.5)
-            for cx_, cz_, yaw in ((-0.45, -0.78, math.pi), (0.45, -0.78, math.pi),
-                                  (-0.45, 0.78, 0.0), (0.45, 0.78, 0.0)):
-                place(B, library.chair_resin_black(), ux + dx + cx_, 3.1 + cz_, yaw)
-            for px_ in (-0.42, 0.42):                                              # plates and glasses
-                B.add(cream, disc(0.13, 0.018, (ux + dx + px_, 0.79, 3.1 - 0.24), seg=18))
-                B.add(cream, disc(0.13, 0.018, (ux + dx + px_, 0.79, 3.1 + 0.24), seg=18))
+    # the dehors furniture is editable in the object editor (select, move,
+    # duplicate, remove), like Bar Sud's: each prop is one named node, not
+    # merged into the palazzo (owner 2026-12-14: the vases could not be removed)
+    for ui, ux in enumerate((2.6, 6.3)):
+        with B.editable(f'ombrellone_{ui}', 'cafe_umbrella', ux, 0, 3.1):
+            umbrella(ux, 3.1)
+        for ti, dx in enumerate((-0.95, 0.95)):
+            with B.editable(f'tavolo_dehors_{ui}_{ti}', 'cafe_table', ux + dx, 0, 3.1):
+                bx(wood_tex, ux + dx, 0.75, 3.1, 1.5, 0.055, 0.92, tile=1.1)      # rectangular wood table
+                bx(iron, ux + dx, 0.72, 3.1, 1.3, 0.04, 0.72)
+                bx(iron, ux + dx, 0.36, 3.1, 0.09, 0.7, 0.09)
+                bx(iron, ux + dx, 0.025, 3.1, 0.72, 0.05, 0.5)
+                for px_ in (-0.42, 0.42):                                          # plates and glasses
+                    B.add(cream, disc(0.13, 0.018, (ux + dx + px_, 0.79, 3.1 - 0.24), seg=18))
+                    B.add(cream, disc(0.13, 0.018, (ux + dx + px_, 0.79, 3.1 + 0.24), seg=18))
+            for ci, (cx_, cz_, yaw) in enumerate(((-0.45, -0.78, math.pi), (0.45, -0.78, math.pi),
+                                                  (-0.45, 0.78, 0.0), (0.45, 0.78, 0.0))):
+                with B.editable(f'sedia_dehors_{ui}_{ti}_{ci}', 'chair_resin_black',
+                                ux + dx + cx_, 0, 3.1 + cz_, yaw=yaw):
+                    place(B, library.chair_resin_black(), ux + dx + cx_, 3.1 + cz_, yaw)
     for i, (x, z) in enumerate(((-7.6, 4.6), (-5.4, 4.55), (-2.9, 4.55), (-0.4, 4.6),
                                 (1.1, 5.1), (4.45, 5.15), (8.1, 4.9), (8.15, 2.2))):
-        grey_pot_tree(x, z, h=1.55 + 0.25 * (i % 3), seed=20 + i)
+        with B.editable(f'vaso_dehors_{i}', 'pot_topiary', x, 0, z):
+            grey_pot_tree(x, z, h=1.55 + 0.25 * (i % 3), seed=20 + i)
 
     # =============================================================== lungomare
     # The slab's south edge is the straight line x=-8.8, parallel to Bar Napoleone's side at
@@ -1194,8 +1202,9 @@ def build() -> Builder:
          B.add(M(B, "pot_light", "#cfc8ba", 0.85), pot)
          leaf_cards(B, px_ + dx, PALM_GRASS_TOP + 0.56, pz_ + dz, 0.3, 0.26, 0.3, 60, 0.24, 40 + seed + int(dx * 10))
 
-    palm(PALM_CENTRES_X[0], PALM_CENTRE_Z, seed=7)
-    palm(PALM_CENTRES_X[1], PALM_CENTRE_Z, seed=19)   # same height, same z: a centred pair
+    for pi, px_ in enumerate(PALM_CENTRES_X):
+        with B.editable(f'palma_{pi}', 'palma_partenope', px_, DY, PALM_CENTRE_Z):
+            palm(px_, PALM_CENTRE_Z, seed=7 if pi == 0 else 19)   # same height, same z: a centred pair
 
     def menu_board(x, z, yaw, tex_name):
         """A-frame menu board: two panels hinged at the top, feet spread on the ground.
@@ -1232,16 +1241,19 @@ def build() -> Builder:
         B.add(iron, tube([(x - half_w * math.cos(yaw), hinge_y + 0.01, z + half_w * math.sin(yaw)),
                           (x + half_w * math.cos(yaw), hinge_y + 0.01, z - half_w * math.sin(yaw))], 0.016, 6))
 
-    menu_board(-1.95, 10.45, 0.05, "menu_list_partenope")
-    menu_board(-0.7, 10.45, -0.03, "menu_partenope")
+    with B.editable('menu_0', 'menu_board_black', -1.95, DY, 10.45, yaw=0.05):
+        menu_board(-1.95, 10.45, 0.05, "menu_list_partenope")
+    with B.editable('menu_1', 'menu_board_black', -0.7, DY, 10.45, yaw=-0.03):
+        menu_board(-0.7, 10.45, -0.03, "menu_partenope")
 
     # wooden pallet planter with lime troughs beside the terrace (video)
-    bx(wood_tex, 11.6, 0.55 + DY, 7.2, 0.75, 1.1, 2.6, tile=1.3)
-    for k in range(5):
-        bx(wood_dark, 11.2, 0.18 + DY + k * 0.22, 7.2, 0.05, 0.13, 2.6)
-    for dz in (-0.75, 0.75):
-        bx(lime, 11.6, 1.22 + DY, 7.2 + dz, 0.62, 0.2, 1.15)
-        leaf_cards(B, 11.6, 1.5 + DY, 7.2 + dz, 0.34, 0.24, 0.55, 80, 0.26, 60 + int(dz * 10))
+    with B.editable('fioriera_pallet', 'planter_box_hedge', 11.6, DY, 7.2):
+        bx(wood_tex, 11.6, 0.55 + DY, 7.2, 0.75, 1.1, 2.6, tile=1.3)
+        for k in range(5):
+            bx(wood_dark, 11.2, 0.18 + DY + k * 0.22, 7.2, 0.05, 0.13, 2.6)
+        for dz in (-0.75, 0.75):
+            bx(lime, 11.6, 1.22 + DY, 7.2 + dz, 0.62, 0.2, 1.15)
+            leaf_cards(B, 11.6, 1.5 + DY, 7.2 + dz, 0.34, 0.24, 0.55, 80, 0.26, 60 + int(dz * 10))
 
     # gnarled whitewashed ficus trees in square pits, benches, lamps, bin
     def ficus(x, z, seed, scale=1.0):
@@ -1278,11 +1290,13 @@ def build() -> Builder:
     # The first stands squarely in front of Via Porcile's mouth on the slab. They sit
     # well out from the veranda/awning (z=13.4 against the facade at z=0).
     for i, tx in enumerate(BIG_TREE_CENTRES_X):
-        ficus(tx, BIG_TREE_CENTRE_Z, 37 + i * 11, 1.06 - 0.04 * i)
+        with B.editable(f'ficus_{i}', 'ficus_lungomare', tx, DY, BIG_TREE_CENTRE_Z):
+            ficus(tx, BIG_TREE_CENTRE_Z, 37 + i * 11, 1.06 - 0.04 * i)
     # Bar Napoleone's four big ficus on the same row line (z=13.4, 6 m pitch continuing
     # across Via Porcile), in the same square beds: seven aligned big trees in all
     for i, tx in enumerate(NAPOLEONE_BIG_TREE_CENTRES_X):
-        ficus(tx, BIG_TREE_CENTRE_Z, 71 + i * 13, 1.02 - 0.03 * i)
+        with B.editable(f'ficus_napoleone_{i}', 'ficus_lungomare', tx, DY, BIG_TREE_CENTRE_Z):
+            ficus(tx, BIG_TREE_CENTRE_Z, 71 + i * 13, 1.02 - 0.03 * i)
 
     def small_olive(x, z, seed):
         """Small slender olive-like tree in a low square concrete bed (owner photo):
@@ -1308,7 +1322,8 @@ def build() -> Builder:
         leaf_cards(B, x + 0.42, 3.45 + DY, z + 0.15, 0.72, 0.55, 0.72, 65, 0.3, seed + 3, mat_name="leaves_olive_p")
 
     for i, tx in enumerate(SMALL_TREE_CENTRES_X):
-        small_olive(tx, SMALL_TREE_CENTRE_Z, 51 + i * 7)
+        with B.editable(f'olivo_{i}', 'olivo_lungomare', tx, DY, SMALL_TREE_CENTRE_Z):
+            small_olive(tx, SMALL_TREE_CENTRE_Z, 51 + i * 7)
 
     def iron_bench(x, z):
         """Bench as in the owner's photo: dark/black metal, horizontal thin slats with gaps
@@ -1335,13 +1350,18 @@ def build() -> Builder:
             ring.apply_translation((x + sx, 0.3 + DY, z - 0.02))
             B.add(iron_dark, ring)
             B.add(iron_dark, tube([(x + sx, 0.44 + DY, z - 0.26), (x + sx, 0.44 + DY, z + 0.26)], 0.02, 8))
-    iron_bench(*LEFT_BENCH_CENTRE)   # left bench between 1st and 2nd big ficus (owner 2026-12-12)
-    iron_bench(10.6, 12.7)
+    with B.editable('panchina_0', 'bench_black_metal', LEFT_BENCH_CENTRE[0], DY, LEFT_BENCH_CENTRE[1]):
+        iron_bench(*LEFT_BENCH_CENTRE)   # left bench between 1st and 2nd big ficus (owner 2026-12-12)
+    with B.editable('panchina_1', 'bench_black_metal', 10.6, DY, 12.7):
+        iron_bench(10.6, 12.7)
     # owner 2026-12-13: the white swan-neck poles on this frontage read as
     # standing in the road by the scooter parking -- removed entirely.
-    place(B, library.bin_cast_iron(), 2.0, 12.5, y=DY)   # between the big ficus beds, clear of them
-    grey_pot_tree(-7.5, 6.4, h=1.7, seed=71, y=DY)
-    grey_pot_tree(11.9, 10.8, h=1.8, seed=73, y=DY)
+    with B.editable('cestino', 'bin_cast_iron', 2.0, DY, 12.5):
+        place(B, library.bin_cast_iron(), 2.0, 12.5, y=DY)   # between the big ficus beds, clear of them
+    with B.editable('vaso_lungomare_0', 'pot_topiary', -7.5, DY, 6.4):
+        grey_pot_tree(-7.5, 6.4, h=1.7, seed=71, y=DY)
+    with B.editable('vaso_lungomare_1', 'pot_topiary', 11.9, DY, 10.8):
+        grey_pot_tree(11.9, 10.8, h=1.8, seed=73, y=DY)
     return B
 
 
@@ -1450,21 +1470,8 @@ META = {
         {"poly": [[-9.28, 0.0], [9.36, 0.0], [8.47, -13.25],
                   [-10.64, -11.65], [-10.43, -9.91], [-10.20, -7.92]], "top": 10.8},
         {"box": [-9.2, 0.2, 0.8, 3.85], "top": 3.5},
-        {"box": [-3.0, 7.25, 0.75, 9.95], "top": 0.47},   # palm planters, centred pair shifted south (PALM_CENTRES_X)
-        {"box": [1.32, 7.25, 5.08, 9.95], "top": 0.47},
-        {"box": [11.2, 5.9, 12.0, 8.5], "top": 1.15},
-        {"box": [-8.1, 12.3, -5.9, 14.5], "top": 0.1},   # three big ficus beds, building side of the small row
-        {"box": [-2.1, 12.3, 0.1, 14.5], "top": 0.1},
-        {"box": [3.9, 12.3, 6.1, 14.5], "top": 0.1},
-        {"box": [-38.1, 12.3, -35.9, 14.5], "top": 0.1},   # Napoleone's four big ficus beds,
-        {"box": [-32.1, 12.3, -29.9, 14.5], "top": 0.1},   # aligned with Partenope's three
-        {"box": [-26.1, 12.3, -23.9, 14.5], "top": 0.1},
-        {"box": [-20.1, 12.3, -17.9, 14.5], "top": 0.1},
-        {"box": [-8.45, 15.05, -6.75, 16.75], "top": 0.1},   # three small olive beds, in front of the big ficus
-        {"box": [-2.45, 15.05, -0.75, 16.75], "top": 0.1},
-        {"box": [3.55, 15.05, 5.25, 16.75], "top": 0.1},
-        {"box": [-4.95, 13.0, -3.05, 13.8], "top": 0.75},   # black iron benches (left one aligned between 1st/2nd ficus trunks)
-        {"box": [9.65, 12.3, 11.55, 13.1], "top": 0.75},
+        # (palm planters, pallet planter, ficus/olive beds and benches are editable
+        # objects now: their colliders are the editor's and follow them)
     ],
     "sources": [
         {"photo": "survey:video by the repository owner, Pizzeria Partenope, 2026-12-12",
