@@ -3,7 +3,8 @@ import { SMASH_AT, type CarHands } from '../anims';
 import type { Character } from '../character';
 import type { Player } from '../player';
 import { CarAudio } from './audio';
-import { CarFx } from './effects';
+import { ChaseCam } from './chase';
+import { CarFx, dustColour, dustRate } from './effects';
 import { carToWorld, type Fleet, type Moved, type Parked } from './fleet';
 import { CarHud } from './hud';
 import { makeModel, type VehicleModel } from './model';
@@ -37,6 +38,8 @@ export interface DriveDeps {
   online?: () => boolean;
   /** a crash (strength 0..1): the gamepad/wheel vibrates, if the player left it on (gamepad.ts) */
   onBump?: (strength: number) => void;
+  /** R while driving: back on the race's route (mission.ts) */
+  onRespawnKey?: () => void;
   /** navigator autopilot: given the driver's own controls, returns the controls to use instead
    *  while it is engaged (navigator.ts), or null to drive manually */
   autopilot?: (manual: Controls, dt: number) => Controls | null;
@@ -51,6 +54,12 @@ export function gyroSteer(ax: number, ay: number, angle: number): number {
   const s = Math.sign(tilt) * Math.max(0, (Math.abs(tilt) - dead) / (full - dead));
   return Math.max(-1, Math.min(1, -s)) || 0;   // sign checked on a real phone: tilt right must steer right
 }
+
+/** Paolino's car for the races (assets/src/cars.py 'sportiva'): parked nowhere, lent at the start */
+const RACE_CAR = 'sportiva', RACE_COLOUR = '#c1121f';
+
+/** the race's ghost car: pale blue glass, seen through, casting nothing */
+const GHOST = new THREE.MeshBasicMaterial({ color: 0x8fd3ff, transparent: true, opacity: 0.3, depthWrite: false });
 
 /** slow enough to get out (m/s) */
 const STOPPED = 0.7;
@@ -134,10 +143,16 @@ export class Driving {
   private gyroTilt = 0;
   private crank = { for: 1, fail: false, pause: 0 };
   private camYaw = 0; private orbit = 0; private orbitPitch = -0.12; private lastYaw = 0; private lastPitch = 0; private lookT = 99;
+  /** the camera behind the car while driving (chase.ts) */
+  private chase = new ChaseCam();
+  /** Paolino's coupé lent to us (one per player: other players see it by this id) */
+  private raceCarId = `paolino_${Math.random().toString(36).slice(2, 8)}`;
   private shake = 0;
   private lastImpact = 99;
   private hazardT = 0;
   private exhaustAcc = 0; private smokeAcc = 0; private sparkT = 0;
+  /** dust puffs owed, per wheel */
+  private dustAcc = [0, 0, 0, 0];
   private hintT = 0; private hinted = false; private sayT = 0;
   private spot?: THREE.SpotLight;
   private baseFov: number;
@@ -179,6 +194,7 @@ export class Driving {
       if (['KeyE', 'KeyR', 'KeyC', 'Space', 'KeyQ'].includes(k)) e.stopImmediatePropagation();     // no editor, reload, dive, jump
       if (e.repeat) return;
       if (k === 'KeyL' && this.seated) this.toggleLights();
+      if (k === 'KeyR' && this.step === STEP.drive) this.d.onRespawnKey?.();
       if (k === 'KeyB' && this.seated) this.horn = true;
     }, true);
     addEventListener('keyup', (e) => { this.keys.delete(e.code); if (e.code === 'KeyB') this.horn = false; }, true);
@@ -195,12 +211,16 @@ export class Driving {
   }
   get driving() { return this.step === STEP.drive; }
   /** put the driven car back at (x, z) facing yaw, stopped, engine on (Paolino's race restart) */
-  /** Paolino's race accepted: straight into the nearest parked car, already at the start, engine on */
+  /** Paolino's race accepted: straight into his race coupé (or, while its model loads, the nearest parked car),
+   * already at the start, engine on */
   raceStart(x: number, z: number, yaw: number) {
     if (this.driving) return this.teleport(x, z, yaw);
     if (this.busy) return false;
     let best: { car: Parked; at: Moved } | undefined, bd = Infinity;
-    for (const c of this.d.fleet.cars) {
+    const own = this.d.fleet.spawn({ id: this.raceCarId, kind: RACE_CAR, colour: RACE_COLOUR, x, y: this.d.heightAt(x, z), z, yaw });
+    const ownAt = own && this.d.fleet.where(own.id);
+    if (own && ownAt) best = { car: own, at: ownAt };
+    else for (const c of this.d.fleet.cars) {
       if (this.d.fleet.classOf(c.kind)?.spec.bike) continue;          // a race is driven in a car
       const at = this.d.fleet.where(c.id);
       if (!at) continue;
@@ -208,15 +228,25 @@ export class Driving {
       if (d < bd) { bd = d; best = { car: c, at }; }
     }
     if (!best) return false;
-    this.begin(best.car, { ...best.at, broken: true, hot: true }, 'l');
+    this.begin(best.car, { ...best.at, broken: best.car !== own, hot: true }, 'l');
     this.queue = [STEP.drive];
     this.next();
     return this.teleport(x, z, yaw);
+  }
+  /** a see-through copy of the car being driven: the race's ghost (mission.ts); null on foot */
+  ghostModel(): THREE.Object3D | null {
+    const cls = this.parked ? this.d.fleet.classOf(this.parked.kind) : undefined;
+    if (!cls) return null;
+    const m = makeModel(cls, '#8fd3ff', { value: 0 });
+    m.root.traverse((o) => { const mesh = o as THREE.Mesh; if (mesh.isMesh) { mesh.material = GHOST; mesh.castShadow = mesh.receiveShadow = false; } });
+    return m.root;
   }
   teleport(x: number, z: number, yaw: number) {
     if (!this.car || this.step !== STEP.drive) return false;
     this.car.place(x, z, yaw, this.d.world);
     this.car.engine = 'on';
+    // straight behind the car at the start, not swinging round from where it was
+    this.camYaw = yaw; this.chase.reset(yaw, this.car.y);
     this.stopping = false;
     return true;
   }
@@ -454,7 +484,7 @@ export class Driving {
     if (this.ui.car) this.ui.car.hidden = true;
     this.d.player.riding = true;
     this.d.player.frozen = true;
-    this.camYaw = this.car.yaw; this.orbit = 0; this.camInit = false; this.side = side === 'l' ? -0.9 : 0.9; this.sideT = 0;
+    this.camYaw = this.car.yaw; this.orbit = 0; this.camInit = false; this.chase.reset(this.car.yaw, this.car.y); this.side = side === 'l' ? -0.9 : 0.9; this.sideT = 0;
     this.lastYaw = this.d.player.yaw; this.lastPitch = this.d.player.pitch;
     this.next();
   }
@@ -637,7 +667,7 @@ export class Driving {
     // drawn between the last two physics steps (physics.ts view): smooth at any frame rate
     const v = car.view(), cx = v.cx, cz = v.cz;
     // a two-wheeler rolls into its turns (its lean, left side down) instead of with the slope across
-    m.place(cx, v.y, cz, v.yaw, v.slopePitch, s.bike ? -v.lean : v.slopeRoll, v.leanPitch, v.leanRoll);
+    m.place(cx, v.y, cz, v.yaw, v.slopePitch, s.bike ? -v.lean : v.slopeRoll, v.leanPitch, v.leanRoll, v.heave);
     this.hazardT = Math.max(0, this.hazardT - dt);
     const wheelTurn = THREE.MathUtils.clamp(car.steer / 0.6, -1, 1) * 2.1;
     const r = rider(this.spec(s), this.hips(), this.step, this.t, this.way, car.vx);
@@ -807,14 +837,23 @@ export class Driving {
         this.side = best;
       }
     }
-    const cam = place(this.camYaw + this.orbit + (outside ? this.side : 0), outside ? this.side : 0);
+    let cam: THREE.Vector3;
+    if (outside) cam = place(this.camYaw + this.orbit + this.side, this.side);
+    else {
+      // seated: the chase camera (chase.ts), its heading where the car goes, springs on the distance and the height
+      const ch = this.chase.update(dt, { x: cx, y: v.y, z: cz, yaw: v.yaw, vx: car.vx, vy: car.vy, ax: car.ax, L: s.L, H: s.H,
+        orbit: this.orbit, pitch: this.orbitPitch });
+      look.copy(ch.look); cam = ch.pos.clone();
+      this.camYaw = ch.yaw;
+    }
     const t = free(cam);
     if (t < 1) cam.lerpVectors(look, cam, Math.max(0.12, t - 0.3 / Math.max(look.distanceTo(cam), 0.01)));
     const gmin = this.d.heightAt(cam.x, cam.z) + 0.4;
     if (cam.y < gmin) cam.y = gmin;
-    // smoothed (the switch from the body's camera, the steps of getting in)
+    // smoothed (the switch from the body's camera, the steps of getting in; while driving only a wall's pull, the
+    // chase camera has its own springs)
     if (!this.camInit) { this.camPos.copy(camera.position); this.camLook.copy(look); this.camInit = true; }
-    const k = this.driving && this.t > 1 ? 1 - Math.exp(-dt * 18) : 1 - Math.exp(-dt * 4);
+    const k = this.driving && this.t > 1 ? 1 - Math.exp(-dt * 30) : 1 - Math.exp(-dt * 4);
     this.camPos.lerp(cam, k); this.camLook.lerp(look, k);
     camera.position.copy(this.camPos);
     if (this.shake > 0.01) camera.position.add(new THREE.Vector3((Math.random() - 0.5), (Math.random() - 0.5), (Math.random() - 0.5)).multiplyScalar(this.shake * 0.25));
@@ -835,7 +874,14 @@ export class Driving {
     this.audio.update(dt, {
       rpm: car.rpm, throttle: car.limiter ? 0.2 : throttle, running: car.engine === 'on' || car.rpm > 350, cranking: car.engine === 'cranking',
       speed: Math.hypot(car.vx, car.vy), slide: car.slide, horn: this.horn, dist: inside ? 0 : 1, inside,
+      front: car.surfF, rear: car.surfR, gear: car.gear, limiter: car.limiter, airborne: car.airborne,
     });
+    // the overrun's pops: a flame at the exhaust for each
+    const pops = this.audio.takePops();
+    if (pops > 0 && this.model) {
+      const f = car.fwd(), p = this.model.toWorld(car.spec.exhaust), dir = new THREE.Vector3(-f[0], 0, -f[1]);
+      for (let i = 0; i < Math.min(3, pops); i++) this.fx.flame(p, dir);
+    }
   }
 
   private dash(dt: number, c: Controls) {
@@ -873,12 +919,24 @@ export class Driving {
     for (let i = 0; i < 4; i++) {
       if (s.bike && i % 2) continue;                       // two tyres in line: one mark each, in the middle
       const k = i < 2 ? car.slideF : car.slideR;
+      const surf = i < 2 ? car.surfF : car.surfR, dust = dustColour(surf);
       const p = s.bike ? new THREE.Vector3((wheels[i][0] + wheels[i + 1][0]) / 2, 0, (wheels[i][1] + wheels[i + 1][1]) / 2)
         : new THREE.Vector3(wheels[i][0], 0, wheels[i][1]);
-      if (k > 0.35 && !car.airborne && car.wet < 0.1) {
+      // off the road: dust the colour of the ground, thrown up and back by the wheel, more when it slides
+      if (dust !== undefined && !car.airborne && car.wet < 0.1) {
+        this.dustAcc[i] += dt * dustRate(surf, car.vx, k) * (i < 2 ? 0.6 : 1);
+        while (this.dustAcc[i] > 1) {
+          this.dustAcc[i] -= 1;
+          const at = new THREE.Vector3(p.x, this.d.world.ground(p.x, p.z, car.y + 0.6) + 0.25, p.z);
+          const v = new THREE.Vector3(-f[0] * (0.6 + Math.abs(car.vx) * 0.08) + (Math.random() - 0.5), 0.5 + Math.random() * 0.6, -f[1] * (0.6 + Math.abs(car.vx) * 0.08) + (Math.random() - 0.5));
+          this.fx.puff(at, v, 0.45 + Math.random() * 0.3 + k * 0.3, 2 + Math.random(), dust, 0.08 + 0.12 * Math.min(1, k + Math.abs(car.vx) / 30));
+        }
+      } else this.dustAcc[i] = 0;
+      // marks: rubber on the road when the tyre slides hard; ruts in the earth as soon as it slides a little
+      if (k > (dust !== undefined ? 0.15 : 0.35) && !car.airborne && car.wet < 0.1) {
         p.y = this.d.world.ground(p.x, p.z, car.y + 0.6);
-        this.fx.mark(i, p, side, k);
-        if (i >= 2 || car.spin) {
+        this.fx.mark(i, p, side, dust !== undefined ? Math.min(1, k * 1.5) : k, dust !== undefined);
+        if (dust === undefined && (i >= 2 || car.spin)) {
           this.smokeAcc += dt * 22 * k;
           if (this.smokeAcc > 1) {
             this.smokeAcc -= 1;

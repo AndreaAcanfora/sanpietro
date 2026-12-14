@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { gltfLoader } from './gltf';
 import { mergeByMaterial } from './merge';
-import { BASE, worldUrl } from './world';
+import { BASE, fetchJSON, worldUrl } from './world';
 import type { Segment } from './colliders';
 import type { Surface } from './decks';
 import type { Raise } from './hero';
@@ -223,8 +223,7 @@ export class Models {
 
   async init() {
     try {
-      const r = await fetch(worldUrl(`${BASE}models.json`), { cache: 'no-cache' });
-      if (r.ok) this.models = publishedModels(await r.json());
+      this.models = publishedModels(await fetchJSON(worldUrl(`${BASE}models.json`), { cache: 'no-cache' }));
     } catch { /* no models yet */ }
   }
 

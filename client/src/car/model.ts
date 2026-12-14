@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { gltfLoader } from '../gltf';
 import { worldUrl } from '../version';
+import { fetchJSON } from '../world';
 import { carEnvironment } from '../models';
 import type { CarSpec } from './physics';
 import type { Grip, Side } from './steal';
@@ -21,7 +22,8 @@ const classes = new Map<string, Promise<CarClass>>();
 
 /** the classes' specs (cars.json) */
 export function carSpecs(): Promise<Record<string, CarSpec>> {
-  specs ??= fetch(worldUrl(`${BASE}cars.json`)).then((r) => { if (!r.ok) throw new Error(`cars.json ${r.status}`); return r.json(); });
+  specs ??= fetchJSON<Record<string, CarSpec>>(worldUrl(`${BASE}cars.json`));
+  specs.catch(() => { specs = undefined; });   // a deploy-window failure is not cached for the session
   return specs;
 }
 
@@ -113,10 +115,11 @@ export class CarModel {
 
   /** place it: the car's middle on the ground at (x, y, z), yaw, the slope under it (rad, nose up; left side up) and
    * the lean on the springs (nose up; left side up) */
-  place(x: number, y: number, z: number, yaw: number, pitch = 0, roll = 0, leanPitch = 0, leanRoll = 0) {
+  place(x: number, y: number, z: number, yaw: number, pitch = 0, roll = 0, leanPitch = 0, leanRoll = 0, heave = 0) {
     this.root.position.set(x, y, z);
     this.root.rotation.set(pitch, yaw, -roll, 'YXZ');
     this.shell.rotation.set(leanPitch, 0, -leanRoll);
+    this.shell.position.y = this.spec.wheel_radius + heave;    // the body on its springs, the wheels on the ground
   }
 
   look(l: CarLook) {

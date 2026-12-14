@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { LINKS, snapPose } from './snap';
 import { boxSegments, type Circle, type Colliders, type Segment } from './colliders';
 import { libraryAsset } from './props';
-import { BASE, worldUrl } from './world';
+import { BASE, fetchJSON, worldUrl } from './world';
 import { lampLight, type IslandLamps } from './daynight';
 import type { Ground } from './player';
 import { applyOp, emptyEdits, inverse, napoleoneRoadLamp, napoleoneScooterBay, type Edits, type Op, type Pose } from './edits';
@@ -54,6 +54,8 @@ const empty = emptyEdits;
 export class Editor {
   group = new THREE.Group();          // added objects
   active = false;
+  /** main.ts: E is not the editor's while talking to Paolino (E opens his race panel there) */
+  canToggle?: () => boolean;
   private items = new Map<string, Item>();
   private edits: Edits = empty();
   private undo: Op[][] = [];
@@ -81,7 +83,7 @@ export class Editor {
     this.ui.id = 'editor';
     this.ui.hidden = true;
     document.body.appendChild(this.ui);
-    fetch(worldUrl(`${BASE}library/index.json`)).then((r) => r.json()).then((ix: { name: string }[]) => {
+    fetchJSON<{ name: string }[]>(worldUrl(`${BASE}library/index.json`)).then((ix) => {
       this.assets = ix.map((a) => a.name).filter((n) => !n.endsWith('_lo'));
     }).catch(() => { /* no library */ });
     if (lamps) {
@@ -498,7 +500,7 @@ export class Editor {
   private bindKeys() {
     addEventListener('keydown', (e) => {
       if (e.target instanceof HTMLInputElement) return;
-      if (e.code === 'KeyE') { this.toggle(); return; }
+      if (e.code === 'KeyE') { if (this.canToggle?.() !== false) this.toggle(); return; }
       if (!this.active) return;
       if (e.code === 'KeyX' || e.code === 'Delete' || e.code === 'Backspace') this.remove();
       else if (e.code === 'KeyQ') this.rotate(1);

@@ -12,9 +12,11 @@
  *                                { t:'players', list }, { t:'join'|'leave', id, name }, { t:'pose', id, … }, { t:'chat', name, text },
  *                                { t:'time', mode, hours }, { t:'admin', ok }, { t:'rtc', from, data }, { t:'error', msg }
  *                                Client also: { t:'time', mode, hours } (admin only), { t:'rtc', to, data } (voice signalling).
- *                                Shoot-out (client/src/combat.ts): client { t:'shot', o, e, hit?, part? }, { t:'respawn' }, { t:'reload' };
- *                                server { t:'shot', id, o, e, hit }, { t:'hp', id, hp, by, part }, { t:'kill', id, by, part },
- *                                { t:'spawn', id, i } (born again at SPAWNS[i]), { t:'reload', id }. The server keeps everybody's health.
+ *                                Shoot-out (client/src/combat.ts): client { t:'shot', o, e, hit?, part?, w? }, { t:'respawn' },
+ *                                { t:'reload', w? } (w: the gun, 'smg' or absent for the pistol; a pose carries it too);
+ *                                server { t:'shot', id, o, e, hit, w }, { t:'hp', id, hp, by, part }, { t:'kill', id, by, part },
+ *                                { t:'spawn', id, i } (born again at SPAWNS[i]), { t:'reload', id, w }. The server keeps
+ *                                everybody's health and checks each shot against its gun's rate and damage.
  *                                Cars (client/src/car/steal.ts): a pose carries `car` while its player steals, drives or leaves one;
  *                                client { t:'car', id, x, y, z, yaw } (a car left there), server { t:'car', id, x, y, z, yaw } and on
  *                                connecting { t:'cars', list }. The server keeps where the cars were left (kv 'cars').
@@ -25,6 +27,16 @@
  *                                gives it up; server { t:'seat', ok, car, seat?, why? } answers and { t:'seats', car, list }
  *                                tells everybody who the passengers are. A passenger's pose carries `ride` { id, seat }, put
  *                                there by the server (the seat it assigned), never taken from the client.
+ *                                Races (client/src/racenet.ts): client { t:'lap', race, time } (a race finished: kept if it is the
+ *                                player's best, by device; refused if faster than the route allows), { t:'boards' } (asked at
+ *                                Paolino's); server { t:'boards', boards } (the top BOARD_TOP of each race) to whoever sent either,
+ *                                { t:'record', race, name, time } to everybody when the first place changes (table race_times).
+ *                                Group races: client { t:'rally', op:'open', race } | { op:'join', id } | { op:'leave' } |
+ *                                { op:'go' } (the host) | { op:'cp', n, at } | { op:'done', time }; server { t:'rally', op:'list',
+ *                                list } (the open groups, to everybody, and on connecting), { op:'group', rally } (its members,
+ *                                to them), { op:'start', id, race, at, now, grid } (to each member: when, by the server's clock,
+ *                                and its place on the grid), { op:'cp' | 'done', id, who, name, n?, at?, time? } (to the members),
+ *                                { op:'refused', why }. Groups are kept in kv 'rallies' (RallyBook): they end with the connections.
  *                                Presence (players, poses with the character picked `c`, carried objects) and chat are relayed, not stored.
  * GET  /state                    current edits (JSON)
  * GET  /ice                      the public STUN servers of the voice chat (voice.ts). The TURN relay (two phones on
@@ -51,12 +63,13 @@
  */
 import { DurableObject } from 'cloudflare:workers';
 import { applyOp, emptyEdits, invalid, type Edits, type Op } from '../../client/src/edits';
-import { applyHit, canRespawn, canShoot, newFighter, pickSpawn, regen, respawn, type Fighter } from '../../client/src/combat';
+import { applyHit, canRespawn, canShoot, cleanWeapon, newFighter, pickSpawn, regen, respawn, type Fighter } from '../../client/src/combat';
 import { cleanCar, cleanLeft, type CarPose, type LeftCar } from '../../client/src/car/steal';
 import { boardRefusal, SeatBook, type RidePose } from '../../client/src/car/seats';
 import { decodePose, encodePose, POSE, type WirePose } from '../../client/src/posewire';
 import { cleanBoat, type LeftBoat } from '../../client/src/boatsave';
 import { STUN, TurnMinter } from '../../client/src/ice';
+import { BOARD_TOP, cleanLap, RallyBook, view, type Boards, type Rally } from '../../client/src/racenet';
 import { cleanProfile, GOOGLE_CERTS, googleKeys, newSession, sessionHash, verifyIdToken, type KeyLookup, type Profile } from './google';
 
 /** GOOGLE_CLIENT_ID: the OAuth client id of the game (the same as the game's VITE_GOOGLE_CLIENT_ID; several, comma
@@ -87,6 +100,9 @@ const SIGN_INS = 20;      // Google sign-ins per hour per network address
 const PROFILE_SAVES = 60; // profile changes per hour per account
 const SESSION_DAYS = 180; // a session not used for this long ends
 const SESSIONS = 20;      // devices signed in at once per account (the oldest session ends)
+const LAP_MS = 15_000;    // a race time at most this often per connection
+const BOARDS_MS = 3000;   // the leaderboards asked at most this often per connection
+const RALLY_MS = 400;     // group race messages at most this often per connection
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET,POST,PUT,OPTIONS',
   'Access-Control-Allow-Headers': 'Authorization, Content-Type' };
 const reply = (body: unknown, status = 200) => Response.json(body, { status, headers: cors });
@@ -116,7 +132,7 @@ interface Att {
   /** the private server's code (absent on the global island); peace: cannot shoot or be shot */
   room?: string; peace?: boolean;
   /** hash of the network address (never stored in clear) */
-  ip: string; poseAt?: number; carAt?: number; boatAt?: number; iceAt?: number;
+  ip: string; poseAt?: number; carAt?: number; boatAt?: number; iceAt?: number; lapAt?: number; boardsAt?: number; rallyAt?: number;
   /** the health last told to everybody (regeneration is told when its whole number changes) */
   hpSent?: number;
   /** the game reads poses in binary (client/src/posewire.ts); older games only JSON */
@@ -128,7 +144,7 @@ interface Att {
  * fixed hour set by the admin */
 interface TimeState { mode: 'real' | 'fixed'; hours?: number }
 interface Pose { x: number; y: number; z: number; h: number; s: number; fly?: boolean; carry?: unknown; v?: boolean; c?: string; m?: number; a?: number; p?: number; car?: CarPose; ride?: RidePose;
-  e?: number; q?: number; peace?: boolean; ts?: number }
+  e?: number; q?: number; peace?: boolean; ts?: number; w?: string }
 /** constant-time comparison with the admin token (no early exit that would leak how much of a guess is right) */
 function isAdmin(given: unknown, token: string | undefined): boolean {
   if (!token || typeof given !== 'string' || !given) return false;
@@ -180,6 +196,9 @@ export class Island extends DurableObject<Env> {
   private boats = new Map<string, LeftBoat>();
   /** who the passengers of each car are (in memory only: a seat ends with the connection) */
   private seats = new SeatBook();
+  /** group races (racenet.ts), kept in kv 'rallies': an idle object is put to sleep and loses its memory */
+  private rallies = new RallyBook();
+  private saveRallies() { this.ctx.storage.sql.exec(`INSERT OR REPLACE INTO kv (k, v) VALUES ('rallies', ?)`, this.rallies.save()); }
   // per network address, in memory (reset when the object is evicted: these are rate limits, not records)
   private ipOps = new Map<string, number[]>();
   private ipRemoves = new Map<string, number[]>();
@@ -202,12 +221,16 @@ export class Island extends DurableObject<Env> {
       ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS accounts (uid TEXT PRIMARY KEY, name TEXT, character TEXT, updated INTEGER)`);
       ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, uid TEXT, created INTEGER, seen INTEGER)`);
       ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS bug_reports (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, ip TEXT, report TEXT)`);
+      // each player's best time of each race (who: the device, or the connection for a game without one)
+      ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS race_times (race TEXT, who TEXT, name TEXT, time REAL, ts INTEGER, PRIMARY KEY (race, who))`);
       const cols = [...ctx.storage.sql.exec<{ name: string }>(`PRAGMA table_info(ops)`)].map((c) => c.name);
       if (!cols.includes('ip')) ctx.storage.sql.exec(`ALTER TABLE ops ADD COLUMN ip TEXT`);
       for (const r of ctx.storage.sql.exec<{ v: string }>(`SELECT v FROM kv WHERE k = 'time'`)) this.time = JSON.parse(r.v);
       for (const r of ctx.storage.sql.exec<{ v: string }>(`SELECT v FROM kv WHERE k = 'cars'`)) {
         for (const c of JSON.parse(r.v) as unknown[]) { const k = cleanLeft(c); if (k) this.cars.set(k.id, k); }
       }
+      const alive = new Set(ctx.getWebSockets().map((w) => (w.deserializeAttachment() as Att | null)?.id).filter((x): x is string => !!x));
+      for (const r of ctx.storage.sql.exec<{ v: string }>(`SELECT v FROM kv WHERE k = 'rallies'`)) this.rallies.load(r.v, alive);
       for (const r of ctx.storage.sql.exec<{ v: string }>(`SELECT v FROM kv WHERE k = 'boats'`)) {
         for (const b of JSON.parse(r.v) as unknown[]) { const k = cleanBoat(b); if (k) this.boats.set(k.id, k); }
       }
@@ -292,6 +315,7 @@ export class Island extends DurableObject<Env> {
       server.send(JSON.stringify({ t: 'cars', list: [...this.cars.values()] }));
       server.send(JSON.stringify({ t: 'boats', list: [...this.boats.values()] }));
       for (const car of this.seats.occupied()) server.send(JSON.stringify({ t: 'seats', car, list: this.seats.list(car) }));
+      server.send(JSON.stringify({ t: 'rally', op: 'list', list: this.rallies.list() }));
       this.online();
       return new Response(null, { status: 101, webSocket: client });
     }
@@ -436,7 +460,7 @@ export class Island extends DurableObject<Env> {
       att.pose = { x: p.x, y: p.y, z: p.z, h: p.h, s: p.s, fly: !!p.fly, carry: cleanCarry(p.carry), v: !!p.v,
         c: clip(p.c, 24) || undefined, m: Number.isInteger(p.m) && p.m! >= 0 && p.m! <= 3 ? p.m : undefined,
         a: p.a === 1 ? 1 : undefined, p: typeof p.p === 'number' && Number.isFinite(p.p) ? Math.max(-1.6, Math.min(1.6, p.p)) : undefined,
-        car: cleanCar(p.car), peace: !!att.peace,
+        car: cleanCar(p.car), peace: !!att.peace, w: cleanWeapon(p.w) === 'smg' ? 'smg' : undefined,
         ts: typeof p.ts === 'number' && Number.isFinite(p.ts) && p.ts >= 0 && p.ts < 2 ** 31 ? Math.round(p.ts) : undefined };
       // an emote (anims.ts) only on foot, still, not carrying, not aiming, alive: anything else drops it
       const emoteOk = Number.isInteger(p.e) && p.e! >= 1 && p.e! <= 5 && !att.pose.car && !p.fly && (p.m === undefined || p.m === 0)
@@ -482,16 +506,17 @@ export class Island extends DurableObject<Env> {
       return;
     }
     if (msg.t === 'shot') {                         // a shot: relayed to the others; a hit costs the target health
-      const m = msg as { o?: unknown; e?: unknown; hit?: unknown; part?: unknown };
+      const m = msg as { o?: unknown; e?: unknown; hit?: unknown; part?: unknown; w?: unknown };
       const now = Date.now();
-      if (!att.joined || att.peace || !isV3(m.o) || !isV3(m.e) || !canShoot(att.f, now)) return;
+      const weapon = cleanWeapon(m.w);
+      if (!att.joined || att.peace || !isV3(m.o) || !isV3(m.e) || !canShoot(att.f, now, weapon)) return;
       ws.serializeAttachment(att);
       const target = typeof m.hit === 'string' ? this.socketOf(m.hit) : undefined;
-      this.broadcast({ t: 'shot', id: att.id, o: m.o, e: m.e, hit: !!target }, ws);
+      this.broadcast({ t: 'shot', id: att.id, o: m.o, e: m.e, hit: !!target, w: weapon }, ws);
       if (!target) return;
       const ta = target.deserializeAttachment() as Att;
       if (!ta.f || ta.peace) return;               // peaceful players cannot be shot
-      const r = applyHit(att.f, ta.f, m.part, now);
+      const r = applyHit(att.f, ta.f, m.part, now, weapon);
       if ('refused' in r) return;
       ws.serializeAttachment(att);
       target.serializeAttachment(ta);
@@ -560,8 +585,10 @@ export class Island extends DurableObject<Env> {
       this.broadcast({ t: 'boat', ...b }, ws);
       return;
     }
+    if (msg.t === 'lap' || msg.t === 'boards') { this.lap(ws, att, msg); return; }
+    if (msg.t === 'rally') { this.rally(ws, att, msg as Record<string, unknown>); return; }
     if (msg.t === 'reload') {
-      if (att.joined && !att.f.deadAt) this.broadcast({ t: 'reload', id: att.id }, ws);
+      if (att.joined && !att.f.deadAt) this.broadcast({ t: 'reload', id: att.id, w: cleanWeapon((msg as { w?: unknown }).w) }, ws);
       return;
     }
     if (msg.t === 'chat') {
@@ -611,9 +638,106 @@ export class Island extends DurableObject<Env> {
     try { ws.serializeAttachment(att); } catch { /* already closed */ }
     this.broadcast({ t: 'seats', car: held.car, list: this.seats.list(held.car) });
   }
+  // ---------------------------------------------------------------------------------------------- races
+  /** the top of each race's leaderboard */
+  private boards(): Boards {
+    const out: Boards = {};
+    for (const r of this.ctx.storage.sql.exec<{ race: string; name: string; time: number }>(
+      `SELECT race, name, time FROM (SELECT race, name, time, ROW_NUMBER() OVER (PARTITION BY race ORDER BY time, ts) AS n FROM race_times) WHERE n <= ?`, BOARD_TOP)) {
+      (out[r.race] ??= []).push({ name: r.name, time: r.time });
+    }
+    return out;
+  }
+  /** { t:'lap' }: a race finished (kept if it is the player's best); { t:'boards' }: the leaderboards */
+  private lap(ws: WebSocket, att: Att, msg: unknown) {
+    if (!att.joined) return;
+    const now = Date.now();
+    if ((msg as { t: string }).t === 'lap') {
+      const l = cleanLap(msg);
+      if (!l || (att.lapAt && now - att.lapAt < LAP_MS)) return;
+      att.lapAt = now; ws.serializeAttachment(att);
+      const who = att.dev || `c:${att.id}`, sql = this.ctx.storage.sql;
+      const first = [...sql.exec<{ time: number }>('SELECT time FROM race_times WHERE race = ? ORDER BY time, ts LIMIT 1', l.race)][0]?.time;
+      const mine = [...sql.exec<{ time: number }>('SELECT time FROM race_times WHERE race = ? AND who = ?', l.race, who)][0]?.time;
+      if (mine === undefined || l.time < mine) {
+        sql.exec('INSERT OR REPLACE INTO race_times (race, who, name, time, ts) VALUES (?, ?, ?, ?, ?)', l.race, who, att.name, l.time, now);
+        if (first === undefined || l.time < first) this.broadcast({ t: 'record', race: l.race, name: att.name, time: l.time });
+      }
+    } else {
+      if (att.boardsAt && now - att.boardsAt < BOARDS_MS) return;
+      att.boardsAt = now; ws.serializeAttachment(att);
+    }
+    ws.send(JSON.stringify({ t: 'boards', boards: this.boards() }));
+  }
+
+  /** to every member of a group */
+  private toRally(r: Rally, msg: unknown) {
+    const s = JSON.stringify(msg);
+    for (const m of r.members) { try { this.socketOf(m.id)?.send(s); } catch { /* closed */ } }
+  }
+  private rallyList() { this.broadcast({ t: 'rally', op: 'list', list: this.rallies.list() }); }
+  /** { t:'rally', op }: open, join, leave and start group races, and pass on their checkpoints and finishes */
+  private rally(ws: WebSocket, att: Att, m: Record<string, unknown>) {
+    const now = Date.now();
+    if (!att.joined || (att.rallyAt && now - att.rallyAt < RALLY_MS)) return;
+    att.rallyAt = now; ws.serializeAttachment(att);
+    const expired = this.rallies.expire(now).length > 0;
+    const refuse = (why: string) => ws.send(JSON.stringify({ t: 'rally', op: 'refused', why }));
+    try { this.rallyOp(ws, att, m, now, refuse); } finally { this.saveRallies(); }
+    if (expired) this.rallyList();
+  }
+  private rallyOp(ws: WebSocket, att: Att, m: Record<string, unknown>, now: number, refuse: (why: string) => void) {
+    switch (m.op) {
+      case 'open': case 'join': {
+        const before = this.rallies.rallyOf(att.id);
+        const r = m.op === 'open' ? this.rallies.open(att.id, att.name, typeof m.race === 'string' ? m.race : '', now)
+          : this.rallies.join(typeof m.id === 'string' ? m.id : '', att.id, att.name);
+        if (typeof r === 'string') { refuse(r); break; }
+        if (before && before.id !== r.id && this.rallies.get(before.id)) this.toRally(before, { t: 'rally', op: 'group', rally: view(before) });
+        this.toRally(r, { t: 'rally', op: 'group', rally: view(r) });
+        this.rallyList();
+        return;
+      }
+      case 'leave': {
+        const was = this.rallies.leave(att.id);
+        if (was) {
+          if (was.closed) this.toRally(was.rally, { t: 'rally', op: 'group', rally: null });
+          else this.toRally(was.rally, { t: 'rally', op: 'group', rally: view(was.rally) });
+          ws.send(JSON.stringify({ t: 'rally', op: 'group', rally: null }));
+          this.rallyList();
+        }
+        return;
+      }
+      case 'go': {
+        const mine = this.rallies.rallyOf(att.id);
+        const r = mine ? this.rallies.go(mine.id, att.id, now) : 'gone';
+        if (typeof r === 'string') { refuse(r); break; }
+        r.members.forEach((mem, grid) => { try { this.socketOf(mem.id)?.send(JSON.stringify({ t: 'rally', op: 'start', id: r.id, race: r.race, at: r.at, now, grid })); } catch { /* closed */ } });
+        this.rallyList();
+        return;
+      }
+      case 'cp': {
+        const r = this.rallies.cp(att.id, m.n as number, m.at as number, now);
+        if (r) this.toRally(r, { t: 'rally', op: 'cp', id: r.id, who: att.id, name: att.name, n: m.n, at: m.at });
+        break;
+      }
+      case 'done': {
+        const r = this.rallies.done(att.id, m.time as number, now);
+        if (r) this.toRally(r, { t: 'rally', op: 'done', id: r.id, who: att.id, name: att.name, time: r.members.find((x) => x.id === att.id)!.done });
+        break;
+      }
+    }
+  }
+
   private left(ws: WebSocket) {
     const att = ws.deserializeAttachment() as Att | null;
-    if (att) this.freeSeat(ws, att);                // a passenger who leaves frees the seat; the driver leaving leaves the passengers seated
+    if (att) this.freeSeat(ws, att);
+    const was = att ? this.rallies.leave(att.id) : undefined;     // out of a group race
+    if (was) {
+      this.saveRallies();
+      this.toRally(was.rally, { t: 'rally', op: 'group', rally: was.closed ? null : view(was.rally) });
+      this.rallyList();
+    }                // a passenger who leaves frees the seat; the driver leaving leaves the passengers seated
     if (att?.joined) this.broadcast({ t: 'leave', id: att.id, name: att.name }, ws);
     // gone in a car: it stays where it was
     const c = att?.pose?.car;

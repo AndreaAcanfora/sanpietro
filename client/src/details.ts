@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { hideTriangles, type HideRing } from './buildings';
 import { gltfLoader } from './gltf';
-import { BASE, worldUrl } from './world';
+import { BASE, countedRecords, fetchParsed, worldUrl } from './world';
 
 export interface DetailsIndex {
   chunk: number;
@@ -409,8 +409,9 @@ export class Trees {
   async loadChunk(c: { x: number; y: number; n: number }) {
     const key = `${c.x}_${c.y}`;
     this.chunks.set(key, 'loading');
-    const buf = await (await fetch(worldUrl(`${BASE}trees/${key}.bin`))).arrayBuffer();
-    const n = new DataView(buf).getUint32(0, true);
+    // a truncated chunk is retried, then dropped by the caller's catch: never a RangeError
+    const { buf, n } = await fetchParsed(worldUrl(`${BASE}trees/${key}.bin`),
+      (b) => ({ buf: b, n: countedRecords(b, 14, `trees/${key}.bin`) }), {}, { minBytes: 4 });
     const i16 = new Int16Array(buf, 4, n * 5);
     const u8 = new Uint8Array(buf, 4 + n * 10, n * 4);
     const C = this.index.chunk;

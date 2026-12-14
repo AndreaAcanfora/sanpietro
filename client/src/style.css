@@ -397,6 +397,24 @@ body.touch #p-social .hint2, body.touch #p-social button[data-soc="peace"] { dis
 #race-hud { position: fixed; left: 50%; top: 74px; transform: translateX(-50%); z-index: 26; padding: 8px 16px; border-radius: 999px; background: rgba(10,25,40,.85); color: #fff; font: 600 15px system-ui; white-space: nowrap; max-width: calc(100vw - 24px); overflow: hidden; text-overflow: ellipsis; }
 #race-big { position: fixed; left: 50%; top: 34%; transform: translate(-50%,-50%); z-index: 28; color: #ffd23f; font: 900 92px system-ui; text-shadow: 0 4px 24px rgba(0,0,0,.6); pointer-events: none; }
 
+#race-split { position: fixed; left: 50%; top: 122px; transform: translateX(-50%); z-index: 26; padding: 4px 14px; border-radius: 999px; background: rgba(10,25,40,.85); font: 800 22px ui-monospace, monospace; pointer-events: none; }
+#race-split[hidden] { display: none; }
+#race-split.ahead { color: #5ce17a; }
+#race-split.behind { color: #ff6b5b; }
+#npc-panel .race-row { display: flex; gap: 8px; align-items: center; }
+#npc-panel .race-row .race-pick { flex: 1; }
+#npc-panel .race-row .race-group { flex: 0 0 46px; }
+#npc-panel .race-row span { flex: 1; }
+#npc-panel .race-row .race-join { flex: 0 0 auto; }
+#npc-panel .board { display: block; margin-top: 3px; font: 500 12px system-ui; opacity: .8; }
+#race-lobby, #race-results { position: fixed; right: calc(66px + env(safe-area-inset-right)); top: 118px; z-index: 26; width: min(280px, 60vw); padding: 10px 12px; border-radius: 14px; background: rgba(10,25,40,.92); color: #fff; font: 14px/1.45 system-ui; box-shadow: 0 6px 22px rgba(0,0,0,.4); }
+#race-lobby[hidden], #race-results[hidden], #race-news[hidden] { display: none; }
+#race-lobby .row { display: flex; gap: 8px; margin-top: 8px; align-items: center; }
+#race-lobby button, #race-results button, #race-news button { padding: 7px 12px; border: 0; border-radius: 10px; background: #ffd23f; color: #1a1a1a; font: 700 14px system-ui; cursor: pointer; }
+#race-lobby #race-leave, #race-results button { background: rgba(255,255,255,.16); color: #fff; }
+#race-results ol { margin: 6px 0 8px; padding-left: 22px; }
+#race-results li.me { color: #ffd23f; font-weight: 700; }
+#race-news { position: fixed; left: 50%; top: 166px; transform: translateX(-50%); z-index: 27; padding: 8px 14px; border-radius: 999px; background: rgba(10,25,40,.9); color: #fff; font: 600 14px system-ui; max-width: calc(100vw - 24px); }
 #race-tools { position: fixed; right: calc(14px + env(safe-area-inset-right)); top: 118px; z-index: 26; display: flex; flex-direction: column; gap: 8px; }
 #race-tools[hidden] { display: none; }
 #race-tools button { width: 40px; height: 40px; border: 0; border-radius: 50%; background: rgba(10,25,40,.85); color: #fff; font: 700 19px system-ui; cursor: pointer; box-shadow: 0 3px 12px rgba(0,0,0,.35); }

@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import { formatDelta, GhostRecorder, ghostAt, loadGhost, saveGhost, splitDelta, type GhostRun } from './ghost';
+import { RACE_START, RACES, type Checkpoint, type Race } from './races';
+import { cleanRallyView, gridSpot, standings, type Boards, type RallyMember, type RallyView } from './racenet';
+export { RACE_CHECKPOINTS, RACE_FINISH, RACE_ROUTE, RACE_START, RACES, type Checkpoint, type Race } from './races';
 
 /**
  * Paolino's mission: the car race from the statue to La Caletta.
@@ -9,53 +13,33 @@ import * as THREE from 'three';
  * ring on the beach road — Giunco, Guidi, La Bobba — then straight on to La Caletta,
  * in order, against the clock. The best time is kept in localStorage and Paolino shows it whenever
  * you talk to him.
+ *
+ * Racing against yourself (ghost.ts): your best run drives beside you as a see-through car, and every checkpoint shows
+ * how far ahead or behind it you are. Off the road, in the sea or stuck: R (or ⟲) puts the car back on the last
+ * checkpoint, facing the next; in the sea it goes back by itself. The countdown beeps.
+ *
+ * With the others (racenet.ts, through the server): every finished race goes on the shared leaderboard, whose top
+ * three Paolino shows under each race; a new first place is told to everybody. A group race is opened at Paolino (👥),
+ * the others join it from his panel or from the invitation shown to everybody, its host starts it, and everybody is put
+ * on the grid at the statue with the same countdown; the race line shows your place, and the arrivals are listed.
  */
 
-export interface Checkpoint { x: number; z: number; name?: string }
+/** where R puts the car back: on the last checkpoint passed (the start before the first), facing the next one */
+export function respawnAt(route: Checkpoint[], next: number): { x: number; z: number; yaw: number } {
+  const from = next > 0 ? route[next - 1] : RACE_START, to = route[Math.min(next, route.length - 1)];
+  return { x: from.x, z: from.z, yaw: Math.atan2(-(to.x - from.x), -(to.z - from.z)) };
+}
+/** past the next checkpoint without going through it: the one after is nearer, and this one well behind (60 m) */
+export function missedCheckpoint(at: { x: number; z: number }, route: Checkpoint[], next: number): boolean {
+  const cp = route[next], after = route[next + 1];
+  if (!cp || !after) return false;
+  const d = Math.hypot(at.x - cp.x, at.z - cp.z);
+  return d > 60 && Math.hypot(at.x - after.x, at.z - after.z) < d;
+}
 
-/** the start, on the road beside the statue (Piazza Carlo Emanuele III) */
-export const RACE_START: Checkpoint = { x: 3429.2, z: -614.4, name: 'Statua di Carlo Emanuele III' };
-/** the beach road (via delle spiagge): Giunco, Guidi, La Bobba, then straight on to La Caletta, about every 300 m, on the coastal road itself east of the salt pans */
-export const RACE_CHECKPOINTS: Checkpoint[] = [
-  { x: 3428.0, z: -307.2 }, { x: 3604.4, z: -50.0 }, { x: 3655.7, z: 231.0 }, { x: 3487.6, z: 498.1 },
-  { x: 3445.2, z: 804.3 }, { x: 3308.3, z: 1077.6 }, { x: 3159.9, z: 1338.6 }, { x: 3140.2, z: 1658.4 },
-  { x: 3113.3, z: 1985.3 }, { x: 3216.3, z: 2276.6 }, { x: 3334.9, z: 2575.7 }, { x: 3313.5, z: 2873.4 },
-  { x: 3291.7, z: 3186.9 }, { x: 3186.6, z: 3463.8 }, { x: 2923.9, z: 3574.7 }, { x: 2634.6, z: 3717.1 },
-  { x: 2453.9, z: 3979.5 }, { x: 2246.7, z: 4215.7 }, { x: 2092.4, z: 4503.0 }, { x: 1976.1, z: 4652.5 },
-  { x: 1823.2, z: 4692.3 }, { x: 1543.8, z: 4566.9 }, { x: 1289.8, z: 4375.7 }, { x: 1014.9, z: 4219.6 },
-  { x: 764.1, z: 4040.3 }, { x: 536.7, z: 3846.2 }, { x: 309.1, z: 3639.6 }, { x: 95.5, z: 3396.6 },
-  { x: -152.6, z: 3204.5 }, { x: -356.8, z: 2956.7 }, { x: -535.4, z: 2708.5 }, { x: -708.8, z: 2474.3 },
-];
-export const RACE_FINISH: Checkpoint = { x: -772.9, z: 2407.3, name: 'La Caletta' };
-export const RACE_ROUTE: Checkpoint[] = [...RACE_CHECKPOINTS, RACE_FINISH];
-
-export interface Race { id: string; name: string; dest: string; km: string; route: Checkpoint[] }
-const cps = (pts: [number, number][]): Checkpoint[] => pts.map(([x, z]) => ({ x, z }));
-/** Paolino's races, all from the statue; routes computed on the car nav graph, checkpoints ~every 300 m */
-export const RACES: Race[] = [
-  { id: 'giunco', name: 'Statua → Giunco', dest: 'il Giunco', km: '3,2 km', route: [...cps([
-    [3421.3,-324.9],[3583.7,-75.4],[3673.5,206.3],[3498.7,473.4],[3459.8,773],[3324.9,1049.1],
-    [3159.9,1338.6],[3140.2,1658.4],[3203.2,1851.5]]), { x: 3523.7, z: 1757.7, name: 'Giunco' }] },
-  { id: 'guidi', name: 'Statua → Guidi', dest: 'Guidi', km: '6,0 km', route: [...cps([
-    [3421.3,-324.9],[3583.7,-75.4],[3673.5,206.3],[3498.7,473.4],[3459.8,773],[3324.9,1049.1],
-    [3159.9,1338.6],[3140.2,1658.4],[3113.3,1985.3],[3216.3,2276.6],[3334.9,2575.7],[3313.5,2873.4],
-    [3291.7,3186.9],[3186.6,3463.8],[2923.9,3574.7],[2634.6,3717.1],[2453.9,3979.5],[2282.4,4207.5]]),
-    { x: 2480.9, z: 4373.1, name: 'Guidi' }] },
-  { id: 'caletta', name: 'Statua → La Caletta', dest: 'La Caletta', km: '10,8 km', route: RACE_ROUTE },
-  { id: 'faro', name: 'Statua → Faro', dest: 'il faro di Capo Sandalo', km: '11,0 km', route: [...cps([
-    [3157.6,-609.8],[2985.5,-764.9],[2720,-810],[2523.5,-894.1],[2321,-957.6],[2167,-684.3],
-    [2175.4,-418.9],[1919.6,-382.5],[1665.5,-382.3],[1497.2,-186.8],[1430.9,-294],[1262.2,-561.2],
-    [955.8,-629.6],[646.6,-596],[332,-609],[21.1,-647.2],[-216.2,-843.3],[-416.3,-842.4],
-    [-603.4,-583.2],[-804.2,-658.2],[-999.8,-887],[-1316,-785.6],[-1618.7,-762.1],[-1806.1,-991.1],
-    [-2092.4,-1128.2],[-2383.5,-1245.3],[-2668.9,-1259.3],[-2925.8,-1236.8],[-3031.5,-1051.6],
-    [-3212,-1278.6],[-3309.1,-1575.2],[-3462.2,-1516],[-3480.8,-1283.2],[-3601.1,-1075.1]]),
-    { x: -3676.4, z: -901.7, name: 'Faro di Capo Sandalo' }] },
-  { id: 'punta', name: 'Statua → La Punta', dest: 'La Punta', km: '5,3 km', route: [...cps([
-    [3541.8,-907.4],[3420.4,-1164.6],[3295.1,-1420.8],[3218.4,-1724.2],[3178.7,-2036.5],
-    [2992.1,-2260.1],[2945.8,-2471],[2814.8,-2723.7],[2730.6,-3012.8],[2804.4,-3298.3],
-    [2877.9,-3617.8],[2947.2,-3928.2],[3065.8,-4211.1],[3191.3,-4507.4],[3320.9,-4777],
-    [3354.9,-5076.8]]), { x: 3508.3, z: -5141.6, name: 'La Punta' }] },
-];
+/** a player's name in HTML */
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const raceName = (id: string) => RACES.find((r) => r.id === id)?.name ?? id;
 
 const BEST_KEY = 'sanpietro-race-paolino-best';
 export function formatTime(s: number): string {
@@ -81,7 +65,9 @@ export interface MissionDeps {
   npcSpot: () => { x: number; z: number };
   /** the player's place, and whether they are driving (with the car's centre and speed) */
   player: () => { x: number; z: number };
-  car: () => { x: number; z: number; speed: number } | null;
+  car: () => { x: number; z: number; speed: number; y?: number; yaw?: number; sunk?: boolean } | null;
+  /** a see-through copy of the car being driven, for the ghost (null on foot) */
+  ghostModel?: () => THREE.Object3D | null;
   heightAt: (x: number, z: number) => number;
   /** put the driven car back at the start, facing the first checkpoint */
   restartCar: (x: number, z: number, yaw: number) => boolean;
@@ -90,6 +76,14 @@ export interface MissionDeps {
   /** ground navigator line to a point (autopilot blocked while racing), and off again */
   navTo: (x: number, z: number, name: string) => void;
   navOff: () => void;
+  /** the server (sync.ts), when connected: our id, the leaderboard, the group races */
+  net?: { id: () => string; online: () => boolean; lap: (race: string, time: number) => void; askBoards: () => void; rally: (m: Record<string, unknown>) => void };
+  /** main.ts: the pause card stays away while Paolino's panel is open (it releases the pointer
+   *  to click a race, and that release would otherwise look like Escape), the editor turns off,
+   *  and closing back into the game locks the pointer again. Announced before the release. */
+  onPanelChange?: (open: boolean, backToGame?: boolean) => void;
+  /** main.ts: no talking while the pause card, the map or the chat owns the keyboard */
+  canTalk?: () => boolean;
 }
 
 export class RaceMission {
@@ -108,6 +102,28 @@ export class RaceMission {
   private readonly rings: THREE.Group;
   private prevCar: { x: number; z: number } | null = null;
   private race: Race = RACES[2];
+  /** this run, and the best one to race against (ghost.ts) */
+  private rec = new GhostRecorder();
+  private best: GhostRun | null = null;
+  private ghost: THREE.Object3D | null = null;
+  private readonly split: HTMLDivElement;
+  private splitT = 0;
+  private wetT = 0;
+  private beeps?: AudioContext;
+  private bigT = 0;
+  private beeped = 0;
+  /** the shared leaderboards, the open group races, ours, and its field while racing */
+  private boardsSeen: Boards = {};
+  private open: RallyView[] = [];
+  private group: RallyView | null = null;
+  private field: RallyMember[] = [];
+  /** racing in a group: the grid is wider than the start's ring */
+  private grouped = false;
+  private readonly lobby: HTMLDivElement;
+  private readonly news: HTMLDivElement;
+  private readonly results: HTMLDivElement;
+  private newsT = 0;
+  private invited = new Set<string>();
 
   constructor(private d: MissionDeps) {
     const ringGeo = new THREE.TorusGeometry(9, 0.45, 10, 40);
@@ -133,18 +149,39 @@ export class RaceMission {
     this.hud = mk('race-hud');
     this.big = mk('race-big');
     this.tools = mk('race-tools');
-    this.tools.innerHTML = '<button id="race-restart" title="Riavvia la gara">↻</button>' +
+    this.split = mk('race-split');
+    this.lobby = mk('race-lobby');
+    this.news = mk('race-news');
+    this.results = mk('race-results');
+    this.tools.innerHTML = '<button id="race-respawn" title="Torna sull\'ultimo checkpoint (R)">⟲</button>' +
+      '<button id="race-restart" title="Riavvia la gara">↻</button>' +
       '<button id="race-cancel" title="Annulla la gara">✕</button>';
+    this.tools.querySelector('#race-respawn')!.addEventListener('click', () => this.respawn());
     this.tools.querySelector('#race-restart')!.addEventListener('click', () => this.restart());
     this.tools.querySelector('#race-cancel')!.addEventListener('click', () => this.cancel());
     addEventListener('keydown', (e) => {
-      if (e.code === 'KeyE' && this.nearNpc && this.panel.hidden) this.talk();
+      if (e.code === 'KeyE' && this.nearNpc && this.panel.hidden && this.d.canTalk?.() !== false) this.talk();
       else if (!this.panel.hidden && (e.code === 'Enter' || e.code === 'Space')) {
         e.preventDefault();
         (this.panel.querySelector('[data-race="caletta"]') as HTMLButtonElement | null)?.click();
       }
-      if (e.code === 'Escape') this.panel.hidden = true;
+      // Escape in the panel closes the panel (and main.ts locks the pointer again): it is
+      // not the pause card, which only Escape from the game itself opens
+      if (e.code === 'Escape') this.closePanel();
     });
+  }
+
+  /** Paolino's race panel is up: the races are clickable, the pause card and the editor stay away */
+  get panelOpen() { return !this.panel.hidden; }
+  /** a dialog that owns the mouse is up (the race panel, or a group race's lobby) */
+  get dialogOpen() { return !this.panel.hidden || !this.lobby.hidden; }
+  /** close enough to talk: here E is Paolino's, not the object editor's */
+  get nearPaolino() { return this.nearNpc; }
+  /** close the panel; back into the game unless another dialog (the group lobby) takes the mouse */
+  closePanel(backToGame = true) {
+    if (this.panel.hidden) return;
+    this.panel.hidden = true;
+    this.d.onPanelChange?.(false, backToGame);
   }
 
   private get route() { return this.race.route; }
@@ -163,40 +200,173 @@ export class RaceMission {
     return best === null ? 'Nessun tempo registrato: sii il primo a farlo.' : `🏆 Tempo migliore: <b>${formatTime(best)}</b>`;
   }
 
-  private talk() {
+  private talk(ask = true) {
+    // Announce the panel before releasing the pointer: the release makes main.ts show the
+    // pause card (as Escape does), which would cover the races and make them unclickable.
+    if (this.panel.hidden) this.d.onPanelChange?.(true);
     if (document.pointerLockElement) document.exitPointerLock();   // mouse back, to click a race (or Enter)
     const racing = this.phase === 'racing' || this.phase === 'countdown' || this.phase === 'toStart';
+    const net = this.d.net?.online() ? this.d.net : undefined;
+    if (ask) net?.askBoards();
+    const medals = ['🥇', '🥈', '🥉'];
     const rows = RACES.map((r) => {
-      const best = loadBest(r.id);
-      return `<button class="race-pick" data-race="${r.id}">🏁 <b>${r.name}</b> · ${r.km}` +
-        (best !== null ? ` · 🏆 ${formatTime(best)}` : '') + `</button>`;
+      const best = loadBest(r.id), top = (this.boardsSeen[r.id] ?? []).slice(0, 3);
+      return `<div class="race-row"><button class="race-pick" data-race="${r.id}">🏁 <b>${r.name}</b> · ${r.km}` +
+        (best !== null ? ` · 🏆 ${formatTime(best)}` : '') +
+        (top.length ? `<small class="board">${top.map((t, i) => `${medals[i]} ${esc(t.name)} ${formatTime(t.time)}`).join(' · ')}</small>` : '') +
+        `</button>` + (net ? `<button class="race-group" data-race="${r.id}" title="Gara di gruppo con gli altri giocatori">👥</button>` : '') + `</div>`;
     }).join('');
+    const groups = net ? this.open.filter((g) => g.id !== this.group?.id).map((g) =>
+      `<div class="race-row"><span>👥 <b>${esc(g.hostName)}</b>: ${raceName(g.race)} (${g.members.length}/8)</span>` +
+      `<button class="race-join" data-id="${esc(g.id)}">Unisciti</button></div>`).join('') : '';
     this.panel.innerHTML =
       `<h3>Paolino</h3>` +
       `<p>«Oh, uno che sa guidare! Io mi occupo dei giri in macchina: scegli la <b>gara</b>. ` +
       `Parti dalla <b>statua</b> in piazza Carlo Emanuele, prendi tutti i <b>checkpoint</b> sulla strada ` +
       `e arrivi nel minor tempo possibile. Al via conto io: tre, due, uno…»</p>` +
       `<div class="races">${rows}</div>` +
+      (groups ? `<p><b>Gare di gruppo aperte</b></p><div class="races">${groups}</div>` : '') +
       (racing ? `<p>Gara in corso: ${this.race.name}. ${this.bestText()}</p>` : '') +
       `<div class="row"><button id="npc-close">Chiudi</button></div>`;
     this.panel.hidden = false;
-    this.panel.querySelector('#npc-close')!.addEventListener('click', () => { this.panel.hidden = true; });
-    this.panel.querySelectorAll('.race-pick').forEach((b) => b.addEventListener('click', () => {
-      this.race = RACES.find((r) => r.id === (b as HTMLElement).dataset.race) ?? RACES[2];
-      this.panel.hidden = true;
-      this.next = 0; this.time = 0;
-      this.buildRings();
-      this.showTarget(RACE_START);
-      const cp = this.route[0];
-      const yaw = Math.atan2(-(cp.x - RACE_START.x), -(cp.z - RACE_START.z));
-      this.rings.visible = true;
-      if (this.d.startCar(RACE_START.x, RACE_START.z, yaw)) {
-        this.phase = 'countdown'; this.count = 3.999; this.navNext();
-      } else {
-        this.phase = 'toStart';
-        this.say(`🏁 Gara ${this.race.name} accettata: prendi una macchina e fermati nel cerchio giallo alla statua`);
-      }
+    this.panel.querySelector('#npc-close')!.addEventListener('click', () => this.closePanel());
+    this.panel.querySelectorAll('.race-pick').forEach((b) => b.addEventListener('click', () => this.start((b as HTMLElement).dataset.race ?? 'caletta')));
+    this.panel.querySelectorAll('.race-group').forEach((b) => b.addEventListener('click', () => {
+      this.d.net?.rally({ op: 'open', race: (b as HTMLElement).dataset.race });
+      this.closePanel(false);   // the group lobby takes the mouse next: do not lock it away
     }));
+    this.panel.querySelectorAll('.race-join').forEach((b) => b.addEventListener('click', () => {
+      this.d.net?.rally({ op: 'join', id: (b as HTMLElement).dataset.id });
+      this.closePanel(false);
+    }));
+  }
+
+  // ---------------------------------------------------------------------------------------------- with the others
+  /** the leaderboards from the server */
+  boards(b: Boards) {
+    this.boardsSeen = b;
+    if (!this.panel.hidden && this.panel.querySelector('.race-pick')) this.talk(false);
+  }
+  /** somebody took the first place of a race */
+  record(race: string, name: string, time: number) {
+    this.tell(`🏆 <b>${esc(name)}</b> ha il nuovo record di ${raceName(race)}: <b>${formatTime(time)}</b>`, 7);
+  }
+  private tell(html: string, seconds: number) {
+    this.news.innerHTML = html;
+    this.news.hidden = false;
+    this.newsT = seconds;
+  }
+  /** a group race message from the server (racenet.ts) */
+  onRally(m: Record<string, unknown>) {
+    const me = this.d.net?.id() ?? '';
+    switch (m.op) {
+      case 'list': {
+        this.open = (Array.isArray(m.list) ? m.list : []).map(cleanRallyView).filter((v): v is RallyView => !!v);
+        // an invitation to everybody else, once per group
+        for (const g of this.open) {
+          if (this.invited.has(g.id) || g.members.some((x) => x.id === me)) continue;
+          this.invited.add(g.id);
+          this.tell(`👥 <b>${esc(g.hostName)}</b> organizza una gara: ${raceName(g.race)} ` +
+            `<button class="race-join" data-id="${esc(g.id)}">Unisciti</button>`, 20);
+          this.news.querySelector('.race-join')?.addEventListener('click', () => { this.d.net?.rally({ op: 'join', id: g.id }); this.news.hidden = true; });
+        }
+        if (!this.panel.hidden && this.panel.querySelector('.race-pick')) this.talk(false);
+        break;
+      }
+      case 'group': {
+        this.group = cleanRallyView(m.rally);
+        this.showLobby();
+        break;
+      }
+      case 'start': {
+        const race = RACES.find((r) => r.id === m.race), at = m.at as number, now = m.now as number, grid = m.grid as number;
+        if (!race || ![at, now, grid].every(Number.isFinite)) break;
+        this.startGroup(race, (at - now) / 1000, Math.max(0, Math.min(7, Math.round(grid))));
+        break;
+      }
+      case 'cp': case 'done': {
+        const who = typeof m.who === 'string' ? m.who : '';
+        const f = this.field.find((x) => x.id === who);
+        if (!f || who === me) break;
+        if (m.op === 'cp' && Number.isInteger(m.n) && (m.n as number) > f.cp && Number.isFinite(m.at)) { f.cp = m.n as number; f.t = m.at as number; }
+        if (m.op === 'done' && Number.isFinite(m.time)) { f.done = m.time as number; this.showResults(); }
+        break;
+      }
+      case 'refused': {
+        const why: Record<string, string> = { gone: 'la gara non c\'è più', full: 'il gruppo è pieno', started: 'la gara è già partita',
+          host: 'solo chi l\'ha aperta può dare il via', race: 'gara sconosciuta', busy: 'sei già in un gruppo' };
+        this.tell(`👥 Non si può: ${why[m.why as string] ?? 'riprova'}`, 4);
+        break;
+      }
+    }
+  }
+  /** our group before the start: who is in, the host's VIA, leaving */
+  private showLobby() {
+    const g = this.group, me = this.d.net?.id() ?? '';
+    if (!g || g.started) { this.lobby.hidden = true; return; }
+    const host = g.host === me;
+    this.lobby.innerHTML = `<b>👥 ${raceName(g.race)}</b><div>${g.members.map((x) => esc(x.name) + (x.id === g.host ? ' 👑' : '')).join(', ')}</div>` +
+      `<div class="row">${host ? '<button id="race-go">Via! 🏁</button>' : '<span>Aspetta il via di ' + esc(g.hostName) + '</span>'}` +
+      `<button id="race-leave">Esci</button></div>`;
+    this.lobby.hidden = false;
+    this.lobby.querySelector('#race-go')?.addEventListener('click', () => this.d.net?.rally({ op: 'go' }));
+    this.lobby.querySelector('#race-leave')!.addEventListener('click', () => { this.d.net?.rally({ op: 'leave' }); });
+  }
+  /** the server started our group: on the grid, the countdown to its start */
+  private startGroup(race: Race, inSeconds: number, grid: number) {
+    this.hideGhost(); this.split.hidden = true; this.results.hidden = true;
+    this.race = race;
+    this.best = loadGhost(race.id);
+    const wasDialog = this.dialogOpen;
+    this.panel.hidden = true; this.lobby.hidden = true;
+    if (wasDialog) this.d.onPanelChange?.(false, true);   // back in the car: main.ts locks the pointer again
+    this.next = 0; this.time = 0; this.beeped = 0; this.prevCar = null;
+    this.field = (this.group?.members ?? []).map((x) => ({ id: x.id, name: x.name, cp: 0, t: 0 }));
+    this.grouped = true;
+    this.buildRings();
+    this.showTarget(RACE_START);
+    const cp = this.route[0];
+    const yaw = Math.atan2(-(cp.x - RACE_START.x), -(cp.z - RACE_START.z));
+    const spot = gridSpot(grid, yaw);
+    this.rings.visible = true;
+    this.d.startCar(spot.x, spot.z, yaw);
+    this.phase = 'countdown'; this.count = Math.max(0.5, inSeconds); this.navNext();
+  }
+  /** the group's arrivals so far */
+  private showResults() {
+    if (!this.field.length) return;
+    const me = this.d.net?.id() ?? '';
+    const list = standings(this.field);
+    this.results.innerHTML = `<b>🏁 ${raceName(this.race.id)}</b><ol>` + list.map((x) =>
+      `<li${x.id === me ? ' class="me"' : ''}>${esc(x.name)} · ${x.done !== undefined ? formatTime(x.done) : `checkpoint ${x.cp}`}</li>`).join('') +
+      `</ol><button id="race-results-close">Chiudi</button>`;
+    this.results.hidden = false;
+    this.results.querySelector('#race-results-close')!.addEventListener('click', () => { this.results.hidden = true; });
+  }
+  /** our place in the group (1-based) while racing */
+  private place(): string {
+    if (!this.grouped || this.field.length < 2) return '';
+    const me = this.d.net?.id() ?? '';
+    return `🏎️ <b>${standings(this.field).findIndex((x) => x.id === me) + 1}°</b>/${this.field.length} · `;
+  }
+
+  /** a race picked: straight into a car at the start and the countdown, or told to take one there */
+  start(id: string) {
+    this.race = RACES.find((r) => r.id === id) ?? RACES[2];
+    this.best = loadGhost(this.race.id);
+    this.closePanel();   // straight into the car, mouse locked again for driving
+    this.next = 0; this.time = 0; this.beeped = 0;
+    this.buildRings();
+    this.showTarget(RACE_START);
+    const cp = this.route[0];
+    const yaw = Math.atan2(-(cp.x - RACE_START.x), -(cp.z - RACE_START.z));
+    this.rings.visible = true;
+    if (this.d.startCar(RACE_START.x, RACE_START.z, yaw)) {
+      this.phase = 'countdown'; this.count = 2.999; this.navNext();
+    } else {
+      this.phase = 'toStart';
+      this.say(`🏁 Gara ${this.race.name} accettata: prendi una macchina e fermati nel cerchio giallo alla statua`);
+    }
   }
 
   private say(text: string) {
@@ -223,16 +393,18 @@ export class RaceMission {
     this.prompt.hidden = !this.nearNpc || !this.panel.hidden;
     this.tools.hidden = this.phase === 'idle' || this.phase === 'done';
     if (this.ring.visible) this.ring.rotation.z += dt * 0.8;
+    if (this.newsT > 0 && (this.newsT -= dt) <= 0) this.news.hidden = true;
 
     if (this.phase === 'toStart') {
       if (car && Math.hypot(car.x - RACE_START.x, car.z - RACE_START.z) < 16 && Math.abs(car.speed) < 2) {
-        this.phase = 'countdown'; this.count = 3.999;
+        this.phase = 'countdown'; this.count = 2.999;
       } else {
         const dist = Math.round(Math.hypot(p.x - RACE_START.x, p.z - RACE_START.z));
         this.say(`🏁 Vai alla statua in macchina e fermati nel cerchio giallo · ${dist} m`);
       }
     } else if (this.phase === 'countdown') {
-      if (!car || Math.hypot(car.x - RACE_START.x, car.z - RACE_START.z) >= 20) {
+      // alone: off the start, the countdown waits; in a group the others start anyway, so the clock runs regardless
+      if (!this.grouped && (!car || Math.hypot(car.x - RACE_START.x, car.z - RACE_START.z) >= 20)) {
         this.phase = 'toStart'; this.big.hidden = true;
         this.say('🏁 Torna nel cerchio giallo alla statua e fermati');
         return;
@@ -241,13 +413,25 @@ export class RaceMission {
       const n = Math.ceil(this.count);
       this.big.hidden = false;
       this.big.textContent = this.count > 0 ? String(n) : 'VIA! 🏁';
-      if (this.count <= -0.8) {
-        this.big.hidden = true;
-        this.phase = 'racing'; this.time = 0; this.next = 0; this.prevCar = null;
+      // a beep on 3, 2, 1, a higher one on VIA
+      const say = this.count > 0 ? n : 0;
+      if (say !== this.beeped && say <= 3) { this.beeped = say; this.beep(say > 0 ? 660 : 1320, say > 0 ? 0.12 : 0.35); }
+      if (this.count <= 0) {
+        // the clock runs from VIA (shown a moment longer); in a group from the same instant for everybody
+        this.phase = 'racing'; this.time = -this.count; this.next = 0; this.prevCar = null;
+        this.bigT = 0.8;
+        this.rec = new GhostRecorder();
+        this.showGhost();
         this.showTarget(this.route[0]); this.navNext();
       }
     } else if (this.phase === 'racing') {
       this.time += dt;
+      if (this.bigT > 0 && (this.bigT -= dt) <= 0) this.big.hidden = true;
+      if (car && car.y !== undefined && car.yaw !== undefined) this.rec.sample(this.time, { x: car.x, y: car.y, z: car.z, yaw: car.yaw });
+      this.moveGhost();
+      // in the sea: back on the route by itself after a moment
+      this.wetT = car?.sunk ? this.wetT + dt : 0;
+      if (this.wetT > 1.2) { this.wetT = 0; this.respawn(); }
       const cp = this.route[this.next];
       const at = car ?? p;
       const dist = Math.hypot(at.x - cp.x, at.z - cp.z);
@@ -260,19 +444,30 @@ export class RaceMission {
       }
       if (car) this.prevCar = { x: car.x, z: car.z };
       if (car && passed) {
+        this.rec.split(this.time);
+        this.showSplit(splitDelta(this.best, this.next, this.time));
         this.next++;
+        if (this.grouped) {
+          const mine = this.field.find((x) => x.id === this.d.net?.id());
+          if (mine) { mine.cp = this.next; mine.t = this.time; }
+          if (this.next < this.route.length) this.d.net?.rally({ op: 'cp', n: this.next, at: Math.round(this.time * 10) / 10 });
+        }
         if (this.next >= this.route.length) { this.finish(); return; }
         this.showTarget(this.route[this.next]); this.navNext();
       }
       const target = this.route[this.next];
-      this.say(`⏱️ <b>${formatTime(this.time)}</b> · checkpoint ${this.next}/${this.route.length} · ` +
-        `${Math.round(Math.hypot(at.x - target.x, at.z - target.z))} m` +
-        (car ? '' : ' · torna in macchina!'));
+      const d = Math.hypot(at.x - target.x, at.z - target.z);
+      const missed = missedCheckpoint(at, this.route, this.next);
+      this.say(`${this.place()}⏱️ <b>${formatTime(this.time)}</b> · checkpoint ${this.next}/${this.route.length} · ` +
+        `${Math.round(d)} m` +
+        (car ? (missed ? ' · ↩️ checkpoint mancato: torna indietro o premi <b>R</b>' : '') : ' · torna in macchina!'));
+      if (this.splitT > 0 && (this.splitT -= dt) <= 0) this.split.hidden = true;
     }
   }
 
   /** ↻: back to the start with the car, countdown again; ✕: give up, the car stays where it is */
   private restart() {
+    if (this.grouped) { this.respawn(); return; }       // a group race does not start over: back on the route
     const cp = this.route[0];
     const yaw = Math.atan2(-(cp.x - RACE_START.x), -(cp.z - RACE_START.z));
     if (!this.d.restartCar(RACE_START.x, RACE_START.z, yaw)) {
@@ -280,25 +475,91 @@ export class RaceMission {
       this.phase = 'toStart'; this.showTarget(RACE_START);
       return;
     }
-    this.phase = 'countdown'; this.count = 3.999; this.next = 0; this.time = 0; this.prevCar = null;
+    this.phase = 'countdown'; this.count = 2.999; this.next = 0; this.time = 0; this.prevCar = null; this.beeped = 0;
+    this.hideGhost(); this.split.hidden = true;
     this.rings.visible = true;
     this.showTarget(RACE_START); this.navNext();
   }
   private cancel() {
+    this.hideGhost(); this.split.hidden = true;
+    if (this.grouped) { this.d.net?.rally({ op: 'leave' }); this.grouped = false; this.field = []; }
     this.phase = 'idle'; this.big.hidden = true; this.hud.hidden = true; this.hideTarget();
     this.rings.visible = false; this.d.navOff();
+  }
+
+  /**
+   * R or ⟲: the car back on the route, stopped, on the last checkpoint passed (the start before the first), facing the
+   * next one. The clock runs on: the time lost is the price.
+   */
+  respawn(): boolean {
+    if (this.phase !== 'racing') return false;
+    const p = respawnAt(this.route, this.next);
+    if (!this.d.restartCar(p.x, p.z, p.yaw)) return false;
+    this.prevCar = null;
+    return true;
+  }
+
+  private beep(f: number, dur: number) {
+    try {
+      const AC = (globalThis as unknown as { AudioContext?: typeof AudioContext }).AudioContext;
+      if (!AC) return;
+      this.beeps ??= new AC();
+      const c = this.beeps, t = c.currentTime, o = c.createOscillator(), g = c.createGain();
+      o.type = 'square'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.12, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + dur + 0.02);
+    } catch { /* no sound: the numbers are on screen */ }
+  }
+
+  /** ahead of (green) or behind (red) the best run at this checkpoint, for a few seconds */
+  private showSplit(d: number | undefined) {
+    if (d === undefined) return;
+    this.split.textContent = formatDelta(d);
+    this.split.className = d < 0 ? 'ahead' : 'behind';
+    this.split.hidden = false;
+    this.splitT = 2.5;
+  }
+
+  private showGhost() {
+    this.hideGhost();
+    if (!this.best || !this.d.ghostModel) return;
+    this.ghost = this.d.ghostModel();
+    if (this.ghost) { this.ghost.visible = false; this.d.scene.add(this.ghost); }
+  }
+  private moveGhost() {
+    if (!this.ghost || !this.best) return;
+    const p = ghostAt(this.best, this.time);
+    this.ghost.visible = !!p;
+    if (p) { this.ghost.position.set(p.x, p.y, p.z); this.ghost.rotation.set(0, p.yaw, 0); }
+  }
+  private hideGhost() {
+    if (!this.ghost) return;
+    this.d.scene.remove(this.ghost);
+    this.ghost = null;
   }
 
   private finish() {
     this.phase = 'done';
     this.hideTarget(); this.rings.visible = false; this.d.navOff();
+    this.hideGhost();
+    const before = loadBest(this.race.id);
     const record = saveBest(this.time, this.race.id);
+    this.d.net?.lap(this.race.id, Math.round(this.time * 10) / 10);
+    if (this.grouped) {
+      this.d.net?.rally({ op: 'done', time: Math.round(this.time * 10) / 10 });
+      const mine = this.field.find((x) => x.id === this.d.net?.id());
+      if (mine) mine.done = Math.round(this.time * 10) / 10;
+      this.showResults();
+      this.grouped = false;
+    }
+    if (record) saveGhost(this.race.id, this.rec.run(this.time));
     const best = loadBest(this.race.id);
     this.big.hidden = false;
     this.big.textContent = `🏁 ${formatTime(this.time)}`;
     setTimeout(() => { this.big.hidden = true; }, 4000);
     this.say(`🏁 Arrivato a ${this.race.dest} in <b>${formatTime(this.time)}</b>` +
-      (record ? ' · 🏆 nuovo tempo migliore!' : ` · tempo migliore ${best !== null ? formatTime(best) : ''}`) +
+      (record ? ` · 🏆 nuovo tempo migliore!${before !== null ? ` (${formatDelta(this.time - before)})` : ''}`
+        : ` · tempo migliore ${best !== null ? formatTime(best) : ''} (${formatDelta(this.time - (best ?? this.time))})`) +
       ' · torna da Paolino al traghetto');
     setTimeout(() => { if (this.phase === 'done') { this.phase = 'idle'; this.hud.hidden = true; } }, 12000);
   }

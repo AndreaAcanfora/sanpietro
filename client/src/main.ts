@@ -55,6 +55,7 @@ import { Ferry } from './ferry';
 import { Gozzo, GozzoDrive, ExternalBoat, quayWall, quayBasin, pierQuay, type DrivableBoat } from './boat';
 import { MOORINGS, QUAY_EDGES, cutEdges, type BoatType } from './moorings';
 import { onSurface, surfaceY } from './decks';
+import { patches } from './car/surface';
 import { Fleet } from './car/fleet';
 import { Driving } from './car/drive';
 import { Navigator } from './navigator';
@@ -94,6 +95,7 @@ async function main() {
   watchForNewVersion(() => enteredGame);
   let editorRef: Editor | undefined;
   let chat: Chat | undefined;
+  let raceRef: RaceMission | undefined;
   const serverSay = (msg: string) => { startScreen.status(msg); chat?.add(msg); };
   const chooseRoom = (room: string | null) => {
     if (room === roomChoice) return;
@@ -353,6 +355,7 @@ async function main() {
   fleet.ground = (x, z, y) => terrain.floorAt(x, z, y);
   scene.add(fleet.group);
   void fleet.init().catch((e) => console.warn('cars', e));
+  fleet.preload('sportiva');                 // Paolino's race coupé, lent at a race's start (car/drive.ts raceStart)
   // object editor (E / ✎) and the warm lights of the nearest lamps
   const editor = new Editor(scene, terrain, daynight.lamps, islandLamps, coarse);
   editorRef = editor;
@@ -475,7 +478,8 @@ async function main() {
   };
   const touch = isTouch();
   // (refused without a click or a key, e.g. after Esc: the pause card stays, a click locks)
-  const lock = () => { if (!touch) void Promise.resolve(canvas.requestPointerLock()).catch(() => undefined); };
+  const lock = (): Promise<boolean> => touch ? Promise.resolve(false)
+    : Promise.resolve(canvas.requestPointerLock()).then(() => true, () => false);
   loading.done();
   islandReady = true;
   readyToEnter();
@@ -519,7 +523,15 @@ async function main() {
   $('p-home').addEventListener('click', () => { askStartScreen(); location.reload(); });
   const pauseTitle = pause.querySelector('h1')!;
   document.addEventListener('pointerlockchange', () => {
-    pause.hidden = !entered || !!document.pointerLockElement || !menu.hidden;
+    // the pointer locked again while writing (a click back into the game) is stopping
+    // writing, like Escape: cancel the chat instead of leaving it open over a locked pointer
+    if (document.pointerLockElement && chat?.open) chat.cancel();
+    // the pointer locked again while Paolino's panel is up (a click back into the game)
+    // closes the panel instead of leaving the races unclickable over a locked pointer
+    if (document.pointerLockElement && raceRef?.panelOpen) raceRef.closePanel();
+    // the chat releases the pointer to let the player type, and Paolino's panel to click a
+    // race: neither is a pause, and the pause card would cover the field / the races
+    pause.hidden = !entered || !!document.pointerLockElement || !menu.hidden || !!chat?.open || !!raceRef?.dialogOpen;
     if (!pause.hidden) renderPause();
     if (document.pointerLockElement) pauseTitle.textContent = 'Pausa';
   });
@@ -743,21 +755,23 @@ async function main() {
     onAction: () => caprera?.action() ?? false,
     net: sync ? {
       get id() { return sync.id; },
-      shot: (o, e, hit) => sync.shot(o, e, hit),
+      shot: (o, e, hit, weapon) => sync.shot(o, e, hit, weapon),
       respawn: () => sync.respawn(),
-      reload: () => sync.reload(),
+      reload: (weapon) => sync.reload(weapon),
       others: () => [...sync.players.values()].filter((p) => p.x !== undefined && !p.dead) as { x: number; z: number }[],
     } : undefined,
   });
   // cars: steal one (F by one of its front doors), drive it, leave it (car/drive.ts)
   drive = new Driving({
     player, character, camera, scene, fleet, touch, lamps: daynight.lamps,
-    world: { ground: (x, z, y) => terrain.floorAt(x, z, y), push: (x, z, y, r) => terrain.colliders.push(x, z, y, r), sea: (x, z) => water.heightAt(x, z) },
+    world: { ground: (x, z, y) => terrain.floorAt(x, z, y), push: (x, z, y, r) => terrain.colliders.push(x, z, y, r), sea: (x, z) => water.heightAt(x, z),
+      surface: (x, z, y) => terrain.surfaceAt(x, z, y) },
     ray: (x0, z0, y0, x1, z1, y1) => terrain.ray(x0, z0, y0, x1, z1, y1),
     heightAt: (x, z) => terrain.heightAt(x, z),
     blocked: () => editor.active || !menu.hidden || !!editor.carryInfo() || bigmap.isOpen,
     dead: () => gunplay.dead,
     onBump: (strength) => gamepads?.rumble(strength, 150),
+    onRespawnKey: () => { race.respawn(); },
     autopilot: (manual, dt) => nav?.driveControls(manual, dt) ?? null,
     left: sync ? (c) => sync.leftCar(c) : undefined,
     // passengers (car/seats.ts): who drives what, and the server assigns the seats
@@ -787,15 +801,30 @@ async function main() {
     player: () => ({ x: player.pos.x, z: player.pos.z }),
     car: () => {
       if (!driving.driving || !driving.car) return null;
-      const [x, z] = driving.car.centre();
-      return { x, z, speed: driving.car.speed };
+      const v = driving.car.view();
+      return { x: v.cx, z: v.cz, speed: driving.car.speed, y: v.y, yaw: v.yaw, sunk: driving.car.wet > 0.5 };
     },
+    ghostModel: () => driving.ghostModel(),
     heightAt: (x, z) => terrain.heightAt(x, z),
     restartCar: (x, z, yaw) => driving.teleport(x, z, yaw),
     startCar: (x, z, yaw) => driving.raceStart(x, z, yaw),
     navTo: (x, z, name) => { nav?.setAutopilotBlocked(true); void nav?.setDestination(x, z, name); },
     navOff: () => { nav?.cancel(); nav?.setAutopilotBlocked(false); },
+    // the shared leaderboard and the group races (racenet.ts), through the server
+    net: sync ? { id: () => sync.id, online: () => sync.connected, lap: (r, t) => sync.lap(r, t), askBoards: () => sync.askBoards(), rally: (m) => sync.rally(m) } : undefined,
+    // E at Paolino opens only his panel: no pause card over the races, no edit mode either;
+    // closing back into the game (Chiudi, Escape, a race picked) locks the pointer again,
+    // with the pause card waiting for a click if the browser refuses (too soon after Escape)
+    canTalk: () => entered && pause.hidden && menu.hidden && !chat?.open,
+    onPanelChange: (open, backToGame = true) => {
+      if (open) { pause.hidden = true; if (editor.active) editor.toggle(false); return; }
+      if (backToGame && entered && !touch)
+        void lock().then((ok) => { if (!ok && !chat?.open && menu.hidden && !raceRef?.dialogOpen) pause.hidden = false; });
+    },
   });
+  raceRef = race;
+  // here E talks to Paolino; the editor keeps E everywhere else
+  editor.canToggle = () => !race.dialogOpen && !race.nearPaolino;
   gunplay.peaceful = peaceful;
   // the navigator (navigator.ts): destination from the map/places, route line on the ground, autopilot
   nav = new Navigator({
@@ -849,16 +878,16 @@ async function main() {
     sync.onPose = (id, p) => { others.pose(id, p); editor.remoteCarry(id, p.carry); };
     sync.onChat = (name, text) => chat.add(text, name);
     // the others' shots: recoil, flash and tracer from their gun, the bang (later and duller far away)
-    sync.onShot = (id, o, e, hit) => {
+    sync.onShot = (id, o, e, hit, weapon) => {
       const from = others.fired(id) ?? new THREE.Vector3(...o), to = new THREE.Vector3(...e);
       shotFx.shot(from, to, hit ? 'player' : 'world');
       const rel = from.clone().sub(camera.position), right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
-      gunAudio.bang(rel.length(), rel.normalize().dot(right));
+      gunAudio.bang(rel.length(), rel.normalize().dot(right), weapon === 'smg');
     };
     sync.onHp = (id, hp, by) => { others.setHp(id, hp); gunplay.onHp(id, hp, by); };
     sync.onKill = (id, by, part) => { others.setDead(id, true); gunplay.onKill(id, by, part); };
     sync.onSpawn = (id, i) => { others.setDead(id, false); gunplay.onSpawn(id, i); };
-    sync.onReload = (id) => others.reloading(id);
+    sync.onReload = (id, weapon) => others.reloading(id, weapon);
     // cars the players left about the island (all of them on connecting): there, with their window broken
     sync.onCars = (list, full) => { const l = list.filter((c) => c.id !== driving.parked?.id); if (full) fleet.resetLeft(l); else fleet.placeLeft(l); };
     // the boats the players left somewhere (all of them on connecting, maybe while the island was loading)
@@ -866,7 +895,18 @@ async function main() {
     boatDrive.place([...sync.boats.values()], true);
     // the server's answer to a request for a passenger seat
     sync.onSeat = (ok, car, seat, why) => driving.seatAck(ok, car, seat, why);
+    sync.onBoards = (b) => race.boards(b);
+    sync.onRecord = (r, name, time) => race.record(r, name, time);
+    sync.onRally = (m) => race.onRally(m);
+    if (sync.rallies) race.onRally(sync.rallies);
     chat.onSend = (t) => sync.chat(t);
+    chat.canOpen = () => entered && pause.hidden && !!menu.hidden && !race.dialogOpen;
+    chat.onOpenChange = (open) => {
+      if (open) { pause.hidden = true; return; }
+      // back into the game; if the browser refuses the lock (too soon after Esc), the
+      // pause card waits for a click instead of leaving the player without either
+      if (entered && !touch) void lock().then((ok) => { if (!ok && !chat?.open && menu.hidden) pause.hidden = false; });
+    };
     if (sync.connected) sync.onPlayers([...sync.players.values()]);   // already connected while loading
   }
   // global voice: listening always on, T (🎤 on phones) toggles our microphone
@@ -1279,6 +1319,7 @@ async function main() {
     propInstances.update(dt, camera.position);
     pumpUploads(renderer, 4);                 // terrain textures to the GPU, ~4 ms a frame (texload.ts)
     warmup.pump(dt);                          // shaders, textures, geometry of what is not drawn yet (warmup.ts)
+    patches.pump(0.6);                        // the detailed areas' paving, for the cars' grip (car/surface.ts)
     const pad = gamepads?.update();
     if (pad) {
       player.padStick = pad.move;
@@ -1292,6 +1333,7 @@ async function main() {
         player.pitch = Math.max(-1.5, Math.min(1.5, player.pitch - pad.look.y * dt * 1.9));
       }
       gunplay.aimPad = pad.aim;
+      gunplay.padHeld = pad.fire;
       driving.padInput = pad.drive;
       driving.padPrompt = pad.kind ?? '';
       if (driving.driving && pad.drive.handbrake && driving.car && Math.abs(driving.car.speed) > 3) gamepads?.rumble(0.25, 90);
@@ -1321,7 +1363,8 @@ async function main() {
         h: +(third || emote ? character.heading : player.yaw).toFixed(3), s: +character.moveSpeed.toFixed(2), fly: player.fly, carry: editor.carryInfo(),
         v: !!voice?.enabled, c: wornId, m: player.fly ? undefined : player.mode,
         a: gunplay.stance ? 1 : undefined, p: gunplay.stance || emote?.id === EMOTES.point ? +player.pitch.toFixed(2) : undefined,
-        car: driving.pose(), e: emote?.id, q: emote?.seq, peace: peaceful || undefined };
+        car: driving.pose(), e: emote?.id, q: emote?.seq, peace: peaceful || undefined,
+        w: gunplay.weapon === 'smg' ? 'smg' as const : undefined };
       const k = JSON.stringify(p);
       if (k !== lastPose) { lastPose = k; const wire = { ...p, ts: Math.round(performance.now()) }; sync.pose(wire); voice?.sendPose(wire); }
     }
@@ -1446,7 +1489,7 @@ async function main() {
     readyToEnter();
   }
   frame();
-  (window as unknown as { __game: unknown }).__game = { post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, warmup, fleet, drive: driving, boatDrive, gozzo, drivable, gamepads, navigator: nav, bigmap, npcs };
+  (window as unknown as { __game: unknown }).__game = { post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, warmup, fleet, drive: driving, boatDrive, gozzo, drivable, gamepads, navigator: nav, bigmap, npcs, race };
 }
 
 main().catch((e) => {

@@ -29,7 +29,9 @@ PARKING = ROOT / "pipeline" / "overrides" / "parking.json"
 CAR_CLASSES = ("tonda", "squadrata", "utilitaria", "tre_porte", "micro", "crossover")
 # the two-wheelers (assets/src/bikes.py), parked and driven as the cars are
 BIKE_CLASSES = ("scooter", "moto")
-VEHICLES = CAR_CLASSES + BIKE_CLASSES
+# the race cars (assets/src/cars.py, drivable.py): lent by Paolino at a race's start, never parked in the streets
+RACE_CLASSES = ("sportiva",)
+VEHICLES = CAR_CLASSES + BIKE_CLASSES + RACE_CLASSES
 
 SOURCE_PREFIXES = ("commons:", "mapillary:", "panoramax:", "own:", "survey:", "osm:", "lidar:", "ortho:", "dbgt:", "ppr:")
 FORBIDDEN = re.compile(r"google|goo\.gl|gstatic|streetview|street view|apple\.com/maps|bing\.com/maps|yandex", re.I)
@@ -505,8 +507,8 @@ def validate_parking(o: dict) -> list[str]:
         if not re.fullmatch(r"[0-9a-z_]{1,16}", str(c.get("id", ""))) or c["id"] in seen:
             errors.append(f"cars[{i}]: id: 1-16 lowercase letters, digits or _, unique")
         seen.add(c.get("id"))
-        if c.get("kind") not in VEHICLES:
-            errors.append(f"cars[{i}]: kind: one of {', '.join(VEHICLES)}")
+        if c.get("kind") not in CAR_CLASSES + BIKE_CLASSES:
+            errors.append(f"cars[{i}]: kind: one of {', '.join(CAR_CLASSES + BIKE_CLASSES)}")
         if not HEX.match(str(c.get("colour", ""))):
             errors.append(f"cars[{i}]: colour: #rrggbb")
         if not all(isinstance(c.get(k), (int, float)) and math.isfinite(c[k]) and abs(c[k]) < 30000 for k in ("x", "z", "yaw")):

@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { gltfLoader } from './gltf';
-import { BASE, worldUrl } from './world';
+import { BASE, fetchJSON, worldUrl } from './world';
 import { napoleoneRoadLamp } from './edits';
 import { hideTriangles, type HideRing } from './buildings';
+import { patches, patternSurface } from './car/surface';
 import { chain, chamaeropsClump, ficusMicrocarpa, washingtonia, flowerBed, libraryAsset, libraryInstance, pavingMaterial, phoenixPalm } from './props';
 
 export interface HeroTree { x: number; z: number; y: number; r: number; h: number; bench?: number; crown?: number; dy?: number }
@@ -432,6 +433,21 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.45, 0.36, 0.2), step(0.93, sh2(f
 
 const heroLoader = gltfLoader();
 
+/** what the cars drive on in a hero area's paving (car/surface.ts): its triangles by pattern, in world coordinates */
+function addPatches(root: THREE.Object3D) {
+  root.updateMatrixWorld(true);
+  const v = new THREE.Vector3();
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    const g = m.geometry, p = g.getAttribute('position'), col = g.getAttribute('color');
+    if (!p) return;
+    const world = new Float32Array(p.count * 3);
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld); world.set([v.x, v.y, v.z], i * 3); }
+    patches.add(world, g.index ? g.index.array : null, (i) => patternSurface(col && col.itemSize === 4 ? col.getW(i) : 0.2));
+  });
+}
+
 /** Everything of one hero area: facade details, paving, props, trees, benches, lanterns. */
 async function buildHero(h: Hero, wallMat: THREE.Material, night: { value: number }, hideBoxes: HideRing[] = []): Promise<THREE.Group> {
   const group = new THREE.Group();
@@ -455,6 +471,7 @@ async function buildHero(h: Hero, wallMat: THREE.Material, night: { value: numbe
     gg.scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.material = pav; m.receiveShadow = true; } });
     gg.scene.position.set(h.x, 0, h.z);
     group.add(gg.scene);
+    addPatches(gg.scene);
   }
   const props = h.props ?? [];
   await Promise.all(props.map(async (p, i) => {
@@ -538,7 +555,7 @@ export class Heroes {
   constructor(private wallMat: THREE.Material, private night: { value: number }) {}
 
   async init() {
-    try { this.heroes = await (await fetch(worldUrl(`${BASE}hero.json`), { cache: 'no-cache' })).json(); } catch { this.heroes = []; }
+    try { this.heroes = await fetchJSON(worldUrl(`${BASE}hero.json`), { cache: 'no-cache' }); } catch { this.heroes = []; }
     // the ficus-row tree at (3432.4, -707.8) stood in the middle of Via Porcile's mouth, between
     // Bar Napoleone and Pizzeria Partenope: the row is interrupted by the street there (owner
     // correction, 2026-12-12). The three big ficus in front of Partenope's veranda/awning and

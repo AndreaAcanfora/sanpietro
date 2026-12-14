@@ -36,6 +36,10 @@ describe('posewire', () => {
       if (typeof v === 'number') expect(back[k as keyof typeof back] as number).toBeCloseTo(v, 2); else expect(back[k as keyof typeof back]).toBe(v);
     }
   });
+  it('the submachine gun out comes through; the pistol is just its absence', () => {
+    expect(decodePose(encodePose({ ...walk, w: 'smg' }), false)!.w).toBe('smg');
+    expect(decodePose(encodePose(walk), false)!.w).toBeUndefined();
+  });
   it('broken bytes are no pose', () => {
     const b = encodePose({ ...walk, c: 'pescatore' });
     expect(decodePose(b.slice(0, b.byteLength - 3), false)).toBeUndefined();

@@ -289,6 +289,8 @@ export interface PadState {
   dive: boolean;
   sprint: boolean;
   aim: boolean;
+  /** RT held down (the submachine gun's burst, gunplay.ts) */
+  fire: boolean;
   drive: DrivePadInput;
   /** a controller (or wheel, in a car) is connected and being listened to */
   kind: 'controller' | 'volante' | null;
@@ -296,7 +298,7 @@ export interface PadState {
 
 const IDLE: PadState = {
   move: { x: 0, y: 0, mag: 0 }, look: { x: 0, y: 0 },
-  jump: false, dive: false, sprint: false, aim: false,
+  jump: false, dive: false, sprint: false, aim: false, fire: false,
   drive: { steer: 0, accel: 0, brake: 0, handbrake: false, active: false }, kind: null,
 };
 
@@ -493,6 +495,7 @@ export class Gamepads {
       state.aim = !seated && trigger(pad.buttons[6]?.value ?? 0) > 0.25;   // LT
       // RT fires once per pull, re-armed when the trigger comes back up
       const rt = pad.buttons[7]?.value ?? 0;
+      state.fire = !seated && rt > 0.55;
       if (!seated && this.fireArmed && rt > 0.55) { this.fireArmed = false; this.d.onAction('fire'); }
       if (rt < 0.3) this.fireArmed = true;
       if (this.edge(pad, 2)) this.d.onAction('interact');                   // X: car in/out

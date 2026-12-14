@@ -3,7 +3,7 @@ import type { Sky } from 'three/addons/objects/Sky.js';
 import { cycleAt, EL_DAY, EL_NIGHT, sunMarks, type Phase, type SunMarks } from './cycle';
 import { gameSun, romeNow } from './sun';
 import { gltfLoader } from './gltf';
-import { BASE, worldUrl } from './world';
+import { BASE, countedRecords, fetchJSON, fetchParsed, worldUrl } from './world';
 
 const LAT = 39.14; // Carloforte
 
@@ -297,9 +297,11 @@ async function instancedAsset(name: string, n: number, night: { value: number })
  * triangles the game drew. */
 export async function loadLamps(lamps: { value: number }, exclusions: { x: number; z: number; r: number }[] = []): Promise<IslandLamps> {
   const group = new THREE.Group();
-  const buf = await (await fetch(worldUrl(`${BASE}lamps.bin`))).arrayBuffer();
-  const all = new Float32Array(buf, 4, new DataView(buf).getUint32(0, true) * 3);
-  const walls = await fetch(worldUrl(`${BASE}lamp_walls.json`)).then((r) => (r.ok ? r.json() : null)).catch(() => null) as
+  // countedRecords inside the parse: a truncated lamps.bin is retried by fetchBuffer, and a
+  // body that never arrives whole throws here instead of a DataView RangeError (deploy window)
+  const all = await fetchParsed(worldUrl(`${BASE}lamps.bin`),
+    (buf) => new Float32Array(buf, 4, countedRecords(buf, 12, 'lamps.bin') * 3), {}, { minBytes: 4 });
+  const walls = await fetchJSON(worldUrl(`${BASE}lamp_walls.json`)).catch(() => null) as
     { height: number; arm: number; asset: string; lamps: [number, number][];
       heads?: [number, number][]; hidden?: number[] } | null;
   const wallYaw = new Map<number, number>(walls?.lamps ?? []);

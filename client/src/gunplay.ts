@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { hitPlayer, MAG, MAX_HP, Pistol, pickSpawn, PROTECT, RANGE, REGEN_DELAY, REGEN_RATE, RELOAD, RESPAWN_DELAY, SPAWNS, type Part, type Target } from './combat';
+import { Gun, hitPlayer, MAG, MAX_HP, pickSpawn, PROTECT, RANGE, REGEN_DELAY, REGEN_RATE, RESPAWN_DELAY, SPAWNS, type Part, type Target, type WeaponId } from './combat';
 import { Mode, type Player } from './player';
 import type { Character } from './character';
-import { pistol, type GunAudio, type ShotFx } from './weapon';
+import { pistol, Smg, type GunAudio, type ShotFx } from './weapon';
 
 /** what a shot can run into besides the players: walls, decks (terrain.ray) and the ground */
 export interface ShotWorld {
@@ -39,10 +39,10 @@ export function worldHit(w: ShotWorld, o: THREE.Vector3, d: THREE.Vector3, maxT:
  * Which gun buttons a phone shows: aim and fire only with the pistol usable (never in peaceful mode, where
  * there is no pistol at all), reload only when the magazine is not full and a reload is not already running.
  */
-export function gunButtons(o: { armed: boolean; peaceful: boolean; ammo: number; reloading: number }):
+export function gunButtons(o: { armed: boolean; peaceful: boolean; ammo: number; reloading: number; mag?: number }):
   { fire: boolean; aim: boolean; reload: boolean } {
   const usable = o.armed && !o.peaceful;
-  return { fire: usable, aim: usable, reload: usable && o.ammo < MAG && o.reloading === 0 };
+  return { fire: usable, aim: usable, reload: usable && o.ammo < (o.mag ?? MAG) && o.reloading === 0 };
 }
 
 export interface GunplayDeps {
@@ -57,9 +57,9 @@ export interface GunplayDeps {
   /** the server, when there is one */
   net?: {
     id: string;
-    shot(o: [number, number, number], e: [number, number, number], hit?: { id: string; part: string }): void;
+    shot(o: [number, number, number], e: [number, number, number], hit: { id: string; part: string } | undefined, weapon: WeaponId): void;
     respawn(): void;
-    reload(): void;
+    reload(weapon: WeaponId): void;
     others(): { x: number; z: number }[];
   };
   /** the gun cannot be used now (object editor open, menu, carrying something) */
@@ -73,8 +73,10 @@ export interface GunplayDeps {
 
 /**
  * Our side of the shoot-out: everybody is born with a pistol in the hand (12 rounds, R reloads) and 100 health.
- * Right button aims (the camera over the shoulder, slower walk, a tighter shot), left button fires; on phones the
- * buttons 🎯 ◎ ⟳. The shot goes where the crosshair is: the first wall, ground or player on the camera's line; a
+ * On a desktop the mouse wheel swaps the pistol for the submachine gun (30 rounds, a burst while the button is
+ * held) and back; a phone has the pistol only. Right button aims (the camera over the shoulder, slower walk, a
+ * tighter shot), left button fires; on phones the buttons 🎯 ◎ ⟳. The shot goes where the crosshair is: the
+ * first wall, ground or player on the camera's line; a
  * player hit is told to the server, which keeps the health (gunplay without a server: no one else to hit).
  * Dead: the fall, who did it, and after 4 s born again at one of the five spawn points (combat.ts SPAWNS), at random
  * among those with nobody near.
@@ -84,7 +86,7 @@ export class Gunplay {
   dead = false;
   kills = 0;
   deaths = 0;
-  gun = new Pistol();
+  gun = new Gun();
   /** peaceful (pause card): no pistol, and the server will not let anybody shoot us */
   peaceful = false;
   /** an emote is playing (main.ts): the pistol is put away until it ends or is cancelled */
@@ -95,7 +97,14 @@ export class Gunplay {
   aimHeld = false;
   /** LT on a gamepad (gamepad.ts), merged with the mouse button in update */
   aimPad = false;
+  /** RT held on a gamepad: the submachine gun keeps firing while it is (set by main.ts every frame) */
+  padHeld = false;
   private pull = false;
+  /** the left button held down: the submachine gun's burst */
+  private mouseHeld = false;
+  /** wheel travel gathered towards a swap, and when the last swap was (one notch, one swap) */
+  private wheelAcc = 0;
+  private wheelAt = 0;
   private alert = 0;
   private deadT = 0;
   private askedT = 0;
@@ -112,11 +121,13 @@ export class Gunplay {
   readonly vmScene = new THREE.Scene();
   readonly vmCam = new THREE.PerspectiveCamera(60, 1, 0.01, 10);
   private vm = pistol();
+  private vmSmg = new Smg(true);
   private vmLight = new THREE.HemisphereLight(0xffffff, 0x556677, 2.2);
   private vmKick = 0;
 
   constructor(private d: GunplayDeps) {
-    this.vmScene.add(this.vmLight, this.vm);
+    this.vmScene.add(this.vmLight, this.vm, this.vmSmg.group);
+    this.vmSmg.group.visible = false;
     const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(1, 2, 1); this.vmScene.add(sun);
     // materials of its own: the pistols in the other players' hands share pistol()'s, and the same material drawn
     // under two scenes' lights in one frame had its shader picked again twice a frame
@@ -132,17 +143,33 @@ export class Gunplay {
       // pointer lock, so the click that asks for a repetition is never swallowed by locking
       if (!document.pointerLockElement && !(this.actionMode && e.button === 0)) return;
       d.audio.resume();
-      if (e.button === 0) this.trigger();
+      if (e.button === 0) { this.mouseHeld = true; this.trigger(); }
       if (e.button === 2) this.aimHeld = true;
     });
-    addEventListener('mouseup', (e) => { if (e.button === 2) this.aimHeld = false; });
+    addEventListener('mouseup', (e) => {
+      if (e.button === 0) this.mouseHeld = false;
+      if (e.button === 2) this.aimHeld = false;
+    });
+    // the wheel swaps the guns, on a desktop in the game only: in the map it zooms (bigmap.ts), in the menus
+    // and the chat the pointer is not locked, and a phone has no wheel and no submachine gun
+    addEventListener('wheel', (e) => {
+      if (this.d.touch || !document.pointerLockElement || !this.armed) return;
+      e.preventDefault();
+      const now = performance.now();
+      if (now - this.wheelAt < 250) return;
+      this.wheelAcc += e.deltaY * (e.deltaMode === 1 ? 33 : 1);
+      if (Math.abs(this.wheelAcc) < 40) return;
+      this.wheelAcc = 0;
+      this.wheelAt = now;
+      this.swap();
+    }, { passive: false });
     addEventListener('contextmenu', (e) => { if (document.pointerLockElement) e.preventDefault(); });
     addEventListener('keydown', (e) => {
       if (e.target instanceof HTMLInputElement) return;
       d.audio.resume();
       if (e.code === 'KeyR') this.reload();
     });
-    addEventListener('blur', () => { this.aimHeld = false; });
+    addEventListener('blur', () => { this.aimHeld = false; this.mouseHeld = false; });
   }
 
   /** the gun is out and usable: on our feet, not flying, not busy, alive */
@@ -154,14 +181,28 @@ export class Gunplay {
   /** the gun up (aimed, or just fired): told to the others */
   get stance(): boolean { return this.armed && (this.aimHeld || this.aimPad || this.alert > 0); }
 
+  /** which gun is out (the pose tells the others, main.ts) */
+  get weapon(): WeaponId { return this.gun.weapon; }
+
   /** fire (left button, ◎, pad R2) — or the indoor activity's action, when one is running */
   trigger() { if (!this.d.onAction?.()) this.pull = true; }
+
+  /** the wheel: pistol <-> submachine gun, a desktop only (combat.ts nextWeapon); the stock slides out */
+  swap() {
+    if (!this.armed || !this.gun.swap(!this.d.touch)) return;
+    this.d.character.weapon = this.gun.weapon;
+    if (this.gun.weapon === 'smg') { this.d.character.smg.equip(); this.vmSmg.equip(); }
+    this.d.audio.click('slide');
+  }
+
   reload() {
     if (this.emoteActive) this.d.onUse?.();
     if (!this.armed || !this.gun.reload()) return;
-    this.d.character.animator?.reload(RELOAD);
-    this.d.audio.click('out', 0.15); this.d.audio.click('in', RELOAD * 0.66); this.d.audio.click('slide', RELOAD * 0.84);
-    this.d.net?.reload();
+    const dur = this.gun.spec.reload;
+    this.d.character.animator?.reload(dur);
+    if (this.gun.weapon === 'smg') { this.d.character.smg.reload(dur); this.vmSmg.reload(dur); }
+    this.d.audio.click('out', 0.15); this.d.audio.click('in', dur * 0.66); this.d.audio.click('slide', dur * 0.84);
+    this.d.net?.reload(this.gun.weapon);
   }
 
   update(dt: number) {
@@ -183,9 +224,13 @@ export class Gunplay {
     character.aiming = aiming;
     character.alert = this.alert;
     character.dead = this.dead;
+    character.weapon = this.gun.weapon;
+    this.vmSmg.update(dt);
+    if (!document.pointerLockElement && !this.d.touch) this.mouseHeld = false;   // the menu took the pointer
     character.armed = !this.d.busy() && !this.peaceful && !this.emoteActive;
     player.aimSlow = aiming ? 0.5 : 1;
     if (this.pull) { this.pull = false; if (armed) this.fire(); }
+    else if (armed && this.gun.spec.auto && (this.mouseHeld || this.padHeld)) this.fire();   // the burst, held
     if (this.wasReloading && this.gun.reloading === 0) this.wasReloading = false;
     if (this.dead) {
       this.deadT += dt;
@@ -204,14 +249,15 @@ export class Gunplay {
     if (this.gun.ammo === 0 && this.gun.reloading === 0) { audio.click('empty'); this.reload(); return; }
     if (!this.gun.fire()) return;
     this.alert = 2.5;
-    this.vmKick = 1;
+    const smg = this.gun.weapon === 'smg';
+    this.vmKick = smg ? 0.55 : 1;
     character.animator?.fire();
-    audio.bang(0);
+    audio.bang(0, 0, smg);
     // the line from the camera through the crosshair; a little spread from the hip and on the move
     const o = camera.getWorldPosition(new THREE.Vector3());
     const dir = camera.getWorldDirection(new THREE.Vector3());
     const moving = character.moveSpeed > 0.5 ? 1 : 0;
-    const spread = (((this.aimHeld || this.aimPad) ? 0.25 : 1.6) + moving * ((this.aimHeld || this.aimPad) ? 0.5 : 1.2)) * (Math.PI / 180);
+    const spread = ((((this.aimHeld || this.aimPad) ? 0.25 : 1.6) + moving * ((this.aimHeld || this.aimPad) ? 0.5 : 1.2)) * (smg ? 1.5 : 1)) * (Math.PI / 180);
     if (spread > 0) {
       const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * spread;
       const u = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0)).normalize(), v = new THREE.Vector3().crossVectors(u, dir);
@@ -233,7 +279,7 @@ export class Gunplay {
     fx.shot(muzzle, end, hit ? 'player' : w.what && w.what !== 'water' ? 'world' : null, true);
     if (w.what === 'water' && !hit) fx.puff(end, 0xe8f4ff, 0.6);
     const r3 = (v: THREE.Vector3): [number, number, number] => [+v.x.toFixed(2), +v.y.toFixed(2), +v.z.toFixed(2)];
-    this.d.net?.shot(r3(muzzle), r3(end), hit);
+    this.d.net?.shot(r3(muzzle), r3(end), hit, this.gun.weapon);
     if (hit) { this.hitT = 0.25; this.ui.hit.classList.toggle('head', hit.part === 'head'); audio.click('hit', Math.min(0.2, t / 343)); }
   }
 
@@ -257,7 +303,7 @@ export class Gunplay {
   private die(by: string) {
     if (this.dead) return;
     this.dead = true; this.hp = 0; this.sinceHurt = Infinity; this.deadT = 0; this.askedT = 0; this.deaths++;
-    this.aimHeld = false;
+    this.aimHeld = false; this.mouseHeld = false;
     this.d.player.frozen = true;
     this.ui.dead.hidden = false;
     this.ui.deadBy.textContent = `Ti ha colpito ${by}`;
@@ -272,7 +318,9 @@ export class Gunplay {
     this.d.player.fly = false;
     this.d.player.frozen = false;
     this.dead = false; this.hp = MAX_HP; this.bornT = 0; this.sinceHurt = Infinity;
-    this.gun.reset();
+    this.gun.reset();                                // born again with the pistol
+    this.d.character.weapon = 'pistol';
+    this.mouseHeld = false;
     this.ui.dead.hidden = true;
     this.onBorn?.(s.name);
   }
@@ -323,7 +371,7 @@ export class Gunplay {
 
   private hud() {
     const u = this.ui, armed = this.armed;
-    const show = gunButtons({ armed, peaceful: this.peaceful, ammo: this.gun.ammo, reloading: this.gun.reloading });
+    const show = gunButtons({ armed, peaceful: this.peaceful, ammo: this.gun.ammo, reloading: this.gun.reloading, mag: this.gun.spec.mag });
     if (this.btns.fire) this.btns.fire.hidden = !(show.fire || this.actionMode);
     if (this.btns.aim) { this.btns.aim.hidden = !show.aim; if (!show.aim && this.aimHeld) { this.aimHeld = false; this.btns.aim.classList.remove('active'); } }
     if (this.btns.reload) this.btns.reload.hidden = !show.reload;
@@ -337,7 +385,7 @@ export class Gunplay {
     bar.style.width = `${(f * 100).toFixed(1)}%`;
     bar.className = f > 0.6 ? '' : f > 0.3 ? 'mid' : 'low';
     u.hpBox.querySelector('em')!.textContent = String(Math.max(0, Math.round(this.hp)));
-    const ammo = this.peaceful ? '🕊 Pacifico' : this.gun.reloading > 0 ? `<b>Ricarica…</b>` : `<b>${this.gun.ammo}</b> / ${MAG}`;
+    const ammo = this.peaceful ? '🕊 Pacifico' : this.gun.reloading > 0 ? `<b>Ricarica…</b>` : `<b>${this.gun.ammo}</b> / ${this.gun.spec.mag}`;
     if (u.ammo.innerHTML !== ammo) u.ammo.innerHTML = ammo;
     u.ammo.classList.toggle('empty', this.gun.ammo === 0);
     u.shield.hidden = this.protectedLeft === 0 || this.dead;
@@ -346,7 +394,7 @@ export class Gunplay {
   }
 
   // ---------------------------------------------------------------------------------------------- first person
-  /** draw the pistol over the first-person view (after the scene) */
+  /** draw the gun over the first-person view (after the scene) */
   drawViewModel(renderer: THREE.WebGLRenderer, daylight: number) {
     const { character, camera, player } = this.d;
     if (!this.armed || (character.enabled && character.thirdPerson && !player.fly)) return;
@@ -355,9 +403,14 @@ export class Gunplay {
     // the sights on the crosshair when aiming, low on the right from the hip; the kick, the reload's dip, the walk
     const aim = (this.aimHeld || this.aimPad) ? 1 : 0;
     const bob = Math.sin(performance.now() / 160) * Math.min(1, character.moveSpeed / 3) * 0.006;
-    const rl = this.gun.reloading > 0 ? Math.sin((1 - this.gun.reloading / RELOAD) * Math.PI) : 0;
-    this.vm.position.set(0.16 * (1 - aim), -0.105 - 0.07 * (1 - aim) + bob - rl * 0.1, -0.46 - aim * 0.06 + this.vmKick * 0.04);
-    this.vm.rotation.set(this.vmKick * 0.18 - rl * 0.5, Math.PI + 0.05 * (1 - aim), -rl * 0.6);   // the barrel along -z, away from us
+    const rl = this.gun.reloading > 0 ? Math.sin((1 - this.gun.reloading / this.gun.spec.reload) * Math.PI) : 0;
+    const smg = this.gun.weapon === 'smg';
+    this.vm.visible = !smg;
+    this.vmSmg.group.visible = smg;
+    const vm = smg ? this.vmSmg.group : this.vm;
+    if (smg) vm.position.set(0.17 * (1 - aim), -0.15 - 0.045 * (1 - aim) + bob - rl * 0.08, -0.52 - aim * 0.03 + this.vmKick * 0.025);
+    else vm.position.set(0.16 * (1 - aim), -0.105 - 0.07 * (1 - aim) + bob - rl * 0.1, -0.46 - aim * 0.06 + this.vmKick * 0.04);
+    vm.rotation.set(this.vmKick * (smg ? 0.1 : 0.18) - rl * 0.5, Math.PI + 0.05 * (1 - aim), -rl * 0.6);   // the barrel along -z, away from us
     this.vmLight.intensity = 0.4 + 1.8 * daylight;
     const auto = renderer.autoClear;
     renderer.autoClear = false;
