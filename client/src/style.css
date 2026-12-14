@@ -656,3 +656,20 @@ body.touch #nav-hud { top: 8px; left: 50%; right: auto; transform: translateX(-5
 @media (max-height: 360px) {
   body.touch #car-hud { bottom: 172px; transform: scale(.85); transform-origin: bottom right; }
 }
+
+/* the zombie horde (zombies/mode.ts): the policeman's prompt and panel as Paolino's, the wave line at the top,
+   the big wave number, the repair hint (a button on a phone), the end card */
+#zm-prompt { position: fixed; left: 50%; bottom: 150px; transform: translateX(-50%); z-index: 26; padding: 10px 16px; border: 0; border-radius: 999px; background: rgba(10,25,40,.88); color: #fff; font: 600 15px system-ui; cursor: pointer; }
+#zm-panel { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 27; width: min(430px, calc(100vw - 32px)); box-sizing: border-box; max-height: calc(100vh - 112px); overflow-y: auto; padding: 16px 18px; border-radius: 16px; background: rgba(30,12,12,.95); color: #fff; font: 15px/1.45 system-ui; box-shadow: 0 8px 30px rgba(0,0,0,.45); }
+#zm-panel h3 { margin: 0 0 8px; font-size: 18px; }
+#zm-panel p { margin: 0 0 10px; }
+#zm-panel .row { display: flex; gap: 10px; }
+#zm-panel button { flex: 1; padding: 10px; border: 0; border-radius: 10px; background: #d8452f; color: #fff; font: 700 15px system-ui; cursor: pointer; }
+#zm-panel #zm-close { background: rgba(255,255,255,.16); }
+#zm-hud { position: fixed; left: 50%; top: 74px; transform: translateX(-50%); z-index: 26; padding: 8px 16px; border-radius: 999px; background: rgba(40,10,10,.85); color: #fff; font: 600 15px system-ui; white-space: nowrap; pointer-events: none; }
+#zm-hud .warn { color: #ffb347; }
+#zm-big { position: fixed; left: 50%; top: 30%; transform: translate(-50%,-50%); z-index: 28; color: #e0402a; font: 900 64px system-ui; text-shadow: 0 4px 24px rgba(0,0,0,.7); pointer-events: none; white-space: nowrap; }
+#zm-fix { position: fixed; left: 50%; bottom: 120px; transform: translateX(-50%); z-index: 26; padding: 8px 14px; border: 0; border-radius: 10px; background: rgba(10,25,40,.85); color: #ffd23f; font: 600 14px system-ui; }
+body.touch #zm-fix { left: auto; right: calc(150px + env(safe-area-inset-right)); bottom: calc(150px + env(safe-area-inset-bottom)); transform: none; width: 62px; height: 62px; border-radius: 50%; font-size: 22px; padding: 0; }
+#zm-over { position: fixed; left: 50%; top: 40%; transform: translate(-50%,-50%); z-index: 29; width: min(380px, calc(100vw - 32px)); padding: 16px 18px; border-radius: 16px; background: rgba(30,12,12,.95); color: #fff; font: 15px/1.45 system-ui; text-align: center; }
+#zm-over button { padding: 8px 22px; border: 0; border-radius: 10px; background: #d8452f; color: #fff; font: 700 15px system-ui; }
