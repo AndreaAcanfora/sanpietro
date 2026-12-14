@@ -86,6 +86,18 @@ ENGINES = {
                   final=4.1, redline=6800, drive="all", drive_rear=0.56, weight_front=0.6),
 }
 
+# The tyres by class, for the game's handling (client/src/car/physics.ts): grip as a share of a city car's, and how much
+# of what loose ground takes an off-roader keeps (0 when not given). Generic, chosen for how each should drive: the race
+# cars stick, the off-roaders give a little on asphalt and a lot less on dirt.
+TYRES = {
+    "crossover": dict(grip=0.97, offroad=0.2),
+    "sportiva": dict(grip=1.1),
+    "classica": dict(grip=0.95, offroad=0.45),
+    "fuoristrada": dict(grip=0.9, offroad=0.6),
+    "supercar": dict(grip=1.2),
+    "rally": dict(grip=1.08, offroad=0.6),
+}
+
 
 class Parts:
     """meshes by node and material, in the car frame"""
@@ -351,7 +363,7 @@ def build(kind: str):
     hip = pts["hip"]
     spec = {
         "kind": kind, "L": s.L, "W": s.W, "H": s.H, "wheelbase": s.wb, "front_overhang": s.fo, "track": round(2 * zw, 3),
-        "wheel_radius": s.r, "clearance": s.clear, **e,
+        "wheel_radius": s.r, "clearance": s.clear, **e, **TYRES.get(kind, {}),
         "wheels": {n: game(c) for n, c in wheels.items()},
         "seat": game(hip),                                   # the driver's hip joint
         "eye": game(hip + np.array([-0.1, 0.7 - (0.04 if s.H < 1.4 else 0.0), 0.0])),   # the driver's eyes (reclined in the coupé)

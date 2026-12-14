@@ -480,7 +480,9 @@ export class Driving {
     else if (this.padSteered) { this.steerIn = 0; this.padSteered = false; }
     else if (this.gyro) this.steerIn += (this.gyroTilt - this.steerIn) * Math.min(1, dt * 10);
     else if (Math.abs(st.x) > 0.08) this.steerIn = -Math.sign(st.x) * Math.min(1, (Math.abs(st.x) - 0.08) / 0.8) ** 1.3;
-    else this.steerIn += THREE.MathUtils.clamp(want - this.steerIn, -dt * (want === 0 ? 5 : 3.2), dt * (want === 0 ? 5 : 3.2));
+    // the steering keys: to full lock in under a quarter of a second, back to the middle quicker still (GTA's cars
+    // answer the keys at once; it was a third of a second)
+    else this.steerIn += THREE.MathUtils.clamp(want - this.steerIn, -dt * (want === 0 ? 7 : 4.5), dt * (want === 0 ? 7 : 4.5));
     return { accel, brake, steer: this.steerIn, handbrake: k('Space') || this.handHeld || !!pad?.handbrake };
   }
   private handHeld = false;

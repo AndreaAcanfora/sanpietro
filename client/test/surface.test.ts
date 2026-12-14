@@ -67,7 +67,8 @@ describe('the car on each ground', () => {
     expect(dirt.g).toBeLessThan(tar.g * 0.8);
     expect(grass.g).toBeLessThan(dirt.g);
     expect(dirt.slip).toBeGreaterThan(tar.slip);               // the tail steps out a little on loose ground
-    for (const t of [tar, dirt, grass]) expect(t.slip).toBeLessThan(0.2);
+    // never round (the GTA-style tyres slide wider before they let go: up to about 13 degrees on grass at 70 km/h)
+    for (const t of [tar, dirt, grass]) expect(t.slip).toBeLessThan(0.3);
   });
 
   it('shakes on rough ground and not on asphalt', () => {
