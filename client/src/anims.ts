@@ -365,7 +365,7 @@ export function extraClips(model: THREE.Object3D): THREE.AnimationClip[] {
     // over the chest; pressing is the reverse, arm extension only
     return lie(-92 + 132 * d, 30 + 8 * d, -10 - 78 * d);
   }), 2.0));
-  clips.push(...carClips(rest, A), ...bikeClips(rest, A));
+  clips.push(...carClips(rest, A), ...bikeClips(rest, A), ...supClips(rest, A));
   return clips;
 }
 
@@ -374,7 +374,9 @@ export function extraClips(model: THREE.Object3D): THREE.AnimationClip[] {
 export const CAR_CLIPS = { car_smash: 1.1, car_open: 0.9, car_enter: 1.3, car_sit: 1, car_close: 0.7, car_hotwire: 2.4, car_slide: 1.5,
   car_smash_r: 1.1, car_open_r: 0.9, car_enter_r: 1.3, car_sit_r: 1, car_close_r: 0.7,
   // two-wheelers (car/steal.ts): off the stand, on, the key, riding; a scooter's and a motorcycle's
-  bike_unstand: 1.3, scooter_mount: 1.3, scooter_key: 0.9, scooter_ride: 1, moto_mount: 1.3, moto_key: 0.9, moto_ride: 1 } as const;
+  bike_unstand: 1.3, scooter_mount: 1.3, scooter_key: 0.9, scooter_ride: 1, moto_mount: 1.3, moto_key: 0.9, moto_ride: 1,
+  // stand-up paddleboard at Spiaggia Guidi (sup.ts sets the time from the stroke phase)
+  sup_stand: 1 } as const;
 export type CarClip = keyof typeof CAR_CLIPS;
 /** the strike of the elbow on the window, s into car_smash */
 export const SMASH_AT = 0.45;
@@ -550,6 +552,31 @@ export function bikeClips(rest: Map<string, Rest>, A: number): THREE.AnimationCl
     ]);
   }
   return out;
+}
+
+/**
+ * Standing on a SUP board (sup.ts, Spiaggia Guidi): feet apart across the deck, knees soft,
+ * hips a little down, torso leaning into the stroke and recovering. The clip time is the
+ * stroke phase; sup.ts IKs both palms onto the paddle (top grip + shaft) every frame, so
+ * the arms here are only the starting shape the reach bends from, elbows pointing down.
+ */
+export function supClips(rest: Map<string, Rest>, A: number): THREE.AnimationClip[] {
+  const stand = (lean: number, twist: number): Pose => ({
+    Spine01: [['x', lean * 0.55], ['y', twist]], Spine02: [['x', lean], ['y', twist * 1.4]],
+    neck: [['x', -lean * 0.5]], Head: [['x', -lean * 0.35]],
+    LeftUpLeg: [['x', -13], ['z', 8]], RightUpLeg: [['x', -13], ['z', -8]],
+    LeftLeg: [['x', 20]], RightLeg: [['x', 20]],
+    LeftFoot: [['x', -8]], RightFoot: [['x', -8]],
+    LeftArm: [['z', -A + 18], ['x', -58]], RightArm: [['z', A - 18], ['x', -58]],
+    LeftForeArm: [['x', -34]], RightForeArm: [['x', -34]],
+    LeftHand: [['x', -10]], RightHand: [['x', -10]],
+  });
+  return [buildClip(rest, 'sup_stand', [
+    { t: 0, pose: stand(15, 7), hips: [0, -0.075, 0] },
+    { t: 0.45, pose: stand(9, 2), hips: [0, -0.06, 0] },
+    { t: 0.78, pose: stand(5, -3), hips: [0, -0.045, 0] },
+    { t: 1, pose: stand(11, 4), hips: [0, -0.065, 0] },
+  ], CAR_CLIPS.sup_stand)];
 }
 
 /** a pose's mirror image across the body's middle (x -> -x): left and right swapped, the turns about y and z

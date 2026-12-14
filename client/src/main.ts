@@ -63,6 +63,7 @@ import { patches } from './car/surface';
 import { Fleet } from './car/fleet';
 import { Driving } from './car/drive';
 import { Helicopter } from './helicopter';
+import { SupGuidi } from './sup';
 import { Navigator } from './navigator';
 import { mapNavCancelLabel } from './nav-hud';
 import { shipMesh } from './ferry/model';
@@ -847,6 +848,7 @@ async function main() {
   let gamepads: Gamepads | undefined;
   let caprera: CapreraInterior | undefined;
   let heli: Helicopter | undefined;
+  let sup: SupGuidi | undefined;
   const gunplay = new Gunplay({
     player, character, camera, world: terrain, fx: shotFx, audio: gunAudio, others, touch,
     npcs: {
@@ -856,7 +858,7 @@ async function main() {
     cars: { shoot: (o, d, maxT) => [fleet.shoot(o, d, maxT), others.shootCar(o, d, maxT),
       ...companions.map((c) => c.shootCar(o, d, maxT))].filter(Boolean).sort((a, b) => a!.t - b!.t)[0] ?? null },
     onGlass: (at, dir) => drive?.glassFx(at, dir),
-    busy: () => editor.active || !menu.hidden || !!editor.carryInfo() || !!drive?.busy || !!caprera?.actionActive || !!heli?.busy,
+    busy: () => editor.active || !menu.hidden || !!editor.carryInfo() || !!drive?.busy || !!caprera?.actionActive || !!heli?.busy || !!sup?.busy,
     onUse: () => cancelEmote(true),
     onAction: () => caprera?.action() ?? false,
     net: sync ? {
@@ -874,7 +876,7 @@ async function main() {
       surface: (x, z, y) => terrain.surfaceAt(x, z, y) },
     ray: (x0, z0, y0, x1, z1, y1) => terrain.ray(x0, z0, y0, x1, z1, y1),
     heightAt: (x, z) => terrain.heightAt(x, z),
-    blocked: () => editor.active || !menu.hidden || !!editor.carryInfo() || bigmap.isOpen,
+    blocked: () => editor.active || !menu.hidden || !!editor.carryInfo() || bigmap.isOpen || !!sup?.busy,
     dead: () => gunplay.dead,
     onBump: (strength) => gamepads?.rumble(strength, 150),
     onRespawnKey: () => { race.respawn(); },
@@ -889,10 +891,15 @@ async function main() {
   // the yellow helicopter on the dam helipad (helicopter.ts): F gets in/out, V cockpit/chase
   heli = new Helicopter({ player, character, camera, scene, touch,
     heightAt: (x, z) => terrain.heightAt(x, z), seaAt: (x, z) => water.heightAt(x, z),
-    blocked: () => editor.active || !menu.hidden || !!editor.carryInfo() || bigmap.isOpen || driving.busy, share: (h) => sync?.heli(h) });
+    blocked: () => editor.active || !menu.hidden || !!editor.carryInfo() || bigmap.isOpen || driving.busy || !!sup?.busy, share: (h) => sync?.heli(h) });
   { const c = Math.cos(-0.72), sn = Math.sin(-0.72), h = 3.8;
     const ring = [[-h,-h],[h,-h],[h,h],[-h,h]].map(([dx, dz]) => [3796 + dx * c - dz * sn, -835 + dx * sn + dz * c] as [number, number]);
     terrain.decks.set('eliporto-emergenza', [{ ring, y: 2.4 }]); }   // deck inside the ~8 m paved dam arm
+  // SUP activity at Spiaggia Guidi (sup.ts): boards on the shore, F takes one,
+  // right-hand button strokes, turn buttons steer, F gets off
+  sup = new SupGuidi({ player, character, camera, scene, touch,
+    heightAt: (x, z) => terrain.heightAt(x, z), seaAt: (x, z) => water.heightAt(x, z),
+    blocked: () => editor.active || !menu.hidden || !!editor.carryInfo() || bigmap.isOpen || driving.busy || !!heli?.busy || gunplay.dead });
   // Via Caprera 51a: F by the doors enters Danilo's room, F by its door leaves (interior.ts)
   const interior = new CapreraInterior({ player, models: community, scene, touch, terrain, character,
     outside: () => [terrain.group, buildings, walls.group, trees.group, heroes.group, propInstances.group, islandLamps.group, fleet.group] });
@@ -957,7 +964,7 @@ async function main() {
       const seat = bigmap.isOpen || !pause.hidden ? 'none' as const
         : driving.driving ? 'driver' as const
         : driving.ride ? 'passenger' as const
-        : !driving.busy && !player.fly && player.mode === 0 && !gunplay.dead ? 'foot' as const : 'none' as const;
+        : !driving.busy && !sup?.busy && !player.fly && player.mode === 0 && !gunplay.dead ? 'foot' as const : 'none' as const;
       const centre = seat === 'driver' && car ? car.centre() : [player.pos.x, player.pos.z] as [number, number];
       return {
         x: centre[0], z: centre[1],
@@ -1321,6 +1328,7 @@ async function main() {
   const padAction = (a: PadAction) => {
     gunAudio.resume(); driving.audio.resume();
     if (a === 'interact') {
+      if (sup?.interact()) return;
       void interior.interact().then((took) => {
         if (!took && !driving.interact() && editor.active) dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyG' }));
       });
@@ -1524,6 +1532,7 @@ async function main() {
     player.update(dt);
     interior.update();
     heli?.update(dt);
+    sup?.update(dt);
     if (heli) companions.forEach((c, i) => {
       if (c.brain.mode === 'passenger' && heli.busy) {
         const seat = heli.seatWorld(i + 1);
@@ -1707,7 +1716,7 @@ async function main() {
     readyToEnter();
   }
   frame();
-  (window as unknown as { __game: unknown }).__game = { post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, warmup, fleet, drive: driving, boatDrive, gozzo, editor, drivable, gamepads, navigator: nav, bigmap, npcs, muse, companions, museCommand: (t: string) => { const a = addressedToNpc(t); museDo(parseMuseCommand(a?.rest ?? t), { x: player.pos.x, z: player.pos.z }, 'Andrea', true, a?.id ?? 'lisanna', sync?.id ?? 'local'); }, race, heli };
+  (window as unknown as { __game: unknown }).__game = { post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, warmup, fleet, drive: driving, boatDrive, gozzo, editor, drivable, gamepads, navigator: nav, bigmap, npcs, muse, companions, museCommand: (t: string) => { const a = addressedToNpc(t); museDo(parseMuseCommand(a?.rest ?? t), { x: player.pos.x, z: player.pos.z }, 'Andrea', true, a?.id ?? 'lisanna', sync?.id ?? 'local'); }, race, heli, sup };
 }
 
 main().catch((e) => {
