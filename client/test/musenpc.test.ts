@@ -108,11 +108,29 @@ describe('Muse NPC commands', () => {
       const legs: { x: number; z: number }[] = [];
       { let [cx, cz] = NPC_TRIPS[vehicle].board;
         for (const [ax, az] of [...NPC_TRIPS[vehicle].loop, NPC_TRIPS[vehicle].board]) { legs.push(...road(cx, cz, ax, az)); cx = ax; cz = az; } }
-      const onRoad = (x: number, z: number) => vehicle === 'boat' || b.tripPhase !== 'ride' ||
-        legs.some((pt) => Math.abs(pt.x - x) < 0.01 || Math.abs(pt.z - z) < 0.01);
+      // distance from the road line itself: a vehicle steers along it (pure pursuit), so
+      // it may run a little wide inside a sharp corner, but never leave the carriageway
+      const offRoad = (x: number, z: number) => Math.min(...legs.slice(1).map((q, i) => {
+        const a = legs[i], dx = q.x - a.x, dz = q.z - a.z, l2 = dx * dx + dz * dz;
+        const t = l2 ? Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / l2)) : 0;
+        return Math.hypot(x - (a.x + dx * t), z - (a.z + dz * t));
+      }));
+      let maxOff = 0, maxLat = 0, minFwd = 1, maxYawRate = 0;
       for (let i = 0; i < 6000 && b.vehicle; i++) {
+        const wasRide = b.tripPhase === 'ride', vx = b.vehicleX, vz = b.vehicleZ, vh = b.vehicleHeading;
         b.step(0.1, null, null, undefined, undefined, road);
-        expect(onRoad(b.vehicleX, b.vehicleZ)).toBe(true);   // roads only (boat excepted)
+        if (vehicle !== 'boat' && b.tripPhase === 'ride') maxOff = Math.max(maxOff, offRoad(b.vehicleX, b.vehicleZ));
+        if (wasRide && b.tripPhase === 'ride') {
+          // the movement is forwards along the nose: no sideways slide, no backwards drift
+          const dx = b.vehicleX - vx, dz = b.vehicleZ - vz, d = Math.hypot(dx, dz);
+          if (d > 1e-6) {
+            const fx = -Math.sin(vh), fz = -Math.cos(vh), rx = Math.cos(vh), rz = -Math.sin(vh);
+            maxLat = Math.max(maxLat, Math.abs((dx * rx + dz * rz) / d));
+            minFwd = Math.min(minFwd, (dx * fx + dz * fz) / d);
+          }
+          let dh = b.vehicleHeading - vh; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+          maxYawRate = Math.max(maxYawRate, Math.abs(dh) / 0.1);
+        }
         if (b.tripPhase) phases.add(b.tripPhase);
         maxSpeed = Math.max(maxSpeed, b.speed);
         if (b.tripPhase === 'ride') rode += Math.hypot(b.x - px, b.z - pz);
@@ -121,6 +139,10 @@ describe('Muse NPC commands', () => {
       expect([...phases]).toEqual(expect.arrayContaining(['board', 'mount', 'ride', 'dismount']));
       expect(rode).toBeGreaterThan(vehicle === 'boat' ? 150 : 100);                       // a real loop, not a shuffle
       expect(maxSpeed).toBeLessThanOrEqual(NPC_TRIPS[vehicle].pace + 0.01);   // ordinary town speed
+      expect(maxOff).toBeLessThan(2.6);        // on the road line, corners included (boat excepted)
+      expect(minFwd).toBeGreaterThan(0.99);    // never backwards while driving forwards
+      expect(maxLat).toBeLessThan(0.08);       // never sliding sideways (the arc of a turn at 10 Hz)
+      expect(maxYawRate).toBeLessThan(1.1);    // a turn rate a car/scooter can really do
       expect(b.vehicle).toBeNull(); expect(b.mode).toBe('wander');            // parked, back on foot
       expect(Math.hypot(b.x - NPC_TRIPS[vehicle].board[0], b.z - NPC_TRIPS[vehicle].board[1])).toBeLessThan(4);
     }

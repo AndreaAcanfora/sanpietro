@@ -162,10 +162,16 @@ export class MuseBrain {
   /** transport (NPC_TRIPS): the vehicle out now, where it stands, and the trip phase.
    * 'board' walks to it, 'mount'/'dismount' are the pauses getting on/off, 'ride' drives the loop */
   vehicle: NpcVehicle | null = null; vehicleX = 0; vehicleZ = 0; vehicleHeading = 0; vehicleAlt = 0; rotor = 0;
+  /** front-wheel / handlebar angle now (rad, + left), for the model (npc.ts) */
+  vehicleSteer = 0;
   tripPhase: 'board' | 'mount' | 'ride' | 'dismount' | null = null;
   private tripWp = 0; private tripT = 0; private trips = 0; private rideSpeed = 0;
   /** planned ride points: car-graph points for scooter/car, water loop for the boat */
   private ridePath: { x: number; z: number }[] | null = null;
+  /** metres along the ride path at each point (planned once, with the path) */
+  private rideCum: number[] = [];
+  /** metres along the ride line already covered (the search window for where we are) */
+  private rideAlong = 0;
   /** seconds of strolling before the next ride; staggered by start so the four do not all leave together */
   private nextTripIn: number;
   /** players she has met (name -> times greeted): she remembers faces and says so */
@@ -222,15 +228,138 @@ export class MuseBrain {
     this.vehicle = vehicle; this.tripPhase = 'board'; this.mode = 'trip'; this.fly = false;
     this.vehicleX = trip.board[0]; this.vehicleZ = trip.board[1];
     this.vehicleHeading = Math.atan2(-(trip.loop[0][0] - trip.board[0]), -(trip.loop[0][1] - trip.board[1]));
-    this.tripWp = 0; this.rideSpeed = 0; this.ridePath = null; this.clearPath();
+    this.tripWp = 0; this.rideSpeed = 0; this.ridePath = null; this.rideCum = []; this.rideAlong = 0; this.vehicleSteer = 0; this.clearPath();
   }
   /** trip over (parked/moored, back on foot) or interrupted by a command: never left in the water */
   private endTrip(interrupted = false) {
     if (!this.vehicle) return;
     if (interrupted && this.vehicle === 'boat' && this.seated) { this.x = NPC_TRIPS.boat.board[0]; this.z = NPC_TRIPS.boat.board[1]; }
-    this.vehicle = null; this.tripPhase = null; this.rideSpeed = 0; this.ridePath = null; this.vehicleAlt = 0; this.alt = 0; this.rotor = 0;
+    this.vehicle = null; this.tripPhase = null; this.rideSpeed = 0; this.ridePath = null; this.rideCum = []; this.rideAlong = 0; this.vehicleSteer = 0; this.vehicleAlt = 0; this.alt = 0; this.rotor = 0;
     this.nextTripIn = 90 + (this.trips++ % 4) * 30;
     if (this.mode === 'trip') this.mode = 'wander';
+  }
+
+  /**
+   * Plan the ride once, as soon as the road graph is there (already while she walks to the
+   * vehicle, so it stands parked pointing the way it will leave). False while the graph is
+   * still loading: wait, never cut across. A leg with no road ends the trip.
+   */
+  private planRide(routeCar?: (x: number, z: number, tx: number, tz: number) => { x: number; z: number }[] | null | undefined): boolean {
+    if (this.ridePath) return true;
+    if (!this.vehicle) return false;
+    const trip = NPC_TRIPS[this.vehicle];
+    if (this.vehicle === 'boat' || this.vehicle === 'helicopter') {
+      this.ridePath = trip.loop.map(([x, z]) => ({ x, z }));
+      const last = this.ridePath[this.ridePath.length - 1];
+      if (Math.hypot(last.x - trip.board[0], last.z - trip.board[1]) > 0.5)
+        this.ridePath.push({ x: trip.board[0], z: trip.board[1] });
+    } else {
+      if (!routeCar) return false;
+      const pts: { x: number; z: number }[] = [];
+      let [cx, cz] = trip.board;
+      for (const [ax, az] of [...trip.loop, trip.board]) {
+        const leg = routeCar(cx, cz, ax, az);
+        if (leg === undefined) return false;
+        if (!leg || leg.length < 2) { this.endTrip(); this.pause = 3; return false; }
+        for (const pt of leg) if (!pts.length || Math.hypot(pt.x - pts[pts.length - 1].x, pt.z - pts[pts.length - 1].z) > 0.5) pts.push(pt);
+        cx = ax; cz = az;
+      }
+      this.ridePath = pts;
+      // parked pointing along the first stretch of road, ready to pull away forwards
+      if (this.tripPhase === 'board' && pts.length > 1)
+        this.vehicleHeading = Math.atan2(-(pts[1].x - pts[0].x), -(pts[1].z - pts[0].z));
+    }
+    this.rideCum = [0];
+    for (let i = 1; i < this.ridePath.length; i++)
+      this.rideCum.push(this.rideCum[i - 1] + Math.hypot(this.ridePath[i].x - this.ridePath[i - 1].x, this.ridePath[i].z - this.ridePath[i - 1].z));
+    this.tripWp = 0; this.rideAlong = 0;
+    return true;
+  }
+  /**
+   * Drive the planned ride like a vehicle, not a point sliding to the next waypoint: the
+   * speed is only ever forwards along the nose (forward = (-sin h, -cos h)), the heading
+   * is steered towards a look-ahead point on the road line (pure pursuit, as the
+   * autopilot in nav.ts) at a turn rate a car/scooter can really do, and the pace drops
+   * for bends, for a badly misaligned nose and for the final parking approach. So the
+   * vehicle never drifts sideways or backwards while driving forwards, and it stays on
+   * the road line it was planned on (corners are taken wide and slow, not cut).
+   */
+  private driveRide(dt: number) {
+    const trip = NPC_TRIPS[this.vehicle!], path = this.ridePath!, cum = this.rideCum;
+    const total = cum[cum.length - 1] ?? 0;
+    // where we are along the line: the nearest stretch from the one we are on, onwards
+    // (monotonic, so one-ways and the way back along the same road cannot confuse it)
+    let seg = Math.min(this.tripWp, path.length - 2), bestD2 = Infinity, along = cum[seg] ?? 0;
+    // only stretches near where we already are: the line comes back to its start at the
+    // end, and that last stretch must not be mistaken for the first one
+    for (let i = seg; i < path.length - 1 && cum[i] < this.rideAlong + 25; i++) {
+      const a = path[i], b = path[i + 1], dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz;
+      const t = l2 ? Math.max(0, Math.min(1, ((this.vehicleX - a.x) * dx + (this.vehicleZ - a.z) * dz) / l2)) : 0;
+      const d2 = (this.vehicleX - (a.x + dx * t)) ** 2 + (this.vehicleZ - (a.z + dz * t)) ** 2;
+      if (d2 < bestD2) { bestD2 = d2; seg = i; along = cum[i] + Math.sqrt(l2) * t; }
+    }
+    this.tripWp = seg; this.rideAlong = Math.max(this.rideAlong, along);
+    const remaining = Math.max(0, total - along);
+    // arrived: by metres left along the line, not by distance to the end point (the ride
+    // starts parked on that very point, so distance alone would end it at once)
+    if (remaining < 0.45) {
+      this.tripPhase = 'dismount'; this.tripT = 1.2; this.rideSpeed = 0; this.speed = 0; this.vehicleSteer = 0;
+      this.vehicleAlt = 0; this.alt = 0;
+      this.x = this.vehicleX; this.z = this.vehicleZ; this.heading = this.vehicleHeading;
+      return;
+    }
+    const pointAt = (s: number) => {
+      const want = Math.max(0, Math.min(total, s));
+      let i = seg;
+      while (i < path.length - 2 && cum[i + 1] < want) i++;
+      const a = path[i], b = path[i + 1] ?? a, len = (cum[i + 1] ?? cum[i]) - cum[i];
+      const t = len > 0 ? Math.max(0, Math.min(1, (want - cum[i]) / len)) : 0;
+      return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
+    };
+    const boat = this.vehicle === 'boat', scooter = this.vehicle === 'scooter', heli = this.vehicle === 'helicopter';
+    const look = heli ? 28 : boat ? 11 : scooter ? Math.max(2, Math.min(3.8, 1.5 + this.rideSpeed * 0.35))
+      : Math.max(2.3, Math.min(4.6, 1.8 + this.rideSpeed * 0.42));
+    const tgt = pointAt(along + look);
+    let alpha = Math.atan2(-(tgt.x - this.vehicleX), -(tgt.z - this.vehicleZ)) - this.vehicleHeading;
+    alpha = Math.atan2(Math.sin(alpha), Math.cos(alpha));
+    // bends ahead (heading change over the next stretches), braking in good time for
+    // each so a junction is taken slow and wide, not cut across the pavement
+    const hAt = (s0: number, s1: number) => { const a = pointAt(s0), b = pointAt(s1); return Math.atan2(-(b.x - a.x), -(b.z - a.z)); };
+    let want = trip.pace;
+    if (!boat && !heli && remaining > 16) {
+      const here = hAt(along, along + 5);
+      for (const d of [8, 14, 20, 28]) {
+        let bend = hAt(along + d, along + d + 7) - here;
+        bend = Math.abs(Math.atan2(Math.sin(bend), Math.cos(bend)));
+        const cap = bend > 0.9 ? 2 : bend > 0.5 ? 3 : bend > 0.3 ? 4.4 : trip.pace;
+        want = Math.min(want, Math.sqrt(cap * cap + 4.4 * Math.max(0, d - 8)));
+      }
+    }
+    want *= Math.max(0.18, 1 - Math.max(0, Math.abs(alpha) - 0.2) * 0.9);
+    if (remaining < 14) want = Math.min(want, Math.max(0.85, remaining * 0.5));   // parking approach, forwards
+    want = Math.max(want, Math.min(1.1, trip.pace * 0.2));                        // a creep, so the steering can work
+    this.rideSpeed += Math.max(-3.2 * dt, Math.min(2 * dt, want - this.rideSpeed));
+    this.rideSpeed = Math.max(0, this.rideSpeed);
+    const maxRate = heli ? 0.45 : boat ? 0.32 : scooter ? Math.min(1.05, Math.max(0.55, this.rideSpeed / 5.5))
+      : Math.min(0.75, Math.max(0.42, this.rideSpeed / 6));
+    let rate = 2 * this.rideSpeed * Math.sin(alpha) / look;                       // pure-pursuit yaw rate
+    if (Math.abs(alpha) > 0.5)                                                    // badly misaligned: full lock at a creep
+      rate = Math.sign(alpha) * Math.max(Math.abs(rate), Math.min(maxRate, Math.abs(alpha) * 0.9));
+    rate = Math.max(-maxRate, Math.min(maxRate, rate));
+    if (Math.abs(alpha) < 0.2 && Math.abs(rate * dt) > Math.abs(alpha)) rate = alpha / dt;
+    const mid = this.vehicleHeading + rate * dt / 2;                              // the arc actually travelled
+    this.vehicleHeading = Math.atan2(Math.sin(this.vehicleHeading + rate * dt), Math.cos(this.vehicleHeading + rate * dt));
+    this.vehicleX += -Math.sin(mid) * this.rideSpeed * dt;                        // forwards along the nose, only
+    this.vehicleZ += -Math.cos(mid) * this.rideSpeed * dt;
+    this.vehicleSteer = boat || heli ? 0
+      : Math.max(-0.55, Math.min(0.55, Math.atan((scooter ? 1.35 : 2.5) * rate / Math.max(0.8, this.rideSpeed))));
+    this.speed = this.rideSpeed;
+    this.x = this.vehicleX; this.z = this.vehicleZ; this.heading = this.vehicleHeading;
+    if (heli) {
+      const frac = total > 0 ? Math.min(1, along / total) : 1;
+      this.vehicleAlt = Math.sin(Math.min(1, frac * 1.15) * Math.PI) * 42;   // climb, cruise, descend to the pad
+      this.alt = this.vehicleAlt; this.rotor = Math.min(1, this.rotor + dt * 0.4);
+    }
   }
   private face(x: number, z: number) { this.heading = Math.atan2(-(x - this.x), -(z - this.z)); }
   /** is the straight line to (tx, tz) free of walls? sampled with the collider resolver */
@@ -278,7 +407,7 @@ export class MuseBrain {
         this.x = at.x; this.z = at.z; this.heading = at.yaw;
         this.hp = 100; this.dead = false; this.sinceHurt = Infinity;
         this.mode = 'wander'; this.prey = ''; this.emote = null; this.fly = false; this.alt = 0;
-        this.vehicle = null; this.tripPhase = null; this.rideSpeed = 0; this.nextTripIn = 60;
+        this.vehicle = null; this.tripPhase = null; this.rideSpeed = 0; this.vehicleSteer = 0; this.nextTripIn = 60;
         this.clearPath(); this.pause = 2;
       }
       return;
@@ -306,8 +435,18 @@ export class MuseBrain {
     }
     if (this.mode === 'trip' && this.vehicle) {
       const trip = NPC_TRIPS[this.vehicle];
+      if (this.tripPhase === 'board') this.planRide(routeCar);   // parked aligned with the road it will leave on
       if (this.tripPhase === 'mount' || this.tripPhase === 'dismount') {
-        this.speed = 0; this.x = this.vehicleX; this.z = this.vehicleZ; this.heading = this.vehicleHeading;
+        this.speed = 0; this.vehicleSteer = 0; this.x = this.vehicleX; this.z = this.vehicleZ;
+        if (this.tripPhase === 'mount' && this.planRide(routeCar) && this.ridePath && this.ridePath.length > 1) {
+          // turn the parked vehicle onto its first stretch of road while she gets on,
+          // so it pulls away forwards instead of sliding towards the first waypoint
+          const p = this.ridePath;
+          let turn = Math.atan2(-(p[1].x - p[0].x), -(p[1].z - p[0].z)) - this.vehicleHeading;
+          turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+          this.vehicleHeading += Math.max(-0.9 * dt, Math.min(0.9 * dt, turn));
+        }
+        this.heading = this.vehicleHeading;
         this.tripT -= dt;
         if (this.tripT <= 0) {
           if (this.tripPhase === 'mount') { if (this.vehicle === 'helicopter') this.rotor = Math.min(1, this.rotor + dt * 0.35); this.tripPhase = 'ride'; this.tripWp = 0; }
@@ -316,61 +455,8 @@ export class MuseBrain {
         return;
       }
       if (this.tripPhase === 'ride') {
-        if (!this.ridePath) {
-          if (this.vehicle === 'boat' || this.vehicle === 'helicopter') this.ridePath = trip.loop.map(([x, z]) => ({ x, z }));
-          else {
-            if (!routeCar) { this.speed = 0; return; }   // road graph loading: wait parked, never cut across
-            const anchors = [...trip.loop, trip.board];
-            const pts: { x: number; z: number }[] = [];
-            let [cx, cz] = trip.board;
-            for (const [ax, az] of anchors) {
-              const leg = routeCar(cx, cz, ax, az);
-              if (leg === undefined) { this.speed = 0; return; }
-              if (!leg || leg.length < 2) { this.endTrip(); this.pause = 3; return; }
-              for (const pt of leg) if (!pts.length || Math.hypot(pt.x - pts[pts.length - 1].x, pt.z - pts[pts.length - 1].z) > 0.5) pts.push(pt);
-              cx = ax; cz = az;
-            }
-            this.ridePath = pts; this.tripWp = 0;
-          }
-        }
-        // move along the segments themselves, not along the (lagging) heading, consuming
-        // each waypoint exactly before turning onto the next: the vehicle stays precisely
-        // on the road-graph edge / water leg it is following, corners included
-        let budget = 0;
-        for (let guard = 0; guard < 8; guard++) {
-          const wp = this.ridePath[this.tripWp];
-          if (!wp) {
-            this.vehicleX = trip.board[0]; this.vehicleZ = trip.board[1];
-            this.tripPhase = 'dismount'; this.tripT = 1.2; this.rideSpeed = 0; this.speed = 0;
-            this.x = this.vehicleX; this.z = this.vehicleZ; return;
-          }
-          const d = Math.hypot(wp.x - this.vehicleX, wp.z - this.vehicleZ);
-          if (d < 0.01) { this.tripWp++; continue; }
-          if (!budget) {
-            const last = this.tripWp >= this.ridePath.length - 1;
-            const want = Math.atan2(-(wp.x - this.vehicleX), -(wp.z - this.vehicleZ));
-            let turn = want - this.vehicleHeading;
-            turn = Math.atan2(Math.sin(turn), Math.cos(turn));
-            this.vehicleHeading += Math.max(-1.2 * dt, Math.min(1.2 * dt, turn));
-            const cruise = (last ? Math.min(trip.pace, Math.max(1.2, d * 0.5)) : trip.pace) * Math.max(0.35, 1 - Math.abs(turn) * 0.55);
-            this.rideSpeed += Math.max(-3 * dt, Math.min(2.2 * dt, cruise - this.rideSpeed));
-            this.speed = this.rideSpeed;
-            budget = this.rideSpeed * dt;
-            if (budget <= 0) break;
-          }
-          const step = Math.min(d, budget);
-          this.vehicleX += (wp.x - this.vehicleX) / d * step;
-          this.vehicleZ += (wp.z - this.vehicleZ) / d * step;
-          budget -= step;
-          if (step >= d) { this.tripWp++; continue; }
-          break;
-        }
-        this.x = this.vehicleX; this.z = this.vehicleZ; this.heading = this.vehicleHeading;
-        if (this.vehicle === 'helicopter') {
-          const total = this.ridePath.length, frac = Math.min(1, this.tripWp / Math.max(1, total));
-          this.vehicleAlt = Math.sin(Math.min(1, frac * 1.15) * Math.PI) * 42;   // climb, cruise, descend to the pad
-          this.alt = this.vehicleAlt; this.rotor = Math.min(1, this.rotor + dt * 0.4);
-        }
+        if (!this.planRide(routeCar)) { this.speed = 0; return; }   // road graph loading: wait parked, never cut across
+        this.driveRide(dt);
         return;
       }
     }
