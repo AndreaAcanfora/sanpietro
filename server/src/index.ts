@@ -18,8 +18,10 @@
  *                                { t:'spawn', id, i } (born again at SPAWNS[i]), { t:'reload', id, w }. The server keeps
  *                                everybody's health and checks each shot against its gun's rate and damage.
  *                                Cars (client/src/car/steal.ts): a pose carries `car` while its player steals, drives or leaves one;
- *                                client { t:'car', id, x, y, z, yaw } (a car left there), server { t:'car', id, x, y, z, yaw } and on
- *                                connecting { t:'cars', list }. The server keeps where the cars were left (kv 'cars').
+ *                                client { t:'car', id, x, y, z, yaw, g?, s? } (a car left there, g the glass panes broken
+ *                                (glass.ts PANE_BIT), s: 1 only shot at where it stands), server { t:'car', ... } and on
+ *                                connecting { t:'cars', list }. The server keeps where the cars were left (kv 'cars'),
+ *                                merging the broken panes of every report of the same car.
  *                                Boats (client/src/boatsave.ts): the same for a boat moved and left: client { t:'boat', id, x, z,
  *                                yaw }, server { t:'boat', … } to the others and { t:'boats', list } on connecting (kv 'boats').
  *                                Passengers (client/src/car/seats.ts): at most four people in a car. Client { t:'seat', car }
@@ -77,6 +79,7 @@ import { cleanCar, cleanLeft, type CarPose, type LeftCar } from '../../client/sr
 import { boardRefusal, SeatBook, type RidePose } from '../../client/src/car/seats';
 import { decodePose, encodePose, POSE, type WirePose } from '../../client/src/posewire';
 import { cleanBoat, type LeftBoat } from '../../client/src/boatsave';
+import { cleanHeli, type HeliShared } from '../../client/src/helisave';
 import { STUN, TurnMinter } from '../../client/src/ice';
 import { BOARD_TOP, cleanLap, RallyBook, view, type Boards, type Rally } from '../../client/src/racenet';
 import { cleanProfile, GOOGLE_CERTS, googleKeys, newSession, sessionHash, verifyIdToken, type KeyLookup, type Profile } from './google';
@@ -101,6 +104,7 @@ const MAX_MSG = 32_000;   // bytes; larger messages are ignored
 const MAX_ADDED = 5000;
 const MAX_CARS = 400;     // cars left by the players that are remembered (the oldest is forgotten: back where it was parked)
 const CAR_MS = 1500;      // a car left at most this often per connection
+const GLASS_MS = 120;     // a shot pane reported (car s: 1) at most this often: a burst breaks several
 const BOAT_MS = 1500;     // a boat left at most this often per connection
 const ICE_MS = 10_000;    // the voice chat's relay credentials at most this often per connection
 const ICE_IP_HOUR = 60;   // and this many times an hour per network address
@@ -141,7 +145,7 @@ interface Att {
   /** the private server's code (absent on the global island); peace: cannot shoot or be shot */
   room?: string; peace?: boolean;
   /** hash of the network address (never stored in clear) */
-  ip: string; poseAt?: number; carAt?: number; boatAt?: number; iceAt?: number; lapAt?: number; boardsAt?: number; rallyAt?: number;
+  ip: string; poseAt?: number; carAt?: number; glassAt?: number; boatAt?: number; heliAt?: number; iceAt?: number; lapAt?: number; boardsAt?: number; rallyAt?: number;
   /** the health last told to everybody (regeneration is told when its whole number changes) */
   hpSent?: number; npcShotAt?: number;
   /** the game reads poses in binary (client/src/posewire.ts); older games only JSON */
@@ -153,7 +157,7 @@ interface Att {
  * fixed hour set by the admin */
 interface TimeState { mode: 'real' | 'fixed'; hours?: number }
 interface Pose { x: number; y: number; z: number; h: number; s: number; fly?: boolean; carry?: unknown; v?: boolean; c?: string; m?: number; a?: number; p?: number; car?: CarPose; ride?: RidePose;
-  e?: number; q?: number; peace?: boolean; ts?: number; w?: string }
+  e?: number; q?: number; peace?: boolean; ts?: number; w?: string; heli?: boolean }
 /** constant-time comparison with the admin token (no early exit that would leak how much of a guess is right) */
 function isAdmin(given: unknown, token: string | undefined): boolean {
   if (!token || typeof given !== 'string' || !given) return false;
@@ -203,6 +207,7 @@ export class Island extends DurableObject<Env> {
   /** cars left by the players, by id, oldest first */
   private cars = new Map<string, LeftCar>();
   private boats = new Map<string, LeftBoat>();
+  private heli?: HeliShared;
   /** who the passengers of each car are (in memory only: a seat ends with the connection) */
   private seats = new SeatBook();
   /** group races (racenet.ts), kept in kv 'rallies': an idle object is put to sleep and loses its memory */
@@ -245,6 +250,7 @@ export class Island extends DurableObject<Env> {
       for (const r of ctx.storage.sql.exec<{ v: string }>(`SELECT v FROM kv WHERE k = 'boats'`)) {
         for (const b of JSON.parse(r.v) as unknown[]) { const k = cleanBoat(b); if (k) this.boats.set(k.id, k); }
       }
+      for (const r of ctx.storage.sql.exec<{ v: string }>(`SELECT v FROM kv WHERE k = 'heli'`)) { try { this.heli = cleanHeli(JSON.parse(r.v)); } catch { /* old */ } }
       this.rebuild();
     });
   }
@@ -325,6 +331,7 @@ export class Island extends DurableObject<Env> {
       server.send(JSON.stringify({ t: 'players', list }));
       server.send(JSON.stringify({ t: 'cars', list: [...this.cars.values()] }));
       server.send(JSON.stringify({ t: 'boats', list: [...this.boats.values()] }));
+      if (this.heli) server.send(JSON.stringify({ t: 'heli', ...this.heli }));
       for (const car of this.seats.occupied()) server.send(JSON.stringify({ t: 'seats', car, list: this.seats.list(car) }));
       server.send(JSON.stringify({ t: 'rally', op: 'list', list: this.rallies.list() }));
       this.online();
@@ -420,7 +427,7 @@ export class Island extends DurableObject<Env> {
         else if (ip) this.ctx.storage.sql.exec('DELETE FROM ops WHERE ip = ?', ip);
         else if (since) this.ctx.storage.sql.exec('DELETE FROM ops WHERE id >= ?', Number(since));
         else return new Response('name, dev, ip or since required', { status: 400, headers: cors });
-        this.rebuild();
+      this.rebuild();
         this.broadcast({ t: 'state', edits: this.edits });
         return Response.json({ ok: true, added: this.edits.added.length, moved: Object.keys(this.edits.moved).length, removed: this.edits.removed.length }, { headers: cors });
       }
@@ -436,7 +443,7 @@ export class Island extends DurableObject<Env> {
         for (const r of this.ctx.storage.sql.exec<{ op: string }>('SELECT op FROM ops WHERE ts < ? ORDER BY id', cut)) { applyOp(base, JSON.parse(r.op)); n++; }
         this.ctx.storage.sql.exec(`INSERT OR REPLACE INTO kv (k, v) VALUES ('base', ?)`, JSON.stringify(base));
         this.ctx.storage.sql.exec('DELETE FROM ops WHERE ts < ?', cut);
-        this.rebuild();
+      this.rebuild();
         return Response.json({ ok: true, folded: n }, { headers: cors });
       }
     }
@@ -506,7 +513,7 @@ export class Island extends DurableObject<Env> {
       att.pose = { x: p.x, y: p.y, z: p.z, h: p.h, s: p.s, fly: !!p.fly, carry: cleanCarry(p.carry), v: !!p.v,
         c: clip(p.c, 24) || undefined, m: Number.isInteger(p.m) && p.m! >= 0 && p.m! <= 3 ? p.m : undefined,
         a: p.a === 1 ? 1 : undefined, p: typeof p.p === 'number' && Number.isFinite(p.p) ? Math.max(-1.6, Math.min(1.6, p.p)) : undefined,
-        car: cleanCar(p.car), peace: !!att.peace, w: cleanWeapon(p.w) === 'smg' ? 'smg' : undefined,
+        car: cleanCar(p.car), heli: !!p.heli, peace: !!att.peace, w: cleanWeapon(p.w) === 'smg' ? 'smg' : undefined,
         ts: typeof p.ts === 'number' && Number.isFinite(p.ts) && p.ts >= 0 && p.ts < 2 ** 31 ? Math.round(p.ts) : undefined };
       // an emote (anims.ts) only on foot, still, not carrying, not aiming, alive: anything else drops it
       const emoteOk = Number.isInteger(p.e) && p.e! >= 1 && p.e! <= 5 && !att.pose.car && !p.fly && (p.m === undefined || p.m === 0)
@@ -620,11 +627,13 @@ export class Island extends DurableObject<Env> {
       this.broadcast({ t: 'seats', car, list: this.seats.list(car) });
       return;
     }
-    if (msg.t === 'car') {                          // a car left somewhere: kept there for everybody
+    if (msg.t === 'car') {                          // a car left somewhere (or only shot at: s): kept for everybody
       const now = Date.now();
       const c = cleanLeft(msg);
-      if (!att.joined || !c || (att.carAt && now - att.carAt < CAR_MS)) return;
-      att.carAt = now; ws.serializeAttachment(att);
+      if (!att.joined || !c) return;
+      if (c.s) { if (att.glassAt && now - att.glassAt < GLASS_MS) return; att.glassAt = now; }
+      else { if (att.carAt && now - att.carAt < CAR_MS) return; att.carAt = now; }
+      ws.serializeAttachment(att);
       this.leaveCar(c, ws);
       return;
     }
@@ -646,6 +655,15 @@ export class Island extends DurableObject<Env> {
       while (this.boats.size > MAX_BOATS) this.boats.delete(this.boats.keys().next().value!);
       this.ctx.storage.sql.exec(`INSERT OR REPLACE INTO kv (k, v) VALUES ('boats', ?)`, JSON.stringify([...this.boats.values()]));
       this.broadcast({ t: 'boat', ...b }, ws);
+      return;
+    }
+    if (msg.t === 'heli') { // shared helicopter: live state + where it stays parked (kv 'heli')
+      const now = Date.now(); const h = cleanHeli(msg);
+      if (!att.joined || !h || (att.heliAt && now - att.heliAt < 80)) return;
+      att.heliAt = now; ws.serializeAttachment(att);
+      this.heli = { ...h, pilot: h.pilot ? att.id : null };
+      this.ctx.storage.sql.exec(`INSERT OR REPLACE INTO kv (k, v) VALUES ('heli', ?)`, JSON.stringify(this.heli));
+      this.broadcast({ t: 'heli', ...this.heli }, ws);
       return;
     }
     if (msg.t === 'lap' || msg.t === 'boards') { this.lap(ws, att, msg); return; }
@@ -806,8 +824,16 @@ export class Island extends DurableObject<Env> {
     const c = att?.pose?.car;
     if (att?.joined && c) this.leaveCar({ id: c.id, x: c.x, y: c.y, z: c.z, yaw: c.yaw, ...(c.br ? { g: c.br } : {}) }, ws);
   }
-  /** remember where a car was left (the oldest forgotten past MAX_CARS) and tell the others */
+  /** remember where a car was left (the oldest forgotten past MAX_CARS) and tell the others.
+   * Broken panes only ever accumulate: a shot report (s) never moves a car somebody left, nor
+   * un-steals it, and leaving a car keeps the panes shot in it earlier. */
   private leaveCar(c: LeftCar, from?: WebSocket) {
+    const old = this.cars.get(c.id);
+    if (old) {
+      const g = (old.g ?? 0) | (c.g ?? 0);
+      c = c.s && !old.s ? { ...old, ...(g ? { g } : {}) } : { ...c, ...(g ? { g } : {}) };
+      if (!g) delete c.g;
+    }
     this.cars.delete(c.id);
     this.cars.set(c.id, c);
     while (this.cars.size > MAX_CARS) this.cars.delete(this.cars.keys().next().value!);

@@ -41,4 +41,11 @@ describe('Colliders.ray', () => {
     expect(c.ray(0, 0, 1.6, 4, 0, 1.6)).toBeCloseTo(0.5);
     expect(c.ray(0, 0, 1.6, 1.5, 0, 1.6)).toBe(1);
   });
+  it('a shot ignores the cars boxes, so it reaches the windscreen behind the bonnet', () => {
+    const c = new Colliders();
+    c.set('car:gar5', [{ x0: 1, z0: -1, x1: 1, z1: 1, top: 1.6 }]);
+    c.set('wall', [{ x0: 3, z0: -5, x1: 3, z1: 5, top: 10 }]);
+    expect(c.ray(0, 0, 1.2, 4, 0, 1.2)).toBeCloseTo(0.25);
+    expect(c.ray(0, 0, 1.2, 4, 0, 1.2, (k) => k.startsWith('car:'))).toBeCloseTo(0.75);
+  });
 });

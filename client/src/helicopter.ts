@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { Player } from './player';
 import type { Character } from './character';
+import { gltfLoader } from './gltf';
+import { fetchBuffer, worldUrl } from './world';
 
 /**
  * The yellow helicopter on the Carloforte dam (Danilo's screenshot, 14 Dec 2026):
@@ -17,11 +19,14 @@ import type { Character } from './character';
 /** helipad centre on the dam (local metres; the dam arm junction in Danilo's screenshot) */
 /** paved dam arm is ~8 m wide here: the whole marking (disc, ring, H, lamps) stays inside it */
 export const DAM_PAVED_WIDTH = 8;
-export const HELIPAD = { x: 3765, z: -545, y: 2.4, r: 3.55, yaw: -0.72 };
+export const HELIPAD = { x: 3796, z: -835, y: 2.4, r: 3.55, yaw: -0.72 }; // Eliporto d'emergenza Carloforte, Diga Nord (OSM/open coords 39.147177, 8.311979)
 
 export interface HeliState { x: number; y: number; z: number; yaw: number; vx: number; vy: number; vz: number; pitch: number; roll: number; rotor: number; landed: boolean }
 export interface HeliInput { pitch: number; yaw: number; lift: number }   // each -1..1
 
+export type { HeliShared } from './helisave';
+export { cleanHeli } from './helisave';
+import type { HeliShared } from './helisave';
 export const heliStart = (): HeliState => ({ x: HELIPAD.x, y: HELIPAD.y + 0.55, z: HELIPAD.z, yaw: HELIPAD.yaw, vx: 0, vy: 0, vz: 0, pitch: 0, roll: 0, rotor: 0, landed: true });
 
 /** one physics step; groundY is the surface under the skids (terrain, pad deck or sea) */
@@ -40,7 +45,7 @@ export function stepHeli(s: HeliState, input: HeliInput, dt: number, groundY: nu
   const sp = Math.hypot(o.vx, o.vz), max = 46;
   if (sp > max) { o.vx *= max / sp; o.vz *= max / sp; }
   o.x += o.vx * dt; o.z += o.vz * dt; o.y += o.vy * dt;
-  o.pitch += ((input.pitch * 0.32) - o.pitch) * Math.min(1, dt * 3);
+  o.pitch += ((-input.pitch * 0.32) - o.pitch) // nose -z: forward = nose down (negative rotation.x) * Math.min(1, dt * 3);
   o.roll += ((-input.yaw * 0.28) - o.roll) * Math.min(1, dt * 3);
   const floor = groundY + 0.55;
   if (o.y <= floor) {
@@ -207,7 +212,47 @@ export function makeHelicopter(): { group: THREE.Group; rotor: THREE.Group; tail
   return { group: g, rotor, tailRotor, guns, cockpit };
 }
 
-/** painted H helipad disc for the dam */
+
+/** Sightseeing Tour Helicopter, Mint CC0 (https://mint.gg/free-3d-models/sightseeing-tour-helicopter),
+ * embedded .glb.b64 like the boats. One static mesh: the main-rotor blades (high, wide triangles)
+ * are split into their own mesh so they can spin; nose is +z in the file, turned to -z. */
+export async function loadTourHelicopter(): Promise<{ group: THREE.Group; rotor: THREE.Group }> {
+  const buf = await fetchBuffer(worldUrl(import.meta.env.BASE_URL + 'helicopter/sightseeing-tour-helicopter.glb.b64'));
+  const txt = new TextDecoder().decode(buf), bin = atob(txt.trim());
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const g = await gltfLoader().parseAsync(bytes.buffer, '');
+  let src: THREE.Mesh | undefined;
+  g.scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) src = o as THREE.Mesh; });
+  const geo = src!.geometry.toNonIndexed(), pos = geo.getAttribute('position');
+  const bodyIdx: number[] = [], rotorIdx: number[] = [];
+  for (let f = 0; f < pos.count; f += 3) {
+    let cy = 0, cx = 0;
+    for (let k = 0; k < 3; k++) { cy += pos.getY(f + k) / 3; cx += pos.getX(f + k) / 3; }
+    const dst = cy > 0.36 && Math.abs(cx) > 0.2 ? rotorIdx : bodyIdx;
+    dst.push(f, f + 1, f + 2);
+  }
+  const part = (idx: number[]) => {
+    const out = new THREE.BufferGeometry();
+    for (const name of Object.keys(geo.attributes)) {
+      const a = geo.getAttribute(name), arr = new Float32Array(idx.length * a.itemSize);
+      idx.forEach((vi, i) => { for (let k = 0; k < a.itemSize; k++) arr[i * a.itemSize + k] = a.getComponent(vi, k); });
+      out.setAttribute(name, new THREE.BufferAttribute(arr, a.itemSize));
+    }
+    const m = new THREE.Mesh(out, src!.material); m.castShadow = true; m.receiveShadow = true; return m;
+  };
+  const inner = new THREE.Group(); inner.name = 'elicottero-turistico';
+  inner.add(part(bodyIdx));
+  const rotor = new THREE.Group(); rotor.name = 'main-rotor'; rotor.position.set(0, 0.405, 0.176);
+  const blades = part(rotorIdx); blades.position.set(0, -0.405, -0.176); rotor.add(blades); inner.add(rotor);
+  const scale = 4.4, group = new THREE.Group();
+  inner.scale.setScalar(scale); inner.rotation.y = Math.PI;
+  inner.position.y = 0.458 * scale;
+  group.add(inner);
+  return { group, rotor };
+}
+
+/** painted H helipad disc, Eliporto d'emergenza Carloforte (Diga Nord breakwater) */
 export function makeHelipad(): THREE.Group {
   const g = new THREE.Group(); g.name = 'eliporto-diga';
   g.position.set(HELIPAD.x, HELIPAD.y, HELIPAD.z); g.rotation.y = HELIPAD.yaw;
@@ -226,12 +271,45 @@ export function makeHelipad(): THREE.Group {
   return g;
 }
 
+
+/** first-person cockpit overlay: dashboard, screens, cyclic, pillars and tinted glass,
+ *  so from the pilot seat you see the panorama through the windshield, dashboard below */
+export function makeCockpit(): THREE.Group {
+  const g = new THREE.Group(); g.name = 'heli-cockpit';
+  const dark = mat(0x1d2127, 0.85), black = mat(0x11141a, 0.9);
+  const glass = new THREE.MeshStandardMaterial({ color: 0x9fd4e8, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false });
+  const dash = box(g, 1.7, 0.62, 0.34, 0, 1.18, -1.62, dark); dash.rotation.x = -0.18; dash.name='dashboard';
+  box(g, 1.78, 0.1, 0.62, 0, 1.52, -1.52, black).name='glareshield';
+  for (let i=0;i<4;i++){ const scr=box(g,0.36,0.32,0.04,-0.6+i*0.4,1.3,-1.8,mat(i%2?0x1d7a9e:0x2e7d46,0.25)); scr.name='cockpit-screen'; scr.rotation.x=-0.18; }
+  for (let i=0;i<6;i++){ const gauge=new THREE.Mesh(new THREE.CircleGeometry(0.075,18),mat(i%2?0x7fd4ff:0xffd34d,0.3)); gauge.position.set(-0.55+(i%3)*0.55,0.98,-1.79); g.add(gauge); }
+  box(g,0.44,0.36,1.15,0,0.92,-0.95,dark).name='centre-console';
+  for (const sx of [-0.5,0.5]) {
+    box(g,0.58,0.16,0.58,sx,0.78,-0.45,mat(0x3d4a55,0.95)).name='seat';
+    const back=box(g,0.58,1.0,0.15,sx,1.28,-0.12,mat(0x3d4a55,0.95)); back.rotation.x=0.1;
+    cyl(g,0.035,0.05,0.68,sx,1.0,-1.05,black,0.22).name='cyclic';
+    box(g,0.1,0.17,0.1,sx,1.36,-1.13,black);
+    for (const px of [-0.14,0.14]) box(g,0.17,0.05,0.26,sx+px,0.58,-1.42,dark).name='pedal';
+  }
+  cyl(g,0.03,0.03,0.6,-0.92,0.95,-0.6,black,0,0.5).name='collective';
+  // windshield glass + pillars + side windows: panorama front and around
+  for (const sx of [-0.46,0.46]) {
+    const pane=box(g,0.88,1.05,0.03,sx,1.95,-1.78,glass); pane.name='windshield-glass'; pane.rotation.x=-0.38; pane.rotation.y=sx>0?-0.2:0.2; pane.castShadow=false;
+    const side=box(g,0.03,0.85,1.25,sx*2.05,1.82,-0.75,glass); side.name='side-glass'; side.castShadow=false;
+    const pillar=box(g,0.09,1.35,0.09,sx*1.95,1.9,-1.62,black); pillar.rotation.x=-0.32; pillar.name='pillar';
+  }
+  box(g,0.08,1.15,0.08,0,1.95,-1.86,black).rotation.x=-0.38;
+  box(g,1.95,0.1,0.12,0,2.52,-1.48,black).name='roof-frame';
+  box(g,1.9,0.08,1.7,0,2.58,-0.65,mat(0xd8cfb8,0.9)).name='cabin-roof';
+  return g;
+}
+
 export interface HeliDeps {
   player: Player; character: Character; camera: THREE.PerspectiveCamera; scene: THREE.Scene;
   heightAt(x: number, z: number): number;
   seaAt(x: number, z: number): number;
   touch: boolean;
   blocked: () => boolean;
+  share?: (h: HeliShared) => void;
 }
 
 export class Helicopter {
@@ -240,22 +318,32 @@ export class Helicopter {
   cockpitView = false;
   guns = new HeliGuns();
   private model = makeHelicopter();
+  private tourRotor?: THREE.Group;
+  /** enter/exit animation: walk to the door, climb in, settle in the seat (and back out) */
+  boarding: 'out' | 'in-anim' | 'in' | 'out-anim' = 'out';
+  private boardT = 0; private boardFrom = new THREE.Vector3();
   private keys = new Set<string>();
-  private touchFlags = { fire: false, up: false, down: false };
-  private mouseFire = false;
+  private touchFlags = { up: false, down: false };
   private prompt: HTMLDivElement;
   private hud: HTMLDivElement;
-  private tracers: { line: THREE.Line; life: number }[] = [];
-  private flash = new THREE.PointLight(0xffc46b, 0, 18);
-  private audio?: AudioContext;
-  private gunSide = 0;
   private camPos = new THREE.Vector3();
+  private shareT = 0; private remote?: HeliShared;
+  private cockpit = makeCockpit();
+  private lookYaw = 0; private lookPitch = 0;
 
   constructor(private d: HeliDeps) {
     d.scene.add(makeHelipad());
     d.scene.add(this.model.group);
-    d.scene.add(this.flash);
+    this.cockpit.visible = false; d.scene.add(this.cockpit);
     this.syncModel(0);
+    loadTourHelicopter().then((tour) => {   // the CC0 sightseeing model replaces the code-built one
+      this.model.group.visible = false;
+      tour.group.name = 'elicottero-turistico';
+      d.scene.add(tour.group);
+      (this.model as { group: THREE.Group }).group = tour.group;
+      this.tourRotor = tour.rotor;
+      this.syncModel(0);
+    }).catch((e) => console.warn('tour helicopter', e));
     this.prompt = document.createElement('div');
     this.prompt.style.cssText = 'position:fixed;left:50%;bottom:18%;transform:translateX(-50%);background:rgba(10,14,20,.78);color:#fff;padding:10px 16px;border-radius:999px;font:600 15px system-ui;z-index:40;display:none;pointer-events:none';
     document.body.appendChild(this.prompt);
@@ -268,7 +356,6 @@ export class Helicopter {
       if (up) { b.addEventListener('pointerup', up); b.addEventListener('pointerleave', up); }
       this.hud.appendChild(b); return b;
     };
-    btn('🔫', 'Mitragliette', () => { this.touchFlags.fire = true; }, () => { this.touchFlags.fire = false; });
     btn('⬆', 'Sali', () => { this.touchFlags.up = true; }, () => { this.touchFlags.up = false; });
     btn('⬇', 'Scendi', () => { this.touchFlags.down = true; }, () => { this.touchFlags.down = false; });
     btn('🎥', 'Visuale cabina/dietro (V)', () => this.toggleView());
@@ -283,29 +370,59 @@ export class Helicopter {
       if (this.flying && e.code === 'KeyV') this.toggleView();
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
-    addEventListener('mousedown', (e) => { if (this.flying && e.button === 0) this.mouseFire = true; });
-    addEventListener('mouseup', () => { this.mouseFire = false; });
+    addEventListener('mousemove', (e) => { if (this.flying && this.cockpitView && document.pointerLockElement) {
+      this.lookYaw = Math.max(-2.4, Math.min(2.4, this.lookYaw - e.movementX * 0.0022));
+      this.lookPitch = Math.max(-0.9, Math.min(0.9, this.lookPitch - e.movementY * 0.0022));
+    } });
   }
 
-  get busy() { return this.flying; }
-  toggleView() { if (this.flying) this.cockpitView = !this.cockpitView; }
+  get busy() { return this.flying || this.boarding !== 'out'; }
+  toggleView() { if (this.flying) { this.cockpitView = !this.cockpitView; this.lookYaw = 0; this.lookPitch = 0; } }
 
+  /** shared state from server/other pilot: apply unless we are flying it ourselves */
+  setRemote(h: HeliShared) { if (this.flying || this.boarding !== 'out') return; this.remote = h; }
+  private shareNow() { const s=this.state; this.d.share?.({x:+s.x.toFixed(2),y:+s.y.toFixed(2),z:+s.z.toFixed(2),yaw:+s.yaw.toFixed(3),pitch:+s.pitch.toFixed(3),roll:+s.roll.toFixed(3),rotor:+s.rotor.toFixed(2),landed:s.landed,pilot:this.flying?'me':null}); }
   private nearPad() { return Math.hypot(this.d.player.pos.x - this.state.x, this.d.player.pos.z - this.state.z) < 6.5; }
 
+  /** a seat in world space: 0 pilot (left), 1 front passenger, 2/3 rear passengers */
+  seatWorld(i: number): THREE.Vector3 {
+    const seats: [number, number, number][] = [[-0.5, 0.75, -1.15], [0.5, 0.75, -1.15], [-0.5, 0.75, 0.15], [0.5, 0.75, 0.15]];
+    const [lx, ly, lz] = seats[i % seats.length], s = this.state;
+    return new THREE.Vector3(lx, ly, lz).applyEuler(new THREE.Euler(s.pitch, s.yaw, s.roll, 'YXZ')).add(new THREE.Vector3(s.x, s.y - 0.55, s.z));
+  }
   interact(): boolean {
-    if (this.d.blocked()) return false;
+    if (this.d.blocked() || this.boarding === 'in-anim' || this.boarding === 'out-anim') return false;
     if (!this.flying) {
-      if (!this.nearPad()) return false;
-      this.flying = true; this.cockpitView = false;
-      this.d.player.riding = true; this.d.character.root.visible = false;
+      if (!this.nearPad() || !this.state.landed) return false;
+      this.boarding = 'in-anim'; this.boardT = 0;
+      this.boardFrom.copy(this.d.player.pos);
+      this.d.player.riding = true; this.shareNow();
       return true;
     }
     if (!this.state.landed) return true;               // out only once landed
-    this.flying = false; this.d.player.riding = false; this.d.character.root.visible = true;
-    const s = this.state, side = 3.4;
-    this.d.player.pos.set(s.x + Math.cos(s.yaw) * side, s.y + 1.7, s.z - Math.sin(s.yaw) * side);
-    this.d.player.yaw = s.yaw;
+    this.boarding = 'out-anim'; this.boardT = 0;
+    this.boardFrom.copy(this.seatWorld(0)).y += 1.0;
+    this.d.character.ride = null;
     return true;
+  }
+  private boardStep(dt: number) {
+    if (this.boarding !== 'in-anim' && this.boarding !== 'out-anim') return;
+    this.boardT += dt / 1.4;
+    const t = Math.min(1, this.boardT), ease = t * t * (3 - 2 * t), s = this.state;
+    const door = new THREE.Vector3(s.x + Math.cos(s.yaw) * 2.6, s.y + 1.15, s.z - Math.sin(s.yaw) * 2.6);
+    const seat = this.seatWorld(0); seat.y += 1.0;
+    const [a, b] = this.boarding === 'in-anim' ? [this.boardFrom, seat] : [this.boardFrom, door];
+    this.d.player.pos.lerpVectors(a, b, ease);
+    this.d.player.pos.y += Math.sin(ease * Math.PI) * 0.25;   // the climb up into the cabin
+    this.d.player.yaw = s.yaw;
+    this.d.character.root.visible = true;
+    if (t >= 1) {
+      if (this.boarding === 'in-anim') { this.boarding = 'in'; this.flying = true; this.cockpitView = false; }
+      else {
+        this.boarding = 'out'; this.flying = false; this.d.player.riding = false; this.shareNow();
+        this.d.player.pos.set(door.x, s.y + 1.7, door.z); this.d.player.yaw = s.yaw;
+      }
+    }
   }
 
   private groundY(x: number, z: number): number {
@@ -323,13 +440,12 @@ export class Helicopter {
     if (Math.abs(stick.x) > 0.12) yaw = -stick.x;
     if (this.touchFlags.up) lift = 1;
     if (this.touchFlags.down) lift = -1;
-    let fire = this.mouseFire || this.touchFlags.fire || k('KeyX');
+    let fire = false;
     const pad = navigator.getGamepads?.().find((p) => p?.connected);
     if (pad) {
       if (Math.abs(pad.axes[1] ?? 0) > 0.15) pitch = -(pad.axes[1] ?? 0);
       if (Math.abs(pad.axes[0] ?? 0) > 0.15) yaw = -(pad.axes[0] ?? 0);
       lift += (pad.buttons[7]?.value ?? 0) - (pad.buttons[6]?.value ?? 0);
-      fire = fire || (pad.buttons[5]?.pressed ?? false);
       if (pad.buttons[3]?.pressed && !this.keys.has('padY')) { this.keys.add('padY'); this.toggleView(); }
       if (!pad.buttons[3]?.pressed) this.keys.delete('padY');
     }
@@ -341,64 +457,58 @@ export class Helicopter {
     g.position.set(s.x, s.y - 0.55, s.z);
     g.rotation.set(s.pitch, s.yaw, s.roll, 'YXZ');
     this.model.rotor.rotation.y += dt * (4 + s.rotor * 55);
+    if (this.tourRotor) this.tourRotor.rotation.y -= dt * s.rotor * 55;
     this.model.tailRotor.rotation.x += dt * (4 + s.rotor * 80);
-  }
-
-  private shoot(dt: number, firing: boolean) {
-    const shots = this.guns.update(dt, firing && this.flying && this.state.rotor > 0.6);
-    if (!shots) { this.flash.intensity = 0; return; }
-    const s = this.state;
-    for (let i = 0; i < Math.min(shots, 3); i++) {
-      const muzzle = this.model.guns[this.gunSide++ % 2];
-      const from = new THREE.Vector3(); muzzle.getWorldPosition(from);
-      const dir = new THREE.Vector3(-Math.sin(s.yaw), -0.06, -Math.cos(s.yaw));
-      const to = from.clone().addScaledVector(dir, 160);
-      const geo = new THREE.BufferGeometry().setFromPoints([from, to]);
-      const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xffd76b, transparent: true, opacity: 0.95 }));
-      this.d.scene.add(line); this.tracers.push({ line, life: 0.07 });
-      this.flash.position.copy(from); this.flash.intensity = 26;
-    }
-    try {
-      this.audio ??= new AudioContext();
-      const t = this.audio.currentTime, osc = this.audio.createOscillator(), gain = this.audio.createGain();
-      osc.type = 'square'; osc.frequency.setValueAtTime(150, t); osc.frequency.exponentialRampToValueAtTime(55, t + 0.07);
-      gain.gain.setValueAtTime(0.12, t); gain.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
-      osc.connect(gain).connect(this.audio.destination); osc.start(t); osc.stop(t + 0.09);
-    } catch { /* sound is optional */ }
+    this.cockpit.position.copy(g.position); this.cockpit.rotation.copy(g.rotation);
+    this.cockpit.visible = this.flying && this.cockpitView;
   }
 
   update(dt: number) {
+    if (this.remote && !this.flying && this.boarding === 'out') {
+      const r=this.remote, k=Math.min(1,dt*8), ang=(a:number,b:number)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*k;
+      const s=this.state;
+      if (Math.hypot(r.x-s.x,r.z-s.z)>80) Object.assign(s,{x:r.x,y:r.y,z:r.z,yaw:r.yaw,pitch:r.pitch,roll:r.roll,rotor:r.rotor,landed:r.landed,vx:0,vy:0,vz:0});
+      else { s.x+=(r.x-s.x)*k; s.y+=(r.y-s.y)*k; s.z+=(r.z-s.z)*k; s.yaw=ang(s.yaw,r.yaw); s.pitch+=(r.pitch-s.pitch)*k; s.roll+=(r.roll-s.roll)*k; s.rotor+=(r.rotor-s.rotor)*k; s.landed=r.landed; }
+      this.syncModel(dt); this.prompt.style.display = !this.flying && this.nearPad() && !this.d.blocked() ? 'block' : 'none';
+      this.prompt.textContent = this.d.touch ? '🚁 Tocca per salire sull’elicottero turistico' : 'F — Sali sull’elicottero turistico';
+      if (this.d.touch && this.nearPad()) this.prompt.style.pointerEvents='auto', this.prompt.onclick=()=>this.interact();
+      return;
+    }
     const input = this.input();
     const ground = this.groundY(this.state.x, this.state.z);
     this.state = stepHeli(this.state, input, dt, ground, this.flying);
     const s = this.state;
     // ditched in the sea away from the pad: back to the helipad, pilot beside it
     if (this.flying && s.y < this.d.seaAt(s.x, s.z) + 0.8 && Math.hypot(s.x - HELIPAD.x, s.z - HELIPAD.z) > HELIPAD.r && s.vy < -2) {
-      this.state = heliStart(); this.flying = false; this.d.player.riding = false; this.d.character.root.visible = true;
+      this.state = heliStart(); this.flying = false; this.boarding = 'out'; this.d.player.riding = false; this.d.character.ride = null; this.d.character.root.visible = true;
       this.d.player.pos.set(HELIPAD.x + 4, HELIPAD.y + 1.7, HELIPAD.z);
     }
     this.syncModel(dt);
-    this.shoot(dt, input.fire);
-    for (const t of [...this.tracers]) {
-      t.life -= dt;
-      if (t.life <= 0) { this.d.scene.remove(t.line); t.line.geometry.dispose(); this.tracers.splice(this.tracers.indexOf(t), 1); }
-    }
+    this.boardStep(dt);
+    this.shareT += dt; if ((this.flying || this.boarding !== 'out') && this.shareT > 0.1) { this.shareT = 0; this.shareNow(); }
     this.prompt.style.display = !this.flying && this.nearPad() && !this.d.blocked() ? 'block' : 'none';
-    this.prompt.textContent = this.d.touch ? '🚁 Tocca per salire sull’elicottero giallo' : 'F — Sali sull’elicottero giallo';
+    this.prompt.textContent = this.d.touch ? '🚁 Tocca per salire sull’elicottero turistico' : 'F — Sali sull’elicottero turistico';
     if (this.d.touch && !this.flying && this.nearPad()) this.prompt.style.pointerEvents = 'auto', this.prompt.onclick = () => this.interact();
     this.hud.style.display = this.flying ? 'flex' : 'none';
     if (!this.flying) return;
     const info = this.hud.querySelector('#heli-info');
-    if (info) info.textContent = `${Math.round(Math.hypot(s.vx, s.vz) * 3.6)} km/h · ${Math.max(0, Math.round(s.y - ground))} m\n🔫 ${this.guns.ammo}${this.guns.heat > 0.75 ? ' 🔥' : ''}`;
+    if (info) info.textContent = `${Math.round(Math.hypot(s.vx, s.vz) * 3.6)} km/h · ${Math.max(0, Math.round(s.y - ground))} m\nrotore ${Math.round(s.rotor * 100)}%`;
     this.d.player.pos.set(s.x, s.y + 1.15, s.z);
     this.d.player.yaw = s.yaw;
+    { const seat = this.seatWorld(0);
+      const m = new THREE.Matrix4().compose(seat, new THREE.Quaternion().setFromEuler(new THREE.Euler(s.pitch, s.yaw + Math.PI, s.roll, 'YXZ')), new THREE.Vector3(1, 1, 1));
+      this.d.character.ride = { matrix: m, clip: 'car_sit', t: 0.15, head: !this.cockpitView }; }
     const cam = this.d.camera;
     if (this.cockpitView) {
-      const eye = new THREE.Vector3(-0.42, 1.78, -0.55).applyEuler(new THREE.Euler(s.pitch, s.yaw, s.roll, 'YXZ')).add(new THREE.Vector3(s.x, s.y - 0.55, s.z));
+      if (cam.fov !== 78) { cam.fov = 78; cam.updateProjectionMatrix(); }
+      cam.near = 0.05;
+      const eye = new THREE.Vector3(-0.5, 1.72, -0.62).applyEuler(new THREE.Euler(s.pitch, s.yaw, s.roll, 'YXZ')).add(new THREE.Vector3(s.x, s.y - 0.55, s.z));
       cam.position.copy(eye);
-      const look = new THREE.Vector3(-Math.sin(s.yaw), -0.04 + s.pitch * -0.4, -Math.cos(s.yaw)).add(eye);
-      cam.lookAt(look);
+      const dir = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(this.lookPitch + s.pitch * 0.7, s.yaw + this.lookYaw, s.roll * 0.6, 'YXZ'));
+      cam.lookAt(eye.clone().add(dir));
     } else {
+      if (cam.fov !== 62) { cam.fov = 62; cam.updateProjectionMatrix(); }
+      cam.near = 0.3;
       const back = new THREE.Vector3(Math.sin(s.yaw) * 17, 6.2, Math.cos(s.yaw) * 17).add(new THREE.Vector3(s.x, s.y, s.z));
       if (this.camPos.lengthSq() === 0) this.camPos.copy(back);
       this.camPos.lerp(back, Math.min(1, dt * 3.2));

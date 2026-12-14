@@ -861,6 +861,7 @@ async function main() {
     },
     cars: { shoot: (o, d, maxT) => [fleet.shoot(o, d, maxT), others.shootCar(o, d, maxT),
       ...companions.map((c) => c.shootCar(o, d, maxT))].filter(Boolean).sort((a, b) => a!.t - b!.t)[0] ?? null },
+    onGlass: (at, dir) => drive?.glassFx(at, dir),
     busy: () => editor.active || !menu.hidden || !!editor.carryInfo() || !!drive?.busy || !!caprera?.actionActive || !!heli?.busy,
     onUse: () => cancelEmote(true),
     onAction: () => caprera?.action() ?? false,
@@ -894,10 +895,10 @@ async function main() {
   // the yellow helicopter on the dam helipad (helicopter.ts): F gets in/out, V cockpit/chase
   heli = new Helicopter({ player, character, camera, scene, touch,
     heightAt: (x, z) => terrain.heightAt(x, z), seaAt: (x, z) => water.heightAt(x, z),
-    blocked: () => editor.active || !menu.hidden || !!editor.carryInfo() || bigmap.isOpen || driving.busy });
+    blocked: () => editor.active || !menu.hidden || !!editor.carryInfo() || bigmap.isOpen || driving.busy, share: (h) => sync?.heli(h) });
   { const c = Math.cos(-0.72), sn = Math.sin(-0.72), h = 3.8;
-    const ring = [[-h,-h],[h,-h],[h,h],[-h,h]].map(([dx, dz]) => [3765 + dx * c - dz * sn, -545 + dx * sn + dz * c] as [number, number]);
-    terrain.decks.set('eliporto-diga', [{ ring, y: 2.4 }]); }   // deck inside the ~8 m paved dam arm
+    const ring = [[-h,-h],[h,-h],[h,h],[-h,h]].map(([dx, dz]) => [3796 + dx * c - dz * sn, -835 + dx * sn + dz * c] as [number, number]);
+    terrain.decks.set('eliporto-emergenza', [{ ring, y: 2.4 }]); }   // deck inside the ~8 m paved dam arm
   // Via Caprera 51a: F by the doors enters Danilo's room, F by its door leaves (interior.ts)
   const interior = new CapreraInterior({ player, models: community, scene, touch, terrain, character,
     outside: () => [terrain.group, buildings, walls.group, trees.group, heroes.group, propInstances.group, islandLamps.group, fleet.group] });
@@ -1051,8 +1052,14 @@ async function main() {
       if (len > 0.1) {
         dir.normalize();
         const car = [fleet.shoot(o, [dir.x, dir.y, dir.z], len), others.shootCar(o, [dir.x, dir.y, dir.z], len),
+          driving.shootCar(o, [dir.x, dir.y, dir.z], len),
           ...companions.map((c) => c.shootCar(o, [dir.x, dir.y, dir.z], len))].filter(Boolean).sort((a, b) => a!.t - b!.t)[0];
-        if (car?.pane) { car.breakIt(); shotFx.puff(new THREE.Vector3(...o).addScaledVector(dir, car.t), 0xcfe8ff, 0.55); }
+        if (car?.pane) {
+          car.breakIt(true);   // remote: the shooter already told the server (fleet.onShotGlass)
+          const at = new THREE.Vector3(...o).addScaledVector(dir, car.t);
+          shotFx.puff(at, 0xcfe8ff, 0.55);
+          driving.glassFx(at, dir);
+        }
       }
       shotFx.shot(from, to, hit ? 'player' : 'world');
       const rel = from.clone().sub(camera.position), right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
@@ -1063,9 +1070,11 @@ async function main() {
     sync.onSpawn = (id, i) => { others.setDead(id, false); gunplay.onSpawn(id, i); };
     sync.onReload = (id, weapon) => others.reloading(id, weapon);
     // cars the players left about the island (all of them on connecting): there, with their window broken
+    fleet.onShotGlass = (c) => sync.leftCar(c);   // our shot panes stay broken for everybody (s: 1)
     sync.onCars = (list, full) => { const l = list.filter((c) => c.id !== driving.parked?.id); if (full) fleet.resetLeft(l); else fleet.placeLeft(l); };
     // the boats the players left somewhere (all of them on connecting, maybe while the island was loading)
     sync.onBoats = (list, full) => boatDrive?.place(list, full);
+    sync.onHeli = (h) => heli?.setRemote(h); if (sync.heliState) heli?.setRemote(sync.heliState);
     boatDrive.place([...sync.boats.values()], true);
     // the server's answer to a request for a passenger seat
     sync.onSeat = (ok, car, seat, why) => driving.seatAck(ok, car, seat, why);
@@ -1538,6 +1547,13 @@ async function main() {
     player.update(dt);
     interior.update();
     heli?.update(dt);
+    if (heli) companions.forEach((c, i) => {
+      if (c.brain.mode === 'passenger' && heli.busy) {
+        const seat = heli.seatWorld(i + 1);
+        c.brain.x = seat.x; c.brain.z = seat.z; c.brain.heading = heli.state.yaw;
+        c.brain.alt = Math.max(0, seat.y - terrain.heightAt(seat.x, seat.z));
+      }
+    });
     driving.update(dt);
     nav?.update(dt, t);
     character.update(dt);
@@ -1583,7 +1599,7 @@ async function main() {
         h: +(third || emote ? character.heading : player.yaw).toFixed(3), s: +character.moveSpeed.toFixed(2), fly: player.fly, carry: editor.carryInfo(),
         v: !!voice?.enabled, c: wornId, m: player.fly ? undefined : player.mode,
         a: gunplay.stance ? 1 : undefined, p: gunplay.stance || emote?.id === EMOTES.point ? +player.pitch.toFixed(2) : undefined,
-        car: driving.pose(), e: emote?.id, q: emote?.seq, peace: peaceful || undefined,
+        car: driving.pose(), heli: !!heli?.flying, e: emote?.id, q: emote?.seq, peace: peaceful || undefined,
         w: gunplay.weapon === 'smg' ? 'smg' as const : undefined };
       const k = JSON.stringify(p);
       if (k !== lastPose) { lastPose = k; const wire = { ...p, ts: Math.round(performance.now()) }; sync.pose(wire); voice?.sendPose(wire); }
@@ -1715,7 +1731,7 @@ async function main() {
     readyToEnter();
   }
   frame();
-  (window as unknown as { __game: unknown }).__game = { zombies: () => zombieRef, post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, warmup, fleet, drive: driving, boatDrive, gozzo, editor, drivable, gamepads, navigator: nav, bigmap, npcs, muse, companions, museCommand: (t: string) => { const a = addressedToNpc(t); museDo(parseMuseCommand(a?.rest ?? t), { x: player.pos.x, z: player.pos.z }, 'Andrea', true, a?.id ?? 'lisanna', sync?.id ?? 'local'); }, race };
+  (window as unknown as { __game: unknown }).__game = { zombies: () => zombieRef, post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, warmup, fleet, drive: driving, boatDrive, gozzo, editor, drivable, gamepads, navigator: nav, bigmap, npcs, muse, companions, museCommand: (t: string) => { const a = addressedToNpc(t); museDo(parseMuseCommand(a?.rest ?? t), { x: player.pos.x, z: player.pos.z }, 'Andrea', true, a?.id ?? 'lisanna', sync?.id ?? 'local'); }, race, heli };
 }
 
 main().catch((e) => {

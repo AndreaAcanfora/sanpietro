@@ -1,4 +1,5 @@
 import type { Circle, Colliders, Segment } from './colliders';
+import type { Decks, Surface } from './decks';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { hideTriangles, type HideRing } from './buildings';
@@ -241,6 +242,38 @@ export function wallSegments(pos: THREE.BufferAttribute, col: THREE.BufferAttrib
   return [...byEnds.values()];
 }
 
+/**
+ * The walkable tops of the port structures in a walls chunk (pipeline/build_details.py
+ * build_port): every horizontal face of concrete (~0.90) or rock (~0.98) between 0.9 and
+ * 2.5 m is the drawn top of a quay, mole, pier or breakwater, flat at its PORT height
+ * (banchina 1.3, molo 1.8, pennello 1.5, barriera frangiflutti 2.4). The DTM under them
+ * is lower, so without these surfaces walkers and cars sank into the paving and the
+ * dam could not be walked or driven. Registered as decks: feet and wheels stand on
+ * exactly what is drawn, over the whole outline, arms and junctions included.
+ */
+export function portSurfaces(pos: THREE.BufferAttribute, col: THREE.BufferAttribute | undefined,
+  index: THREE.BufferAttribute | null, ox: number, oz: number): Surface[] {
+  const out: Surface[] = [];
+  if (!col) return out;
+  const n = index ? index.count : pos.count;
+  const at = (k: number) => (index ? index.getX(k) : k);
+  for (let t = 0; t + 2 < n; t += 3) {
+    const vs = [at(t), at(t + 1), at(t + 2)];
+    let a = col.getW(vs[0]);
+    if (a > 1.5) a /= 255;
+    if (!((a > 0.88 && a < 0.92) || (a > 0.96 && a < 0.99))) continue;   // concrete / rock only
+    const ys = vs.map((v) => pos.getY(v));
+    const y = ys[0];
+    if (y < 0.9 || y > 2.5 || Math.max(...ys) - Math.min(...ys) > 0.02) continue;   // a flat top
+    const ring = vs.map((v) => [pos.getX(v) + ox, pos.getZ(v) + oz] as [number, number]);
+    const area = Math.abs((ring[1][0] - ring[0][0]) * (ring[2][1] - ring[0][1]) -
+      (ring[2][0] - ring[0][0]) * (ring[1][1] - ring[0][1])) / 2;
+    if (area < 0.01) continue;
+    out.push({ ring, y, ceiling: false, stepUp: 1.35, driveStep: true });
+  }
+  return out;
+}
+
 export class Walls {
   readonly group = new THREE.Group();
   private loaded = new Map<string, THREE.Object3D | 'loading'>();
@@ -248,6 +281,8 @@ export class Walls {
   radius = 1100;
   /** when set, the walls, fences and hedges of the loaded chunks are solid (wallSegments) */
   colliders?: Colliders;
+  /** when set, the port structures' drawn tops are walkable/drivable decks (portSurfaces) */
+  decks?: Decks;
   /** the models' hide boxes (models.ts modelHideBoxes): a wall or fence a model rebuilds itself (the Istituto
    * Nautico's fence and gate on the DBGT fence line) is dropped, drawn and solid, so it does not show through the
    * model or close its gate */
@@ -287,6 +322,15 @@ export class Walls {
             });
             this.colliders.set(`wall:${key}`, segs);
           }
+          if (this.decks) {
+            const tops: Surface[] = [];
+            g.scene.traverse((o) => {
+              const m = o as THREE.Mesh;
+              if (m.isMesh) tops.push(...portSurfaces(m.geometry.getAttribute('position') as THREE.BufferAttribute,
+                m.geometry.getAttribute('color') as THREE.BufferAttribute | undefined, m.geometry.getIndex(), c.x * C, -c.y * C));
+            });
+            if (tops.length) this.decks.set(`port:${key}`, tops);
+          }
           releaseGeometry(g.scene);   // its walls traced: the copies go once on the card (release.ts)
         }).catch(() => this.loaded.delete(key));
       } else if (!near && have && have !== 'loading') {
@@ -294,6 +338,7 @@ export class Walls {
         have.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); });
         this.loaded.delete(key);
         this.colliders?.remove(`wall:${key}`);
+        this.decks?.remove(`port:${key}`);
       } else if (!near && have === 'loading') {
         this.loaded.delete(key);
       }

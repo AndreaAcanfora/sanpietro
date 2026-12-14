@@ -14,13 +14,13 @@ export const POSE = 1;
 /** what a pose carries (sync.ts PoseMsg; spelled out here so the server needs nothing of the game's network code) */
 export interface WirePose {
   x: number; y: number; z: number; h: number; s: number; fly?: boolean; v?: boolean; c?: string; m?: number; a?: number; p?: number;
-  carry?: { key?: string; asset?: string; x: number; y: number; z: number; yaw: number } | null;
+  carry?: { key?: string; asset?: string; x: number; y: number; z: number; yaw: number } | null; heli?: boolean;
   car?: CarPose; ride?: { id: string; seat: number }; e?: number; q?: number; peace?: boolean; ts?: number;
   /** the submachine gun out instead of the pistol (combat.ts) */
   w?: string;
 }
 
-const F = { fly: 1, v: 2, a: 4, peace: 8, m: 16, p: 32, e: 64, c: 128, carry: 256, car: 512, ride: 1024, w: 2048 } as const;
+const F = { fly: 1, v: 2, a: 4, peace: 8, m: 16, p: 32, e: 64, c: 128, carry: 256, car: 512, ride: 1024, w: 2048, heli: 4096, br: 8192 } as const;
 
 const enc = new TextEncoder(), dec = new TextDecoder();
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -74,7 +74,7 @@ export function encodePose(p: WirePose, id?: string): ArrayBuffer {
   const has = (v: unknown) => v !== undefined && v !== null;
   const flags = (p.fly ? F.fly : 0) | (p.v ? F.v : 0) | (p.a === 1 ? F.a : 0) | (p.peace ? F.peace : 0) | (has(p.m) ? F.m : 0)
     | (has(p.p) ? F.p : 0) | (has(p.e) ? F.e : 0) | (p.c ? F.c : 0) | (p.carry ? F.carry : 0) | (p.car ? F.car : 0) | (p.ride ? F.ride : 0)
-    | (p.w === 'smg' ? F.w : 0);
+    | (p.w === 'smg' ? F.w : 0) | (p.heli ? F.heli : 0) | (p.car && (p.car.br & ~3) ? F.br : 0);   // broken panes past the front side windows
   w.u16(flags);
   if (flags & F.m) w.u8(p.m!);
   if (flags & F.p) w.i16(p.p! * 10000);
@@ -97,6 +97,7 @@ export function encodePose(p: WirePose, id?: string): ArrayBuffer {
     w.u8((c.l & 15) | ((c.br & 3) << 4) | ((c.sd & 1) << 6)); w.u8(c.sg * 200);
   }
   if (p.ride) { w.str(p.ride.id); w.u8(p.ride.seat); }
+  if (flags & F.br) w.u8(p.car!.br & 63);   // last, so an older game reading the pose just ignores it
   return w.done();
 }
 
@@ -113,6 +114,7 @@ export function decodePose(buf: ArrayBuffer, withId: boolean): (Record<string, u
     const flags = r.u16();
     out.fly = !!(flags & F.fly); out.v = !!(flags & F.v); out.peace = !!(flags & F.peace);
     if (flags & F.w) out.w = 'smg';
+    if (flags & F.heli) out.heli = true;
     if (flags & F.a) out.a = 1;
     if (flags & F.m) out.m = r.u8();
     if (flags & F.p) out.p = r.i16() / 10000;
@@ -136,6 +138,7 @@ export function decodePose(buf: ArrayBuffer, withId: boolean): (Record<string, u
       out.car = car;
     }
     if (flags & F.ride) out.ride = { id: r.str(), seat: r.u8() };
+    if ((flags & F.br) && out.car) (out.car as CarPose).br = r.u8() & 63;
     return out;
   } catch {
     return undefined;

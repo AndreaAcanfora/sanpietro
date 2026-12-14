@@ -13,6 +13,7 @@ import { Car, NO_CONTROLS, type CarSpec, type CarWorld, type Controls } from './
 import type { DrivePadInput } from '../gamepad';
 import { BIKE_STEP_TIME, rider, STEP, stepsIn, stepsOut, stepTime, type CarPose, type LeftCar, type Side, type Step } from './steal';
 import { RACE_CARS } from '../races';
+import { carShot, PANE_BIT, type CarShot } from './glass';
 import { BOARD_DIST, capacity, exitPoint, passengerClip, passengerEye, passengerRoot, type BoardRefusal, type RidePose, type Seat } from './seats';
 
 export interface DriveDeps {
@@ -132,7 +133,7 @@ export class Driving {
   parked?: Parked;
   broken = false;
   hot = false;
-  /** the side windows smashed (1 the driver's, 2 the passenger's) */
+  /** the glass panes broken (glass.ts PANE_BIT), carried in the pose and the left car */
   glass = 0;
   /** the door we get in or out by, and how far from it one stands (m) */
   way: Side = 'l';
@@ -387,7 +388,7 @@ export class Driving {
     const { player, character, fleet } = this.d;
     const cur = this.rideCur;
     const spec = fleet.classOf(ride.kind)?.spec;
-    player.riding = false; player.frozen = false;
+    player.riding = false; player.frozen = this.d.dead();   // shot dead as a passenger: stay down until respawn
     character.ride = null;
     if (place && cur && spec) {
       const [ex, ez] = exitPoint(spec, ride.seat);
@@ -502,7 +503,7 @@ export class Driving {
     scene.add(this.model.root);
     this.parked = c;
     this.broken = at.broken || bike; this.hot = at.hot; this.way = side;
-    this.glass = at.broken && !bike ? (at.glass || 1) : 0;         // a two-wheeler has no windows to smash
+    this.glass = bike ? 0 : (at.glass ?? (at.broken ? 1 : 0));   // panes shot before stay broken (glass.ts)
     this.model.smashed = this.glass;
     this.car = new Car(cls.spec);
     this.car.place(at.x, at.z, at.yaw, world);
@@ -594,7 +595,7 @@ export class Driving {
     this.d.left?.({ id: c.id, x: +x.toFixed(2), y: +car.y.toFixed(2), z: +z.toFixed(2), yaw: +car.yaw.toFixed(4), g: this.glass || undefined });
     // on foot where the body was (by the door), facing the car
     const st = this.standAt(m.spec), sg = this.way === 'l' ? 1 : -1, [sx, sz] = carToWorld(x, z, car.yaw, sg * st[0], st[2]);
-    player.riding = false; player.frozen = false;
+    player.riding = false; player.frozen = this.d.dead();   // shot dead at the wheel: out, car parked, stay down
     player.place(sx, sz, car.yaw + this.orbit);
     player.pitch = Math.max(-0.4, Math.min(0.3, this.orbitPitch));
     character.ride = null;
@@ -982,6 +983,31 @@ export class Driving {
         }
       } else this.fx.lift(i);
     }
+  }
+
+  /** a pane just shattered at p (world), the shot travelling along dir: shards falling in and
+   * out of the car and the glass sound, quieter from further off (the steal smash's own fx) */
+  glassFx(p: THREE.Vector3, dir: THREE.Vector3) {
+    const ground = this.d.heightAt(p.x, p.z);
+    this.fx.glass(p, dir, ground + 0.3, ground);
+    const dist = p.distanceTo(this.d.camera.position);
+    this.audio.resume();
+    this.audio.glass(Math.max(0.12, Math.min(1, 14 / Math.max(4, dist))));
+  }
+  /** somebody else's shot at the car we are in (main.ts, from their tracer): its glass breaks
+   * here too and the mask rides in our pose (br) and the left car, so everybody agrees */
+  shootCar(o: readonly number[], d: readonly number[], maxT: number): (CarShot & { breakIt(remote?: boolean): void }) | null {
+    if (this.step === 0 || !this.car || !this.model || this.car.spec.bike) return null;
+    const car = this.car, [x, z] = car.centre();
+    const hit = carShot(car.spec, { x, y: car.y, z, yaw: car.yaw }, o, d, maxT, this.glass);
+    if (!hit) return null;
+    const pane = hit.pane, local = hit.local;
+    return { ...hit, breakIt: () => {
+      if (!pane || !this.model) return;
+      this.glass |= PANE_BIT[pane];
+      if (pane === 'l' || pane === 'r') this.broken = true;
+      this.model.breakGlass(pane, local);   // shards and sound: main.ts, glassFx (once for every car)
+    } };
   }
 
   // ---------------------------------------------------------------------------------------------- the others
