@@ -147,7 +147,67 @@ export function museReply(cmd: MuseCommand, name = '', npc = 'Lisanna', seen = 0
       case 'joke': return 'Perché i pesci non usano il computer? Perché hanno paura della rete!';
       case 'bye': return `A dopo${who}, ci vediamo in piazza!`;
     }
-    case 'unknown': return `Ho letto${who}: lo guardo io e ti rispondo qui appena posso.`;
+    case 'unknown': return NPC_THINKING_LINES[persona.id][0];
+  }
+}
+/** what a companion says while she thinks about a question the script cannot answer:
+ * a few ways each, so it never sounds like a canned fallback */
+export const NPC_THINKING_LINES: Record<string, string[]> = {
+  lisanna: ['mmm fammi pensare', 'aspetta un attimo…', 'ci penso un secondo', 'uhm, vediamo…', 'fammi ragionare un attimo'],
+  valeria: ['mmm fammi pensare', 'un attimo, eh…', 'ci penso un secondo', 'uhm, vediamo…'],
+  elena: ['mmm fammi pensare', 'aspetta un attimo…', 'ci ragiono un secondo', 'uhm, vediamo…'],
+  sara: ['mmm fammi pensare', 'un secondo, controllo…', 'aspetta un attimo…', 'uhm, vediamo…'],
+};
+/** the silence before the thinking line: she does not answer off-script questions at once */
+export const NPC_THINKING_MS = 3000;
+/**
+ * Off-script questions, one companion at a time: silence for at least NPC_THINKING_MS,
+ * then a thinking line (never the same twice in a row), then the real answer when it
+ * arrives from the inbox — held back if it somehow arrives before the thinking line,
+ * so the order is always question, thinking, answer. More questions while one is
+ * pending do not stack more thinking lines. If no answer ever comes the gate reopens
+ * after a few minutes, so the next question gets its thinking line again.
+ */
+export class NpcThinking {
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private expiry: ReturnType<typeof setTimeout> | null = null;
+  private held: (() => void)[] = [];
+  private last = -1;
+  private shown = false;
+  pending = false;
+  constructor(private npcId: string, private say: (text: string) => void,
+    private rand: () => number = Math.random, private delayMs = NPC_THINKING_MS) {}
+  /** an off-script question was asked: start the silence, unless one is already pending */
+  ask() {
+    if (this.pending) return;
+    this.pending = true; this.shown = false;
+    this.timer = setTimeout(() => {
+      this.shown = true;
+      this.say(this.pick());
+      const held = this.held.splice(0);
+      if (held.length) { this.clear(); for (const deliver of held) deliver(); }
+      else this.expiry = setTimeout(() => this.clear(), 5 * 60_000);
+    }, this.delayMs);
+  }
+  /** the real answer arrived: after the thinking line, never before it */
+  answer(deliver: () => void) {
+    if (!this.pending) { deliver(); return; }
+    if (!this.shown) { this.held.push(deliver); return; }
+    this.clear();
+    deliver();
+  }
+  private pick(): string {
+    const lines = NPC_THINKING_LINES[this.npcId] ?? NPC_THINKING_LINES.lisanna;
+    let i = Math.floor(this.rand() * lines.length) % lines.length;
+    if (i === this.last) i = (i + 1) % lines.length;
+    this.last = i;
+    return lines[i];
+  }
+  private clear() {
+    this.pending = false; this.shown = false; this.held = [];
+    if (this.timer) clearTimeout(this.timer);
+    if (this.expiry) clearTimeout(this.expiry);
+    this.timer = this.expiry = null;
   }
 }
 export type MuseMode = 'wander' | 'follow' | 'goto' | 'stop' | 'emote' | 'hunt' | 'trip' | 'passenger';

@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { addressedToMuse, addressedToNpc, MuseBrain, museReply, NPC_PERSONAS, NPC_TRIPS, parseMuseCommand, type NpcVehicle } from '../src/musenpc';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { addressedToMuse, addressedToNpc, MuseBrain, museReply, NPC_PERSONAS, NPC_THINKING_LINES, NPC_THINKING_MS, NPC_TRIPS, NpcThinking, parseMuseCommand, type NpcVehicle } from '../src/musenpc';
 import { SPAWNS } from '../src/combat';
 describe('Muse NPC commands', () => {
   it('recognises being addressed', () => {
@@ -227,5 +227,64 @@ describe('NPC helicopter tour', () => {
     expect(maxAlt).toBeGreaterThan(20);
     expect(b.vehicle).toBeNull();
     expect(b.alt).toBe(0);
+  });
+});
+
+describe('NPC thinking before an off-script answer', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+  it('che ore sono is off-script, predefined talk stays parsed as before', () => {
+    expect(parseMuseCommand('che ore sono')).toMatchObject({ k: 'unknown' });
+    expect(parseMuseCommand('come stai')).toEqual({ k: 'talk', topic: 'how' });
+  });
+  it('silence for at least 3 s, then a thinking line, then the answer', () => {
+    const said: string[] = [];
+    const gate = new NpcThinking('lisanna', (t) => said.push(t), () => 0);
+    gate.ask();
+    vi.advanceTimersByTime(NPC_THINKING_MS - 1);
+    expect(said).toEqual([]);
+    vi.advanceTimersByTime(1);
+    expect(said).toEqual(['mmm fammi pensare']);
+    gate.answer(() => said.push('Sono le dieci.'));
+    expect(said).toEqual(['mmm fammi pensare', 'Sono le dieci.']);
+    expect(gate.pending).toBe(false);
+  });
+  it('an answer ready early is held until after the thinking line', () => {
+    const said: string[] = [];
+    const gate = new NpcThinking('lisanna', (t) => said.push(t), () => 0);
+    gate.ask();
+    vi.advanceTimersByTime(500);
+    gate.answer(() => said.push('Sono le dieci.'));
+    expect(said).toEqual([]);
+    vi.advanceTimersByTime(NPC_THINKING_MS - 500);
+    expect(said).toEqual(['mmm fammi pensare', 'Sono le dieci.']);
+  });
+  it('queued questions do not stack thinking lines, and the line varies', () => {
+    const said: string[] = [];
+    const gate = new NpcThinking('sara', (t) => said.push(t), () => 0);
+    gate.ask(); gate.ask(); gate.ask();
+    vi.advanceTimersByTime(NPC_THINKING_MS * 3);
+    expect(said).toHaveLength(1);
+    gate.answer(() => said.push('risposta'));
+    gate.ask();
+    vi.advanceTimersByTime(NPC_THINKING_MS);
+    expect(said).toHaveLength(3);
+    expect(said[2]).not.toBe(said[0]);
+    expect(NPC_THINKING_LINES.sara).toContain(said[2]);
+  });
+  it('a spontaneous answer with nothing pending is immediate, and a lost answer reopens the gate', () => {
+    const said: string[] = [];
+    const gate = new NpcThinking('elena', (t) => said.push(t), () => 0);
+    gate.answer(() => said.push('eccomi'));
+    expect(said).toEqual(['eccomi']);
+    gate.ask();
+    vi.advanceTimersByTime(NPC_THINKING_MS);
+    expect(said).toHaveLength(2);
+    vi.advanceTimersByTime(5 * 60_000);
+    expect(gate.pending).toBe(false);
+    gate.ask();
+    vi.advanceTimersByTime(NPC_THINKING_MS);
+    expect(said).toHaveLength(3);
+    expect(said[2]).not.toBe(said[1]);
   });
 });

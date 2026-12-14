@@ -28,7 +28,7 @@ import { Editor, LampLights } from './editor';
 import { peerPose, storeAdminKey, Sync } from './sync';
 import { RemotePlayers } from './players';
 import { MuseNpc, Npcs } from './npc';
-import { addressedToNpc, MUSE_PLACES, museReply, norm, NPC_PERSONAS, parseMuseCommand, type MuseCommand } from './musenpc';
+import { addressedToNpc, MUSE_PLACES, museReply, norm, NPC_PERSONAS, NpcThinking, parseMuseCommand, type MuseCommand } from './musenpc';
 import { loadRaceCar, RaceMission } from './mission';
 import { bugPanel } from './bugreport';
 import { Chat } from './chat';
@@ -789,6 +789,9 @@ async function main() {
   const muse = companions[0];
   for (const c of companions) scene.add(c.root);
   const npcById = (id: string) => companions.find((c) => c.persona.id === id) ?? muse;
+  // off-script questions: silence, then a thinking line, then the inbox answer (musenpc.ts)
+  const thinking = new Map(companions.map((c) => [c.persona.id,
+    new NpcThinking(c.persona.id, (text) => chat?.add(text, c.persona.name))]));
   const huntMine = new Map<string, boolean>(), shotT = new Map<string, number>();
   const preyOf = (npc: MuseNpc) => {
     if (!npc.brain.prey) return null;
@@ -824,6 +827,21 @@ async function main() {
     }
     huntMine.set(npcId, false);
     npc.command(cmd, me);
+    if (cmd.k === 'unknown') {
+      // off-script: no instant fallback — everybody who saw the question gets the same
+      // silence, then her thinking line; the asker forwards it to the inbox as before
+      thinking.get(npcId)?.ask();
+      if (mine) {
+        npc.brain.meet(name);
+        if (syncUrl && syncUrl !== 'off') {
+          void fetch(`${httpBase(syncUrl)}/muse-inbox${roomChoice ? `?room=${roomChoice}` : ''}`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name, text: `${npcName}: ${cmd.text}`, x: me.x, z: me.z }),
+          }).catch(() => { /* old server without the inbox: the chat line itself is the record */ });
+        }
+      }
+      return;
+    }
     if (!mine) return;
     if (cmd.k === 'place') editor.placeAt(cmd.asset, me.x + 1.8, me.z + 1.8, npc.brain.heading);
     if (cmd.k === 'remove') {
@@ -832,12 +850,6 @@ async function main() {
       return;
     }
     chat?.add(museReply(cmd, name, npcName, npc.brain.meet(name)), npcName);
-    if (cmd.k === 'unknown' && syncUrl && syncUrl !== 'off') {
-      void fetch(`${httpBase(syncUrl)}/muse-inbox${roomChoice ? `?room=${roomChoice}` : ''}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, text: `${npcName}: ${cmd.text}`, x: me.x, z: me.z }),
-      }).catch(() => { /* old server without the inbox: the chat line itself is the record */ });
-    }
   };
   for (const s of npcs.spots()) terrain.colliders.set(`npc:${s.x},${s.z}`, [{ x: s.x, z: s.z, r: 0.35, top: s.y + 1.8 }]);
   // the shoot-out: a pistol in everybody's hand, health, shots seen and heard, born again at a spawn point
@@ -1020,13 +1032,19 @@ async function main() {
     };
     sync.onMuse = (m) => {   // Andrea's Muse answered from the inbox (server /admin/muse-reply or MCP command)
       const npc = npcById(typeof m.npc === 'string' ? m.npc.toLowerCase() : 'lisanna');
-      if (typeof m.text === 'string' && m.text) chat.add(m.text, npc.persona.name);
-      const cmd = typeof m.cmd === 'string' ? parseMuseCommand(m.cmd) : null;
-      if (cmd && cmd.k !== 'unknown') npc.command(cmd, { x: player.pos.x, z: player.pos.z });
-      else if (typeof m.place === 'string') {
-        const place = MUSE_PLACES.find((pl) => pl.id === m.place);
-        if (place) npc.command({ k: 'teleport', place }, { x: player.pos.x, z: player.pos.z });
-      }
+      const deliver = () => {
+        if (typeof m.text === 'string' && m.text) chat.add(m.text, npc.persona.name);
+        const cmd = typeof m.cmd === 'string' ? parseMuseCommand(m.cmd) : null;
+        if (cmd && cmd.k !== 'unknown') npc.command(cmd, { x: player.pos.x, z: player.pos.z });
+        else if (typeof m.place === 'string') {
+          const place = MUSE_PLACES.find((pl) => pl.id === m.place);
+          if (place) npc.command({ k: 'teleport', place }, { x: player.pos.x, z: player.pos.z });
+        }
+      };
+      // an answer to an off-script question lands after her thinking line, never before;
+      // a spontaneous command (nothing pending) goes through at once
+      const gate = thinking.get(npc.persona.id);
+      if (gate) gate.answer(deliver); else deliver();
     };
     // the others' shots: recoil, flash and tracer from their gun, the bang (later and duller far away)
     sync.onShot = (id, o, e, hit, weapon) => {
@@ -1716,7 +1734,7 @@ async function main() {
     readyToEnter();
   }
   frame();
-  (window as unknown as { __game: unknown }).__game = { post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, warmup, fleet, drive: driving, boatDrive, gozzo, editor, drivable, gamepads, navigator: nav, bigmap, npcs, muse, companions, museCommand: (t: string) => { const a = addressedToNpc(t); museDo(parseMuseCommand(a?.rest ?? t), { x: player.pos.x, z: player.pos.z }, 'Andrea', true, a?.id ?? 'lisanna', sync?.id ?? 'local'); }, race, heli, sup };
+  (window as unknown as { __game: unknown }).__game = { post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, warmup, fleet, drive: driving, boatDrive, gozzo, editor, drivable, gamepads, navigator: nav, bigmap, npcs, muse, companions, museCommand: (t: string) => { const a = addressedToNpc(t); museDo(parseMuseCommand(a?.rest ?? t), { x: player.pos.x, z: player.pos.z }, 'Andrea', true, a?.id ?? 'lisanna', sync?.id ?? 'local'); }, race, heli, sup, chat: () => chat, thinking };
 }
 
 main().catch((e) => {
