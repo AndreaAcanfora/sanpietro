@@ -1,12 +1,16 @@
 import * as THREE from 'three';
 import { Geom } from './ferry/geom';
+import { gltfLoader } from './gltf';
 
 /**
- * The pistol and what a shot looks and sounds like: a generic compact semi-automatic (19 cm long, 13.5 cm high,
- * the slide, the frame with its rail, the grip raked back with its panels, trigger and guard, the sights), drawn in
- * code; the muzzle flash, the tracer, the dust or blood where it hits; the bang made with Web Audio (no recordings).
+ * The guns and what a shot looks and sounds like: a generic compact semi-automatic pistol (19 cm long, 13.5 cm
+ * high, the slide, the frame with its rail, the grip raked back with its panels, trigger and guard, the sights),
+ * drawn in code; the submachine gun a desktop swaps to with the mouse wheel (combat.ts), a CC0 model
+ * (client/public/weapons/smg.gltf, sources in client/public/weapons/SOURCES.md) whose own clips slide its stock
+ * out and its magazine down; the muzzle flash, the tracer, the dust or blood where it hits; the bang made with
+ * Web Audio (no recordings).
  *
- * The gun's frame: origin in the middle of the grip (where the palm holds it), +z along the barrel, +y up.
+ * A gun's frame: origin in the middle of the grip (where the palm holds it), +z along the barrel, +y up.
  */
 export const MUZZLE = new THREE.Vector3(0, 0.079, 0.177);
 
@@ -66,6 +70,79 @@ export function pistol(): THREE.Group {
   for (const m of pistolGeom.children) p.add(new THREE.Mesh((m as THREE.Mesh).geometry, (m as THREE.Mesh).material));
   p.name = 'pistol';
   return p;
+}
+
+// ------------------------------------------------------------------------------------------------ the submachine gun
+/** where the submachine gun's muzzle is, in the gun's frame */
+export const SMG_MUZZLE = new THREE.Vector3(0, 0.085, 0.385);
+
+interface SmgTemplate { scene: THREE.Object3D; clips: Record<string, THREE.AnimationClip> }
+let smgTemplate: Promise<SmgTemplate> | undefined;
+function loadSmgTemplate(): Promise<SmgTemplate> {
+  smgTemplate ??= gltfLoader().loadAsync(`${import.meta.env.BASE_URL}weapons/smg.gltf`).then((g) => {
+    const clips: Record<string, THREE.AnimationClip> = {};
+    for (const c of g.animations) clips[c.name] = c;
+    g.scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.castShadow = true; m.frustumCulled = false; } });
+    return { scene: g.scene, clips };
+  });
+  smgTemplate.catch(() => { smgTemplate = undefined; });   // try again next time
+  return smgTemplate;
+}
+
+/**
+ * One submachine gun (ours in the hand, the first-person one, each other player's): the model cloned from the
+ * template, in the gun's frame (its own origin is on the ground under its middle, the grip 11 cm up and 10.6 cm
+ * behind it, so it is shifted onto the grip). Its clips are plain slides, 2.4 s each as made: the stock runs
+ * 13 cm back, the magazine 17 cm down; played faster, they are the draw and the reload.
+ */
+export class Smg {
+  group = new THREE.Group();
+  private mixer?: THREE.AnimationMixer;
+  private clips: Record<string, THREE.AnimationClip> = {};
+  private ready = false;
+
+  constructor(ownMaterials = false) {
+    this.group.name = 'smg';
+    loadSmgTemplate().then((t) => {
+      const model = t.scene.clone(true);
+      model.position.set(0, -0.11, 0.106);
+      if (ownMaterials) model.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.isMesh) m.material = (m.material as THREE.Material).clone();
+      });
+      this.group.add(model);
+      this.clips = t.clips;
+      this.mixer = new THREE.AnimationMixer(model);
+      this.ready = true;
+    }).catch((e) => console.warn('smg', e));
+  }
+
+  /** a clip over `seconds`, starting `delay` seconds from now, holding its last frame */
+  private play(name: string, seconds: number, delay = 0) {
+    const clip = this.clips[name];
+    if (!this.mixer || !clip) return;
+    const a = this.mixer.clipAction(clip);
+    a.reset();
+    a.setLoop(THREE.LoopOnce, 1);
+    a.clampWhenFinished = true;
+    a.timeScale = clip.duration / seconds;
+    if (delay > 0) a.startAt(this.mixer.time + delay);
+    a.play();
+  }
+
+  /** drawn: the stock slides out */
+  equip() {
+    if (!this.ready) return;
+    this.mixer?.stopAllAction();
+    this.play('stock-open', 0.45);
+  }
+  /** the magazine out and a new one in, over the reload's seconds */
+  reload(seconds: number) {
+    if (!this.ready) return;
+    this.play('magazine-open', seconds * 0.4);
+    this.play('magazine-close', seconds * 0.45, seconds * 0.55);
+  }
+  update(dt: number) { this.mixer?.update(dt); }
 }
 
 // ------------------------------------------------------------------------------------------------ effects
@@ -222,24 +299,25 @@ export class GunAudio {
     if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
   }
 
-  /** a shot dist metres away (0: ours), pan -1 (left) .. 1 (right) */
-  bang(dist = 0, pan = 0) {
+  /** a shot dist metres away (0: ours), pan -1 (left) .. 1 (right); the submachine gun's is shorter and harder,
+   * so a burst reads as one gun firing fast, not as overlapping pistol shots */
+  bang(dist = 0, pan = 0, smg = false) {
     const c = this.ctx;
     if (!c || !this.noise || dist > 400) return;
     const t = c.currentTime + dist / 343;                       // the sound comes late from far away
-    const vol = 0.9 / (1 + dist / 12);
+    const vol = (smg ? 0.62 : 0.9) / (1 + dist / 12);
     const out = c.createStereoPanner(); out.pan.value = THREE.MathUtils.clamp(pan, -1, 1); out.connect(c.destination);
     const src = c.createBufferSource(); src.buffer = this.noise;
     const f = c.createBiquadFilter(); f.type = 'lowpass';
-    f.frequency.setValueAtTime(dist < 30 ? 6000 : 2500 / (1 + dist / 80), t);
+    f.frequency.setValueAtTime(dist < 30 ? (smg ? 7500 : 6000) : 2500 / (1 + dist / 80), t);
     f.frequency.exponentialRampToValueAtTime(500, t + 0.25);
     const g = c.createGain();
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.002); g.gain.exponentialRampToValueAtTime(0.001, t + 0.35 + dist / 400);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.002); g.gain.exponentialRampToValueAtTime(0.001, t + (smg ? 0.16 : 0.35) + dist / 400);
     src.connect(f); f.connect(g); g.connect(out);
     src.start(t); src.stop(t + 0.6);
     // the thump
     const o = c.createOscillator(); o.type = 'sine';
-    o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.12);
+    o.frequency.setValueAtTime(smg ? 190 : 150, t); o.frequency.exponentialRampToValueAtTime(smg ? 70 : 45, t + 0.12);
     const og = c.createGain(); og.gain.setValueAtTime(vol * 0.9, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
     o.connect(og); og.connect(out); o.start(t); o.stop(t + 0.2);
   }

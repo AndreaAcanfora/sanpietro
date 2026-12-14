@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import {
-  applyHit, canRespawn, canShoot, damageFor, FIRE_GAP, hitPlayer, MAG, MAX_HP, newFighter, pickSpawn, Pistol, PROTECT, regen, REGEN_DELAY, REGEN_RATE,
-  RANGE, RELOAD, RESPAWN_DELAY, respawn, SPAWNS,
+  applyHit, canRespawn, canShoot, cleanWeapon, damageFor, FIRE_GAP, Gun, hitPlayer, MAG, MAX_HP, newFighter, nextWeapon,
+  pickSpawn, Pistol, PROTECT, regen, REGEN_DELAY, REGEN_RATE, RANGE, RELOAD, RESPAWN_DELAY, respawn, SPAWNS, WEAPONS,
 } from '../src/combat';
 import { Animator, EMOTE_DURATIONS, EMOTES, extraClips, gripMatrix, legTurn, restOf } from '../src/anims';
 import { worldHit } from '../src/gunplay';
@@ -63,6 +63,75 @@ describe('the pistol', () => {
     expect(g.ammo).toBe(MAG);
     expect(g.fire()).toBe(true);
     expect(new Pistol().reload()).toBe(false);           // nothing to do with a full magazine
+  });
+});
+
+describe('the submachine gun', () => {
+  it('is swapped to with the wheel on a desktop only; the pistol is the default', () => {
+    const g = new Gun();
+    expect(g.weapon).toBe('pistol');
+    expect(nextWeapon('pistol', false)).toBe('pistol');       // a phone never gets it
+    expect(g.swap(false)).toBe(false);
+    expect(g.weapon).toBe('pistol');
+    expect(g.swap(true)).toBe(true);
+    expect(g.weapon).toBe('smg');
+    expect(g.swap(true)).toBe(true);
+    expect(g.weapon).toBe('pistol');
+    g.swap(true);
+    g.reset();                                                // born again with the pistol
+    expect(g.weapon).toBe('pistol');
+    expect(cleanWeapon('smg')).toBe('smg');
+    expect(cleanWeapon(undefined)).toBe('pistol');            // older games send nothing
+    expect(cleanWeapon('bazooka')).toBe('pistol');
+  });
+
+  it('fires a burst while held: 30 rounds at 600 a minute, then a 2.2 s reload', () => {
+    const g = new Gun();
+    g.swap(true);
+    g.update(1);                                              // the swap itself takes a moment
+    expect(g.ammo).toBe(30);
+    let shots = 0, held = 0;
+    for (; held < 4 && g.ammo > 0; held += 0.005) { g.update(0.005); if (g.fire()) shots++; }
+    expect(shots).toBe(30);
+    expect(held).toBeGreaterThan(2.8);                        // 29 gaps of 0.1 s between 30 rounds
+    expect(held).toBeLessThan(3.1);
+    expect(WEAPONS.smg.gap).toBe(0.1);                        // 600 a minute
+    expect(g.reload()).toBe(true);
+    g.update(2.1);
+    expect(g.fire()).toBe(false);
+    g.update(0.2);
+    expect(g.ammo).toBe(30);
+  });
+
+  it('keeps each magazine while the other gun is out', () => {
+    const g = new Gun();
+    g.fire(); g.update(1);
+    g.swap(true); g.update(1);
+    g.fire(); g.update(0.1); g.fire(); g.update(1);
+    g.swap(true);
+    expect(g.ammo).toBe(MAG - 1);
+    g.swap(true);
+    expect(g.ammo).toBe(28);
+  });
+
+  it('hurts less per hit than the pistol, with the same fall-off', () => {
+    expect(damageFor('head', 10, 'smg')).toBe(34);
+    expect(damageFor('body', 10, 'smg')).toBe(17);
+    expect(damageFor('legs', 10, 'smg')).toBe(12);
+    expect(damageFor('body', RANGE, 'smg')).toBe(10);
+    const a = newFighter(0), b = newFighter(0);
+    a.pose = { x: 0, y: 0, z: 0 }; b.pose = { x: 10, y: 0, z: 0 };
+    expect(applyHit(a, b, 'body', 10_000, 'smg')).toEqual({ dmg: 17, killed: false });
+  });
+
+  it('the server lets it fire at its own rate, no faster', () => {
+    const f = newFighter(0);
+    expect(canShoot(f, 1000, 'smg')).toBe(true);
+    expect(canShoot(f, 1050, 'smg')).toBe(false);             // inside the server gap
+    expect(canShoot(f, 1100, 'smg')).toBe(true);              // 100 ms on: the next round of the burst
+    const p = newFighter(0);
+    expect(canShoot(p, 1000)).toBe(true);
+    expect(canShoot(p, 1100)).toBe(false);                    // the pistol is slower
   });
 });
 

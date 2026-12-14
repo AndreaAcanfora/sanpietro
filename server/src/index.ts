@@ -12,9 +12,11 @@
  *                                { t:'players', list }, { t:'join'|'leave', id, name }, { t:'pose', id, … }, { t:'chat', name, text },
  *                                { t:'time', mode, hours }, { t:'admin', ok }, { t:'rtc', from, data }, { t:'error', msg }
  *                                Client also: { t:'time', mode, hours } (admin only), { t:'rtc', to, data } (voice signalling).
- *                                Shoot-out (client/src/combat.ts): client { t:'shot', o, e, hit?, part? }, { t:'respawn' }, { t:'reload' };
- *                                server { t:'shot', id, o, e, hit }, { t:'hp', id, hp, by, part }, { t:'kill', id, by, part },
- *                                { t:'spawn', id, i } (born again at SPAWNS[i]), { t:'reload', id }. The server keeps everybody's health.
+ *                                Shoot-out (client/src/combat.ts): client { t:'shot', o, e, hit?, part?, w? }, { t:'respawn' },
+ *                                { t:'reload', w? } (w: the gun, 'smg' or absent for the pistol; a pose carries it too);
+ *                                server { t:'shot', id, o, e, hit, w }, { t:'hp', id, hp, by, part }, { t:'kill', id, by, part },
+ *                                { t:'spawn', id, i } (born again at SPAWNS[i]), { t:'reload', id, w }. The server keeps
+ *                                everybody's health and checks each shot against its gun's rate and damage.
  *                                Cars (client/src/car/steal.ts): a pose carries `car` while its player steals, drives or leaves one;
  *                                client { t:'car', id, x, y, z, yaw } (a car left there), server { t:'car', id, x, y, z, yaw } and on
  *                                connecting { t:'cars', list }. The server keeps where the cars were left (kv 'cars').
@@ -61,7 +63,7 @@
  */
 import { DurableObject } from 'cloudflare:workers';
 import { applyOp, emptyEdits, invalid, type Edits, type Op } from '../../client/src/edits';
-import { applyHit, canRespawn, canShoot, newFighter, pickSpawn, regen, respawn, type Fighter } from '../../client/src/combat';
+import { applyHit, canRespawn, canShoot, cleanWeapon, newFighter, pickSpawn, regen, respawn, type Fighter } from '../../client/src/combat';
 import { cleanCar, cleanLeft, type CarPose, type LeftCar } from '../../client/src/car/steal';
 import { boardRefusal, SeatBook, type RidePose } from '../../client/src/car/seats';
 import { decodePose, encodePose, POSE, type WirePose } from '../../client/src/posewire';
@@ -142,7 +144,7 @@ interface Att {
  * fixed hour set by the admin */
 interface TimeState { mode: 'real' | 'fixed'; hours?: number }
 interface Pose { x: number; y: number; z: number; h: number; s: number; fly?: boolean; carry?: unknown; v?: boolean; c?: string; m?: number; a?: number; p?: number; car?: CarPose; ride?: RidePose;
-  e?: number; q?: number; peace?: boolean; ts?: number }
+  e?: number; q?: number; peace?: boolean; ts?: number; w?: string }
 /** constant-time comparison with the admin token (no early exit that would leak how much of a guess is right) */
 function isAdmin(given: unknown, token: string | undefined): boolean {
   if (!token || typeof given !== 'string' || !given) return false;
@@ -458,7 +460,7 @@ export class Island extends DurableObject<Env> {
       att.pose = { x: p.x, y: p.y, z: p.z, h: p.h, s: p.s, fly: !!p.fly, carry: cleanCarry(p.carry), v: !!p.v,
         c: clip(p.c, 24) || undefined, m: Number.isInteger(p.m) && p.m! >= 0 && p.m! <= 3 ? p.m : undefined,
         a: p.a === 1 ? 1 : undefined, p: typeof p.p === 'number' && Number.isFinite(p.p) ? Math.max(-1.6, Math.min(1.6, p.p)) : undefined,
-        car: cleanCar(p.car), peace: !!att.peace,
+        car: cleanCar(p.car), peace: !!att.peace, w: cleanWeapon(p.w) === 'smg' ? 'smg' : undefined,
         ts: typeof p.ts === 'number' && Number.isFinite(p.ts) && p.ts >= 0 && p.ts < 2 ** 31 ? Math.round(p.ts) : undefined };
       // an emote (anims.ts) only on foot, still, not carrying, not aiming, alive: anything else drops it
       const emoteOk = Number.isInteger(p.e) && p.e! >= 1 && p.e! <= 5 && !att.pose.car && !p.fly && (p.m === undefined || p.m === 0)
@@ -504,16 +506,17 @@ export class Island extends DurableObject<Env> {
       return;
     }
     if (msg.t === 'shot') {                         // a shot: relayed to the others; a hit costs the target health
-      const m = msg as { o?: unknown; e?: unknown; hit?: unknown; part?: unknown };
+      const m = msg as { o?: unknown; e?: unknown; hit?: unknown; part?: unknown; w?: unknown };
       const now = Date.now();
-      if (!att.joined || att.peace || !isV3(m.o) || !isV3(m.e) || !canShoot(att.f, now)) return;
+      const weapon = cleanWeapon(m.w);
+      if (!att.joined || att.peace || !isV3(m.o) || !isV3(m.e) || !canShoot(att.f, now, weapon)) return;
       ws.serializeAttachment(att);
       const target = typeof m.hit === 'string' ? this.socketOf(m.hit) : undefined;
-      this.broadcast({ t: 'shot', id: att.id, o: m.o, e: m.e, hit: !!target }, ws);
+      this.broadcast({ t: 'shot', id: att.id, o: m.o, e: m.e, hit: !!target, w: weapon }, ws);
       if (!target) return;
       const ta = target.deserializeAttachment() as Att;
       if (!ta.f || ta.peace) return;               // peaceful players cannot be shot
-      const r = applyHit(att.f, ta.f, m.part, now);
+      const r = applyHit(att.f, ta.f, m.part, now, weapon);
       if ('refused' in r) return;
       ws.serializeAttachment(att);
       target.serializeAttachment(ta);
@@ -585,7 +588,7 @@ export class Island extends DurableObject<Env> {
     if (msg.t === 'lap' || msg.t === 'boards') { this.lap(ws, att, msg); return; }
     if (msg.t === 'rally') { this.rally(ws, att, msg as Record<string, unknown>); return; }
     if (msg.t === 'reload') {
-      if (att.joined && !att.f.deadAt) this.broadcast({ t: 'reload', id: att.id }, ws);
+      if (att.joined && !att.f.deadAt) this.broadcast({ t: 'reload', id: att.id, w: cleanWeapon((msg as { w?: unknown }).w) }, ws);
       return;
     }
     if (msg.t === 'chat') {

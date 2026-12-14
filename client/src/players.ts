@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { Animator, legTurn, type EmoteId } from './anims';
 import { Mode } from './player';
-import { MAX_HP, REGEN_DELAY, REGEN_RATE, RELOAD, type Target } from './combat';
-import { MUZZLE, pistol } from './weapon';
+import { MAX_HP, REGEN_DELAY, REGEN_RATE, WEAPONS, cleanWeapon, type Target, type WeaponId } from './combat';
+import { MUZZLE, pistol, Smg, SMG_MUZZLE } from './weapon';
 import { characterById, characterUrl, loadTemplate, type CharacterTemplate } from './characters';
 import type { PlayerInfo, PoseMsg } from './sync';
 import { carClass, makeModel, type VehicleModel } from './car/model';
@@ -35,8 +35,10 @@ interface Remote {
   track: Track;
   /** what a late pose moved them by, faded out instead of a jump: the body and their car */
   err: { x: number; y: number; z: number }; carErr: { x: number; y: number; z: number };
-  /** the pistol in their hand, health (and its bar over the name), dead */
+  /** the guns in their hand (the pose says which is out), health (and its bar over the name), dead */
   gun: THREE.Group;
+  smg: Smg;
+  weapon: WeaponId;
   hp: number; dead: boolean;
   /** seconds since they were last hit (health regeneration, combat.ts) */
   sinceHurt?: number;
@@ -85,8 +87,11 @@ export class RemotePlayers {
     root.visible = false;            // until the first pose arrives
     const gun = pistol();
     gun.matrixAutoUpdate = false;
+    const smg = new Smg();
+    smg.group.matrixAutoUpdate = false;
+    smg.group.visible = false;
     const pi = p as PlayerInfo & { hp?: number; dead?: boolean };
-    const r: Remote = { id: p.id, name: p.name, root, label, cur: { x: 0, y: 0, z: 0, h: 0, s: 0 }, vy: 0, gun,
+    const r: Remote = { id: p.id, name: p.name, root, label, cur: { x: 0, y: 0, z: 0, h: 0, s: 0 }, vy: 0, gun, smg, weapon: 'pistol',
       track: new Track(), err: { x: 0, y: 0, z: 0 }, carErr: { x: 0, y: 0, z: 0 },
       hp: pi.hp ?? MAX_HP, dead: !!pi.dead, bar, barDrawn: -1 };
     this.list.set(p.id, r);
@@ -112,7 +117,7 @@ export class RemotePlayers {
     r.model = model; r.t = t;
     r.anim = new Animator(new THREE.AnimationMixer(model), t);
     const hand = model.getObjectByName('RightHand');
-    if (hand && t.grip) { r.gun.matrix.copy(t.grip); hand.add(r.gun); }
+    if (hand && t.grip) { r.gun.matrix.copy(t.grip); hand.add(r.gun); r.smg.group.matrix.copy(t.grip); hand.add(r.smg.group); }
   }
   remove(id: string) {
     const r = this.list.get(id);
@@ -194,6 +199,7 @@ export class RemotePlayers {
     r.anim.setEmote(null);
     r.anim.combat.gun = false;
     r.gun.visible = false;
+    r.smg.group.visible = false;
     r.anim.car = { clip: rr.clip, t: rr.t };
     r.anim.hands = { left: rr.left ? m.hold(rr.left, 'l', wheel, rr.side) : undefined, right: rr.right ? m.hold(rr.right, 'r', wheel, rr.side) : undefined,
       wl: rr.wl, wr: rr.wr };
@@ -239,6 +245,7 @@ export class RemotePlayers {
     r.anim.setEmote(null);
     r.anim.combat.gun = false;
     r.gun.visible = false;
+    r.smg.group.visible = false;
     r.anim.car = { clip: passengerClip(ride.seat), t: 0 };
     r.anim.hands = null;
     r.anim.grip = { l: 0, r: 0 };
@@ -273,11 +280,17 @@ export class RemotePlayers {
     const r = this.list.get(id);
     if (!r?.target) return undefined;
     r.anim?.fire();
-    if (!r.gun.parent) return new THREE.Vector3(r.cur.x, r.cur.y + 1.45, r.cur.z);
+    const g = r.weapon === 'smg' ? r.smg.group : r.gun;
+    if (!g.parent) return new THREE.Vector3(r.cur.x, r.cur.y + 1.45, r.cur.z);
     r.root.updateMatrixWorld(true);
-    return MUZZLE.clone().applyMatrix4(r.gun.matrixWorld);
+    return (r.weapon === 'smg' ? SMG_MUZZLE : MUZZLE).clone().applyMatrix4(g.matrixWorld);
   }
-  reloading(id: string) { this.list.get(id)?.anim?.reload(RELOAD); }
+  reloading(id: string, weapon: WeaponId = 'pistol') {
+    const r = this.list.get(id);
+    if (!r) return;
+    r.anim?.reload(WEAPONS[weapon].reload);
+    if (weapon === 'smg') r.smg.reload(WEAPONS.smg.reload);
+  }
   /** their health changed (hit: jolt) */
   setHp(id: string, hp: number) {
     const r = this.list.get(id);
@@ -350,8 +363,12 @@ export class RemotePlayers {
         const dx = r.cur.x - x0, dz = r.cur.z - z0;
         const turn = stance && dt > 0 && Math.hypot(dx, dz) / dt > 0.3 ? legTurn(r.cur.h, Math.atan2(-dx, -dz)) : { legYaw: 0, back: false };
         Object.assign(r.anim.combat, { gun: armed, aim: stance ? 1 : 0, pitch: p.p ?? 0, dead: r.dead, ...turn });
-        r.gun.visible = armed || r.dead;
+        const w = cleanWeapon(p.w);
+        if (w !== r.weapon) { r.weapon = w; if (w === 'smg') r.smg.equip(); }
+        r.gun.visible = (armed || r.dead) && r.weapon === 'pistol';
+        r.smg.group.visible = (armed || r.dead) && r.weapon === 'smg';
       }
+      r.smg.update(dt);
       const far = Math.hypot(r.cur.x - px, r.cur.z - pz) > 160;
       if (!far || this.animT > 0.1) r.anim?.update(far ? this.animT : dt, r.cur.s, mode, r.vy);
       r.root.position.set(r.cur.x, r.cur.y + (r.anim?.lift ?? 0), r.cur.z);
