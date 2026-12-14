@@ -659,11 +659,19 @@ export function legTurn(faceYaw: number, walkYaw: number): { legYaw: number; bac
 /** clips a character can play, by name (characters.ts): idle, walk, run and the ones above */
 export interface Moves {
   clips: Record<string, THREE.AnimationClip>; walkSpeed: number; runSpeed: number; rest?: Map<string, Rest>;
+  /** where in their cycles (0..1) the walk and the run put the left foot down (characters.ts clipGait): kept in step */
+  walkPhase?: number; runPhase?: number;
   /** the hands holding the pistol: finger poses, the wrist, the left hand on the right one (hold.ts) */
   hold?: Holding;
   /** the hands' frames (fingers.ts): to close a palm on a steering wheel's rim */
   hands?: Partial<Record<'Left' | 'Right', HandRig>>;
 }
+/** how far the head turns to look (rad): to the side, up and down */
+const LOOK_YAW = 70 * DEG, LOOK_PITCH = 35 * DEG;
+/** how far a backpedal leans the body back (rad) */
+const BACKPEDAL_LEAN = 0.16;
+/** at most this many walk/run cycles a second (a sprint at 10 m/s is about 3.6) */
+const MAX_CYCLES = 4.5;
 /** lift of the body when it lies flat in the water (m), so the back is at the surface */
 export const SWIM_LIFT = 0.38;
 /** emotes a player can strike (setEmote): wave and point play once, sit and sitGround hold, dance loops */
@@ -719,9 +727,21 @@ export class Animator {
    * start again; a new seq, or a setEmote(null) in between, lets it */
   private emoteDone: { id: EmoteId; seq: number } | null = null;
   grip = { l: 0, r: 0 };
+  /** where the head looks, from where the shoulders face (yaw, + left; pitch, + up; radians), and how much (0..1):
+   * the view, set by the game every frame */
+  look = { yaw: 0, pitch: 0, w: 0 };
+  private wLook = 0;
+  private lookYaw = 0;
+  private lookPitch = 0;
+  /** standing still: breathing and the weight shifting from foot to foot (each character at its own moment) */
+  private wStill = 0;
+  private breathT = Math.random() * 30;
+  private speedNow = 0;
   private acts = new Map<string, THREE.AnimationAction>();
   private w = new Map<string, number>();
   private landT = 0;
+  /** cycles of walking/running: one for both clips, so their feet land together while they blend */
+  private phase = 0;
   private prev: Mode = Mode.Ground;
   private fallV = 0;
   private wasDead = false;
@@ -737,6 +757,7 @@ export class Animator {
   private reloadT = -1;
   private reloadDur = 1;
   private legYaw = 0;
+  private wBack = 0;
   /** what the clips set on each bone, and what the layer wrote over it: the mixer writes a bone only when its value
    * changes, so a still pose (idle) would keep the layer's last frame and the layer would add up on itself */
   private clean = new Map<THREE.Object3D, THREE.Quaternion>();
@@ -801,6 +822,7 @@ export class Animator {
 
   update(dt: number, speed: number, mode: Mode, vy: number) {
     const m = this.moves, target: Record<string, number> = {}, c = this.combat;
+    this.speedNow = speed;
     if (mode === Mode.Air) this.fallV = Math.min(this.fallV, vy);
     if (mode === Mode.Ground && this.prev === Mode.Air && this.fallV < -3) {
       this.landT = 0.4; this.acts.get('land')?.reset().play();
@@ -858,8 +880,7 @@ export class Animator {
       a.setEffectiveWeight(cur);
     }
     const ts = (name: string, v: number) => { const a = this.acts.get(name); if (a) a.timeScale = v; };
-    ts('walk', THREE.MathUtils.clamp(speed / m.walkSpeed, 0.6, 2.2) * (c.back && !c.dead ? -1 : 1));
-    ts('run', THREE.MathUtils.clamp(speed / m.runSpeed, 0.7, 2.1));
+    this.stride(dt, speed, c.back && !c.dead);
     ts('swim', THREE.MathUtils.clamp(speed / 1.4, 0.6, 1.6));
     ts('dive', THREE.MathUtils.clamp(speed / 1.4, 0.35, 1.5));
     // spin-bike cadence (Danilo): the pedal clip's time is driven by emoteT, which only advances
@@ -873,6 +894,28 @@ export class Animator {
     this.pitch += (pitch - this.pitch) * Math.min(1, dt * 4);
     this.mixer.update(dt);
     this.layer(dt, mode);
+  }
+
+  /**
+   * Walk and run as one: a single phase drives both clips (each from where its left foot lands), advancing at the
+   * speed over the stride of their blend (the metres a cycle covers), so a planted foot stays under the body at any
+   * speed and the two clips' feet land together while they blend. Backwards it runs the other way.
+   */
+  private stride(dt: number, speed: number, back: boolean) {
+    const m = this.moves, aw = this.acts.get('walk'), ar = this.acts.get('run');
+    if (!aw && !ar) return;
+    const ww = this.w.get('walk') ?? 0, wr = this.w.get('run') ?? 0;
+    const lw = aw ? m.walkSpeed * aw.getClip().duration : 0, lr = ar ? m.runSpeed * ar.getClip().duration : 0;
+    const share = ww + wr > 1e-3 ? wr / (ww + wr) : 0;
+    const stride = lw && lr ? lw + (lr - lw) * share : lw || lr;
+    const rate = stride > 0 ? Math.min(MAX_CYCLES, speed / stride) : 0;
+    this.phase = (((this.phase + dt * rate * (back ? -1 : 1)) % 1) + 1) % 1;
+    const at = (a: THREE.AnimationAction | undefined, p0 = 0) => {
+      if (!a) return;
+      a.timeScale = 0;
+      a.time = ((this.phase + p0) % 1) * a.getClip().duration;
+    };
+    at(aw, m.walkPhase); at(ar, m.runPhase);
   }
 
   /** the pistol layer, over what the clips just set */
@@ -900,7 +943,11 @@ export class Animator {
     const k = Math.min(1, dt * 14);
     this.wAim += ((armed ? c.aim : 0) - this.wAim) * k;
     this.wReady += ((armed ? 1 - c.aim : 0) - this.wReady) * k;
-    this.legYaw += ((armed ? c.legYaw : 0) - this.legYaw) * Math.min(1, dt * 8);
+    // the legs turned under the shoulders (locomotion.ts), with or without the gun, on the feet; a backpedal leans
+    // the body back a little (the clips lean forward, made for going forwards)
+    const onFeet = !c.dead && !this.car && !this.emote && (mode === Mode.Ground || mode === Mode.Air);
+    this.legYaw += ((onFeet ? c.legYaw : 0) - this.legYaw) * Math.min(1, dt * 12);
+    this.wBack += ((onFeet && c.back ? 1 : 0) - this.wBack) * Math.min(1, dt * 8);
     let wRel = 0, qRel: Map<string, THREE.Quaternion> | undefined;
     if (armed && this.reloadT >= 0) {
       const u = this.reloadT / this.reloadDur;
@@ -911,8 +958,21 @@ export class Animator {
     // pointing up or down: the spine bends as it does for the aim, weighted by the clip's blend so it does not pop
     const wPoint = this.emote?.id === EMOTES.point ? (this.w.get(EMOTE_CLIPS[EMOTES.point]) ?? 0) : 0;
     const pPoint = THREE.MathUtils.clamp(this.emotePitch ?? 0, -1.2, 1.2) * wPoint;
+    // standing still on the ground: breathing, the weight shifting; the head towards the view (not while aiming: the
+    // aim's pose has it; not emoting, in a car, dead or in the water)
+    // (aiming, the gun stays steady: no breathing in it)
+    const still = onFeet && mode === Mode.Ground ? (1 - THREE.MathUtils.smoothstep(this.speedNow, 0.15, 1)) * (1 - Math.min(1, this.wAim * 2)) : 0;
+    this.wStill += (still - this.wStill) * Math.min(1, dt * 3);
+    this.breathT += dt;
+    const lookable = onFeet ? this.look.w * (1 - Math.min(1, this.wAim * 2)) : 0;
+    this.wLook += (lookable - this.wLook) * Math.min(1, dt * 6);
+    const away = THREE.MathUtils.clamp(this.look.yaw, -LOOK_YAW, LOOK_YAW);
+    // looking behind: the head gives up and comes back round to the front
+    const behind = 1 - THREE.MathUtils.smoothstep(Math.abs(this.look.yaw), 100 * DEG, 140 * DEG);
+    this.lookYaw += (away * behind - this.lookYaw) * Math.min(1, dt * 7);
+    this.lookPitch += (THREE.MathUtils.clamp(this.look.pitch, -LOOK_PITCH, LOOK_PITCH) - this.lookPitch) * Math.min(1, dt * 7);
     if (this.wAim < 1e-3 && this.wReady < 1e-3 && Math.abs(this.legYaw) < 1e-3 && this.kick < 1e-3
-      && this.flinch < 1e-3 && Math.abs(pPoint) < 1e-3) return;
+      && this.flinch < 1e-3 && Math.abs(pPoint) < 1e-3 && this.wBack < 1e-3 && this.wStill < 1e-3 && this.wLook < 1e-3) return;
     for (const [name, b] of this.bones) {
       const qr = this.qReady?.get(name), qa = this.qAim?.get(name), ql = qRel?.get(name);
       if (qr && this.wReady > 1e-3) b.quaternion.slerp(qr, this.wReady);
@@ -928,9 +988,25 @@ export class Animator {
     const up = new THREE.Vector3(0, 1, 0);
     const left = new THREE.Vector3(1, 0, 0).applyQuaternion(root.getWorldQuaternion(new THREE.Quaternion()));
     const turn = (name: string, axis: THREE.Vector3, a: number) => { const b = this.bones.get(name); if (b && Math.abs(a) > 1e-5) rotateWorld(b, axis, a); };
-    // legs towards the way it walks, the upper body back towards the aim
+    // legs (and pelvis) towards the way it walks, the upper body back towards where it faces: the twist spread up
+    // the spine as a body does it, most low down, never all at the waist
     turn('Hips', up, this.legYaw);
-    turn('Spine02', up, -this.legYaw);
+    turn('Spine02', up, -this.legYaw * 0.4); turn('Spine01', up, -this.legYaw * 0.35); turn('Spine', up, -this.legYaw * 0.25);
+    turn('Spine02', left, -BACKPEDAL_LEAN * this.wBack);
+    if (this.wStill > 1e-3) {
+      // a breath every 4.2 s: the chest rises a little, the head with it; the weight onto one foot and back, every 7.3 s
+      // (the pelvis tips, the spine keeps the chest upright)
+      const br = Math.sin((this.breathT * 2 * Math.PI) / 4.2) * this.wStill, sh = Math.sin((this.breathT * 2 * Math.PI) / 7.3) * this.wStill;
+      const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(root.getWorldQuaternion(new THREE.Quaternion()));
+      turn('Spine01', left, -br * 0.014); turn('Spine', left, -br * 0.01); turn('Head', left, br * 0.012);
+      turn('Hips', fwd, sh * 0.022); turn('Spine02', fwd, -sh * 0.03);
+    }
+    if (this.wLook > 1e-3) {
+      // the head (and the neck, less) towards the view
+      const y = this.lookYaw * this.wLook, pt = this.lookPitch * this.wLook;
+      turn('neck', up, y * 0.4); turn('Head', up, y * 0.6);
+      turn('neck', left, -pt * 0.4); turn('Head', left, -pt * 0.6);
+    }
     // the aim up and down: the spine bends (the arms, the head and the gun with it)
     const p = THREE.MathUtils.clamp(c.pitch, -1.2, 1.2) * this.wAim + pPoint;
     turn('Spine02', left, -p * 0.25); turn('Spine01', left, -p * 0.35); turn('Spine', left, -p * 0.4);

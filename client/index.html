@@ -94,6 +94,7 @@
         </header>
         <nav class="p-tabs" role="tablist" aria-label="Menù di pausa">
           <button type="button" role="tab" id="p-tab-game" data-pause-tab="game" aria-controls="p-panel-game" aria-selected="true">Partita</button>
+          <button type="button" role="tab" id="p-tab-race" data-pause-tab="race" aria-controls="p-panel-race" aria-selected="false" tabindex="-1" hidden>Gara</button>
           <button type="button" role="tab" id="p-tab-keys" data-pause-tab="keys" aria-controls="p-panel-keys" aria-selected="false" tabindex="-1">Comandi</button>
           <button type="button" role="tab" id="p-tab-pad" data-pause-tab="pad" aria-controls="p-panel-pad" aria-selected="false" tabindex="-1">Controller e volante</button>
           <button type="button" role="tab" id="p-tab-graphics" data-pause-tab="graphics" aria-controls="p-panel-graphics" aria-selected="false" tabindex="-1">Grafica</button>
@@ -117,6 +118,9 @@
               <button type="button" data-pause-goto="server"><b>Server e amici</b><span>Server globale o privato, codice amico e link di invito.</span><i>Apri ›</i></button>
             </div>
             <p class="home">Nome e personaggio si cambiano dalla schermata iniziale. <button id="p-home" type="button" class="link">Esci dalla partita</button></p>
+          </section>
+          <section class="p-panel" data-pause-panel="race" id="p-panel-race" role="tabpanel" aria-labelledby="p-tab-race" hidden>
+            <div id="p-race"></div>
           </section>
           <section class="p-panel" data-pause-panel="keys" id="p-panel-keys" role="tabpanel" aria-labelledby="p-tab-keys" hidden>
             <div id="p-keys"></div>

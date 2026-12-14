@@ -4,7 +4,7 @@
  * already wires (server, social, pad settings), so this module only decides which one is shown and
  * marks the body while the menu is open, which is how the HUD and the minimap step aside for it.
  */
-export const PAUSE_TABS = ['game', 'keys', 'pad', 'graphics', 'server'] as const;
+export const PAUSE_TABS = ['game', 'race', 'keys', 'pad', 'graphics', 'server'] as const;
 export type PauseTab = (typeof PAUSE_TABS)[number];
 
 export function isPauseTab(value: string | null | undefined): value is PauseTab {
@@ -12,14 +12,18 @@ export function isPauseTab(value: string | null | undefined): value is PauseTab 
 }
 
 /** The tab an arrow key lands on, wrapping at both ends so the row can be walked with one key. */
-export function nextPauseTab(current: PauseTab, delta: number): PauseTab {
-  const i = PAUSE_TABS.indexOf(current);
-  return PAUSE_TABS[(i + delta + PAUSE_TABS.length) % PAUSE_TABS.length];
+export function nextPauseTab(current: PauseTab, delta: number, visible: readonly PauseTab[] = PAUSE_TABS): PauseTab {
+  const tabs = visible.length ? visible : PAUSE_TABS;
+  const i = tabs.indexOf(current);
+  return tabs[(i + delta + tabs.length) % tabs.length];
 }
 
 export interface PauseMenu {
   show(tab: PauseTab): void;
   current(): PauseTab;
+  /** a tab that only exists sometimes (Gara, while a race is on): hidden, it is skipped by
+   *  the arrow keys, and hiding the tab being shown lands back on Partita */
+  setVisible(tab: PauseTab, visible: boolean): void;
 }
 
 /**
@@ -31,6 +35,7 @@ export function setupPauseMenu(root: HTMLElement): PauseMenu {
   const panels = [...root.querySelectorAll<HTMLElement>('[data-pause-panel]')];
   let current: PauseTab = 'game';
 
+  const visibleTabs = () => PAUSE_TABS.filter((t) => !buttons.find((b) => b.dataset.pauseTab === t)?.hidden);
   const show = (tab: PauseTab) => {
     current = tab;
     for (const b of buttons) {
@@ -59,9 +64,10 @@ export function setupPauseMenu(root: HTMLElement): PauseMenu {
     const key = (e as KeyboardEvent).key;
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(key)) return;
     e.preventDefault();
-    const tab = key === 'Home' ? PAUSE_TABS[0]
-      : key === 'End' ? PAUSE_TABS[PAUSE_TABS.length - 1]
-      : nextPauseTab(current, key === 'ArrowRight' ? 1 : -1);
+    const visible = visibleTabs();
+    const tab = key === 'Home' ? visible[0]
+      : key === 'End' ? visible[visible.length - 1]
+      : nextPauseTab(current, key === 'ArrowRight' ? 1 : -1, visible);
     show(tab);
     buttons.find((b) => b.dataset.pauseTab === tab)?.focus();
   });
@@ -74,6 +80,12 @@ export function setupPauseMenu(root: HTMLElement): PauseMenu {
     new MutationObserver(syncOpenClass).observe(root, { attributes: true, attributeFilter: ['hidden'] });
   }
 
+  const setVisible = (tab: PauseTab, visible: boolean) => {
+    const b = buttons.find((x) => x.dataset.pauseTab === tab);
+    if (b) b.hidden = !visible;
+    if (!visible && current === tab) show('game');
+  };
+
   show(current);
-  return { show, current: () => current };
+  return { show, current: () => current, setVisible };
 }

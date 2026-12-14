@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Decks } from '../src/decks';
 import * as THREE from 'three';
-import { distantCopy, modelLights, modelShapes, plainMaterial, publishedModels, tileModelTextures, type PlacedModel } from '../src/models';
+import { distantCopy, extractEditables, modelLights, modelShapes, plainMaterial, publishedModels, tileModelTextures, type PlacedModel } from '../src/models';
 import { raiseAt } from '../src/terrain';
 
 const base: PlacedModel = { slug: 't', name: 't', x: 100, z: 200, y: 10, yaw: 0, scale: 1, author: 'a', license: 'CC0' };
@@ -156,5 +156,26 @@ describe('distant copies of the models', () => {
     const one = new THREE.Group();
     one.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ map: new THREE.Texture() })));
     expect(await distantCopy(one)).toBeUndefined();
+  });
+});
+describe('extractEditables', () => {
+  it('takes edit__<asset>__<key> nodes out with their world pose, leaves the building merged', () => {
+    const scene = new THREE.Group();
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(4, 3, 0.2));
+    const chair = new THREE.Group(); chair.name = 'edit__chair_resin_black__sedia_0';
+    chair.position.set(2, 0, 1); chair.rotation.y = 0.5;
+    chair.add(new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.8, 0.4)));
+    const child = new THREE.Group(); child.name = 'edit__chair_resin_black__sedia_0__seat';
+    chair.add(child);
+    scene.add(wall, chair);
+    const out = extractEditables(scene, { ...base, x: 100, z: 200, y: 10, yaw: Math.PI / 2 });
+    expect(out).toEqual([chair]);
+    expect(wall.parent).toBe(scene);
+    expect(chair.parent).toBeNull();
+    // yaw pi/2: local (2,1) -> world x 100+1, z 200-2
+    expect(chair.position.x).toBeCloseTo(101);
+    expect(chair.position.z).toBeCloseTo(198);
+    expect(chair.position.y).toBeCloseTo(10);
+    expect(chair.rotation.y).toBeCloseTo(Math.PI / 2 + 0.5);
   });
 });

@@ -43,6 +43,20 @@ describe('hiding a replaced building', () => {
     expect(Array.from(g.getIndex()!.array)).toEqual([3, 4, 5]);
   });
 
+  it('drops a long neighbour wall triangle crossing the ring (diagonal second facade)', () => {
+    // bar south of Via Garibaldi (owner photo 2026-12-14): the generated
+    // neighbour's wall crossed the hide ring with its centroid outside and
+    // stood through the salmon facade as a yellow diagonal layer
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
+      3300, 0, -424, 3400, 0, -390, 3400, 12, -390, // crossing wall, centroid outside
+      3000, 0, -424, 3020, 0, -424, 3020, 9, -424, // far neighbour
+    ]), 3));
+    g.setIndex([0, 1, 2, 3, 4, 5]);
+    expect(hideTriangles(g, 0, 0, [box])).toBe(1);
+    expect(Array.from(g.getIndex()!.array)).toEqual([3, 4, 5]);
+  });
+
   it('drops the replaced building collision outline, keeps the neighbour', () => {
     const segs = [
       { x0: 3338.5, z0: -424, x1: 3379.8, z1: -424, top: 16.8 },

@@ -207,13 +207,21 @@ export function hideTriangles(geometry: THREE.BufferGeometry, offsetX: number, o
   const kept: number[] = [];
   let dropped = 0;
   for (let t = 0; t + 2 < count; t += 3) {
+    const pts: [number, number][] = [];
     let cx = 0, cz = 0;
     for (let k = 0; k < 3; k++) {
       const i = at(t + k);
-      cx += pos.getX(i) + offsetX;
-      cz += pos.getZ(i) + offsetZ;
+      const x = pos.getX(i) + offsetX, z = pos.getZ(i) + offsetZ;
+      pts.push([x, z]); cx += x; cz += z;
     }
-    if (inHide(cx / 3, cz / 3, boxes)) dropped++;
+    // centroid inside, or any vertex / edge midpoint inside: a long wall
+    // triangle of the neighbouring generated building can cross the ring
+    // with its centroid outside and stand through the model as a diagonal
+    // second facade (bar south of Via Garibaldi, owner photo 2026-12-14)
+    const hit = inHide(cx / 3, cz / 3, boxes)
+      || pts.some(([x, z]) => inHide(x, z, boxes))
+      || pts.some(([x, z], k) => inHide((x + pts[(k + 1) % 3][0]) / 2, (z + pts[(k + 1) % 3][1]) / 2, boxes));
+    if (hit) dropped++;
     else kept.push(at(t), at(t + 1), at(t + 2));
   }
   if (dropped) geometry.setIndex(kept);

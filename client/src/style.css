@@ -462,6 +462,15 @@ body.pause-open #race-hud, body.pause-open #emote-menu { display: none !importan
 .p-tabs button:hover { background: rgba(255,255,255,.14); color: #fff; }
 .p-tabs button.on { background: #f0c27a; border-color: #f0c27a; color: #1a1207; }
 .p-tabs button:focus-visible { outline: 2px solid #fff; outline-offset: -3px; }
+.p-tabs button[hidden] { display: none; }   /* Gara, only while a race is on */
+/* Gara: the race on and its three actions, labelled (the HUD icons are touch-only) */
+.p-race-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 13px; margin-top: 16px; }
+#p-race .p-race-actions button { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; text-align: left;
+  padding: 18px; border-radius: 15px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.05); color: #fff; cursor: pointer; }
+#p-race .p-race-actions button b { font-size: 17px; }
+#p-race .p-race-actions button small { font-size: 13px; line-height: 1.45; color: rgba(255,255,255,.75); }
+#p-race .p-race-actions button:hover:not(:disabled) { background: rgba(255,255,255,.11); }
+#p-race .p-race-actions button:disabled { opacity: .45; cursor: default; }
 .p-body { flex: 1; min-height: 0; overflow-y: auto; padding: 24px 28px 28px; scrollbar-color: rgba(240,194,122,.55) transparent; }
 .p-panel[hidden] { display: none; }
 .p-panel h2 { margin: 0 0 6px; font-size: 22px; font-weight: 750; }

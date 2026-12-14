@@ -111,6 +111,39 @@ export class Editor {
     });
   }
 
+  /**
+   * Editable furniture of a community model (models.ts extractEditables):
+   * nodes named `edit__<asset>__<key>` with their world pose baked in. They
+   * join the same shared moved/removed state as hero props, under
+   * `m:<slug>:<key>`, so a chair a player moved stays moved for everybody
+   * and after a reload; their collider is the editor's and follows them.
+   */
+  registerModel(slug: string, objs: THREE.Object3D[]) {
+    for (const o of objs) {
+      const [, asset, name] = o.name.split('__');
+      const key = `m:${slug}:${name}`;
+      if (this.items.has(key)) continue;
+      this.scene.add(o);
+      const it: Item = { key, asset, obj: o, orig: { x: o.position.x, y: o.position.y, z: o.position.z, yaw: o.rotation.y } };
+      this.items.set(key, it);
+      this.applyItem(it);
+    }
+  }
+
+  /** the model unloaded (player far away): its furniture goes with it, the
+   * shared edits stay and are reapplied when it loads again */
+  unregisterModel(slug: string) {
+    for (const it of [...this.items.values()]) {
+      if (!it.key.startsWith(`m:${slug}:`)) continue;
+      if (it === this.carried) this.carried = undefined;
+      if (it === this.target) this.target = undefined;
+      this.colliders?.remove(`o:${it.key}`);
+      if (it.obj) this.scene.remove(it.obj);
+      this.items.delete(it.key);
+      this.shown.delete(it.key);
+    }
+  }
+
   private save() { if (!this.sync) localStorage.setItem(STORE, JSON.stringify(this.edits)); }
 
   /** one change: applied here at once, remembered for undo, sent to everybody */

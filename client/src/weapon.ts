@@ -6,9 +6,9 @@ import { gltfLoader } from './gltf';
  * The guns and what a shot looks and sounds like: a generic compact semi-automatic pistol (19 cm long, 13.5 cm
  * high, the slide, the frame with its rail, the grip raked back with its panels, trigger and guard, the sights),
  * drawn in code; the submachine gun a desktop swaps to with the mouse wheel (combat.ts), a CC0 model
- * (client/public/weapons/smg.gltf, sources in client/public/weapons/SOURCES.md) whose own clips slide its stock
- * out and its magazine down; the muzzle flash, the tracer, the dust or blood where it hits; the bang made with
- * Web Audio (no recordings).
+ * (client/public/weapons/smg.gltf, sources in client/public/weapons/SOURCES.md) whose stock and magazine
+ * slide on the draw and the reload (SmgMotion below); the muzzle flash, the tracer, the dust or blood where
+ * it hits; the bang made with Web Audio (no recordings).
  *
  * A gun's frame: origin in the middle of the grip (where the palm holds it), +z along the barrel, +y up.
  */
@@ -76,29 +76,70 @@ export function pistol(): THREE.Group {
 /** where the submachine gun's muzzle is, in the gun's frame */
 export const SMG_MUZZLE = new THREE.Vector3(0, 0.085, 0.385);
 
-interface SmgTemplate { scene: THREE.Object3D; clips: Record<string, THREE.AnimationClip> }
+interface SmgTemplate { scene: THREE.Object3D }
 let smgTemplate: Promise<SmgTemplate> | undefined;
 function loadSmgTemplate(): Promise<SmgTemplate> {
   smgTemplate ??= gltfLoader().loadAsync(`${import.meta.env.BASE_URL}weapons/smg.gltf`).then((g) => {
-    const clips: Record<string, THREE.AnimationClip> = {};
-    for (const c of g.animations) clips[c.name] = c;
     g.scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.castShadow = true; m.frustumCulled = false; } });
-    return { scene: g.scene, clips };
+    return { scene: g.scene };
   });
   smgTemplate.catch(() => { smgTemplate = undefined; });   // try again next time
   return smgTemplate;
 }
 
+const smooth = (t: number) => { const x = Math.min(1, Math.max(0, t)); return x * x * (3 - 2 * x); };
+
+/**
+ * The submachine gun's moving parts, as offsets in metres from where the model has them at rest: the stock
+ * back along -z, the magazine down along -y. The model's own clips cannot be played as made: stock-open runs
+ * the stock 13 cm back, which leaves its front 8.5 cm behind the receiver (the stock overlaps the receiver by
+ * only 4.5 cm at rest), so it floats detached; and magazine-open and magazine-close, both clamped on the same
+ * node, blend in the mixer and leave the magazine resting 8.5 cm low, out of its well. So the slides are
+ * driven here instead, with the stock's travel kept inside its overlap with the receiver and the magazine
+ * ending exactly at rest.
+ */
+export class SmgMotion {
+  stock = 0;
+  magazine = 0;
+  private stockT = Infinity;
+  private reloadT = Infinity;
+  private reloadSeconds = 0;
+
+  /** drawn: the stock slides out, the magazine seated */
+  equip() {
+    this.stockT = 0;
+    this.reloadT = Infinity;
+    this.magazine = 0;
+  }
+  /** the magazine out and a new one in, over the reload's seconds */
+  reload(seconds: number) {
+    this.reloadT = 0;
+    this.reloadSeconds = seconds;
+  }
+  update(dt: number) {
+    this.stockT += dt;
+    this.stock = -0.035 * smooth(this.stockT / 0.45);
+    if (this.reloadT !== Infinity) {
+      this.reloadT += dt;
+      const t = this.reloadT / this.reloadSeconds;
+      this.magazine = t >= 1 ? 0 : -0.17 * (t < 0.4 ? smooth(t / 0.4) : t < 0.55 ? 1 : 1 - smooth((t - 0.55) / 0.45));
+      if (t >= 1) this.reloadT = Infinity;
+    }
+  }
+}
+
 /**
  * One submachine gun (ours in the hand, the first-person one, each other player's): the model cloned from the
  * template, in the gun's frame (its own origin is on the ground under its middle, the grip 11 cm up and 10.6 cm
- * behind it, so it is shifted onto the grip). Its clips are plain slides, 2.4 s each as made: the stock runs
- * 13 cm back, the magazine 17 cm down; played faster, they are the draw and the reload.
+ * behind it, so it is shifted onto the grip), its stock and magazine slid by SmgMotion.
  */
 export class Smg {
   group = new THREE.Group();
-  private mixer?: THREE.AnimationMixer;
-  private clips: Record<string, THREE.AnimationClip> = {};
+  private motion = new SmgMotion();
+  private stock?: THREE.Object3D;
+  private magazine?: THREE.Object3D;
+  private stockRest = new THREE.Vector3();
+  private magazineRest = new THREE.Vector3();
   private ready = false;
 
   constructor(ownMaterials = false) {
@@ -110,39 +151,36 @@ export class Smg {
         const m = o as THREE.Mesh;
         if (m.isMesh) m.material = (m.material as THREE.Material).clone();
       });
+      this.stock = model.getObjectByName('stock');
+      this.magazine = model.getObjectByName('magazine');
+      if (this.stock) this.stockRest.copy(this.stock.position);
+      if (this.magazine) this.magazineRest.copy(this.magazine.position);
       this.group.add(model);
-      this.clips = t.clips;
-      this.mixer = new THREE.AnimationMixer(model);
       this.ready = true;
+      this.apply();
     }).catch((e) => console.warn('smg', e));
   }
 
-  /** a clip over `seconds`, starting `delay` seconds from now, holding its last frame */
-  private play(name: string, seconds: number, delay = 0) {
-    const clip = this.clips[name];
-    if (!this.mixer || !clip) return;
-    const a = this.mixer.clipAction(clip);
-    a.reset();
-    a.setLoop(THREE.LoopOnce, 1);
-    a.clampWhenFinished = true;
-    a.timeScale = clip.duration / seconds;
-    if (delay > 0) a.startAt(this.mixer.time + delay);
-    a.play();
+  private apply() {
+    if (this.stock) this.stock.position.set(this.stockRest.x, this.stockRest.y, this.stockRest.z + this.motion.stock);
+    if (this.magazine) this.magazine.position.set(this.magazineRest.x, this.magazineRest.y + this.motion.magazine, this.magazineRest.z);
   }
-
   /** drawn: the stock slides out */
   equip() {
     if (!this.ready) return;
-    this.mixer?.stopAllAction();
-    this.play('stock-open', 0.45);
+    this.motion.equip();
+    this.apply();
   }
   /** the magazine out and a new one in, over the reload's seconds */
   reload(seconds: number) {
     if (!this.ready) return;
-    this.play('magazine-open', seconds * 0.4);
-    this.play('magazine-close', seconds * 0.45, seconds * 0.55);
+    this.motion.reload(seconds);
   }
-  update(dt: number) { this.mixer?.update(dt); }
+  update(dt: number) {
+    if (!this.ready) return;
+    this.motion.update(dt);
+    this.apply();
+  }
 }
 
 // ------------------------------------------------------------------------------------------------ effects
