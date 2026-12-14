@@ -840,6 +840,10 @@ async function main() {
   let caprera: CapreraInterior | undefined;
   const gunplay = new Gunplay({
     player, character, camera, world: terrain, fx: shotFx, audio: gunAudio, others, touch,
+    npcs: {
+      targets: () => companions.filter((c) => !c.brain.dead).map((c) => ({ id: c.persona.id, name: c.persona.name, x: c.brain.x, y: c.spot.y, z: c.brain.z })),
+      hit: (id, dmg) => { const c = npcById(id); const died = c.brain.hurt(dmg); if (died) chat?.add('A terra… rinasco tra poco.', c.persona.name); return died; },
+    },
     busy: () => editor.active || !menu.hidden || !!editor.carryInfo() || !!drive?.busy || !!caprera?.actionActive,
     onUse: () => cancelEmote(true),
     onAction: () => caprera?.action() ?? false,
@@ -1499,12 +1503,12 @@ async function main() {
         c.command({ k: 'stop' }, { x: player.pos.x, z: player.pos.z }); huntMine.set(c.persona.id, false);
         if (prey) chat?.add(prey.peace ? `${prey.name} è pacifico: mi fermo.` : `${prey.name} è a terra. Fatto.`, c.persona.name);
       } else if (huntMine.get(c.persona.id) && prey && prey.x !== undefined && prey.y !== undefined && prey.z !== undefined && !peaceful && (shotT.get(c.persona.id) ?? 0) <= 0) {
-        const o = new THREE.Vector3(c.brain.x, terrain.heightAt(c.brain.x, c.brain.z) + c.brain.alt + 1.45, c.brain.z);
+        const o = c.muzzle();   // the flash and tracer start at her pistol, which she aims at the prey
         const e = new THREE.Vector3(prey.x, prey.y + 1.15, prey.z);
         const d = e.clone().sub(o), dist = d.length();
         if (dist < 24 && worldHit(terrain, o, d.clone().normalize(), dist).t >= dist - 0.5) {
           shotT.set(c.persona.id, 0.55);
-          shotFx.shot(o, e, 'player');
+          shotFx.shot(o, e, 'player', true);
           gunAudio.bang(o.distanceTo(camera.position), 0, false);
           const r3 = (v: THREE.Vector3): [number, number, number] => [+v.x.toFixed(2), +v.y.toFixed(2), +v.z.toFixed(2)];
           if (!sync || prey.id === sync.id || prey.id === 'local') {
@@ -1514,7 +1518,7 @@ async function main() {
         }
       }
     }
-    for (const c of companions) { const s = c.spot; terrain.colliders.set(`npc:${c.persona.id}`, [{ x: s.x, z: s.z, r: 0.35, top: s.y + 1.8 }]); }
+    for (const c of companions) { const s = c.spot; terrain.colliders.set(`npc:${c.persona.id}`, [{ x: c.brain.vehicle ? c.brain.vehicleX : s.x, z: c.brain.vehicle ? c.brain.vehicleZ : s.z, r: c.brain.vehicle === 'boat' ? 2.2 : c.brain.vehicle === 'car' ? 1.6 : c.brain.vehicle ? 0.8 : 0.35, top: s.y + 1.8 }]); }
     race.update(dt);
     voice?.update(dt);
     poseT += dt;

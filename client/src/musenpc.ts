@@ -1,3 +1,5 @@
+import { pickSpawn, SPAWNS } from './combat';
+
 /**
  * Muse NPC brain (free, no API): Italian chat commands + autonomous wandering.
  * Pure (no three.js/DOM) so it is tested alone and can be imported by the server
@@ -31,6 +33,7 @@ export type MuseCommand =
   | { k: 'goto'; place: MusePlace } | { k: 'teleport'; place?: MusePlace }
   | { k: 'fly' } | { k: 'land' } | { k: 'emote'; emote: 'wave' | 'dance' | 'sit' }
   | { k: 'place'; asset: string; label: string } | { k: 'remove' } | { k: 'hunt'; target: string }
+  | { k: 'trip'; vehicle: NpcVehicle }
   | { k: 'greet' } | { k: 'help' } | { k: 'unknown'; text: string };
 export interface NpcPersona { id: string; name: string; character: string; tint: number; route: [number, number][]; start: number }
 /** Lisanna is Andrea's Muse; Valeria, Elena and Sara are scripted companions with their own look and stroll. */
@@ -43,6 +46,20 @@ export const NPC_PERSONAS: NpcPersona[] = [
   { id: 'sara', name: 'Sara', character: 'meccanica', tint: 0xe2ffd7, start: 6,
     route: [[3446,-730],[3442,-700],[3438,-665],[3418,-660],[3438,-665],[3442,-700]] },
 ];
+/** transport the companions take now and then: a scooter or a car round the lungomare, then
+ * parked where it started; a boat out of the harbour and back to its mooring. Boarding points
+ * are on the pavement/quay they already stroll, loops on the carriageway (x~3456-3468) and in
+ * the harbour water east of the moorings, clear of the ferry. Speeds are ordinary town ones. */
+export type NpcVehicle = 'scooter' | 'car' | 'boat';
+export interface NpcTrip { vehicle: NpcVehicle; board: [number, number]; loop: [number, number][]; pace: number; label: string }
+export const NPC_TRIPS: Record<NpcVehicle, NpcTrip> = {
+  scooter: { vehicle: 'scooter', label: 'lo scooter', board: [3450, -700], pace: 8,
+    loop: [[3456, -700], [3456, -640], [3458, -600], [3468, -600], [3468, -660], [3462, -700], [3450, -700]] },
+  car: { vehicle: 'car', label: 'la macchina', board: [3450, -654], pace: 7,
+    loop: [[3456, -654], [3456, -730], [3462, -752], [3468, -730], [3468, -660], [3460, -646], [3450, -654]] },
+  boat: { vehicle: 'boat', label: 'la barca', board: [3462, -642], pace: 4,
+    loop: [[3506, -648], [3546, -700], [3560, -780], [3596, -720], [3600, -600], [3560, -540], [3520, -590], [3506, -648]] },
+};
 export const norm = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
 /** is this chat line addressed to Muse? returns the rest, or null */
 const NPC_NAMES = 'muse|lisanna|valeria|elena|sara';
@@ -68,6 +85,8 @@ export function parseMuseCommand(raw: string): MuseCommand {
   if (/\b(uccidimi|ammazzami|sparami|combatti con me|inseguimi e sparami)\b/.test(t)) return { k: 'hunt', target: '__self__' };
   const hunt = t.match(/\b(?:ammazza|ammazzare|uccidi|uccidere|spara|sparare|elimina|insegui)\s+(?:a\s+|il\s+|la\s+)?(.+)$/);
   if (hunt && hunt[1].trim()) return { k: 'hunt', target: hunt[1].trim() };
+  const trip = t.match(/\b(?:prendi|vai in|vai con|guida|fai un giro in|fai un giro con|giretto in)\s+(?:lo |la |il |in )?(scooter|motorino|macchina|auto|barca|gozzo)\b/);
+  if (trip) return { k: 'trip', vehicle: /scooter|motorino/.test(trip[1]) ? 'scooter' : /barca|gozzo/.test(trip[1]) ? 'boat' : 'car' };
   if (/\b(vai in giro|passeggia|cammina|gira per il paese|libero)\b/.test(t)) return { k: 'wander' };
   if (/\b(balla|danza)\b/.test(t)) return { k: 'emote', emote: 'dance' };
   if (/\b(siediti|sediti)\b/.test(t)) return { k: 'emote', emote: 'sit' };
@@ -88,7 +107,7 @@ export function museReply(cmd: MuseCommand, name = '', npc = 'Lisanna'): string 
   const who = name ? ` ${name}` : '';
   switch (cmd.k) {
     case 'greet': return `Ciao${who}! Sono ${npc}. Scrivimi "${npc} aiuto" per i comandi, o dimmi cosa sistemare.`;
-    case 'help': return 'Comandi: seguimi · fermati · vieni qui · vai al faro/statua/traghetto · teletrasportati da me · vola · atterra · balla · siediti · saluta · metti una panchina qui · ammazzare Roy · uccidimi. Per il resto scrivimi pure: leggo e rispondo io.';
+    case 'help': return 'Comandi: seguimi · fermati · vieni qui · vai al faro/statua/traghetto · teletrasportati da me · vola · atterra · balla · siediti · saluta · metti una panchina qui · prendi lo scooter/la macchina/la barca · ammazzare Roy · uccidimi. Per il resto scrivimi pure: leggo e rispondo io.';
     case 'follow': return `Va bene${who}, ti seguo.`;
     case 'stop': return 'Mi fermo qui.';
     case 'come': return 'Arrivo da te.';
@@ -101,26 +120,48 @@ export function museReply(cmd: MuseCommand, name = '', npc = 'Lisanna'): string 
     case 'place': return `Metto ${cmd.label === 'albero' || cmd.label === 'lampione' || cmd.label === 'tavolo' || cmd.label === 'ombrellone' || cmd.label === 'cestino' ? 'un' : 'una'} ${cmd.label} qui.`;
     case 'remove': return 'Lo rimuovo.';
     case 'hunt': return cmd.target === '__self__' ? 'Va bene, combatto con te.' : `Vado a prendere ${cmd.target}.`;
+    case 'trip': return `Prendo ${NPC_TRIPS[cmd.vehicle].label} e faccio un giro, poi parcheggio e torno a piedi.`;
     case 'unknown': return `Ho letto${who}: lo guardo io e ti rispondo qui appena posso.`;
   }
 }
-export type MuseMode = 'wander' | 'follow' | 'goto' | 'stop' | 'emote' | 'hunt';
+export type MuseMode = 'wander' | 'follow' | 'goto' | 'stop' | 'emote' | 'hunt' | 'trip';
 export class MuseBrain {
   x: number; z: number; heading = 0; speed = 0; fly = false; alt = 0;
-  mode: MuseMode = 'wander'; prey = ''; hp = 100; dead = false; emote: 'wave' | 'dance' | 'sit' | null = null; emoteSeq = 0;
+  mode: MuseMode = 'wander'; prey = ''; hp = 100; dead = false; private deadT = 0; private sinceHurt = Infinity; emote: 'wave' | 'dance' | 'sit' | null = null; emoteSeq = 0;
   private wp: number; private pause = 0; private target: { x: number; z: number } | null = null; private emoteT = 0;
   /** the foot path being followed (nav graph points), and what it was planned for */
   private path: { x: number; z: number }[] = [];
   private pathGoal = ''; private repathT = 0; private blockedT = 0; private blocks = 0; private freeT = 0;
   private progD = Infinity; private progT = 0;
+  /** transport (NPC_TRIPS): the vehicle out now, where it stands, and the trip phase.
+   * 'board' walks to it, 'mount'/'dismount' are the pauses getting on/off, 'ride' drives the loop */
+  vehicle: NpcVehicle | null = null; vehicleX = 0; vehicleZ = 0; vehicleHeading = 0;
+  tripPhase: 'board' | 'mount' | 'ride' | 'dismount' | null = null;
+  private tripWp = 0; private tripT = 0; private trips = 0; private rideSpeed = 0;
+  /** seconds of strolling before the next ride; staggered by start so the four do not all leave together */
+  private nextTripIn: number;
   constructor(private route: [number, number][] = MUSE_WANDER, start = 0) {
     const at = route[start % route.length];
     this.x = at[0]; this.z = at[1]; this.wp = start + 1;
+    this.nextTripIn = 40 + (start % 7) * 25; this.trips = start % 3;
   }
   private clearPath() { this.path = []; this.pathGoal = ''; this.progD = Infinity; this.progT = 0; }
   /** apply a command; `me` is the commanding player's place */
+  /** shot by a player (combat.ts damage): health, death, respawn at her stroll start after 5 s */
+  hurt(dmg: number): boolean {
+    if (this.dead) return false;
+    this.hp = Math.max(0, this.hp - dmg); this.sinceHurt = 0;
+    if (this.hp <= 0) {
+      this.dead = true; this.deadT = 5; this.speed = 0; this.prey = ''; this.emote = null;
+      this.endTrip(true); this.mode = 'stop';
+      return true;
+    }
+    return false;
+  }
   command(cmd: MuseCommand, me: { x: number; z: number }) {
+    if (this.dead) return;
     this.emote = null; this.clearPath(); this.blocks = 0; this.blockedT = 0;
+    if (cmd.k !== 'trip') this.endTrip(true);
     if (cmd.k !== 'hunt') this.prey = '';
     switch (cmd.k) {
       case 'follow': this.mode = 'follow'; break;
@@ -136,7 +177,25 @@ export class MuseBrain {
       case 'emote': this.mode = 'emote'; this.emote = cmd.emote; this.emoteSeq++; this.emoteT = cmd.emote === 'wave' ? 2.5 : 8; this.face(me.x, me.z); break;
       case 'place': case 'remove': this.mode = 'stop'; this.face(me.x, me.z); break;
       case 'hunt': this.mode = 'hunt'; this.prey = cmd.target; this.fly = false; break;
+      case 'trip': this.startTrip(cmd.vehicle); break;
     }
+  }
+  /** seated on/in the vehicle right now (the body is drawn on it, npc.ts) */
+  get seated() { return this.tripPhase === 'mount' || this.tripPhase === 'ride' || this.tripPhase === 'dismount'; }
+  private startTrip(vehicle: NpcVehicle) {
+    const trip = NPC_TRIPS[vehicle];
+    this.vehicle = vehicle; this.tripPhase = 'board'; this.mode = 'trip'; this.fly = false;
+    this.vehicleX = trip.board[0]; this.vehicleZ = trip.board[1];
+    this.vehicleHeading = Math.atan2(-(trip.loop[0][0] - trip.board[0]), -(trip.loop[0][1] - trip.board[1]));
+    this.tripWp = 0; this.rideSpeed = 0; this.clearPath();
+  }
+  /** trip over (parked/moored, back on foot) or interrupted by a command: never left in the water */
+  private endTrip(interrupted = false) {
+    if (!this.vehicle) return;
+    if (interrupted && this.vehicle === 'boat' && this.seated) { this.x = NPC_TRIPS.boat.board[0]; this.z = NPC_TRIPS.boat.board[1]; }
+    this.vehicle = null; this.tripPhase = null; this.rideSpeed = 0;
+    this.nextTripIn = 90 + (this.trips++ % 4) * 30;
+    if (this.mode === 'trip') this.mode = 'wander';
   }
   private face(x: number, z: number) { this.heading = Math.atan2(-(x - this.x), -(z - this.z)); }
   /** is the straight line to (tx, tz) free of walls? sampled with the collider resolver */
@@ -174,23 +233,86 @@ export class MuseBrain {
   step(dt: number, me: { x: number; z: number } | null, prey: { x: number; z: number } | null = null,
     collide?: (x: number, z: number, px: number, pz: number) => [number, number],
     routeTo?: (x: number, z: number, tx: number, tz: number) => { x: number; z: number }[] | null | undefined) {
+    if (this.dead) {
+      this.speed = 0; this.deadT -= dt;
+      if (this.deadT <= 0) {
+        // born again at a random spawn point, like the players (combat.ts SPAWNS), with
+        // whatever she was doing before (hunt, trip, follow, emote) forgotten: she strolls
+        const at = SPAWNS[pickSpawn([])];
+        this.x = at.x; this.z = at.z; this.heading = at.yaw;
+        this.hp = 100; this.dead = false; this.sinceHurt = Infinity;
+        this.mode = 'wander'; this.prey = ''; this.emote = null; this.fly = false; this.alt = 0;
+        this.vehicle = null; this.tripPhase = null; this.rideSpeed = 0; this.nextTripIn = 60;
+        this.clearPath(); this.pause = 2;
+      }
+      return;
+    }
+    this.sinceHurt += dt;
+    if (this.hp < 100 && this.sinceHurt > 5) this.hp = Math.min(100, this.hp + 4 * dt);   // regen, as players (combat.ts)
     this.alt += ((this.fly ? 12 : 0) - this.alt) * Math.min(1, dt * 1.5);
     if (this.emote) { this.emoteT -= dt; if (this.emoteT <= 0) { this.emote = null; this.mode = 'wander'; this.clearPath(); } }
     // never stay inside a building: checked a few times a second, and after teleports
-    if (collide && this.alt < 2) { this.freeT -= dt; if (this.freeT <= 0) { this.freeT = 0.4; this.unstuck(collide); } }
+    if (collide && this.alt < 2 && !this.seated) { this.freeT -= dt; if (this.freeT <= 0) { this.freeT = 0.4; this.unstuck(collide); } }
+    // transport: now and then a stroll turns into a ride (scooter/car round the lungomare,
+    // boat round the harbour), then parked/moored and back on foot where they started
+    if (this.mode === 'wander' && !this.fly) {
+      this.nextTripIn -= dt;
+      if (this.nextTripIn <= 0) this.startTrip((['scooter', 'car', 'boat'] as NpcVehicle[])[this.trips % 3]);
+    }
+    if (this.mode === 'trip' && this.vehicle) {
+      const trip = NPC_TRIPS[this.vehicle];
+      if (this.tripPhase === 'mount' || this.tripPhase === 'dismount') {
+        this.speed = 0; this.x = this.vehicleX; this.z = this.vehicleZ; this.heading = this.vehicleHeading;
+        this.tripT -= dt;
+        if (this.tripT <= 0) {
+          if (this.tripPhase === 'mount') { this.tripPhase = 'ride'; this.tripWp = 0; }
+          else { this.x = trip.board[0] - 2; this.z = trip.board[1]; this.endTrip(); this.pause = 3; }
+        }
+        return;
+      }
+      if (this.tripPhase === 'ride') {
+        const [wx, wz] = trip.loop[this.tripWp % trip.loop.length];
+        const d = Math.hypot(wx - this.vehicleX, wz - this.vehicleZ);
+        const last = this.tripWp >= trip.loop.length - 1;
+        if (d < (last ? 1.2 : 6)) {
+          this.tripWp++;
+          if (this.tripWp >= trip.loop.length) {
+            this.vehicleX = trip.board[0]; this.vehicleZ = trip.board[1];
+            this.tripPhase = 'dismount'; this.tripT = 1.2; this.rideSpeed = 0; this.speed = 0;
+            this.x = this.vehicleX; this.z = this.vehicleZ;
+            return;
+          }
+        } else {
+          const want = Math.atan2(-(wx - this.vehicleX), -(wz - this.vehicleZ));
+          let turn = want - this.vehicleHeading;
+          turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+          this.vehicleHeading += Math.max(-0.9 * dt, Math.min(0.9 * dt, turn));
+          const cruise = (last ? Math.min(trip.pace, Math.max(1.2, d * 0.5)) : trip.pace) * Math.max(0.35, 1 - Math.abs(turn) * 0.55);
+          this.rideSpeed += Math.max(-3 * dt, Math.min(2.2 * dt, cruise - this.rideSpeed));
+          this.speed = this.rideSpeed;
+          const step = Math.min(d, this.rideSpeed * dt);
+          this.vehicleX += -Math.sin(this.vehicleHeading) * step;
+          this.vehicleZ += -Math.cos(this.vehicleHeading) * step;
+          this.x = this.vehicleX; this.z = this.vehicleZ; this.heading = this.vehicleHeading;
+        }
+        return;
+      }
+    }
     let tx: number | null = null, tz = 0, pace = 2.2, keep = 0.6;
     if (this.mode === 'wander') {
       if (this.pause > 0) { this.pause -= dt; this.speed = 0; return; }
       [tx, tz] = this.route[this.wp % this.route.length];
     } else if (this.mode === 'follow' && me) { tx = me.x; tz = me.z; pace = 3.9; keep = 2.2; }
     else if (this.mode === 'goto' && this.target) { tx = this.target.x; tz = this.target.z; pace = 3.9; }
-    else if (this.mode === 'hunt' && prey) { tx = prey.x; tz = prey.z; pace = 5.5; keep = 10; }
+    else if (this.mode === 'hunt' && prey) { tx = prey.x; tz = prey.z; pace = 5.5; keep = 10; if (Math.hypot(tx - this.x, tz - this.z) < 26) this.face(tx, tz); }
+    else if (this.mode === 'trip' && this.vehicle) { tx = this.vehicleX; tz = this.vehicleZ; pace = 3.9; keep = 1.4; }
     if (tx === null) { this.speed = 0; return; }
     const dGoal = Math.hypot(tx - this.x, tz - this.z);
     if (dGoal <= keep) {
       this.speed = 0; this.clearPath(); this.blocks = 0;
       if (this.mode === 'wander') { this.wp++; this.pause = 4; }
       if (this.mode === 'goto') this.mode = 'stop';
+      if (this.mode === 'trip') { this.tripPhase = 'mount'; this.tripT = 1.5; this.x = this.vehicleX; this.z = this.vehicleZ; this.heading = this.vehicleHeading; }
       if (this.mode === 'hunt') this.face(tx, tz);
       return;
     }
@@ -213,6 +335,7 @@ export class MuseBrain {
           this.speed = 0;
           if (this.mode === 'wander') { this.wp++; this.pause = 0.5; this.clearPath(); }
           else if (this.mode === 'goto') this.mode = 'stop';
+          else if (this.mode === 'trip') this.endTrip();
           return;
         }
       }
@@ -227,6 +350,7 @@ export class MuseBrain {
         this.speed = 0; this.clearPath();
         if (this.mode === 'wander') { this.wp++; this.pause = 4; }
         else if (this.mode === 'goto') this.mode = 'stop';
+        else if (this.mode === 'trip') { this.tripPhase = 'mount'; this.tripT = 1.5; }
         return;
       }
     }
@@ -252,6 +376,7 @@ export class MuseBrain {
           this.blocks = 0;
           if (this.mode === 'wander') { this.wp++; this.pause = 2; this.clearPath(); }
           else if (this.mode === 'goto') this.mode = 'stop';
+          else if (this.mode === 'trip') this.endTrip();
         }
       }
     }
@@ -265,6 +390,7 @@ export class MuseBrain {
           this.blocks = 0;
           if (this.mode === 'wander') { this.wp++; this.pause = 2; }
           else if (this.mode === 'goto') this.mode = 'stop';
+          else if (this.mode === 'trip') this.endTrip();
         }
       }
     } else this.blockedT = Math.max(0, this.blockedT - dt * 2);

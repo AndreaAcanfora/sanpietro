@@ -253,7 +253,7 @@ export class ShotFx {
     const f = this.take(this.spare.flash, () => new THREE.Sprite(this.flashMat.clone())) as THREE.Sprite;
     f.position.copy(from);
     (f.material as THREE.SpriteMaterial).rotation = Math.random() * Math.PI;
-    this.add(f, 0.06, (u) => { f.scale.setScalar(0.32 * (1 - u * 0.5)); (f.material as THREE.SpriteMaterial).opacity = 1 - u; }, this.spare.flash);
+    this.add(f, 0.1, (u) => { f.scale.setScalar(0.42 * (1 - u * 0.5)); (f.material as THREE.SpriteMaterial).opacity = 1 - u; }, this.spare.flash);
     if (mine) { this.light.position.copy(from); this.light.intensity = 30; }
     // tracer: a thin streak along the shot, from a little ahead of the muzzle
     const len = from.distanceTo(to);
@@ -261,10 +261,10 @@ export class ShotFx {
       const tr = this.take(this.spare.tracer, () => new THREE.Mesh(this.tracerGeo, this.tracerMat.clone())) as THREE.Mesh;
       tr.position.copy(from).lerp(to, 0.6 / len);
       tr.lookAt(to);
-      this.add(tr, 0.07, (u) => {
+      this.add(tr, 0.13, (u) => {
         const head = Math.min(1, 0.2 + u * 1.4), tail = Math.max(0, u * 1.4 - 0.4);
         tr.position.copy(from).lerp(to, Math.max(0.6 / len, tail));
-        tr.scale.set(0.012, 0.012, Math.max(0.01, (head - tail) * len));
+        tr.scale.set(0.02, 0.02, Math.max(0.01, (head - tail) * len));
         (tr.material as THREE.MeshBasicMaterial).opacity = 0.85 * (1 - u);
       }, this.spare.tracer);
     }

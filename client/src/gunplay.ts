@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Gun, hitPlayer, MAG, MAX_HP, pickSpawn, PROTECT, RANGE, REGEN_DELAY, REGEN_RATE, RESPAWN_DELAY, SPAWNS, type Part, type Target, type WeaponId } from './combat';
+import { damageFor, Gun, hitPlayer, MAG, MAX_HP, pickSpawn, PROTECT, RANGE, REGEN_DELAY, REGEN_RATE, RESPAWN_DELAY, SPAWNS, type Part, type Target, type WeaponId } from './combat';
 import { Mode, type Player } from './player';
 import type { Character } from './character';
 import { pistol, Smg, type GunAudio, type ShotFx } from './weapon';
@@ -54,6 +54,9 @@ export interface GunplayDeps {
   audio: GunAudio;
   /** the other players (players.ts) */
   others: { targets(): (Target & { id: string })[]; name(id: string): string | undefined };
+  /** the companion NPCs (npc.ts): shootable like players, health kept on this client;
+   * hit() applies the damage and says whether she died */
+  npcs?: { targets(): (Target & { id: string; name: string })[]; hit(id: string, dmg: number): boolean };
   /** the server, when there is one */
   net?: {
     id: string;
@@ -273,14 +276,26 @@ export class Gunplay {
       const h = hitPlayer([start.x, start.y, start.z], [dir.x, dir.y, dir.z], t, tg);
       if (h && h.t <= t) { t = h.t; hit = { id: tg.id, part: h.part }; }
     }
+    let npcHit: { id: string; name: string; part: Part } | undefined;
+    for (const tg of this.d.npcs?.targets() ?? []) {
+      const h = hitPlayer([start.x, start.y, start.z], [dir.x, dir.y, dir.z], t, tg);
+      if (h && h.t <= t) { t = h.t; hit = undefined; npcHit = { id: tg.id, name: tg.name, part: h.part }; }
+    }
     const end = start.clone().addScaledVector(dir, t);
     const muzzle = new THREE.Vector3();
     if (!character.muzzle(muzzle)) muzzle.copy(o).add(new THREE.Vector3(0.12, -0.12, 0).applyQuaternion(camera.quaternion)).addScaledVector(dir, 0.4);
-    fx.shot(muzzle, end, hit ? 'player' : w.what && w.what !== 'water' ? 'world' : null, true);
+    fx.shot(muzzle, end, hit || npcHit ? 'player' : w.what && w.what !== 'water' ? 'world' : null, true);
     if (w.what === 'water' && !hit) fx.puff(end, 0xe8f4ff, 0.6);
     const r3 = (v: THREE.Vector3): [number, number, number] => [+v.x.toFixed(2), +v.y.toFixed(2), +v.z.toFixed(2)];
     this.d.net?.shot(r3(muzzle), r3(end), hit, this.gun.weapon);
     if (hit) { this.hitT = 0.25; this.ui.hit.classList.toggle('head', hit.part === 'head'); audio.click('hit', Math.min(0.2, t / 343)); }
+    if (npcHit && this.d.npcs) {
+      this.hitT = 0.25; this.ui.hit.classList.toggle('head', npcHit.part === 'head'); audio.click('hit', Math.min(0.2, t / 343));
+      if (this.d.npcs.hit(npcHit.id, damageFor(npcHit.part, t, this.gun.weapon))) {
+        this.kills++; this.hitT = 0.5; this.ui.hit.classList.add('kill');
+        this.feed(`Hai eliminato ${npcHit.name}${npcHit.part === 'head' ? ' · alla testa' : ''}`, true);
+      }
+    }
   }
 
   // ---------------------------------------------------------------------------------------------- from the server
