@@ -53,10 +53,10 @@ def test_bar_sud_layout():
     assert bar_sud.FPERG_X[0] > -59.0
     # second front tendone smaller, closer to the other, off the planter
     south, north = bar_sud.TENDONI[1], bar_sud.TENDONI[2]
-    # owner photo 2026-12-14: the north front tendone (foreground, lamp
-    # behind it) is closed on both long sides, piazza and lane; the
-    # south one stays open on the lane side
-    assert bar_sud.CLOSED_BOTH_SIDES == ("front_north",)
+    # owner correction 2026-12-14: the north front tendone is closed on
+    # both SHORT ends (photo end + opposite end), long sides unchanged:
+    # piazza closed, lane open
+    assert bar_sud.CLOSED_SHORT_ENDS == ("front_north",)
     assert south[2] - south[1] < north[2] - north[1]
     assert 0.8 < north[1] - south[2] <= 1.2  # lamp gap preserved
     for tx, tz in bar_sud.TABLES_GREY + bar_sud.TABLES_ROUND:
@@ -108,4 +108,4 @@ def test_bar_sud_furniture_is_editable(tmp_path, monkeypatch):
         assert name in roots
     # furniture colliders are the editor's now: only the building footprint
     # and the tendoni structures remain in the model collide list
-    assert len(bar_sud.COLLIDE) <= 21  # building + tendoni posts/screens only
+    assert len(bar_sud.COLLIDE) <= 22  # building + tendoni posts/screens only
