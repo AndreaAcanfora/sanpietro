@@ -365,6 +365,8 @@ export class RemotePlayers {
         const onFeet = !p.fly && (mode === Mode.Ground || mode === Mode.Air) && !emote && !r.dead;
         const turn = onFeet && dt > 0 && Math.hypot(dx, dz) / dt > 0.3 ? legTurn(r.cur.h, Math.atan2(-dx, -dz)) : { legYaw: 0, back: false };
         Object.assign(r.anim.combat, { gun: armed, aim: stance ? 1 : 0, pitch: p.p ?? 0, dead: r.dead, ...turn });
+        // their head up and down with their look (they send the pitch, not where they look sideways)
+        Object.assign(r.anim.look, { yaw: 0, pitch: (p.p ?? 0) * 0.6, w: onFeet ? 1 : 0 });
         const w = cleanWeapon(p.w);
         if (w !== r.weapon) { r.weapon = w; if (w === 'smg') r.smg.equip(); }
         r.gun.visible = (armed || r.dead) && r.weapon === 'pistol';
