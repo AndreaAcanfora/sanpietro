@@ -7,7 +7,8 @@ import { NPC_PERSONAS, type MuseCommand, type NpcPersona } from './musenpc';
  * The nearest available companion comes to stand in front of a player who has never
  * finished it — only while they are free (no race, chat, menu, vehicle…) — explains
  * the real fly command for their platform and offers Avvia / Più tardi. The route is
- * a panoramic loop statue → Piazza Pegli → the old walls → statue, one generous ring
+ * a panoramic loop statue → Piazza Pegli → the elementary school and the old walls →
+ * the lungomare → statue (lengthened at the owner's request, 2026-12-15), one generous ring
  * at a time, 2 minutes from the first ring crossed (not from Avvia), an arrow+distance indicator, a chime and a green flash per
  * ring. Timeout, cancel, death, teleport or leaving never mark it done and never
  * punish: it is simply offered again later, without spam (a stored cooldown).
@@ -21,16 +22,30 @@ import { NPC_PERSONAS, type MuseCommand, type NpcPersona } from './musenpc';
  */
 
 export interface FlyRing { x: number; z: number; alt: number; name: string }
-/** statue → Piazza Pegli → the walls → statue; alt = metres above the ground (clear of the roofs) */
+/**
+ * statue → Piazza Pegli → the elementary school and the walls → the lungomare → statue;
+ * alt = metres above the ground (clear of the roofs). The school ring sits over the
+ * Scuola Primaria in Salita Santa Cristina, along the Castello walls (osm: the large
+ * school footprint at x 3237–3315, z −963…−881); the walls rings follow the Castello
+ * edge west and north to Porta Leone, then the lungomare rings run south down Corso
+ * Cavour back to the statue. About 1.43 km: at the normal fly speed (40 m/s, player.ts)
+ * that is ~36 s of straight flight, ~72 s at half speed, so the 2 minutes from the
+ * first ring stay comfortable for a beginner even with the longer route.
+ */
 export const FLY_RINGS: FlyRing[] = [
   { x: 3404.3, z: -631.5, alt: 38, name: 'la statua' },
   { x: 3348, z: -612, alt: 40, name: 'Piazza della Repubblica' },
   { x: 3296, z: -556, alt: 42, name: 'il centro storico' },
   { x: 3262, z: -468, alt: 44, name: 'verso Piazza Pegli' },
   { x: 3241.5, z: -342.5, alt: 44, name: 'Piazza Pegli' },
-  { x: 3292, z: -418, alt: 44, name: 'le mura' },
-  { x: 3342, z: -498, alt: 42, name: 'le mura' },
-  { x: 3378, z: -572, alt: 40, name: 'verso la statua' },
+  { x: 3212, z: -478, alt: 46, name: 'verso le scuole elementari' },
+  { x: 3172, z: -612, alt: 48, name: 'lungo le mura' },
+  { x: 3188, z: -748, alt: 48, name: 'le mura' },
+  { x: 3228, z: -845, alt: 48, name: 'verso le scuole elementari' },
+  { x: 3274, z: -907, alt: 46, name: 'le scuole elementari' },
+  { x: 3382, z: -880, alt: 44, name: 'le mura (Porta Leone)' },
+  { x: 3505, z: -845, alt: 42, name: 'il lungomare' },
+  { x: 3460, z: -730, alt: 40, name: 'il lungomare' },
   { x: 3404.3, z: -631.5, alt: 38, name: 'la statua' },
 ];
 export const FLY_TIME = 120;          // seconds from the first ring: comfortable for a beginner, not a speed trial
@@ -279,7 +294,7 @@ export class FlyMission {
       `<h3>${name}</h3>` +
       `<p>«Sei pronto a fare la tua <b>prima missione</b>? Vediamo se sai volare!»</p>` +
       `<p>«Prova la modalità volo: premi <b>${cmd}</b>, ${flyControls(this.d.touch, this.d.padConnected())}. ` +
-      `Poi passa dentro i <b>cerchi nel cielo</b>, uno alla volta: dalla statua a Piazza Pegli, sopra le mura e ritorno alla statua. ` +
+      `Poi passa dentro i <b>cerchi nel cielo</b>, uno alla volta: dalla statua a Piazza Pegli, poi sopra le scuole elementari e le mura, lungo il lungomare e ritorno alla statua. ` +
       `Hai <b>2 minuti</b> dal primo cerchio attraversato, senza fretta: la freccia in alto ti dice dov'è il prossimo cerchio.»</p>` +
       `<div class="row"><button data-fly="start">✈ Avvia</button>` +
       `<button data-fly="later" class="later">Più tardi</button></div>`);
@@ -380,7 +395,7 @@ export class FlyMission {
     this.openPanel(
       `<h3>${name}</h3>` +
       `<p>«<b>Complimenti!</b> 🎉 Hai completato la tua prima missione in ${mins}:${String(secs).padStart(2, '0')}: ` +
-      `statua, Piazza Pegli, le mura e ritorno. Ora sai volare davvero!»</p>` +
+      `statua, Piazza Pegli, scuole elementari, mura, lungomare e ritorno. Ora sai volare davvero!»</p>` +
       `<p>«Non te la ripropongo più. Buon volo su Carloforte!»</p>` +
       `<div class="row"><button data-fly="close">Grazie!</button></div>`);
     this.panel.querySelector('[data-fly="close"]')?.addEventListener('click', () => { this.phase = 'idle'; this.leave(); });
