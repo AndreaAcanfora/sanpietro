@@ -1,5 +1,6 @@
 {
   "notes": [
+    "Elicottero: se il pilota si disconnette in volo, torna da solo all'eliporto invece di restare bloccato nel cielo",
     "Prima missione: la compagna più vicina ti insegna a volare, cerchi nel cielo dalla statua a Piazza Pegli e ritorno",
     "Centro storico rifatto dai rilievi PPCS: case singole con altezze e colori veri",
     "NPC sui mezzi: scooter e macchina nel senso di marcia (non più al contrario o in obliquo), ruote che girano e sterzano, frenata con stop e sgommate se inchiodano",

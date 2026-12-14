@@ -394,6 +394,32 @@ racer.ws.close();
   await sleep(400);
   check('lisanna npc-shot hurts the commander', watcher.msgs.some((m) => m.t === 'hp' && m.by === 'lisanna' && m.hp < 100), JSON.stringify(watcher.msgs.filter((m) => m.t === 'hp').pop()));
 }
+// helicopter: a pilot who disconnects mid-flight sends it back to the helipad, not stuck in the sky;
+// landed somewhere else, it stays parked there with no pilot
+{
+  const lastHeli = () => watcher.msgs.filter((m) => m.t === 'heli').pop();
+  const pilot = await open('pilot');
+  await sleep(200);
+  pilot.ws.send(JSON.stringify({ t: 'heli', x: 3263.44, y: 39.32, z: -266.74, yaw: 4.899, pitch: 0, roll: 0, rotor: 1, landed: false, pilot: 'me' }));
+  await sleep(400);
+  check('helicopter airborne state relayed', lastHeli()?.landed === false && !!lastHeli()?.pilot, JSON.stringify(lastHeli()));
+  pilot.ws.close();
+  await sleep(600);
+  const home = lastHeli();
+  check('pilot gone mid-flight: helicopter back at the helipad',
+    home?.x === 3796 && home?.y === 2.95 && home?.z === -835 && home?.landed === true && home?.rotor === 0 && home?.pilot === null,
+    JSON.stringify(home));
+  const late = await open('late');
+  await sleep(400);
+  const served = late.msgs.filter((m) => m.t === 'heli').pop();
+  check('new connection is served the helicopter at the helipad', served?.x === 3796 && served?.landed === true && served?.pilot === null, JSON.stringify(served));
+  late.ws.send(JSON.stringify({ t: 'heli', x: 100, y: 5.55, z: 200, yaw: 1.2, pitch: 0, roll: 0, rotor: 0, landed: true, pilot: 'me' }));
+  await sleep(400);
+  late.ws.close();
+  await sleep(600);
+  const parked = lastHeli();
+  check('pilot gone landed: helicopter stays where it was parked', parked?.x === 100 && parked?.z === 200 && parked?.landed === true && parked?.pilot === null, JSON.stringify(parked));
+}
 for (const c of [adm, v, v2, watcher]) c.ws.close();
 console.log(results.join('\n'));
 process.exit(results.some((x) => x.startsWith('FAIL')) ? 1 : 0);
