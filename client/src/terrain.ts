@@ -8,6 +8,7 @@ import { PAV_CUT_GLSL, pavingCuts } from './cuts';
 import { ASPHALT as SMOOTH, patches, sampleSurface, surfaceGrid, type Surface } from './car/surface';
 import { loadKtx2 } from './gltf';
 import { releaseGeometry } from './release';
+import { RoadMarks } from './roadmarks';
 
 const SKIRT = 6;
 
@@ -79,6 +80,8 @@ interface Loaded {
   tex?: THREE.Texture;
   mask?: THREE.Texture;
   lights?: THREE.Texture;
+  /** the painted lines and the kerbs of its roads (roadmarks.ts), if it has any */
+  marks?: THREE.Mesh[];
   /** what the ground is (car/surface.ts), read from the mask the first time a car asks; null: it could not be read */
   surface?: Uint8Array | null;
   state: 'loading' | 'ready';
@@ -292,6 +295,8 @@ export class Terrain {
   private inflight = 0;
   private lit = new Set<string>();
   private crossings: Crossing[] = [];
+  /** the provincial roads' painted lines, by tile */
+  readonly marks = new RoadMarks();
   private black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
   night = { value: 0 };
   private anisotropy: number;
@@ -322,6 +327,7 @@ export class Terrain {
     try {
       this.crossings = (await fetchJSON<{ crossings: Crossing[] }>(worldUrl(BASE + 'roads.json'), { cache: 'no-cache' })).crossings ?? [];
     } catch { /* no road corrections: fine */ }
+    await this.marks.init();
     const farLights = await this.texLoader.loadAsync(worldUrl(BASE + 'far_lights.png')).catch(() => this.black);
     const f = this.world.far;
     this.farHeights = await loadHeights('far.bin');
@@ -660,6 +666,14 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
       this.group.add(entry.mesh);
       entry.state = 'ready';
       this.setMask(info, true);
+      // the road lines, once the ground they lie on is there
+      if (this.marks.has(key)) {
+        this.marks.load(key).then((ms) => {
+          if (this.tiles.get(key) !== entry) { for (const m of ms) m.geometry.dispose(); return; }
+          entry.marks = ms;
+          for (const m of ms) { m.visible = entry.stride <= 2; this.group.add(m); }   // the coarser levels lie under them
+        });
+      }
     } catch (e) {
       console.warn('tile', key, e);
       this.tiles.delete(key);
@@ -674,6 +688,7 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
     t.mesh.geometry = gridGeometry(t.heights, this.world.n, this.world.n, this.world.tile / (this.world.n - 1), stride);
     releaseGeometry(t.mesh);   // rebuilt from the heights, never read: the copy goes once on the card (release.ts)
     t.stride = stride;
+    for (const m of t.marks ?? []) m.visible = stride <= 2;
   }
 
   private drop(key: string, t: Loaded) {
@@ -682,6 +697,7 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
       t.mesh.geometry.dispose();
       (t.mesh.material as THREE.Material).dispose();
     }
+    for (const m of t.marks ?? []) { this.group.remove(m); m.geometry.dispose(); }
     t.tex?.dispose();
     t.mask?.dispose();
     t.lights?.dispose();

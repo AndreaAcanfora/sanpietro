@@ -103,7 +103,7 @@ export class Colliders {
         for (const s of this.grid.get(`${i},${j}`) ?? []) {
           if (seen.has(s)) continue;
           seen.add(s);
-          if (feet >= s.top - 0.32) continue;   // a kerb or low wall the wheels climb (the dam's muretto)
+          if (feet >= s.top - 0.05) continue;
           if (s.bottom !== undefined && feet + HEADROOM <= s.bottom) continue;
           const px = x + dx, pz = z + dz;
           let nx: number, nz: number, d: number, min: number;

@@ -73,17 +73,15 @@ describe('dam / port decks', () => {
     expect(c.resolve(0.1, 0, DAM_TOP, 0.3, -0.31, 0)[0]).toBeCloseTo(0.1);   // stepped over
     expect(c.resolve(3.1, 0, DAM_TOP, 0.3, 2.69, 0)[0]).toBeCloseTo(3.1);    // crossed at the junction
     expect(c.resolve(3.1, 0, 1.3, 0.3, 2.69, 0)[0]).toBeCloseTo(2.7);       // still stops a quay walker
-    expect(c.push(0, 0, DAM_TOP, 0.9)).toBeNull();                          // car over the muretto
-    expect(c.push(3.4, 0, 1.3, 0.9)).not.toBeNull();                          // car stopped at the quay edge
+    expect(c.push(0, 0, DAM_TOP + 0.35, 0.9)).toBeNull();                   // car over the muretto (push is called at y+0.35, car/physics.ts)
+    expect(c.push(3.4, 0, 1.3 + 0.35, 0.9)).not.toBeNull();                   // car stopped at the quay edge
   });
 
-  it('helipad sits on the dam road just east of the junction spur, at dam height', () => {
+  it('helipad sits at the dam junction spur (Eliporto d\'emergenza), at dam height', () => {
     expect(HELIPAD.y).toBe(DAM_TOP);
-    // distance from the SP103 axis segment east of the junction
-    const [x0, z0] = DAM_AXIS[7], [x1, z1] = DAM_AXIS[8];
-    const t = ((HELIPAD.x - x0) * (x1 - x0) + (HELIPAD.z - z0) * (z1 - z0)) / ((x1 - x0) ** 2 + (z1 - z0) ** 2);
-    const d = Math.hypot(HELIPAD.x - (x0 + (x1 - x0) * t), HELIPAD.z - (z0 + (z1 - z0) * t));
-    expect(d).toBeLessThan(2);
-    expect(t).toBeGreaterThan(0); expect(t).toBeLessThan(1);
+    // Andrea's OSM emergency-helipad spot: at the junction where the spur leaves
+    // the SP103 dam road (Danilo's H symbol), a few metres from the axis centreline
+    const [jx, jz] = DAM_AXIS[7];
+    expect(Math.hypot(HELIPAD.x - jx, HELIPAD.z - jz)).toBeLessThan(6);
   });
 });

@@ -894,7 +894,7 @@ async function main() {
     blocked: () => editor.active || !menu.hidden || !!editor.carryInfo() || bigmap.isOpen || driving.busy });
   { const c = Math.cos(HELIPAD.yaw), sn = Math.sin(HELIPAD.yaw), h = 3.8;
     const ring = [[-h,-h],[h,-h],[h,h],[-h,h]].map(([dx, dz]) => [HELIPAD.x + dx * c - dz * sn, HELIPAD.z + dx * sn + dz * c] as [number, number]);
-    terrain.decks.set('eliporto-diga', [{ ring, y: HELIPAD.y, ceiling: false, stepUp: 1.35, driveStep: true }]); }
+    terrain.decks.set('eliporto-emergenza', [{ ring, y: HELIPAD.y, ceiling: false, stepUp: 1.35, driveStep: true }]); }   // deck inside the ~8 m paved dam arm
   // Via Caprera 51a: F by the doors enters Danilo's room, F by its door leaves (interior.ts)
   const interior = new CapreraInterior({ player, models: community, scene, touch, terrain, character,
     outside: () => [terrain.group, buildings, walls.group, trees.group, heroes.group, propInstances.group, islandLamps.group, fleet.group] });
@@ -1518,6 +1518,13 @@ async function main() {
     player.update(dt);
     interior.update();
     heli?.update(dt);
+    if (heli) companions.forEach((c, i) => {
+      if (c.brain.mode === 'passenger' && heli.busy) {
+        const seat = heli.seatWorld(i + 1);
+        c.brain.x = seat.x; c.brain.z = seat.z; c.brain.heading = heli.state.yaw;
+        c.brain.alt = Math.max(0, seat.y - terrain.heightAt(seat.x, seat.z));
+      }
+    });
     driving.update(dt);
     nav?.update(dt, t);
     character.update(dt);
@@ -1694,7 +1701,7 @@ async function main() {
     readyToEnter();
   }
   frame();
-  (window as unknown as { __game: unknown }).__game = { post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, warmup, fleet, drive: driving, boatDrive, gozzo, editor, drivable, gamepads, navigator: nav, bigmap, npcs, muse, companions, museCommand: (t: string) => { const a = addressedToNpc(t); museDo(parseMuseCommand(a?.rest ?? t), { x: player.pos.x, z: player.pos.z }, 'Andrea', true, a?.id ?? 'lisanna', sync?.id ?? 'local'); }, race };
+  (window as unknown as { __game: unknown }).__game = { post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, warmup, fleet, drive: driving, boatDrive, gozzo, editor, drivable, gamepads, navigator: nav, bigmap, npcs, muse, companions, museCommand: (t: string) => { const a = addressedToNpc(t); museDo(parseMuseCommand(a?.rest ?? t), { x: player.pos.x, z: player.pos.z }, 'Andrea', true, a?.id ?? 'lisanna', sync?.id ?? 'local'); }, race, heli };
 }
 
 main().catch((e) => {
