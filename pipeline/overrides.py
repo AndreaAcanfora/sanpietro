@@ -9,8 +9,12 @@ Shared by the pipeline and the MCP server.
 
 Every correction or model must cite its sources. Allowed sources are open-licence photos
 (Wikimedia Commons, Mapillary, Panoramax), contributors' own photos, an on-site survey, and
-the open datasets already in the pipeline. Google Maps / Street View / Earth and other
-proprietary imagery are refused: their terms forbid deriving models from them.
+the open datasets already in the pipeline. The Carloforte PPCS (``ppcs:``, facts and surveyed
+measurements with citation, never its drawings as textures), the Catalogo generale dei beni
+culturali (``catalogo:``, metadata CC BY 4.0) and Universita di Cagliari research pages
+(``unica:``, measurements with citation) are allowed on the same terms (issue #261).
+Google Maps / Street View / Earth and other proprietary imagery are refused: their terms
+forbid deriving models from them.
 """
 from __future__ import annotations
 
@@ -35,7 +39,8 @@ BIKE_CLASSES = ("scooter", "moto")
 RACE_CLASSES = ("sportiva",)
 VEHICLES = CAR_CLASSES + BIKE_CLASSES + RACE_CLASSES
 
-SOURCE_PREFIXES = ("commons:", "mapillary:", "panoramax:", "own:", "survey:", "osm:", "lidar:", "ortho:", "dbgt:", "ppr:")
+SOURCE_PREFIXES = ("commons:", "mapillary:", "panoramax:", "own:", "survey:", "osm:", "lidar:", "ortho:", "dbgt:", "ppr:",
+                   "ppcs:", "catalogo:", "unica:")
 FORBIDDEN = re.compile(r"google|goo\.gl|gstatic|streetview|street view|apple\.com/maps|bing\.com/maps|yandex", re.I)
 HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 OK_LICENCES = {"CC0", "CC0 1.0", "PUBLIC DOMAIN", "CC BY 2.0", "CC BY 3.0", "CC BY 4.0", "CC BY-SA 2.0", "CC BY-SA 2.5",
