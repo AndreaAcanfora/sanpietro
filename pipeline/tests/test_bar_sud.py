@@ -26,7 +26,7 @@ def test_bar_sud_builds_and_validates(tmp_path, monkeypatch):
     import trimesh
     scene = trimesh.load(glb)
     materials = {g.visual.material.name for g in scene.geometry.values()}
-    assert {"sud_facade", "sud_frame", "sud_louvre", "sud_screen", "sud_menu"} <= materials
+    assert {"sud_facade", "sud_frame", "sud_louvre", "sud_screen", "sud_menu", "sud_ground"} <= materials
 
 
 def test_bar_sud_layout():
@@ -60,6 +60,14 @@ def test_bar_sud_layout():
         assert bar_sud.ATT_X[0] < tx < bar_sud.ATT_X[1]
     # owner 2026-12-14: left/south wall is a party wall, attached neighbour,
     # that facade is not visible; right/north facade is the one to fix
+    # owner photos 2026-12-14: right wall, two first-floor balconies the
+    # first much larger, no window at the start (corner lantern only),
+    # two ground doors
+    assert len(bar_sud.RIGHT_BALCONIES) == 2
+    assert bar_sud.RIGHT_BALCONIES[0][1] > 1.8 * bar_sud.RIGHT_BALCONIES[1][1]
+    assert bar_sud.RIGHT_BALCONIES[0][0] - bar_sud.RIGHT_BALCONIES[0][1] / 2 > 9.0
+    assert len(bar_sud.RIGHT_DOORS) == 2
+    assert bar_sud.RIGHT_CORNER_LAMP_D < 3.0
     assert bar_sud.PARTY_EDGE == (bar_sud.FOOT[7], bar_sud.FOOT[0])
     assert len(bar_sud.BAYS_X) == 4
     assert len(bar_sud.FLOORS) == 2

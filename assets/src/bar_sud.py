@@ -18,7 +18,9 @@ two round pale-wood tables with white chairs, rattan chairs in the north bay,
 two pyramid glass patio heaters, wine barrels, wire high stools, stacked-stone
 planters with poinsettia, A-board menus (tagliere / tonno locale / pesce,
 prices legible in the video), ornate piazza lamp inside the pergola.
-Facade sampled #cf9b8d in overcast light -> albedo #e2ac99; screen #c9b995;
+Right wall from owner's photos 2026-12-14: blank first-floor start with
+corner lantern, two balconies (first much larger), two ground doors,
+darker red textured ground floor front and side. Facade sampled #cf9b8d in overcast light -> albedo #e2ac99; screen #c9b995;
 frame #4a3a32. No faces or plates are modelled. Same local frame as
 pizzeria_partenope / bar_napoleone_palazzo (origin 3429.2,-721, yaw 1.23;
 x south->north, z out to the harbour): the palazzo front is at z=-9, south of
@@ -76,6 +78,13 @@ TENDONI = [
     ("front_north", FPERG_UNITS[1][0], FPERG_UNITS[1][1], FPERG_Z[0], FPERG_Z[1], 2),
 ]
 PERG_X = ATT_X
+# Right/north wall from owner's photos 2026-12-14 (d = metres from the
+# harbour-front corner along FOOT[1]->FOOT[2], wall 21.5 m): no window at
+# the start of the first floor, just the corner lantern; two first-floor
+# balconies, the first much larger; two ground-floor doors.
+RIGHT_BALCONIES = [(12.5, 5.2), (19.0, 2.6)]   # (centre d, width)
+RIGHT_DOORS = [11.5, 19.3]
+RIGHT_CORNER_LAMP_D = 1.6
 TABLES_GREY = [(-52.3, -7.4), (-50.1, -7.4), (-47.9, -7.4), (-52.3, -5.4)]
 TABLES_ROUND = [(-51.2, -6.4), (-48.9, -6.4)]
 # Original generated building footprint (published collide polygon, world
@@ -165,6 +174,28 @@ def brick_texture():
     return im
 
 
+def ground_texture():
+    """Rough darker red render of the ground floor (owner photos
+    2026-12-14): coarse stippled plaster, deeper than the salmon above."""
+    rng = np.random.default_rng(11)
+    a = np.zeros((256, 256, 3), float); a[:] = (206, 116, 92)
+    a += rng.normal(0, 16, a.shape)
+    a[::3, ::3] *= 0.88; a[1::4, 2::5] *= 1.10
+    return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+
+
+def tile_texture():
+    """Patterned cement tiles closing the ground openings (photos)."""
+    im = Image.new("RGB", (256, 256), (214, 206, 192)); d = ImageDraw.Draw(im)
+    for r in range(4):
+        for c in range(4):
+            x, y = c * 64, r * 64
+            d.rectangle([x, y, x + 63, y + 63], outline=(120, 112, 100), width=3)
+            d.ellipse([x + 14, y + 14, x + 50, y + 50], outline=(96, 96, 104), width=5)
+            d.rectangle([x + 26, y + 26, x + 38, y + 38], fill=(140, 124, 108))
+    return im
+
+
 def screen_texture():
     rng = np.random.default_rng(3)
     a = np.zeros((256, 256, 3), np.uint8)
@@ -207,6 +238,9 @@ def build() -> Builder:
     steel = M("sud_steel", "#b9bec2", 0.35, 0.65)
     black = M("sud_black", "#26262a", 0.7)
     brick = TM("sud_brick", brick_texture(), 0.95)
+    ground = TM("sud_ground", ground_texture(), 1.0)
+    tiles = TM("sud_tiles", tile_texture(), 0.85)
+    utility = M("sud_utility", "#8f8d84", 0.7, 0.25)
     roof_tex = TM("sud_roof", P.roof_texture(), 0.9)
     menu = TM("sud_menu", menu_texture(), 0.8)
     poster = TM("sud_poster", poster_texture(), 0.8)
@@ -381,70 +415,149 @@ def build() -> Builder:
     for fi, cy in enumerate(FLOORS):
         for bi, cx in enumerate(BAYS_X):
             window_front(cx, cy, states[fi][bi], balcony=(fi == 0))
-    # side wall windows: north/right edge FOOT[1]->FOOT[2] only; the
-    # left/south party wall FOOT[7]->FOOT[0] is attached and hidden
-    for a, b, dists in ((FOOT[1], FOOT[2], (3.5, 9.5)),):
-        u, n, _ln = edge_frame(a, b)
-        yaw = math.atan2(-u[1], u[0])
-        for cy in FLOORS:
-            for d in dists:
-                cx, cz = a[0] + u[0] * d + n[0] * 0.06, a[1] + u[1] * d + n[1] * 0.06
-                bx_final(trim, cx, cy + 1.0, cz, 1.3, 0.15, 0.18, yaw=yaw)
-                bx_final(dark, cx, cy, cz, 1.1, 1.9, 0.1, yaw=yaw)
-                gx, gz = cx + n[0] * 0.04, cz + n[1] * 0.04
-                bx_final(glass, gx, cy, gz, 0.95, 1.75, 0.05, yaw=yaw)
-                for sgn in (-1, 1):
-                    hx = cx + u[0] * 0.85 * sgn + n[0] * 0.06
-                    hz = cz + u[1] * 0.85 * sgn + n[1] * 0.06
-                    bx_final(shutter, hx, cy, hz, 0.55, 1.9, 0.05, yaw=yaw)
-                    for k in range(12):                     # louvre slats
-                        bx_final(shutter_d, hx, cy - 0.8 + k * 0.145, hz,
-                                 0.46, 0.05, 0.07, yaw=yaw)
-
-    # Right facade from the owner's photo (2026-12-14): the north wall
-    # along Via Garibaldi -- cream string courses already wrap it above;
-    # a white-railed balcony on the first floor, two ornate wall lanterns
-    # and the black cable conduit dropping at the corner.
+    # Right/north wall rebuilt from the owner's three photos 2026-12-14.
+    # d runs from the harbour-front corner (FOOT[1]) west along Via
+    # Garibaldi. Ground floor: rough darker red render (also on the
+    # front, below), utility boxes and cables at the corner, a small
+    # grilled vent, then two doors with a dark window and a tiled
+    # opening between them. First floor: NO window at the start -- just
+    # the ornate corner lantern on the blank wall -- then two balconies,
+    # the first much larger (5.2 m, AC unit on it), a small louvred vent
+    # between them. Upper floor: three small shuttered windows and a
+    # balcony over the smaller first-floor one, recessed panel beside it.
     _a, _b = FOOT[1], FOOT[2]
     _u, _n, _ln = edge_frame(_a, _b)
     _yaw = math.atan2(-_u[1], _u[0])
     def _side(d, out):
         return (_a[0] + _u[0] * d + _n[0] * out, _a[1] + _u[1] * d + _n[1] * out)
-    _bx, _bz = _side(9.5, 0.45)                       # balcony slab + corbels
-    bx_final(trim, _bx, FLOORS[0] - 1.12, _bz, 1.9, 0.12, 0.9, yaw=_yaw)
-    for _dx in (-0.7, 0, 0.7):
-        _cx, _cz = _side(9.5 + _dx, 0.3)
-        bx_final(trim, _cx, FLOORS[0] - 1.28, _cz, 0.16, 0.22, 0.5, yaw=_yaw)
-    for k in range(13):                               # white railing bars
-        _cx, _cz = _side(9.5 - 0.84 + k * 0.14, 0.85)
-        bx_final(trim, _cx, FLOORS[0] - 0.62, _cz, 0.03, 0.92, 0.03, yaw=_yaw)
-    _rx, _rz = _side(9.5, 0.85)
-    bx_final(trim, _rx, FLOORS[0] - 0.15, _rz, 1.9, 0.06, 0.07, yaw=_yaw)
-    for _d in (2.2, 6.5):                             # wall lanterns
-        _lx, _lz = _side(_d, 0.55)
-        _wx, _wz = _side(_d, 0.05)
-        _arm = tube([(_wx, 3.9, _wz), (_lx, 4.05, _lz)], 0.025, 6)
-        add_final(dark, _arm)
-        _cap = lathe([(0.02, 0.22), (0.2, 0.05), (0.23, 0.0)], seg=12, cap_top=False, cap_bottom=False)
-        _cap.apply_translation((_lx, 3.98, _lz))
-        add_final(dark, _cap)
-        _bulb = trimesh.creation.icosphere(subdivisions=1, radius=0.11)
-        _bulb.apply_translation((_lx, 3.84, _lz))
-        add_final(led_warm, _bulb)
-    # black cable: along the wall under the string course, dropping at the corner
-    _cpts = []
-    for _d, _y in ((0.4, 3.55), (3.0, 3.45), (6.0, 3.5), (9.0, 3.45)):
-        _cx, _cz = _side(_d, 0.12)
-        _cpts.append((_cx, _y, _cz))
-    add_final(dark, tube(_cpts, 0.03, 6))
-    _dx, _dz = _side(0.4, 0.12)
-    add_final(dark, tube([(_dx, 3.55, _dz), (_dx, 0.4, _dz)], 0.03, 6))
+    def _sbx(mat_name, d, cy, out, sx, sy, sz):
+        cx, cz = _side(d, out)
+        bx_final(mat_name, cx, cy, cz, sx, sy, sz, yaw=_yaw)
+    # darker red textured ground band, corner to west end
+    _g0, _g1 = _side(0, 0.055), _side(_ln, 0.055)
+    quad_final(ground, (_g0[0], -0.4, _g0[1]), (_g1[0], -0.4, _g1[1]),
+               (_g1[0], 3.62, _g1[1]), (_g0[0], 3.62, _g0[1]),
+               uv=((0, 0), (_ln / 1.4, 0), (_ln / 1.4, 2.9), (0, 2.9)))
+    def _shutters(d, cy, w, h, state):
+        if state == "closed":
+            for sgn in (-1, 1):
+                _sbx(shutter, d + sgn * w / 4, cy, 0.16, w / 2, h, 0.05)
+                for k in range(max(6, int(h / 0.16))):
+                    _sbx(shutter_d, d + sgn * w / 4, cy - h / 2 + 0.12 + k * 0.16,
+                         0.19, w / 2 - 0.08, 0.05, 0.06)
+        else:  # open flat against the wall / half
+            sides = (-1, 1) if state == "open" else (1,)
+            if state == "half":
+                _sbx(shutter, d - w / 4, cy, 0.16, w / 2, h, 0.05)
+            for sgn in sides:
+                _sbx(shutter, d + sgn * (w / 2 + w / 4 + 0.04), cy, 0.1, w / 2, h, 0.05)
+                for k in range(max(6, int(h / 0.16))):
+                    _sbx(shutter_d, d + sgn * (w / 2 + w / 4 + 0.04),
+                         cy - h / 2 + 0.12 + k * 0.16, 0.13, w / 2 - 0.08, 0.05, 0.06)
+    def _opening(d, cy, w, h, state):
+        _sbx(trim, d, cy + h / 2 + 0.08, 0.09, w + 0.3, 0.15, 0.18)
+        _sbx(trim, d, cy - h / 2 - 0.06, 0.11, w + 0.34, 0.12, 0.26)
+        _sbx(dark, d, cy, 0.06, w, h, 0.1)
+        _sbx(glass, d, cy, 0.11, w - 0.16, h - 0.16, 0.04)
+        _sbx(trim, d, cy, 0.14, 0.06, h - 0.16, 0.05)
+        _shutters(d, cy, w, h, state)
+    def _balcony(d, cy, width, state, ac=False):
+        _opening(d, cy, 1.15, 2.0, state)
+        by = cy - 1.12
+        _sbx(trim, d, by, 0.5, width, 0.13, 1.0)
+        ncor = max(3, int(width / 1.3) + 1)
+        for k in range(ncor):
+            _sbx(trim, d - width / 2 + 0.35 + k * (width - 0.7) / (ncor - 1),
+                 by - 0.18, 0.34, 0.18, 0.26, 0.55)
+        nb = int(width / 0.15)
+        for k in range(nb + 1):
+            _sbx(trim, d - width / 2 + 0.06 + k * (width - 0.12) / nb,
+                 by + 0.5, 0.96, 0.028, 0.92, 0.028)
+        _sbx(trim, d, by + 0.97, 0.96, width, 0.06, 0.07)
+        for sgn in (-1, 1):
+            for k in range(6):
+                _sbx(trim, d + sgn * (width / 2 - 0.03), by + 0.5,
+                     0.14 + k * 0.165, 0.028, 0.92, 0.028)
+            _sbx(trim, d + sgn * (width / 2 - 0.03), by + 0.97, 0.55, 0.06, 0.06, 0.9)
+        if ac:  # AC unit at the east end of the big balcony (photo)
+            _sbx(white_chair, d - width / 2 + 0.55, by + 0.36, 0.42, 0.8, 0.6, 0.32)
+            _sbx(dark, d - width / 2 + 0.55, by + 0.36, 0.59, 0.66, 0.46, 0.02)
+    # first floor: the two balconies only, nothing before the big one
+    _balcony(RIGHT_BALCONIES[0][0], FLOORS[0], RIGHT_BALCONIES[0][1], "closed", ac=True)
+    _balcony(RIGHT_BALCONIES[1][0], FLOORS[0], RIGHT_BALCONIES[1][1], "closed")
+    _sbx(trim, 16.35, 5.75, 0.09, 0.62, 0.72, 0.14)      # small louvred vent
+    for k in range(5):
+        _sbx(shutter_d, 16.35, 5.5 + k * 0.13, 0.15, 0.48, 0.06, 0.06)
+    # upper floor: small windows + balcony over the smaller one + panel
+    _opening(3.4, 8.75, 0.95, 1.05, "open")
+    _sbx(M("sud_cloth", "#3d9e4d", 0.9), 3.62, 8.28, 0.2, 0.42, 0.55, 0.03)  # green cloth
+    _opening(10.6, 8.7, 0.8, 0.95, "closed")
+    _opening(15.9, 8.7, 0.7, 0.85, "half")
+    _balcony(19.0, FLOORS[1], 2.6, "half")
+    for _pd, _pw, _ph, _py in ((20.95, 1.0, 2.3, 8.5),):  # recessed panel
+        _sbx(trim, _pd, _py + _ph / 2, 0.07, _pw, 0.09, 0.1)
+        _sbx(trim, _pd, _py - _ph / 2, 0.07, _pw, 0.09, 0.1)
+        _sbx(trim, _pd - _pw / 2, _py, 0.07, 0.09, _ph, 0.1)
+        _sbx(trim, _pd + _pw / 2, _py, 0.07, 0.09, _ph, 0.1)
+    # corner lantern on the blank first-floor wall (no window there)
+    _lx, _lz = _side(RIGHT_CORNER_LAMP_D, 0.62)
+    _wx, _wz = _side(RIGHT_CORNER_LAMP_D, 0.05)
+    add_final(dark, tube([(_wx, 5.15, _wz), (_wx, 5.75, _wz),
+                          ((_wx + _lx) / 2, 5.95, (_wz + _lz) / 2), (_lx, 5.9, _lz)], 0.03, 6))
+    _cap = lathe([(0.02, 0.3), (0.27, 0.07), (0.31, 0.0)], seg=12, cap_top=False, cap_bottom=False)
+    _cap.apply_translation((_lx, 5.62, _lz)); add_final(dark, _cap)
+    _bulb = trimesh.creation.icosphere(subdivisions=1, radius=0.15)
+    _bulb.apply_translation((_lx, 5.42, _lz)); add_final(led_warm, _bulb)
+    _sbx(dark, RIGHT_CORNER_LAMP_D + 0.75, 4.35, 0.18, 0.34, 0.14, 0.22)  # camera
+    _sbx(trim, 1.15, 3.15, 0.09, 0.85, 0.5, 0.06)                          # street plaque
+    # ground doors and openings
+    def _door(d, kind):
+        _sbx(trim, d, 1.28, 0.08, 1.24, 2.62, 0.14)
+        if kind == "grille":
+            _sbx(dark, d, 1.28, 0.13, 1.02, 2.44, 0.06)
+            for k in range(5):
+                _sbx(steel, d - 0.4 + k * 0.2, 1.62, 0.18, 0.035, 1.65, 0.035)
+            for k in range(7):
+                _sbx(steel, d, 0.9 + k * 0.24, 0.18, 0.92, 0.035, 0.035)
+            _sbx(white_chair, d, 0.38, 0.16, 1.0, 0.72, 0.05)
+        else:  # tiled lower leaf, glazed upper (photo)
+            _sbx(tiles, d, 0.85, 0.14, 1.0, 1.66, 0.05)
+            _sbx(glass, d, 2.08, 0.14, 1.0, 0.78, 0.05)
+            _sbx(frame, d, 1.68, 0.17, 1.04, 0.09, 0.06)
+        _sbx(steel, d + 0.42, 1.15, 0.22, 0.05, 0.34, 0.05)
+    _door(RIGHT_DOORS[0], "grille")
+    _door(RIGHT_DOORS[1], "tiles")
+    _sbx(trim, 15.1, 1.5, 0.08, 1.3, 2.2, 0.14)          # dark ground window
+    _sbx(glass, 15.1, 1.5, 0.14, 1.08, 1.98, 0.05)
+    _sbx(trim, 17.35, 1.42, 0.08, 1.06, 2.36, 0.14)      # tiled opening
+    _sbx(tiles, 17.35, 1.05, 0.14, 0.86, 1.6, 0.05)
+    _sbx(glass, 17.35, 2.28, 0.14, 0.86, 0.62, 0.05)
+    _sbx(dark, 6.6, 1.55, 0.1, 1.0, 1.15, 0.12)          # grilled vent / AC grille
+    for k in range(6):
+        _sbx(steel, 6.6, 1.12 + k * 0.17, 0.17, 0.88, 0.04, 0.04)
+    # utility boxes, pipes and cables at the corner (no graffiti text)
+    _sbx(utility, 2.7, 1.05, 0.34, 1.15, 2.1, 0.55)
+    _sbx(utility, 2.7, 2.38, 0.26, 0.8, 0.55, 0.4)
+    _sbx(white_chair, 4.35, 0.95, 0.3, 0.95, 1.9, 0.48)
+    _sbx(white_chair, 0.85, 0.72, 0.26, 0.62, 1.44, 0.42)
+    for _pd in (0.35, 0.55, 3.55, 10.25):                # downpipes / conduits
+        _px, _pz = _side(_pd, 0.14)
+        add_final(utility if _pd > 3 else dark,
+                  tube([(_px, 0.1, _pz), (_px, 10.2 if _pd == 10.25 else 3.7, _pz)], 0.055, 8))
+    for _cy in (3.42, 3.28):                             # cables under the course
+        _pts = []
+        for _d in (0.3, 4.0, 8.0, 12.0, 16.0, 20.5):
+            _cx, _cz = _side(_d, 0.13)
+            _pts.append((_cx, _cy - 0.05 * math.sin(_d), _cz))
+        add_final(dark, tube(_pts, 0.028, 6))
 
     # ------------------------------------------------------------ ground-floor bar
     # No separate ground-floor band: a pink box here stayed unmapped with
     # the body (pink parts skip the facade mapping) and stood proud of
     # the attached tendone's north end as a beige slab (owner photo).
     # The facade skin behind carries the ground floor.
+    # darker red textured ground floor on the front too (owner 2026-12-14)
+    bx(ground, -56.5, 1.62, FRONT_Z + 0.045, 19.0, 4.05, 0.03, tile=1.4)
     # wide glazed openings + door, warm interior, posters, fairy lights
     for cx, w in ((-62.8, 3.4), (-58.2, 3.4), (-49.0, 3.2)):
         bx(dark, cx, 1.65, FRONT_Z + 0.16, w, 3.1, 0.1)
@@ -762,6 +875,9 @@ META = {
                  "attached coffee pergola, clear pedestrian lane, two front tendoni in front "
                  "of the planter row with louvres/LED/screens, planters, "
                  "menu boards, stone stacks; colours sampled after HLG tonemapping"},
+        {"photo": "survey:photos by the repository owner, right wall of the bar, 14 December 2026",
+         "note": "blank first-floor start with corner lantern, two balconies the first "
+                 "much larger, two ground doors, darker red textured ground floor"},
         {"photo": "ortho:Regione Sardegna, volo costa 2022",
          "note": "footprint and pergola position south of Via Garibaldi"}],
     "license": "CC BY-SA 4.0",
