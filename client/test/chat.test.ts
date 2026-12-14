@@ -1,25 +1,32 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { Chat } from '../src/chat';
+import { Chat, bubbleLines, bubbleSeconds, HISTORY_MAX } from '../src/chat';
 
 // Chat builds its elements in the page: a page with just enough of it
 class FakeEl {
-  id = ''; className = ''; textContent = ''; hidden = false; focused = false;
-  children: FakeEl[] = [];
+  id = ''; className = ''; textContent = ''; hidden = false; focused = false; title = '';
+  style: Record<string, string> = {};
+  scrollTop = 0; scrollHeight = 1000; clientHeight = 200;
+  children: FakeEl[] = []; parent?: FakeEl;
   listeners = new Map<string, ((e: never) => void)[]>();
-  classList = { add: () => {} };
-  append(...els: (FakeEl | string)[]) { for (const e of els) if (e instanceof FakeEl) this.children.push(e); }
-  appendChild(e: FakeEl) { this.children.push(e); return e; }
+  classes = new Set<string>();
+  classList = { add: (c: string) => this.classes.add(c), remove: (c: string) => this.classes.delete(c) };
+  append(...els: (FakeEl | string)[]) { for (const e of els) if (e instanceof FakeEl) { e.parent = this; this.children.push(e); } }
+  appendChild(e: FakeEl) { e.parent = this; this.children.push(e); return e; }
   addEventListener(t: string, f: (e: never) => void) { this.listeners.set(t, [...(this.listeners.get(t) ?? []), f]); }
   focus() { this.focused = true; }
   blur() { this.focused = false; }
   get firstChild() { return this.children[0]; }
-  remove() {}
+  remove() { if (this.parent) this.parent.children = this.parent.children.filter((c) => c !== this); }
+  contains(e: unknown): boolean { return e === this || this.children.some((c) => c.contains(e)); }
+  find(id: string): FakeEl | undefined {
+    return this.id === id ? this : this.children.map((c) => c.find(id)).find(Boolean);
+  }
 }
 class FakeInput extends FakeEl { value = ''; maxLength = 0; placeholder = ''; }
 
-let body: FakeEl, keyHandlers: ((e: never) => void)[], mouseHandlers: ((e: never) => void)[], events: string[];
+let body: FakeEl, keyHandlers: ((e: never) => void)[], mouseHandlers: ((e: never) => void)[], wheelHandlers: ((e: never) => void)[], events: string[];
 beforeEach(() => {
-  body = new FakeEl(); keyHandlers = []; mouseHandlers = []; events = [];
+  body = new FakeEl(); keyHandlers = []; mouseHandlers = []; wheelHandlers = []; events = [];
   Object.assign(globalThis, {
     HTMLInputElement: FakeInput,
     HTMLTextAreaElement: class extends FakeEl {},
@@ -31,7 +38,9 @@ beforeEach(() => {
     addEventListener: (t: string, f: (e: never) => void) => {
       if (t === 'keydown') keyHandlers.push(f);
       if (t === 'mousedown') mouseHandlers.push(f);
+      if (t === 'wheel') wheelHandlers.push(f);
     },
+    window: {},
   });
 });
 
@@ -39,11 +48,13 @@ const press = (key: string, target: unknown = body) => {
   for (const f of keyHandlers) f({ key, target } as never);
 };
 const click = (target: unknown) => { for (const f of mouseHandlers) f({ target } as never); };
-const inputOf = () => body.children.find((e) => e.id === 'chat-input') as FakeInput;
+const inputOf = () => body.find('chat-input') as FakeInput;
+const panelOf = () => body.find('chat-panel')!;
+const historyOf = () => body.find('chat-history')!;
 const typeKey = (input: FakeInput, key: string) => {
   let stopped = false;
   for (const f of input.listeners.get('keydown') ?? [])
-    f({ key, target: input, stopPropagation: () => { stopped = true; } } as never);
+    f({ key, target: input, preventDefault: () => {}, stopPropagation: () => { stopped = true; } } as never);
   return stopped;
 };
 
@@ -142,11 +153,77 @@ describe('desktop chat (Enter to write)', () => {
     expect(chat.open).toBe(true);
   });
 
-  it('touch keeps its prompt button and ignores Enter', () => {
+  it('touch ignores Enter and opens the same panel from the 💬 button', () => {
     const chat = new Chat(true);
-    chat.onSend = () => {};
+    const sent: string[] = [];
+    chat.onSend = (t) => sent.push(t);
     press('Enter');
     expect(chat.open).toBe(false);
-    expect(body.children.some((e) => e.id === 't-chat')).toBe(true);
+    const b = body.find('t-chat')!;
+    for (const f of b.listeners.get('touchend') ?? []) f({ preventDefault: () => {} } as never);
+    expect(chat.open).toBe(true);
+    expect(panelOf().hidden).toBe(false);
+    expect(inputOf().focused).toBe(true);
+    inputOf().value = 'ciao dal telefono';
+    for (const f of body.find('chat-send')!.listeners.get('click') ?? []) f({} as never);
+    expect(sent).toEqual(['ciao dal telefono']);
+    expect(chat.open).toBe(false);
+  });
+
+  it('the history keeps the session, opens at the last line and scrolls without losing the draft', () => {
+    const chat = new Chat(false);
+    chat.onSend = () => {};
+    for (let i = 0; i < HISTORY_MAX + 5; i++) chat.add(`messaggio ${i}`, 'Andrea');
+    chat.add('è entrato');
+    // the placeholder plus the last HISTORY_MAX lines, the oldest gone
+    expect(historyOf().children.length).toBe(HISTORY_MAX + 1);
+    press('Enter');
+    expect(panelOf().hidden).toBe(false);
+    expect(historyOf().scrollTop).toBe(historyOf().scrollHeight);
+    const input = inputOf();
+    input.value = 'bozza';
+    typeKey(input, 'PageUp');
+    expect(historyOf().scrollTop).toBeLessThan(historyOf().scrollHeight);
+    expect(input.value).toBe('bozza');
+    expect(chat.open).toBe(true);
+    // the wheel reads the history and is swallowed: no gun swap, no map zoom
+    let stopped = false;
+    for (const f of wheelHandlers)
+      f({ deltaY: -120, deltaMode: 0, preventDefault: () => {}, stopPropagation: () => { stopped = true; } } as never);
+    expect(stopped).toBe(true);
+    typeKey(input, 'Escape');
+    expect(panelOf().hidden).toBe(true);
+    // closed, the wheel is the game's again
+    stopped = false;
+    for (const f of wheelHandlers)
+      f({ deltaY: 120, deltaMode: 0, preventDefault: () => {}, stopPropagation: () => { stopped = true; } } as never);
+    expect(stopped).toBe(false);
+  });
+
+  it('clicking the history keeps writing, the ✕ closes', () => {
+    const chat = new Chat(false);
+    chat.onSend = () => {};
+    chat.add('ciao', 'Andrea');
+    press('Enter');
+    click(historyOf());
+    expect(chat.open).toBe(true);
+    for (const f of body.find('chat-close')!.listeners.get('click') ?? []) f({} as never);
+    expect(chat.open).toBe(false);
+  });
+});
+
+describe('the speech bubble text', () => {
+  const measure = (s: string) => s.length * 10;
+  it('wraps to the width and cuts a long message with an ellipsis', () => {
+    expect(bubbleLines('ciao a tutti', 100, measure)).toEqual(['ciao a', 'tutti']);
+    const lines = bubbleLines('parola '.repeat(40).trim(), 100, measure);
+    expect(lines.length).toBe(4);
+    expect(lines[3].endsWith('…')).toBe(true);
+    for (const l of lines) expect(measure(l)).toBeLessThanOrEqual(100);
+  });
+  it('stays up longer for longer messages, within bounds', () => {
+    expect(bubbleSeconds('ciao')).toBe(4);
+    expect(bubbleSeconds('x'.repeat(60))).toBeGreaterThan(6);
+    expect(bubbleSeconds('x'.repeat(200))).toBe(9);
   });
 });
