@@ -64,6 +64,10 @@ def publish_library():
 
 
 def main():
+    # the extra-urban roads first (rounder, their width, a level carriageway, painted lines): the models, the cars and
+    # the lamps below stand on the ground as it is levelled
+    import build_roadways
+    build_roadways.main()
     build_generated_models()
     publish_library()
     out = OUT / "models"

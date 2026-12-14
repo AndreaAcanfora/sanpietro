@@ -39,8 +39,9 @@ def to_utm(ring) -> Polygon:
     return Polygon([(ORIGIN[0] + x, ORIGIN[1] - z) for x, z in ring]).buffer(0)
 
 
-def paint_masks(polys: list[Polygon]) -> int:
-    """asphalt inside the polygons, on every mask tile they touch; returns the tiles changed"""
+def paint_masks(polys: list[Polygon], out=None) -> int:
+    """asphalt inside the polygons, on every mask tile they touch (of the world in `out`, the published one when not
+    given); returns the tiles changed"""
     tiles: dict[tuple[int, int], list[Polygon]] = {}
     for p in polys:
         x0, y0, x1, y1 = p.bounds
@@ -50,7 +51,7 @@ def paint_masks(polys: list[Polygon]) -> int:
                     tiles.setdefault((ix, iy), []).append(p)
     changed = 0
     for (ix, iy), ps in tiles.items():
-        path = OUT / "masks" / f"{tile_key(ix, iy)}.png"
+        path = (out or OUT) / "masks" / f"{tile_key(ix, iy)}.png"
         if not path.exists():
             continue
         img = np.array(Image.open(path).convert("RGB"))
