@@ -62,6 +62,7 @@ import { onSurface, surfaceY } from './decks';
 import { patches } from './car/surface';
 import { Fleet } from './car/fleet';
 import { Driving } from './car/drive';
+import { Helicopter } from './helicopter';
 import { Navigator } from './navigator';
 import { mapNavCancelLabel } from './nav-hud';
 import { shipMesh } from './ferry/model';
@@ -845,13 +846,14 @@ async function main() {
   let nav: Navigator | undefined;
   let gamepads: Gamepads | undefined;
   let caprera: CapreraInterior | undefined;
+  let heli: Helicopter | undefined;
   const gunplay = new Gunplay({
     player, character, camera, world: terrain, fx: shotFx, audio: gunAudio, others, touch,
     npcs: {
       targets: () => companions.filter((c) => !c.brain.dead).map((c) => ({ id: c.persona.id, name: c.persona.name, x: c.brain.x, y: c.spot.y, z: c.brain.z })),
       hit: (id, dmg) => { const c = npcById(id); const died = c.brain.hurt(dmg); if (died) chat?.add('A terra… rinasco tra poco.', c.persona.name); return died; },
     },
-    busy: () => editor.active || !menu.hidden || !!editor.carryInfo() || !!drive?.busy || !!caprera?.actionActive,
+    busy: () => editor.active || !menu.hidden || !!editor.carryInfo() || !!drive?.busy || !!caprera?.actionActive || !!heli?.busy,
     onUse: () => cancelEmote(true),
     onAction: () => caprera?.action() ?? false,
     net: sync ? {
@@ -881,6 +883,13 @@ async function main() {
     online: sync ? () => sync.connected : undefined,
   });
   const driving = drive;
+  // the yellow helicopter on the dam helipad (helicopter.ts): F gets in/out, V cockpit/chase
+  heli = new Helicopter({ player, character, camera, scene, touch,
+    heightAt: (x, z) => terrain.heightAt(x, z), seaAt: (x, z) => water.heightAt(x, z),
+    blocked: () => editor.active || !menu.hidden || !!editor.carryInfo() || bigmap.isOpen || driving.busy });
+  { const c = Math.cos(-0.72), sn = Math.sin(-0.72), h = 3.8;
+    const ring = [[-h,-h],[h,-h],[h,h],[-h,h]].map(([dx, dz]) => [3765 + dx * c - dz * sn, -545 + dx * sn + dz * c] as [number, number]);
+    terrain.decks.set('eliporto-diga', [{ ring, y: 2.4 }]); }   // deck inside the ~8 m paved dam arm
   // Via Caprera 51a: F by the doors enters Danilo's room, F by its door leaves (interior.ts)
   const interior = new CapreraInterior({ player, models: community, scene, touch, terrain, character,
     outside: () => [terrain.group, buildings, walls.group, trees.group, heroes.group, propInstances.group, islandLamps.group, fleet.group] });
@@ -1495,6 +1504,7 @@ async function main() {
     gunplay.update(dt);
     player.update(dt);
     interior.update();
+    heli?.update(dt);
     driving.update(dt);
     nav?.update(dt, t);
     character.update(dt);
