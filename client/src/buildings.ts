@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { gltfLoader } from './gltf';
 import { BASE, fetchJSON, worldUrl, type BuildingIndex } from './world';
 import { relief, RELIEF_GLSL } from './relief';
+import { releaseGeometry } from './release';
 
 /**
  * One shared material for every building. Windows, shutters and doors are drawn in the
@@ -288,6 +289,7 @@ export class Buildings {
           this.chunks.set(key, gltf.scene);
           this.group.add(gltf.scene);
           this.solid(key, true);
+          releaseGeometry(gltf.scene);   // cut where models stand: the copies go once on the card (release.ts)
         }).catch(() => this.chunks.delete(key)));
       } else if (d > R + 900 && have && have !== 'loading') {
         this.group.remove(have);

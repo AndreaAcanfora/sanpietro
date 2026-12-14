@@ -5,6 +5,7 @@ import { BASE, fetchJSON, worldUrl } from './world';
 import type { Segment } from './colliders';
 import type { Surface } from './decks';
 import type { Raise } from './hero';
+import { releaseGeometry, releaseTextures } from './release';
 
 /** walker collision in the model's frame (metres, y above the model's origin): obstacles (from `bottom` up to `top`:
  * a gallery's parapet has a bottom, so one walks under it), platforms on the ground (`floor`) and floors above each
@@ -319,7 +320,12 @@ export class Models {
         g.scene.traverse((o) => { o.matrixAutoUpdate = false; o.updateMatrix(); });
         this.group.add(g.scene);
         if (!m.interior) void distantCopy(g.scene).then((lo) => {          // a lighter copy beyond LOD_FAR
-          if (!lo || this.loaded.get(m.slug) !== entry) return;
+          if (this.loaded.get(m.slug) !== entry) return;
+          // merged and copied: nothing reads the model's vertices or pictures again (release.ts); its editable
+          // furniture keeps them (the editor moves it, and it may load again)
+          releaseGeometry([g.scene, lo]);
+          releaseTextures([g.scene, lo, ...editables]);
+          if (!lo) return;
           lo.traverse((o) => { o.matrixAutoUpdate = false; o.updateMatrix(); });
           entry.lo = lo;
           this.group.add(lo);

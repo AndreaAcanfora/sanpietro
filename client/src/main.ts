@@ -4,6 +4,7 @@ import { DESKTOP_BUDGET, PHONE_BUDGET, Warmup } from './warmup';
 import { see } from './drawhook';
 import * as THREE from 'three';
 import { useRenderer } from './gltf';
+import { releaseGeometry, setReleaseRenderer } from './release';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { buildingMaterial, Buildings } from './buildings';
 import { Boats, Trees, Walls, setDeckCuts, setWallCuts, wallMaterial, type DetailsIndex } from './details';
@@ -137,6 +138,7 @@ async function main() {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance',
     reversedDepthBuffer: !params.has('logdepth'), logarithmicDepthBuffer: params.has('logdepth') });
   useRenderer(renderer);   // the KTX2 textures of the published models are transcoded for this GPU (gltf.ts)
+  setReleaseRenderer(renderer);   // static objects give up their copies once on the card (release.ts)
   const coarse = matchMedia('(pointer: coarse)').matches || params.has('touch');
   // graphics quality (quality.ts): the player's choice, or what this device affords
   const device = globalThis.navigator as globalThis.Navigator & { deviceMemory?: number };
@@ -253,6 +255,7 @@ async function main() {
   const ferry = new Ferry();
   const ferryMesh = ferry.mesh(shipMesh);
   scene.add(ferryMesh);
+  releaseGeometry(ferryMesh);              // built once, never read again (its decks and walls are its own data)
   terrain.decks.set('ferry', ferry.floors);
   terrain.colliders.set('ferry', [...ferry.walls, ...ferry.circles]);
   terrain.addBasin(ferry.basin(), -5.5, 10);
