@@ -30,6 +30,7 @@ import { RemotePlayers } from './players';
 import { MuseNpc, Npcs } from './npc';
 import { addressedToNpc, MUSE_PLACES, museReply, norm, NPC_PERSONAS, NpcThinking, parseMuseCommand, type MuseCommand } from './musenpc';
 import { loadRaceCar, RaceMission } from './mission';
+import { FlyMission } from './flymission';
 import { bugPanel } from './bugreport';
 import { Chat } from './chat';
 import { Gunplay, worldHit } from './gunplay';
@@ -103,6 +104,7 @@ async function main() {
   let editorRef: Editor | undefined;
   let chat: Chat | undefined;
   let raceRef: RaceMission | undefined;
+  let flyRef: FlyMission | undefined;
   const serverSay = (msg: string) => { startScreen.status(msg); chat?.add(msg); };
   const chooseRoom = (room: string | null) => {
     if (room === roomChoice) return;
@@ -562,10 +564,10 @@ async function main() {
     if (document.pointerLockElement && editorRef?.inventoryOpen) editorRef.closeInventory(false);
     // the chat releases the pointer to let the player type, and Paolino's panel to click a
     // race: neither is a pause, and the pause card would cover the field / the races
-    pause.hidden = !entered || !!document.pointerLockElement || !menu.hidden || !!chat?.open || !!raceRef?.dialogOpen || !!editorRef?.inventoryOpen;
+    pause.hidden = !entered || !!document.pointerLockElement || !menu.hidden || !!chat?.open || !!raceRef?.dialogOpen || !!flyRef?.dialogOpen || !!editorRef?.inventoryOpen;
     // Escape in a race lands on the Gara tab: its actions used to be HUD icons the locked
     // pointer could never click, and this card hid them anyway
-    if (!pause.hidden) { if (raceRef?.active) pauseMenu.show('race'); renderPause(); }
+    if (!pause.hidden) { if (raceRef?.active || flyRef?.active) pauseMenu.show('race'); renderPause(); }
     if (document.pointerLockElement) pauseTitle.textContent = 'Pausa';
   });
   const esc = (t: string) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -959,8 +961,49 @@ async function main() {
     },
   });
   raceRef = race;
+  // the first onboarding mission (#270, flymission.ts): the nearest available companion approaches a player who
+  // has not finished it, only while free; personal to this client, rings and timer included
+  const flyMission = new FlyMission({
+    scene,
+    heightAt: (x, z) => terrain.heightAt(x, z),
+    safeSpot: (x, z) => {
+      const y = terrain.heightAt(x, z);
+      if (y < 0.4) return null;   // not in the sea
+      const [cx, cz] = terrain.collide(x, z, y, x, z, 0.45, (k) => k.startsWith('npc:'));
+      return Math.hypot(cx - x, cz - z) < 0.35 ? { x, z } : null;
+    },
+    collide: (x, z, px, pz) => terrain.collide(x, z, terrain.heightAt(px, pz), px, pz, 0.45, (k) => k.startsWith('npc:')),
+    player: () => ({ x: player.pos.x, y: player.pos.y, z: player.pos.z, yaw: player.yaw, fly: player.fly }),
+    free: () => entered && pause.hidden && menu.hidden && !chat?.open && !race.active && !race.dialogOpen
+      && !editor.active && !editor.inventoryOpen && !driving.busy && !heli?.busy && !gunplay.dead
+      && !player.fly && player.mode === 0 && !player.seated && !bigmap.isOpen && !interior.actionActive,
+    paused: () => !pause.hidden || !!chat?.open || bigmap.isOpen,
+    interrupted: () => gunplay.dead || driving.busy || !!heli?.busy,
+    companions: () => companions.map((c) => ({ id: c.persona.id, x: c.brain.x, z: c.brain.z,
+      dead: c.brain.dead, mode: c.brain.mode, vehicle: c.brain.vehicle })),
+    // a local copy of her, only on this client: the shared companion stays where everybody sees her
+    makeNpc: (persona) => {
+      const npc = new MuseNpc((x, z) => terrain.heightAt(x, z), persona,
+        (x, z, px, pz) => terrain.collide(x, z, terrain.heightAt(px, pz), px, pz, 0.45, (k) => k.startsWith('npc:')));
+      npc.root.visible = false;
+      scene.add(npc.root);
+      return npc;
+    },
+    touch,
+    padConnected: () => [...(navigator.getGamepads?.() ?? [])].some((g) => !!g?.connected),
+    profileName: () => startScreen.profile?.name ?? '',
+    say: (msg, name) => chat?.add(msg, name),
+    force: params.has('volo'),
+    onDialogChange: (open, backToGame = true) => {
+      if (open) { pause.hidden = true; if (editor.active) editor.toggle(false);
+        if (document.pointerLockElement) document.exitPointerLock(); return; }
+      if (backToGame && entered && !touch)
+        void lock().then((ok) => { if (!ok && !chat?.open && menu.hidden && !raceRef?.dialogOpen && !flyRef?.dialogOpen) pause.hidden = false; });
+    },
+  });
+  flyRef = flyMission;
   // here E talks to Paolino; the editor keeps E everywhere else
-  editor.canToggle = () => !race.dialogOpen && !race.nearPaolino;
+  editor.canToggle = () => !race.dialogOpen && !race.nearPaolino && !flyMission.dialogOpen;
   // the object inventory (N in edit mode) frees the pointer to click a tile: no pause over
   // it, and closing it back into the game locks the pointer again (pause card if refused)
   editor.onInventoryChange = (open) => {
@@ -1087,7 +1130,7 @@ async function main() {
     sync.onRally = (m) => race.onRally(m);
     if (sync.rallies) race.onRally(sync.rallies);
     chat.onSend = (t) => sync.chat(t);
-    chat.canOpen = () => entered && pause.hidden && !!menu.hidden && !race.dialogOpen && !editor.inventoryOpen;
+    chat.canOpen = () => entered && pause.hidden && !!menu.hidden && !race.dialogOpen && !flyRef?.dialogOpen && !editor.inventoryOpen;
     chat.onOpenChange = (open) => {
       if (open) { pause.hidden = true; return; }
       // back into the game; if the browser refuses the lock (too soon after Esc), the
@@ -1263,14 +1306,18 @@ async function main() {
   const renderPause = () => {
     // Gara, only while a race is on: the three HUD actions with their names written out
     const info = raceRef?.raceInfo ?? null;
-    pauseMenu.setVisible('race', !!info);
+    const flyInfo = flyRef?.active ? flyRef.state : null;
+    pauseMenu.setVisible('race', !!info || !!flyInfo);
     const raceEl = document.getElementById('p-race');
-    if (raceEl) raceEl.innerHTML = !info ? '' :
+    const flyHtml = !flyInfo ? '' :
+      `<h2>✈ Prima missione: il volo</h2><p class="gfx-note">Cerchio ${Math.min(flyInfo.next + 1, flyInfo.rings)}/${flyInfo.rings}, tempo rimanente ${Math.floor(flyInfo.timeLeft / 60)}:${String(flyInfo.timeLeft % 60).padStart(2, '0')}.</p>` +
+      `<div class="p-race-actions"><button type="button" data-fly-action="cancel"><b>✕ Annulla la missione di volo</b><small>Nessun malus: ${flyInfo.npc ?? 'Lisanna'} te la ripropone più tardi.</small></button></div>`;
+    if (raceEl) raceEl.innerHTML = flyHtml + (!info ? '' :
       `<h2>🏁 ${esc(info.name)}</h2><p class="gfx-note">${info.grouped ? 'Gara di gruppo in corso.' : 'Gara in corso.'}</p>` +
       `<div class="p-race-actions">` +
       `<button type="button" data-race-action="checkpoint" ${info.phase === 'racing' ? '' : 'disabled'}><b>⟲ Torna all'ultimo checkpoint (R)</b><small>La macchina torna sull'ultimo checkpoint passato, il tempo continua a scorrere.</small></button>` +
       `<button type="button" data-race-action="restart"><b>↻ ${info.grouped ? 'Torna in pista' : 'Rifai la gara'}</b><small>${info.grouped ? 'Una gara di gruppo non riparte: torni sull\'ultimo checkpoint.' : 'Di nuovo alla statua, conto alla rovescia e via.'}</small></button>` +
-      `<button type="button" data-race-action="cancel"><b>✕ ${info.grouped ? 'Esci dalla gara di gruppo' : 'Annulla la gara'}</b><small>${info.grouped ? 'Lasci il gruppo, la macchina resta dov\'è.' : 'La gara finisce qui, la macchina resta dov\'è.'}</small></button></div>`;
+      `<button type="button" data-race-action="cancel"><b>✕ ${info.grouped ? 'Esci dalla gara di gruppo' : 'Annulla la gara'}</b><small>${info.grouped ? 'Lasci il gruppo, la macchina resta dov\'è.' : 'La gara finisce qui, la macchina resta dov\'è.'}</small></button></div>`);
     const srv = document.getElementById('p-server');
     const soc = document.getElementById('p-social');
     const gfx = document.getElementById('p-graphics');
@@ -1302,8 +1349,14 @@ async function main() {
   pause.addEventListener('click', (e) => {
     const el = e.target as HTMLElement;
     const b = el.closest('button');
-    if (!b || (!b.dataset.srv && !b.dataset.soc && !b.dataset.gfx && b.dataset.fps === undefined && b.dataset.time === undefined && !b.dataset.raceAction)) return;
+    if (!b || (!b.dataset.srv && !b.dataset.soc && !b.dataset.gfx && b.dataset.fps === undefined && b.dataset.time === undefined && !b.dataset.raceAction && !b.dataset.flyAction)) return;
     e.stopPropagation();
+    if (b.dataset.flyAction) {
+      flyRef?.cancel();
+      renderPause();
+      pause.hidden = true;
+      if (!touch) void lock().then((ok) => { if (!ok && entered) { pause.hidden = false; renderPause(); } });
+    }
     if (b.dataset.raceAction) {
       if (!raceRef?.active) { renderPause(); return; }   // stale tab after the race ended
       if (b.dataset.raceAction === 'checkpoint') raceRef.respawn();
@@ -1358,7 +1411,7 @@ async function main() {
     else if (a === 'map') toggleMenu();
     else if (a === 'pause') {
       if (!touch && document.pointerLockElement) document.exitPointerLock();   // the pause card appears
-      else { pause.hidden = false; if (raceRef?.active) pauseMenu.show('race'); renderPause(); }
+      else { pause.hidden = false; if (raceRef?.active || flyRef?.active) pauseMenu.show('race'); renderPause(); }
     } else if (a === 'back') {
       if (bigmap.isOpen) closeMap();
       else { pause.hidden = true; lock(); }
@@ -1595,6 +1648,7 @@ async function main() {
     }
     for (const c of companions) { const s = c.spot; terrain.colliders.set(`npc:${c.persona.id}`, [{ x: c.brain.vehicle ? c.brain.vehicleX : s.x, z: c.brain.vehicle ? c.brain.vehicleZ : s.z, r: c.brain.vehicle === 'boat' ? 2.2 : c.brain.vehicle === 'car' ? 1.6 : c.brain.vehicle ? 0.8 : 0.35, top: s.y + 1.8 }]); }
     race.update(dt);
+    flyMission.update(Math.min(rawDt, 0.5));   // real seconds: the 2 minutes are real even on a slow frame
     voice?.update(dt);
     poseT += dt;
     if (sync && poseT > 0.05) {               // 20 times a second, only when something changed (server allows ~22)
@@ -1736,7 +1790,7 @@ async function main() {
     readyToEnter();
   }
   frame();
-  (window as unknown as { __game: unknown }).__game = { post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, warmup, fleet, drive: driving, boatDrive, gozzo, editor, drivable, gamepads, navigator: nav, bigmap, npcs, muse, companions, museCommand: (t: string) => { const a = addressedToNpc(t); museDo(parseMuseCommand(a?.rest ?? t), { x: player.pos.x, z: player.pos.z }, 'Andrea', true, a?.id ?? 'lisanna', sync?.id ?? 'local'); }, race, heli, sup, chat: () => chat, thinking };
+  (window as unknown as { __game: unknown }).__game = { post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, warmup, fleet, drive: driving, boatDrive, gozzo, editor, drivable, gamepads, navigator: nav, bigmap, npcs, muse, companions, museCommand: (t: string) => { const a = addressedToNpc(t); museDo(parseMuseCommand(a?.rest ?? t), { x: player.pos.x, z: player.pos.z }, 'Andrea', true, a?.id ?? 'lisanna', sync?.id ?? 'local'); }, race, heli, flyMission, sup, chat: () => chat, thinking };
 }
 
 main().catch((e) => {

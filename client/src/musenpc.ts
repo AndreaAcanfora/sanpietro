@@ -222,7 +222,7 @@ export class NpcThinking {
     this.timer = this.expiry = null;
   }
 }
-export type MuseMode = 'wander' | 'follow' | 'goto' | 'stop' | 'emote' | 'hunt' | 'trip' | 'passenger';
+export type MuseMode = 'wander' | 'follow' | 'goto' | 'stop' | 'emote' | 'hunt' | 'trip' | 'passenger' | 'manual';
 export class MuseBrain {
   x: number; z: number; heading = 0; speed = 0; fly = false; alt = 0;
   mode: MuseMode = 'wander'; prey = ''; hp = 100; dead = false; private deadT = 0; private sinceHurt = Infinity; emote: 'wave' | 'dance' | 'sit' | null = null; emoteSeq = 0;
@@ -569,6 +569,7 @@ export class MuseBrain {
         return;
       }
     }
+    if (this.mode === 'manual') return;   // pos/heading/speed owned by the caller (flymission approach)
     let tx: number | null = null, tz = 0, pace = 2.2, keep = 0.6;
     if (this.mode === 'wander') {
       if (this.pause > 0) { this.pause -= dt; this.speed = 0; return; }
