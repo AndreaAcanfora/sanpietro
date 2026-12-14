@@ -12,8 +12,8 @@ through, then two separate front tendoni in front of the planter row
 towards the piazza (dark-brown aluminium
 posts/beams, cream louvre roofs with warm LED strips and a colour LED edge,
 beige roller screens closing both front tendoni on the piazza side, open
-on the lane side; the north front tendone is also closed on both short
-ends and the south one on its south short end, facing the oval flower
+on the lane side; the north front tendone is also closed on its north short
+end and the south one on its south short end, facing the oval flower
 bed -- owner corrections 2026-12-14), corten planters with shrubs, banana + papaya +
 poinsettia in grey planters, grey square tables with grey moulded chairs,
 two round pale-wood tables with white chairs, rattan chairs in the north bay,
@@ -79,11 +79,12 @@ TENDONI = [
     ("front_south", FPERG_UNITS[0][0], FPERG_UNITS[0][1], FPERG_Z[0], FPERG_Z[1], 2),
     ("front_north", FPERG_UNITS[1][0], FPERG_UNITS[1][1], FPERG_Z[0], FPERG_Z[1], 2),
 ]
-# Owner correction 2026-12-14: the north front tendone (foreground in his
-# photo, taken from the north looking south) is closed on both SHORT
-# ends -- the end facing the photo and the opposite end by the lamp gap.
-# Its long sides stay as before: piazza closed, lane open.
-CLOSED_SHORT_ENDS = ("front_north",)
+# Owner correction 2026-12-14: the north front tendone is closed on its
+# north SHORT end (facing his photo). The small centre panel on its
+# south short end, by the lamp gap between the two front tendoni, was
+# removed at his request later that day. Long sides: piazza closed,
+# lane open.
+CLOSED_NORTH_END = ("front_north",)
 # Owner correction 2026-12-14 (photo from the north): the left (north)
 # tendone is correct; the other (south) one must be closed on the short
 # end in front of the oval flower bed (aiuola_porto), which overlapped
@@ -629,8 +630,9 @@ def build() -> Builder:
                 back_posts=(_name != "attached"))
     # Both front tendoni are closed with beige roller screens on the
     # piazza side and open on the lane side (owner, 13 December 2026);
-    # the north one is also closed on both short ends (owner correction,
-    # 14 December 2026): the end facing his photo and the opposite end.
+    # the north one is also closed on its north short end (owner
+    # correction, 14 December 2026); the small centre panel by the lamp
+    # gap was removed at his request.
     for sx0, sx1 in FPERG_UNITS:
         quad(screen, (sx0 + 0.1, 0.05, FPERG_Z[1] - 0.05),
              (sx1 - 0.1, 0.05, FPERG_Z[1] - 0.05),
@@ -638,18 +640,12 @@ def build() -> Builder:
              (sx0 + 0.1, 3.0, FPERG_Z[1] - 0.05),
              uv=((0, 0), (5.6, 0), (5.6, 1), (0, 1)))
     for _name, sx0, sx1, _z0, _z1, _posts in TENDONI:
-        if _name in CLOSED_SHORT_ENDS:
+        if _name in CLOSED_NORTH_END:
             # north short end (facing the owner's photo), outward +x
             quad(screen, (sx1 - 0.05, 0.05, FPERG_Z[1] - 0.1),
                  (sx1 - 0.05, 0.05, FPERG_Z[0] + 0.1),
                  (sx1 - 0.05, 3.0, FPERG_Z[0] + 0.1),
                  (sx1 - 0.05, 3.0, FPERG_Z[1] - 0.1),
-                 uv=((0, 0), (3.8, 0), (3.8, 1), (0, 1)))
-            # opposite (south) short end by the lamp gap, outward -x
-            quad(screen, (sx0 + 0.05, 0.05, FPERG_Z[0] + 0.1),
-                 (sx0 + 0.05, 0.05, FPERG_Z[1] - 0.1),
-                 (sx0 + 0.05, 3.0, FPERG_Z[1] - 0.1),
-                 (sx0 + 0.05, 3.0, FPERG_Z[0] + 0.1),
                  uv=((0, 0), (3.8, 0), (3.8, 1), (0, 1)))
     for _name, sx0, sx1, _z0, _z1, _posts in TENDONI:
         if _name in CLOSED_SOUTH_END:
@@ -888,9 +884,9 @@ for _name, _x0, _x1, _z0, _z1, _posts in TENDONI:
 COLLIDE += [
     _box_poly(FPERG_UNITS[0][0], FPERG_Z[1] - 0.2, FPERG_UNITS[0][1], FPERG_Z[1] + 0.15, 3.0),  # piazza screens
     _box_poly(FPERG_UNITS[1][0], FPERG_Z[1] - 0.2, FPERG_UNITS[1][1], FPERG_Z[1] + 0.15, 3.0),
-    # short-end screens of the north front tendone, both ends closed
+    # north short-end screen of the north front tendone (the small
+    # centre panel by the lamp gap was removed, geometry and collision)
     _box_poly(FPERG_UNITS[1][1] - 0.2, FPERG_Z[0], FPERG_UNITS[1][1] + 0.15, FPERG_Z[1], 3.0),
-    _box_poly(FPERG_UNITS[1][0] - 0.15, FPERG_Z[0], FPERG_UNITS[1][0] + 0.2, FPERG_Z[1], 3.0),
     # south short-end screen of the south front tendone, facing the bed
     _box_poly(FPERG_UNITS[0][0] - 0.15, FPERG_Z[0], FPERG_UNITS[0][0] + 0.2, FPERG_Z[1], 3.0),
     # furniture collisions are the editor's (editable objects): their
@@ -919,7 +915,7 @@ META = {
         {"photo": "survey:photos by the repository owner, right wall of the bar, 14 December 2026",
          "note": "blank first-floor start with corner lantern, two balconies the first "
                  "much larger, two ground doors, darker red textured ground floor; "
-                 "north front tendone closed on both short ends, south one closed "
+                 "north front tendone closed on its north short end only, south one closed "
                  "on the short end facing the oval flower bed"},
         {"photo": "ortho:Regione Sardegna, volo costa 2022",
          "note": "footprint and pergola position south of Via Garibaldi"}],

@@ -54,9 +54,10 @@ def test_bar_sud_layout():
     # second front tendone smaller, closer to the other, off the planter
     south, north = bar_sud.TENDONI[1], bar_sud.TENDONI[2]
     # owner correction 2026-12-14: the north front tendone is closed on
-    # both SHORT ends (photo end + opposite end), long sides unchanged:
-    # piazza closed, lane open
-    assert bar_sud.CLOSED_SHORT_ENDS == ("front_north",)
+    # its north SHORT end only; the small centre panel by the lamp gap
+    # was removed at his request, long sides unchanged
+    assert bar_sud.CLOSED_NORTH_END == ("front_north",)
+    assert not hasattr(bar_sud, "CLOSED_SHORT_ENDS")
     # owner correction later 2026-12-14: the south tendone is closed on
     # its south short end, in front of the oval flower bed, and the bed
     # (aiuola_porto) is moved 1 m south so it no longer overlaps it
