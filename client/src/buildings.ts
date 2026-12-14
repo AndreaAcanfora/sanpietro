@@ -220,7 +220,14 @@ export function hideTriangles(geometry: THREE.BufferGeometry, offsetX: number, o
     // south of the Via Garibaldi bar shares the party wall, so its roof and
     // wall triangles touch the ring and the whole body vanished, leaving
     // floating balconies (owner photo 2026-12-14). Touching is not replaced.
-    const hit = inHide(cx / 3, cz / 3, boxes) || hideAreaFraction(pts, boxes) > 0.5;
+    // But a triangle with every vertex inside the rings is wholly the
+    // replaced building, even when its centroid falls in the diagonal gap
+    // between the tiled hide boxes: the bar's north wall is one long
+    // generated triangle whose ends sit in different boxes, and it stayed
+    // as a beige diagonal strip across the salmon wall (owner photo
+    // 2026-12-14). A neighbour only ever has some vertices inside.
+    const hit = inHide(cx / 3, cz / 3, boxes) || hideAreaFraction(pts, boxes) > 0.5
+      || pts.every(([x, z]) => inHide(x, z, boxes));
     if (hit) dropped++;
     else kept.push(at(t), at(t + 1), at(t + 2));
   }
