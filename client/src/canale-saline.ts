@@ -152,6 +152,7 @@ export function canalColliders(): Segment[] {
 /** fence openings: the harbour/bridge end, then a crossing every ~160 m to the cycle path */
 export function fenceGap(i: number): boolean {
   if (i <= 3) return true;                       // the bridge and roundabout at the harbour end
+  if (i === 8) return true;                      // the open gate where the cycle path starts (rotonda.ts)
   return i % 20 === 0;                           // frames are 8 m apart
 }
 

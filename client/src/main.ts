@@ -57,6 +57,7 @@ import { Ferry } from './ferry';
 import { Gozzo, GozzoDrive, ExternalBoat, quayWall, quayBasin, pierQuay, type DrivableBoat } from './boat';
 import { MOORINGS, QUAY_EDGES, cutEdges, type BoatType } from './moorings';
 import { CANAL, canalBasins, canalColliders, canalDecks, canalMesh, canalPlanes } from './canale-saline';
+import { rotondaColliders, rotondaDecks, rotondaMesh, rotondaPlanes } from './rotonda';
 import { onSurface, surfaceY } from './decks';
 import { patches } from './car/surface';
 import { Fleet } from './car/fleet';
@@ -277,6 +278,12 @@ async function main() {
   terrain.addPlanes(canalPlanes());
   terrain.decks.set('canale-saline', canalDecks());
   terrain.colliders.set('canale-saline', canalColliders());
+  // the roundabout where the channel road meets Viale Osservatorio Astronomico, the bridge over
+  // the channel mouth (boats pass underneath) and the open gate at the cycle path start (rotonda.ts)
+  scene.add(rotondaMesh());
+  terrain.addPlanes(rotondaPlanes());
+  terrain.decks.set('rotonda-canale', rotondaDecks());
+  terrain.colliders.set('rotonda-canale', rotondaColliders());
   const pier = pierQuay();
   terrain.decks.set('quay-pier', pier);
   // the quays' edges over the sea, open under the passerellas lying on them (GozzoDrive: openings)
@@ -822,7 +829,7 @@ async function main() {
       chat?.add(gone ? `Rimosso: ${gone}.` : 'Non trovo niente da rimuovere qui vicino.', npcName);
       return;
     }
-    chat?.add(museReply(cmd, name, npcName), npcName);
+    chat?.add(museReply(cmd, name, npcName, npc.brain.meet(name)), npcName);
     if (cmd.k === 'unknown' && syncUrl && syncUrl !== 'off') {
       void fetch(`${httpBase(syncUrl)}/muse-inbox${roomChoice ? `?room=${roomChoice}` : ''}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -976,7 +983,10 @@ async function main() {
         chat.add(roomChoice ? `Server privato ${showRoomCode(roomChoice)} · codice per gli amici` : 'Server globale');
         chat.add(list.length ? `Online: ${list.map((p) => p.name).join(', ')}` : 'Sei l’unico online per ora'); }
     };
-    sync.onJoin = (p) => { others.add(p); chat.add(`${p.name} è entrato`); };
+    sync.onJoin = (p) => { others.add(p); chat.add(`${p.name} è entrato`);
+      const greeter = companions[Math.abs([...p.name].reduce((a, c) => a + c.charCodeAt(0), 0)) % companions.length];
+      if (greeter.brain.meet(p.name) > 1) chat.add(`Ciao di nuovo ${p.name}!`, greeter.persona.name);
+      else chat.add(`Ciao ${p.name}, benvenuto a Carloforte! Io sono ${greeter.persona.name}.`, greeter.persona.name); };
     sync.onLeave = (p) => { others.remove(p.id); editor.remoteCarry(p.id, null); chat.add(`${p.name} è uscito`); };
     sync.onPose = (id, p) => { others.pose(id, p); editor.remoteCarry(id, p.carry); };
     sync.onChat = (name, text, id) => {
