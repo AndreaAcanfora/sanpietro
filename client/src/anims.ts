@@ -666,6 +666,8 @@ export interface Moves {
   /** the hands' frames (fingers.ts): to close a palm on a steering wheel's rim */
   hands?: Partial<Record<'Left' | 'Right', HandRig>>;
 }
+/** how far the head turns to look (rad): to the side, up and down */
+const LOOK_YAW = 70 * DEG, LOOK_PITCH = 35 * DEG;
 /** how far a backpedal leans the body back (rad) */
 const BACKPEDAL_LEAN = 0.16;
 /** at most this many walk/run cycles a second (a sprint at 10 m/s is about 3.6) */
@@ -725,6 +727,16 @@ export class Animator {
    * start again; a new seq, or a setEmote(null) in between, lets it */
   private emoteDone: { id: EmoteId; seq: number } | null = null;
   grip = { l: 0, r: 0 };
+  /** where the head looks, from where the shoulders face (yaw, + left; pitch, + up; radians), and how much (0..1):
+   * the view, set by the game every frame */
+  look = { yaw: 0, pitch: 0, w: 0 };
+  private wLook = 0;
+  private lookYaw = 0;
+  private lookPitch = 0;
+  /** standing still: breathing and the weight shifting from foot to foot (each character at its own moment) */
+  private wStill = 0;
+  private breathT = Math.random() * 30;
+  private speedNow = 0;
   private acts = new Map<string, THREE.AnimationAction>();
   private w = new Map<string, number>();
   private landT = 0;
@@ -810,6 +822,7 @@ export class Animator {
 
   update(dt: number, speed: number, mode: Mode, vy: number) {
     const m = this.moves, target: Record<string, number> = {}, c = this.combat;
+    this.speedNow = speed;
     if (mode === Mode.Air) this.fallV = Math.min(this.fallV, vy);
     if (mode === Mode.Ground && this.prev === Mode.Air && this.fallV < -3) {
       this.landT = 0.4; this.acts.get('land')?.reset().play();
@@ -945,8 +958,21 @@ export class Animator {
     // pointing up or down: the spine bends as it does for the aim, weighted by the clip's blend so it does not pop
     const wPoint = this.emote?.id === EMOTES.point ? (this.w.get(EMOTE_CLIPS[EMOTES.point]) ?? 0) : 0;
     const pPoint = THREE.MathUtils.clamp(this.emotePitch ?? 0, -1.2, 1.2) * wPoint;
+    // standing still on the ground: breathing, the weight shifting; the head towards the view (not while aiming: the
+    // aim's pose has it; not emoting, in a car, dead or in the water)
+    // (aiming, the gun stays steady: no breathing in it)
+    const still = onFeet && mode === Mode.Ground ? (1 - THREE.MathUtils.smoothstep(this.speedNow, 0.15, 1)) * (1 - Math.min(1, this.wAim * 2)) : 0;
+    this.wStill += (still - this.wStill) * Math.min(1, dt * 3);
+    this.breathT += dt;
+    const lookable = onFeet ? this.look.w * (1 - Math.min(1, this.wAim * 2)) : 0;
+    this.wLook += (lookable - this.wLook) * Math.min(1, dt * 6);
+    const away = THREE.MathUtils.clamp(this.look.yaw, -LOOK_YAW, LOOK_YAW);
+    // looking behind: the head gives up and comes back round to the front
+    const behind = 1 - THREE.MathUtils.smoothstep(Math.abs(this.look.yaw), 100 * DEG, 140 * DEG);
+    this.lookYaw += (away * behind - this.lookYaw) * Math.min(1, dt * 7);
+    this.lookPitch += (THREE.MathUtils.clamp(this.look.pitch, -LOOK_PITCH, LOOK_PITCH) - this.lookPitch) * Math.min(1, dt * 7);
     if (this.wAim < 1e-3 && this.wReady < 1e-3 && Math.abs(this.legYaw) < 1e-3 && this.kick < 1e-3
-      && this.flinch < 1e-3 && Math.abs(pPoint) < 1e-3 && this.wBack < 1e-3) return;
+      && this.flinch < 1e-3 && Math.abs(pPoint) < 1e-3 && this.wBack < 1e-3 && this.wStill < 1e-3 && this.wLook < 1e-3) return;
     for (const [name, b] of this.bones) {
       const qr = this.qReady?.get(name), qa = this.qAim?.get(name), ql = qRel?.get(name);
       if (qr && this.wReady > 1e-3) b.quaternion.slerp(qr, this.wReady);
@@ -967,6 +993,20 @@ export class Animator {
     turn('Hips', up, this.legYaw);
     turn('Spine02', up, -this.legYaw * 0.4); turn('Spine01', up, -this.legYaw * 0.35); turn('Spine', up, -this.legYaw * 0.25);
     turn('Spine02', left, -BACKPEDAL_LEAN * this.wBack);
+    if (this.wStill > 1e-3) {
+      // a breath every 4.2 s: the chest rises a little, the head with it; the weight onto one foot and back, every 7.3 s
+      // (the pelvis tips, the spine keeps the chest upright)
+      const br = Math.sin((this.breathT * 2 * Math.PI) / 4.2) * this.wStill, sh = Math.sin((this.breathT * 2 * Math.PI) / 7.3) * this.wStill;
+      const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(root.getWorldQuaternion(new THREE.Quaternion()));
+      turn('Spine01', left, -br * 0.014); turn('Spine', left, -br * 0.01); turn('Head', left, br * 0.012);
+      turn('Hips', fwd, sh * 0.022); turn('Spine02', fwd, -sh * 0.03);
+    }
+    if (this.wLook > 1e-3) {
+      // the head (and the neck, less) towards the view
+      const y = this.lookYaw * this.wLook, pt = this.lookPitch * this.wLook;
+      turn('neck', up, y * 0.4); turn('Head', up, y * 0.6);
+      turn('neck', left, -pt * 0.4); turn('Head', left, -pt * 0.6);
+    }
     // the aim up and down: the spine bends (the arms, the head and the gun with it)
     const p = THREE.MathUtils.clamp(c.pitch, -1.2, 1.2) * this.wAim + pPoint;
     turn('Spine02', left, -p * 0.25); turn('Spine01', left, -p * 0.35); turn('Spine', left, -p * 0.4);
