@@ -54,6 +54,8 @@ const empty = emptyEdits;
 export class Editor {
   group = new THREE.Group();          // added objects
   active = false;
+  /** main.ts: E is not the editor's while talking to Paolino (E opens his race panel there) */
+  canToggle?: () => boolean;
   private items = new Map<string, Item>();
   private edits: Edits = empty();
   private undo: Op[][] = [];
@@ -498,7 +500,7 @@ export class Editor {
   private bindKeys() {
     addEventListener('keydown', (e) => {
       if (e.target instanceof HTMLInputElement) return;
-      if (e.code === 'KeyE') { this.toggle(); return; }
+      if (e.code === 'KeyE') { if (this.canToggle?.() !== false) this.toggle(); return; }
       if (!this.active) return;
       if (e.code === 'KeyX' || e.code === 'Delete' || e.code === 'Backspace') this.remove();
       else if (e.code === 'KeyQ') this.rotate(1);

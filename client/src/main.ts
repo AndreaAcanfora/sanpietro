@@ -95,6 +95,7 @@ async function main() {
   watchForNewVersion(() => enteredGame);
   let editorRef: Editor | undefined;
   let chat: Chat | undefined;
+  let raceRef: RaceMission | undefined;
   const serverSay = (msg: string) => { startScreen.status(msg); chat?.add(msg); };
   const chooseRoom = (room: string | null) => {
     if (room === roomChoice) return;
@@ -525,9 +526,12 @@ async function main() {
     // the pointer locked again while writing (a click back into the game) is stopping
     // writing, like Escape: cancel the chat instead of leaving it open over a locked pointer
     if (document.pointerLockElement && chat?.open) chat.cancel();
-    // the chat releases the pointer to let the player type: that is not a pause, and the
-    // pause card's CSS would hide the chat field the player is about to write in
-    pause.hidden = !entered || !!document.pointerLockElement || !menu.hidden || !!chat?.open;
+    // the pointer locked again while Paolino's panel is up (a click back into the game)
+    // closes the panel instead of leaving the races unclickable over a locked pointer
+    if (document.pointerLockElement && raceRef?.panelOpen) raceRef.closePanel();
+    // the chat releases the pointer to let the player type, and Paolino's panel to click a
+    // race: neither is a pause, and the pause card would cover the field / the races
+    pause.hidden = !entered || !!document.pointerLockElement || !menu.hidden || !!chat?.open || !!raceRef?.dialogOpen;
     if (!pause.hidden) renderPause();
     if (document.pointerLockElement) pauseTitle.textContent = 'Pausa';
   });
@@ -808,7 +812,19 @@ async function main() {
     navOff: () => { nav?.cancel(); nav?.setAutopilotBlocked(false); },
     // the shared leaderboard and the group races (racenet.ts), through the server
     net: sync ? { id: () => sync.id, online: () => sync.connected, lap: (r, t) => sync.lap(r, t), askBoards: () => sync.askBoards(), rally: (m) => sync.rally(m) } : undefined,
+    // E at Paolino opens only his panel: no pause card over the races, no edit mode either;
+    // closing back into the game (Chiudi, Escape, a race picked) locks the pointer again,
+    // with the pause card waiting for a click if the browser refuses (too soon after Escape)
+    canTalk: () => entered && pause.hidden && menu.hidden && !chat?.open,
+    onPanelChange: (open, backToGame = true) => {
+      if (open) { pause.hidden = true; if (editor.active) editor.toggle(false); return; }
+      if (backToGame && entered && !touch)
+        void lock().then((ok) => { if (!ok && !chat?.open && menu.hidden && !raceRef?.dialogOpen) pause.hidden = false; });
+    },
   });
+  raceRef = race;
+  // here E talks to Paolino; the editor keeps E everywhere else
+  editor.canToggle = () => !race.dialogOpen && !race.nearPaolino;
   gunplay.peaceful = peaceful;
   // the navigator (navigator.ts): destination from the map/places, route line on the ground, autopilot
   nav = new Navigator({
@@ -884,7 +900,7 @@ async function main() {
     sync.onRally = (m) => race.onRally(m);
     if (sync.rallies) race.onRally(sync.rallies);
     chat.onSend = (t) => sync.chat(t);
-    chat.canOpen = () => entered && pause.hidden && !!menu.hidden;
+    chat.canOpen = () => entered && pause.hidden && !!menu.hidden && !race.dialogOpen;
     chat.onOpenChange = (open) => {
       if (open) { pause.hidden = true; return; }
       // back into the game; if the browser refuses the lock (too soon after Esc), the

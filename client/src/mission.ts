@@ -78,6 +78,12 @@ export interface MissionDeps {
   navOff: () => void;
   /** the server (sync.ts), when connected: our id, the leaderboard, the group races */
   net?: { id: () => string; online: () => boolean; lap: (race: string, time: number) => void; askBoards: () => void; rally: (m: Record<string, unknown>) => void };
+  /** main.ts: the pause card stays away while Paolino's panel is open (it releases the pointer
+   *  to click a race, and that release would otherwise look like Escape), the editor turns off,
+   *  and closing back into the game locks the pointer again. Announced before the release. */
+  onPanelChange?: (open: boolean, backToGame?: boolean) => void;
+  /** main.ts: no talking while the pause card, the map or the chat owns the keyboard */
+  canTalk?: () => boolean;
 }
 
 export class RaceMission {
@@ -154,13 +160,28 @@ export class RaceMission {
     this.tools.querySelector('#race-restart')!.addEventListener('click', () => this.restart());
     this.tools.querySelector('#race-cancel')!.addEventListener('click', () => this.cancel());
     addEventListener('keydown', (e) => {
-      if (e.code === 'KeyE' && this.nearNpc && this.panel.hidden) this.talk();
+      if (e.code === 'KeyE' && this.nearNpc && this.panel.hidden && this.d.canTalk?.() !== false) this.talk();
       else if (!this.panel.hidden && (e.code === 'Enter' || e.code === 'Space')) {
         e.preventDefault();
         (this.panel.querySelector('[data-race="caletta"]') as HTMLButtonElement | null)?.click();
       }
-      if (e.code === 'Escape') this.panel.hidden = true;
+      // Escape in the panel closes the panel (and main.ts locks the pointer again): it is
+      // not the pause card, which only Escape from the game itself opens
+      if (e.code === 'Escape') this.closePanel();
     });
+  }
+
+  /** Paolino's race panel is up: the races are clickable, the pause card and the editor stay away */
+  get panelOpen() { return !this.panel.hidden; }
+  /** a dialog that owns the mouse is up (the race panel, or a group race's lobby) */
+  get dialogOpen() { return !this.panel.hidden || !this.lobby.hidden; }
+  /** close enough to talk: here E is Paolino's, not the object editor's */
+  get nearPaolino() { return this.nearNpc; }
+  /** close the panel; back into the game unless another dialog (the group lobby) takes the mouse */
+  closePanel(backToGame = true) {
+    if (this.panel.hidden) return;
+    this.panel.hidden = true;
+    this.d.onPanelChange?.(false, backToGame);
   }
 
   private get route() { return this.race.route; }
@@ -180,6 +201,9 @@ export class RaceMission {
   }
 
   private talk(ask = true) {
+    // Announce the panel before releasing the pointer: the release makes main.ts show the
+    // pause card (as Escape does), which would cover the races and make them unclickable.
+    if (this.panel.hidden) this.d.onPanelChange?.(true);
     if (document.pointerLockElement) document.exitPointerLock();   // mouse back, to click a race (or Enter)
     const racing = this.phase === 'racing' || this.phase === 'countdown' || this.phase === 'toStart';
     const net = this.d.net?.online() ? this.d.net : undefined;
@@ -205,15 +229,15 @@ export class RaceMission {
       (racing ? `<p>Gara in corso: ${this.race.name}. ${this.bestText()}</p>` : '') +
       `<div class="row"><button id="npc-close">Chiudi</button></div>`;
     this.panel.hidden = false;
-    this.panel.querySelector('#npc-close')!.addEventListener('click', () => { this.panel.hidden = true; });
+    this.panel.querySelector('#npc-close')!.addEventListener('click', () => this.closePanel());
     this.panel.querySelectorAll('.race-pick').forEach((b) => b.addEventListener('click', () => this.start((b as HTMLElement).dataset.race ?? 'caletta')));
     this.panel.querySelectorAll('.race-group').forEach((b) => b.addEventListener('click', () => {
       this.d.net?.rally({ op: 'open', race: (b as HTMLElement).dataset.race });
-      this.panel.hidden = true;
+      this.closePanel(false);   // the group lobby takes the mouse next: do not lock it away
     }));
     this.panel.querySelectorAll('.race-join').forEach((b) => b.addEventListener('click', () => {
       this.d.net?.rally({ op: 'join', id: (b as HTMLElement).dataset.id });
-      this.panel.hidden = true;
+      this.closePanel(false);
     }));
   }
 
@@ -293,7 +317,9 @@ export class RaceMission {
     this.hideGhost(); this.split.hidden = true; this.results.hidden = true;
     this.race = race;
     this.best = loadGhost(race.id);
+    const wasDialog = this.dialogOpen;
     this.panel.hidden = true; this.lobby.hidden = true;
+    if (wasDialog) this.d.onPanelChange?.(false, true);   // back in the car: main.ts locks the pointer again
     this.next = 0; this.time = 0; this.beeped = 0; this.prevCar = null;
     this.field = (this.group?.members ?? []).map((x) => ({ id: x.id, name: x.name, cp: 0, t: 0 }));
     this.grouped = true;
@@ -328,7 +354,7 @@ export class RaceMission {
   start(id: string) {
     this.race = RACES.find((r) => r.id === id) ?? RACES[2];
     this.best = loadGhost(this.race.id);
-    this.panel.hidden = true;
+    this.closePanel();   // straight into the car, mouse locked again for driving
     this.next = 0; this.time = 0; this.beeped = 0;
     this.buildRings();
     this.showTarget(RACE_START);
