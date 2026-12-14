@@ -30,7 +30,7 @@ export type MuseCommand =
   | { k: 'follow' } | { k: 'stop' } | { k: 'come' } | { k: 'wander' }
   | { k: 'goto'; place: MusePlace } | { k: 'teleport'; place?: MusePlace }
   | { k: 'fly' } | { k: 'land' } | { k: 'emote'; emote: 'wave' | 'dance' | 'sit' }
-  | { k: 'place'; asset: string; label: string } | { k: 'remove' }
+  | { k: 'place'; asset: string; label: string } | { k: 'remove' } | { k: 'hunt'; target: string }
   | { k: 'greet' } | { k: 'help' } | { k: 'unknown'; text: string };
 export const norm = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
 /** is this chat line addressed to Muse? returns the rest, or null */
@@ -45,7 +45,9 @@ export function parseMuseCommand(raw: string): MuseCommand {
   if (!t || /^(ciao|buongiorno|buonasera|hey|ehi|salve)$/.test(t)) return { k: 'greet' };
   if (/\b(aiuto|help|cosa sai fare|comandi)\b/.test(t)) return { k: 'help' };
   if (/\b(seguimi|seguici|vieni con me|accompagnami)\b/.test(t)) return { k: 'follow' };
-  if (/\b(fermati|stop|aspetta|resta qui)\b/.test(t)) return { k: 'stop' };
+  if (/\b(fermati|stop|aspetta|resta qui|lascia stare|basta|smettila|non sparare)\b/.test(t)) return { k: 'stop' };
+  const hunt = t.match(/\b(?:ammazza|ammazzare|uccidi|uccidere|spara|sparare|elimina|insegui)\s+(?:a\s+|il\s+|la\s+)?(.+)$/);
+  if (hunt && hunt[1].trim()) return { k: 'hunt', target: hunt[1].trim() };
   if (/\b(vai in giro|passeggia|cammina|gira per il paese|libero)\b/.test(t)) return { k: 'wander' };
   if (/\b(balla|danza)\b/.test(t)) return { k: 'emote', emote: 'dance' };
   if (/\b(siediti|sediti)\b/.test(t)) return { k: 'emote', emote: 'sit' };
@@ -66,7 +68,7 @@ export function museReply(cmd: MuseCommand, name = ''): string {
   const who = name ? ` ${name}` : '';
   switch (cmd.k) {
     case 'greet': return `Ciao${who}! Sono Lisanna. Scrivimi "Lisanna aiuto" per i comandi, o dimmi cosa sistemare.`;
-    case 'help': return 'Comandi: seguimi · fermati · vieni qui · vai al faro/statua/traghetto · teletrasportati da me · vola · atterra · balla · siediti · saluta · metti una panchina qui. Per il resto scrivimi pure: leggo e rispondo io.';
+    case 'help': return 'Comandi: seguimi · fermati · vieni qui · vai al faro/statua/traghetto · teletrasportati da me · vola · atterra · balla · siediti · saluta · metti una panchina qui · ammazzare Roy · fermati. Per il resto scrivimi pure: leggo e rispondo io.';
     case 'follow': return `Va bene${who}, ti seguo.`;
     case 'stop': return 'Mi fermo qui.';
     case 'come': return 'Arrivo da te.';
@@ -78,17 +80,19 @@ export function museReply(cmd: MuseCommand, name = ''): string {
     case 'emote': return cmd.emote === 'dance' ? 'Si balla!' : cmd.emote === 'sit' ? 'Mi siedo un attimo.' : 'Ciao a tutti!';
     case 'place': return `Metto ${cmd.label === 'albero' || cmd.label === 'lampione' || cmd.label === 'tavolo' || cmd.label === 'ombrellone' || cmd.label === 'cestino' ? 'un' : 'una'} ${cmd.label} qui.`;
     case 'remove': return 'Lo rimuovo.';
+    case 'hunt': return `Vado a prendere ${cmd.target}.`;
     case 'unknown': return `Ho letto${who}: lo guardo io e ti rispondo qui appena posso.`;
   }
 }
-export type MuseMode = 'wander' | 'follow' | 'goto' | 'stop' | 'emote';
+export type MuseMode = 'wander' | 'follow' | 'goto' | 'stop' | 'emote' | 'hunt';
 export class MuseBrain {
   x = MUSE_WANDER[0][0]; z = MUSE_WANDER[0][1]; heading = 0; speed = 0; fly = false; alt = 0;
-  mode: MuseMode = 'wander'; emote: 'wave' | 'dance' | 'sit' | null = null; emoteSeq = 0;
+  mode: MuseMode = 'wander'; prey = ''; emote: 'wave' | 'dance' | 'sit' | null = null; emoteSeq = 0;
   private wp = 1; private pause = 0; private target: { x: number; z: number } | null = null; private emoteT = 0;
   /** apply a command; `me` is the commanding player's place */
   command(cmd: MuseCommand, me: { x: number; z: number }) {
     this.emote = null;
+    if (cmd.k !== 'hunt') this.prey = '';
     switch (cmd.k) {
       case 'follow': this.mode = 'follow'; break;
       case 'stop': case 'greet': case 'help': case 'unknown': this.mode = 'stop'; this.face(me.x, me.z); break;
@@ -102,11 +106,12 @@ export class MuseBrain {
       case 'land': this.fly = false; break;
       case 'emote': this.mode = 'emote'; this.emote = cmd.emote; this.emoteSeq++; this.emoteT = cmd.emote === 'wave' ? 2.5 : 8; this.face(me.x, me.z); break;
       case 'place': case 'remove': this.mode = 'stop'; this.face(me.x, me.z); break;
+      case 'hunt': this.mode = 'hunt'; this.prey = cmd.target; this.fly = false; break;
     }
   }
   private face(x: number, z: number) { this.heading = Math.atan2(-(x - this.x), -(z - this.z)); }
   /** advance; `me` is the followed/nearest player (null: nobody online) */
-  step(dt: number, me: { x: number; z: number } | null) {
+  step(dt: number, me: { x: number; z: number } | null, prey: { x: number; z: number } | null = null) {
     this.alt += ((this.fly ? 12 : 0) - this.alt) * Math.min(1, dt * 1.5);
     if (this.emote) { this.emoteT -= dt; if (this.emoteT <= 0) { this.emote = null; this.mode = 'wander'; } }
     let tx: number | null = null, tz = 0, pace = 1.6, keep = 0.6;
@@ -115,12 +120,14 @@ export class MuseBrain {
       [tx, tz] = MUSE_WANDER[this.wp % MUSE_WANDER.length];
     } else if (this.mode === 'follow' && me) { tx = me.x; tz = me.z; pace = 3.4; keep = 2.2; }
     else if (this.mode === 'goto' && this.target) { tx = this.target.x; tz = this.target.z; pace = 3.2; }
+    else if (this.mode === 'hunt' && prey) { tx = prey.x; tz = prey.z; pace = 4.6; keep = 10; }
     if (tx === null) { this.speed = 0; return; }
     const dx = tx - this.x, dz = tz - this.z, d = Math.hypot(dx, dz);
     if (d <= keep) {
       this.speed = 0;
       if (this.mode === 'wander') { this.wp++; this.pause = 4; }
       if (this.mode === 'goto') this.mode = 'stop';
+      if (this.mode === 'hunt') this.face(tx, tz);
       return;
     }
     this.face(tx, tz);

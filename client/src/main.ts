@@ -28,11 +28,11 @@ import { Editor, LampLights } from './editor';
 import { peerPose, storeAdminKey, Sync } from './sync';
 import { RemotePlayers } from './players';
 import { MuseNpc, Npcs } from './npc';
-import { addressedToMuse, MUSE_PLACES, museReply, parseMuseCommand, type MuseCommand } from './musenpc';
+import { addressedToMuse, MUSE_PLACES, museReply, norm, parseMuseCommand, type MuseCommand } from './musenpc';
 import { RaceMission } from './mission';
 import { bugPanel } from './bugreport';
 import { Chat } from './chat';
-import { Gunplay } from './gunplay';
+import { Gunplay, worldHit } from './gunplay';
 import { GunAudio, ShotFx } from './weapon';
 import { pickSpawn, SPAWNS } from './combat';
 import { Voice } from './voice';
@@ -760,8 +760,31 @@ async function main() {
   // commands at once, and forwards what it cannot parse to the server inbox for Andrea's Muse
   const muse = new MuseNpc((x, z) => terrain.heightAt(x, z));
   scene.add(muse.root);
+  let museHuntMine = false, museShotT = 0;
+  const musePrey = () => {
+    if (!muse.brain.prey) return null;
+    const want = norm(muse.brain.prey);
+    for (const p of sync ? sync.players.values() : [])
+      if (norm(p.name) === want || norm(p.name).startsWith(want)) return p;
+    return null;
+  };
   const museDo = (cmd: MuseCommand, me: { x: number; z: number }, name: string, mine: boolean) => {
     if (cmd.k === 'remove' && mine && !sync?.admin) { chat?.add('Le rimozioni le faccio solo per Andrea e i collaboratori.', 'Lisanna'); return; }
+    if (cmd.k === 'hunt') {
+      muse.brain.prey = cmd.target;
+      const prey = musePrey();
+      muse.brain.prey = '';
+      if (!prey || prey.x === undefined || prey.z === undefined) { if (mine) chat?.add(`Non vedo ${cmd.target} online.`, 'Lisanna'); return; }
+      if (prey.peace || prey.dead) { if (mine) chat?.add(prey.peace ? `${prey.name} è in modalità pacifica: non gli sparo.` : `${prey.name} è già a terra.`, 'Lisanna'); return; }
+      if (mine && peaceful) { chat?.add('Sei in modalità pacifica: non posso sparare per te.', 'Lisanna'); return; }
+      museHuntMine = mine;
+      muse.command(cmd, me);
+      // far away: she turns up near the prey instead of crossing the island on foot
+      if (Math.hypot(muse.brain.x - prey.x, muse.brain.z - prey.z) > 80) { muse.brain.x = prey.x + 18; muse.brain.z = prey.z + 18; }
+      if (mine) chat?.add(`Vado a prendere ${prey.name}.`, 'Lisanna');
+      return;
+    }
+    museHuntMine = false;
     muse.command(cmd, me);
     if (!mine) return;
     if (cmd.k === 'place') editor.placeAt(cmd.asset, me.x + 1.8, me.z + 1.8, muse.brain.heading);
@@ -1435,7 +1458,24 @@ async function main() {
     { const v = (topCam ?? camera).position; islandLamps.update(v.x, v.y, v.z); }   // by distance (daynight.ts pickLamps)
     others.update(dt, player.pos.x, player.pos.z);
     npcs.update(dt, player.pos.x, player.pos.z);
-    muse.update(dt, player.pos.x, player.pos.z, entered);
+    { const prey = muse.brain.mode === 'hunt' ? musePrey() : null;
+      muse.update(dt, player.pos.x, player.pos.z, entered, prey && prey.x !== undefined && prey.z !== undefined ? { x: prey.x, z: prey.z } : null);
+      museShotT -= dt;
+      if (muse.brain.mode === 'hunt' && (!prey || prey.dead || prey.peace)) {
+        muse.command({ k: 'stop' }, { x: player.pos.x, z: player.pos.z }); museHuntMine = false;
+        if (prey) chat?.add(prey.peace ? `${prey.name} è pacifico: mi fermo.` : `${prey.name} è a terra. Fatto.`, 'Lisanna');
+      } else if (museHuntMine && prey && prey.x !== undefined && prey.y !== undefined && prey.z !== undefined && sync?.connected && !peaceful && museShotT <= 0) {
+        const o = new THREE.Vector3(muse.brain.x, terrain.heightAt(muse.brain.x, muse.brain.z) + muse.brain.alt + 1.45, muse.brain.z);
+        const e = new THREE.Vector3(prey.x, prey.y + 1.15, prey.z);
+        const d = e.clone().sub(o), dist = d.length();
+        if (dist < 24 && worldHit(terrain, o, d.clone().normalize(), dist).t >= dist - 0.5) {
+          museShotT = 0.55;
+          shotFx.shot(o, e, 'player');
+          gunAudio.bang(o.distanceTo(camera.position), 0, false);
+          const r3 = (v: THREE.Vector3): [number, number, number] => [+v.x.toFixed(2), +v.y.toFixed(2), +v.z.toFixed(2)];
+          sync.shot(r3(o), r3(e), { id: prey.id, part: 'body' }, 'pistol');
+        }
+      } }
     { const s = muse.spot; terrain.colliders.set('npc:muse', [{ x: s.x, z: s.z, r: 0.35, top: s.y + 1.8 }]); }
     race.update(dt);
     voice?.update(dt);

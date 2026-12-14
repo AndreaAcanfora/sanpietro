@@ -17,6 +17,10 @@ describe('Muse NPC commands', () => {
     expect(parseMuseCommand('balla')).toMatchObject({ k: 'emote', emote: 'dance' });
     expect(parseMuseCommand('metti una panchina qui')).toMatchObject({ k: 'place', asset: 'bench_lungomare' });
     expect(parseMuseCommand('sistema questo muro').k).toBe('unknown');
+    expect(parseMuseCommand('ammazzare Roy')).toMatchObject({ k: 'hunt', target: 'roy' });
+    expect(parseMuseCommand('uccidi Roy')).toMatchObject({ k: 'hunt', target: 'roy' });
+    expect(parseMuseCommand('spara a Roy')).toMatchObject({ k: 'hunt', target: 'roy' });
+    expect(parseMuseCommand('lascia stare')).toEqual({ k: 'stop' });
   });
   it('wanders, follows and teleports', () => {
     const b = new MuseBrain(); const x0 = b.x;
@@ -27,5 +31,14 @@ describe('Muse NPC commands', () => {
     b.command({ k: 'follow' }, { x: 120, z: 200 });
     for (let i = 0; i < 300; i++) b.step(0.1, { x: 120, z: 200 });
     expect(Math.hypot(b.x - 120, b.z - 200)).toBeLessThan(3);
+  });
+  it('hunts a prey and stops on command', () => {
+    const b = new MuseBrain();
+    b.command({ k: 'hunt', target: 'roy' }, { x: 0, z: 0 });
+    for (let i = 0; i < 300; i++) b.step(0.1, null, { x: 3444, z: -628 });
+    expect(b.mode).toBe('hunt');
+    expect(b.speed).toBe(0);   // in shooting range, facing the prey
+    b.command({ k: 'stop' }, { x: 0, z: 0 });
+    expect(b.mode).toBe('stop'); expect(b.prey).toBe('');
   });
 });

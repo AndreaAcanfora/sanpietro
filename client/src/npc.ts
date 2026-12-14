@@ -133,10 +133,10 @@ export class MuseNpc {
     this.root.position.set(s.x, s.y, s.z);
     if (this.model) this.model.rotation.y = this.brain.heading + Math.PI;
   }
-  update(dt: number, px: number, pz: number, active: boolean) {
+  update(dt: number, px: number, pz: number, active: boolean, prey: { x: number; z: number } | null = null) {
     this.root.visible = active;
     if (!active) return;
-    this.brain.step(Math.min(dt, 0.1), { x: px, z: pz });
+    this.brain.step(Math.min(dt, 0.1), { x: px, z: pz }, prey);
     this.place();
     const d = Math.hypot(this.brain.x - px, this.brain.z - pz);
     if (d < 220 && this.anim) {
