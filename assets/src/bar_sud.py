@@ -188,7 +188,6 @@ def build() -> Builder:
     # salmon pink sampled from the owner photo 2026-12-14 (see above);
     # cream string courses, white shutters and balconies
     pink = M("sud_pink", "#eaa99b", 0.95)
-    pink_side = M("sud_pink_side", "#e3a18f", 0.95)
     trim = M("sud_trim", "#f3e9d2", 0.8)
     shutter = M("sud_shutter", "#f2efe6", 0.75)
     shutter_d = M("sud_shutter_dark", "#d9d5c8", 0.75)
@@ -236,9 +235,11 @@ def build() -> Builder:
         mesh.apply_translation((-66.0, 0, FRONT_Z))
         B.add(name, mesh)
 
-    def quad_final(name, p0, p1, p2, p3):
+    def quad_final(name, p0, p1, p2, p3, uv=None):
         me = trimesh.Trimesh(np.array([p0, p1, p2, p3], float),
                              np.array([(0, 1, 2), (0, 2, 3)]), process=False)
+        if uv is not None:
+            me.visual = trimesh.visual.TextureVisuals(uv=np.array(uv, float))
         add_final(name, me)
 
     def bx_final(name, cx, cy, cz, sx, sy, sz, yaw=0.0):
@@ -278,11 +279,14 @@ def build() -> Builder:
             # a skin offset outward would overlap the neighbour
         a, b = FOOT[i], FOOT[(i + 1) % len(FOOT)]
         _u, n, _ln = edge_frame(a, b)
-        quad_final(pink_side,
+        # same salmon plaster texture and tile scale as the front (owner
+        # 2026-12-14: right and front walls were different colours)
+        quad_final(facade,
                    (a[0] + n[0] * 0.03, -0.4, a[1] + n[1] * 0.03),
                    (b[0] + n[0] * 0.03, -0.4, b[1] + n[1] * 0.03),
                    (b[0] + n[0] * 0.03, EAVE, b[1] + n[1] * 0.03),
-                   (a[0] + n[0] * 0.03, EAVE, a[1] + n[1] * 0.03))
+                   (a[0] + n[0] * 0.03, EAVE, a[1] + n[1] * 0.03),
+                   uv=((0, 0), (_ln / 3.17, 0), (_ln / 3.17, 3.6), (0, 3.6)))
     for fy in (3.7, 7.05, 10.35):
         bx(trim, -56.5, fy, FRONT_Z + 0.1, 19.3, 0.2, 0.24)
         for a, b in ((FOOT[1], FOOT[2]),):  # not the party wall

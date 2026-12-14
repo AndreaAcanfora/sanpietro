@@ -43,18 +43,20 @@ describe('hiding a replaced building', () => {
     expect(Array.from(g.getIndex()!.array)).toEqual([3, 4, 5]);
   });
 
-  it('drops a long neighbour wall triangle crossing the ring (diagonal second facade)', () => {
-    // bar south of Via Garibaldi (owner photo 2026-12-14): the generated
-    // neighbour's wall crossed the hide ring with its centroid outside and
-    // stood through the salmon facade as a yellow diagonal layer
+  it('keeps the attached neighbour whose triangles only touch the ring', () => {
+    // bar south of Via Garibaldi (owner photos 2026-12-14): the attached
+    // neighbour shares the party wall, so its big roof/wall triangles have
+    // vertices and edge midpoints inside the hide ring while most of the
+    // building stands outside it. Dropping those erased the whole body and
+    // left floating balconies; only a triangle mostly inside is replaced.
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
-      3300, 0, -424, 3400, 0, -390, 3400, 12, -390, // crossing wall, centroid outside
-      3000, 0, -424, 3020, 0, -424, 3020, 9, -424, // far neighbour
+      3300, 15, -424, 3450, 15, -390, 3450, 15, -424, // neighbour roof touching the ring
+      3340, 0, -420, 3380, 0, -420, 3380, 0, -400, // mostly inside, centroid outside
     ]), 3));
     g.setIndex([0, 1, 2, 3, 4, 5]);
     expect(hideTriangles(g, 0, 0, [box])).toBe(1);
-    expect(Array.from(g.getIndex()!.array)).toEqual([3, 4, 5]);
+    expect(Array.from(g.getIndex()!.array)).toEqual([0, 1, 2]);
   });
 
   it('drops the replaced building collision outline, keeps the neighbour', () => {
