@@ -659,11 +659,15 @@ export function legTurn(faceYaw: number, walkYaw: number): { legYaw: number; bac
 /** clips a character can play, by name (characters.ts): idle, walk, run and the ones above */
 export interface Moves {
   clips: Record<string, THREE.AnimationClip>; walkSpeed: number; runSpeed: number; rest?: Map<string, Rest>;
+  /** where in their cycles (0..1) the walk and the run put the left foot down (characters.ts clipGait): kept in step */
+  walkPhase?: number; runPhase?: number;
   /** the hands holding the pistol: finger poses, the wrist, the left hand on the right one (hold.ts) */
   hold?: Holding;
   /** the hands' frames (fingers.ts): to close a palm on a steering wheel's rim */
   hands?: Partial<Record<'Left' | 'Right', HandRig>>;
 }
+/** at most this many walk/run cycles a second (a sprint at 10 m/s is about 3.6) */
+const MAX_CYCLES = 4.5;
 /** lift of the body when it lies flat in the water (m), so the back is at the surface */
 export const SWIM_LIFT = 0.38;
 /** emotes a player can strike (setEmote): wave and point play once, sit and sitGround hold, dance loops */
@@ -722,6 +726,8 @@ export class Animator {
   private acts = new Map<string, THREE.AnimationAction>();
   private w = new Map<string, number>();
   private landT = 0;
+  /** cycles of walking/running: one for both clips, so their feet land together while they blend */
+  private phase = 0;
   private prev: Mode = Mode.Ground;
   private fallV = 0;
   private wasDead = false;
@@ -858,8 +864,7 @@ export class Animator {
       a.setEffectiveWeight(cur);
     }
     const ts = (name: string, v: number) => { const a = this.acts.get(name); if (a) a.timeScale = v; };
-    ts('walk', THREE.MathUtils.clamp(speed / m.walkSpeed, 0.6, 2.2) * (c.back && !c.dead ? -1 : 1));
-    ts('run', THREE.MathUtils.clamp(speed / m.runSpeed, 0.7, 2.1));
+    this.stride(dt, speed, c.back && !c.dead);
     ts('swim', THREE.MathUtils.clamp(speed / 1.4, 0.6, 1.6));
     ts('dive', THREE.MathUtils.clamp(speed / 1.4, 0.35, 1.5));
     // spin-bike cadence (Danilo): the pedal clip's time is driven by emoteT, which only advances
@@ -873,6 +878,28 @@ export class Animator {
     this.pitch += (pitch - this.pitch) * Math.min(1, dt * 4);
     this.mixer.update(dt);
     this.layer(dt, mode);
+  }
+
+  /**
+   * Walk and run as one: a single phase drives both clips (each from where its left foot lands), advancing at the
+   * speed over the stride of their blend (the metres a cycle covers), so a planted foot stays under the body at any
+   * speed and the two clips' feet land together while they blend. Backwards it runs the other way.
+   */
+  private stride(dt: number, speed: number, back: boolean) {
+    const m = this.moves, aw = this.acts.get('walk'), ar = this.acts.get('run');
+    if (!aw && !ar) return;
+    const ww = this.w.get('walk') ?? 0, wr = this.w.get('run') ?? 0;
+    const lw = aw ? m.walkSpeed * aw.getClip().duration : 0, lr = ar ? m.runSpeed * ar.getClip().duration : 0;
+    const share = ww + wr > 1e-3 ? wr / (ww + wr) : 0;
+    const stride = lw && lr ? lw + (lr - lw) * share : lw || lr;
+    const rate = stride > 0 ? Math.min(MAX_CYCLES, speed / stride) : 0;
+    this.phase = (((this.phase + dt * rate * (back ? -1 : 1)) % 1) + 1) % 1;
+    const at = (a: THREE.AnimationAction | undefined, p0 = 0) => {
+      if (!a) return;
+      a.timeScale = 0;
+      a.time = ((this.phase + p0) % 1) * a.getClip().duration;
+    };
+    at(aw, m.walkPhase); at(ar, m.runPhase);
   }
 
   /** the pistol layer, over what the clips just set */

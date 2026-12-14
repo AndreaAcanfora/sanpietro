@@ -58,8 +58,11 @@ export function loadTemplate(url: string): Promise<CharacterTemplate> {
       const clip = (n: string) => g.animations.find((a) => a.name.toLowerCase().includes(n));
       const walk = clip('walk'), run = clip('run');
       const t: CharacterTemplate = { scene: model, clips, walkSpeed: 1.4, runSpeed: 4.5, rest, grip, hands, hold, hips: [hp.x, hp.y, hp.z] };
-      if (walk) { t.walkSpeed = groundSpeed(model, walk, mixer) || t.walkSpeed; clips.walk = walk; clips.idle = idleClip(model, walk, mixer); }
-      if (run) { t.runSpeed = groundSpeed(model, run, mixer) || t.runSpeed; clips.run = run; }
+      if (walk) {
+        const g = clipGait(model, walk, mixer);
+        t.walkSpeed = g.speed || t.walkSpeed; t.walkPhase = g.phase; clips.walk = walk; clips.idle = idleClip(model, walk, mixer);
+      }
+      if (run) { const g = clipGait(model, run, mixer); t.runSpeed = g.speed || t.runSpeed; t.runPhase = g.phase; clips.run = run; }
       mixer.stopAllAction();
       return t;
     });
@@ -69,25 +72,39 @@ export function loadTemplate(url: string): Promise<CharacterTemplate> {
   return p;
 }
 
-/** ground speed of an in-place locomotion clip: how fast a planted foot slides back (m/s) */
-function groundSpeed(model: THREE.Object3D, clip: THREE.AnimationClip, mixer: THREE.AnimationMixer): number {
+/**
+ * An in-place locomotion clip's gait (the left foot sampled over one cycle): its ground speed, how fast the planted
+ * foot moves back (m/s), and its phase, where in the cycle (0..1) that foot lands (furthest forward).
+ */
+export function clipGait(model: THREE.Object3D, clip: THREE.AnimationClip, mixer: THREE.AnimationMixer): { speed: number; phase: number } {
   const foot = model.getObjectByName('LeftFoot') ?? model.getObjectByName('mixamorigLeftFoot');
-  if (!foot) return 0;
+  if (!foot) return { speed: 0, phase: 0 };
   const a = mixer.clipAction(clip); a.play();
   const zs: number[] = [], ys: number[] = [];
-  const n = 40, w = new THREE.Vector3();
-  for (let i = 0; i <= n; i++) {
+  const n = 120, w = new THREE.Vector3();
+  for (let i = 0; i < n; i++) {
     mixer.setTime((clip.duration * i) / n);
     model.updateMatrixWorld(true);
     foot.getWorldPosition(w); zs.push(w.z); ys.push(w.y);
   }
   a.stop(); mixer.setTime(0);
-  const minY = Math.min(...ys);
-  let best = 0;                                      // fastest backward motion while the foot is near the ground
-  for (let i = 1; i <= n; i++) {
-    if (ys[i] - minY < 0.04) best = Math.max(best, Math.abs(zs[i] - zs[i - 1]) / (clip.duration / n));
+  return { speed: stanceSpeed(zs, ys, clip.duration / n), phase: zs.indexOf(Math.max(...zs)) / n };
+}
+
+/**
+ * How fast a foot moves back while it is planted (within 1.5 cm of its lowest), from its positions over one cycle
+ * (forward z, height y) every dt seconds: the median of those speeds. (The fastest, as it was, caught the foot
+ * lifting off and set the walk at 3.1 m/s for steps that cover 1.4: the feet slid more than half the way.)
+ */
+export function stanceSpeed(zs: number[], ys: number[], dt: number): number {
+  const n = zs.length, minY = Math.min(...ys), v: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;                          // the cycle wraps
+    if (ys[i] - minY < 0.015 && ys[j] - minY < 0.015) v.push((zs[i] - zs[j]) / dt);
   }
-  return best;
+  if (!v.length) return 0;
+  v.sort((a, b) => a - b);
+  return Math.max(0, v[v.length >> 1]);
 }
 
 /** one-frame clip from the walk cycle where the feet are closest: a natural standing pose */
