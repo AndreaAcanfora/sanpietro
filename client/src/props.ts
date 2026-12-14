@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { partsOf, propInstances, type InstancedTemplate } from './instances';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { gltfLoader } from './gltf';
-import { BASE } from './world';
+import { BASE, worldUrl } from './world';
 import { relief, RELIEF_GLSL } from './relief';
 import { PAV_CUT_GLSL, pavingCuts } from './cuts';
 
@@ -28,7 +28,7 @@ export function photoLeaves(): THREE.Texture { return photoTex('ficus_foglie.png
 function photoTex(name: string): THREE.Texture {
   let t = texCache.get(name);
   if (!t) {
-    t = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/${name}`);
+    t = new THREE.TextureLoader().load(worldUrl(`${import.meta.env.BASE_URL}textures/${name}`));
     if (!name.endsWith('.png')) t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 16;   // clamped by three.js to the GPU maximum
@@ -41,7 +41,7 @@ let porfidoTex: THREE.Texture | undefined;
  * one tile = 0.85 m (about 7 setts). */
 function porfido(): THREE.Texture {
   if (!porfidoTex) {
-    porfidoTex = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/porfido.jpg`);
+    porfidoTex = new THREE.TextureLoader().load(worldUrl(`${import.meta.env.BASE_URL}textures/porfido.jpg`));
     porfidoTex.wrapS = porfidoTex.wrapT = THREE.RepeatWrapping;
     porfidoTex.colorSpace = THREE.SRGBColorSpace;
     porfidoTex.anisotropy = 16;
