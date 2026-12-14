@@ -6,12 +6,14 @@ import { carClass, makeModel, STILL, type CarClass, type VehicleModel } from './
 import type { LeftCar, Side } from './steal';
 import { fetchJSON, worldUrl } from '../world';
 import { carShot, PANE_BIT, type CarShot } from './glass';
+import { cleanDamage, encodeDamage, mergeDamage, shotDamage, zoneAt } from './damage';
 
 /** a parked car (world/cars/parked.json: pipeline/survey_parking.py and the photographed ones) */
 export interface Parked { id: string; kind: string; colour: string; x: number; y: number; z: number; yaw: number }
 /** a car moved from where it was parked: its place now, broken into (glass: the panes broken, glass.ts PANE_BIT; none: the driver's front side window),
  * the wires joined (starts without a key) */
-export interface Moved { x: number; y: number; z: number; yaw: number; broken: boolean; hot: boolean; glass?: number }
+/** dm: the damage on it (damage.ts encodeDamage), absent for a whole car */
+export interface Moved { x: number; y: number; z: number; yaw: number; broken: boolean; hot: boolean; glass?: number; dm?: number }
 
 /** materials left out of the instanced cars: the cabin cannot be seen through their dark glass, nor the underbody */
 const HIDDEN = new Set(['car_interior', 'car_seat', 'car_dash', 'car_gauges', 'car_steer', 'car_seal', 'car_underbody']);
@@ -116,8 +118,10 @@ export class Fleet {
    * everybody (a left car with s: 1, steal.ts). Another player's shot is re-derived here from
    * their tracer (main.ts) and must not echo back. */
   onShotGlass?: (c: LeftCar) => void;
-  shoot(o: readonly number[], d: readonly number[], maxT: number): (CarShot & { breakIt(remote?: boolean): void }) | null {
-    let best: (CarShot & { breakIt(remote?: boolean): void }) | null = null;
+  /** a left/parked car burnt through and exploded here: hurt whoever is near, tell the server */
+  onExplode?: (id: string, at: { x: number; y: number; z: number }) => void;
+  shoot(o: readonly number[], d: readonly number[], maxT: number): (CarShot & { breakIt(remote?: boolean, weapon?: string): void }) | null {
+    let best: (CarShot & { breakIt(remote?: boolean, weapon?: string): void }) | null = null;
     for (const c of this.cars) {
       if (this.taken.has(c.id)) continue;
       const at = this.where(c.id)!;
@@ -129,27 +133,58 @@ export class Fleet {
       const hit = carShot(cls.spec, at, o, d, Math.min(maxT, best?.t ?? maxT), broken);
       if (!hit) continue;
       const pane = hit.pane, local = hit.local;
-      best = { ...hit, breakIt: (remote = false) => {
-        if (!pane) return;
-        // only a front side window gone lets the next thief in without smashing; a cracked
-        // windscreen changes nothing about stealing the car
+      best = { ...hit, breakIt: (remote = false, weapon = 'pistol') => {
+        // a body panel: the part bends and the car loses health there (damage.ts); a pane:
+        // the glass breaks as before. Either way a parked car becomes a full model here.
         const open = pane === 'l' || pane === 'r';
-        const l = this.loose.get(c.id);
-        if (l) {
+        let l = this.loose.get(c.id);
+        if (!l) {
+          this.leave(c.id, { x: at.x, y: at.y, z: at.z, yaw: at.yaw, broken: open, hot: false,
+            glass: pane ? PANE_BIT[pane] : 0 });
+          l = this.loose.get(c.id);
+        }
+        if (!l) return;
+        if (pane) {
           l.model.breakGlass(pane, local);
           if (open) l.moved.broken = true;
           l.moved.glass = l.model.glassMask;
         } else {
-          this.leave(c.id, { x: at.x, y: at.y, z: at.z, yaw: at.yaw, broken: open, hot: false, glass: PANE_BIT[pane] });
-          this.loose.get(c.id)?.model.breakGlass(pane, local);
+          l.model.hurt(zoneAt(local, cls.spec), shotDamage(zoneAt(local, cls.spec), weapon));
+          l.moved.dm = l.model.damageCode;
         }
-        const now = this.loose.get(c.id);
-        if (!remote && now) this.onShotGlass?.({ id: c.id, x: +now.moved.x.toFixed(2), y: +now.moved.y.toFixed(2),
-          z: +now.moved.z.toFixed(2), yaw: +now.moved.yaw.toFixed(4), g: now.model.glassMask, s: 1 });
+        if (!remote) this.onShotGlass?.({ id: c.id, x: +l.moved.x.toFixed(2), y: +l.moved.y.toFixed(2),
+          z: +l.moved.z.toFixed(2), yaw: +l.moved.yaw.toFixed(4), g: l.model.glassMask, s: 1,
+          ...(l.model.damageCode ? { dm: l.model.damageCode } : {}) });
       } };
     }
     return best;
   }
+  /** a crash into a left car at (x, z): the part facing the hit bends too (car-car impacts
+   * damage both cars). Parked instanced cars are promoted when shot; a crash promotes too. */
+  hurtNear(x: number, z: number, amount: number, exceptId?: string): boolean {
+    let best: { id: string; at: Moved; d: number } | undefined;
+    for (const c of this.cars) {
+      if (c.id === exceptId || this.taken.has(c.id)) continue;
+      const at = this.where(c.id)!;
+      const d = Math.hypot(at.x - x, at.z - z);
+      if (d < 3.2 && (!best || d < best.d)) best = { id: c.id, at, d };
+    }
+    if (!best) return false;
+    const c = this.byId.get(best.id)!, cls = this.cls.get(c.kind);
+    if (!cls || cls.spec.bike) return false;
+    let l = this.loose.get(best.id);
+    if (!l) { this.leave(best.id, { ...best.at }); l = this.loose.get(best.id); }
+    if (!l) return false;
+    const dx = x - best.at.x, dz = z - best.at.z, co = Math.cos(best.at.yaw), sn = Math.sin(best.at.yaw);
+    const local: [number, number, number] = [dx * co - dz * sn, cls.spec.H * 0.45, dx * sn + dz * co];
+    l.model.hurt(zoneAt(local, cls.spec), amount);
+    l.moved.dm = l.model.damageCode;
+    this.onShotGlass?.({ id: best.id, x: +l.moved.x.toFixed(2), y: +l.moved.y.toFixed(2), z: +l.moved.z.toFixed(2),
+      yaw: +l.moved.yaw.toFixed(4), g: l.model.glassMask, s: 1, ...(l.model.damageCode ? { dm: l.model.damageCode } : {}) });
+    return true;
+  }
+  /** draw a left car's explosion (the server told us it went up) */
+  burstVisual(id: string) { this.loose.get(id)?.model.burstVisual(); }
   /** where a car is now (moved, or parked) */
   where(id: string): Moved | undefined {
     const l = this.loose.get(id);
@@ -166,6 +201,7 @@ export class Fleet {
     for (const c of this.cars) {
       if (this.taken.has(c.id)) continue;
       const at = this.where(c.id)!;
+      if (cleanDamage(at.dm)?.stage === 2) continue;    // a burnt wreck cannot be driven
       if (Math.abs(at.x - x) > r + 4 || Math.abs(at.z - z) > r + 4) continue;
       const s = this.cls.get(c.kind)?.spec;
       if (!s) continue;
@@ -200,6 +236,9 @@ export class Fleet {
     const mdl = model ?? old?.model ?? (cls ? makeModel(cls, c.colour, this.lamps) : undefined);
     if (!mdl) return;
     mdl.smashed = m.glass ?? (m.broken ? 1 : 0);   // shot panes stay broken even on a car never broken into
+    // the damage left on it, never less than the model already carries (damage only accumulates)
+    const dm = mergeDamage(cleanDamage(m.dm), mdl.damage.hp < 100 || mdl.damage.stage ? mdl.damage : undefined);
+    if (dm) { mdl.setDamage(dm); m = { ...m, dm: encodeDamage(dm) }; }
     mdl.look({ ...STILL });
     this.placeLoose(mdl, m);
     this.group.add(mdl.root);
@@ -209,7 +248,7 @@ export class Fleet {
     if (this.loose.size > Fleet.LOOSE) {
       // (not a car parked nowhere, such as Paolino's race cars: it has no instanced copy to go back to)
       const [oid, o] = [...this.loose].filter(([i]) => !this.nowhere.has(i) && this.inst.has(this.byId.get(i)?.kind ?? ''))
-        .sort((a, b) => ((a[1].model.glassMask ? 1 : 0) - (b[1].model.glassMask ? 1 : 0)) || a[1].at - b[1].at)[0] ?? [];
+        .sort((a, b) => (((a[1].model.glassMask || a[1].moved.dm) ? 1 : 0) - ((b[1].model.glassMask || b[1].moved.dm) ? 1 : 0)) || a[1].at - b[1].at)[0] ?? [];
       if (!oid || !o) { this.dirty = true; return; }
       this.loose.delete(oid);
       o.model.dispose();
@@ -227,7 +266,7 @@ export class Fleet {
       const p = this.byId.get(c.id);
       if (!p || this.taken.has(c.id)) continue;
       if (!this.cls.has(p.kind)) { this.waiting.push(c); continue; }       // a rare class still loading (init)
-      this.leave(c.id, { x: c.x, y: c.y, z: c.z, yaw: c.yaw, broken: !c.s || !!((c.g ?? 1) & 3), hot: !c.s, glass: c.g || 1 });   // s: only shot at, never stolen
+      this.leave(c.id, { x: c.x, y: c.y, z: c.z, yaw: c.yaw, broken: !c.s || !!((c.g ?? 0) & 3), hot: !c.s, glass: c.g ?? (c.s ? 0 : 1), dm: c.dm });   // s: only shot at, never stolen
     }
   }
   /** the whole list from a (new) server: cars left on the old island go back to where they were parked */
@@ -321,6 +360,13 @@ export class Fleet {
    * on the ground alone, so from 80 m up every car within 60 m across was drawn in full and into the shadow map) */
   update(dt: number, x: number, z: number, y?: number) {
     if (!this.ready) return;
+    // smoke, flames and the explosion of left cars run every frame, before the instancing throttle
+    for (const [id, l] of this.loose) {
+      if (l.model.tickDamage(dt) === 'explode') {
+        l.moved.dm = l.model.damageCode;
+        this.onExplode?.(id, { x: l.moved.x, y: l.moved.y, z: l.moved.z });
+      }
+    }
     this.t += dt;
     const dy = y === undefined ? 0 : y - this.lastY;
     if (!this.dirty && this.t < 0.5 && Math.hypot(x - this.lastX, z - this.lastZ, dy) < 4) return;
