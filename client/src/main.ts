@@ -454,11 +454,15 @@ async function main() {
   };
   wear();
   $('credits').textContent += ' · Characters: Grab3D (CC0)';
-  // what is visible from the start point first; the rest streams in while playing (frame loop)
+  // what is visible from the start point first; the rest streams in while playing (frame loop). The start waits for
+  // the hero areas and models within START_REACH m only: those further off (up to 420-450 m, drawn from their distant
+  // copies or small on screen) follow a moment later, while the start screen is up. With the walls, hero areas and
+  // buildings also compressed (vite.config.ts), a first visit at Piazza Pegli shows the island after 26 MB instead of 52
   loading.step('Edifici, piazze e personaggi intorno a te');
   const groundAt = () => player.pos.y - terrain.heightAt(player.pos.x, player.pos.z);
+  const START_REACH = 200;
   await Promise.all([buildingStream.update(player.pos.x, player.pos.z, groundAt()),
-    heroes.update(player.pos.x, player.pos.z, camera), community.update(player.pos.x, player.pos.z)]);
+    heroes.update(player.pos.x, player.pos.z, camera, START_REACH), community.update(player.pos.x, player.pos.z, START_REACH)]);
 
   // HUD, places menu
   const hud = $('hud');
