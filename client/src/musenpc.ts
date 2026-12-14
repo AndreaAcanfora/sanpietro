@@ -33,18 +33,19 @@ export type MuseCommand =
   | { k: 'goto'; place: MusePlace } | { k: 'teleport'; place?: MusePlace }
   | { k: 'fly' } | { k: 'land' } | { k: 'emote'; emote: 'wave' | 'dance' | 'sit' }
   | { k: 'place'; asset: string; label: string } | { k: 'remove' } | { k: 'hunt'; target: string }
-  | { k: 'trip'; vehicle: NpcVehicle }
+  | { k: 'trip'; vehicle: NpcVehicle } | { k: 'passenger' } | { k: 'getout' }
+  | { k: 'talk'; topic: 'how' | 'who' | 'where' | 'doing' | 'thanks' | 'joke' | 'bye' }
   | { k: 'greet' } | { k: 'help' } | { k: 'unknown'; text: string };
-export interface NpcPersona { id: string; name: string; character: string; tint: number; route: [number, number][]; start: number }
+export interface NpcPersona { id: string; name: string; character: string; tint: number; route: [number, number][]; start: number; trait: string; hello: string; lines: string[] }
 /** Lisanna is Andrea's Muse; Valeria, Elena and Sara are scripted companions with their own look and stroll. */
 export const NPC_PERSONAS: NpcPersona[] = [
-  { id: 'lisanna', name: 'Lisanna', character: 'manager', tint: 0xffffff, route: MUSE_WANDER, start: 0 },
+  { id: 'lisanna', name: 'Lisanna', character: 'manager', tint: 0xffffff, route: MUSE_WANDER, start: 0, trait: 'la ragazza che sistema le cose in paese', hello: 'Ciao! Che bello vederti in giro.', lines: ['Se vedi qualcosa da sistemare, dimmelo pure.', 'Carloforte è più bella a piedi, secondo me.', 'Oggi il lungomare è perfetto.'] },
   { id: 'valeria', name: 'Valeria', character: 'bagnante', tint: 0xffd9c2, start: 2,
-    route: [[3438,-665],[3418,-660],[3404,-628],[3350,-646],[3316,-650],[3350,-646],[3404,-628],[3418,-660]] },
+    route: [[3438,-665],[3418,-660],[3404,-628],[3350,-646],[3316,-650],[3350,-646],[3404,-628],[3418,-660]], trait: 'sempre pronta per un tuffo al Giunco', hello: 'Ciao! Giornata da mare, eh?', lines: ['Io al Giunco ci andrei adesso.', 'Hai visto che acqua oggi?', 'Un gelato e poi si nuota, che dici?'] },
   { id: 'elena', name: 'Elena', character: 'escursionista', tint: 0xd7e8ff, start: 4,
-    route: [[3316,-650],[3350,-646],[3404,-628],[3438,-665],[3404,-628],[3350,-646]] },
+    route: [[3316,-650],[3350,-646],[3404,-628],[3438,-665],[3404,-628],[3350,-646]], trait: 'escursionista, conosce ogni sentiero', hello: 'Ciao, bella giornata per camminare.', lines: ['Dal faro di Capo Sandalo il tramonto è uno spettacolo.', 'Conosco una scorciatoia per Piazza Pegli.', 'Camminare fa bene, parola mia.'] },
   { id: 'sara', name: 'Sara', character: 'meccanica', tint: 0xe2ffd7, start: 6,
-    route: [[3446,-730],[3442,-700],[3438,-665],[3418,-660],[3438,-665],[3442,-700]] },
+    route: [[3446,-730],[3442,-700],[3438,-665],[3418,-660],[3438,-665],[3442,-700]], trait: 'meccanica, aggiusta scooter e barche', hello: 'Ciao! Tutto a posto col mezzo?', lines: ['Se lo scooter fa un rumore strano, chiamami.', 'Le barche vanno ascoltate, come le persone.', 'Un giro in macchina sul lungomare ci sta sempre.'] },
 ];
 /** transport the companions take now and then: a scooter or a car round the lungomare, then
  * parked where it started; a boat out of the harbour and back to its mooring. Boarding points
@@ -80,6 +81,15 @@ export function parseMuseCommand(raw: string): MuseCommand {
   const t = norm(raw);
   if (!t || /^(ciao|buongiorno|buonasera|hey|ehi|salve)$/.test(t)) return { k: 'greet' };
   if (/\b(aiuto|help|cosa sai fare|comandi)\b/.test(t)) return { k: 'help' };
+  if (/\b(sali|siediti|vieni|monta)\b.*\b(passegger|in auto|in macchina|con me in)\b/.test(t) || /\bcome passegger/.test(t)) return { k: 'passenger' };
+  if (/\b(scendi|scendi dall|esci dall auto|lascia la macchina)\b/.test(t)) return { k: 'getout' };
+  if (/\b(come stai|come va|tutto bene)\b/.test(t)) return { k: 'talk', topic: 'how' };
+  if (/\b(chi sei|come ti chiami|che fai nella vita)\b/.test(t)) return { k: 'talk', topic: 'who' };
+  if (/\b(dove sei|dove ti trovi)\b/.test(t)) return { k: 'talk', topic: 'where' };
+  if (/\b(che fai|cosa fai|che stai facendo)\b/.test(t)) return { k: 'talk', topic: 'doing' };
+  if (/\b(grazie)\b/.test(t)) return { k: 'talk', topic: 'thanks' };
+  if (/\b(barzelletta|fammi ridere|battuta)\b/.test(t)) return { k: 'talk', topic: 'joke' };
+  if (/^(arrivederci|a dopo|ci vediamo|ciao ciao)$/.test(t)) return { k: 'talk', topic: 'bye' };
   if (/\b(seguimi|seguici|vieni con me|accompagnami)\b/.test(t)) return { k: 'follow' };
   if (/\b(fermati|stop|aspetta|resta qui|lascia stare|basta|smettila|non sparare)\b/.test(t)) return { k: 'stop' };
   if (/\b(uccidimi|ammazzami|sparami|combatti con me|inseguimi e sparami)\b/.test(t)) return { k: 'hunt', target: '__self__' };
@@ -103,11 +113,12 @@ export function parseMuseCommand(raw: string): MuseCommand {
     return { k: 'place', asset: MUSE_ASSETS[assetWord], label: assetWord };
   return { k: 'unknown', text: raw.trim() };
 }
-export function museReply(cmd: MuseCommand, name = '', npc = 'Lisanna'): string {
+export function museReply(cmd: MuseCommand, name = '', npc = 'Lisanna', seen = 0): string {
+  const persona = NPC_PERSONAS.find((p) => p.name === npc) ?? NPC_PERSONAS[0];
   const who = name ? ` ${name}` : '';
   switch (cmd.k) {
-    case 'greet': return `Ciao${who}! Sono ${npc}. Scrivimi "${npc} aiuto" per i comandi, o dimmi cosa sistemare.`;
-    case 'help': return 'Comandi: seguimi · fermati · vieni qui · vai al faro/statua/traghetto · teletrasportati da me · vola · atterra · balla · siediti · saluta · metti una panchina qui · prendi lo scooter/la macchina/la barca · ammazzare Roy · uccidimi. Per il resto scrivimi pure: leggo e rispondo io.';
+    case 'greet': return seen > 1 ? `Ciao di nuovo${who}! Mi fa piacere rivederti. ${persona.lines[seen % persona.lines.length]}` : `${persona.hello} Sono ${npc}, ${persona.trait}. Scrivimi "${npc} aiuto" per i comandi.`;
+    case 'help': return 'Comandi: seguimi · fermati · vieni qui · vai al faro/statua/traghetto · teletrasportati da me · vola · atterra · balla · siediti · saluta · metti una panchina qui · sali in macchina come passeggera · scendi · prendi lo scooter/la macchina/la barca · ammazzare Roy · uccidimi · come stai. Per il resto scrivimi pure: leggo e rispondo io.';
     case 'follow': return `Va bene${who}, ti seguo.`;
     case 'stop': return 'Mi fermo qui.';
     case 'come': return 'Arrivo da te.';
@@ -121,10 +132,21 @@ export function museReply(cmd: MuseCommand, name = '', npc = 'Lisanna'): string 
     case 'remove': return 'Lo rimuovo.';
     case 'hunt': return cmd.target === '__self__' ? 'Va bene, combatto con te.' : `Vado a prendere ${cmd.target}.`;
     case 'trip': return `Prendo ${NPC_TRIPS[cmd.vehicle].label} e faccio un giro, poi parcheggio e torno a piedi.`;
+    case 'passenger': return `Salgo${who}, guidi tu. Dimmi "${npc} scendi" quando devo scendere.`;
+    case 'getout': return 'Scendo, grazie del passaggio!';
+    case 'talk': switch (cmd.topic) {
+      case 'how': return `Benissimo${who}, grazie! ${persona.lines[seen % persona.lines.length]} Tu come stai?`;
+      case 'who': return `Sono ${npc}, ${persona.trait}. Giro per Carloforte e aiuto chi passa di qui.`;
+      case 'where': return 'Sono in giro per il paese: cercami sulla mappa, ci sono col mio nome.';
+      case 'doing': return `Faccio un giro, guardo che tutto sia a posto. ${persona.lines[(seen + 1) % persona.lines.length]}`;
+      case 'thanks': return `Di niente${who}, quando vuoi!`;
+      case 'joke': return 'Perché i pesci non usano il computer? Perché hanno paura della rete!';
+      case 'bye': return `A dopo${who}, ci vediamo in piazza!`;
+    }
     case 'unknown': return `Ho letto${who}: lo guardo io e ti rispondo qui appena posso.`;
   }
 }
-export type MuseMode = 'wander' | 'follow' | 'goto' | 'stop' | 'emote' | 'hunt' | 'trip';
+export type MuseMode = 'wander' | 'follow' | 'goto' | 'stop' | 'emote' | 'hunt' | 'trip' | 'passenger';
 export class MuseBrain {
   x: number; z: number; heading = 0; speed = 0; fly = false; alt = 0;
   mode: MuseMode = 'wander'; prey = ''; hp = 100; dead = false; private deadT = 0; private sinceHurt = Infinity; emote: 'wave' | 'dance' | 'sit' | null = null; emoteSeq = 0;
@@ -140,6 +162,10 @@ export class MuseBrain {
   private tripWp = 0; private tripT = 0; private trips = 0; private rideSpeed = 0;
   /** seconds of strolling before the next ride; staggered by start so the four do not all leave together */
   private nextTripIn: number;
+  /** players she has met (name -> times greeted): she remembers faces and says so */
+  readonly met = new Map<string, number>();
+  private routineT = 25; private strafeDir = 1; private strafeT = 0;
+  meet(name: string): number { const n = (this.met.get(name) ?? 0) + 1; if (name) this.met.set(name, n); return n; }
   constructor(private route: [number, number][] = MUSE_WANDER, start = 0) {
     const at = route[start % route.length];
     this.x = at[0]; this.z = at[1]; this.wp = start + 1;
@@ -165,6 +191,9 @@ export class MuseBrain {
     if (cmd.k !== 'hunt') this.prey = '';
     switch (cmd.k) {
       case 'follow': this.mode = 'follow'; break;
+      case 'passenger': this.mode = 'passenger'; break;
+      case 'getout': this.mode = 'wander'; break;
+      case 'talk': this.mode = 'stop'; this.face(me.x, me.z); break;
       case 'stop': case 'greet': case 'help': case 'unknown': this.mode = 'stop'; this.face(me.x, me.z); break;
       case 'come': this.mode = 'goto'; this.target = { ...me }; break;
       case 'wander': this.mode = 'wander'; break;
@@ -259,6 +288,15 @@ export class MuseBrain {
       this.nextTripIn -= dt;
       if (this.nextTripIn <= 0) this.startTrip((['scooter', 'car', 'boat'] as NpcVehicle[])[this.trips % 3]);
     }
+    // routine: while strolling she sometimes stops, looks around, waves or sits a moment
+    if (this.mode === 'wander' && !this.emote && !this.fly) {
+      this.routineT -= dt;
+      if (this.routineT <= 0) {
+        this.routineT = 35 + (this.wp % 5) * 12;
+        const acts = ['wave', 'sit', 'wave', 'dance'] as const;
+        this.emote = acts[this.wp % acts.length]; this.emoteSeq++; this.emoteT = this.emote === 'wave' ? 2.5 : 6;
+      }
+    }
     if (this.mode === 'trip' && this.vehicle) {
       const trip = NPC_TRIPS[this.vehicle];
       if (this.tripPhase === 'mount' || this.tripPhase === 'dismount') {
@@ -303,8 +341,16 @@ export class MuseBrain {
       if (this.pause > 0) { this.pause -= dt; this.speed = 0; return; }
       [tx, tz] = this.route[this.wp % this.route.length];
     } else if (this.mode === 'follow' && me) { tx = me.x; tz = me.z; pace = 3.9; keep = 2.2; }
+    else if (this.mode === 'passenger' && me) { tx = me.x; tz = me.z; keep = 1.1; pace = Math.min(14, 3.9 + Math.hypot(me.x - this.x, me.z - this.z)); }
     else if (this.mode === 'goto' && this.target) { tx = this.target.x; tz = this.target.z; pace = 3.9; }
-    else if (this.mode === 'hunt' && prey) { tx = prey.x; tz = prey.z; pace = 5.5; keep = 10; if (Math.hypot(tx - this.x, tz - this.z) < 26) this.face(tx, tz); }
+    else if (this.mode === 'hunt' && prey) {
+      // smarter fight: hold 9-14 m, strafe sideways changing direction, never stand still in the open
+      this.strafeT -= dt; if (this.strafeT <= 0) { this.strafeT = 1.6; this.strafeDir *= -1; }
+      const dx = this.x - prey.x, dz = this.z - prey.z, d = Math.hypot(dx, dz) || 1;
+      const want = 11, rx = dx / d, rz = dz / d;
+      tx = prey.x + rx * want + (-rz) * this.strafeDir * 4; tz = prey.z + rz * want + rx * this.strafeDir * 4;
+      pace = 5.5; keep = 0.8; if (d < 26) this.face(prey.x, prey.z);
+    }
     else if (this.mode === 'trip' && this.vehicle) { tx = this.vehicleX; tz = this.vehicleZ; pace = 3.9; keep = 1.4; }
     if (tx === null) { this.speed = 0; return; }
     const dGoal = Math.hypot(tx - this.x, tz - this.z);

@@ -829,7 +829,7 @@ async function main() {
       chat?.add(gone ? `Rimosso: ${gone}.` : 'Non trovo niente da rimuovere qui vicino.', npcName);
       return;
     }
-    chat?.add(museReply(cmd, name, npcName), npcName);
+    chat?.add(museReply(cmd, name, npcName, npc.brain.meet(name)), npcName);
     if (cmd.k === 'unknown' && syncUrl && syncUrl !== 'off') {
       void fetch(`${httpBase(syncUrl)}/muse-inbox${roomChoice ? `?room=${roomChoice}` : ''}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -983,7 +983,10 @@ async function main() {
         chat.add(roomChoice ? `Server privato ${showRoomCode(roomChoice)} · codice per gli amici` : 'Server globale');
         chat.add(list.length ? `Online: ${list.map((p) => p.name).join(', ')}` : 'Sei l’unico online per ora'); }
     };
-    sync.onJoin = (p) => { others.add(p); chat.add(`${p.name} è entrato`); };
+    sync.onJoin = (p) => { others.add(p); chat.add(`${p.name} è entrato`);
+      const greeter = companions[Math.abs([...p.name].reduce((a, c) => a + c.charCodeAt(0), 0)) % companions.length];
+      if (greeter.brain.meet(p.name) > 1) chat.add(`Ciao di nuovo ${p.name}!`, greeter.persona.name);
+      else chat.add(`Ciao ${p.name}, benvenuto a Carloforte! Io sono ${greeter.persona.name}.`, greeter.persona.name); };
     sync.onLeave = (p) => { others.remove(p.id); editor.remoteCarry(p.id, null); chat.add(`${p.name} è uscito`); };
     sync.onPose = (id, p) => { others.pose(id, p); editor.remoteCarry(id, p.carry); };
     sync.onChat = (name, text, id) => {

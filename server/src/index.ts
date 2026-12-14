@@ -46,7 +46,7 @@
  *                                README.md), at most once every ICE_MS per connection and ICE_IP_HOUR per address.
  * POST /muse-inbox               { name, text, x, z }: a chat message for the Muse NPC the script
  *                                cannot parse (client/src/musenpc.ts), stored in table muse_inbox.
- * GET  /muse-inbox/latest        { latest, unreplied }: counts only, no text, so a lightweight
+ * GET  /muse-inbox/latest        { latest, unreplied, online }: counts only, no text, so a lightweight
  *                                watcher can poll every few seconds and wake Andrea's Muse only
  *                                when a new non-automatic message is waiting (no paid API).
  *                                GET /admin/muse-inbox?since=&unreplied=1 lists it and
@@ -360,7 +360,7 @@ export class Island extends DurableObject<Env> {
     if (url.pathname === '/muse-inbox/latest' && req.method === 'GET') {
       const row = [...this.ctx.storage.sql.exec<{ latest: number | null; unreplied: number }>(
         'SELECT MAX(id) AS latest, SUM(CASE WHEN replied = 0 THEN 1 ELSE 0 END) AS unreplied FROM muse_inbox')][0];
-      return reply({ latest: row?.latest ?? 0, unreplied: row?.unreplied ?? 0 });
+      return reply({ latest: row?.latest ?? 0, unreplied: row?.unreplied ?? 0, online: this.ctx.getWebSockets().filter((w) => w.readyState === WebSocket.OPEN).length });
     }
     if (url.pathname === '/auth/google' && req.method === 'POST') return this.signIn(req);
     if (url.pathname === '/auth/logout' && req.method === 'POST') {

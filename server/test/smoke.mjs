@@ -380,7 +380,7 @@ racer.ws.close();
   await sleep(400);
   check('muse reply broadcast to players', watcher.msgs.some((m) => m.t === 'muse' && m.text === 'Lo sistemo io.'));
   const latest = await (await fetch(`${BASE}/muse-inbox/latest`)).json();
-  check('muse latest is counts only', latest.latest >= id && latest.unreplied === 0 && !('text' in latest), JSON.stringify(latest));
+  check('muse latest is counts only, with online', latest.latest >= id && latest.unreplied === 0 && latest.online >= 1 && !('text' in latest), JSON.stringify(latest));
   const since = await (await fetch(`${BASE}/admin/muse-inbox?since=${id}&unreplied=1`, { headers: { Authorization: `Bearer ${TOKEN}` } })).json();
   check('muse inbox since/unreplied filters', Array.isArray(since) && since.length === 0, JSON.stringify(since));
   r = await fetch(`${BASE}/admin/muse-command`, { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' },

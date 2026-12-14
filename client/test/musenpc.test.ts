@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addressedToMuse, addressedToNpc, MuseBrain, NPC_PERSONAS, NPC_TRIPS, parseMuseCommand, type NpcVehicle } from '../src/musenpc';
+import { addressedToMuse, addressedToNpc, MuseBrain, museReply, NPC_PERSONAS, NPC_TRIPS, parseMuseCommand, type NpcVehicle } from '../src/musenpc';
 import { SPAWNS } from '../src/combat';
 describe('Muse NPC commands', () => {
   it('recognises being addressed', () => {
@@ -93,7 +93,7 @@ describe('Muse NPC commands', () => {
     b.command({ k: 'hunt', target: 'roy' }, { x: 0, z: 0 });
     for (let i = 0; i < 300; i++) b.step(0.1, null, { x: 3444, z: -628 });
     expect(b.mode).toBe('hunt');
-    expect(b.speed).toBe(0);   // in shooting range, facing the prey
+    expect(Math.hypot(b.x - 3444, b.z + 628)).toBeLessThan(18);   // in shooting range, strafing, facing the prey
     b.command({ k: 'stop' }, { x: 0, z: 0 });
     expect(b.mode).toBe('stop'); expect(b.prey).toBe('');
   });
@@ -142,5 +142,45 @@ describe('Muse NPC commands', () => {
     for (let i = 0; i < 60; i++) b.step(0.1, null);    // respawn after 5 s at her stroll start
     expect(b.dead).toBe(false); expect(b.hp).toBe(100); expect(b.mode).toBe('wander');
     expect(SPAWNS.some((sp) => Math.hypot(b.x - sp.x, b.z - sp.z) < 6)).toBe(true);   // a random player spawn
+  });
+});
+
+describe('NPC personalities, memory, passenger, smarter fight', () => {
+  it('each persona has a trait, hello and lines', () => {
+    for (const p of NPC_PERSONAS) { expect(p.trait.length).toBeGreaterThan(5); expect(p.hello).toContain('Ciao'); expect(p.lines.length).toBe(3); }
+    expect(new Set(NPC_PERSONAS.map((p) => p.trait)).size).toBe(4);
+  });
+  it('small talk is answered in character, not sent to the inbox', () => {
+    expect(parseMuseCommand('come stai')).toEqual({ k: 'talk', topic: 'how' });
+    expect(parseMuseCommand('chi sei')).toEqual({ k: 'talk', topic: 'who' });
+    expect(parseMuseCommand('grazie')).toEqual({ k: 'talk', topic: 'thanks' });
+    expect(museReply({ k: 'talk', topic: 'who' }, 'Andrea', 'Sara')).toContain('meccanica');
+    expect(museReply({ k: 'greet' }, 'Andrea', 'Valeria', 3)).toContain('di nuovo');
+  });
+  it('remembers players she met', () => {
+    const b = new MuseBrain();
+    expect(b.meet('Andrea')).toBe(1); expect(b.meet('Andrea')).toBe(2); expect(b.meet('Roy')).toBe(1);
+  });
+  it('passenger follows the driver closely and gets out', () => {
+    expect(parseMuseCommand('sali in auto come passeggera')).toEqual({ k: 'passenger' });
+    expect(parseMuseCommand('scendi')).toEqual({ k: 'getout' });
+    const b = new MuseBrain(); b.command({ k: 'passenger' }, { x: b.x + 30, z: b.z });
+    for (let i = 0; i < 200; i++) b.step(0.1, { x: b.x + 5, z: b.z });
+    expect(b.mode).toBe('passenger');
+    b.command({ k: 'getout' }, { x: b.x, z: b.z }); expect(b.mode).toBe('wander');
+  });
+  it('hunting holds a firing band and strafes instead of standing still', () => {
+    const b = new MuseBrain(); b.x = 0; b.z = 0;
+    b.command({ k: 'hunt', target: 'roy' }, { x: 0, z: 0 });
+    const seen = new Set<string>();
+    for (let i = 0; i < 400; i++) { b.step(0.1, null, { x: 30, z: 0 }); seen.add(`${Math.round(b.x)},${Math.round(b.z)}`); }
+    const d = Math.hypot(b.x - 30, b.z);
+    expect(d).toBeGreaterThan(6); expect(d).toBeLessThan(18);
+    expect(seen.size).toBeGreaterThan(10);
+  });
+  it('routine pauses with an emote while strolling', () => {
+    const b = new MuseBrain(); let emoted = false;
+    for (let i = 0; i < 1200; i++) { b.step(0.1, null); if (b.emote) emoted = true; }
+    expect(emoted).toBe(true);
   });
 });
