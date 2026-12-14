@@ -4,6 +4,7 @@ import { DESKTOP_BUDGET, PHONE_BUDGET, Warmup } from './warmup';
 import { see } from './drawhook';
 import * as THREE from 'three';
 import { useRenderer } from './gltf';
+import { releaseGeometry, setReleaseRenderer } from './release';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { buildingMaterial, Buildings } from './buildings';
 import { Boats, Trees, Walls, setDeckCuts, setWallCuts, wallMaterial, type DetailsIndex } from './details';
@@ -62,7 +63,7 @@ import { Navigator } from './navigator';
 import { mapNavCancelLabel } from './nav-hud';
 import { shipMesh } from './ferry/model';
 import { loadJSON, toUTM, type BuildingIndex, type Place, type World } from './world';
-import { watchForNewVersion } from './version';
+import { loadFileHashes, watchForNewVersion } from './version';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const params = new URLSearchParams(location.search);
@@ -72,6 +73,7 @@ const lite = matchMedia('(pointer: coarse)').matches || params.has('touch') || p
 const modelOf = (id: string) => { const c = characterById(id); return characterUrl(lite ? c.lite : c.hd); };
 
 async function main() {
+  const fingerprints = loadFileHashes();   // asked for at once, awaited before the first world file
   const loading = loadingScreen();
   loading.step('Preparo il motore grafico');
   const canvas = $<HTMLCanvasElement>('view');
@@ -115,8 +117,9 @@ async function main() {
   // keys move the player and open menus only in the game, not while the start screen is up
   addEventListener('keydown', (e) => { if (startScreen.visible && !startScreen.contains(e.target)) e.stopImmediatePropagation(); }, true);
   // the character picked is loaded at once (models are cached), before the island is ready; the one confirmed is
-  // worn as soon as the player's character exists (`wear` below). Entra waits for the island and that model
-  startScreen.onPick = (id) => { void loadTemplate(modelOf(id)).catch(() => undefined); };
+  // worn as soon as the player's character exists (`wear` below). Entra waits for the island and that model. It is
+  // asked for once the fingerprints are in (a moment), so a returning player's copy comes from the worker's cache
+  startScreen.onPick = (id) => { void fingerprints.then(() => loadTemplate(modelOf(id))).catch(() => undefined); };
   let wanted = startScreen.profile?.character ?? (params.has('nointro') ? characterById(null).id : undefined);
   if (wanted) startScreen.onPick(wanted);
   let wear = () => {};
@@ -137,6 +140,7 @@ async function main() {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance',
     reversedDepthBuffer: !params.has('logdepth'), logarithmicDepthBuffer: params.has('logdepth') });
   useRenderer(renderer);   // the KTX2 textures of the published models are transcoded for this GPU (gltf.ts)
+  setReleaseRenderer(renderer);   // static objects give up their copies once on the card (release.ts)
   const coarse = matchMedia('(pointer: coarse)').matches || params.has('touch');
   // graphics quality (quality.ts): the player's choice, or what this device affords
   const device = globalThis.navigator as globalThis.Navigator & { deviceMemory?: number };
@@ -225,6 +229,7 @@ async function main() {
   relief.value = tierSpec(tier, coarse).relief ? 1 : 0;
   if (params.has('speed')) { daynight.cycle = false; daynight.speed = Number(params.get('speed')); }
 
+  await fingerprints;                      // the published files' fingerprints and the worker that keeps them (version.ts)
   const world = await loadJSON<World>('world.json');
   const places = await loadJSON<Place[]>('places.json');
   const bindex = await loadJSON<BuildingIndex>('buildings.json');
@@ -253,6 +258,7 @@ async function main() {
   const ferry = new Ferry();
   const ferryMesh = ferry.mesh(shipMesh);
   scene.add(ferryMesh);
+  releaseGeometry(ferryMesh);              // built once, never read again (its decks and walls are its own data)
   terrain.decks.set('ferry', ferry.floors);
   terrain.colliders.set('ferry', [...ferry.walls, ...ferry.circles]);
   terrain.addBasin(ferry.basin(), -5.5, 10);
@@ -357,7 +363,7 @@ async function main() {
   void fleet.init().catch((e) => console.warn('cars', e));
   fleet.preload('sportiva');                 // Paolino's race coupé, lent at a race's start (car/drive.ts raceStart)
   // object editor (E / ✎) and the warm lights of the nearest lamps
-  const editor = new Editor(scene, terrain, daynight.lamps, islandLamps, coarse);
+  const editor = new Editor(scene, terrain, daynight.lamps, islandLamps, coarse, trees);
   editorRef = editor;
   heroes.onBuilt = (g) => editor.register(g);
   // the furniture baked into the community models (bar sud, Napoleone,

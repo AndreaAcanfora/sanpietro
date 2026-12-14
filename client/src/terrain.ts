@@ -6,6 +6,8 @@ import { loadTexture, uploaded } from './texload';
 import { BASE, fetchJSON, loadHeights, worldUrl, sampleGrid, type TileInfo, type World } from './world';
 import { PAV_CUT_GLSL, pavingCuts } from './cuts';
 import { ASPHALT as SMOOTH, patches, sampleSurface, surfaceGrid, type Surface } from './car/surface';
+import { loadKtx2 } from './gltf';
+import { releaseGeometry } from './release';
 
 const SKIRT = 6;
 
@@ -320,11 +322,11 @@ export class Terrain {
     try {
       this.crossings = (await fetchJSON<{ crossings: Crossing[] }>(worldUrl(BASE + 'roads.json'), { cache: 'no-cache' })).crossings ?? [];
     } catch { /* no road corrections: fine */ }
-    const farLights = await this.texLoader.loadAsync(BASE + 'far_lights.png').catch(() => this.black);
+    const farLights = await this.texLoader.loadAsync(worldUrl(BASE + 'far_lights.png')).catch(() => this.black);
     const f = this.world.far;
     this.farHeights = await loadHeights('far.bin');
     const geo = gridGeometry(this.farHeights, f.w, f.h, f.step, 1, -6);
-    const tex = await this.texLoader.loadAsync(BASE + 'far.jpg');
+    const tex = await this.farPicture();
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = this.anisotropy;
     const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 1, metalness: 0 });
@@ -366,6 +368,20 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
     this.far.receiveShadow = true;
     this.far.matrixAutoUpdate = false; this.far.updateMatrix();
     this.group.add(this.far);
+    releaseGeometry(this.far);   // its heights are kept apart (farHeights): the copy goes once on the card
+  }
+
+  /**
+   * The island seen from afar, 2048 px over the whole of it: as a JPEG it is 22 MB on the card (and its decoded copy
+   * 17 MB more in the page); the published game also has it as KTX2 (vite.config.ts, scripts/ktx2_textures.mjs), which
+   * the card keeps compressed, 3-6 MB by the GPU's format, its rows flipped as the JPEG's are. Where that copy is missing (development,
+   * a build without the native gltfpack) or unreadable, the JPEG as before.
+   */
+  private async farPicture(): Promise<THREE.Texture> {
+    if (import.meta.env.PROD) {
+      try { return await loadKtx2(BASE + 'far.ktx2'); } catch { /* not published: the JPEG */ }
+    }
+    return this.texLoader.loadAsync(worldUrl(BASE + 'far.jpg'));
   }
 
   /** crossings that reach into tile t (bounding circle against the tile's square) */
@@ -633,6 +649,7 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
       if (this.tiles.get(key) !== entry) { tex.dispose(); mask.dispose(); entry.lights?.dispose(); return; }
       const mat = detailTerrainMaterial(tex, mask, lights, this.night, this.crossingsIn(info));
       entry.mesh = new THREE.Mesh(gridGeometry(h, this.world.n, this.world.n, this.world.tile / (this.world.n - 1), stride), mat);
+      releaseGeometry(entry.mesh);   // the heights are its own data (heightAt): the copy goes once on the card
       entry.mesh.position.set(info.x * this.world.tile, 0, -(info.y + 1) * this.world.tile);
       entry.mesh.receiveShadow = true;
       entry.mesh.matrixAutoUpdate = false; entry.mesh.updateMatrix();
@@ -651,6 +668,7 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
     if (!t.mesh) return;
     t.mesh.geometry.dispose();
     t.mesh.geometry = gridGeometry(t.heights, this.world.n, this.world.n, this.world.tile / (this.world.n - 1), stride);
+    releaseGeometry(t.mesh);   // rebuilt from the heights, never read: the copy goes once on the card (release.ts)
     t.stride = stride;
   }
 

@@ -128,11 +128,9 @@ def test_partenope_position():
     assert all(abs((bx - sx) - 0.6) < 1e-9 for sx, bx in zip(partenope.SMALL_TREE_CENTRES_X, partenope.BIG_TREE_CENTRES_X))
     assert partenope.SMALL_TREE_CENTRES_X[0] - 0.85 > partenope.ZEBRA_ROAD_X[1]
     assert partenope.BIG_TREE_CENTRES_X[0] - 1.1 > partenope.ZEBRA_ROAD_X[1]
-    beds = [c["box"] for c in partenope.META["collide"] if c.get("top") == 0.1 and c["box"][1] > 15]
-    assert beds == [[round(x - 0.85, 2), 15.05, round(x + 0.85, 2), 16.75] for x in partenope.SMALL_TREE_CENTRES_X]
-    assert [c["box"] for c in partenope.META["collide"] if c.get("top") == 0.1 and c["box"][1] < 15] == [
-        [round(x - 1.1, 2), 12.3, round(x + 1.1, 2), 14.5]
-        for x in partenope.BIG_TREE_CENTRES_X + partenope.NAPOLEONE_BIG_TREE_CENTRES_X]
+    # the olive/ficus beds have no static collide box: the trees are editable
+    # objects now and their colliders follow them (owner 2026-12-14)
+    assert [c for c in partenope.META["collide"] if c.get("top") == 0.1] == []
     # black slatted iron benches facing the sea, with collision (owner photo); the left
     # bench is exactly between the first and second big ficus trunks and ALIGNED
     # with them (owner 2026-12-12): midpoint x, centre z on the trunk row line,
@@ -140,8 +138,7 @@ def test_partenope_position():
     assert partenope.LEFT_BENCH_CENTRE == (
         (partenope.BIG_TREE_CENTRES_X[0] + partenope.BIG_TREE_CENTRES_X[1]) / 2,
         partenope.BIG_TREE_CENTRE_Z)
-    assert [c["box"] for c in partenope.META["collide"] if c.get("top") == 0.75] == [
-        [-4.95, 13.0, -3.05, 13.8], [9.65, 12.3, 11.55, 13.1]]
+    assert [c for c in partenope.META["collide"] if c.get("top") == 0.75] == []   # benches editable too
     assert any(f[0] == -38.0 and f[1] == 0.4 for f in floors)
     # Napoleone pavement full depth facade->cobbles (owner 2026-12-12, right of Via
     # Garibaldi): no gravel dehors strip left, ramp notch floored by its deck, and the
@@ -295,3 +292,27 @@ def test_garibaldi_south_open_strip_is_paved():
         assert _inside((partenope.garibaldi_south_x(z) - 0.8, z), channel)
     for z in (-6.0, -20.0, -40.0, -55.0):
         assert _inside((partenope.garibaldi_north_x(z) + 0.8, z), channel)
+
+
+def test_partenope_props_are_editable_objects(tmp_path, monkeypatch):
+    # Andrea 2026-12-14: the dehors vases could not be selected or removed in
+    # the editor because every prop was baked into the merged model. They are
+    # individual edit__ nodes now (houses.Builder.editable), like Bar Sud's.
+    monkeypatch.setattr(partenope, "MODELS", tmp_path)
+    partenope.build_glbs()
+    glb = (tmp_path / "pizzeria_partenope" / "model.glb").read_bytes()
+    gltf = json.loads(glb[20:20 + int.from_bytes(glb[12:16], "little")])
+    edit = [n["name"] for n in gltf["nodes"] if n.get("name", "").startswith("edit__")]
+    from collections import Counter
+    assets = Counter(n.split("__")[1] for n in edit)
+    assert len(edit) == 50 and len(set(edit)) == 50
+    assert assets == {"chair_resin_black": 16, "pot_topiary": 10, "ficus_lungomare": 7,
+                      "cafe_table": 4, "olivo_lungomare": 3, "cafe_umbrella": 2,
+                      "palma_partenope": 2, "menu_board_black": 2, "bench_black_metal": 2,
+                      "planter_box_hedge": 1, "bin_cast_iron": 1}
+    # the vase in front of the glass veranda Andrea wanted to remove
+    assert any(n.startswith("edit__pot_topiary__vaso_dehors_") for n in edit)
+    # no static collide box is left standing where an editable prop can move away
+    boxes = [tuple(c["box"]) for c in partenope.META["collide"] if "box" in c]
+    for gone in [(-3.0, 7.25, 0.75, 9.95), (11.2, 5.9, 12.0, 8.5)]:
+        assert gone not in boxes

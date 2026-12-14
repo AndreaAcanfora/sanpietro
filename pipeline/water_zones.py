@@ -46,17 +46,10 @@ HARBOUR_TOL = 1.0     # simplification tolerance, metres
 SALT_TOL = 1.5
 # The game terrain (LiDAR/DBGT quays) leaves small water pockets a few metres landward of
 # the OSM coastline, between quay structures. The basins are dilated this far into the land
-# to cover them, then cut back on the sea side of every breakwater (below) so nothing
-# spills outside the structures; the salt pans get a smaller dilation for the same reason.
+# to cover them, then cut back by the open sea itself (below) so nothing spills outside
+# the structures; the salt pans get a smaller dilation for the same reason.
 HARBOUR_DILATE = 5.0
 SALT_DILATE = 3.0
-# breakwater segments (root seed, tip seed, a point in the open sea beyond them): the
-# dilation is cut away on the sea side of each segment
-BREAKWATERS = {
-    "north": [((3734, -1236), (3797, -943), (3950, -1050))],   # east breakwater of the north basin
-    "south": [((3800, -845), (4214, -674), (4050, -900)),      # long breakwater, sea to the north
-              ((3920, 20), (4242, -516), (4400, -300))],       # south breakwater, sea to the east
-}
 
 to_utm = Transformer.from_crs("EPSG:4326", CRS, always_xy=True)
 
@@ -105,51 +98,59 @@ def harbour_basins(island: Polygon, features: dict) -> tuple[dict[str, Polygon],
     land = unary_union([island, *piers])
     water = box(3300, -1500, 4500, 300).difference(land)
     coast = list(island.exterior.coords)
-    basins, mouths = {}, {}
+    # cut the sea at both mouths: each closing segment extended into the structures
+    # at both ends, as a half-metre slit; the parts holding the seeds are the basins,
+    # everything else in the box is the open sea
+    cuts = []
+    mouths = {}
     for name, (a, b) in MOUTHS.items():
         a, b = snap(coast, a), snap(coast, b)
         mouths[name] = (a, b)
-        # cut the sea at the mouth: the closing segment extended into the structures
-        # at both ends, as a half-metre slit, then keep the part holding the seed
         dx, dz = b[0] - a[0], b[1] - a[1]
         length = math.hypot(dx, dz)
         ux, uz = dx / length, dz / length
-        cut = LineString([(a[0] - 80 * ux, a[1] - 80 * uz), (b[0] + 80 * ux, b[1] + 80 * uz)])
-        parts = water.difference(cut.buffer(0.5))
-        geoms = list(parts.geoms) if parts.geom_type == "MultiPolygon" else [parts]
-        inside = [g for g in geoms if g.contains(Point(SEEDS[name]))]
+        cuts.append(LineString([(a[0] - 80 * ux, a[1] - 80 * uz),
+                                (b[0] + 80 * ux, b[1] + 80 * uz)]).buffer(0.5))
+    parts = water.difference(unary_union(cuts))
+    geoms = list(parts.geoms) if parts.geom_type == "MultiPolygon" else [parts]
+    basins = {}
+    for name, seed in SEEDS.items():
+        inside = [g for g in geoms if g.contains(Point(seed))]
         if len(inside) != 1:
-            raise ValueError(f"{name} basin: {len(inside)} parts contain the seed {SEEDS[name]}")
+            raise ValueError(f"{name} basin: {len(inside)} parts contain the seed {seed}")
         basins[name] = inside[0]
-    # dilate into the land to cover the quay pockets, cut back seaward of the breakwaters
+    open_sea = unary_union([g for g in geoms if g not in basins.values()])
+    # Dilate into the land to cover the quay pockets, then cut the dilation back by
+    # the open sea itself: its boundary is the real coastline, so the tint follows
+    # every bend of the breakwaters metre by metre and never spills outside them.
+    # (Cutting by straight root-to-tip chords instead left the water between the
+    # chord and the curved south-east breakwater untinted, a turquoise strip inside
+    # the harbour up to ~40 m wide.)
     for name, basin in basins.items():
-        dilated = basin.buffer(HARBOUR_DILATE)
-        for root, tip, sea in BREAKWATERS[name]:
-            root, tip = snap(coast, root), snap(coast, tip)
-            dx, dz = tip[0] - root[0], tip[1] - root[1]
-            length = math.hypot(dx, dz)
-            # unit normal pointing to the sea side
-            nx, nz = -dz / length, dx / length
-            if (sea[0] - root[0]) * nx + (sea[1] - root[1]) * nz < 0:
-                nx, nz = -nx, -nz
-            seaward = Polygon([root, tip,
-                               (tip[0] + 500 * nx, tip[1] + 500 * nz),
-                               (root[0] + 500 * nx, root[1] + 500 * nz)])
-            dilated = dilated.difference(seaward)
-        basins[name] = dilated.simplify(HARBOUR_TOL, preserve_topology=True)
+        basins[name] = basin.buffer(HARBOUR_DILATE).difference(open_sea) \
+            .simplify(HARBOUR_TOL, preserve_topology=True)
     return basins, mouths
 
 
-def salt_pans(features: dict) -> list[Polygon]:
+def salt_pans(features: dict):
+    """The salt_pond multipolygon as one geometry (outer rings minus inner islets).
+
+    The relation has two outer rings that touch along a long straight diagonal at
+    the north end of the lagoon; they must be unioned before any dilation, or the
+    dilated rings overlap along that diagonal and the client's mask rasteriser
+    (even-odd scanline) cancels the overlap, leaving an untinted line - and the
+    north pond beyond the diagonal at the mercy of which ring wins.
+    """
     rel = next(e for e in features["elements"]
                if e["type"] == "relation" and e.get("tags", {}).get("landuse") == "salt_pond")
-    outers = [LineString(local(m["geometry"])) for m in rel["members"] if m.get("role") == "outer"]
-    inners = [Polygon(local(m["geometry"])).buffer(0) for m in rel["members"] if m.get("role") == "inner"]
-    polys = list(polygonize(linemerge(unary_union(outers))))
-    salt = unary_union(polys).difference(unary_union(inners)) if inners else unary_union(polys)
-    geoms = list(salt.geoms) if salt.geom_type == "MultiPolygon" else [salt]
-    return [g.simplify(SALT_TOL, preserve_topology=True)
-            for g in sorted(geoms, key=lambda g: -g.area)]
+    outers = [Polygon(local(m["geometry"])).buffer(0) for m in rel["members"]
+              if m.get("role") == "outer"]
+    inners = [Polygon(local(m["geometry"])).buffer(0) for m in rel["members"]
+              if m.get("role") == "inner"]
+    salt = unary_union(outers)
+    if inners:
+        salt = salt.difference(unary_union(inners))
+    return salt
 
 
 def ring_ts(coords) -> str:
@@ -169,13 +170,15 @@ def main() -> None:
     island = island_polygon(osm_island)
     basins, mouths = harbour_basins(island, features)
     salt = salt_pans(features)
-    # neither dilation may tint the other's water where the lagoon meets the marina
-    salt_union = unary_union(salt)
+    # neither dilation may tint the other's water where the lagoon meets the marina;
+    # the salt pans are dilated as one union, never ring by ring (see salt_pans)
     harbour_union = unary_union(list(basins.values()))
-    basins = {name: basin.difference(salt_union).simplify(HARBOUR_TOL, preserve_topology=True)
+    basins = {name: basin.difference(salt).simplify(HARBOUR_TOL, preserve_topology=True)
               for name, basin in basins.items()}
-    salt = [p.buffer(SALT_DILATE).difference(harbour_union).simplify(SALT_TOL, preserve_topology=True)
-            for p in salt]
+    salt = salt.buffer(SALT_DILATE).difference(harbour_union) \
+        .simplify(SALT_TOL, preserve_topology=True)
+    salt = list(salt.geoms) if salt.geom_type == "MultiPolygon" else [salt]
+    salt.sort(key=lambda g: -g.area)
     harbour = [basins["north"], basins["south"]]
     mouth_list = [mouths["north"], mouths["south"]]
     for name, poly in [("harbour north", basins["north"]), ("harbour south", basins["south"])] + \

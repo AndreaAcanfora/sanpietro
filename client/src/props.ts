@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { partsOf, propInstances, type InstancedTemplate } from './instances';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { gltfLoader } from './gltf';
-import { BASE } from './world';
+import { gltfLoader, loadKtx2 } from './gltf';
+import { BASE, worldUrl } from './world';
 import { relief, RELIEF_GLSL } from './relief';
 import { PAV_CUT_GLSL, pavingCuts } from './cuts';
 
@@ -28,7 +28,7 @@ export function photoLeaves(): THREE.Texture { return photoTex('ficus_foglie.png
 function photoTex(name: string): THREE.Texture {
   let t = texCache.get(name);
   if (!t) {
-    t = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/${name}`);
+    t = new THREE.TextureLoader().load(worldUrl(`${import.meta.env.BASE_URL}textures/${name}`));
     if (!name.endsWith('.png')) t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 16;   // clamped by three.js to the GPU maximum
@@ -36,24 +36,43 @@ function photoTex(name: string): THREE.Texture {
   }
   return t;
 }
-let porfidoTex: THREE.Texture | undefined;
-/** Porphyry setts of the waterfront: the owner's photo IMG_4126, perspective-corrected and made seamless,
- * one tile = 0.85 m (about 7 setts). */
-function porfido(): THREE.Texture {
-  if (!porfidoTex) {
-    porfidoTex = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/porfido.jpg`);
-    porfidoTex.wrapS = porfidoTex.wrapT = THREE.RepeatWrapping;
-    porfidoTex.colorSpace = THREE.SRGBColorSpace;
-    porfidoTex.anisotropy = 16;
+/**
+ * The two 2048 px paving photos, the porphyry setts of the waterfront (the owner's photo IMG_4126, perspective-corrected
+ * and made seamless, one tile = 0.85 m, about 7 setts) and the terrazzo, are 22 MB each on the card as JPEGs. The
+ * published game also has them as KTX2 (vite.config.ts, scripts/ktx2_textures.mjs), 3-6 MB, their rows flipped as the
+ * JPEGs' are, about as big to download. The paving's shaders read each through one shared uniform: in the published
+ * game it holds the photo's average colour for the moment the KTX2 copy takes to arrive, then that copy (the JPEG if
+ * it is missing); in development the JPEG.
+ */
+const KTX2_PHOTOS: Record<string, number> = { 'porfido.jpg': 0x827c75, 'graniglia.jpg': 0xa58f89 };
+const photoUniforms = new Map<string, { value: THREE.Texture }>();
+function photoUniform(name: string): { value: THREE.Texture } {
+  let u = photoUniforms.get(name);
+  if (u) return u;
+  const average = KTX2_PHOTOS[name];
+  if (!import.meta.env.PROD || average === undefined) {
+    u = { value: photoTex(name) };
+  } else {
+    const c = new THREE.Color(average), stand = new THREE.DataTexture(new Uint8Array([c.r * 255, c.g * 255, c.b * 255, 255]), 1, 1);
+    stand.colorSpace = THREE.SRGBColorSpace;
+    stand.needsUpdate = true;
+    const uniform = u = { value: stand as THREE.Texture };
+    loadKtx2(`${import.meta.env.BASE_URL}textures/${name.replace(/\.jpg$/, '.ktx2')}`).then((k) => {
+      k.wrapS = k.wrapT = THREE.RepeatWrapping;
+      k.colorSpace = THREE.SRGBColorSpace;
+      k.anisotropy = 16;
+      return k as THREE.Texture;
+    }).catch(() => photoTex(name)).then((t) => { uniform.value = t; stand.dispose(); });
   }
-  return porfidoTex;
+  photoUniforms.set(name, u);
+  return u;
 }
 
 export function pavingMaterial(): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uPorfido = { value: porfido() };
-    sh.uniforms.uGraniglia = { value: photoTex('graniglia.jpg') };
+    sh.uniforms.uPorfido = photoUniform('porfido.jpg');
+    sh.uniforms.uGraniglia = photoUniform('graniglia.jpg');
     sh.uniforms.uAsfalto = { value: photoTex('asfalto.jpg') };
     sh.uniforms.uLamieraR = { value: photoTex('lamiera_ruggine.jpg') };
     sh.uniforms.uLamieraG = { value: photoTex('lamiera_grigia.jpg') };

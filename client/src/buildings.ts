@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { gltfLoader } from './gltf';
 import { BASE, fetchJSON, worldUrl, type BuildingIndex } from './world';
 import { relief, RELIEF_GLSL } from './relief';
+import { releaseGeometry } from './release';
 
 /**
  * One shared material for every building. Windows, shutters and doors are drawn in the
@@ -20,7 +21,7 @@ let plasterTex: THREE.Texture | undefined;
 /** Pebble-dash plaster (owner's photo IMG_4160), greyscale, 0.6 m tile: half of the buildings use it. */
 function plaster(): THREE.Texture {
   if (!plasterTex) {
-    plasterTex = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/intonaco.jpg`);
+    plasterTex = new THREE.TextureLoader().load(worldUrl(`${import.meta.env.BASE_URL}textures/intonaco.jpg`));
     plasterTex.wrapS = plasterTex.wrapT = THREE.RepeatWrapping;
     plasterTex.colorSpace = THREE.NoColorSpace;
     plasterTex.anisotropy = 8;
@@ -331,6 +332,7 @@ export class Buildings {
           this.chunks.set(key, gltf.scene);
           this.group.add(gltf.scene);
           this.solid(key, true);
+          releaseGeometry(gltf.scene);   // cut where models stand: the copies go once on the card (release.ts)
         }).catch(() => this.chunks.delete(key)));
       } else if (d > R + 900 && have && have !== 'loading') {
         this.group.remove(have);

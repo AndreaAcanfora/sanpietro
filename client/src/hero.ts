@@ -5,6 +5,7 @@ import { BASE, fetchJSON, worldUrl } from './world';
 import { napoleoneRoadLamp } from './edits';
 import { hideTriangles, type HideRing } from './buildings';
 import { patches, patternSurface } from './car/surface';
+import { releaseGeometry } from './release';
 import { chain, chamaeropsClump, ficusMicrocarpa, washingtonia, flowerBed, libraryAsset, libraryInstance, pavingMaterial, phoenixPalm } from './props';
 
 export interface HeroTree { x: number; z: number; y: number; r: number; h: number; bench?: number; crown?: number; dy?: number }
@@ -46,7 +47,7 @@ let leafTexture: THREE.Texture | undefined;
 /** Leaf clusters of the ficus of Piazza della Repubblica: the owner's photo IMG_4163, sky keyed out. */
 export function ficusLeaves(): THREE.Texture {
   if (leafTexture) return leafTexture;
-  leafTexture = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/ficus_foglie.png`);
+  leafTexture = new THREE.TextureLoader().load(worldUrl(`${import.meta.env.BASE_URL}textures/ficus_foglie.png`));
   leafTexture.colorSpace = THREE.SRGBColorSpace;
   leafTexture.anisotropy = 8;
   return leafTexture;
@@ -444,7 +445,11 @@ function addPatches(root: THREE.Object3D) {
     if (!p) return;
     const world = new Float32Array(p.count * 3);
     for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld); world.set([v.x, v.y, v.z], i * 3); }
-    patches.add(world, g.index ? g.index.array : null, (i) => patternSurface(col && col.itemSize === 4 ? col.getW(i) : 0.2));
+    // the pattern of each vertex read now: the patches are drawn over the next frames, and the paving's own buffers
+    // are given up once on the card (release.ts)
+    const pattern = new Float32Array(p.count).fill(0.2);
+    if (col && col.itemSize === 4) for (let i = 0; i < p.count; i++) pattern[i] = col.getW(i);
+    patches.add(world, g.index ? g.index.array.slice() : null, (i) => patternSurface(pattern[i]));
   });
 }
 
@@ -452,6 +457,7 @@ function addPatches(root: THREE.Object3D) {
 async function buildHero(h: Hero, wallMat: THREE.Material, night: { value: number }, hideBoxes: HideRing[] = []): Promise<THREE.Group> {
   const group = new THREE.Group();
   group.name = h.id;
+  const own: THREE.Object3D[] = [];      // built here for this area alone (released at the end)
   const loader = heroLoader;
   if (h.glb) {
     const g = await loader.loadAsync(worldUrl(BASE + h.glb));
@@ -464,6 +470,7 @@ async function buildHero(h: Hero, wallMat: THREE.Material, night: { value: numbe
     } });
     g.scene.position.set(h.x, 0, h.z);
     group.add(g.scene);
+    own.push(g.scene);
   }
   if (h.ground) {
     const gg = await loader.loadAsync(worldUrl(BASE + h.ground));
@@ -472,6 +479,7 @@ async function buildHero(h: Hero, wallMat: THREE.Material, night: { value: numbe
     gg.scene.position.set(h.x, 0, h.z);
     group.add(gg.scene);
     addPatches(gg.scene);
+    own.push(gg.scene);
   }
   const props = h.props ?? [];
   await Promise.all(props.map(async (p, i) => {
@@ -485,13 +493,17 @@ async function buildHero(h: Hero, wallMat: THREE.Material, night: { value: numbe
       const next = props[i + 1];
       if (p.chain_to_next && next) {
         const off = (q: HeroProp) => new THREE.Vector3(q.x, q.y + 0.8, q.z);
-        group.add(chain(off(p), off(next)));
+        const c = chain(off(p), off(next));
+        group.add(c);
+        own.push(c);
       }
     } else if (p.kind === 'cable') {
       const h = p.h ?? 6.5, sag = p.sag ?? 0.5;
       const a = new THREE.Vector3(p.x, p.y + h, p.z), b = new THREE.Vector3(p.x2 ?? p.x, (p.y2 ?? p.y) + h, p.z2 ?? p.z);
       const at = (t: number) => { const q = a.clone().lerp(b, t); q.y -= 4 * sag * t * (1 - t); return q; };
-      group.add(cable(Array.from({ length: 25 }, (_, k) => at(k / 24))));
+      const c = cable(Array.from({ length: 25 }, (_, k) => at(k / 24)));
+      group.add(c);
+      own.push(c);
       for (const t of p.lamps ?? []) {
         const lamp = await libraryAsset('lamp_hanging', night);
         lamp.position.copy(at(t));
@@ -499,12 +511,15 @@ async function buildHero(h: Hero, wallMat: THREE.Material, night: { value: numbe
         group.add(lamp);
       }
     } else if (p.kind === 'wall' && p.pts) {
-      group.add(retainingWall(p.pts, p.style ?? 'granite'));
+      const w = retainingWall(p.pts, p.style ?? 'granite');
+      group.add(w);
+      own.push(w);
     } else if (p.kind === 'flower_bed') {
       const bed = flowerBed(p.rx ?? 4, p.rz ?? 3, p.seat_from ?? 0, p.seat_to ?? 120, i + 7);
       bed.position.set(p.x, p.y, p.z);
       bed.userData.cullR = 240;
       group.add(bed);
+      own.push(bed);
     }
   }));
   h.trees.forEach((t, i) => {
@@ -514,6 +529,7 @@ async function buildHero(h: Hero, wallMat: THREE.Material, night: { value: numbe
       b.rotation.y = i * 0.4;
       b.userData.cullR = 260;
       group.add(b);
+      own.push(b);
     }
     const sp = (t.species ?? '').toLowerCase();
     const tree = sp === 'ficus_microcarpa' ? ficusMicrocarpa(t, 3000 + i * 31)
@@ -523,6 +539,7 @@ async function buildHero(h: Hero, wallMat: THREE.Material, night: { value: numbe
       : detailedTree(t, 1000 + i * 77);
     tree.userData.cullR = 320;   // a detailed crown is thousands of leaf cards
     group.add(tree);
+    own.push(tree);
   });
   for (const [j, l] of (h.lanterns ?? []).entries()) {
     const lamp = await libraryAsset('lamp_wall_bracket', night);
@@ -532,6 +549,9 @@ async function buildHero(h: Hero, wallMat: THREE.Material, night: { value: numbe
     lamp.userData.cullR = 300;
     group.add(lamp);
   }
+  // the area's own meshes (facades, paving, trees, walls, benches, beds) are built and read: their copies go once on
+  // the card (release.ts). Not the library's objects, whose templates are shared and placed again by the editor
+  releaseGeometry(own);
   return group;
 }
 

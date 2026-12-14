@@ -1,5 +1,5 @@
-// Compress the published GLBs (community models, asset library, walls, hero areas, building chunks) with gltfpack: EXT_meshopt_compression for the
-// geometry, positions and normals left as floats (no quantization: the game reads some geometry back, models.ts LODs),
+// Compress the published GLBs (community models, asset library, walls, hero areas, building chunks) with gltfpack:
+// EXT_meshopt_compression for the geometry, positions and normals left as floats (no quantization: the game reads some geometry back, models.ts LODs),
 // every vertex attribute kept (UVs of untextured materials too), named nodes, named materials and extras kept,
 // because the game looks objects and materials up by name. With the native gltfpack (GLTFPACK=path, or gltfpack on
 // the PATH: the CI installs the release binary, scripts/install_gltfpack.sh) the textures also become KTX2 with
@@ -26,7 +26,7 @@ const KTX2 = ['-tc', '-tj', '1'];
 
 /** the native gltfpack, when there is one (GLTFPACK, or on the PATH): not the npm one in node_modules/.bin, which npx
  * and npm scripts put first on the PATH and which cannot encode KTX2 */
-function nativeGltfpack() {
+export function nativeGltfpack() {
   const onPath = (process.env.PATH ?? '').split(delimiter).filter((d) => d && !d.includes('node_modules'))
     .map((d) => join(d, 'gltfpack')).filter((f) => existsSync(f));
   for (const bin of [process.env.GLTFPACK, ...onPath].filter(Boolean)) {
