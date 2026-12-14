@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { addressedToMuse, addressedToNpc, MuseBrain, museReply, NPC_PERSONAS, NPC_THINKING_LINES, NPC_THINKING_MS, NPC_TRIPS, NpcThinking, parseMuseCommand, type NpcVehicle } from '../src/musenpc';
+import { addressedToMuse, addressedToNpc, MuseBrain, museReply, NPC_GENTLE_DECEL, NPC_PERSONAS, NPC_THINKING_LINES, NPC_THINKING_MS, NPC_TRIPS, NpcThinking, npcSkidK, parseMuseCommand, type NpcVehicle } from '../src/musenpc';
 import { SPAWNS } from '../src/combat';
 describe('Muse NPC commands', () => {
   it('recognises being addressed', () => {
@@ -146,6 +146,45 @@ describe('Muse NPC commands', () => {
       expect(b.vehicle).toBeNull(); expect(b.mode).toBe('wander');            // parked, back on foot
       expect(Math.hypot(b.x - NPC_TRIPS[vehicle].board[0], b.z - NPC_TRIPS[vehicle].board[1])).toBeLessThan(4);
     }
+  });
+  it('brakes like a player: gentle slowing leaves no marks, a slammed stop does', () => {
+    // the skid threshold itself: ordinary bend/parking braking never marks the road
+    expect(npcSkidK(NPC_GENTLE_DECEL, 7)).toBe(0);
+    expect(npcSkidK(4.4, 7)).toBe(0);
+    expect(npcSkidK(7.5, 1)).toBe(0);          // too slow to mark
+    expect(npcSkidK(7.5, 7)).toBeGreaterThan(0.9);
+    const road = (x: number, z: number, tx: number, tz: number) => [{ x, z }, { x: tx, z }, { x: tx, z: tz }];
+    const rideFast = () => {
+      const b = new MuseBrain();
+      b.command({ k: 'trip', vehicle: 'car' }, { x: 3404, z: -628 });
+      for (let i = 0; i < 3000 && !(b.tripPhase === 'ride' && b.speed > 5.5); i++) b.step(0.05, null, null, undefined, undefined, road);
+      expect(b.tripPhase).toBe('ride'); expect(b.speed).toBeGreaterThan(5.5);
+      return b;
+    };
+    // a sudden "fermati" at speed: hard decel, brake pedal down, stops short, gets off there
+    const b = rideFast();
+    const at = { x: b.vehicleX, z: b.vehicleZ };
+    b.command({ k: 'stop' }, { x: 0, z: 0 });
+    let maxDecel = 0, maxBrake = 0, maxSkid = 0;
+    for (let i = 0; i < 400 && b.vehicle; i++) {
+      b.step(0.05, null, null, undefined, undefined, road);
+      maxDecel = Math.max(maxDecel, b.vehicleDecel); maxBrake = Math.max(maxBrake, b.vehicleBrake);
+      maxSkid = Math.max(maxSkid, npcSkidK(b.vehicleDecel, b.speed));
+    }
+    expect(maxDecel).toBeGreaterThan(4.5);     // a real slam, past the skid threshold
+    expect(maxBrake).toBeGreaterThan(0.8);
+    expect(maxSkid).toBeGreaterThan(0.4);      // sgommate on the asphalt
+    expect(b.vehicle).toBeNull();
+    expect(Math.hypot(b.x - at.x, b.z - at.z)).toBeLessThan(12);   // stopped where she braked, no teleport to the board point
+    // somebody standing in the road ahead: she brakes hard and holds, then goes when clear
+    const c = rideFast();
+    const fx = -Math.sin(c.vehicleHeading), fz = -Math.cos(c.vehicleHeading);
+    const inRoad = { x: c.vehicleX + fx * 9, z: c.vehicleZ + fz * 9 };
+    let cDecel = 0;
+    for (let i = 0; i < 200 && c.speed > 0.3; i++) { c.step(0.05, inRoad, null, undefined, undefined, road); cDecel = Math.max(cDecel, c.vehicleDecel); }
+    expect(cDecel).toBeGreaterThan(4.5);
+    expect(c.speed).toBeLessThanOrEqual(0.3);
+    expect(Math.hypot(c.vehicleX - inRoad.x, c.vehicleZ - inRoad.z)).toBeGreaterThan(1.5);   // stopped before them
   });
   it('goes for a ride on its own now and then, and a command interrupts it safely', () => {
     const b = new MuseBrain(NPC_PERSONAS[0].route, NPC_PERSONAS[0].start);

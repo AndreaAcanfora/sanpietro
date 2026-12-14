@@ -65,6 +65,18 @@ export const NPC_TRIPS: Record<NpcVehicle, NpcTrip> = {
   helicopter: { vehicle: 'helicopter', label: "l'elicottero", board: [3796, -835], pace: 18,
     loop: [[3700, -760], [3560, -700], [3460, -660], [3440, -720], [3560, -800], [3700, -860], [3796, -835]] },
 };
+/** braking like a player (car/physics.ts BRAKE_G): gentle slowing for bends and parking
+ * stays under NPC_GENTLE_DECEL, but an emergency stop (somebody in the road ahead, or a
+ * sudden "fermati" while riding) brakes at up to NPC_HARD_DECEL and the tyres leave
+ * skid marks (car/effects.ts), as a real player's do when they slam the brakes */
+export const NPC_GENTLE_DECEL = 3.2;
+export const NPC_HARD_DECEL = 7.5;
+/** how dark a skid mark this braking leaves, 0 (none) .. 1: only a real slam at speed
+ * marks the road, never ordinary slowing for a bend or the parking approach */
+export function npcSkidK(decel: number, speed: number): number {
+  if (speed < 1.8 || decel < 4.5) return 0;
+  return Math.min(1, 0.6 + (decel - 4.5) / 3);
+}
 export const norm = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
 /** is this chat line addressed to Muse? returns the rest, or null */
 const NPC_NAMES = 'muse|lisanna|valeria|elena|sara';
@@ -224,6 +236,11 @@ export class MuseBrain {
   vehicle: NpcVehicle | null = null; vehicleX = 0; vehicleZ = 0; vehicleHeading = 0; vehicleAlt = 0; rotor = 0;
   /** front-wheel / handlebar angle now (rad, + left), for the model (npc.ts) */
   vehicleSteer = 0;
+  /** brake pedal now, 0..1, and the deceleration it is making (m/s²): brake lights and
+   * skid marks in npc.ts, as a player's car shows them */
+  vehicleBrake = 0; vehicleDecel = 0;
+  private emergencyStop = false;
+  private obstacleHold = false;   // braking/holding for somebody in the road, until they clear it
   tripPhase: 'board' | 'mount' | 'ride' | 'dismount' | null = null;
   private tripWp = 0; private tripT = 0; private trips = 0; private rideSpeed = 0;
   /** planned ride points: car-graph points for scooter/car, water loop for the boat */
@@ -258,6 +275,11 @@ export class MuseBrain {
   }
   command(cmd: MuseCommand, me: { x: number; z: number }) {
     if (this.dead) return;
+    // "fermati" while riding a car/scooter: slam the brakes and stop where she is
+    // (skid marks and all), not vanish off the vehicle mid-road
+    if (cmd.k === 'stop' && this.tripPhase === 'ride' && (this.vehicle === 'car' || this.vehicle === 'scooter') && this.rideSpeed > 1) {
+      this.emergencyStop = true; return;
+    }
     this.emote = null; this.clearPath(); this.blocks = 0; this.blockedT = 0;
     if (cmd.k !== 'trip') this.endTrip(true);
     if (cmd.k !== 'hunt') this.prey = '';
@@ -288,13 +310,13 @@ export class MuseBrain {
     this.vehicle = vehicle; this.tripPhase = 'board'; this.mode = 'trip'; this.fly = false;
     this.vehicleX = trip.board[0]; this.vehicleZ = trip.board[1];
     this.vehicleHeading = Math.atan2(-(trip.loop[0][0] - trip.board[0]), -(trip.loop[0][1] - trip.board[1]));
-    this.tripWp = 0; this.rideSpeed = 0; this.ridePath = null; this.rideCum = []; this.rideAlong = 0; this.vehicleSteer = 0; this.clearPath();
+    this.tripWp = 0; this.rideSpeed = 0; this.ridePath = null; this.rideCum = []; this.rideAlong = 0; this.vehicleSteer = 0; this.vehicleBrake = 0; this.vehicleDecel = 0; this.emergencyStop = false; this.obstacleHold = false; this.clearPath();
   }
   /** trip over (parked/moored, back on foot) or interrupted by a command: never left in the water */
   private endTrip(interrupted = false) {
     if (!this.vehicle) return;
     if (interrupted && this.vehicle === 'boat' && this.seated) { this.x = NPC_TRIPS.boat.board[0]; this.z = NPC_TRIPS.boat.board[1]; }
-    this.vehicle = null; this.tripPhase = null; this.rideSpeed = 0; this.ridePath = null; this.rideCum = []; this.rideAlong = 0; this.vehicleSteer = 0; this.vehicleAlt = 0; this.alt = 0; this.rotor = 0;
+    this.vehicle = null; this.tripPhase = null; this.rideSpeed = 0; this.ridePath = null; this.rideCum = []; this.rideAlong = 0; this.vehicleSteer = 0; this.vehicleBrake = 0; this.vehicleDecel = 0; this.emergencyStop = false; this.obstacleHold = false; this.vehicleAlt = 0; this.alt = 0; this.rotor = 0;
     this.nextTripIn = 90 + (this.trips++ % 4) * 30;
     if (this.mode === 'trip') this.mode = 'wander';
   }
@@ -344,7 +366,7 @@ export class MuseBrain {
    * vehicle never drifts sideways or backwards while driving forwards, and it stays on
    * the road line it was planned on (corners are taken wide and slow, not cut).
    */
-  private driveRide(dt: number) {
+  private driveRide(dt: number, me: { x: number; z: number } | null = null) {
     const trip = NPC_TRIPS[this.vehicle!], path = this.ridePath!, cum = this.rideCum;
     const total = cum[cum.length - 1] ?? 0;
     // where we are along the line: the nearest stretch from the one we are on, onwards
@@ -398,8 +420,26 @@ export class MuseBrain {
     want *= Math.max(0.18, 1 - Math.max(0, Math.abs(alpha) - 0.2) * 0.9);
     if (remaining < 14) want = Math.min(want, Math.max(0.85, remaining * 0.5));   // parking approach, forwards
     want = Math.max(want, Math.min(1.1, trip.pace * 0.2));                        // a creep, so the steering can work
-    this.rideSpeed += Math.max(-3.2 * dt, Math.min(2 * dt, want - this.rideSpeed));
+    // somebody in the road ahead (the player she can see), close enough that gentle
+    // braking would not stop in time, or a sudden "fermati": slam the brakes like a
+    // player, hard enough to leave skid marks, and hold still until the way is clear
+    let emergency = this.emergencyStop;
+    if (!boat && !heli && me) {
+      const fx = -Math.sin(this.vehicleHeading), fz = -Math.cos(this.vehicleHeading);
+      const rx = Math.cos(this.vehicleHeading), rz = -Math.sin(this.vehicleHeading);
+      const ahead = (me.x - this.vehicleX) * fx + (me.z - this.vehicleZ) * fz;
+      const side = Math.abs((me.x - this.vehicleX) * rx + (me.z - this.vehicleZ) * rz);
+      const stopIn = this.rideSpeed * this.rideSpeed / (2 * NPC_HARD_DECEL) + 2.5;
+      if (this.rideSpeed > 1.5 && ahead > 0.5 && ahead < stopIn + 4 && side < 1.7) this.obstacleHold = true;
+      if (ahead < 0 || side > 3 || ahead > 18) this.obstacleHold = false;   // they stepped out of the road
+      if (this.obstacleHold) emergency = true;
+    } else this.obstacleHold = false;
+    if (emergency) want = 0;
+    const prevSpeed = this.rideSpeed;
+    this.rideSpeed += Math.max(-(emergency ? NPC_HARD_DECEL : NPC_GENTLE_DECEL) * dt, Math.min(2 * dt, want - this.rideSpeed));
     this.rideSpeed = Math.max(0, this.rideSpeed);
+    this.vehicleDecel = dt > 0 ? Math.max(0, (prevSpeed - this.rideSpeed) / dt) : 0;
+    this.vehicleBrake = this.vehicleDecel > 0.4 ? Math.min(1, this.vehicleDecel / NPC_HARD_DECEL + 0.15) : 0;
     const maxRate = heli ? 0.45 : boat ? 0.32 : scooter ? Math.min(1.05, Math.max(0.55, this.rideSpeed / 5.5))
       : Math.min(0.75, Math.max(0.42, this.rideSpeed / 6));
     let rate = 2 * this.rideSpeed * Math.sin(alpha) / look;                       // pure-pursuit yaw rate
@@ -415,6 +455,11 @@ export class MuseBrain {
       : Math.max(-0.55, Math.min(0.55, Math.atan((scooter ? 1.35 : 2.5) * rate / Math.max(0.8, this.rideSpeed))));
     this.speed = this.rideSpeed;
     this.x = this.vehicleX; this.z = this.vehicleZ; this.heading = this.vehicleHeading;
+    if (this.emergencyStop && this.rideSpeed < 0.25) {   // slammed to a halt: get off here
+      this.emergencyStop = false; this.tripPhase = 'dismount'; this.tripT = 1.2;
+      this.rideSpeed = 0; this.speed = 0; this.vehicleSteer = 0; this.vehicleBrake = 0; this.vehicleDecel = 0;
+      return;
+    }
     if (heli) {
       const frac = total > 0 ? Math.min(1, along / total) : 1;
       this.vehicleAlt = Math.sin(Math.min(1, frac * 1.15) * Math.PI) * 42;   // climb, cruise, descend to the pad
@@ -510,13 +555,17 @@ export class MuseBrain {
         this.tripT -= dt;
         if (this.tripT <= 0) {
           if (this.tripPhase === 'mount') { if (this.vehicle === 'helicopter') this.rotor = Math.min(1, this.rotor + dt * 0.35); this.tripPhase = 'ride'; this.tripWp = 0; }
-          else { this.x = trip.board[0] - 2; this.z = trip.board[1]; this.endTrip(); this.pause = 3; }
+          else {   // parked at the board point, or halted mid-road by an emergency stop: step off beside it either way
+            if (Math.hypot(this.vehicleX - trip.board[0], this.vehicleZ - trip.board[1]) < 3) { this.x = trip.board[0] - 2; this.z = trip.board[1]; }
+            else { this.x = this.vehicleX - 2; this.z = this.vehicleZ; }
+            this.endTrip(); this.pause = 3;
+          }
         }
         return;
       }
       if (this.tripPhase === 'ride') {
         if (!this.planRide(routeCar)) { this.speed = 0; return; }   // road graph loading: wait parked, never cut across
-        this.driveRide(dt);
+        this.driveRide(dt, me);
         return;
       }
     }

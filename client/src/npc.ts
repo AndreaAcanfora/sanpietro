@@ -100,7 +100,8 @@ export class Npcs {
 }
 
 import { EMOTES } from './anims';
-import { MuseBrain, NPC_PERSONAS, type MuseCommand, type NpcPersona, type NpcVehicle } from './musenpc';
+import { MuseBrain, NPC_PERSONAS, npcSkidK, type MuseCommand, type NpcPersona, type NpcVehicle } from './musenpc';
+import { CarFx } from './car/effects';
 import { carClass, makeModel, STILL, type VehicleModel } from './car/model';
 import { seatRoot } from './car/steal';
 import type { CarSpec } from './car/physics';
@@ -145,6 +146,27 @@ export function npcSeatRoot(vehicle: 'car' | 'scooter', spec: CarSpec | undefine
 }
 
 /**
+ * Where her ride's model stands under her root, and which way it faces. Her root is not
+ * rotated (only her body model is, by her heading), so the vehicle's yaw is its world
+ * heading itself — every vehicle model faces its nose along (-sin yaw, -cos yaw) at
+ * rotation.y = yaw (car/model.ts, boat.ts, helicopter.ts). Passing the heading relative
+ * to her body instead left the model facing north the whole ride (seated, body and
+ * vehicle headings coincide, so the relative yaw was 0) while she faced the way she
+ * travelled: the scooter's front pointed backwards under her, and the car, boat and
+ * helicopter only looked right while travelling north.
+ */
+export function npcRidePose(b: { x: number; z: number; vehicleX: number; vehicleZ: number; vehicleHeading: number }):
+  { dx: number; dz: number; yaw: number } {
+  return { dx: b.vehicleX - b.x, dz: b.vehicleZ - b.z, yaw: b.vehicleHeading };
+}
+
+/** how far the wheels roll in dt at this speed, as a player's do (players.ts spinF):
+ * the rolling angle is the distance over the tyre radius, forwards positive */
+export function npcWheelSpin(speed: number, dt: number, wheelRadius: number): number {
+  return speed * dt / Math.max(0.2, wheelRadius);
+}
+
+/**
  * Muse, the free mixed NPC (musenpc.ts): a scripted body that strolls the lungomare while
  * somebody is online and obeys Italian chat commands at once; messages it cannot parse go
  * to the server inbox, where Andrea's own Muse reads and answers them (no paid API).
@@ -160,6 +182,9 @@ export class MuseNpc {
   /** her ride (musenpc.ts trips): a real scooter/car model or a gozzo, loaded on first use */
   private rides = new Map<NpcVehicle, { root: THREE.Object3D; model?: VehicleModel; boat?: Gozzo; rotor?: THREE.Group }>();
   private spin = 0;
+  /** skid marks / tyre smoke, the player's own system (car/effects.ts); its group lives
+   * in the scene (world marks), not under her moving root */
+  private fx = new CarFx();
   /** her hips in the model standing (characters.ts), for seating her in/on a vehicle */
   private hips: [number, number, number] = [0, 0.95, 0];
   private gun = pistol();
@@ -249,7 +274,7 @@ export class MuseNpc {
     }
     return r;
   }
-  private place() {
+  private place(dt = 0) {
     const s = this.spot, b = this.brain;
     this.root.position.set(s.x, s.y, s.z);
     if (this.model) {
@@ -266,29 +291,57 @@ export class MuseNpc {
     if (b.vehicle) {
       const r = this.ride(b.vehicle);
       r.root.visible = true;
-      const dx = b.vehicleX - b.x, dz = b.vehicleZ - b.z, rel = b.vehicleHeading - b.heading;
+      const { dx, dz, yaw } = npcRidePose(b);
       if (b.vehicle === 'helicopter') {
         r.root.position.set(dx, this.groundAt(b.vehicleX, b.vehicleZ) + b.vehicleAlt - s.y, dz);
-        r.root.rotation.y = rel;
+        r.root.rotation.y = yaw;
         if (r.rotor) r.rotor.rotation.y -= 0.9 * Math.max(0.15, b.rotor);
       } else if (r.boat) {
         r.boat.group.position.set(dx, -s.y, dz);
-        r.boat.group.rotation.y = rel;
+        r.boat.group.rotation.y = yaw;
         if (r.boat.wake) (r.boat.wake.material as THREE.MeshBasicMaterial).opacity = Math.min(0.5, b.speed * 0.12);
         if (r.boat.wheel) r.boat.wheel.rotation.z += b.speed * 0.01;
       } else if (r.model) {
-        this.spin += b.speed * 0.016 / Math.max(0.2, r.model.spec.wheel_radius);
-        r.model.place(dx, this.groundAt(b.vehicleX, b.vehicleZ) - s.y, dz, rel);
+        // wheels rolling at the road speed and steering with her input, brake lights
+        // under braking: exactly as a player's car is drawn (car/drive.ts)
+        this.spin += npcWheelSpin(b.speed, dt, r.model.spec.wheel_radius);
+        r.model.place(dx, this.groundAt(b.vehicleX, b.vehicleZ) - s.y, dz, yaw);
         const steer = b.seated ? b.vehicleSteer : 0;
-        r.model.look({ ...STILL, spinF: this.spin, spinR: this.spin, steer, wheel: steer * 2.4, stand: b.seated ? 0 : 1, lean: b.seated ? 0 : 1 });
+        r.model.look({ ...STILL, brake: b.seated && b.vehicleBrake > 0.08, spinF: this.spin, spinR: this.spin, steer, wheel: steer * 2.4, stand: b.seated ? 0 : 1, lean: b.seated ? 0 : 1 });
+        this.skidMarks(r.model.spec);
       }
     }
+  }
+  /** hard braking leaves rubber on the road, as a player's does (car/drive.ts effects):
+   * a mark under each tyre while she slams the brakes, none for gentle slowing */
+  private skidMarks(spec: CarSpec) {
+    const b = this.brain;
+    if (this.root.parent && this.fx.group.parent !== this.root.parent) this.root.parent.add(this.fx.group);
+    const k = b.seated ? npcSkidK(b.vehicleDecel, b.speed) : 0;
+    if (k <= 0) { for (let i = 0; i < 4; i++) this.fx.lift(i); return; }
+    const yaw = b.vehicleHeading;
+    const side = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));   // the vehicle's right
+    const frontZ = -(spec.L / 2 - spec.front_overhang), rearZ = frontZ + spec.wheelbase;
+    const wheels: [number, number][] = spec.bike
+      ? [[0, frontZ], [0, rearZ]]
+      : [[-spec.track / 2, frontZ], [spec.track / 2, frontZ], [-spec.track / 2, rearZ], [spec.track / 2, rearZ]];
+    wheels.forEach(([lx, lz], i) => {
+      const x = b.vehicleX + Math.cos(yaw) * lx + Math.sin(yaw) * lz;
+      const z = b.vehicleZ - Math.sin(yaw) * lx + Math.cos(yaw) * lz;
+      // a hand above the terrain height: hero paving/decks sit a little over it, and a
+      // mark under the slab would never be seen (the player's marks use the deck top)
+      const y = this.groundAt(x, z) + 0.1;
+      this.fx.mark(i, new THREE.Vector3(x, y, z), side, k);
+      if (i >= wheels.length - 2 && Math.random() < 0.5)   // a wisp off the rear tyres
+        this.fx.puff(new THREE.Vector3(x, y + 0.2, z), new THREE.Vector3(0, 0.4, 0), 0.55, 2.4, 0xdedede, 0.22 * k);
+    });
   }
   update(dt: number, px: number, pz: number, active: boolean, prey: { x: number; z: number } | null = null) {
     this.root.visible = active;
     if (!active) return;
     this.brain.step(Math.min(dt, 0.1), { x: px, z: pz }, prey, this.collide, routeFoot, routeCar);
-    this.place();
+    this.place(Math.min(dt, 0.1));
+    this.fx.update(dt);
     if (Math.round(this.barDrawn) !== Math.round(this.brain.hp)) { drawHealthBar(this.bar, this.brain.hp); this.barDrawn = this.brain.hp; }
     const d = Math.hypot(this.brain.x - px, this.brain.z - pz);
     if (d < 220 && this.anim) {
