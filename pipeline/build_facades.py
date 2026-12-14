@@ -13,9 +13,6 @@ only the alpha byte of each wall, side by side:
     128  blind / plain       no openings (the old plain code: ruins and windowless
                              buildings keep it and are never given windows back)
     230/196/162/103          the same four, in exposed ashlar stone (alpha - 25)
-    247/213/179              front/commercial/back of a PPCS surveyed wall (alpha - 8,
-                             build_buildings.build_one): the shader fills its surveyed
-                             eave with whole storeys; the offset is kept per side here
 
 A side is classified from what stands in front of it, sampled along the wall in the outward
 normal's direction, using only published data: the collision outlines (collide/*.json, the
@@ -54,22 +51,7 @@ TOWN_R = 1000.0                   # "in town" for the printed statistics
 # wall codes in COLOR_0.a; ashlar stone is the same code minus ASHLAR_OFF (230 was already ashlar)
 FRONT, COMMERCIAL, BACK, BLIND = 255, 221, 187, 128
 ASHLAR_OFF = 25
-PPCS_OFF = 8
-WINDOW_CODES = {FRONT, COMMERCIAL, BACK, FRONT - ASHLAR_OFF, COMMERCIAL - ASHLAR_OFF, BACK - ASHLAR_OFF,
-                FRONT - PPCS_OFF, COMMERCIAL - PPCS_OFF, BACK - PPCS_OFF}
-
-
-def code_for(base: int, alpha: int) -> int:
-    """The side code ``base`` in the wall's own family: ashlar (-25) or PPCS
-    surveyed (-8) walls keep their offset, a blind PPCS party wall is plain."""
-    if base == BLIND:
-        return BLIND - ASHLAR_OFF if alpha in (FRONT - ASHLAR_OFF, COMMERCIAL - ASHLAR_OFF,
-                                               BACK - ASHLAR_OFF) else BLIND
-    if alpha in (FRONT - ASHLAR_OFF, COMMERCIAL - ASHLAR_OFF, BACK - ASHLAR_OFF):
-        return base - ASHLAR_OFF
-    if alpha in (FRONT - PPCS_OFF, COMMERCIAL - PPCS_OFF, BACK - PPCS_OFF):
-        return base - PPCS_OFF
-    return base
+WINDOW_CODES = {FRONT, COMMERCIAL, BACK, FRONT - ASHLAR_OFF, COMMERCIAL - ASHLAR_OFF, BACK - ASHLAR_OFF}
 
 # streets whose ground floors are shops and cafés (audit §6: lungomare, the two piazze,
 # Garibaldi, XX Settembre); names as in nav.json. Extend here, not in the shader.
@@ -212,7 +194,8 @@ class Classifier:
                 base = COMMERCIAL if self.is_commercial(u) else FRONT
             else:
                 base = BACK
-            codes.append(code_for(base, u["alpha"]))
+            ashlar = u["alpha"] in (FRONT - ASHLAR_OFF, COMMERCIAL - ASHLAR_OFF, BACK - ASHLAR_OFF)
+            codes.append(base - ASHLAR_OFF if ashlar else base)
         return codes
 
     def is_commercial(self, u: dict) -> bool:
