@@ -9,6 +9,8 @@ import type { CarShot } from './car/glass';
 export interface ShotWorld {
   heightAt(x: number, z: number): number;
   ray?(x0: number, z0: number, y0: number, x1: number, z1: number, y1: number): number;
+  /** ray without the cars' walking boxes (terrain.rayShot): cars are shot in car/glass.ts */
+  rayShot?(x0: number, z0: number, y0: number, x1: number, z1: number, y1: number): number;
 }
 
 /**
@@ -17,8 +19,9 @@ export interface ShotWorld {
  */
 export function worldHit(w: ShotWorld, o: THREE.Vector3, d: THREE.Vector3, maxT: number): { t: number; what: 'wall' | 'ground' | 'water' | null } {
   let t = maxT, what: 'wall' | 'ground' | 'water' | null = null;
-  if (w.ray) {
-    const f = w.ray(o.x, o.z, o.y, o.x + d.x * maxT, o.z + d.z * maxT, o.y + d.y * maxT);
+  if (w.rayShot || w.ray) {
+    const f = (w.rayShot ? w.rayShot(o.x, o.z, o.y, o.x + d.x * maxT, o.z + d.z * maxT, o.y + d.y * maxT)
+      : w.ray!(o.x, o.z, o.y, o.x + d.x * maxT, o.z + d.z * maxT, o.y + d.y * maxT));
     if (f < 1) { t = f * maxT; what = 'wall'; }
   }
   // the ground (and the sea at 0): march in 0.5 m steps, then refine
@@ -60,7 +63,9 @@ export interface GunplayDeps {
   npcs?: { targets(): (Target & { id: string; name: string })[]; hit(id: string, dmg: number): boolean };
   /** cars a shot can meet (parked, other players', NPCs'): glass breaks, the body stops the
    * shot, an occupant behind the glass is hit through it */
-  cars?: { shoot(o: readonly number[], d: readonly number[], maxT: number): (CarShot & { breakIt(): void }) | null };
+  cars?: { shoot(o: readonly number[], d: readonly number[], maxT: number): (CarShot & { breakIt(remote?: boolean): void }) | null };
+  /** a pane just shattered at this point, the shot along dir: shards and the glass sound */
+  onGlass?: (at: THREE.Vector3, dir: THREE.Vector3) => void;
   /** the server, when there is one */
   net?: {
     id: string;
@@ -300,7 +305,7 @@ export class Gunplay {
     const muzzle = new THREE.Vector3();
     if (!character.muzzle(muzzle)) muzzle.copy(o).add(new THREE.Vector3(0.12, -0.12, 0).applyQuaternion(camera.quaternion)).addScaledVector(dir, 0.4);
     fx.shot(muzzle, end, hit || npcHit ? 'player' : w.what && w.what !== 'water' ? 'world' : null, true);
-    if (glassAt) { fx.puff(glassAt, 0xcfe8ff, 0.55); audio.click('hit', Math.min(0.2, car!.t / 343)); }   // the pane shattering
+    if (glassAt) { fx.puff(glassAt, 0xcfe8ff, 0.55); this.d.onGlass?.(glassAt, dir); }   // shards falling, glass breaking
     if (w.what === 'water' && !hit) fx.puff(end, 0xe8f4ff, 0.6);
     const r3 = (v: THREE.Vector3): [number, number, number] => [+v.x.toFixed(2), +v.y.toFixed(2), +v.z.toFixed(2)];
     this.d.net?.shot(r3(muzzle), r3(end), hit, this.gun.weapon);

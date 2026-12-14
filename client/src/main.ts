@@ -855,6 +855,7 @@ async function main() {
     },
     cars: { shoot: (o, d, maxT) => [fleet.shoot(o, d, maxT), others.shootCar(o, d, maxT),
       ...companions.map((c) => c.shootCar(o, d, maxT))].filter(Boolean).sort((a, b) => a!.t - b!.t)[0] ?? null },
+    onGlass: (at, dir) => drive?.glassFx(at, dir),
     busy: () => editor.active || !menu.hidden || !!editor.carryInfo() || !!drive?.busy || !!caprera?.actionActive || !!heli?.busy,
     onUse: () => cancelEmote(true),
     onAction: () => caprera?.action() ?? false,
@@ -1028,8 +1029,14 @@ async function main() {
       if (len > 0.1) {
         dir.normalize();
         const car = [fleet.shoot(o, [dir.x, dir.y, dir.z], len), others.shootCar(o, [dir.x, dir.y, dir.z], len),
+          driving.shootCar(o, [dir.x, dir.y, dir.z], len),
           ...companions.map((c) => c.shootCar(o, [dir.x, dir.y, dir.z], len))].filter(Boolean).sort((a, b) => a!.t - b!.t)[0];
-        if (car?.pane) { car.breakIt(); shotFx.puff(new THREE.Vector3(...o).addScaledVector(dir, car.t), 0xcfe8ff, 0.55); }
+        if (car?.pane) {
+          car.breakIt(true);   // remote: the shooter already told the server (fleet.onShotGlass)
+          const at = new THREE.Vector3(...o).addScaledVector(dir, car.t);
+          shotFx.puff(at, 0xcfe8ff, 0.55);
+          driving.glassFx(at, dir);
+        }
       }
       shotFx.shot(from, to, hit ? 'player' : 'world');
       const rel = from.clone().sub(camera.position), right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
@@ -1040,6 +1047,7 @@ async function main() {
     sync.onSpawn = (id, i) => { others.setDead(id, false); gunplay.onSpawn(id, i); };
     sync.onReload = (id, weapon) => others.reloading(id, weapon);
     // cars the players left about the island (all of them on connecting): there, with their window broken
+    fleet.onShotGlass = (c) => sync.leftCar(c);   // our shot panes stay broken for everybody (s: 1)
     sync.onCars = (list, full) => { const l = list.filter((c) => c.id !== driving.parked?.id); if (full) fleet.resetLeft(l); else fleet.placeLeft(l); };
     // the boats the players left somewhere (all of them on connecting, maybe while the island was loading)
     sync.onBoats = (list, full) => boatDrive?.place(list, full);

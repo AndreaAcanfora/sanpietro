@@ -66,8 +66,10 @@ export class Colliders {
   }
 
   /** How far along the line from (x0, z0, y0) to (x1, z1, y1) the first obstacle taller than the line is: 0..1,
-   * 1 if none (walls, buildings, railings; posts and trunks are thin and left out). For the third-person camera. */
-  ray(x0: number, z0: number, y0: number, x1: number, z1: number, y1: number): number {
+   * 1 if none (walls, buildings, railings; posts and trunks are thin and left out). For the third-person camera,
+   * and for shots (ignoreKey drops the cars: their glass and body are shot against in car/glass.ts, and their
+   * walking box would stop every shot at the bonnet, before the windscreen). */
+  ray(x0: number, z0: number, y0: number, x1: number, z1: number, y1: number, ignoreKey?: (key: string) => boolean): number {
     const dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz);
     const seen = new Set<string>();
     let best = 1;
@@ -77,7 +79,7 @@ export class Colliders {
       if (seen.has(key)) continue;
       seen.add(key);
       for (const s of this.grid.get(key) ?? []) {
-        if (isCircle(s)) continue;
+        if (isCircle(s) || (s.key && ignoreKey?.(s.key))) continue;
         const ex = s.x1 - s.x0, ez = s.z1 - s.z0;
         const den = dx * ez - dz * ex;
         if (Math.abs(den) < 1e-9) continue;

@@ -108,37 +108,60 @@ export class CarModel {
   }
 
   set colour(c: string) { this.paint?.color.set(c); }
-  /** the side windows smashed (no glass in the door): 1 the driver's, 2 the passenger's */
+  /** the panes broken (glass.ts PANE_BIT): the front side windows are gone (no glass in the
+   * door); the others keep their glass with a bullet-hole mark. A mask learnt from the network (a
+   * left car, another player's pose) has no landing point, so its marks sit mid-pane. */
   set smashed(mask: number) {
     this.glassMask = mask;
     if (this.glass.l) this.glass.l.visible = !(mask & 1);
     if (this.glass.r) this.glass.r.visible = !(mask & 2);
+    const s = this.spec;
+    for (const pane of ['front', 'rear', 'lr', 'rr'] as const) {
+      if (!(mask & PANE_BIT[pane]) || this.cracks.has(pane)) continue;
+      const mid: [number, number, number] = pane === 'front' ? [0, s.H * 0.74, -s.L * 0.20]
+        : pane === 'rear' ? [0, s.H * 0.74, s.L * 0.26]
+        : [(pane === 'lr' ? -1 : 1) * (s.W / 2 - 0.02), s.H * 0.74, s.L * 0.18];
+      this.crack(pane, mid, true);
+    }
   }
   /** the panes already broken (glass.ts PANE_BIT) */
   glassMask = 0;
   private cracks = new Set<Pane>();
-  /** a shot broke this pane where it landed (car frame): a side window is gone, the windscreen
-   * and rear window keep a white crack star round the hole */
+  /** a shot broke this pane where it landed (car frame): a front side window is gone, the
+   * windscreen, rear window and rear side windows keep a bullet hole with a crack spiderweb */
   breakGlass(pane: Pane, local: readonly number[]) {
-    this.smashed = this.glassMask | PANE_BIT[pane];
-    if (pane === 'l' || pane === 'r' || this.cracks.has(pane)) return;
+    this.smashed = this.glassMask | PANE_BIT[pane];   // (draws a mid-pane mark if none yet)
+    if (pane === 'l' || pane === 'r') return;          // tempered: the whole window is gone
+    // a mid-pane mark from a mask learnt over the network gives way to the real landing point
+    const mid = this.decals.find((d) => d.name === `hole_${pane}_mid`);
+    if (mid) { mid.removeFromParent(); this.decals.splice(this.decals.indexOf(mid), 1); }
+    this.crack(pane, local);
+  }
+  private decals: THREE.Mesh[] = [];
+  /** a bullet hole in laminated glass: a decal plane on the pane at the exact landing point,
+   * a procedural spiderweb (dark hole, frost ring, radial cracks and concentric arcs).
+   * Every shot adds its own mark; the oldest goes past the cap. */
+  private crack(pane: Pane, local: readonly number[], mid = false) {
     this.cracks.add(pane);
-    const pts: number[] = [];
+    const s = this.spec;
+    const m = new THREE.Mesh(holeGeometry(), holeMaterial());
     const at = new THREE.Vector3(local[0], local[1], local[2]);
-    for (let i = 0; i < 9; i++) {
-      const a = i / 9 * Math.PI * 2, r = 0.16 + (i % 3) * 0.09;
-      const end = at.clone(); end.x += Math.cos(a) * r; end.y += Math.sin(a) * r;
-      end.z += (pane === 'front' ? -1 : 1) * Math.sin(a) * r * 0.55;   // along the raked pane
-      pts.push(at.x, at.y, at.z, end.x, end.y, end.z);
-      const mid = at.clone().lerp(end, 0.55), a2 = a + 0.7;
-      pts.push(mid.x, mid.y, mid.z, mid.x + Math.cos(a2) * r * 0.4, mid.y + Math.sin(a2) * r * 0.4, mid.z);
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-    const lines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xeaf4ff, transparent: true, opacity: 0.95 }));
-    lines.name = `crack_${pane}`;
-    lines.renderOrder = 3;
-    this.inner.add(lines);
+    // the pane's outward normal, from the same fitted planes car/glass.ts shoots against
+    const belt = Math.min(s.H - 0.42, 1.02), top = s.H - 0.07;
+    let n: THREE.Vector3;
+    if (pane === 'lr' || pane === 'rr') n = new THREE.Vector3(pane === 'lr' ? -1 : 1, 0, 0);
+    else if (pane === 'front') n = new THREE.Vector3(0, s.L * 0.20, -(top - belt + 0.06)).normalize();
+    else n = new THREE.Vector3(0, s.L * 0.20, top - belt).normalize();
+    at.addScaledVector(n, 0.008);                       // just proud of the glass, no z-fighting
+    m.position.copy(at);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
+    const size = pane === 'front' ? 0.46 : 0.36;
+    m.scale.set(size, size, 1);
+    m.name = mid ? `hole_${pane}_mid` : `hole_${pane}`;
+    m.renderOrder = 4;
+    this.inner.add(m);
+    this.decals.push(m);
+    while (this.decals.length > 16) this.decals.shift()?.removeFromParent();
   }
 
   /** place it: the car's middle on the ground at (x, y, z), yaw, the slope under it (rad, nose up; left side up) and
@@ -361,4 +384,56 @@ export type VehicleModel = CarModel | BikeModel;
 /** the model of a class: a two-wheeler's (spec.bike) or a car's */
 export function makeModel(cls: CarClass, colour: string, lamps: { value: number }): VehicleModel {
   return cls.spec.bike ? new BikeModel(cls, colour, lamps) : new CarModel(cls, colour, lamps);
+}
+
+/** the bullet-hole decal, shared by every car: one plane, one procedural texture */
+let holeGeo: THREE.PlaneGeometry | undefined, holeMat: THREE.MeshBasicMaterial | undefined;
+function holeGeometry(): THREE.PlaneGeometry { return holeGeo ??= new THREE.PlaneGeometry(1, 1); }
+function holeMaterial(): THREE.MeshBasicMaterial {
+  if (holeMat) return holeMat;
+  if (typeof document === 'undefined')   // tests in Node: the mark without its texture
+    return holeMat = new THREE.MeshBasicMaterial({ color: 0xeaf4ff, transparent: true, opacity: 0.6, depthWrite: false });
+  const S = 256, cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const g = cv.getContext('2d')!, c = S / 2;
+  // frosted ring round the hole, fading out
+  const frost = g.createRadialGradient(c, c, 4, c, c, S * 0.30);
+  frost.addColorStop(0, 'rgba(235,245,255,0.95)');
+  frost.addColorStop(0.35, 'rgba(220,238,250,0.55)');
+  frost.addColorStop(1, 'rgba(220,238,250,0)');
+  g.fillStyle = frost; g.beginPath(); g.arc(c, c, S * 0.30, 0, Math.PI * 2); g.fill();
+  // radial cracks, uneven lengths, a few branching
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  g.strokeStyle = 'rgba(240,248,255,0.9)'; g.lineCap = 'round';
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2 + rnd() * 0.35, len = S * (0.20 + rnd() * 0.28);
+    g.lineWidth = 1 + rnd() * 1.4;
+    g.beginPath(); g.moveTo(c, c);
+    const mx = c + Math.cos(a + 0.12) * len * 0.55, my = c + Math.sin(a + 0.12) * len * 0.55;
+    g.lineTo(mx, my); g.lineTo(c + Math.cos(a) * len, c + Math.sin(a) * len); g.stroke();
+    if (rnd() < 0.6) {   // a branch off the middle
+      const a2 = a + (rnd() < 0.5 ? -0.7 : 0.7);
+      g.lineWidth = 0.8;
+      g.beginPath(); g.moveTo(mx, my); g.lineTo(mx + Math.cos(a2) * len * 0.35, my + Math.sin(a2) * len * 0.35); g.stroke();
+    }
+  }
+  // concentric arc cracks between the radials
+  for (const r of [0.10, 0.17, 0.26, 0.37]) {
+    for (let i = 0; i < 7; i++) {
+      if (rnd() < 0.35) continue;
+      const a0 = rnd() * Math.PI * 2, sweep = 0.5 + rnd() * 0.9;
+      g.lineWidth = 0.9;
+      g.beginPath(); g.arc(c, c, S * r * (0.9 + rnd() * 0.2), a0, a0 + sweep); g.stroke();
+    }
+  }
+  // the hole itself: dark, with a bright chipped rim
+  g.fillStyle = 'rgba(8,10,12,0.96)';
+  g.beginPath(); g.arc(c, c, S * 0.035, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = 'rgba(255,255,255,0.95)'; g.lineWidth = 2.5;
+  g.beginPath(); g.arc(c, c, S * 0.045, 0, Math.PI * 2); g.stroke();
+  const tex = new THREE.CanvasTexture(cv);
+  tex.anisotropy = 4;
+  holeMat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -2, side: THREE.DoubleSide });
+  return holeMat;
 }

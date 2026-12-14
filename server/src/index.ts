@@ -18,8 +18,10 @@
  *                                { t:'spawn', id, i } (born again at SPAWNS[i]), { t:'reload', id, w }. The server keeps
  *                                everybody's health and checks each shot against its gun's rate and damage.
  *                                Cars (client/src/car/steal.ts): a pose carries `car` while its player steals, drives or leaves one;
- *                                client { t:'car', id, x, y, z, yaw } (a car left there), server { t:'car', id, x, y, z, yaw } and on
- *                                connecting { t:'cars', list }. The server keeps where the cars were left (kv 'cars').
+ *                                client { t:'car', id, x, y, z, yaw, g?, s? } (a car left there, g the glass panes broken
+ *                                (glass.ts PANE_BIT), s: 1 only shot at where it stands), server { t:'car', ... } and on
+ *                                connecting { t:'cars', list }. The server keeps where the cars were left (kv 'cars'),
+ *                                merging the broken panes of every report of the same car.
  *                                Boats (client/src/boatsave.ts): the same for a boat moved and left: client { t:'boat', id, x, z,
  *                                yaw }, server { t:'boat', … } to the others and { t:'boats', list } on connecting (kv 'boats').
  *                                Passengers (client/src/car/seats.ts): at most four people in a car. Client { t:'seat', car }
@@ -102,6 +104,7 @@ const MAX_MSG = 32_000;   // bytes; larger messages are ignored
 const MAX_ADDED = 5000;
 const MAX_CARS = 400;     // cars left by the players that are remembered (the oldest is forgotten: back where it was parked)
 const CAR_MS = 1500;      // a car left at most this often per connection
+const GLASS_MS = 120;     // a shot pane reported (car s: 1) at most this often: a burst breaks several
 const BOAT_MS = 1500;     // a boat left at most this often per connection
 const ICE_MS = 10_000;    // the voice chat's relay credentials at most this often per connection
 const ICE_IP_HOUR = 60;   // and this many times an hour per network address
@@ -142,7 +145,7 @@ interface Att {
   /** the private server's code (absent on the global island); peace: cannot shoot or be shot */
   room?: string; peace?: boolean;
   /** hash of the network address (never stored in clear) */
-  ip: string; poseAt?: number; carAt?: number; boatAt?: number; heliAt?: number; iceAt?: number; lapAt?: number; boardsAt?: number; rallyAt?: number;
+  ip: string; poseAt?: number; carAt?: number; glassAt?: number; boatAt?: number; heliAt?: number; iceAt?: number; lapAt?: number; boardsAt?: number; rallyAt?: number;
   /** the health last told to everybody (regeneration is told when its whole number changes) */
   hpSent?: number; npcShotAt?: number;
   /** the game reads poses in binary (client/src/posewire.ts); older games only JSON */
@@ -624,11 +627,13 @@ export class Island extends DurableObject<Env> {
       this.broadcast({ t: 'seats', car, list: this.seats.list(car) });
       return;
     }
-    if (msg.t === 'car') {                          // a car left somewhere: kept there for everybody
+    if (msg.t === 'car') {                          // a car left somewhere (or only shot at: s): kept for everybody
       const now = Date.now();
       const c = cleanLeft(msg);
-      if (!att.joined || !c || (att.carAt && now - att.carAt < CAR_MS)) return;
-      att.carAt = now; ws.serializeAttachment(att);
+      if (!att.joined || !c) return;
+      if (c.s) { if (att.glassAt && now - att.glassAt < GLASS_MS) return; att.glassAt = now; }
+      else { if (att.carAt && now - att.carAt < CAR_MS) return; att.carAt = now; }
+      ws.serializeAttachment(att);
       this.leaveCar(c, ws);
       return;
     }
@@ -819,8 +824,16 @@ export class Island extends DurableObject<Env> {
     const c = att?.pose?.car;
     if (att?.joined && c) this.leaveCar({ id: c.id, x: c.x, y: c.y, z: c.z, yaw: c.yaw, ...(c.br ? { g: c.br } : {}) }, ws);
   }
-  /** remember where a car was left (the oldest forgotten past MAX_CARS) and tell the others */
+  /** remember where a car was left (the oldest forgotten past MAX_CARS) and tell the others.
+   * Broken panes only ever accumulate: a shot report (s) never moves a car somebody left, nor
+   * un-steals it, and leaving a car keeps the panes shot in it earlier. */
   private leaveCar(c: LeftCar, from?: WebSocket) {
+    const old = this.cars.get(c.id);
+    if (old) {
+      const g = (old.g ?? 0) | (c.g ?? 0);
+      c = c.s && !old.s ? { ...old, ...(g ? { g } : {}) } : { ...c, ...(g ? { g } : {}) };
+      if (!g) delete c.g;
+    }
     this.cars.delete(c.id);
     this.cars.set(c.id, c);
     while (this.cars.size > MAX_CARS) this.cars.delete(this.cars.keys().next().value!);
