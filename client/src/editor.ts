@@ -9,6 +9,7 @@ import { applyOp, emptyEdits, inverse, napoleoneRoadLamp, napoleoneScooterBay, t
 import { esc, type Carry, type Sync } from './sync';
 import { buildCatalog, CATEGORIES, duplicatePose, filterCatalog, labelOf, type CatalogEntry, type CategoryId } from './editor-catalog';
 import { assetThumb } from './editor-thumbs';
+import type { TreeInstance, Trees } from './details';
 
 /** One movable thing: a library asset (Object3D) or an island street lamp (instance of the lamp InstancedMesh). */
 /** the posts ([u, w]) and walls ([u0, w0, u1, w1]) of open structures, in the model's frame */
@@ -38,6 +39,7 @@ interface Item {
   asset: string;
   obj?: THREE.Object3D;
   lamp?: number;                       // instance index in IslandLamps
+  tree?: TreeInstance;                 // a generated tree/shrub instance: removable, not movable/placeable
   local?: THREE.Box3;                  // the object's bounds in its own frame (for its collider)
   orig: { x: number; y: number; z: number; yaw: number };
   added?: boolean;
@@ -84,7 +86,8 @@ export class Editor {
   anchor: () => { x: number; y: number; z: number; heading: number } = () => ({ x: 0, y: 0, z: 0, heading: 0 });
 
   constructor(private scene: THREE.Scene, private ground: Ground,
-    private lampUniform: { value: number }, private lamps?: IslandLamps, private touch = false) {
+    private lampUniform: { value: number }, private lamps?: IslandLamps, private touch = false,
+    private trees?: Trees) {
     scene.add(this.group, this.box);
     this.box.visible = false;
     try { this.edits = { ...empty(), ...JSON.parse(localStorage.getItem(STORE) ?? '{}') }; } catch { this.edits = empty(); }
@@ -119,6 +122,7 @@ export class Editor {
       this.items.set(e.key, it);
       this.applyItem(it);
     });
+    this.applyAll();                       // duplicates cloned from these objects can appear now
   }
 
   /**
@@ -138,6 +142,7 @@ export class Editor {
       this.items.set(key, it);
       this.applyItem(it);
     }
+    this.applyAll();                       // duplicates cloned from this model's furniture can appear now
   }
 
   /** the model unloaded (player far away): its furniture goes with it, the
@@ -305,6 +310,9 @@ export class Editor {
     } else if (it.asset === 'cabin_ormeggiatori') {          // the cabin's walls (the flag pole makes it tall)
       shapes.push(...boxSegments(p.x, p.z, p.yaw, [-3.2, -1.35], [3.2, 1.35], p.y + 2.8));
       shapes.push({ ...local(-3.45, -1.6), r: 0.06, top: p.y + 7.5 });
+    } else if (it.asset === 'palma_partenope') {             // the raised planter and the trunk, not the fronds
+      shapes.push(...boxSegments(p.x, p.z, p.yaw, [-1.85, -1.3], [1.85, 1.3], p.y + 0.47));
+      shapes.push({ x: p.x, z: p.z, r: 0.32, top });
     } else if (it.asset === 'planter_round_palm') {          // the pot, not the fronds above it
       shapes.push({ ...local(0, 0), r: 0.5, top: p.y + 0.6 });
     } else if (it.asset === 'monument_carlo_emanuele') {    // the basin ring and the pedestal, not the statue
@@ -339,6 +347,7 @@ export class Editor {
   }
   /** make the scene match `edits` (start, undo, reset) */
   private applyAll() {
+    this.trees?.setHidden(this.edits.removed.filter((k) => k.startsWith('tree:')));
     const removed = new Set(this.edits.removed);
     for (const it of this.items.values()) this.applyItem(it, removed);
     const added = this.edits.added.filter((a) => !napoleoneRoadLamp(a.asset, a.x, a.z));
@@ -348,14 +357,31 @@ export class Editor {
     }
     for (const a of added) {
       const it = this.items.get(a.id);
-      if (it) { this.setPose(it, a); continue; }
+      if (it?.obj) { this.setPose(it, a); continue; }
+      if (it && !a.src) continue;                      // library copy still loading
+      // a duplicate clones its source object's own meshes, materials and all:
+      // the library copy of its asset can be another colour entirely (a model's
+      // white chair declared as the black library chair duplicated black)
+      const src = a.src ? this.items.get(a.src) : undefined;
+      if (a.src && src?.obj && hasRealMeshes(src.obj)) {
+        const o = cloneObject(src.obj);
+        const item: Item = it ?? { key: a.id, asset: a.asset, added: true, orig: a };
+        item.obj = o;
+        this.items.set(a.id, item);
+        this.group.add(o);
+        this.setPose(item, a);
+        continue;
+      }
+      if (it) continue;                                // clone waiting for its source model to load
       const placeholder: Item = { key: a.id, asset: a.asset, added: true, orig: a };
       this.items.set(a.id, placeholder);
+      if (a.src) continue;                             // appears when the source registers (applyAll above)
       libraryAsset(a.asset, this.lampUniform).then((o) => {
         if (this.items.get(a.id) !== placeholder) return;
         placeholder.obj = o; this.group.add(o);
         const now = this.edits.added.find((b) => b.id === a.id);
-        if (now) this.setPose(placeholder, now); else { this.group.remove(o); this.items.delete(a.id); }
+        if (now) { this.setPose(placeholder, now); this.applyAll(); }
+        else { this.group.remove(o); this.items.delete(a.id); }
       });
     }
   }
@@ -400,7 +426,8 @@ export class Editor {
     return new THREE.Vector3(x, this.ground.heightAt(x, z), z);
   }
   private boxOf(it: Item, b: THREE.Box3): THREE.Box3 {
-    if (it.obj) b.setFromObject(it.obj);
+    if (it.tree) { const t = it.tree; b.set(new THREE.Vector3(t.x - t.r, t.y, t.z - t.r), new THREE.Vector3(t.x + t.r, t.y + t.h, t.z + t.r)); }
+    else if (it.obj) b.setFromObject(it.obj);
     else { const p = this.pose(it); b.set(new THREE.Vector3(p.x - 0.35, p.y, p.z - 0.35), new THREE.Vector3(p.x + 0.35, p.y + 5.2, p.z + 0.35)); }
     return b.expandByScalar(0.15);
   }
@@ -418,6 +445,23 @@ export class Editor {
       const dx = Math.max(b.min.x - f.x, 0, f.x - b.max.x), dz = Math.max(b.min.z - f.z, 0, f.z - b.max.z);
       const d = Math.hypot(dx, dz);
       if (d < bd) { bd = d; best = it; }
+    }
+    // generated trees and shrubs (details.ts): instanced, so they are not items,
+    // but one in front of the player can be picked out and removed (X) -- a
+    // floating bush over the water was the owner's case. Not movable, not in
+    // the inventory: removal only, through the same shared removed list.
+    // a generated tree can stand over water or behind a railing, out of arm's
+    // reach: it is pickable from further than a chair, when nothing nearer is
+    let treeBd = best ? bd : 7;
+    for (const t of this.trees?.nearby(f.x, f.z, 14) ?? []) {
+      if (this.edits.removed.includes(t.key)) continue;
+      const dx = Math.max(t.x - t.r - f.x, 0, f.x - t.x - t.r), dz = Math.max(t.z - t.r - f.z, 0, f.z - t.z - t.r);
+      const d = Math.hypot(dx, dz);
+      if (d < treeBd) { treeBd = d;
+        bd = d;
+        best = { key: t.key, asset: t.cls === 0 ? 'cespuglio' : t.cls === 2 ? 'pino' : 'albero', tree: t,
+          orig: { x: t.x, y: t.y, z: t.z, yaw: 0 } };
+      }
     }
     return best;
   }
@@ -470,6 +514,7 @@ export class Editor {
     if (this.placing) { this.placeNew(); return; }
     if (this.carried) { this.drop(); return; }
     this.target = this.pick();
+    if (this.target?.tree) { this.status = `${labelOf(this.target.asset)} generato: X per rimuoverlo`; this.render(); return; }
     if (this.target) { this.carried = this.target; this.carryYaw = this.pose(this.target).yaw - this.anchor().heading; }
     this.render();
   }
@@ -490,6 +535,7 @@ export class Editor {
   }
   rotate(dir: number) {
     const it = this.carried ?? this.target;
+    if (it?.tree) { this.status = `${labelOf(it.asset)} generato: X per rimuoverlo`; this.render(); return; }
     if (this.placing || this.carried) { this.carryYaw += dir * Math.PI / 12; return; }
     if (!this.active || !it) return;
     const p = this.pose(it); p.yaw += dir * Math.PI / 12;
@@ -532,9 +578,12 @@ export class Editor {
     if (this.placing) { this.placeNew(); return; }
     const it = this.carried ?? this.target ?? this.pick();
     if (!it) { this.status = 'Avvicinati a un oggetto da duplicare'; this.render(); return; }
-    if (!this.catalog.some((e) => e.name === it.asset)) {
-      // the island's generated lamps and a community model's own furniture have no library
-      // copy to place: say so instead of failing silently
+    if (it.tree) { this.status = `${labelOf(it.asset)} generato: non si duplica, X per rimuoverlo`; this.render(); return; }
+    // an object with meshes of its own is cloned exactly (materials, colours,
+    // textures); only a thing without (an island lamp instance) needs a
+    // library copy, and then only if the catalog has one
+    const clone = !!(it.obj && hasRealMeshes(it.obj));
+    if (!clone && !this.catalog.some((e) => e.name === it.asset)) {
       this.status = `${labelOf(it.asset)}: non è nel catalogo, non si può duplicare`;
       this.render();
       return;
@@ -544,7 +593,7 @@ export class Editor {
     q.y = this.ground.heightAt(q.x, q.z) + (p.y - this.ground.heightAt(p.x, p.z));
     const id = `new:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
     this.status = `Duplicato: ${labelOf(it.asset)}`;
-    this.commit({ k: 'add', a: { id, asset: it.asset, ...this.snap(it.asset, q, it) } });
+    this.commit({ k: 'add', a: { id, asset: it.asset, ...(clone ? { src: it.key } : {}), ...this.snap(it.asset, q, it) } });
   }
 
   // ------------------------------------------------------------------ the inventory (Minecraft-style)
@@ -710,6 +759,22 @@ export class Editor {
       this.ui.querySelector('[data-a="reset"]')?.addEventListener('click', (e) => { e.preventDefault(); this.reset(); });
     }
   }
+}
+
+/** a real object (meshes of its own), not an instanced proxy whose meshes are drawn elsewhere */
+export function hasRealMeshes(o: THREE.Object3D): boolean {
+  let real = false;
+  o.traverse((c) => { const m = c as THREE.Mesh; if (m.isMesh && m.visible) real = true; });
+  return real;
+}
+
+/** an exact copy of an object: same geometry, materials, colours and textures
+ * (shared, not reloaded), standing at its own origin like the source */
+export function cloneObject(o: THREE.Object3D): THREE.Object3D {
+  const c = o.clone(true);
+  c.traverse((n) => { delete n.userData.edit; });   // child visibility as the source (LOD levels included)
+  c.visible = true;
+  return c;
 }
 
 const opLabel = (op: Op) => ({ move: 'ha spostato un oggetto', unmove: 'ha rimesso a posto un oggetto', remove: 'ha eliminato un oggetto',

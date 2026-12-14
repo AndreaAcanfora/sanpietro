@@ -119,6 +119,12 @@ const LABELS: Record<string, string> = {
   bench_lungomare: 'Panchina del lungomare',
   railing_segment: 'Tratto di ringhiera',
   madonna_stella_maris: 'Madonna Stella Maris',
+  palma_partenope: 'Palma del Partenope',
+  ficus_lungomare: 'Ficus del lungomare',
+  olivo_lungomare: 'Olivo del lungomare',
+  cespuglio: 'Cespuglio',
+  albero: 'Albero',
+  pino: 'Pino',
 };
 
 /** which section an asset belongs to, from its id (new assets land in a sensible section) */
