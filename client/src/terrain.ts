@@ -415,6 +415,12 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
   ray(x0: number, z0: number, y0: number, x1: number, z1: number, y1: number): number {
     return Math.min(this.colliders.ray(x0, z0, y0, x1, z1, y1), this.decks.ray(x0, z0, y0, x1, z1, y1));
   }
+  /** the same for a shot: the cars' walking boxes do not count (car/glass.ts stops the shot on
+   * the body and breaks the glass; the box would eat it at the bonnet, short of the windscreen) */
+  rayShot(x0: number, z0: number, y0: number, x1: number, z1: number, y1: number): number {
+    return Math.min(this.colliders.ray(x0, z0, y0, x1, z1, y1, (k) => k.startsWith('car:') || k.startsWith('rcar:')),
+      this.decks.ray(x0, z0, y0, x1, z1, y1));
+  }
   /** what a walker with feet at feet stands on: the ground, or a deck it can step onto */
   floorAt(x: number, z: number, feet: number): number {
     return Math.max(this.heightAt(x, z), this.decks.floorAt(x, z, feet));

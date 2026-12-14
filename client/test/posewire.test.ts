@@ -36,6 +36,13 @@ describe('posewire', () => {
       if (typeof v === 'number') expect(back[k as keyof typeof back] as number).toBeCloseTo(v, 2); else expect(back[k as keyof typeof back]).toBe(v);
     }
   });
+  it('every broken pane comes through, not just the front side windows', () => {
+    const car = { id: 'p_12', k: 'panda', col: '#a1b2c3', x: 3400.5, y: 2.1, z: -600.25, yaw: 1.2, pi: 0, ro: 0,
+      st: 6, t: 1, w: 0, sw: 0, v: 0, rpm: 0, l: 0, br: 63, sd: 0, sg: 0.55 };
+    const d = decodePose(encodePose({ ...walk, car, ride: { id: 'car_7', seat: 1 } }), false)!;
+    expect(cleanCar(d.car)).toMatchObject({ br: 63 });
+    expect(d.ride).toEqual({ id: 'car_7', seat: 1 });
+  });
   it('the submachine gun out comes through; the pistol is just its absence', () => {
     expect(decodePose(encodePose({ ...walk, w: 'smg' }), false)!.w).toBe('smg');
     expect(decodePose(encodePose(walk), false)!.w).toBeUndefined();

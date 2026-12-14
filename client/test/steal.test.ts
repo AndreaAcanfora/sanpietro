@@ -201,7 +201,8 @@ describe('cars over the network', () => {
   });
   it('the windows smashed and the side of the door', () => {
     expect(cleanCar({ ...good, br: 3, sd: 1 })).toMatchObject({ br: 3, sd: 1 });
-    expect(cleanCar({ ...good, br: 7, sd: 'r' })).toMatchObject({ br: 3, sd: 0 });
+    expect(cleanCar({ ...good, br: 63, sd: 'r' })).toMatchObject({ br: 63, sd: 0 });   // every pane bit (glass.ts)
+    expect(cleanCar({ ...good, br: 255 })).toMatchObject({ br: 63 });
     expect(cleanCar({ ...good, br: true })).toMatchObject({ br: 1 });
     expect(cleanCar({ ...good, sg: 0.31 })).toMatchObject({ sg: 0.31 });
     expect(cleanCar({ ...good, sg: -0.5 })).toMatchObject({ sg: 0.2 });
@@ -212,6 +213,9 @@ describe('cars over the network', () => {
     expect(cleanLeft({ id: 'abc12345', x: 1, y: 2, z: 3, yaw: 0.5, more: 1 })).toEqual({ id: 'abc12345', x: 1, y: 2, z: 3, yaw: 0.5 });
     expect(cleanLeft({ id: 'abc12345', x: 1, y: 2, z: 3, yaw: 0.5, g: 2 })).toEqual({ id: 'abc12345', x: 1, y: 2, z: 3, yaw: 0.5, g: 2 });
     expect(cleanLeft({ id: 'abc12345', x: 1, y: 2, z: 3, yaw: 0.5, g: 'x' })).not.toHaveProperty('g');
+    // shot at where it stands: all the pane bits and the s flag, nothing else
+    expect(cleanLeft({ id: 'abc12345', x: 1, y: 2, z: 3, yaw: 0.5, g: 21, s: 1 })).toEqual({ id: 'abc12345', x: 1, y: 2, z: 3, yaw: 0.5, g: 21, s: 1 });
+    expect(cleanLeft({ id: 'abc12345', x: 1, y: 2, z: 3, yaw: 0.5, g: 255, s: 'yes' })).toEqual({ id: 'abc12345', x: 1, y: 2, z: 3, yaw: 0.5, g: 63 });
     expect(cleanLeft({ id: 'abc', x: NaN, y: 2, z: 3, yaw: 0 })).toBeUndefined();
   });
 });

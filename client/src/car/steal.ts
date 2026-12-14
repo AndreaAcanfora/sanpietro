@@ -213,7 +213,7 @@ function onBike(spec: CarSpec, hips: [number, number, number], step: Step, t: nu
 
 /** the car of a player who drives (or is getting in or out), sent with the pose: which car, its place (its middle,
  * yaw, the slope), the step and its time, the steering wheel and the front wheels (rad), speed (m/s), rpm, lights
- * (1 dipped beams, 2 brake, 4 reverse, 8 hazard), the side windows smashed (1 the driver's, 2 the passenger's), the
+ * (1 dipped beams, 2 brake, 4 reverse, 8 hazard), the glass panes broken (glass.ts PANE_BIT: 1/2 front side, 4 windscreen, 8 rear, 16/32 rear side), the
  * door they get in or out by (sd 1: the passenger's) and how far from it they stand (sg, m: less than the class's
  * stand point where cars are side by side) */
 export interface CarPose {
@@ -237,18 +237,19 @@ export function cleanCar(c: unknown): CarPose | undefined {
     id: o.id, k: o.k, col: o.col.toLowerCase(), x: o.x as number, y: o.y as number, z: o.z as number, yaw: o.yaw as number,
     pi: num(o.pi, 1.6), ro: num(o.ro, 1.6), st: o.st as number, t: Math.max(0, num(o.t, 60)), w: num(o.w, 7), sw: num(o.sw, 1),
     v: num(o.v, 120), rpm: Math.max(0, num(o.rpm, 9000)), l: Number.isInteger(o.l) ? (o.l as number) & 15 : 0,
-    br: Number.isInteger(o.br) ? (o.br as number) & 3 : o.br ? 1 : 0, sd: o.sd === 1 ? 1 : 0, sg: Math.min(0.55, Math.max(0.2, num(o.sg, 1, 0.55))),
+    br: Number.isInteger(o.br) ? (o.br as number) & 63 : o.br ? 1 : 0, sd: o.sd === 1 ? 1 : 0, sg: Math.min(0.55, Math.max(0.2, num(o.sg, 1, 0.55))),
   };
 }
 
-/** a car left somewhere by a player (stored by the server, sent to who comes in): its id and place, the side windows
- * smashed (g: 1 the driver's, 2 the passenger's; none: the driver's) */
-export interface LeftCar { id: string; x: number; y: number; z: number; yaw: number; g?: number }
+/** a car left somewhere by a player (stored by the server, sent to who comes in): its id and place, the glass
+ * panes broken (g: glass.ts PANE_BIT; none: the driver's front side window). s: only shot at where it stands
+ * (never broken into nor hot-wired: stealing it still takes the smash and the wires) */
+export interface LeftCar { id: string; x: number; y: number; z: number; yaw: number; g?: number; s?: number }
 export function cleanLeft(c: unknown): LeftCar | undefined {
   if (!c || typeof c !== 'object') return undefined;
   const o = c as Record<string, unknown>;
   if (typeof o.id !== 'string' || !/^[0-9a-z_]{1,16}$/.test(o.id)) return undefined;
   if (![o.x, o.z].every((v) => fin(v, 30000)) || !fin(o.y, 2000) || !fin(o.yaw, 1000)) return undefined;
-  const g = Number.isInteger(o.g) ? (o.g as number) & 3 : 0;
-  return { id: o.id, x: o.x as number, y: o.y as number, z: o.z as number, yaw: o.yaw as number, ...(g ? { g } : {}) };
+  const g = Number.isInteger(o.g) ? (o.g as number) & 63 : 0;
+  return { id: o.id, x: o.x as number, y: o.y as number, z: o.z as number, yaw: o.yaw as number, ...(g ? { g } : {}), ...(o.s === 1 ? { s: 1 } : {}) };
 }
