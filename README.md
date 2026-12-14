@@ -189,6 +189,9 @@ Coordinates: UTM 32N metres; the client uses x = east, y = up, z = south, relati
 | Scooter and motorcycle 3D models in the Bar Napoleone parking | 3dassets.dev | CC0 |
 | Submachine gun 3D model (`client/public/weapons/smg.gltf`) | 3dassets.dev | CC0 |
 | DBGT 10k buildings | Regione Autonoma della Sardegna | regional open data, attribution |
+| PPCS historic-centre survey (UMI heights, typologies, colour plan) | Comune di Carloforte | published plan documents, facts/measurements with attribution (issue #261) |
+| Heritage catalogue sheets | Ministero della Cultura, Catalogo generale dei beni culturali | metadata CC BY 4.0 |
+| Tabarchina baracca survey | Universita di Cagliari | measurements with attribution |
 
 ## Licence
 

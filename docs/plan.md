@@ -11,8 +11,8 @@ corrections, and 30–60 landmarks get hand-made models.
 | 2 | Terrain pipeline: LiDAR mosaic, 250 m tiles, 2 LODs + far terrain, orthophoto | done |
 | 3 | Generated buildings: LiDAR heights, roof type, palette, shader windows | done, first pass |
 | 4 | Roads, dry-stone walls, vegetation, port and boats | done, first pass |
-| 5 | Photo-based touch-ups of the ~500–800 buildings in Carloforte (Blender MCP + overrides) | to do |
-| 6 | Landmarks: San Carlo, Torre San Vittorio, tonnara, Capo Sandalo lighthouse… | to do |
+| 5 | Faithful historic-centre buildings from the PPCS survey, in batches (issue #261) | PR 1: pilot-block height audit |
+| 6 | Landmarks: Torre San Vittorio, Ex Mercato, tonnara, baracca… (San Carlo and Capo Sandalo done) | to do |
 | 7 | Gameplay (collisions, scooter, boat), day/night, profiling, publishing | day/night done; the rest to do |
 
 ## Decisions taken in phases 0–3
@@ -187,6 +187,32 @@ tiers of galleries on cast-iron columns, the proscenium with its painted frieze,
 restaurant. Walkable with `deck` shapes (galleries, stair landings and flights) and walls with a `bottom` (the
 galleries' parapets): `client/test/cavallera.test.ts` walks from the doors to each gallery and onto the stage.
 The south front (no open photo) is drawn like the north one; the shops of the north wing are closed.
+
+## PPCS historic-centre survey (issue #261)
+
+The Comune's Piano Particolareggiato del Centro Storico is a public urban survey of the
+historic centre: 110 block sheets (plan 1:500, axonometrics 1:200, photo survey), floor
+counts, typology/front/detail catalogues, a colour plan, and All. B1 with the surveyed
+surface, volume and height of every UMI (Unita Minima di Intervento). Phase 5 uses it in
+batches instead of touching up 500-800 buildings by hand: audit first, then colours and
+real floor counts, UMI splits and pocket terraces, then the missing landmarks.
+
+- `pipeline/fetch_ppcs.py` downloads the documents into `data/raw/ppcs` and writes a
+  manifest with URL, status, size and sha256. Verified 2026-12-14: Comune page, Elenco
+  Elaborati, block sheet 11 and the All. A report download fine; the elaborati/documenti
+  ZIPs and the typology catalogue PDF answer 403; All. B1 does not download directly
+  (empty reply, https and http), so the pilot UMI table in
+  `pipeline/ppcs_isolato11_umi.csv` is transcribed from its indexed copy and marked
+  `verified=false` until rechecked on the original PDF. Facts and measurements are used
+  with citation (`ppcs:` sources); the drawings are not copied as textures.
+- `pipeline/audit_ppcs.py` joins the pilot block's 31 UMI (isolato 11, Via Venezia /
+  Via Bruno Danero) to the 10 generated footprints by ordered area partition and compares
+  surveyed heights with the generated eave/top read back from the published world.
+  First run: 23 secure joins, 8 ambiguous, 0 unmatched; generated eave sits a median
+  2.66 m below the surveyed height while the generated top sits 1.41 m above it, i.e.
+  merged footprints get too-low eaves (5th-percentile LiDAR) and too-steep pitched roofs.
+  The 14.5 m tower UMI 11_10 tops out at 10.9 m generated. Proposed flag threshold for
+  later overrides: |delta| > 0.75 m. No generation change in PR 1.
 
 ## Open questions
 
