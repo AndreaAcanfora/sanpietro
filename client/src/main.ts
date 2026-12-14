@@ -512,7 +512,7 @@ async function main() {
       $(group.dataset.move === 'pad' ? 'p-pad-keys' : 'p-server-note').appendChild(group);
     }
   }
-  setupPauseMenu(pause);
+  const pauseMenu = setupPauseMenu(pause);
   // Only an explicit way back into the game resumes it (Continua, ✕, a click outside the panel):
   // clicks inside the panel belong to its tabs and controls, never to the pointer lock.
   pause.addEventListener('click', (e) => { const el = e.target as HTMLElement;
@@ -532,7 +532,9 @@ async function main() {
     // the chat releases the pointer to let the player type, and Paolino's panel to click a
     // race: neither is a pause, and the pause card would cover the field / the races
     pause.hidden = !entered || !!document.pointerLockElement || !menu.hidden || !!chat?.open || !!raceRef?.dialogOpen;
-    if (!pause.hidden) renderPause();
+    // Escape in a race lands on the Gara tab: its actions used to be HUD icons the locked
+    // pointer could never click, and this card hid them anyway
+    if (!pause.hidden) { if (raceRef?.active) pauseMenu.show('race'); renderPause(); }
     if (document.pointerLockElement) pauseTitle.textContent = 'Pausa';
   });
   const esc = (t: string) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -719,7 +721,7 @@ async function main() {
   if (touch) {
     setupTouch(player, canvas, toggleMenu, (() => (canSetTime() ? cycleTime() : '')) as () => string,
       () => character.toggleView(), { toggle: toggleFps, enabled: fpsCounter.enabled },
-      () => { pauseTitle.textContent = 'Impostazioni'; pause.hidden = false; showDayNightBtn(); });
+      () => { pauseTitle.textContent = 'Impostazioni'; pause.hidden = false; renderPause(); showDayNightBtn(); });
     // the rest of the old top row goes into ⚙ too: day/night (the clock itself is display-only on phones)
     // and the object editor's ✎, which closes the card when it opens the editor
     toSettings(dayNightBtn);
@@ -815,6 +817,7 @@ async function main() {
     // E at Paolino opens only his panel: no pause card over the races, no edit mode either;
     // closing back into the game (Chiudi, Escape, a race picked) locks the pointer again,
     // with the pause card waiting for a click if the browser refuses (too soon after Escape)
+    touch,
     canTalk: () => entered && pause.hidden && menu.hidden && !chat?.open,
     onPanelChange: (open, backToGame = true) => {
       if (open) { pause.hidden = true; if (editor.active) editor.toggle(false); return; }
@@ -1074,6 +1077,16 @@ async function main() {
     high: 'Ombre più nitide, bloom e riflessi del cielo su vetri e metalli: per schede grafiche forti.',
   };
   const renderPause = () => {
+    // Gara, only while a race is on: the three HUD actions with their names written out
+    const info = raceRef?.raceInfo ?? null;
+    pauseMenu.setVisible('race', !!info);
+    const raceEl = document.getElementById('p-race');
+    if (raceEl) raceEl.innerHTML = !info ? '' :
+      `<h2>🏁 ${esc(info.name)}</h2><p class="gfx-note">${info.grouped ? 'Gara di gruppo in corso.' : 'Gara in corso.'}</p>` +
+      `<div class="p-race-actions">` +
+      `<button type="button" data-race-action="checkpoint" ${info.phase === 'racing' ? '' : 'disabled'}><b>⟲ Torna all'ultimo checkpoint (R)</b><small>La macchina torna sull'ultimo checkpoint passato, il tempo continua a scorrere.</small></button>` +
+      `<button type="button" data-race-action="restart"><b>↻ ${info.grouped ? 'Torna in pista' : 'Rifai la gara'}</b><small>${info.grouped ? 'Una gara di gruppo non riparte: torni sull\'ultimo checkpoint.' : 'Di nuovo alla statua, conto alla rovescia e via.'}</small></button>` +
+      `<button type="button" data-race-action="cancel"><b>✕ ${info.grouped ? 'Esci dalla gara di gruppo' : 'Annulla la gara'}</b><small>${info.grouped ? 'Lasci il gruppo, la macchina resta dov\'è.' : 'La gara finisce qui, la macchina resta dov\'è.'}</small></button></div>`;
     const srv = document.getElementById('p-server');
     const soc = document.getElementById('p-social');
     const gfx = document.getElementById('p-graphics');
@@ -1105,8 +1118,17 @@ async function main() {
   pause.addEventListener('click', (e) => {
     const el = e.target as HTMLElement;
     const b = el.closest('button');
-    if (!b || (!b.dataset.srv && !b.dataset.soc && !b.dataset.gfx && b.dataset.fps === undefined && b.dataset.time === undefined)) return;
+    if (!b || (!b.dataset.srv && !b.dataset.soc && !b.dataset.gfx && b.dataset.fps === undefined && b.dataset.time === undefined && !b.dataset.raceAction)) return;
     e.stopPropagation();
+    if (b.dataset.raceAction) {
+      if (!raceRef?.active) { renderPause(); return; }   // stale tab after the race ended
+      if (b.dataset.raceAction === 'checkpoint') raceRef.respawn();
+      else if (b.dataset.raceAction === 'restart') raceRef.restart();
+      else raceRef.cancel();
+      renderPause();   // a cancelled race takes its tab away with it
+      pause.hidden = true;
+      if (!touch) void lock().then((ok) => { if (!ok && entered) { pause.hidden = false; renderPause(); } });
+    }
     if (b.dataset.gfx) setQuality(b.dataset.gfx as Choice);
     else if (b.dataset.fps !== undefined) { toggleFps(); renderPause(); }
     else if (b.dataset.time !== undefined) {
@@ -1151,7 +1173,7 @@ async function main() {
     else if (a === 'map') toggleMenu();
     else if (a === 'pause') {
       if (!touch && document.pointerLockElement) document.exitPointerLock();   // the pause card appears
-      else pause.hidden = false;
+      else { pause.hidden = false; if (raceRef?.active) pauseMenu.show('race'); renderPause(); }
     } else if (a === 'back') {
       if (bigmap.isOpen) closeMap();
       else { pause.hidden = true; lock(); }

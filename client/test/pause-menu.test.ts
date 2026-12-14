@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { isPauseTab, nextPauseTab, PAUSE_TABS } from '../src/pause-menu';
 
 describe('pause menu tabs', () => {
-  it('keeps the five topics in the order the tab row shows them', () => {
-    expect(PAUSE_TABS).toEqual(['game', 'keys', 'pad', 'graphics', 'server']);
+  it('keeps the topics in the order the tab row shows them, Gara after Partita', () => {
+    expect(PAUSE_TABS).toEqual(['game', 'race', 'keys', 'pad', 'graphics', 'server']);
   });
 
   it('recognises only the real tabs', () => {
@@ -14,9 +14,16 @@ describe('pause menu tabs', () => {
   });
 
   it('walks the row with the arrow keys and wraps at both ends', () => {
-    expect(nextPauseTab('game', 1)).toBe('keys');
+    expect(nextPauseTab('game', 1)).toBe('race');
     expect(nextPauseTab('server', 1)).toBe('game');
     expect(nextPauseTab('game', -1)).toBe('server');
     expect(nextPauseTab('pad', -1)).toBe('keys');
+  });
+
+  it('skips a hidden tab (Gara with no race on) when walking the row', () => {
+    const visible = PAUSE_TABS.filter((t) => t !== 'race');
+    expect(nextPauseTab('game', 1, visible)).toBe('keys');
+    expect(nextPauseTab('keys', -1, visible)).toBe('game');
+    expect(nextPauseTab('server', 1, visible)).toBe('game');
   });
 });

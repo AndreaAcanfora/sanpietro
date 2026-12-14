@@ -84,6 +84,9 @@ export interface MissionDeps {
   onPanelChange?: (open: boolean, backToGame?: boolean) => void;
   /** main.ts: no talking while the pause card, the map or the chat owns the keyboard */
   canTalk?: () => boolean;
+  /** touch controls: the ⟲ ↻ ✕ icons are tappable there; on desktop the pointer is locked
+   *  in the game, so the icons could never be clicked and the pause menu's Gara tab has them */
+  touch?: boolean;
 }
 
 export class RaceMission {
@@ -177,6 +180,12 @@ export class RaceMission {
   get dialogOpen() { return !this.panel.hidden || !this.lobby.hidden; }
   /** close enough to talk: here E is Paolino's, not the object editor's */
   get nearPaolino() { return this.nearNpc; }
+  /** a race is on (going to the start, countdown or racing): the pause menu shows its Gara tab */
+  get active() { return this.phase === 'toStart' || this.phase === 'countdown' || this.phase === 'racing'; }
+  /** what the pause menu's Gara tab says about the race on, or null when there is none */
+  get raceInfo(): { name: string; phase: Phase; grouped: boolean } | null {
+    return this.active ? { name: this.race.name, phase: this.phase, grouped: this.grouped } : null;
+  }
   /** close the panel; back into the game unless another dialog (the group lobby) takes the mouse */
   closePanel(backToGame = true) {
     if (this.panel.hidden) return;
@@ -391,7 +400,7 @@ export class RaceMission {
     const p = this.d.player(), npc = this.d.npcSpot(), car = this.d.car();
     this.nearNpc = Math.hypot(p.x - npc.x, p.z - npc.z) < 5.5 && !car;
     this.prompt.hidden = !this.nearNpc || !this.panel.hidden;
-    this.tools.hidden = this.phase === 'idle' || this.phase === 'done';
+    this.tools.hidden = !this.d.touch || !this.active;   // desktop: unclickable under the pointer lock, the Gara tab has them
     if (this.ring.visible) this.ring.rotation.z += dt * 0.8;
     if (this.newsT > 0 && (this.newsT -= dt) <= 0) this.news.hidden = true;
 
@@ -466,7 +475,7 @@ export class RaceMission {
   }
 
   /** ↻: back to the start with the car, countdown again; ✕: give up, the car stays where it is */
-  private restart() {
+  restart() {
     if (this.grouped) { this.respawn(); return; }       // a group race does not start over: back on the route
     const cp = this.route[0];
     const yaw = Math.atan2(-(cp.x - RACE_START.x), -(cp.z - RACE_START.z));
@@ -480,7 +489,7 @@ export class RaceMission {
     this.rings.visible = true;
     this.showTarget(RACE_START); this.navNext();
   }
-  private cancel() {
+  cancel() {
     this.hideGhost(); this.split.hidden = true;
     if (this.grouped) { this.d.net?.rally({ op: 'leave' }); this.grouped = false; this.field = []; }
     this.phase = 'idle'; this.big.hidden = true; this.hud.hidden = true; this.hideTarget();
