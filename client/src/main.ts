@@ -857,6 +857,7 @@ async function main() {
     },
     cars: { shoot: (o, d, maxT) => [fleet.shoot(o, d, maxT), others.shootCar(o, d, maxT),
       ...companions.map((c) => c.shootCar(o, d, maxT))].filter(Boolean).sort((a, b) => a!.t - b!.t)[0] ?? null },
+    onGlass: (at, dir) => drive?.glassFx(at, dir),
     busy: () => editor.active || !menu.hidden || !!editor.carryInfo() || !!drive?.busy || !!caprera?.actionActive || !!heli?.busy || !!sup?.busy,
     onUse: () => cancelEmote(true),
     onAction: () => caprera?.action() ?? false,
@@ -891,14 +892,14 @@ async function main() {
   heli = new Helicopter({ player, character, camera, scene, touch,
     heightAt: (x, z) => terrain.heightAt(x, z), seaAt: (x, z) => water.heightAt(x, z),
     blocked: () => editor.active || !menu.hidden || !!editor.carryInfo() || bigmap.isOpen || driving.busy || !!sup?.busy, share: (h) => sync?.heli(h) });
-  // SUP activity at Spiaggia Guidi (sup.ts): boards on the shore, F takes one,
-  // right-hand button strokes, turn buttons steer, F gets off again
-  sup = new SupGuidi({ player, character, camera, scene, touch,
-    heightAt: (x, z) => terrain.heightAt(x, z), seaAt: (x, z) => water.heightAt(x, z),
-    blocked: () => editor.active || !menu.hidden || !!editor.carryInfo() || bigmap.isOpen || driving.busy || !!heli?.busy || gunplay.dead });
   { const c = Math.cos(-0.72), sn = Math.sin(-0.72), h = 3.8;
     const ring = [[-h,-h],[h,-h],[h,h],[-h,h]].map(([dx, dz]) => [3796 + dx * c - dz * sn, -835 + dx * sn + dz * c] as [number, number]);
     terrain.decks.set('eliporto-emergenza', [{ ring, y: 2.4 }]); }   // deck inside the ~8 m paved dam arm
+  // SUP activity at Spiaggia Guidi (sup.ts): boards on the shore, F takes one,
+  // right-hand button strokes, turn buttons steer, F gets off
+  sup = new SupGuidi({ player, character, camera, scene, touch,
+    heightAt: (x, z) => terrain.heightAt(x, z), seaAt: (x, z) => water.heightAt(x, z),
+    blocked: () => editor.active || !menu.hidden || !!editor.carryInfo() || bigmap.isOpen || driving.busy || !!heli?.busy || gunplay.dead });
   // Via Caprera 51a: F by the doors enters Danilo's room, F by its door leaves (interior.ts)
   const interior = new CapreraInterior({ player, models: community, scene, touch, terrain, character,
     outside: () => [terrain.group, buildings, walls.group, trees.group, heroes.group, propInstances.group, islandLamps.group, fleet.group] });
@@ -1035,8 +1036,14 @@ async function main() {
       if (len > 0.1) {
         dir.normalize();
         const car = [fleet.shoot(o, [dir.x, dir.y, dir.z], len), others.shootCar(o, [dir.x, dir.y, dir.z], len),
+          driving.shootCar(o, [dir.x, dir.y, dir.z], len),
           ...companions.map((c) => c.shootCar(o, [dir.x, dir.y, dir.z], len))].filter(Boolean).sort((a, b) => a!.t - b!.t)[0];
-        if (car?.pane) { car.breakIt(); shotFx.puff(new THREE.Vector3(...o).addScaledVector(dir, car.t), 0xcfe8ff, 0.55); }
+        if (car?.pane) {
+          car.breakIt(true);   // remote: the shooter already told the server (fleet.onShotGlass)
+          const at = new THREE.Vector3(...o).addScaledVector(dir, car.t);
+          shotFx.puff(at, 0xcfe8ff, 0.55);
+          driving.glassFx(at, dir);
+        }
       }
       shotFx.shot(from, to, hit ? 'player' : 'world');
       const rel = from.clone().sub(camera.position), right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
@@ -1047,6 +1054,7 @@ async function main() {
     sync.onSpawn = (id, i) => { others.setDead(id, false); gunplay.onSpawn(id, i); };
     sync.onReload = (id, weapon) => others.reloading(id, weapon);
     // cars the players left about the island (all of them on connecting): there, with their window broken
+    fleet.onShotGlass = (c) => sync.leftCar(c);   // our shot panes stay broken for everybody (s: 1)
     sync.onCars = (list, full) => { const l = list.filter((c) => c.id !== driving.parked?.id); if (full) fleet.resetLeft(l); else fleet.placeLeft(l); };
     // the boats the players left somewhere (all of them on connecting, maybe while the island was loading)
     sync.onBoats = (list, full) => boatDrive?.place(list, full);
