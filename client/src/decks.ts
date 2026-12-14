@@ -14,6 +14,12 @@ export interface Surface {
   a?: Pt; b?: Pt; ya?: number; yb?: number;
   /** stops the camera (default true; false for thin things like a gangway) */
   ceiling?: boolean;
+  /** a walker may climb onto it from this far below (port decks: the drawn quay/dam top
+   *  stands about a metre over the DTM; default STEP_UP) */
+  stepUp?: number;
+  /** wheels climb onto it gradually (the ground rises at most a wheel-step per sample)
+   *  instead of meeting it as a wall: the port decks again */
+  driveStep?: boolean;
 }
 
 /** how high a walker steps up by itself (stairs are ramps; this covers the step from a quay onto a ramp, a sill) */
@@ -83,15 +89,31 @@ export class Decks {
       .filter((e) => x >= e.box[0] && x <= e.box[2] && z >= e.box[1] && z <= e.box[3] && onSurface(e, x, z));
   }
 
-  /** the floor under a walker with feet at feet: the highest surface at most STEP_UP above the feet, -Infinity if none */
+  /** the floor under a walker with feet at feet: the highest surface at most STEP_UP above the feet;
+   *  failing that, the lowest climbable one (stepUp) above, so a ramp is preferred over the flat
+   *  deck beside it and the deck is only climbed where no ramp reaches. -Infinity if none */
   floorAt(x: number, z: number, feet: number): number {
-    let best = -Infinity;
+    let best = -Infinity, climb = Infinity;
     for (const e of this.at(x, z)) {
-      if (e.lo > feet + STEP_UP) continue;
       const y = surfaceY(e, x, z);
-      if (y <= feet + STEP_UP && y > best) best = y;
+      if (y <= feet + STEP_UP) best = Math.max(best, y);
+      else if (y <= feet + (e.stepUp ?? STEP_UP)) climb = Math.min(climb, y);
     }
-    return best;
+    return best > -Infinity ? best : climb < Infinity ? climb : -Infinity;
+  }
+
+  /** the floor under a wheel at height y: like floorAt, but a driveStep surface far above the
+   *  wheel reports only a wheel-step above it, so the car climbs the quay/dam edge gradually
+   *  over a few metres instead of being stopped by it as by a wall */
+  driveFloorAt(x: number, z: number, y: number): number {
+    let best = -Infinity, climb = Infinity;
+    for (const e of this.at(x, z)) {
+      const sy = surfaceY(e, x, z);
+      if (sy <= y + (e.driveStep ? 0.3 : STEP_UP)) best = Math.max(best, sy);
+      else if (e.driveStep && sy <= y + (e.stepUp ?? STEP_UP)) climb = Math.min(climb, sy);
+    }
+    if (best > -Infinity) return best;
+    return climb < Infinity ? Math.min(climb, y + 0.28) : -Infinity;
   }
 
   /** the highest surface at (x, z), -Infinity if none (where to put a walker dropped there) */
