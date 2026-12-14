@@ -399,7 +399,8 @@ def validate_roads(o: dict) -> list[str]:
 GENERATED_MODELS = {"fontana_piazza", "faro_capo_sandalo", "via_solferino_palazzo_rosa", "via_caprera_51a",
                     "via_caprera_51a_interno", "via_porcile_arredi",
                     "le_colonne", "cineteatro_cavallera", "pizzeria_partenope", "bar_napoleone_palazzo",
-                    "hotel_riviera", "istituto_nautico", "bar_garibaldi_sud"}   # built from code/photos at publish time
+                    "hotel_riviera", "istituto_nautico", "bar_garibaldi_sud",
+                    *(f"cavour_nord_{k}" for k in range(7))}   # built from code/photos at publish time
 
 
 def build_generated_models() -> None:
@@ -467,6 +468,12 @@ def build_generated_models() -> None:
     napoleone = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(napoleone)
     napoleone.build_glbs()
+    # Corso Cavour north, the pavement from Partenope to Ristorante 035 (seven models along the kerb), from code
+    cavour_src = MODELS.parent / "src" / "cavour_nord.py"
+    spec = importlib.util.spec_from_file_location("cavour_nord", cavour_src)
+    cavour_nord = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cavour_nord)
+    cavour_nord.build_glbs()
     # the Istituto Tecnico Nautico on the port road, likewise from code (assets/src/nautico.py writes model.glb and
     # model.json)
     nautico_src = MODELS.parent / "src" / "nautico.py"
