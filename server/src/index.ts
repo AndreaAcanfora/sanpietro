@@ -77,6 +77,7 @@ import { cleanCar, cleanLeft, type CarPose, type LeftCar } from '../../client/sr
 import { boardRefusal, SeatBook, type RidePose } from '../../client/src/car/seats';
 import { decodePose, encodePose, POSE, type WirePose } from '../../client/src/posewire';
 import { cleanBoat, type LeftBoat } from '../../client/src/boatsave';
+import { cleanHeli, type HeliShared } from '../../client/src/helisave';
 import { STUN, TurnMinter } from '../../client/src/ice';
 import { BOARD_TOP, cleanLap, RallyBook, view, type Boards, type Rally } from '../../client/src/racenet';
 import { cleanProfile, GOOGLE_CERTS, googleKeys, newSession, sessionHash, verifyIdToken, type KeyLookup, type Profile } from './google';
@@ -141,7 +142,7 @@ interface Att {
   /** the private server's code (absent on the global island); peace: cannot shoot or be shot */
   room?: string; peace?: boolean;
   /** hash of the network address (never stored in clear) */
-  ip: string; poseAt?: number; carAt?: number; boatAt?: number; iceAt?: number; lapAt?: number; boardsAt?: number; rallyAt?: number;
+  ip: string; poseAt?: number; carAt?: number; boatAt?: number; heliAt?: number; iceAt?: number; lapAt?: number; boardsAt?: number; rallyAt?: number;
   /** the health last told to everybody (regeneration is told when its whole number changes) */
   hpSent?: number; npcShotAt?: number;
   /** the game reads poses in binary (client/src/posewire.ts); older games only JSON */
@@ -153,7 +154,7 @@ interface Att {
  * fixed hour set by the admin */
 interface TimeState { mode: 'real' | 'fixed'; hours?: number }
 interface Pose { x: number; y: number; z: number; h: number; s: number; fly?: boolean; carry?: unknown; v?: boolean; c?: string; m?: number; a?: number; p?: number; car?: CarPose; ride?: RidePose;
-  e?: number; q?: number; peace?: boolean; ts?: number; w?: string }
+  e?: number; q?: number; peace?: boolean; ts?: number; w?: string; heli?: boolean }
 /** constant-time comparison with the admin token (no early exit that would leak how much of a guess is right) */
 function isAdmin(given: unknown, token: string | undefined): boolean {
   if (!token || typeof given !== 'string' || !given) return false;
@@ -203,6 +204,7 @@ export class Island extends DurableObject<Env> {
   /** cars left by the players, by id, oldest first */
   private cars = new Map<string, LeftCar>();
   private boats = new Map<string, LeftBoat>();
+  private heli?: HeliShared;
   /** who the passengers of each car are (in memory only: a seat ends with the connection) */
   private seats = new SeatBook();
   /** group races (racenet.ts), kept in kv 'rallies': an idle object is put to sleep and loses its memory */
@@ -245,6 +247,7 @@ export class Island extends DurableObject<Env> {
       for (const r of ctx.storage.sql.exec<{ v: string }>(`SELECT v FROM kv WHERE k = 'boats'`)) {
         for (const b of JSON.parse(r.v) as unknown[]) { const k = cleanBoat(b); if (k) this.boats.set(k.id, k); }
       }
+      for (const r of ctx.storage.sql.exec<{ v: string }>(`SELECT v FROM kv WHERE k = 'heli'`)) { try { this.heli = cleanHeli(JSON.parse(r.v)); } catch { /* old */ } }
       this.rebuild();
     });
   }
@@ -325,6 +328,7 @@ export class Island extends DurableObject<Env> {
       server.send(JSON.stringify({ t: 'players', list }));
       server.send(JSON.stringify({ t: 'cars', list: [...this.cars.values()] }));
       server.send(JSON.stringify({ t: 'boats', list: [...this.boats.values()] }));
+      if (this.heli) server.send(JSON.stringify({ t: 'heli', ...this.heli }));
       for (const car of this.seats.occupied()) server.send(JSON.stringify({ t: 'seats', car, list: this.seats.list(car) }));
       server.send(JSON.stringify({ t: 'rally', op: 'list', list: this.rallies.list() }));
       this.online();
@@ -420,7 +424,7 @@ export class Island extends DurableObject<Env> {
         else if (ip) this.ctx.storage.sql.exec('DELETE FROM ops WHERE ip = ?', ip);
         else if (since) this.ctx.storage.sql.exec('DELETE FROM ops WHERE id >= ?', Number(since));
         else return new Response('name, dev, ip or since required', { status: 400, headers: cors });
-        this.rebuild();
+      this.rebuild();
         this.broadcast({ t: 'state', edits: this.edits });
         return Response.json({ ok: true, added: this.edits.added.length, moved: Object.keys(this.edits.moved).length, removed: this.edits.removed.length }, { headers: cors });
       }
@@ -436,7 +440,7 @@ export class Island extends DurableObject<Env> {
         for (const r of this.ctx.storage.sql.exec<{ op: string }>('SELECT op FROM ops WHERE ts < ? ORDER BY id', cut)) { applyOp(base, JSON.parse(r.op)); n++; }
         this.ctx.storage.sql.exec(`INSERT OR REPLACE INTO kv (k, v) VALUES ('base', ?)`, JSON.stringify(base));
         this.ctx.storage.sql.exec('DELETE FROM ops WHERE ts < ?', cut);
-        this.rebuild();
+      this.rebuild();
         return Response.json({ ok: true, folded: n }, { headers: cors });
       }
     }
@@ -506,7 +510,7 @@ export class Island extends DurableObject<Env> {
       att.pose = { x: p.x, y: p.y, z: p.z, h: p.h, s: p.s, fly: !!p.fly, carry: cleanCarry(p.carry), v: !!p.v,
         c: clip(p.c, 24) || undefined, m: Number.isInteger(p.m) && p.m! >= 0 && p.m! <= 3 ? p.m : undefined,
         a: p.a === 1 ? 1 : undefined, p: typeof p.p === 'number' && Number.isFinite(p.p) ? Math.max(-1.6, Math.min(1.6, p.p)) : undefined,
-        car: cleanCar(p.car), peace: !!att.peace, w: cleanWeapon(p.w) === 'smg' ? 'smg' : undefined,
+        car: cleanCar(p.car), heli: !!p.heli, peace: !!att.peace, w: cleanWeapon(p.w) === 'smg' ? 'smg' : undefined,
         ts: typeof p.ts === 'number' && Number.isFinite(p.ts) && p.ts >= 0 && p.ts < 2 ** 31 ? Math.round(p.ts) : undefined };
       // an emote (anims.ts) only on foot, still, not carrying, not aiming, alive: anything else drops it
       const emoteOk = Number.isInteger(p.e) && p.e! >= 1 && p.e! <= 5 && !att.pose.car && !p.fly && (p.m === undefined || p.m === 0)
@@ -646,6 +650,15 @@ export class Island extends DurableObject<Env> {
       while (this.boats.size > MAX_BOATS) this.boats.delete(this.boats.keys().next().value!);
       this.ctx.storage.sql.exec(`INSERT OR REPLACE INTO kv (k, v) VALUES ('boats', ?)`, JSON.stringify([...this.boats.values()]));
       this.broadcast({ t: 'boat', ...b }, ws);
+      return;
+    }
+    if (msg.t === 'heli') { // shared helicopter: live state + where it stays parked (kv 'heli')
+      const now = Date.now(); const h = cleanHeli(msg);
+      if (!att.joined || !h || (att.heliAt && now - att.heliAt < 80)) return;
+      att.heliAt = now; ws.serializeAttachment(att);
+      this.heli = { ...h, pilot: h.pilot ? att.id : null };
+      this.ctx.storage.sql.exec(`INSERT OR REPLACE INTO kv (k, v) VALUES ('heli', ?)`, JSON.stringify(this.heli));
+      this.broadcast({ t: 'heli', ...this.heli }, ws);
       return;
     }
     if (msg.t === 'lap' || msg.t === 'boards') { this.lap(ws, att, msg); return; }

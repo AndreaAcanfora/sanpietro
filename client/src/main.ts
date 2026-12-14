@@ -62,8 +62,7 @@ import { onSurface, surfaceY } from './decks';
 import { patches } from './car/surface';
 import { Fleet } from './car/fleet';
 import { Driving } from './car/drive';
-import { Helicopter, HELIPAD } from './helicopter';
-import { damRamps } from './dam';
+import { Helicopter } from './helicopter';
 import { Navigator } from './navigator';
 import { mapNavCancelLabel } from './nav-hud';
 import { shipMesh } from './ferry/model';
@@ -290,7 +289,7 @@ async function main() {
   terrain.decks.set('quay-pier', pier);
   // the quays' edges over the sea, open under the passerellas lying on them (GozzoDrive: openings)
   const quayEdges = (open: Parameters<typeof cutEdges>[1]) =>
-    terrain.colliders.set('quay-edges', cutEdges(QUAY_EDGES, open).map(([x0, z0, x1, z1]) => ({ x0, z0, x1, z1, top: 2.45 })));   // still a wall from the quays (1.3-1.8 m), no barrier across the dam top (2.4 m)
+    terrain.colliders.set('quay-edges', cutEdges(QUAY_EDGES, open).map(([x0, z0, x1, z1]) => ({ x0, z0, x1, z1, top: 2.6 })));
   quayEdges([]);
   const boats = new Boats([]);
   // trawler, sailboat and speedboat by vinish.dev (CC BY 4.0), centre-console CC0: url, length, beam, deck, waterline
@@ -377,7 +376,7 @@ async function main() {
   scene.add(islandLamps.group);
   // the parked cars (world/cars): loaded in the background, they appear when ready
   const fleet = new Fleet(terrain.colliders, daynight.lamps, coarse);
-  fleet.ground = (x, z, y) => terrain.driveAt(x, z, y);
+  fleet.ground = (x, z, y) => terrain.floorAt(x, z, y);
   scene.add(fleet.group);
   void fleet.init().catch((e) => console.warn('cars', e));
   fleet.preload(loadRaceCar().kind);         // Paolino's race car picked last, lent at a race's start (car/drive.ts raceStart)
@@ -393,8 +392,6 @@ async function main() {
   buildingStream.colliders = terrain.colliders;
   trees.colliders = terrain.colliders;
   walls.colliders = terrain.colliders;   // dry-stone walls, fences and hedges of the loaded chunks
-  walls.decks = terrain.decks;           // quay/mole/breakwater tops are floors, not just drawings (dam.ts)
-  terrain.decks.set('diga-rampe', damRamps());   // graded access from the town quay onto the dam top
   // the others see the player once in the game (Entra), under the name confirmed on the start screen
   let entered = params.has('nointro');
   const sync = syncUrl && syncUrl !== 'off'
@@ -872,7 +869,7 @@ async function main() {
   // cars: steal one (F by one of its front doors), drive it, leave it (car/drive.ts)
   drive = new Driving({
     player, character, camera, scene, fleet, touch, lamps: daynight.lamps,
-    world: { ground: (x, z, y) => terrain.driveAt(x, z, y), push: (x, z, y, r) => terrain.colliders.push(x, z, y, r), sea: (x, z) => water.heightAt(x, z),
+    world: { ground: (x, z, y) => terrain.floorAt(x, z, y), push: (x, z, y, r) => terrain.colliders.push(x, z, y, r), sea: (x, z) => water.heightAt(x, z),
       surface: (x, z, y) => terrain.surfaceAt(x, z, y) },
     ray: (x0, z0, y0, x1, z1, y1) => terrain.ray(x0, z0, y0, x1, z1, y1),
     heightAt: (x, z) => terrain.heightAt(x, z),
@@ -890,11 +887,11 @@ async function main() {
   const driving = drive;
   // the yellow helicopter on the dam helipad (helicopter.ts): F gets in/out, V cockpit/chase
   heli = new Helicopter({ player, character, camera, scene, touch,
-    heightAt: (x, z) => terrain.topAt(x, z), seaAt: (x, z) => water.heightAt(x, z),   // lands on decks too (the dam top)
-    blocked: () => editor.active || !menu.hidden || !!editor.carryInfo() || bigmap.isOpen || driving.busy });
-  { const c = Math.cos(HELIPAD.yaw), sn = Math.sin(HELIPAD.yaw), h = 3.8;
-    const ring = [[-h,-h],[h,-h],[h,h],[-h,h]].map(([dx, dz]) => [HELIPAD.x + dx * c - dz * sn, HELIPAD.z + dx * sn + dz * c] as [number, number]);
-    terrain.decks.set('eliporto-emergenza', [{ ring, y: HELIPAD.y, ceiling: false, stepUp: 1.35, driveStep: true }]); }   // deck inside the ~8 m paved dam arm
+    heightAt: (x, z) => terrain.heightAt(x, z), seaAt: (x, z) => water.heightAt(x, z),
+    blocked: () => editor.active || !menu.hidden || !!editor.carryInfo() || bigmap.isOpen || driving.busy, share: (h) => sync?.heli(h) });
+  { const c = Math.cos(-0.72), sn = Math.sin(-0.72), h = 3.8;
+    const ring = [[-h,-h],[h,-h],[h,h],[-h,h]].map(([dx, dz]) => [3796 + dx * c - dz * sn, -835 + dx * sn + dz * c] as [number, number]);
+    terrain.decks.set('eliporto-emergenza', [{ ring, y: 2.4 }]); }   // deck inside the ~8 m paved dam arm
   // Via Caprera 51a: F by the doors enters Danilo's room, F by its door leaves (interior.ts)
   const interior = new CapreraInterior({ player, models: community, scene, touch, terrain, character,
     outside: () => [terrain.group, buildings, walls.group, trees.group, heroes.group, propInstances.group, islandLamps.group, fleet.group] });
@@ -1046,6 +1043,7 @@ async function main() {
     sync.onCars = (list, full) => { const l = list.filter((c) => c.id !== driving.parked?.id); if (full) fleet.resetLeft(l); else fleet.placeLeft(l); };
     // the boats the players left somewhere (all of them on connecting, maybe while the island was loading)
     sync.onBoats = (list, full) => boatDrive?.place(list, full);
+    sync.onHeli = (h) => heli?.setRemote(h); if (sync.heliState) heli?.setRemote(sync.heliState);
     boatDrive.place([...sync.boats.values()], true);
     // the server's answer to a request for a passenger seat
     sync.onSeat = (ok, car, seat, why) => driving.seatAck(ok, car, seat, why);
@@ -1569,7 +1567,7 @@ async function main() {
         h: +(third || emote ? character.heading : player.yaw).toFixed(3), s: +character.moveSpeed.toFixed(2), fly: player.fly, carry: editor.carryInfo(),
         v: !!voice?.enabled, c: wornId, m: player.fly ? undefined : player.mode,
         a: gunplay.stance ? 1 : undefined, p: gunplay.stance || emote?.id === EMOTES.point ? +player.pitch.toFixed(2) : undefined,
-        car: driving.pose(), e: emote?.id, q: emote?.seq, peace: peaceful || undefined,
+        car: driving.pose(), heli: !!heli?.flying, e: emote?.id, q: emote?.seq, peace: peaceful || undefined,
         w: gunplay.weapon === 'smg' ? 'smg' as const : undefined };
       const k = JSON.stringify(p);
       if (k !== lastPose) { lastPose = k; const wire = { ...p, ts: Math.round(performance.now()) }; sync.pose(wire); voice?.sendPose(wire); }

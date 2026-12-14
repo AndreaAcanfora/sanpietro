@@ -391,6 +391,14 @@ export class RemotePlayers {
       if (p.car && at.car && this.fleet) { if (this.drive(r, p.car, at.car, dt)) continue; } else if (r.car) this.park(r);
       // a passenger in somebody else's car: seated in it, following it (car/seats.ts)
       if (p.ride && this.fleet) { if (this.ride(r, p.ride)) continue; }
+      if (p.heli) { // pilot seated in the shared helicopter (helicopter.ts), visible to everybody
+        const fx=-Math.sin(r.cur.h), fz=-Math.cos(r.cur.h), rx=Math.cos(r.cur.h), rz=-Math.sin(r.cur.h);
+        r.root.position.set(r.cur.x - rx*0.5 + fx*1.15, r.cur.y + 0.2, r.cur.z - rz*0.5 + fz*1.15);
+        if (r.model) r.model.rotation.set(0, r.cur.h + Math.PI, 0, 'YXZ');
+        r.label.position.y=2.05; r.bar.position.y=1.83; r.bar.visible=!r.dead && !p.peace;
+        if (r.anim) { r.anim.setEmote(null); r.anim.combat.gun=false; r.anim.car={clip:'car_sit',t:0.15}; r.anim.hands=null; r.anim.update(dt,0,Mode.Ground,0); }
+        r.gun.visible=false; r.smg.group.visible=false; continue;
+      }
       if (r.model && r.model.position.lengthSq() > 0) r.model.position.set(0, 0, 0);
       if (r.anim?.car) { r.anim.car = null; r.anim.hands = null; }
       // older clients send no mode: on the ground, or in the air when flying

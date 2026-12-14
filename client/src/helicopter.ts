@@ -24,6 +24,9 @@ export const HELIPAD = { x: 3796, z: -835, y: 2.4, r: 3.55, yaw: -0.72 }; // Eli
 export interface HeliState { x: number; y: number; z: number; yaw: number; vx: number; vy: number; vz: number; pitch: number; roll: number; rotor: number; landed: boolean }
 export interface HeliInput { pitch: number; yaw: number; lift: number }   // each -1..1
 
+export type { HeliShared } from './helisave';
+export { cleanHeli } from './helisave';
+import type { HeliShared } from './helisave';
 export const heliStart = (): HeliState => ({ x: HELIPAD.x, y: HELIPAD.y + 0.55, z: HELIPAD.z, yaw: HELIPAD.yaw, vx: 0, vy: 0, vz: 0, pitch: 0, roll: 0, rotor: 0, landed: true });
 
 /** one physics step; groundY is the surface under the skids (terrain, pad deck or sea) */
@@ -42,7 +45,7 @@ export function stepHeli(s: HeliState, input: HeliInput, dt: number, groundY: nu
   const sp = Math.hypot(o.vx, o.vz), max = 46;
   if (sp > max) { o.vx *= max / sp; o.vz *= max / sp; }
   o.x += o.vx * dt; o.z += o.vz * dt; o.y += o.vy * dt;
-  o.pitch += ((input.pitch * 0.32) - o.pitch) * Math.min(1, dt * 3);
+  o.pitch += ((-input.pitch * 0.32) - o.pitch) // nose -z: forward = nose down (negative rotation.x) * Math.min(1, dt * 3);
   o.roll += ((-input.yaw * 0.28) - o.roll) * Math.min(1, dt * 3);
   const floor = groundY + 0.55;
   if (o.y <= floor) {
@@ -274,6 +277,7 @@ export interface HeliDeps {
   seaAt(x: number, z: number): number;
   touch: boolean;
   blocked: () => boolean;
+  share?: (h: HeliShared) => void;
 }
 
 export class Helicopter {
@@ -291,6 +295,7 @@ export class Helicopter {
   private prompt: HTMLDivElement;
   private hud: HTMLDivElement;
   private camPos = new THREE.Vector3();
+  private shareT = 0; private remote?: HeliShared;
 
   constructor(private d: HeliDeps) {
     d.scene.add(makeHelipad());
@@ -335,6 +340,9 @@ export class Helicopter {
   get busy() { return this.flying || this.boarding !== 'out'; }
   toggleView() { if (this.flying) this.cockpitView = !this.cockpitView; }
 
+  /** shared state from server/other pilot: apply unless we are flying it ourselves */
+  setRemote(h: HeliShared) { if (this.flying || this.boarding !== 'out') return; this.remote = h; }
+  private shareNow() { const s=this.state; this.d.share?.({x:+s.x.toFixed(2),y:+s.y.toFixed(2),z:+s.z.toFixed(2),yaw:+s.yaw.toFixed(3),pitch:+s.pitch.toFixed(3),roll:+s.roll.toFixed(3),rotor:+s.rotor.toFixed(2),landed:s.landed,pilot:this.flying?'me':null}); }
   private nearPad() { return Math.hypot(this.d.player.pos.x - this.state.x, this.d.player.pos.z - this.state.z) < 6.5; }
 
   /** a seat in world space: 0 pilot (left), 1 front passenger, 2/3 rear passengers */
@@ -349,7 +357,7 @@ export class Helicopter {
       if (!this.nearPad() || !this.state.landed) return false;
       this.boarding = 'in-anim'; this.boardT = 0;
       this.boardFrom.copy(this.d.player.pos);
-      this.d.player.riding = true;
+      this.d.player.riding = true; this.shareNow();
       return true;
     }
     if (!this.state.landed) return true;               // out only once landed
@@ -372,7 +380,7 @@ export class Helicopter {
     if (t >= 1) {
       if (this.boarding === 'in-anim') { this.boarding = 'in'; this.flying = true; this.cockpitView = false; }
       else {
-        this.boarding = 'out'; this.flying = false; this.d.player.riding = false;
+        this.boarding = 'out'; this.flying = false; this.d.player.riding = false; this.shareNow();
         this.d.player.pos.set(door.x, s.y + 1.7, door.z); this.d.player.yaw = s.yaw;
       }
     }
@@ -415,6 +423,16 @@ export class Helicopter {
   }
 
   update(dt: number) {
+    if (this.remote && !this.flying && this.boarding === 'out') {
+      const r=this.remote, k=Math.min(1,dt*8), ang=(a:number,b:number)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*k;
+      const s=this.state;
+      if (Math.hypot(r.x-s.x,r.z-s.z)>80) Object.assign(s,{x:r.x,y:r.y,z:r.z,yaw:r.yaw,pitch:r.pitch,roll:r.roll,rotor:r.rotor,landed:r.landed,vx:0,vy:0,vz:0});
+      else { s.x+=(r.x-s.x)*k; s.y+=(r.y-s.y)*k; s.z+=(r.z-s.z)*k; s.yaw=ang(s.yaw,r.yaw); s.pitch+=(r.pitch-s.pitch)*k; s.roll+=(r.roll-s.roll)*k; s.rotor+=(r.rotor-s.rotor)*k; s.landed=r.landed; }
+      this.syncModel(dt); this.prompt.style.display = !this.flying && this.nearPad() && !this.d.blocked() ? 'block' : 'none';
+      this.prompt.textContent = this.d.touch ? '🚁 Tocca per salire sull’elicottero turistico' : 'F — Sali sull’elicottero turistico';
+      if (this.d.touch && this.nearPad()) this.prompt.style.pointerEvents='auto', this.prompt.onclick=()=>this.interact();
+      return;
+    }
     const input = this.input();
     const ground = this.groundY(this.state.x, this.state.z);
     this.state = stepHeli(this.state, input, dt, ground, this.flying);
@@ -426,6 +444,7 @@ export class Helicopter {
     }
     this.syncModel(dt);
     this.boardStep(dt);
+    this.shareT += dt; if ((this.flying || this.boarding !== 'out') && this.shareT > 0.1) { this.shareT = 0; this.shareNow(); }
     this.prompt.style.display = !this.flying && this.nearPad() && !this.d.blocked() ? 'block' : 'none';
     this.prompt.textContent = this.d.touch ? '🚁 Tocca per salire sull’elicottero turistico' : 'F — Sali sull’elicottero turistico';
     if (this.d.touch && !this.flying && this.nearPad()) this.prompt.style.pointerEvents = 'auto', this.prompt.onclick = () => this.interact();

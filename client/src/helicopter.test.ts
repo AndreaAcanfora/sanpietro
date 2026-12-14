@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DAM_PAVED_WIDTH, HELIPAD, HeliGuns, heliStart, makeHelicopter, makeHelipad, stepHeli } from './helicopter';
+import { cleanHeli, DAM_PAVED_WIDTH, HELIPAD, HeliGuns, heliStart, makeHelicopter, makeHelipad, stepHeli } from './helicopter';
 
 describe('helicopter on the dam', () => {
   it('starts landed on the H pad and lifts only with the rotor up', () => {
@@ -19,9 +19,14 @@ describe('helicopter on the dam', () => {
     for (let i = 0; i < 30; i++) s = stepHeli(s, { pitch: 1, yaw: 0, lift: 0 }, 0.1, HELIPAD.y, true);
     expect(Math.hypot(s.vx, s.vz)).toBeGreaterThan(8);
     expect(s.z).not.toBeCloseTo(z0, 0);
+    expect(s.pitch).toBeLessThan(0); // W forward: nose down
     const yaw0 = s.yaw;
     for (let i = 0; i < 10; i++) s = stepHeli(s, { pitch: 0, yaw: 1, lift: 0 }, 0.1, HELIPAD.y, true);
     expect(s.yaw).toBeGreaterThan(yaw0 + 0.8);
+    const back = stepHeli({ ...heliStart(), rotor: 1, y: HELIPAD.y + 20, landed: false }, { pitch: -1, yaw: 0, lift: 0 }, 0.5, HELIPAD.y, true);
+    expect(back.pitch).toBeGreaterThan(0); // S back: nose up
+    expect(cleanHeli({x:1,y:2,z:3,yaw:0,pitch:-0.2,roll:0,rotor:1,landed:false,pilot:'a'})?.x).toBe(1);
+    expect(cleanHeli({x:'no'})).toBeUndefined();
     s = { ...heliStart(), rotor: 1, y: HELIPAD.y + 3, landed: false };
     for (let i = 0; i < 80 && !s.landed; i++) s = stepHeli(s, { pitch: 0, yaw: 0, lift: -1 }, 0.1, HELIPAD.y, true);
     expect(s.landed).toBe(true);
