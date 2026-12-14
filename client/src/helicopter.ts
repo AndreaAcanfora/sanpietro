@@ -271,6 +271,38 @@ export function makeHelipad(): THREE.Group {
   return g;
 }
 
+
+/** first-person cockpit overlay: dashboard, screens, cyclic, pillars and tinted glass,
+ *  so from the pilot seat you see the panorama through the windshield, dashboard below */
+export function makeCockpit(): THREE.Group {
+  const g = new THREE.Group(); g.name = 'heli-cockpit';
+  const dark = mat(0x1d2127, 0.85), black = mat(0x11141a, 0.9);
+  const glass = new THREE.MeshStandardMaterial({ color: 0x9fd4e8, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false });
+  const dash = box(g, 1.7, 0.62, 0.34, 0, 1.18, -1.62, dark); dash.rotation.x = -0.18; dash.name='dashboard';
+  box(g, 1.78, 0.1, 0.62, 0, 1.52, -1.52, black).name='glareshield';
+  for (let i=0;i<4;i++){ const scr=box(g,0.36,0.32,0.04,-0.6+i*0.4,1.3,-1.8,mat(i%2?0x1d7a9e:0x2e7d46,0.25)); scr.name='cockpit-screen'; scr.rotation.x=-0.18; }
+  for (let i=0;i<6;i++){ const gauge=new THREE.Mesh(new THREE.CircleGeometry(0.075,18),mat(i%2?0x7fd4ff:0xffd34d,0.3)); gauge.position.set(-0.55+(i%3)*0.55,0.98,-1.79); g.add(gauge); }
+  box(g,0.44,0.36,1.15,0,0.92,-0.95,dark).name='centre-console';
+  for (const sx of [-0.5,0.5]) {
+    box(g,0.58,0.16,0.58,sx,0.78,-0.45,mat(0x3d4a55,0.95)).name='seat';
+    const back=box(g,0.58,1.0,0.15,sx,1.28,-0.12,mat(0x3d4a55,0.95)); back.rotation.x=0.1;
+    cyl(g,0.035,0.05,0.68,sx,1.0,-1.05,black,0.22).name='cyclic';
+    box(g,0.1,0.17,0.1,sx,1.36,-1.13,black);
+    for (const px of [-0.14,0.14]) box(g,0.17,0.05,0.26,sx+px,0.58,-1.42,dark).name='pedal';
+  }
+  cyl(g,0.03,0.03,0.6,-0.92,0.95,-0.6,black,0,0.5).name='collective';
+  // windshield glass + pillars + side windows: panorama front and around
+  for (const sx of [-0.46,0.46]) {
+    const pane=box(g,0.88,1.05,0.03,sx,1.95,-1.78,glass); pane.name='windshield-glass'; pane.rotation.x=-0.38; pane.rotation.y=sx>0?-0.2:0.2; pane.castShadow=false;
+    const side=box(g,0.03,0.85,1.25,sx*2.05,1.82,-0.75,glass); side.name='side-glass'; side.castShadow=false;
+    const pillar=box(g,0.09,1.35,0.09,sx*1.95,1.9,-1.62,black); pillar.rotation.x=-0.32; pillar.name='pillar';
+  }
+  box(g,0.08,1.15,0.08,0,1.95,-1.86,black).rotation.x=-0.38;
+  box(g,1.95,0.1,0.12,0,2.52,-1.48,black).name='roof-frame';
+  box(g,1.9,0.08,1.7,0,2.58,-0.65,mat(0xd8cfb8,0.9)).name='cabin-roof';
+  return g;
+}
+
 export interface HeliDeps {
   player: Player; character: Character; camera: THREE.PerspectiveCamera; scene: THREE.Scene;
   heightAt(x: number, z: number): number;
@@ -296,10 +328,13 @@ export class Helicopter {
   private hud: HTMLDivElement;
   private camPos = new THREE.Vector3();
   private shareT = 0; private remote?: HeliShared;
+  private cockpit = makeCockpit();
+  private lookYaw = 0; private lookPitch = 0;
 
   constructor(private d: HeliDeps) {
     d.scene.add(makeHelipad());
     d.scene.add(this.model.group);
+    this.cockpit.visible = false; d.scene.add(this.cockpit);
     this.syncModel(0);
     loadTourHelicopter().then((tour) => {   // the CC0 sightseeing model replaces the code-built one
       this.model.group.visible = false;
@@ -335,10 +370,14 @@ export class Helicopter {
       if (this.flying && e.code === 'KeyV') this.toggleView();
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
+    addEventListener('mousemove', (e) => { if (this.flying && this.cockpitView && document.pointerLockElement) {
+      this.lookYaw = Math.max(-2.4, Math.min(2.4, this.lookYaw - e.movementX * 0.0022));
+      this.lookPitch = Math.max(-0.9, Math.min(0.9, this.lookPitch - e.movementY * 0.0022));
+    } });
   }
 
   get busy() { return this.flying || this.boarding !== 'out'; }
-  toggleView() { if (this.flying) this.cockpitView = !this.cockpitView; }
+  toggleView() { if (this.flying) { this.cockpitView = !this.cockpitView; this.lookYaw = 0; this.lookPitch = 0; } }
 
   /** shared state from server/other pilot: apply unless we are flying it ourselves */
   setRemote(h: HeliShared) { if (this.flying || this.boarding !== 'out') return; this.remote = h; }
@@ -420,6 +459,8 @@ export class Helicopter {
     this.model.rotor.rotation.y += dt * (4 + s.rotor * 55);
     if (this.tourRotor) this.tourRotor.rotation.y -= dt * s.rotor * 55;
     this.model.tailRotor.rotation.x += dt * (4 + s.rotor * 80);
+    this.cockpit.position.copy(g.position); this.cockpit.rotation.copy(g.rotation);
+    this.cockpit.visible = this.flying && this.cockpitView;
   }
 
   update(dt: number) {
@@ -459,11 +500,15 @@ export class Helicopter {
       this.d.character.ride = { matrix: m, clip: 'car_sit', t: 0.15, head: !this.cockpitView }; }
     const cam = this.d.camera;
     if (this.cockpitView) {
-      const eye = new THREE.Vector3(-0.42, 1.78, -0.55).applyEuler(new THREE.Euler(s.pitch, s.yaw, s.roll, 'YXZ')).add(new THREE.Vector3(s.x, s.y - 0.55, s.z));
+      if (cam.fov !== 78) { cam.fov = 78; cam.updateProjectionMatrix(); }
+      cam.near = 0.05;
+      const eye = new THREE.Vector3(-0.5, 1.72, -0.62).applyEuler(new THREE.Euler(s.pitch, s.yaw, s.roll, 'YXZ')).add(new THREE.Vector3(s.x, s.y - 0.55, s.z));
       cam.position.copy(eye);
-      const look = new THREE.Vector3(-Math.sin(s.yaw), -0.04 + s.pitch * -0.4, -Math.cos(s.yaw)).add(eye);
-      cam.lookAt(look);
+      const dir = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(this.lookPitch + s.pitch * 0.7, s.yaw + this.lookYaw, s.roll * 0.6, 'YXZ'));
+      cam.lookAt(eye.clone().add(dir));
     } else {
+      if (cam.fov !== 62) { cam.fov = 62; cam.updateProjectionMatrix(); }
+      cam.near = 0.3;
       const back = new THREE.Vector3(Math.sin(s.yaw) * 17, 6.2, Math.cos(s.yaw) * 17).add(new THREE.Vector3(s.x, s.y, s.z));
       if (this.camPos.lengthSq() === 0) this.camPos.copy(back);
       this.camPos.lerp(back, Math.min(1, dt * 3.2));
