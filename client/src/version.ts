@@ -98,14 +98,36 @@ function reloadOnto(build: string) {
   location.replace(reloadUrl(location.href, build));
 }
 
-function showBanner(build: string) {
+/** Clean update notes from the network: strings only, trimmed, capped. */
+export function cleanNotes(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((n): n is string => typeof n === 'string').map((n) => n.trim().slice(0, 120)).filter(Boolean).slice(0, 5);
+}
+/** Banner lines for a new build. */
+export function bannerLines(notes: string[]): string[] {
+  return ['✨ Nuovo aggiornamento', ...notes.map((n) => `• ${n}`), 'Tocca per aggiornare'];
+}
+const SEEN_NOTES = 'sanpietro-seen-notes';
+function showBanner(build: string, notes: string[] = []) {
   if (document.getElementById('new-version')) return;
   const banner = document.createElement('button');
-  banner.id = 'new-version';
-  banner.type = 'button';
-  banner.textContent = '✨ Nuova versione disponibile — tocca per aggiornare';
+  banner.id = 'new-version'; banner.type = 'button';
+  for (const line of bannerLines(notes)) { const d = document.createElement('div'); d.textContent = line; banner.appendChild(d); }
   banner.addEventListener('click', () => reloadOnto(build));
   document.body.appendChild(banner);
+}
+/** After reloading onto a build with new notes, show them once. */
+export function showWhatsNew(notes: string[]) {
+  const clean = cleanNotes(notes); if (!clean.length || document.getElementById('whats-new')) return;
+  const key = clean.join('|');
+  try { if (localStorage.getItem(SEEN_NOTES) === key) return; localStorage.setItem(SEEN_NOTES, key); } catch { /* private mode */ }
+  const panel = document.createElement('div'); panel.id = 'whats-new';
+  const h = document.createElement('strong'); h.textContent = '✨ Novità'; panel.appendChild(h);
+  for (const n of clean) { const d = document.createElement('div'); d.textContent = `• ${n}`; panel.appendChild(d); }
+  const ok = document.createElement('button'); ok.type = 'button'; ok.textContent = 'Ok';
+  ok.addEventListener('click', () => panel.remove()); panel.appendChild(ok);
+  document.body.appendChild(panel);
+  setTimeout(() => panel.remove(), 20000);
 }
 
 /**
@@ -122,12 +144,13 @@ export function watchForNewVersion(inGame: () => boolean) {
     try {
       const r = await fetch(`${import.meta.env.BASE_URL}version.json`, { cache: 'no-store' });
       if (!r.ok) return;
-      const { build } = await r.json() as { build?: unknown };
-      if (!isNewerBuild(BUILD_ID, build)) return;
+      const data = await r.json() as { build?: unknown; notes?: unknown };
+      const { build } = data; const notes = cleanNotes(data.notes);
+      if (!isNewerBuild(BUILD_ID, build)) { showWhatsNew(notes); return; }
       let alreadyTried = false;
       try { alreadyTried = sessionStorage.getItem(RELOADED_FOR) === build; } catch { /* private mode */ }
       if (!inGame() && !alreadyTried) reloadOnto(build as string);
-      else showBanner(build as string);
+      else showBanner(build as string, notes);
     } catch { /* offline or mid-deploy: the next check will see it */ }
     finally { checking = false; }
   };

@@ -104,3 +104,5 @@ load them). Before starting one of these jobs, read its skill and follow it:
   `~/.config/muse/settings.json` as shown in `docs/CONTRIBUTING.md` ("Working with an AI agent").
 - Without the MCP server everything still works by hand: the skills say which files to edit and which commands
   to run.
+
+- **Update notes**: for every player-visible change, update `client/whatsnew.json` (short Italian notes); they are published in `version.json` and shown in the update banner.
