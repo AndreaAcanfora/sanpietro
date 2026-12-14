@@ -850,9 +850,11 @@ async function main() {
   const gunplay = new Gunplay({
     player, character, camera, world: terrain, fx: shotFx, audio: gunAudio, others, touch,
     npcs: {
-      targets: () => companions.filter((c) => !c.brain.dead).map((c) => ({ id: c.persona.id, name: c.persona.name, x: c.brain.x, y: c.spot.y, z: c.brain.z })),
+      targets: () => companions.filter((c) => !c.brain.dead).map((c) => ({ id: c.persona.id, name: c.persona.name, ...c.targetPos() })),
       hit: (id, dmg) => { const c = npcById(id); const died = c.brain.hurt(dmg); if (died) chat?.add('A terra… rinasco tra poco.', c.persona.name); return died; },
     },
+    cars: { shoot: (o, d, maxT) => [fleet.shoot(o, d, maxT), others.shootCar(o, d, maxT),
+      ...companions.map((c) => c.shootCar(o, d, maxT))].filter(Boolean).sort((a, b) => a!.t - b!.t)[0] ?? null },
     busy: () => editor.active || !menu.hidden || !!editor.carryInfo() || !!drive?.busy || !!caprera?.actionActive || !!heli?.busy,
     onUse: () => cancelEmote(true),
     onAction: () => caprera?.action() ?? false,
@@ -1021,6 +1023,14 @@ async function main() {
     // the others' shots: recoil, flash and tracer from their gun, the bang (later and duller far away)
     sync.onShot = (id, o, e, hit, weapon) => {
       const from = others.fired(id) ?? new THREE.Vector3(...o), to = new THREE.Vector3(...e);
+      // their shot through a car window breaks it here too, as on their screen
+      const dir = to.clone().sub(new THREE.Vector3(...o)), len = dir.length();
+      if (len > 0.1) {
+        dir.normalize();
+        const car = [fleet.shoot(o, [dir.x, dir.y, dir.z], len), others.shootCar(o, [dir.x, dir.y, dir.z], len),
+          ...companions.map((c) => c.shootCar(o, [dir.x, dir.y, dir.z], len))].filter(Boolean).sort((a, b) => a!.t - b!.t)[0];
+        if (car?.pane) { car.breakIt(); shotFx.puff(new THREE.Vector3(...o).addScaledVector(dir, car.t), 0xcfe8ff, 0.55); }
+      }
       shotFx.shot(from, to, hit ? 'player' : 'world');
       const rel = from.clone().sub(camera.position), right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
       gunAudio.bang(rel.length(), rel.normalize().dot(right), weapon === 'smg');

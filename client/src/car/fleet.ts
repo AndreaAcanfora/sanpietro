@@ -5,6 +5,7 @@ import { carEnvironment } from '../models';
 import { carClass, makeModel, STILL, type CarClass, type VehicleModel } from './model';
 import type { LeftCar, Side } from './steal';
 import { fetchJSON, worldUrl } from '../world';
+import { carShot, PANE_BIT, type CarShot } from './glass';
 
 /** a parked car (world/cars/parked.json: pipeline/survey_parking.py and the photographed ones) */
 export interface Parked { id: string; kind: string; colour: string; x: number; y: number; z: number; yaw: number }
@@ -108,6 +109,33 @@ export class Fleet {
     return p;
   }
   classOf(kind: string): CarClass | undefined { return this.cls.get(kind); }
+
+  /** a shot among the parked and left cars: the nearest glass pane (or body) it meets, and
+   * breaking that pane (a parked car becomes a full model there, its window gone or cracked) */
+  shoot(o: readonly number[], d: readonly number[], maxT: number): (CarShot & { breakIt(): void }) | null {
+    let best: (CarShot & { breakIt(): void }) | null = null;
+    for (const c of this.cars) {
+      if (this.taken.has(c.id)) continue;
+      const at = this.where(c.id)!;
+      if (Math.hypot(at.x - o[0], at.z - o[2]) > maxT + 4) continue;
+      const cls = this.cls.get(c.kind);
+      if (!cls || cls.spec.bike) continue;
+      const loose = this.loose.get(c.id);
+      const broken = loose?.model.glassMask ?? (loose?.moved.glass ?? 0);
+      const hit = carShot(cls.spec, at, o, d, Math.min(maxT, best?.t ?? maxT), broken);
+      if (!hit) continue;
+      const pane = hit.pane, local = hit.local;
+      best = { ...hit, breakIt: () => {
+        if (!pane) return;
+        const l = this.loose.get(c.id);
+        if (l) { l.model.breakGlass(pane, local); l.moved.broken = true; l.moved.glass = l.model.glassMask; return; }
+        const mask = PANE_BIT[pane];
+        this.leave(c.id, { x: at.x, y: at.y, z: at.z, yaw: at.yaw, broken: true, hot: false, glass: mask });
+        this.loose.get(c.id)?.model.breakGlass(pane, local);
+      } };
+    }
+    return best;
+  }
   /** where a car is now (moved, or parked) */
   where(id: string): Moved | undefined {
     const l = this.loose.get(id);
