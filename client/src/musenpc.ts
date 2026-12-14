@@ -1,3 +1,5 @@
+import { pickSpawn, SPAWNS } from './combat';
+
 /**
  * Muse NPC brain (free, no API): Italian chat commands + autonomous wandering.
  * Pure (no three.js/DOM) so it is tested alone and can be imported by the server
@@ -125,7 +127,7 @@ export function museReply(cmd: MuseCommand, name = '', npc = 'Lisanna'): string 
 export type MuseMode = 'wander' | 'follow' | 'goto' | 'stop' | 'emote' | 'hunt' | 'trip';
 export class MuseBrain {
   x: number; z: number; heading = 0; speed = 0; fly = false; alt = 0;
-  mode: MuseMode = 'wander'; prey = ''; hp = 100; dead = false; emote: 'wave' | 'dance' | 'sit' | null = null; emoteSeq = 0;
+  mode: MuseMode = 'wander'; prey = ''; hp = 100; dead = false; private deadT = 0; private sinceHurt = Infinity; emote: 'wave' | 'dance' | 'sit' | null = null; emoteSeq = 0;
   private wp: number; private pause = 0; private target: { x: number; z: number } | null = null; private emoteT = 0;
   /** the foot path being followed (nav graph points), and what it was planned for */
   private path: { x: number; z: number }[] = [];
@@ -145,7 +147,19 @@ export class MuseBrain {
   }
   private clearPath() { this.path = []; this.pathGoal = ''; this.progD = Infinity; this.progT = 0; }
   /** apply a command; `me` is the commanding player's place */
+  /** shot by a player (combat.ts damage): health, death, respawn at her stroll start after 5 s */
+  hurt(dmg: number): boolean {
+    if (this.dead) return false;
+    this.hp = Math.max(0, this.hp - dmg); this.sinceHurt = 0;
+    if (this.hp <= 0) {
+      this.dead = true; this.deadT = 5; this.speed = 0; this.prey = ''; this.emote = null;
+      this.endTrip(true); this.mode = 'stop';
+      return true;
+    }
+    return false;
+  }
   command(cmd: MuseCommand, me: { x: number; z: number }) {
+    if (this.dead) return;
     this.emote = null; this.clearPath(); this.blocks = 0; this.blockedT = 0;
     if (cmd.k !== 'trip') this.endTrip(true);
     if (cmd.k !== 'hunt') this.prey = '';
@@ -219,6 +233,22 @@ export class MuseBrain {
   step(dt: number, me: { x: number; z: number } | null, prey: { x: number; z: number } | null = null,
     collide?: (x: number, z: number, px: number, pz: number) => [number, number],
     routeTo?: (x: number, z: number, tx: number, tz: number) => { x: number; z: number }[] | null | undefined) {
+    if (this.dead) {
+      this.speed = 0; this.deadT -= dt;
+      if (this.deadT <= 0) {
+        // born again at a random spawn point, like the players (combat.ts SPAWNS), with
+        // whatever she was doing before (hunt, trip, follow, emote) forgotten: she strolls
+        const at = SPAWNS[pickSpawn([])];
+        this.x = at.x; this.z = at.z; this.heading = at.yaw;
+        this.hp = 100; this.dead = false; this.sinceHurt = Infinity;
+        this.mode = 'wander'; this.prey = ''; this.emote = null; this.fly = false; this.alt = 0;
+        this.vehicle = null; this.tripPhase = null; this.rideSpeed = 0; this.nextTripIn = 60;
+        this.clearPath(); this.pause = 2;
+      }
+      return;
+    }
+    this.sinceHurt += dt;
+    if (this.hp < 100 && this.sinceHurt > 5) this.hp = Math.min(100, this.hp + 4 * dt);   // regen, as players (combat.ts)
     this.alt += ((this.fly ? 12 : 0) - this.alt) * Math.min(1, dt * 1.5);
     if (this.emote) { this.emoteT -= dt; if (this.emoteT <= 0) { this.emote = null; this.mode = 'wander'; this.clearPath(); } }
     // never stay inside a building: checked a few times a second, and after teleports
@@ -274,7 +304,7 @@ export class MuseBrain {
       [tx, tz] = this.route[this.wp % this.route.length];
     } else if (this.mode === 'follow' && me) { tx = me.x; tz = me.z; pace = 3.9; keep = 2.2; }
     else if (this.mode === 'goto' && this.target) { tx = this.target.x; tz = this.target.z; pace = 3.9; }
-    else if (this.mode === 'hunt' && prey) { tx = prey.x; tz = prey.z; pace = 5.5; keep = 10; }
+    else if (this.mode === 'hunt' && prey) { tx = prey.x; tz = prey.z; pace = 5.5; keep = 10; if (Math.hypot(tx - this.x, tz - this.z) < 26) this.face(tx, tz); }
     else if (this.mode === 'trip' && this.vehicle) { tx = this.vehicleX; tz = this.vehicleZ; pace = 3.9; keep = 1.4; }
     if (tx === null) { this.speed = 0; return; }
     const dGoal = Math.hypot(tx - this.x, tz - this.z);

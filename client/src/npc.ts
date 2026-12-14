@@ -103,6 +103,7 @@ import { EMOTES } from './anims';
 import { MuseBrain, NPC_PERSONAS, type MuseCommand, type NpcPersona, type NpcVehicle } from './musenpc';
 import { carClass, makeModel, STILL, type VehicleModel } from './car/model';
 import { Gozzo } from './boat';
+import { MUZZLE, pistol } from './weapon';
 import { NavGraph, type NavData } from './nav';
 import { loadJSON } from './world';
 
@@ -133,6 +134,8 @@ export class MuseNpc {
   /** her ride (musenpc.ts trips): a real scooter/car model or a gozzo, loaded on first use */
   private rides = new Map<NpcVehicle, { root: THREE.Object3D; model?: VehicleModel; boat?: Gozzo }>();
   private spin = 0;
+  private gun = pistol();
+  private recoilT = 0;
   constructor(private groundAt: (x: number, z: number) => number, readonly persona: NpcPersona = NPC_PERSONAS[0],
     private collide?: (x: number, z: number, px: number, pz: number) => [number, number]) {
     this.brain = new MuseBrain(persona.route, persona.start);
@@ -156,6 +159,10 @@ export class MuseNpc {
       });
       this.root.add(this.model);
       this.anim = new Animator(new THREE.AnimationMixer(this.model), t);
+      // her pistol, in the right hand like the other players' (players.ts): out only while hunting
+      const hand = this.model.getObjectByName('RightHand');
+      if (hand && t.grip) { this.gun.matrixAutoUpdate = false; this.gun.matrix.copy(t.grip); hand.add(this.gun); }
+      this.gun.visible = false;
     }).catch((e) => console.warn('npc', persona.id, e));
     this.place();
   }
@@ -165,6 +172,13 @@ export class MuseNpc {
     return { x: this.brain.x, y, z: this.brain.z, heading: this.brain.heading };
   }
   command(cmd: MuseCommand, me: { x: number; z: number }) { this.brain.command(cmd, me); this.place(); }
+  /** she fires: recoil, and where the muzzle is (the flash/tracer start there, main.ts) */
+  muzzle(): THREE.Vector3 {
+    this.recoilT = 0.18;
+    this.root.updateMatrixWorld(true);
+    return MUZZLE.clone().applyMatrix4(this.gun.matrixWorld);
+  }
+  get armed() { return this.brain.mode === 'hunt' && !this.brain.dead; }
   private ride(kind: NpcVehicle) {
     let r = this.rides.get(kind);
     if (r) return r;
@@ -221,6 +235,9 @@ export class MuseNpc {
     const d = Math.hypot(this.brain.x - px, this.brain.z - pz);
     if (d < 220 && this.anim) {
       this.anim.setEmote(this.brain.emote ? EMOTES[this.brain.emote === 'sit' ? 'sitGround' : this.brain.emote] : null, this.brain.emoteSeq);
+      this.recoilT = Math.max(0, this.recoilT - dt);
+      this.gun.visible = this.armed;
+      Object.assign(this.anim.combat, { gun: this.armed, aim: this.armed ? 1 : 0, pitch: this.recoilT > 0 ? 0.12 : 0, dead: this.brain.dead });
       this.anim.car = this.brain.seated && this.brain.vehicle !== 'boat'
         ? { clip: this.brain.vehicle === 'scooter' ? 'scooter_ride' : 'car_sit', t: this.brain.speed > 0.5 ? 1 : 0.15 } : null;
       this.anim.update(dt, this.brain.seated ? 0 : this.brain.speed, this.brain.alt > 0.5 ? Mode.Air : Mode.Ground, this.brain.fly ? 1 : 0);

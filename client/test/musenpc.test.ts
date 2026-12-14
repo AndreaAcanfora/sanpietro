@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addressedToMuse, addressedToNpc, MuseBrain, NPC_PERSONAS, NPC_TRIPS, parseMuseCommand, type NpcVehicle } from '../src/musenpc';
+import { SPAWNS } from '../src/combat';
 describe('Muse NPC commands', () => {
   it('recognises being addressed', () => {
     expect(addressedToMuse('Muse seguimi')).toBe('seguimi');
@@ -126,5 +127,20 @@ describe('Muse NPC commands', () => {
     boat.command({ k: 'follow' }, { x: 3404, z: -628 });
     expect(boat.vehicle).toBeNull();
     expect(Math.hypot(boat.x - NPC_TRIPS.boat.board[0], boat.z - NPC_TRIPS.boat.board[1])).toBeLessThan(1);   // ashore, not left swimming
+  });
+  it('can be shot by the player: health, death, respawn, regen', () => {
+    const b = new MuseBrain();
+    expect(b.hurt(25)).toBe(false); expect(b.hp).toBe(75);
+    for (let i = 0; i < 100; i++) b.step(0.1, null);   // 10 s: regen after 5 s
+    expect(b.hp).toBeGreaterThan(90);
+    b.hp = 100;
+    for (let i = 0; i < 3; i++) expect(b.hurt(25)).toBe(false);
+    expect(b.hurt(25)).toBe(true);                     // fourth body shot kills, as players
+    expect(b.dead).toBe(true); expect(b.hp).toBe(0);
+    b.command({ k: 'follow' }, { x: 0, z: 0 });        // dead: commands ignored
+    expect(b.mode).not.toBe('follow');
+    for (let i = 0; i < 60; i++) b.step(0.1, null);    // respawn after 5 s at her stroll start
+    expect(b.dead).toBe(false); expect(b.hp).toBe(100); expect(b.mode).toBe('wander');
+    expect(SPAWNS.some((sp) => Math.hypot(b.x - sp.x, b.z - sp.z) < 6)).toBe(true);   // a random player spawn
   });
 });
