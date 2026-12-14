@@ -24,7 +24,8 @@ import trimesh
 from trimesh.visual.material import PBRMaterial
 
 OUT = Path(__file__).resolve().parent.parent / "models" / "aiuola_porto"
-CX, CZ = 3408.0, -658.5          # centre, local metres
+CX, CZ = 3408.0, -657.5          # centre, local metres (moved 1 m south 2026-12-14:
+#                                  its north tip overlapped the bar's south front tendone)
 A, B = 4.6, 7.2                  # semi-axes across and along the waterfront
 TURN = math.radians(-11)         # the long axis 11 degrees east of north (yaw of the model)
 WALL_H, WALL_T, CAP_T, CAP_OVER = 0.45, 0.40, 0.06, 0.03
