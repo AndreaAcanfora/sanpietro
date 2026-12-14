@@ -187,6 +187,7 @@ Coordinates: UTM 32N metres; the client uses x = east, y = up, z = south, relati
 | Fishing trawler, sailboat, speedboat 3D models (loaded at runtime) | vinish.dev | CC BY 4.0 |
 | Centre-console fishing boat 3D model (loaded at runtime) | 3dassets.dev | CC0 |
 | Scooter and motorcycle 3D models in the Bar Napoleone parking | 3dassets.dev | CC0 |
+| Sightseeing Tour Helicopter 3D model (loaded at runtime) | mint.gg | CC0 |
 | Submachine gun 3D model (`client/public/weapons/smg.gltf`) | 3dassets.dev | CC0 |
 | DBGT 10k buildings | Regione Autonoma della Sardegna | regional open data, attribution |
 

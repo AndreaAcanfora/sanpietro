@@ -193,3 +193,17 @@ describe('NPC personalities, memory, passenger, smarter fight', () => {
     expect(emoted).toBe(true);
   });
 });
+
+describe('NPC helicopter tour', () => {
+  it('prendi elicottero parses and the ride climbs, cruises and lands back', () => {
+    expect(parseMuseCommand('prendi elicottero')).toEqual({ k: 'trip', vehicle: 'helicopter' });
+    const b = new MuseBrain();
+    b.x = 3794; b.z = -833;
+    b.command({ k: 'trip', vehicle: 'helicopter' }, { x: b.x, z: b.z });
+    let maxAlt = 0;
+    for (let i = 0; i < 4000 && b.vehicle; i++) { b.step(0.1, null); maxAlt = Math.max(maxAlt, b.vehicleAlt); }
+    expect(maxAlt).toBeGreaterThan(20);
+    expect(b.vehicle).toBeNull();
+    expect(b.alt).toBe(0);
+  });
+});

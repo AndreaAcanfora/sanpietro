@@ -52,7 +52,7 @@ export const NPC_PERSONAS: NpcPersona[] = [
  * are snapped onto car roads; scooter/car loops are only anchors — the actual ride is planned
  * leg by leg on the car road graph (nav.ts, one-ways included) and followed point to point, so
  * they never leave the roads. The boat is the exception: its loop is harbour water. */
-export type NpcVehicle = 'scooter' | 'car' | 'boat';
+export type NpcVehicle = 'scooter' | 'car' | 'boat' | 'helicopter';
 export interface NpcTrip { vehicle: NpcVehicle; board: [number, number]; loop: [number, number][]; pace: number; label: string }
 export const NPC_TRIPS: Record<NpcVehicle, NpcTrip> = {
   scooter: { vehicle: 'scooter', label: 'lo scooter', board: [3453.2, -698.6], pace: 8,
@@ -61,6 +61,9 @@ export const NPC_TRIPS: Record<NpcVehicle, NpcTrip> = {
     loop: [[3453, -699], [3435, -610]] },
   boat: { vehicle: 'boat', label: 'la barca', board: [3462, -642], pace: 4,
     loop: [[3506, -648], [3546, -700], [3560, -780], [3596, -720], [3600, -600], [3560, -540], [3520, -590], [3506, -648]] },
+  // Eliporto d'emergenza Carloforte (Diga Nord breakwater): a sightseeing loop over the lungomare
+  helicopter: { vehicle: 'helicopter', label: "l'elicottero", board: [3796, -835], pace: 18,
+    loop: [[3700, -760], [3560, -700], [3460, -660], [3440, -720], [3560, -800], [3700, -860], [3796, -835]] },
 };
 export const norm = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
 /** is this chat line addressed to Muse? returns the rest, or null */
@@ -96,8 +99,8 @@ export function parseMuseCommand(raw: string): MuseCommand {
   if (/\b(uccidimi|ammazzami|sparami|combatti con me|inseguimi e sparami)\b/.test(t)) return { k: 'hunt', target: '__self__' };
   const hunt = t.match(/\b(?:ammazza|ammazzare|uccidi|uccidere|spara|sparare|elimina|insegui)\s+(?:a\s+|il\s+|la\s+)?(.+)$/);
   if (hunt && hunt[1].trim()) return { k: 'hunt', target: hunt[1].trim() };
-  const trip = t.match(/\b(?:prendi|vai in|vai con|guida|fai un giro in|fai un giro con|giretto in)\s+(?:lo |la |il |in )?(scooter|motorino|macchina|auto|barca|gozzo)\b/);
-  if (trip) return { k: 'trip', vehicle: /scooter|motorino/.test(trip[1]) ? 'scooter' : /barca|gozzo/.test(trip[1]) ? 'boat' : 'car' };
+  const trip = t.match(/\b(?:prendi|vai in|vai con|guida|fai un giro in|fai un giro con|giretto in)\s+(?:lo |la |il |in )?(scooter|motorino|macchina|auto|barca|gozzo|elicottero)\b/);
+  if (trip) return { k: 'trip', vehicle: /scooter|motorino/.test(trip[1]) ? 'scooter' : /barca|gozzo/.test(trip[1]) ? 'boat' : /elicottero/.test(trip[1]) ? 'helicopter' : 'car' };
   if (/\b(vai in giro|passeggia|cammina|gira per il paese|libero)\b/.test(t)) return { k: 'wander' };
   if (/\b(balla|danza)\b/.test(t)) return { k: 'emote', emote: 'dance' };
   if (/\b(siediti|sediti)\b/.test(t)) return { k: 'emote', emote: 'sit' };
@@ -119,7 +122,7 @@ export function museReply(cmd: MuseCommand, name = '', npc = 'Lisanna', seen = 0
   const who = name ? ` ${name}` : '';
   switch (cmd.k) {
     case 'greet': return seen > 1 ? `Ciao di nuovo${who}! Mi fa piacere rivederti. ${persona.lines[seen % persona.lines.length]}` : `${persona.hello} Sono ${npc}, ${persona.trait}. Scrivimi "${npc} aiuto" per i comandi.`;
-    case 'help': return 'Comandi: seguimi · fermati · vieni qui · vai al faro/statua/traghetto · teletrasportati da me · vola · atterra · balla · siediti · saluta · metti una panchina qui · sali in macchina come passeggera · scendi · prendi lo scooter/la macchina/la barca · ammazzare Roy · uccidimi · come stai. Per il resto scrivimi pure: leggo e rispondo io.';
+    case 'help': return 'Comandi: seguimi · fermati · vieni qui · vai al faro/statua/traghetto · teletrasportati da me · vola · atterra · balla · siediti · saluta · metti una panchina qui · sali in macchina come passeggera · scendi · prendi lo scooter/la macchina/la barca/elicottero · ammazzare Roy · uccidimi · come stai. Per il resto scrivimi pure: leggo e rispondo io.';
     case 'follow': return `Va bene${who}, ti seguo.`;
     case 'stop': return 'Mi fermo qui.';
     case 'come': return 'Arrivo da te.';
@@ -158,7 +161,7 @@ export class MuseBrain {
   private progD = Infinity; private progT = 0;
   /** transport (NPC_TRIPS): the vehicle out now, where it stands, and the trip phase.
    * 'board' walks to it, 'mount'/'dismount' are the pauses getting on/off, 'ride' drives the loop */
-  vehicle: NpcVehicle | null = null; vehicleX = 0; vehicleZ = 0; vehicleHeading = 0;
+  vehicle: NpcVehicle | null = null; vehicleX = 0; vehicleZ = 0; vehicleHeading = 0; vehicleAlt = 0; rotor = 0;
   tripPhase: 'board' | 'mount' | 'ride' | 'dismount' | null = null;
   private tripWp = 0; private tripT = 0; private trips = 0; private rideSpeed = 0;
   /** planned ride points: car-graph points for scooter/car, water loop for the boat */
@@ -225,7 +228,7 @@ export class MuseBrain {
   private endTrip(interrupted = false) {
     if (!this.vehicle) return;
     if (interrupted && this.vehicle === 'boat' && this.seated) { this.x = NPC_TRIPS.boat.board[0]; this.z = NPC_TRIPS.boat.board[1]; }
-    this.vehicle = null; this.tripPhase = null; this.rideSpeed = 0; this.ridePath = null;
+    this.vehicle = null; this.tripPhase = null; this.rideSpeed = 0; this.ridePath = null; this.vehicleAlt = 0; this.alt = 0; this.rotor = 0;
     this.nextTripIn = 90 + (this.trips++ % 4) * 30;
     if (this.mode === 'trip') this.mode = 'wander';
   }
@@ -290,7 +293,7 @@ export class MuseBrain {
     // boat round the harbour), then parked/moored and back on foot where they started
     if (this.mode === 'wander' && !this.fly) {
       this.nextTripIn -= dt;
-      if (this.nextTripIn <= 0) this.startTrip((['scooter', 'car', 'boat'] as NpcVehicle[])[this.trips % 3]);
+      if (this.nextTripIn <= 0) this.startTrip((['scooter', 'car', 'boat', 'helicopter'] as NpcVehicle[])[this.trips % 4]);
     }
     // routine: while strolling she sometimes stops, looks around, waves or sits a moment
     if (this.mode === 'wander' && !this.emote && !this.fly) {
@@ -307,14 +310,14 @@ export class MuseBrain {
         this.speed = 0; this.x = this.vehicleX; this.z = this.vehicleZ; this.heading = this.vehicleHeading;
         this.tripT -= dt;
         if (this.tripT <= 0) {
-          if (this.tripPhase === 'mount') { this.tripPhase = 'ride'; this.tripWp = 0; }
+          if (this.tripPhase === 'mount') { if (this.vehicle === 'helicopter') this.rotor = Math.min(1, this.rotor + dt * 0.35); this.tripPhase = 'ride'; this.tripWp = 0; }
           else { this.x = trip.board[0] - 2; this.z = trip.board[1]; this.endTrip(); this.pause = 3; }
         }
         return;
       }
       if (this.tripPhase === 'ride') {
         if (!this.ridePath) {
-          if (this.vehicle === 'boat') this.ridePath = trip.loop.map(([x, z]) => ({ x, z }));
+          if (this.vehicle === 'boat' || this.vehicle === 'helicopter') this.ridePath = trip.loop.map(([x, z]) => ({ x, z }));
           else {
             if (!routeCar) { this.speed = 0; return; }   // road graph loading: wait parked, never cut across
             const anchors = [...trip.loop, trip.board];
@@ -363,6 +366,11 @@ export class MuseBrain {
           break;
         }
         this.x = this.vehicleX; this.z = this.vehicleZ; this.heading = this.vehicleHeading;
+        if (this.vehicle === 'helicopter') {
+          const total = this.ridePath.length, frac = Math.min(1, this.tripWp / Math.max(1, total));
+          this.vehicleAlt = Math.sin(Math.min(1, frac * 1.15) * Math.PI) * 42;   // climb, cruise, descend to the pad
+          this.alt = this.vehicleAlt; this.rotor = Math.min(1, this.rotor + dt * 0.4);
+        }
         return;
       }
     }

@@ -103,6 +103,7 @@ import { EMOTES } from './anims';
 import { MuseBrain, NPC_PERSONAS, type MuseCommand, type NpcPersona, type NpcVehicle } from './musenpc';
 import { carClass, makeModel, STILL, type VehicleModel } from './car/model';
 import { Gozzo } from './boat';
+import { loadTourHelicopter } from './helicopter';
 import { MUZZLE, pistol } from './weapon';
 import { NavGraph, type NavData } from './nav';
 import { loadJSON } from './world';
@@ -139,7 +140,7 @@ export class MuseNpc {
   private bar: THREE.Sprite;
   private barDrawn = -1;
   /** her ride (musenpc.ts trips): a real scooter/car model or a gozzo, loaded on first use */
-  private rides = new Map<NpcVehicle, { root: THREE.Object3D; model?: VehicleModel; boat?: Gozzo }>();
+  private rides = new Map<NpcVehicle, { root: THREE.Object3D; model?: VehicleModel; boat?: Gozzo; rotor?: THREE.Group }>();
   private spin = 0;
   private gun = pistol();
   private recoilT = 0;
@@ -212,7 +213,10 @@ export class MuseNpc {
     r = { root: new THREE.Group() };
     this.rides.set(kind, r);
     this.root.add(r.root);
-    if (kind === 'boat') {
+    if (kind === 'helicopter') {
+      loadTourHelicopter().then((tour) => { r!.rotor = tour.rotor; r!.root.add(tour.group); })
+        .catch((e) => console.warn('npc helicopter', e));
+    } else if (kind === 'boat') {
       r.boat = new Gozzo({ x: 0, z: 0, yaw: 0 }, 1.45, `npc-boat:${this.persona.id}`);
       r.root.add(r.boat.group);
     } else {
@@ -231,6 +235,7 @@ export class MuseNpc {
       // seated: on the scooter saddle / car seat / at the gozzo helm, not standing through it
       const seat: [number, number, number] = !b.seated ? [0, 0, 0]
         : b.vehicle === 'boat' ? [0.75, 0.35, 0.55]
+        : b.vehicle === 'helicopter' ? [-0.5, 0.75, -1.15]
         : b.vehicle === 'scooter' ? [0, 0.18, 0.15]
         : (this.rides.get('car')?.model?.spec.seat ?? [-0.38, 0.1, 0.2]);
       const fx = -Math.sin(b.heading), fz = -Math.cos(b.heading), rx = Math.cos(b.heading), rz = -Math.sin(b.heading);
@@ -241,7 +246,11 @@ export class MuseNpc {
       const r = this.ride(b.vehicle);
       r.root.visible = true;
       const dx = b.vehicleX - b.x, dz = b.vehicleZ - b.z, rel = b.vehicleHeading - b.heading;
-      if (r.boat) {
+      if (b.vehicle === 'helicopter') {
+        r.root.position.set(dx, this.groundAt(b.vehicleX, b.vehicleZ) + b.vehicleAlt - s.y, dz);
+        r.root.rotation.y = rel;
+        if (r.rotor) r.rotor.rotation.y -= 0.9 * Math.max(0.15, b.rotor);
+      } else if (r.boat) {
         r.boat.group.position.set(dx, -s.y, dz);
         r.boat.group.rotation.y = rel;
         if (r.boat.wake) (r.boat.wake.material as THREE.MeshBasicMaterial).opacity = Math.min(0.5, b.speed * 0.12);
@@ -266,7 +275,7 @@ export class MuseNpc {
       this.gun.visible = this.armed;
       Object.assign(this.anim.combat, { gun: this.armed, aim: this.armed ? 1 : 0, pitch: this.recoilT > 0 ? 0.12 : 0, dead: this.brain.dead });
       this.anim.car = (this.brain.mode === 'passenger' && this.brain.speed < 0.5) ? { clip: 'car_sit', t: 0.15 } : this.brain.seated && this.brain.vehicle !== 'boat'
-        ? { clip: this.brain.vehicle === 'scooter' ? 'scooter_ride' : 'car_sit', t: this.brain.speed > 0.5 ? 1 : 0.15 } : null;
+        ? { clip: this.brain.vehicle === 'scooter' ? 'scooter_ride' : 'car_sit', t: this.brain.speed > 0.5 || this.brain.vehicle === 'helicopter' ? 0.15 : 0.15 } : null;
       this.anim.update(dt, this.brain.seated ? 0 : this.brain.speed, this.brain.alt > 0.5 ? Mode.Air : Mode.Ground, this.brain.fly ? 1 : 0);
     }
   }
