@@ -27,6 +27,35 @@ export function swell(x: number, z: number, t: number, depth: number): number {
   return h * smooth(CALM[0], CALM[1], depth);
 }
 
+/**
+ * Water that is not open sea, tinted by where it is: the two harbour basins of Carloforte (the ferry port
+ * to the north and the marina to the south) are a little dirty, so their water is murkier and greener
+ * than the sea outside the breakwaters, and the salt pans south of the town are milky pale pink-white
+ * with the salt. Each zone is a rotated ellipse over its basin (centre and radii in local metres, from
+ * the orthophoto/OSM coastline) with a soft edge, so the colour fades out through the harbour mouths
+ * instead of ending on a line; over land the ellipse is under the terrain and never seen. The same
+ * weights are computed in the fragment shader from these constants.
+ */
+export interface WaterZone { cx: number; cz: number; rx: number; rz: number; rot: number }
+export const HARBOUR_ZONES: WaterZone[] = [
+  { cx: 3680, cz: -920, rx: 350, rz: 185, rot: -0.12 },   // ferry port, north basin
+  { cx: 3670, cz: -350, rx: 370, rz: 360, rot: 0.1 },     // marina, south basin
+];
+export const SALT_ZONE: WaterZone = { cx: 3260, cz: 450, rx: 380, rz: 690, rot: -0.14 };
+
+/** 1 well inside the zone's ellipse, fading to 0 at its edge (the outer fifth is the feather) */
+export function zoneWeight(zone: WaterZone, x: number, z: number): number {
+  const dx = x - zone.cx, dz = z - zone.cz;
+  const c = Math.cos(zone.rot), s = Math.sin(zone.rot);
+  const d = Math.hypot((dx * c - dz * s) / zone.rx, (dx * s + dz * c) / zone.rz);
+  return 1 - smooth(0.8, 1, d);
+}
+
+/** how much harbour water and how much salt-pan water there is at (x, z), each 0..1 */
+export function waterTints(x: number, z: number): [number, number] {
+  return [Math.max(...HARBOUR_ZONES.map((zone) => zoneWeight(zone, x, z))), zoneWeight(SALT_ZONE, x, z)];
+}
+
 const MAP = 160;          // depth map: texels per side (4 m a texel over the span)
 const SPAN = 640;         // metres covered, centred on the player
 const MAXD = 10;          // depths stored up to this (m)
@@ -60,6 +89,11 @@ export function createWater(sunDir: THREE.Vector3, skyColor: THREE.Color, ground
       // the azure of a shallow sandy bottom in Sardinia: this is the colour the sea is seen in
       // over the first metre or so, where the floor still shows through it
       uLagoon: { value: new THREE.Color(0x2fb4d6) },
+      // harbour water a little dirty: murky olive-green, and the salt pans milky pale pink-white
+      uHarbour: { value: new THREE.Color(0x3a4f38) },
+      uSalt: { value: new THREE.Color(0xd09a86) },
+      uZones: { value: [...HARBOUR_ZONES, SALT_ZONE].map((z) => new THREE.Vector4(z.cx, z.cz, z.rx, z.rz)) },
+      uZoneRot: { value: [...HARBOUR_ZONES, SALT_ZONE].map((z) => z.rot) },
       uDepth: { value: depthTex },
       uDepthBox: { value: new THREE.Vector4(0, 0, 1 / SPAN, 1 / SPAN) },
       uSwell: { value: swellU },
@@ -119,7 +153,16 @@ export function createWater(sunDir: THREE.Vector3, skyColor: THREE.Color, ground
       #include <logdepthbuf_pars_fragment>
       ${common}
       uniform vec3 uSun; uniform vec3 uSky; uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uLagoon;
+      uniform vec3 uHarbour; uniform vec3 uSalt; uniform vec4 uZones[3]; uniform float uZoneRot[3];
       uniform float uSpec; uniform float uNight;
+      // zoneWeight() in water.ts: 1 inside the zone's ellipse, feathered over its outer fifth
+      float zoneW(int i, vec2 p) {
+        vec4 zone = uZones[i];
+        vec2 d = p - zone.xy;
+        float c = cos(uZoneRot[i]), s = sin(uZoneRot[i]);
+        float e = length(vec2((d.x * c - d.y * s) / zone.z, (d.x * s + d.y * c) / zone.w));
+        return 1.0 - smoothstep(0.8, 1.0, e);
+      }
       varying vec3 vW; varying vec2 vSlope; varying float vDepth;
       vec2 wave(vec2 p, vec2 d, float f, float s, float a) {
         float ph = dot(p, d) * f + uTime * s;
@@ -163,7 +206,14 @@ export function createWater(sunDir: THREE.Vector3, skyColor: THREE.Color, ground
         // floor, the more azure the water over it, and the floor itself (terrain.ts seabed) is
         // still seen through the first metres
         vec3 body = mix(uLagoon, uShallow, smoothstep(0.35, 2.2, depth));
-        body = mix(body, uDeep, smoothstep(2.2, 8.0, depth)) * dark;
+        body = mix(body, uDeep, smoothstep(2.2, 8.0, depth));
+        // the harbour basins a little dirty, the salt pans milky with salt (see HARBOUR_ZONES/SALT_ZONE):
+        // tinted by place, not by depth, so the pans keep their colour beyond the depth map too
+        float harbour = max(zoneW(0, p), zoneW(1, p));
+        float salt = zoneW(2, p);
+        body = mix(body, uHarbour, harbour * 0.82);
+        body = mix(body, uSalt, salt * 0.9);
+        body *= dark;
         vec3 col = mix(body, uSky, fres * 0.7) + vec3(1.0, 0.95, 0.85) * spec;
         // see-through near the camera (more in the shallows, but never so clear that the sea
         // loses its azure), opaque further away so the edge of the far terrain never shows through
@@ -172,11 +222,15 @@ export function createWater(sunDir: THREE.Vector3, skyColor: THREE.Color, ground
         // and deeper water hides the floor, as the real sea does
         alpha = mix(alpha, 0.94, smoothstep(2.5, 7.0, depth));
         alpha = mix(alpha, 1.0, smoothstep(250.0, 1400.0, dist));
+        // dirty harbour water and salty pan water are not see-through: the floor does not show in them
+        alpha = max(alpha, harbour * 0.93);
+        alpha = mix(alpha, 0.94, salt);
         // foam where the water meets the shore, breaking with the swell, and a little on the crests
         float shore = 1.0 - smoothstep(0.05, 0.55, depth);
         float crest = smoothstep(0.08, 0.16, vSlope.x * vSlope.x + vSlope.y * vSlope.y) * 0.35;
         float pattern = noise(p * 1.3 + vec2(uTime * 0.35, -uTime * 0.2)) * 0.6 + noise(p * 4.1 - uTime * 0.5) * 0.4;
         float foam = clamp((shore * (0.55 + 0.6 * sin(uTime * 1.4 - depth * 9.0)) + crest) * smoothstep(0.35, 0.75, pattern), 0.0, 1.0);
+        foam *= 1.0 - salt * 0.85;   // the pans are shallow everywhere but they are not a shoreline
         foam *= 1.0 - smoothstep(150.0, 400.0, dist);
         col = mix(col, vec3(0.93, 0.96, 0.97) * mix(1.0, 0.15, uNight), foam * 0.85);
         alpha = max(alpha, foam * 0.9);
