@@ -14,10 +14,17 @@ import { ASPHALT, type Surface } from './surface';
  * - Gearbox: automatic, five gears and reverse; up and down shifts by rpm and throttle, a short torque cut while
  *   shifting; a slipping clutch when moving off. Reverse is engaged by holding the brake at a standstill (as in
  *   driving games): then the brake pedal drives backwards and the accelerator brakes.
- * - Brakes: 70/30 front to rear with ABS (no axle locks, the car still steers); the handbrake locks the rear wheels
- *   (the tail slides out). Hill hold at a standstill.
+ * - Handling in the manner of GTA V (CAR_MU and below): sticky tyres whose grip falls off gently past a wide slip
+ *   angle, so a car corners hard and slides progressively; each class its own grip (spec.grip; spec.offroad: the
+ *   off-roaders keep more of it on loose ground); on the throttle with the wheel turned a rear- or four-wheel-driven
+ *   car lets its tail out and holds the slide, lifting brings it back.
+ * - Brakes: 75/25 front to rear with ABS (no axle locks, the car still steers; a car's stop from 100 km/h in about
+ *   30 m); the handbrake locks the rear wheels (the tail slides out, the front wheels given their whole lock).
+ *   Hill hold at a standstill.
  * - Ground: the car sits on the ground under its four wheels (pitch and roll of the slope), gravity pulls it down
- *   hills, it flies off crests and lands; steps higher than 30 cm (kerbs of stairs, walls) stop it.
+ *   hills, it flies off crests and lands; steps higher than 30 cm (kerbs of stairs, walls) stop it. In the air it
+ *   turns on as it left the ramp and the pedals and the wheel tilt it; it lands clean as the ground lies, or hard
+ *   and slower, and is always back on its wheels.
  * - Obstacles: three circles along the car against the world's colliders, with an impulse at the contact point
  *   (a glancing hit turns the car).
  * - The sea: the car floats a moment, the engine drowns, it sinks.
@@ -48,6 +55,10 @@ export interface CarSpec {
   drive?: 'front' | 'rear' | 'all';
   /** four-wheel drive: the share of the torque sent to the rear wheels; 0.5 when not given */
   drive_rear?: number;
+  /** the tyres' grip as a share of a city car's (a race car's more, an off-roader's less); 1 when not given */
+  grip?: number;
+  /** how much of the grip lost on loose ground an off-roader keeps (0..1, OFFROAD of it at most); 0 when not given */
+  offroad?: number;
   /** the share of the weight on the front wheels; 0.6 (engine in front, front-wheel drive) when not given */
   weight_front?: number;
   /** a two-wheeler (assets/src/bikes.py) and what only it has: the lean on its side stand when parked (rad, to the
@@ -86,7 +97,7 @@ const POSE_KEYS = ['x', 'y', 'z', 'yaw', 'slopePitch', 'slopeRoll', 'leanPitch',
 
 export const G = 9.81;
 const H = 1 / 120;              // physics step, s
-const MU = 1.05;                 // tyre grip on dry asphalt
+const MU = 1.05;                 // a two-wheeler's tyre grip on dry asphalt
 const MU_SLIDE = 0.8;            // locked or spinning tyres
 const RHO_CDA = 1.2 * 0.33;      // air density times drag coefficient (times area below)
 const CRR = 0.013;               // rolling resistance
@@ -101,9 +112,29 @@ const MAX_STEER = 0.6;           // wheel lock at a standstill, rad (34 degrees)
 // before, holding a steering key for two seconds spun the car round at any speed from 40 km/h, a slalom at 80 spun it,
 // and braking hard in a bend left it sideways (slip angles of 34 to 80 degrees). Now it turns as hard as its tyres
 // allow and stays pointing where it goes; the handbrake still throws the tail out, and the assists let it come back.
-const TURN_LIMIT = 0.95;         // at speed, full lock is the steering angle of a turn at this many g...
-const PEAK_SLIP = 0.11;          // ...plus about the front tyres' peak slip angle (rad)
+// Then made to feel as GTA V's cars do (its handling files: tyres of about 1.5 to 2 g whose grip peaks at a wide slip
+// angle and falls off only a little past it; strong brakes; a car that turns as soon as it is steered): measured before,
+// a car cornered at 1.05 g at most, stopped from 100 km/h in 37 m, and would not slide under power (2 to 4 degrees).
+const CAR_MU = 1.42;             // a car's tyres on dry asphalt (times spec.grip): it corners at about 1.4 g...
+const SLIP_WIDTH = 0.7;          // ...their grip peaking at a wider slip angle (about 11 degrees, the curve's B times this)
+const BRAKE_G = 1.32;            // a car's brakes (g): from 100 km/h to a stop in about 30 m
+const TURN_LIMIT = 0.9;          // at speed, full lock is the steering angle of a turn at this share of the grip...
+const PEAK_SLIP = 0.14;          // ...plus about the front tyres' peak slip angle (rad)
 const REAR_GRIP = 1.25;          // the rear tyres grip this much more than the front: the car understeers, it does not spin
+const DRIFT = 0.8;               // with the accelerator down and the wheel turned, a rear- or four-wheel-driven car's yaw
+                                 // limiter lets go by this much...
+const POWER_SLIDE = 0.3;         // ...and its rear tyres hold this much less sideways: the tail steps out on the throttle,
+                                 // is held there with the accelerator and the wheel, and comes back when lifting
+const DRIFT_TC = 0.3;            // (and its traction control passes that much less drive then, or the tail would go round)
+const HANDBRAKE_SLIDE = 0.62;    // the rear tyres locked by the handbrake slide at this grip: the tail swings round...
+const AIR_TILT = 2.6;            // in the air, the pedals and the wheel tilt the car this fast (rad/s^2)...
+const AIR_DAMP = 1.2;            // ...against a little damping (1/s)
+const LAND_CLEAN = 0.3;          // landing within this of the ground's slope (rad) keeps the speed
+const STEER_IN = 3.6, STEER_BACK = 5;   // how fast the front wheels turn (rad/s at a standstill), and back
+const HANDBRAKE_LOCK = 0.45;     // ...the front wheels turned up to this much (rad) whatever the speed
+const LOOSE = 1.6;               // a car's grip off asphalt: the surface's (surface.ts) to this power, so that with the
+                                 // stickier tyres dirt and grass are as much slipperier than asphalt as they were
+const OFFROAD = 0.5;             // spec.offroad: this share of the grip lost off asphalt comes back at most
 const ESC = 9;                   // yaw rate beyond what the steering and the tyres ask for, taken out at this rate (1/s)
 const COUNTER = 0.6;             // the front wheels steer into a slide by this much of the body's slip angle...
 const COUNTER_MAX = 0.22;        // ...at most (rad), as a driver's hands would (and a real car's self-aligning wheel)
@@ -175,6 +206,10 @@ export class Car {
   heave = 0;
   /** how fast the body's pitch, roll and heave change (their springs) */
   private pitchV = 0; private rollV = 0; private heaveV = 0;
+  /** in the air: how fast the body pitches (nose up +) and rolls (left side up +), rad/s */
+  private airPitchV = 0; private airRollV = 0;
+  /** the slope's pitch a step before (how fast the nose was rising at the take-off) */
+  private pitchBefore = 0;
   /** what the front and the rear wheels are on (surface.ts) */
   surfF: Surface = ASPHALT; surfR: Surface = ASPHALT;
   /** metres rolled, for the roughness of the ground */
@@ -305,7 +340,12 @@ export class Car {
       this.surfF = world.surface?.(this.x + f[0] * this.a, this.z + f[1] * this.a, this.y) ?? ASPHALT;
       this.surfR = world.surface?.(this.x - f[0] * this.b, this.z - f[1] * this.b, this.y) ?? ASPHALT;
     }
-    const sF = this.surfF, sR = this.surfR, held = (sF.grip + sR.grip) / 2;
+    const sF = this.surfF, sR = this.surfR;
+    // a car's tyres on this ground (an off-roader loses less of its grip on loose ground: spec.offroad), times its own
+    const mu = s.bike ? MU : CAR_MU * (s.grip ?? 1);
+    const on = (x: Surface) => { const g = x.grip ** LOOSE; return g + (1 - g) * OFFROAD * (s.offroad ?? 0); };
+    const onF = s.bike ? sF.grip : on(sF), onR = s.bike ? sR.grip : on(sR);
+    const held = (onF + onR) / 2;
     const rev = this.gear < 0;
     const throttle = this.engine === 'on' ? (rev ? c.brake : c.accel) : 0;
     let brake = rev ? c.accel : c.brake;
@@ -315,7 +355,9 @@ export class Car {
     if (s.bike && speed > 1) lock = Math.min(lock, Math.atan((s.wheelbase * TURN_G * G) / (speed * speed)));
     // a car: no more lock than the tightest turn its tyres hold at this speed, so full lock turns hard and does not
     // slide (the same angle at a standstill: MAX_STEER)
-    else if (!s.bike) lock = Math.min(MAX_STEER, Math.max(0.09, Math.atan((s.wheelbase * TURN_LIMIT * held * G) / Math.max(speed * speed, 1e-3)) + PEAK_SLIP));
+    else if (!s.bike) lock = Math.min(MAX_STEER, Math.max(0.09, Math.atan((s.wheelbase * TURN_LIMIT * mu * held * G) / Math.max(speed * speed, 1e-3)) + PEAK_SLIP));
+    // with the handbrake pulled the rear lets go anyway: the whole lock, to swing the car round
+    if (!s.bike && c.handbrake) lock = Math.max(lock, HANDBRAKE_LOCK);
     // and its front wheels steer into a slide, as the driver's hands would: the body's slip angle past a few degrees
     let counter = 0;
     if (!s.bike && speed > 4 && !this.airborne && !c.handbrake) {
@@ -324,7 +366,8 @@ export class Car {
       counter = Math.max(-COUNTER_MAX, Math.min(COUNTER_MAX, over * COUNTER)) * (this.vx < 0 ? -1 : 1);
     }
     const want = c.steer * lock + counter;
-    const rate = (Math.abs(want) < Math.abs(this.steer) ? 3.2 : 2.0) * (1 / (1 + speed / 30));
+    // the wheels follow the driver's hands quickly (a little slower at speed): the car turns as soon as it is steered
+    const rate = (Math.abs(want) < Math.abs(this.steer) ? STEER_BACK : STEER_IN) / (1 + speed / 45);
     this.steer += Math.max(-rate * H, Math.min(rate * H, want - this.steer));
     // ---- engine and gearbox
     this.limiter = false;
@@ -378,46 +421,57 @@ export class Car {
     const aF = slip(fLat, fLong), aR = slip(rLat, rLong);
     // on loose ground the rear's extra grip fades (gripping less, the tail lets go more readily: a car drifts on a dirt
     // track and does not on asphalt)
-    const gripF = MU * sF.grip * fzF, gripR = MU * sR.grip * fzR * (s.bike ? 1 : 1 + (REAR_GRIP - 1) * sR.grip * sR.grip);
+    const gripF = mu * onF * fzF, gripR = mu * onR * fzR * (s.bike ? 1 : 1 + (REAR_GRIP - 1) * onR * onR);
     // brakes: 70 % front, with ABS (each axle at most 92 % of its grip, so it keeps steering)
-    const total = brake * 1.05 * m * G;
-    let bF = total * 0.7, bR = total * 0.3;
+    const total = brake * (s.bike ? 1.05 : BRAKE_G) * m * G;
+    // (a car's rear brakes a little lighter since the harder braking, held well short of their grip, so that braking
+    // hard in a bend leaves the rear tyres the grip to keep the tail in line)
+    let bF = total * (s.bike ? 0.7 : 0.75), bR = total * (s.bike ? 0.3 : 0.25);
     this.abs = false;
     if (bF > 0.92 * gripF) { bF = 0.92 * gripF; this.abs = speed > 2; }
-    if (bR > 0.92 * gripR) { bR = 0.92 * gripR; this.abs = this.abs || speed > 2; }
+    const rearAbs = s.bike ? 0.92 : 0.75;
+    if (bR > rearAbs * gripR) { bR = rearAbs * gripR; this.abs = this.abs || speed > 2; }
     const sgn = (v: number) => (v > 0 ? 1 : v < 0 ? -1 : 0);
     const fade = (v: number) => Math.min(1, Math.abs(v) / 0.4);        // brakes and rolling fade out at a standstill
     // a car drives its front wheels, a two-wheeler its rear one; a four-wheel-driven car both, split by drive_rear
     const bike = !!s.bike, rwd = bike || s.drive === 'rear', awd = !bike && s.drive === 'all';
     const toRear = rwd ? 1 : awd ? Math.max(0, Math.min(1, s.drive_rear ?? 0.5)) : 0;
     let driveF = drive * (1 - toRear), driveR = drive * toRear;
+    // the throttle slide (DRIFT, POWER_SLIDE): the accelerator past 40 % and the wheel turned, forwards, on the ground
+    const drift = !bike && (rwd || awd) && !rev && speed > 3
+      ? Math.max(0, Math.min(1, (c.accel - 0.4) / 0.5)) * Math.min(1, Math.abs(c.steer) / 0.5) : 0;
+    // (less of it on loose ground, where the tail lets go readily as it is; an off-roader's, made for it, slides on)
+    const loose = 1 - (1 - onR * onR) * (1 - (s.offroad ?? 0));
+    const gripRd = gripR * (1 - POWER_SLIDE * drift * loose), tc = TRACTION - DRIFT_TC * drift;
     // a rear-driven car's traction control: no more drive than its tyres take, so it launches cleanly instead of
     // smoking its tyres for three seconds; near the limit the friction circle still lets the tail step out. A
     // four-wheel-driven car's the same on each axle (its centre differential sends the torque where it grips)
-    if (rwd && !bike && Math.abs(driveR) > TRACTION * gripR) driveR = Math.sign(driveR) * TRACTION * gripR;
+    if (rwd && !bike && Math.abs(driveR) > tc * gripRd) driveR = Math.sign(driveR) * tc * gripRd;
     if (awd) {
       if (Math.abs(driveF) > TRACTION * gripF) driveF = Math.sign(driveF) * TRACTION * gripF;
-      if (Math.abs(driveR) > TRACTION * gripR) driveR = Math.sign(driveR) * TRACTION * gripR;
+      if (Math.abs(driveR) > tc * gripRd) driveR = Math.sign(driveR) * tc * gripRd;
     }
     drive = driveF + driveR;
     let FxF = driveF - (bF * fade(fLong) + (CRR + sF.roll) * fzF) * sgn(fLong);
     // the driven tyres can only pass on so much: past it they spin
     const spinFront = !!driveF && Math.abs(driveF) > gripF * 0.98 && ground;
-    const spinRear = !!driveR && Math.abs(driveR) > gripR * 0.98 && ground;
+    const spinRear = !!driveR && Math.abs(driveR) > gripRd * 0.98 && ground;
     this.spin = spinFront || spinRear;
     if (spinFront) FxF = sgn(driveF) * MU_SLIDE * sF.grip * fzF - (bF * fade(fLong)) * sgn(fLong);
-    let FyF = -gripF * lateralShare(aF, sF.B);
+    const wide = s.bike ? 1 : SLIP_WIDTH;
+    let FyF = -gripF * lateralShare(aF, sF.B * wide);
     if (FxF * FxF + FyF * FyF > gripF * gripF) FyF = sgn(FyF) * Math.sqrt(Math.max(0, gripF * gripF - FxF * FxF));
     let FxR: number, FyR: number;
     const rearSpeed = Math.hypot(rLong, rLat);
     if (c.handbrake && rearSpeed > 0.3) {                  // locked rear wheels slide against their motion
-      FxR = (-MU_SLIDE * sR.grip * fzR * rLong) / rearSpeed; FyR = (-MU_SLIDE * sR.grip * fzR * rLat) / rearSpeed;
+      const slide = (s.bike ? MU_SLIDE : HANDBRAKE_SLIDE) * onR * fzR;
+      FxR = (-slide * rLong) / rearSpeed; FyR = (-slide * rLat) / rearSpeed;
     } else {
       if (c.handbrake) bR = Math.max(bR, 0.9 * gripR);
       FxR = driveR - (bR * fade(rLong) + (CRR + sR.roll) * fzR) * sgn(rLong);
       if (spinRear) FxR = sgn(driveR) * MU_SLIDE * sR.grip * fzR - (bR * fade(rLong)) * sgn(rLong);
-      FyR = -gripR * lateralShare(aR, sR.B + 1);
-      if (FxR * FxR + FyR * FyR > gripR * gripR) FyR = sgn(FyR) * Math.sqrt(Math.max(0, gripR * gripR - FxR * FxR));
+      FyR = -gripRd * lateralShare(aR, (sR.B + 1) * wide);
+      if (FxR * FxR + FyR * FyR > gripRd * gripRd) FyR = sgn(FyR) * Math.sqrt(Math.max(0, gripRd * gripRd - FxR * FxR));
     }
     if (!ground) { FxF = FyF = FxR = FyR = 0; }
     // ---- forces on the body
@@ -439,10 +493,10 @@ export class Car {
     // stability (a car, on the ground, the handbrake off): a yaw rate beyond what the steering asks, and beyond what the
     // tyres can hold at this speed, is taken out (the spin that braking in a bend or a quick flick started)
     if (!s.bike && ground && !c.handbrake && speed > 3) {
-      const ask = (this.vx * Math.tan(this.steer)) / s.wheelbase, most = (MU * held * G) / speed;
+      const ask = (this.vx * Math.tan(this.steer)) / s.wheelbase, most = (mu * held * G) / speed;
       const target = Math.max(-most, Math.min(most, ask));
       const excess = this.r - target;
-      if (excess * this.r > 0) this.r -= excess * Math.min(1, H * ESC * held * held * (s.drive === 'rear' ? ESC_RWD : 1));
+      if (excess * this.r > 0) this.r -= excess * Math.min(1, H * ESC * held * held * (s.drive === 'rear' ? ESC_RWD : 1) * (1 - DRIFT * drift));
     }
     this.ax += (axb - this.ax) * Math.min(1, H * 12);
     this.ay += (ayb - this.ay) * Math.min(1, H * 12);
@@ -477,16 +531,28 @@ export class Car {
     if (this.airborne) {
       this.vUp -= G * H;
       this.y += this.vUp * H;
+      // in the air the body keeps turning as it left the ramp, and the driver tilts it (as in GTA): the accelerator
+      // dips the nose, the brake lifts it, the wheel rolls it; a car not a two-wheeler
+      if (!s.bike) {
+        this.airPitchV += ((c.brake - c.accel) * AIR_TILT - this.airPitchV * AIR_DAMP) * H;
+        this.airRollV += (-c.steer * AIR_TILT - this.airRollV * AIR_DAMP) * H;
+        this.slopePitch = Math.max(-1.2, Math.min(1.2, this.slopePitch + this.airPitchV * H));
+        this.slopeRoll = Math.max(-1.2, Math.min(1.2, this.slopeRoll + this.airRollV * H));
+      }
       if (this.y <= target) {
         if (this.vUp < -2.5) { this.impact = -this.vUp; this.impactT = 0; this.impactAt = this.centre(); }
         this.heaveV += this.vUp * 0.5;                     // the springs take the landing: the body sinks, comes back
         this.y = target; this.vUp = 0; this.airborne = false;
+        if (!s.bike) this.land(g);
       }
     } else {
       const free = this.y + this.vUp * H - 0.5 * G * H * H;
       if (free > target + 0.04 && this.vUp > 0.5) {         // the ground fell away faster than gravity: off a crest
         this.airborne = true;
         this.y = free; this.vUp -= G * H;
+        // turning as the ramp turned it: a kicker throws the nose up, a crest lets it fall
+        this.airPitchV = Math.max(-1.5, Math.min(1.5, (this.slopePitch - this.pitchBefore) / H));
+        this.airRollV = 0;
       } else {
         const was = this.vUp;
         this.vUp += ((target - prevGround) / H - this.vUp) * 0.5;
@@ -496,7 +562,8 @@ export class Car {
       }
     }
     this.wheelGround = g;
-    this.slope(g);
+    this.pitchBefore = this.slopePitch;
+    if (!this.airborne || s.bike) this.slope(g);
     // ---- the sea
     const sea = world.sea?.(this.x, this.z);
     if (sea !== undefined && target < sea - 0.3) {
@@ -524,8 +591,11 @@ export class Car {
     // settling of a body with weight (pitch about 1.4 Hz, roll 1.3, heave 1.9, under-damped), where it used to follow
     // the accelerations stiffly; a two-wheeler's roll is its lean
     const spring = (x: number, v: number, to: number, w: number, z: number) => v + (w * w * (to - x) - 2 * z * w * v) * H;
-    this.pitchV = spring(this.leanPitch, this.pitchV, Math.max(-0.07, Math.min(0.07, this.ax * 0.008)), 9, 0.45);
-    this.rollV = spring(this.leanRoll, this.rollV, bike ? 0 : Math.max(-0.09, Math.min(0.09, -this.ay * 0.0085)), 8, 0.4);
+    // (and more of it since the GTA-style tuning, its harder braking and cornering shown: softer springs, a tall car
+    // rolling more than a low one)
+    const tall = Math.max(0.6, Math.min(1.5, 0.6 + (s.H - 1.1) * 1.2));
+    this.pitchV = spring(this.leanPitch, this.pitchV, Math.max(-0.085, Math.min(0.085, this.ax * 0.0075)), 7.5, 0.45);
+    this.rollV = spring(this.leanRoll, this.rollV, bike ? 0 : Math.max(-0.12, Math.min(0.12, -this.ay * 0.0085 * tall)), 6.8, 0.4);
     // rough ground (surface.ts): the wheels follow its bumps, about every metre and a half, more with speed
     this.odo += Math.abs(this.vx) * H;
     const rough = ground ? Math.max(sF.bump, sR.bump) * Math.min(3, Math.abs(this.vx) / 10) : 0;
@@ -533,9 +603,29 @@ export class Car {
     this.heaveV = spring(this.heave, this.heaveV, bumpY, 12, 0.45);
     if (!bike) this.rollV += (bumpR - bumpY) * 0.6 * 8 * 8 * H;
     this.leanPitch += this.pitchV * H; this.leanRoll += this.rollV * H; this.heave += this.heaveV * H;
-    this.leanPitch = Math.max(-0.09, Math.min(0.09, this.leanPitch));
-    this.leanRoll = Math.max(-0.11, Math.min(0.11, this.leanRoll));
+    this.leanPitch = Math.max(-0.1, Math.min(0.1, this.leanPitch));
+    this.leanRoll = Math.max(-0.13, Math.min(0.13, this.leanRoll));
     if (Math.abs(this.heave) > 0.09) { this.heave = Math.sign(this.heave) * 0.09; this.heaveV *= -0.3; }
+  }
+
+  /**
+   * Down on the wheels after a jump: the body takes the ground's slope. Landing about as the ground lies (within
+   * LAND_CLEAN), it keeps its speed and only rocks on its springs; landing on its nose, its tail or a side, it loses
+   * speed the worse it was and rocks hard, and stands on its wheels again (a car here never ends on its roof).
+   */
+  private land(g: number[]) {
+    const pitch = this.slopePitch, roll = this.slopeRoll;
+    this.slope(g);
+    const off = Math.hypot(pitch - this.slopePitch, roll - this.slopeRoll);
+    // the body rocks on: what it was tilted by, into its springs (they keep it in bounds)
+    this.pitchV += (pitch - this.slopePitch) * 6;
+    this.rollV += (roll - this.slopeRoll) * 6;
+    if (off > LAND_CLEAN) {
+      const keep = Math.max(0.35, 1 - (off - LAND_CLEAN) * 0.9), lost = Math.hypot(this.vx, this.vy) * (1 - keep);
+      this.vx *= keep; this.vy *= keep; this.r *= keep;
+      if (lost > 1.2 && (lost > this.impact || this.impactT > 0.3)) { this.impact = lost; this.impactT = 0; this.impactAt = this.centre(); }
+    }
+    this.airPitchV = 0; this.airRollV = 0;
   }
 
   /** impulse at a contact point with normal (nx, nz) (world, pointing out of the obstacle) */

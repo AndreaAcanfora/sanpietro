@@ -512,6 +512,8 @@
   ],
   "final": 3.833,
   "redline": 6000,
+  "grip": 0.97,
+  "offroad": 0.2,
   "wheels": {
    "wheel_fl": [
     -0.76,
@@ -882,6 +884,7 @@
   "cylinders": 6,
   "drive": "rear",
   "weight_front": 0.5,
+  "grip": 1.1,
   "wheels": {
    "wheel_fl": [
     -0.7675,
@@ -983,6 +986,8 @@
   "drive": "all",
   "drive_rear": 0.5,
   "weight_front": 0.6,
+  "grip": 0.95,
+  "offroad": 0.45,
   "wheels": {
    "wheel_fl": [
     -0.6275,
@@ -1085,6 +1090,8 @@
   "drive": "all",
   "drive_rear": 0.5,
   "weight_front": 0.55,
+  "grip": 0.9,
+  "offroad": 0.6,
   "wheels": {
    "wheel_fl": [
     -0.7375,
@@ -1188,6 +1195,7 @@
   "cylinders": 8,
   "drive": "rear",
   "weight_front": 0.42,
+  "grip": 1.2,
   "wheels": {
    "wheel_fl": [
     -0.795,
@@ -1289,6 +1297,8 @@
   "drive": "all",
   "drive_rear": 0.56,
   "weight_front": 0.6,
+  "grip": 1.08,
+  "offroad": 0.6,
   "wheels": {
    "wheel_fl": [
     -0.7075,

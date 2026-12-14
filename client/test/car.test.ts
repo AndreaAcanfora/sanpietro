@@ -60,15 +60,15 @@ describe('driving on the flat', () => {
     expect(car.kmh).toBeLessThan(190);
   });
 
-  it('brakes from 100 km/h to a stop in 36 to 50 m, straight, the ABS working', () => {
+  it('brakes from 100 km/h to a stop in 26 to 36 m (as hard as GTA\'s cars), straight, the ABS working', () => {
     const car = running();
     run(car, go({ accel: 1 }), flat, () => car.kmh >= 100);
     const x0 = car.x, z0 = car.z, yaw = car.yaw;
     let abs = false;
     run(car, go({ brake: 1 }), flat, () => { abs ||= car.abs; return car.kmh < 0.5; });
     const d = Math.hypot(car.x - x0, car.z - z0);
-    expect(d).toBeGreaterThan(36);
-    expect(d).toBeLessThan(50);
+    expect(d).toBeGreaterThan(26);
+    expect(d).toBeLessThan(36);
     expect(abs).toBe(true);
     expect(Math.abs(car.yaw - yaw)).toBeLessThan(0.02);
   });
@@ -290,8 +290,8 @@ describe('drawing between the steps', () => {
 });
 
 describe('handling made to be driven', () => {
-  // a steering key: to full lock in about a third of a second, back a little faster (drive.ts controls)
-  const key = (cur: number, want: number, dt: number) => { const r = want === 0 ? 5 : 3.2; return cur + Math.max(-dt * r, Math.min(dt * r, want - cur)); };
+  // a steering key: to full lock in under a quarter of a second, back faster (drive.ts controls)
+  const key = (cur: number, want: number, dt: number) => { const r = want === 0 ? 7 : 4.5; return cur + Math.max(-dt * r, Math.min(dt * r, want - cur)); };
   const slip = (c: Car) => Math.abs(Math.atan2(c.vy, Math.max(0.1, Math.abs(c.vx))));
 
   it('holding a steering key at any speed turns as hard as the tyres allow and does not spin', () => {
@@ -300,8 +300,8 @@ describe('handling made to be driven', () => {
       run(car, go({ accel: 1 }), flat, () => car.kmh >= kmh);
       let s = 0, most = 0, g = 0;
       for (let i = 0; i < 120; i++) { s = key(s, 1, 1 / 60); car.update(1 / 60, go({ accel: 0.5, steer: s }), flat); most = Math.max(most, slip(car)); g = Math.max(g, Math.abs(car.ay) / 9.81); }
-      expect(most, `${kmh} km/h`).toBeLessThan(0.12);           // it was 34 to 68 degrees: round it went
-      expect(g, `${kmh} km/h`).toBeGreaterThan(0.85);           // and it turns hard
+      expect(most, `${kmh} km/h`).toBeLessThan(0.16);           // it was 34 to 68 degrees: round it went
+      expect(g, `${kmh} km/h`).toBeGreaterThan(1.3);            // and it turns hard (GTA's cars: 1.05 g before)
       for (let i = 0; i < 60; i++) { s = key(s, 0, 1 / 60); car.update(1 / 60, go({ accel: 0.5, steer: s }), flat); }
       expect(Math.abs(car.r), `${kmh} km/h`).toBeLessThan(0.05);  // straight again within a second of letting go
     }
@@ -368,8 +368,8 @@ describe('the race coupé', () => {
     run(car, go({ accel: 1 }), flat, () => car.kmh >= 40);
     let s = 0, most = 0;
     for (let i = 0; i < 150; i++) { s = Math.min(1, s + 3.2 / 60); car.update(1 / 60, go({ accel: 1, steer: s }), flat); most = Math.max(most, Math.abs(Math.atan2(car.vy, Math.max(0.1, Math.abs(car.vx))))); }
-    expect(most).toBeGreaterThan(0.05);                        // the tail steps out on the throttle...
-    expect(most).toBeLessThan(0.3);                            // ...and the car does not spin
+    expect(most).toBeGreaterThan(0.25);                        // the tail steps out on the throttle (a drift)...
+    expect(most).toBeLessThan(0.75);                           // ...and the car does not spin
     for (let i = 0; i < 120; i++) { s = Math.max(0, s - 5 / 60); car.update(1 / 60, go({ accel: 0.5, steer: s }), flat); }
     expect(Math.abs(car.r)).toBeLessThan(0.08);
   });
@@ -424,5 +424,83 @@ describe('four-wheel drive', () => {
     let s = 0, most = 0;
     for (let i = 0; i < 120; i++) { s = Math.min(1, s + 3.2 / 60); car.update(1 / 60, go({ accel: 0.5, steer: s }), flat); most = Math.max(most, Math.abs(Math.atan2(car.vy, Math.max(0.1, car.vx)))); }
     expect(most).toBeLessThan(0.15);
+  });
+});
+
+describe('driven as GTA V\'s cars are', () => {
+  const dirt = SURFACES.find((x) => x.kind === 'dirt')!;
+  const onDirt: CarWorld = { ground: () => 0, surface: () => dirt };
+  const slip = (c: Car) => Math.abs(Math.atan2(c.vy, Math.max(0.1, Math.abs(c.vx))));
+  /** the most lateral g holding full lock from `kmh`, the accelerator at `accel` */
+  const corner = (kind: string, kmh: number, world = flat, accel = 0.6) => {
+    const car = running(kind, world);
+    run(car, go({ accel: 1 }), world, () => car.kmh >= kmh);
+    let s = 0, g = 0, most = 0;
+    for (let i = 0; i < 150; i++) { s = Math.min(1, s + 3.2 / 60); car.update(1 / 60, go({ accel, steer: s }), world); g = Math.max(g, Math.abs(car.ay) / 9.81); most = Math.max(most, slip(car)); }
+    return { g, most, car };
+  };
+
+  it('each class has its grip: the supercar sticks hardest, the off-roader least on asphalt and best on dirt', () => {
+    const asphalt = (k: string) => corner(k, 90).g;
+    expect(asphalt('tonda')).toBeGreaterThan(1.35);
+    expect(asphalt('supercar')).toBeGreaterThan(asphalt('tonda') + 0.1);
+    expect(asphalt('fuoristrada')).toBeLessThan(asphalt('tonda') - 0.08);
+    // dirt takes a good part of the grip (more than it did when asphalt held 1.05 g)...
+    expect(corner('tonda', 60, onDirt).g).toBeLessThan(0.85);
+    // ...less of an off-roader's
+    expect(corner('fuoristrada', 60, onDirt).g / asphalt('fuoristrada')).toBeGreaterThan(corner('tonda', 60, onDirt).g / asphalt('tonda'));
+  });
+
+  it('on the throttle with the wheel turned the tail steps out of a rear-driven car, and a front-driven one does not', () => {
+    expect(corner('sportiva', 40, flat, 1).most).toBeGreaterThan(0.25);
+    expect(corner('tonda', 40, flat, 1).most).toBeLessThan(0.12);
+    // the rally hatch slides on dirt, and is held there
+    const r = corner('rally', 60, onDirt, 0.8);
+    expect(r.most).toBeGreaterThan(0.15);
+    expect(r.most).toBeLessThan(0.6);
+    expect(r.g).toBeGreaterThan(0.8);
+    // lifting off, it is straight again within a second
+    let s = 1;
+    for (let i = 0; i < 60; i++) { s = Math.max(0, s - 5 / 60); r.car.update(1 / 60, go({ accel: 0.3, steer: s }), onDirt); }
+    expect(slip(r.car)).toBeLessThan(0.08);
+  });
+
+  it('the front wheels follow the wheel quickly, and the handbrake gives them the whole lock to swing the car round', () => {
+    const car = running();
+    run(car, go({ accel: 1 }), flat, () => car.kmh >= 60);
+    car.update(0.15, go({ accel: 0.5, steer: 1 }), flat);
+    expect(car.steer).toBeGreaterThan(0.2);                      // a quarter of a radian in 0.15 s at 60 km/h
+    const h = running();
+    run(h, go({ accel: 1 }), flat, () => h.kmh >= 60);
+    run(h, go({ steer: 1, handbrake: true }), flat, () => false, 0.5);
+    expect(h.steer).toBeGreaterThan(0.4);
+  });
+
+  it('in the air the pedals tilt the car, and it lands clean as the ground lies, or hard and slower when not', () => {
+    // a kicker: flat, a 20 % ramp for 10 m, then a drop of 4 m onto the flat
+    const kick: CarWorld = { ground: (_x, z) => (z > -40 ? 0 : z > -50 ? (-40 - z) * 0.2 : -2) };
+    const jump = (c: Partial<Controls>) => {
+      const car = running('tonda', kick);
+      car.place(0, 200, 0, kick);                                  // 240 m of run-up
+      run(car, go({ accel: 1 }), kick, () => car.kmh >= 70);
+      run(car, go({ accel: 1 }), kick, () => car.airborne, 10);
+      let most = car.slopePitch, least = car.slopePitch;
+      run(car, go(c), kick, () => { most = Math.max(most, car.slopePitch); least = Math.min(least, car.slopePitch); return !car.airborne; }, 10);
+      return { car, most, least, kmh: car.kmh };
+    };
+    const up = jump({ brake: 1 }), down = jump({ accel: 1 });
+    expect(up.most).toBeGreaterThan(down.most + 0.2);            // the brake lifts the nose, the accelerator dips it
+    expect(down.least).toBeLessThan(up.least - 0.2);
+    // let go, it lands about level on the flat and keeps its speed; nose up as far as it went, it lands hard and slower
+    const level = jump({});
+    expect(Math.abs(level.car.slopePitch)).toBeLessThan(0.01);   // on its wheels again either way
+    expect(Math.abs(up.car.slopePitch)).toBeLessThan(0.01);
+    expect(up.kmh).toBeLessThan(level.kmh - 8);
+  });
+
+  it('the body leans with its weight: a tall car rolls more than a low one in the same turn', () => {
+    const roll = (k: string) => { const c = corner(k, 60).car; return Math.abs(c.leanRoll); };
+    expect(roll('fuoristrada')).toBeGreaterThan(roll('supercar') * 1.3);
+    expect(roll('tonda')).toBeGreaterThan(0.06);
   });
 });
