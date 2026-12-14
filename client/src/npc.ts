@@ -100,7 +100,9 @@ export class Npcs {
 }
 
 import { EMOTES } from './anims';
-import { MuseBrain, NPC_PERSONAS, type MuseCommand, type NpcPersona } from './musenpc';
+import { MuseBrain, NPC_PERSONAS, type MuseCommand, type NpcPersona, type NpcVehicle } from './musenpc';
+import { carClass, makeModel, STILL, type VehicleModel } from './car/model';
+import { Gozzo } from './boat';
 import { NavGraph, type NavData } from './nav';
 import { loadJSON } from './world';
 
@@ -128,6 +130,9 @@ export class MuseNpc {
   private model?: THREE.Object3D;
   private bar: THREE.Sprite;
   private barDrawn = -1;
+  /** her ride (musenpc.ts trips): a real scooter/car model or a gozzo, loaded on first use */
+  private rides = new Map<NpcVehicle, { root: THREE.Object3D; model?: VehicleModel; boat?: Gozzo }>();
+  private spin = 0;
   constructor(private groundAt: (x: number, z: number) => number, readonly persona: NpcPersona = NPC_PERSONAS[0],
     private collide?: (x: number, z: number, px: number, pz: number) => [number, number]) {
     this.brain = new MuseBrain(persona.route, persona.start);
@@ -154,12 +159,58 @@ export class MuseNpc {
     }).catch((e) => console.warn('npc', persona.id, e));
     this.place();
   }
-  get spot() { return { x: this.brain.x, y: this.groundAt(this.brain.x, this.brain.z) + this.brain.alt, z: this.brain.z, heading: this.brain.heading }; }
+  get spot() {
+    const y = this.brain.seated && this.brain.vehicle === 'boat' ? 1.02
+      : this.groundAt(this.brain.x, this.brain.z) + this.brain.alt;
+    return { x: this.brain.x, y, z: this.brain.z, heading: this.brain.heading };
+  }
   command(cmd: MuseCommand, me: { x: number; z: number }) { this.brain.command(cmd, me); this.place(); }
+  private ride(kind: NpcVehicle) {
+    let r = this.rides.get(kind);
+    if (r) return r;
+    r = { root: new THREE.Group() };
+    this.rides.set(kind, r);
+    this.root.add(r.root);
+    if (kind === 'boat') {
+      r.boat = new Gozzo({ x: 0, z: 0, yaw: 0 }, 1.45, `npc-boat:${this.persona.id}`);
+      r.root.add(r.boat.group);
+    } else {
+      const colours: Record<string, string> = { lisanna: '#b03030', valeria: '#e8e4da', elena: '#2a5a8a', sara: '#3a7a4a' };
+      carClass(kind === 'scooter' ? 'scooter' : 'utilitaria')
+        .then((cls) => { r!.model = makeModel(cls, colours[this.persona.id] ?? '#888888', { value: 0 }); r!.root.add(r!.model.root); })
+        .catch((e) => console.warn('npc ride', kind, e));
+    }
+    return r;
+  }
   private place() {
-    const s = this.spot;
+    const s = this.spot, b = this.brain;
     this.root.position.set(s.x, s.y, s.z);
-    if (this.model) this.model.rotation.y = this.brain.heading + Math.PI;
+    if (this.model) {
+      this.model.rotation.y = b.heading + Math.PI;
+      // seated: on the scooter saddle / car seat / at the gozzo helm, not standing through it
+      const seat: [number, number, number] = !b.seated ? [0, 0, 0]
+        : b.vehicle === 'boat' ? [0.75, 0.35, 0.55]
+        : b.vehicle === 'scooter' ? [0, 0.18, 0.15]
+        : (this.rides.get('car')?.model?.spec.seat ?? [-0.38, 0.1, 0.2]);
+      const fx = -Math.sin(b.heading), fz = -Math.cos(b.heading), rx = Math.cos(b.heading), rz = -Math.sin(b.heading);
+      this.model.position.set(rx * seat[0] - fx * seat[2], seat[1], rz * seat[0] - fz * seat[2]);
+    }
+    for (const [kind, r] of this.rides) r.root.visible = b.vehicle === kind;
+    if (b.vehicle) {
+      const r = this.ride(b.vehicle);
+      r.root.visible = true;
+      const dx = b.vehicleX - b.x, dz = b.vehicleZ - b.z, rel = b.vehicleHeading - b.heading;
+      if (r.boat) {
+        r.boat.group.position.set(dx, -s.y, dz);
+        r.boat.group.rotation.y = rel;
+        if (r.boat.wake) (r.boat.wake.material as THREE.MeshBasicMaterial).opacity = Math.min(0.5, b.speed * 0.12);
+        if (r.boat.wheel) r.boat.wheel.rotation.z += b.speed * 0.01;
+      } else if (r.model) {
+        this.spin += b.speed * 0.016 / Math.max(0.2, r.model.spec.wheel_radius);
+        r.model.place(dx, this.groundAt(b.vehicleX, b.vehicleZ) - s.y, dz, rel);
+        r.model.look({ ...STILL, spinF: this.spin, spinR: this.spin, stand: b.seated ? 0 : 1, lean: b.seated ? 0 : 1 });
+      }
+    }
   }
   update(dt: number, px: number, pz: number, active: boolean, prey: { x: number; z: number } | null = null) {
     this.root.visible = active;
@@ -170,7 +221,9 @@ export class MuseNpc {
     const d = Math.hypot(this.brain.x - px, this.brain.z - pz);
     if (d < 220 && this.anim) {
       this.anim.setEmote(this.brain.emote ? EMOTES[this.brain.emote === 'sit' ? 'sitGround' : this.brain.emote] : null, this.brain.emoteSeq);
-      this.anim.update(dt, this.brain.speed, this.brain.alt > 0.5 ? Mode.Air : Mode.Ground, this.brain.fly ? 1 : 0);
+      this.anim.car = this.brain.seated && this.brain.vehicle !== 'boat'
+        ? { clip: this.brain.vehicle === 'scooter' ? 'scooter_ride' : 'car_sit', t: this.brain.speed > 0.5 ? 1 : 0.15 } : null;
+      this.anim.update(dt, this.brain.seated ? 0 : this.brain.speed, this.brain.alt > 0.5 ? Mode.Air : Mode.Ground, this.brain.fly ? 1 : 0);
     }
   }
 }

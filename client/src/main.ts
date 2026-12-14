@@ -1514,7 +1514,7 @@ async function main() {
         }
       }
     }
-    for (const c of companions) { const s = c.spot; terrain.colliders.set(`npc:${c.persona.id}`, [{ x: s.x, z: s.z, r: 0.35, top: s.y + 1.8 }]); }
+    for (const c of companions) { const s = c.spot; terrain.colliders.set(`npc:${c.persona.id}`, [{ x: c.brain.vehicle ? c.brain.vehicleX : s.x, z: c.brain.vehicle ? c.brain.vehicleZ : s.z, r: c.brain.vehicle === 'boat' ? 2.2 : c.brain.vehicle === 'car' ? 1.6 : c.brain.vehicle ? 0.8 : 0.35, top: s.y + 1.8 }]); }
     race.update(dt);
     voice?.update(dt);
     poseT += dt;

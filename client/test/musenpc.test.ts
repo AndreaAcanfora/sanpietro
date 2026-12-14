@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addressedToMuse, addressedToNpc, MuseBrain, NPC_PERSONAS, parseMuseCommand } from '../src/musenpc';
+import { addressedToMuse, addressedToNpc, MuseBrain, NPC_PERSONAS, NPC_TRIPS, parseMuseCommand, type NpcVehicle } from '../src/musenpc';
 describe('Muse NPC commands', () => {
   it('recognises being addressed', () => {
     expect(addressedToMuse('Muse seguimi')).toBe('seguimi');
@@ -41,6 +41,9 @@ describe('Muse NPC commands', () => {
     expect(parseMuseCommand('sparami')).toMatchObject({ k: 'hunt', target: '__self__' });
     expect(parseMuseCommand('combatti con me')).toMatchObject({ k: 'hunt', target: '__self__' });
     expect(parseMuseCommand('lascia stare')).toEqual({ k: 'stop' });
+    expect(parseMuseCommand('prendi lo scooter')).toEqual({ k: 'trip', vehicle: 'scooter' });
+    expect(parseMuseCommand('fai un giro in macchina')).toEqual({ k: 'trip', vehicle: 'car' });
+    expect(parseMuseCommand('prendi la barca')).toEqual({ k: 'trip', vehicle: 'boat' });
   });
   it('wanders, follows and teleports', () => {
     const b = new MuseBrain(); const x0 = b.x;
@@ -92,5 +95,36 @@ describe('Muse NPC commands', () => {
     expect(b.speed).toBe(0);   // in shooting range, facing the prey
     b.command({ k: 'stop' }, { x: 0, z: 0 });
     expect(b.mode).toBe('stop'); expect(b.prey).toBe('');
+  });
+  it('takes a scooter, a car and a boat for a loop, parks and walks again', () => {
+    for (const vehicle of ['scooter', 'car', 'boat'] as NpcVehicle[]) {
+      const b = new MuseBrain();
+      b.command({ k: 'trip', vehicle }, { x: 3404, z: -628 });
+      const phases = new Set<string>(); let maxSpeed = 0, rode = 0, px = b.x, pz = b.z;
+      for (let i = 0; i < 6000 && b.vehicle; i++) {
+        b.step(0.1, null);
+        if (b.tripPhase) phases.add(b.tripPhase);
+        maxSpeed = Math.max(maxSpeed, b.speed);
+        if (b.tripPhase === 'ride') rode += Math.hypot(b.x - px, b.z - pz);
+        px = b.x; pz = b.z;
+      }
+      expect([...phases]).toEqual(expect.arrayContaining(['board', 'mount', 'ride', 'dismount']));
+      expect(rode).toBeGreaterThan(150);                       // a real loop, not a shuffle
+      expect(maxSpeed).toBeLessThanOrEqual(NPC_TRIPS[vehicle].pace + 0.01);   // ordinary town speed
+      expect(b.vehicle).toBeNull(); expect(b.mode).toBe('wander');            // parked, back on foot
+      expect(Math.hypot(b.x - NPC_TRIPS[vehicle].board[0], b.z - NPC_TRIPS[vehicle].board[1])).toBeLessThan(4);
+    }
+  });
+  it('goes for a ride on its own now and then, and a command interrupts it safely', () => {
+    const b = new MuseBrain(NPC_PERSONAS[0].route, NPC_PERSONAS[0].start);
+    let rode = false;
+    for (let i = 0; i < 3000 && !rode; i++) { b.step(0.1, null); rode = b.tripPhase === 'ride'; }
+    expect(rode).toBe(true);
+    const boat = new MuseBrain();
+    boat.command({ k: 'trip', vehicle: 'boat' }, { x: 3404, z: -628 });
+    for (let i = 0; i < 3000 && boat.tripPhase !== 'ride'; i++) boat.step(0.1, null);
+    boat.command({ k: 'follow' }, { x: 3404, z: -628 });
+    expect(boat.vehicle).toBeNull();
+    expect(Math.hypot(boat.x - NPC_TRIPS.boat.board[0], boat.z - NPC_TRIPS.boat.board[1])).toBeLessThan(1);   // ashore, not left swimming
   });
 });
