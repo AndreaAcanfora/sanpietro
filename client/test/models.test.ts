@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Decks } from '../src/decks';
 import * as THREE from 'three';
-import { distantCopy, modelLights, modelShapes, plainMaterial, publishedModels, tileModelTextures, type PlacedModel } from '../src/models';
+import { distantCopy, modelLights, modelShapes, modelTreeClears, plainMaterial, publishedModels, tileModelTextures, type PlacedModel } from '../src/models';
 import { raiseAt } from '../src/terrain';
 
 const base: PlacedModel = { slug: 't', name: 't', x: 100, z: 200, y: 10, yaw: 0, scale: 1, author: 'a', license: 'CC0' };
@@ -156,5 +156,22 @@ describe('distant copies of the models', () => {
     const one = new THREE.Group();
     one.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ map: new THREE.Texture() })));
     expect(await distantCopy(one)).toBeUndefined();
+  });
+});
+
+describe('modelTreeClears', () => {
+  const base = { slug: 's', name: 'n', x: 100, z: -200, y: 1, yaw: 0, scale: 1, author: 'a', license: 'CC0' };
+
+  it('keeps the single radius around the origin', () => {
+    expect(modelTreeClears({ ...base, clear_trees: 12 })).toEqual([{ x: 100, z: -200, r: 12 }]);
+    expect(modelTreeClears(base)).toEqual([]);
+  });
+
+  it('places one circle per listed tree in the model frame, rotated with the model', () => {
+    // yaw pi/2: the model's +x points north (-z), its +z east (+x)
+    const m: PlacedModel = { ...base, yaw: Math.PI / 2, clear_trees: [[10, 0, 3], [0, 4, 2]] };
+    const [a, b] = modelTreeClears(m);
+    expect(a.x).toBeCloseTo(100); expect(a.z).toBeCloseTo(-210); expect(a.r).toBe(3);
+    expect(b.x).toBeCloseTo(104); expect(b.z).toBeCloseTo(-200); expect(b.r).toBe(2);
   });
 });
