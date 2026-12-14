@@ -14,6 +14,7 @@ import type { DrivePadInput } from '../gamepad';
 import { BIKE_STEP_TIME, rider, STEP, stepsIn, stepsOut, stepTime, type CarPose, type LeftCar, type Side, type Step } from './steal';
 import { RACE_CARS } from '../races';
 import { carShot, PANE_BIT, type CarShot } from './glass';
+import { crashDamage, mergeDamage, cleanDamage, powerFactor, shotDamage, zoneAt } from './damage';
 import { BOARD_DIST, capacity, exitPoint, passengerClip, passengerEye, passengerRoot, type BoardRefusal, type RidePose, type Seat } from './seats';
 
 export interface DriveDeps {
@@ -41,6 +42,8 @@ export interface DriveDeps {
   online?: () => boolean;
   /** a crash (strength 0..1): the gamepad/wheel vibrates, if the player left it on (gamepad.ts) */
   onBump?: (strength: number) => void;
+  /** the car we are in burnt through and exploded (inside: we were seated in it): the blast, told to the server */
+  onExplode?: (id: string, at: { x: number; y: number; z: number }, inside: boolean) => void;
   /** R while driving: back on the race's route (mission.ts) */
   onRespawnKey?: () => void;
   /** navigator autopilot: given the driver's own controls, returns the controls to use instead
@@ -255,7 +258,8 @@ export class Driving {
       if (d < bd) { bd = d; best = { car: c, at }; }
     }
     if (!best) return false;
-    this.begin(best.car, { ...best.at, broken: best.car !== own, hot: true }, 'l');
+    this.begin(best.car, { ...best.at, broken: best.car !== own, hot: true, dm: undefined, glass: best.car !== own ? 1 : 0 }, 'l');
+    this.model?.setDamage(undefined); this.glass = best.car !== own ? 1 : 0; if (this.model) this.model.smashed = this.glass;   // a race starts in a whole car
     this.queue = [STEP.drive];
     this.next();
     return this.teleport(x, z, yaw);
@@ -505,6 +509,10 @@ export class Driving {
     this.broken = at.broken || bike; this.hot = at.hot; this.way = side;
     this.glass = bike ? 0 : (at.glass ?? (at.broken ? 1 : 0));   // panes shot before stay broken (glass.ts)
     this.model.smashed = this.glass;
+    if (!bike) {   // the bends and smoke left on it stay (damage.ts), never less than the model carries
+      const dm = mergeDamage(cleanDamage(at.dm), this.model.damage.hp < 100 || this.model.damage.stage ? this.model.damage : undefined);
+      if (dm) this.model.setDamage(dm);
+    }
     this.car = new Car(cls.spec);
     this.car.place(at.x, at.z, at.yaw, world);
     this.car.engine = 'off';
@@ -590,9 +598,9 @@ export class Driving {
     const { fleet, player, character } = this.d;
     const car = this.car!, m = this.model!, c = this.parked!;
     const [x, z] = car.centre();
-    const moved: Moved = { x, y: car.y, z, yaw: car.yaw, broken: this.broken, hot: this.hot, glass: this.glass };
+    const moved: Moved = { x, y: car.y, z, yaw: car.yaw, broken: this.broken, hot: this.hot, glass: this.glass, dm: m.damageCode };
     fleet.leave(c.id, moved, m);
-    this.d.left?.({ id: c.id, x: +x.toFixed(2), y: +car.y.toFixed(2), z: +z.toFixed(2), yaw: +car.yaw.toFixed(4), g: this.glass || undefined });
+    this.d.left?.({ id: c.id, x: +x.toFixed(2), y: +car.y.toFixed(2), z: +z.toFixed(2), yaw: +car.yaw.toFixed(4), g: this.glass || undefined, ...(m.damageCode ? { dm: m.damageCode } : {}) });
     // on foot where the body was (by the door), facing the car
     const st = this.standAt(m.spec), sg = this.way === 'l' ? 1 : -1, [sx, sz] = carToWorld(x, z, car.yaw, sg * st[0], st[2]);
     player.riding = false; player.frozen = this.d.dead();   // shot dead at the wheel: out, car parked, stay down
@@ -634,6 +642,14 @@ export class Driving {
     const { player, character, world } = this.d;
     const car = this.car!, m = this.model!, s = car.spec;
     if (this.d.dead() || car.sunk) { this.bail(); return; }
+    car.powerScale = powerFactor(m.damage);              // a hurt engine pulls less (damage.ts)
+    if (m.tickDamage(dt) === 'explode') {                // it burnt its seconds and went up with us by/in it
+      const [cx, cz] = car.centre(), inside = this.seated, id = this.parked!.id;
+      car.engine = 'off';
+      this.d.onExplode?.(id, { x: cx, y: car.y, z: cz }, inside);
+      this.bail();                                       // out (or down): the wreck stays where it is
+      return;
+    }
     const t0 = this.t;
     this.t += dt;
     const cross = (a: number) => t0 < a && this.t >= a;
@@ -902,6 +918,15 @@ export class Driving {
     const car = this.car!;
     if (car.impactT < this.lastImpact && car.impact > 2.2) {
       this.audio.crash(car.impact); this.shake = Math.min(1, car.impact / 9);
+      // a hard crash bends the part that hit (damage.ts): parking taps do nothing
+      const hurt = crashDamage(car.impact);
+      if (hurt > 0 && this.model && !car.spec.bike) {
+        const [cx, cz] = car.centre(), dx = car.impactAt[0] - cx, dz = car.impactAt[1] - cz;
+        const c = Math.cos(car.yaw), sn = Math.sin(car.yaw);
+        const local: [number, number, number] = [dx * c - dz * sn, car.spec.H * 0.45, dx * sn + dz * c];
+        this.model.hurt(zoneAt(local, car.spec), hurt);
+        this.d.fleet.hurtNear(car.impactAt[0], car.impactAt[1], hurt * 0.8, this.parked?.id);   // the other car bends too
+      }
       this.d.onBump?.(Math.min(1, car.impact / 9));
       // metal on stone: sparks where it hit
       if (car.impact > 4) this.fx.spark(new THREE.Vector3(car.impactAt[0], car.y + 0.45, car.impactAt[1]), Math.min(40, Math.round(car.impact * 3)));
@@ -996,14 +1021,18 @@ export class Driving {
   }
   /** somebody else's shot at the car we are in (main.ts, from their tracer): its glass breaks
    * here too and the mask rides in our pose (br) and the left car, so everybody agrees */
-  shootCar(o: readonly number[], d: readonly number[], maxT: number): (CarShot & { breakIt(remote?: boolean): void }) | null {
+  shootCar(o: readonly number[], d: readonly number[], maxT: number): (CarShot & { breakIt(remote?: boolean, weapon?: string): void }) | null {
     if (this.step === 0 || !this.car || !this.model || this.car.spec.bike) return null;
     const car = this.car, [x, z] = car.centre();
     const hit = carShot(car.spec, { x, y: car.y, z, yaw: car.yaw }, o, d, maxT, this.glass);
     if (!hit) return null;
     const pane = hit.pane, local = hit.local;
-    return { ...hit, breakIt: () => {
-      if (!pane || !this.model) return;
+    return { ...hit, breakIt: (_remote = false, weapon = 'pistol') => {
+      if (!this.model) return;
+      if (!pane) {   // the body: it bends there and loses health, carried in our pose (dm)
+        this.model.hurt(zoneAt(local, car.spec), shotDamage(zoneAt(local, car.spec), weapon));
+        return;
+      }
       this.glass |= PANE_BIT[pane];
       if (pane === 'l' || pane === 'r') this.broken = true;
       this.model.breakGlass(pane, local);   // shards and sound: main.ts, glassFx (once for every car)
@@ -1021,7 +1050,7 @@ export class Driving {
       pi: +car.slopePitch.toFixed(3), ro: +(car.spec.bike ? -car.lean : car.slopeRoll).toFixed(3), st: this.step, t: +this.t.toFixed(2),
       w: +car.steer.toFixed(3), sw: +(THREE.MathUtils.clamp(car.steer / 0.6, -1, 1)).toFixed(2), v: +car.vx.toFixed(2), rpm: Math.round(car.rpm),
       l: (this.lights ? 1 : 0) | (car.braking ? 2 : 0) | (car.reversing && car.engine === 'on' ? 4 : 0) | (this.hazardT > 0 ? 8 : 0), br: this.glass,
-      sd: this.way === 'r' ? 1 : 0, sg: +this.gap.toFixed(2),
+      sd: this.way === 'r' ? 1 : 0, sg: +this.gap.toFixed(2), ...(this.model.damageCode ? { dm: this.model.damageCode } : {}),
     };
   }
 

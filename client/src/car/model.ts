@@ -7,6 +7,8 @@ import type { CarSpec } from './physics';
 import type { Grip, Side } from './steal';
 import type { HandTarget } from '../anims';
 import { PANE_BIT, type Pane } from './glass';
+import { applyDamage, cleanDamage, deformVertex, encodeDamage, freshDamage, isDamaged, smokeLevel,
+  tickDamage, type CarDamage, type Zone } from './damage';
 
 /**
  * The drivable cars' models (assets/src/drivable.py, published by pipeline/build_cars.py to world/cars/): one GLB
@@ -86,6 +88,12 @@ export class CarModel {
   wheels: THREE.Object3D[] = [];
   private lights = new Map<LightName, THREE.MeshStandardMaterial>();
   private paint?: THREE.MeshPhysicalMaterial;
+  private paintColour = new THREE.Color(0xffffff);
+  /** the car's damage (damage.ts): bent zones, smoke, fire, the burnt wreck */
+  damage: CarDamage = freshDamage();
+  private bent: { mesh: THREE.Mesh; orig: Float32Array; toCar: THREE.Matrix4; fromCar: THREE.Matrix4 }[] = [];
+  private seenDamage = false;
+  private fx?: CarFireFx;
   readonly spec: CarSpec;
 
   constructor(cls: CarClass, colour: string, private lamps: { value: number }) {
@@ -105,9 +113,94 @@ export class CarModel {
     this.glass = { l: this.root.getObjectByName('glass_driver'), r: this.root.getObjectByName('glass_passenger') };
     this.steering = this.root.getObjectByName('steer');
     ({ paint: this.paint, lights: this.lights } = dress(this.root, colour, lamps));
+    this.paintColour.set(colour);
   }
 
-  set colour(c: string) { this.paint?.color.set(c); }
+  set colour(c: string) { this.paintColour.set(c); this.refreshDamage(); }
+  /** the damage as it travels (damage.ts encodeDamage), absent for a whole car */
+  get damageCode(): number | undefined { return isDamaged(this.damage) ? encodeDamage(this.damage) : undefined; }
+  /**
+   * Damage landed on a part of the body (a bullet, a crash): it bends there, the health
+   * goes, and at none left the car catches fire ('fire' returned, once). The explosion
+   * itself comes from tickDamage when the fire has burnt its seconds.
+   */
+  hurt(zone: Zone, amount: number): 'fire' | 'none' {
+    const ev = applyDamage(this.damage, zone, amount);
+    this.seenDamage = true;
+    this.refreshDamage();
+    return ev;
+  }
+  /**
+   * The damage state learnt from elsewhere (a pose, a left car, the seat taken): the body
+   * is bent and blackened to match. A car first seen burnt is just a wreck (no blast for
+   * late joiners); one seen burning and then burnt explodes here ('explode' returned, so
+   * the owner can hurt whoever is near).
+   */
+  setDamage(code: number | CarDamage | undefined): 'explode' | 'none' {
+    const d = typeof code === 'number' || code === undefined ? cleanDamage(code) ?? freshDamage() : code;
+    const was = this.damage.stage;
+    this.damage = { hp: d.hp, zones: { ...d.zones }, stage: d.stage, fireLeft: d.fireLeft };
+    const boom = this.seenDamage && was === 1 && d.stage === 2;
+    this.seenDamage = true;
+    this.refreshDamage();
+    if (boom) this.fireFx().burst(this.spec);
+    return boom ? 'explode' : 'none';
+  }
+  /** time passes on the damage: smoke and flames rise, a burning car explodes when its
+   * fire is done ('explode' returned once, the burst already drawn) */
+  tickDamage(dt: number): 'explode' | 'none' {
+    const ev = tickDamage(this.damage, dt);
+    if (ev === 'explode') { this.refreshDamage(); this.fireFx().burst(this.spec); }
+    if (smokeLevel(this.damage) > 0 || this.damage.stage === 1 || this.fx?.busy) this.fireFx().update(dt, this.spec, this.damage);
+    return ev;
+  }
+  /** draw the explosion burst now (the server told us this car went up) */
+  burstVisual() { this.fireFx().burst(this.spec); }
+  private fireFx(): CarFireFx { return this.fx ??= new CarFireFx(this.root); }
+  /**
+   * Bend the body to the damage: the exterior meshes get their own geometry (the class's
+   * stays whole for every other car) and every vertex moves by deformVertex from its
+   * original place, so repeated hits never accumulate error. A burnt car is blackened.
+   */
+  private refreshDamage() {
+    const d = this.damage, burnt = d.stage === 2;
+    if (this.paint) {
+      const bent = Math.max(0, ...Object.values(d.zones));
+      this.paint.color.copy(this.paintColour).multiplyScalar(burnt ? 0.06 : d.stage === 1 ? 0.45 : 1);
+      this.paint.roughness = burnt ? 0.95 : 0.42 + 0.38 * bent;   // crumpled paint is dull, not a mirror
+      this.paint.clearcoat = burnt ? 0 : 0.7 - 0.55 * bent;
+    }
+    if (!isDamaged(d)) return;
+    if (!this.bent.length) {
+      this.root.updateMatrixWorld(true);
+      const invInner = this.inner.matrixWorld.clone().invert();
+      this.inner.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh || !BENDS.has((mesh.material as THREE.Material).name)) return;
+        mesh.geometry = mesh.geometry.clone();        // this car's own: bending it bends nobody else
+        const toCar = invInner.clone().multiply(mesh.matrixWorld);
+        const pos = mesh.geometry.getAttribute('position');
+        const orig = new Float32Array(pos.count * 3), v = new THREE.Vector3();
+        for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(toCar); orig.set([v.x, v.y, v.z], i * 3); }
+        this.bent.push({ mesh, orig, toCar, fromCar: toCar.clone().invert() });
+      });
+    }
+    const v = new THREE.Vector3();
+    for (const b of this.bent) {
+      const pos = b.mesh.geometry.getAttribute('position');
+      for (let i = 0; i < pos.count; i++) {
+        const [x, y, z] = deformVertex(b.orig[i * 3], b.orig[i * 3 + 1], b.orig[i * 3 + 2], this.spec, d.zones);
+        v.set(x, y, z).applyMatrix4(b.fromCar);
+        pos.setXYZ(i, v.x, v.y, v.z);
+      }
+      pos.needsUpdate = true;
+      b.mesh.geometry.computeVertexNormals();
+      b.mesh.geometry.computeBoundingSphere();
+      const m = b.mesh.material as THREE.MeshStandardMaterial;
+      if (burnt && m.color && m.name !== 'car_paint') m.color.multiplyScalar(0.25);
+    }
+    if (burnt) this.smashed = 63;                       // a wreck's glass is all gone or holed
+  }
   /** the panes broken (glass.ts PANE_BIT): the front side windows are gone (no glass in the
    * door); the others keep their glass with a bullet-hole mark. A mask learnt from the network (a
    * left car, another player's pose) has no landing point, so its marks sit mid-pane. */
@@ -174,7 +267,7 @@ export class CarModel {
   }
 
   look(l: CarLook) {
-    glowAll(this.lights, l, this.lamps.value);
+    glowAll(this.lights, l, this.damage.stage === 2 ? 0 : this.lamps.value);
     const open = THREE.MathUtils.degToRad(this.spec.door_open);
     if (this.doors.l) this.doors.l.rotation.y = -open * THREE.MathUtils.clamp(l.door, 0, 1);
     if (this.doors.r) this.doors.r.rotation.y = open * THREE.MathUtils.clamp(l.doorR ?? 0, 0, 1);
@@ -219,7 +312,116 @@ export class CarModel {
   /** the frame of the leaning body (seat, steering wheel, doors) */
   get inner(): THREE.Object3D { return this.shell.children[0]; }
 
-  dispose() { disposeModel(this.root); }
+  dispose() {
+    for (const b of this.bent) b.mesh.geometry.dispose();
+    this.fx?.dispose();
+    disposeModel(this.root);
+  }
+}
+
+/** the exterior materials that bend with the damage (the cabin inside stays put) */
+const BENDS = new Set(['car_paint', 'car_trim_black', 'car_plastic', 'car_panel_gap', 'car_seal',
+  'car_headlight', 'car_headlight_inner', 'car_tail_light', 'car_indicator', 'car_reverse',
+  'car_plate_band', 'car_plate_blank']);
+
+/**
+ * Smoke, flames and the explosion of one damaged car, as soft sprites in the car's frame
+ * (they ride with it): grey smoke off the bonnet as the health goes, orange flames over
+ * the engine and cabin while it burns, then a burst and a flash. Made only when a car is
+ * first hurt enough to smoke, so whole cars cost nothing.
+ */
+class CarFireFx {
+  private pool: { s: THREE.Sprite; v: THREE.Vector3; life: number; span: number; grow: number; alpha: number }[] = [];
+  private light = new THREE.PointLight(0xff7722, 0, 26, 1.6);
+  private spawn = 0;
+  busy = false;
+  constructor(private root: THREE.Object3D) {
+    this.light.position.set(0, 1.2, 0);
+    root.add(this.light);
+  }
+  private sprite(colour: number, opacity: number, additive: boolean): THREE.Sprite {
+    const m = new THREE.SpriteMaterial({ map: puffTexture(), color: colour, transparent: true, opacity,
+      depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending });
+    const s = new THREE.Sprite(m);
+    s.renderOrder = 6;
+    this.root.add(s);
+    return s;
+  }
+  private add(at: THREE.Vector3, v: THREE.Vector3, size: number, life: number, colour: number, opacity: number, additive: boolean, grow: number) {
+    let p = this.pool.find((q) => q.life <= 0);
+    if (!p) {
+      if (this.pool.length >= 90) return;
+      p = { s: this.sprite(colour, opacity, additive), v: new THREE.Vector3(), life: 0, span: 1, grow: 0, alpha: opacity };
+      this.pool.push(p);
+    }
+    const m = p.s.material as THREE.SpriteMaterial;
+    m.color.set(colour); m.opacity = opacity;
+    m.blending = additive ? THREE.AdditiveBlending : THREE.NormalBlending;
+    p.s.position.copy(at);
+    p.s.scale.set(size, size, 1);
+    p.v.copy(v); p.life = p.span = life; p.grow = grow; p.alpha = opacity;
+    p.s.visible = true;
+  }
+  /** the explosion: a fireball, sparks of flame and a flash of light */
+  burst(spec: CarSpec) {
+    this.light.intensity = 260;
+    for (let i = 0; i < 46; i++) {
+      const a = Math.random() * Math.PI * 2, up = Math.random() * 5.5 + 1.5, out = Math.random() * 4.5;
+      this.add(new THREE.Vector3((Math.random() - 0.5) * spec.W, 0.7 + Math.random() * 0.6, (Math.random() - 0.5) * spec.L * 0.7),
+        new THREE.Vector3(Math.cos(a) * out, up, Math.sin(a) * out), 1.1 + Math.random() * 1.6, 0.55 + Math.random() * 0.6,
+        [0xffdd88, 0xff9933, 0xff5511, 0x553322][i % 4], 0.85, i % 4 !== 3, 2.6);
+    }
+    this.busy = true;
+  }
+  update(dt: number, spec: CarSpec, d: CarDamage) {
+    const smoke = smokeLevel(d), burning = d.stage === 1;
+    this.spawn -= dt;
+    if ((smoke > 0 || burning) && this.spawn <= 0) {
+      this.spawn = burning ? 0.03 : 0.13 - smoke * 0.08;
+      const hood = new THREE.Vector3((Math.random() - 0.5) * 0.5, 0.85, -spec.L * (0.30 + Math.random() * 0.10));
+      if (burning) {
+        for (let i = 0; i < 5; i++)
+          this.add(new THREE.Vector3((Math.random() - 0.5) * spec.W * 0.8, 0.7 + Math.random() * 0.5,
+            -spec.L * 0.34 + Math.random() * spec.L * 0.55),
+            new THREE.Vector3((Math.random() - 0.5) * 0.4, 2.2 + Math.random() * 1.6, (Math.random() - 0.5) * 0.4),
+            1.05 + Math.random() * 0.9, 0.5 + Math.random() * 0.35, [0xffcc55, 0xff8822, 0xff4400][i % 3], 0.95, true, 1.4);
+        this.light.intensity = 55 + Math.random() * 35;
+      }
+      this.add(hood, new THREE.Vector3((Math.random() - 0.5) * 0.3, 1.1 + smoke * 1.3, 0.25),
+        0.55 + smoke * 0.65, 1.8 + smoke, burning ? 0x101010 : 0x444444, 0.48 + smoke * 0.32, false, 1.15);
+    }
+    if (!burning && this.light.intensity > 0) this.light.intensity = Math.max(0, this.light.intensity - dt * 420);
+    this.busy = this.light.intensity > 0;
+    for (const p of this.pool) {
+      if (p.life <= 0) { p.s.visible = false; continue; }
+      p.life -= dt;
+      this.busy = true;
+      p.s.position.addScaledVector(p.v, dt);
+      p.v.y += dt * 0.7;                                  // hot smoke and flame keep rising
+      const k = 1 + p.grow * dt;
+      p.s.scale.multiplyScalar(k);
+      (p.s.material as THREE.SpriteMaterial).opacity = p.alpha * Math.max(0, p.life / p.span) ** 0.35;
+    }
+  }
+  dispose() {
+    for (const p of this.pool) { (p.s.material as THREE.SpriteMaterial).dispose(); p.s.removeFromParent(); }
+    this.light.removeFromParent();
+  }
+}
+
+let puffTex: THREE.Texture | undefined;
+/** one soft round puff, shared by every smoking car */
+function puffTexture(): THREE.Texture {
+  if (puffTex) return puffTex;
+  if (typeof document === 'undefined') return puffTex = new THREE.Texture();
+  const S = 128, cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const g = cv.getContext('2d')!;
+  const grad = g.createRadialGradient(S / 2, S / 2, 2, S / 2, S / 2, S / 2);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.55, 'rgba(255,255,255,0.72)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad; g.fillRect(0, 0, S, S);
+  return puffTex = new THREE.CanvasTexture(cv);
 }
 
 /**
@@ -329,6 +531,13 @@ export class BikeModel {
   }
 
   set colour(c: string) { this.paint?.color.set(c); }
+  /** cars only: a two-wheeler is not bent, burnt or exploded (damage.ts is for cars) */
+  damage: CarDamage = freshDamage();
+  get damageCode(): number | undefined { return undefined; }
+  hurt(_zone: Zone, _amount: number): 'fire' | 'none' { return 'none'; }
+  setDamage(_code: number | CarDamage | undefined): 'explode' | 'none' { return 'none'; }
+  tickDamage(_dt: number): 'explode' | 'none' { return 'none'; }
+  burstVisual() { /* no explosion */ }
   /** cars only (a broken window) */
   set smashed(_mask: number) { /* no glass */ }
   glassMask = 0;

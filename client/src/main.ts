@@ -63,6 +63,7 @@ import { onSurface, surfaceY } from './decks';
 import { patches } from './car/surface';
 import { Fleet } from './car/fleet';
 import { Driving } from './car/drive';
+import { blastDamage } from './car/damage';
 import { Helicopter } from './helicopter';
 import { SupGuidi } from './sup';
 import { Navigator } from './navigator';
@@ -893,6 +894,7 @@ async function main() {
     blocked: () => editor.active || !menu.hidden || !!editor.carryInfo() || bigmap.isOpen || !!sup?.busy,
     dead: () => gunplay.dead,
     onBump: (strength) => gamepads?.rumble(strength, 150),
+    onExplode: (id, at, inside) => carExploded(id, at, inside),
     onRespawnKey: () => { race.respawn(); },
     autopilot: (manual, dt) => nav?.driveControls(manual, dt) ?? null,
     left: sync ? (c) => sync.leftCar(c) : undefined,
@@ -902,6 +904,27 @@ async function main() {
     online: sync ? () => sync.connected : undefined,
   });
   const driving = drive;
+  // a car exploded (damage.ts): inside it kills, nearby it hurts by distance, peaceful
+  // protects. Applied here at once (also offline) and told to the server, which does the
+  // same for everybody else, once per car; a wreck learnt later never blasts again.
+  const explodedCars = new Set<string>();
+  function carExploded(id: string, at: { x: number; y: number; z: number }, inside = false, tell = true, npcInside?: string) {
+    if (id && explodedCars.has(id)) return;
+    if (id) explodedCars.add(id);
+    const seatedHere = inside || (driving.parked?.id === id && driving.seated);
+    const dmg = blastDamage(Math.hypot(player.pos.x - at.x, player.pos.z - at.z), seatedHere, peaceful);
+    if (dmg > 0) gunplay.npcHit(dmg, "l'esplosione");
+    for (const c of companions) {
+      if (c.brain.dead) continue;
+      const t = c.targetPos();
+      const d = blastDamage(Math.hypot(t.x - at.x, t.z - at.z), npcInside === c.persona.id, false);
+      if (d > 0 && c.brain.hurt(d)) chat?.add('A terra… rinasco tra poco.', c.persona.name);
+    }
+    if (tell && id) sync?.boom(id, at);
+  }
+  fleet.onExplode = (id, at) => carExploded(id, at);
+  others.onExplode = (id, at) => carExploded(id, at);
+  for (const c of companions) c.onExplode = (at, inside) => carExploded(`npc-car:${c.persona.id}`, at, false, false, inside ? c.persona.id : undefined);
   // the yellow helicopter on the dam helipad (helicopter.ts): F gets in/out, V cockpit/chase
   heli = new Helicopter({ player, character, camera, scene, touch,
     heightAt: (x, z) => terrain.heightAt(x, z), seaAt: (x, z) => water.heightAt(x, z),
@@ -1101,11 +1124,13 @@ async function main() {
         const car = [fleet.shoot(o, [dir.x, dir.y, dir.z], len), others.shootCar(o, [dir.x, dir.y, dir.z], len),
           driving.shootCar(o, [dir.x, dir.y, dir.z], len),
           ...companions.map((c) => c.shootCar(o, [dir.x, dir.y, dir.z], len))].filter(Boolean).sort((a, b) => a!.t - b!.t)[0];
-        if (car?.pane) {
-          car.breakIt(true);   // remote: the shooter already told the server (fleet.onShotGlass)
-          const at = new THREE.Vector3(...o).addScaledVector(dir, car.t);
-          shotFx.puff(at, 0xcfe8ff, 0.55);
-          driving.glassFx(at, dir);
+        if (car) {
+          car.breakIt(true, weapon);   // remote: glass or body; the shooter already told the server
+          if (car.pane) {
+            const at = new THREE.Vector3(...o).addScaledVector(dir, car.t);
+            shotFx.puff(at, 0xcfe8ff, 0.55);
+            driving.glassFx(at, dir);
+          }
         }
       }
       shotFx.shot(from, to, hit ? 'player' : 'world');
@@ -1116,6 +1141,7 @@ async function main() {
     sync.onKill = (id, by, part) => { others.setDead(id, true); gunplay.onKill(id, by, part); };
     sync.onSpawn = (id, i) => { others.setDead(id, false); gunplay.onSpawn(id, i); };
     sync.onReload = (id, weapon) => others.reloading(id, weapon);
+    sync.onBoom = (id, at) => { fleet.burstVisual(id); carExploded(id, at, false, false); };
     // cars the players left about the island (all of them on connecting): there, with their window broken
     fleet.onShotGlass = (c) => sync.leftCar(c);   // our shot panes stay broken for everybody (s: 1)
     sync.onCars = (list, full) => { const l = list.filter((c) => c.id !== driving.parked?.id); if (full) fleet.resetLeft(l); else fleet.placeLeft(l); };
