@@ -63,7 +63,7 @@ export interface GunplayDeps {
   npcs?: { targets(): (Target & { id: string; name: string })[]; hit(id: string, dmg: number): boolean };
   /** cars a shot can meet (parked, other players', NPCs'): glass breaks, the body stops the
    * shot, an occupant behind the glass is hit through it */
-  cars?: { shoot(o: readonly number[], d: readonly number[], maxT: number): (CarShot & { breakIt(remote?: boolean): void }) | null };
+  cars?: { shoot(o: readonly number[], d: readonly number[], maxT: number): (CarShot & { breakIt(remote?: boolean, weapon?: string): void }) | null };
   /** a pane just shattered at this point, the shot along dir: shards and the glass sound */
   onGlass?: (at: THREE.Vector3, dir: THREE.Vector3) => void;
   /** the server, when there is one */
@@ -296,10 +296,10 @@ export class Gunplay {
     const car = this.d.cars?.shoot([start.x, start.y, start.z], [dir.x, dir.y, dir.z], w.t);
     let glassAt: THREE.Vector3 | undefined;
     if (car && car.t < t + (car.pane && (hit || npcHit) ? 0.35 : 0)) {
-      if (car.pane) { car.breakIt(); glassAt = start.clone().addScaledVector(dir, car.t); }
-      else { t = car.t; hit = undefined; npcHit = undefined; }
-    } else if (car?.pane && !hit && !npcHit && car.t <= t) {
-      car.breakIt(); glassAt = start.clone().addScaledVector(dir, car.t); t = car.t;
+      if (car.pane) { car.breakIt(false, this.gun.weapon); glassAt = start.clone().addScaledVector(dir, car.t); }
+      else { car.breakIt(false, this.gun.weapon); t = car.t; hit = undefined; npcHit = undefined; }   // the body bends there
+    } else if (car && !hit && !npcHit && car.t <= t) {
+      car.breakIt(false, this.gun.weapon); if (car.pane) glassAt = start.clone().addScaledVector(dir, car.t); t = car.t;
     }
     const end = start.clone().addScaledVector(dir, t);
     const muzzle = new THREE.Vector3();

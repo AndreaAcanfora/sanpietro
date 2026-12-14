@@ -13,6 +13,7 @@ import type { Fleet } from './car/fleet';
 import { Track, type CarAt } from './interp';
 import { bubbleLines, bubbleSeconds } from './chat';
 import { carShot, type CarShot } from './car/glass';
+import { cleanDamage, mergeDamage, shotDamage, zoneAt } from './car/damage';
 
 /** another player's car while they steal it, drive it or get out: its model, where their poses put it (interp.ts) */
 interface RemoteCar {
@@ -20,6 +21,8 @@ interface RemoteCar {
   cur: { x: number; y: number; z: number; yaw: number };
   /** the step's time, run on between poses */
   t: number; last: CarPose; spinF: number; spinR: number;
+  /** the damage code last applied from their pose (damage.ts), so the fire clock is not reset */
+  dm?: number;
 }
 
 interface Remote {
@@ -61,6 +64,8 @@ export class RemotePlayers {
   private list = new Map<string, Remote>();
   /** the parked cars (one taken by a player is hidden there, given back where they leave it) and the night */
   private fleet?: Fleet;
+  /** another player's car exploded here (its fire burnt out, or their pose turned burnt) */
+  onExplode?: (id: string, at: { x: number; y: number; z: number }) => void;
   private lamps = { value: 0 };
   useCars(fleet: Fleet, lamps: { value: number }) { this.fleet = fleet; this.lamps = lamps; }
 
@@ -185,6 +190,12 @@ export class RemotePlayers {
     c.spinF += (cp.v / s.wheel_radius) * dt; c.spinR += (cp.v / s.wheel_radius) * dt;
     m.place(c.cur.x, c.cur.y, c.cur.z, c.cur.yaw, at.pi, at.ro);
     m.smashed = cp.br | r.shotGlass;
+    if (cp.dm !== c.dm) {   // their damage, never less than what our shots already did here
+      c.dm = cp.dm;
+      const dm = mergeDamage(cleanDamage(cp.dm), m.damage.hp < 100 || m.damage.stage ? m.damage : undefined);
+      if (dm && m.setDamage(dm) === 'explode') this.onExplode?.(c.id, { ...c.cur });
+    }
+    if (m.tickDamage(dt) === 'explode') this.onExplode?.(c.id, { ...c.cur });
     const step = cp.st as Step;
     const hips = r.t?.hips ?? [0, 0.95, 0];
     // where they stand by the door: closer to it than the class's stand point between cars side by side (drive.ts)
@@ -269,7 +280,7 @@ export class RemotePlayers {
     r.car = undefined;
     this.fleet?.obstacle(`rcar:${r.id}`, null);
     c.model?.root.removeFromParent();
-    this.fleet?.leave(c.id, { ...c.cur, broken: true, hot: true, glass: c.last.br || 1 }, c.model);
+    this.fleet?.leave(c.id, { ...c.cur, broken: true, hot: true, glass: c.last.br || 1, dm: c.model?.damageCode ?? c.last.dm }, c.model);
     if (r.anim) { r.anim.car = null; r.anim.hands = null; }
     r.model?.position.set(0, 0, 0);
   }
@@ -292,15 +303,18 @@ export class RemotePlayers {
   }
   name(id: string) { return this.list.get(id)?.name; }
   /** a shot among the other players' cars: nearest glass/body, breaking the pane it lands on */
-  shootCar(o: readonly number[], d: readonly number[], maxT: number): (CarShot & { breakIt(): void }) | null {
-    let best: (CarShot & { breakIt(): void }) | null = null;
+  shootCar(o: readonly number[], d: readonly number[], maxT: number): (CarShot & { breakIt(remote?: boolean, weapon?: string): void }) | null {
+    let best: (CarShot & { breakIt(remote?: boolean, weapon?: string): void }) | null = null;
     for (const r of this.list.values()) {
       const c = r.car, m = c?.model;
       if (!c || !m || m.spec.bike) continue;
       const hit = carShot(m.spec, c.cur, o, d, Math.min(maxT, best?.t ?? maxT), c.last.br | r.shotGlass);
       if (!hit) continue;
       const pane = hit.pane, local = hit.local;
-      best = { ...hit, breakIt: () => { if (pane) { m.breakGlass(pane, local); r.shotGlass = m.glassMask; } } };
+      best = { ...hit, breakIt: (_remote = false, weapon = 'pistol') => {
+        if (pane) { m.breakGlass(pane, local); r.shotGlass = m.glassMask; }
+        else m.hurt(zoneAt(local, m.spec), shotDamage(zoneAt(local, m.spec), weapon));   // their pose carries it back (dm)
+      } };
     }
     return best;
   }
