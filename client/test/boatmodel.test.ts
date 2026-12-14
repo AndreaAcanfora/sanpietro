@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 const fetched: string[] = [];
 vi.mock('../src/world', () => ({
   fetchBuffer: async (url: string) => { fetched.push(url); return new TextEncoder().encode(btoa('glb')).buffer; },
+  worldUrl: (url: string) => url,
 }));
 vi.mock('../src/gltf', () => ({
   gltfLoader: () => ({
