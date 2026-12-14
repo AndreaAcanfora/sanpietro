@@ -666,6 +666,8 @@ export interface Moves {
   /** the hands' frames (fingers.ts): to close a palm on a steering wheel's rim */
   hands?: Partial<Record<'Left' | 'Right', HandRig>>;
 }
+/** how far a backpedal leans the body back (rad) */
+const BACKPEDAL_LEAN = 0.16;
 /** at most this many walk/run cycles a second (a sprint at 10 m/s is about 3.6) */
 const MAX_CYCLES = 4.5;
 /** lift of the body when it lies flat in the water (m), so the back is at the surface */
@@ -743,6 +745,7 @@ export class Animator {
   private reloadT = -1;
   private reloadDur = 1;
   private legYaw = 0;
+  private wBack = 0;
   /** what the clips set on each bone, and what the layer wrote over it: the mixer writes a bone only when its value
    * changes, so a still pose (idle) would keep the layer's last frame and the layer would add up on itself */
   private clean = new Map<THREE.Object3D, THREE.Quaternion>();
@@ -927,7 +930,11 @@ export class Animator {
     const k = Math.min(1, dt * 14);
     this.wAim += ((armed ? c.aim : 0) - this.wAim) * k;
     this.wReady += ((armed ? 1 - c.aim : 0) - this.wReady) * k;
-    this.legYaw += ((armed ? c.legYaw : 0) - this.legYaw) * Math.min(1, dt * 8);
+    // the legs turned under the shoulders (locomotion.ts), with or without the gun, on the feet; a backpedal leans
+    // the body back a little (the clips lean forward, made for going forwards)
+    const onFeet = !c.dead && !this.car && !this.emote && (mode === Mode.Ground || mode === Mode.Air);
+    this.legYaw += ((onFeet ? c.legYaw : 0) - this.legYaw) * Math.min(1, dt * 12);
+    this.wBack += ((onFeet && c.back ? 1 : 0) - this.wBack) * Math.min(1, dt * 8);
     let wRel = 0, qRel: Map<string, THREE.Quaternion> | undefined;
     if (armed && this.reloadT >= 0) {
       const u = this.reloadT / this.reloadDur;
@@ -939,7 +946,7 @@ export class Animator {
     const wPoint = this.emote?.id === EMOTES.point ? (this.w.get(EMOTE_CLIPS[EMOTES.point]) ?? 0) : 0;
     const pPoint = THREE.MathUtils.clamp(this.emotePitch ?? 0, -1.2, 1.2) * wPoint;
     if (this.wAim < 1e-3 && this.wReady < 1e-3 && Math.abs(this.legYaw) < 1e-3 && this.kick < 1e-3
-      && this.flinch < 1e-3 && Math.abs(pPoint) < 1e-3) return;
+      && this.flinch < 1e-3 && Math.abs(pPoint) < 1e-3 && this.wBack < 1e-3) return;
     for (const [name, b] of this.bones) {
       const qr = this.qReady?.get(name), qa = this.qAim?.get(name), ql = qRel?.get(name);
       if (qr && this.wReady > 1e-3) b.quaternion.slerp(qr, this.wReady);
@@ -955,9 +962,11 @@ export class Animator {
     const up = new THREE.Vector3(0, 1, 0);
     const left = new THREE.Vector3(1, 0, 0).applyQuaternion(root.getWorldQuaternion(new THREE.Quaternion()));
     const turn = (name: string, axis: THREE.Vector3, a: number) => { const b = this.bones.get(name); if (b && Math.abs(a) > 1e-5) rotateWorld(b, axis, a); };
-    // legs towards the way it walks, the upper body back towards the aim
+    // legs (and pelvis) towards the way it walks, the upper body back towards where it faces: the twist spread up
+    // the spine as a body does it, most low down, never all at the waist
     turn('Hips', up, this.legYaw);
-    turn('Spine02', up, -this.legYaw);
+    turn('Spine02', up, -this.legYaw * 0.4); turn('Spine01', up, -this.legYaw * 0.35); turn('Spine', up, -this.legYaw * 0.25);
+    turn('Spine02', left, -BACKPEDAL_LEAN * this.wBack);
     // the aim up and down: the spine bends (the arms, the head and the gun with it)
     const p = THREE.MathUtils.clamp(c.pitch, -1.2, 1.2) * this.wAim + pPoint;
     turn('Spine02', left, -p * 0.25); turn('Spine01', left, -p * 0.35); turn('Spine', left, -p * 0.4);
