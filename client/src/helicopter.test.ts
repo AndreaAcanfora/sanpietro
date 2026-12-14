@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanHeli, DAM_PAVED_WIDTH, HELIPAD, HeliGuns, heliStart, makeHelicopter, makeHelipad, stepHeli } from './helicopter';
+import { cleanHeli, DAM_PAVED_WIDTH, HELIPAD, HeliGuns, heliStart, makeCockpit, makeHelicopter, makeHelipad, stepHeli } from './helicopter';
 
 describe('helicopter on the dam', () => {
   it('starts landed on the H pad and lifts only with the rotor up', () => {
@@ -44,6 +44,11 @@ describe('helicopter on the dam', () => {
     expect(guns.ammo).toBeLessThan(900);
   });
 
+  it('cockpit has dashboard, glass and pillars for first person', () => {
+    const names: string[] = []; makeCockpit().traverse((o) => names.push(o.name));
+    expect(names).toContain('dashboard'); expect(names).toContain('windshield-glass');
+    expect(names).toContain('side-glass'); expect(names).toContain('pillar'); expect(names).toContain('cyclic');
+  });
   it('model is yellow with cockpit, guns underneath and an H pad', () => {
     const { group, guns, cockpit } = makeHelicopter();
     expect(guns).toHaveLength(2);
