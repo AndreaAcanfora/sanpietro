@@ -2,7 +2,7 @@
  * The car's dashboard on screen while driving: a round speedometer (0-200 km/h, the needle with a little lag as a
  * real one), the speed in figures, the rev counter as an arc with its red zone, the gear (R N 1-5) and the warning
  * lights: battery and oil (ignition on, engine off), the handbrake, ABS working, dipped beams, the hazard lights.
- * Also the hints at the bottom of the screen (which key steals the car, gets in, starts it).
+ * Also the hints (which key steals the car, gets in, starts it): at the bottom, on a phone short and at the top.
  */
 export interface Dash {
   kmh: number; rpm: number; redline: number; gear: number; shifting: boolean;
@@ -23,7 +23,7 @@ export class CarHud {
     this.el = document.createElement('div');
     this.el.id = 'car-hud';
     this.el.hidden = true;
-    this.size = touch ? 150 : 210;
+    this.size = touch ? 112 : 210;   // a phone keeps it small, at the side (style.css)
     this.canvas = document.createElement('canvas');
     const dpr = Math.min(2, devicePixelRatio || 1);
     this.canvas.width = this.canvas.height = Math.round(this.size * dpr);

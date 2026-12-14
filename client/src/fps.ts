@@ -1,6 +1,7 @@
 /**
- * The FPS counter in the HUD: small, on by default, and the player can turn it off
- * (P on a keyboard, the FPS button on phones); the choice is kept in localStorage.
+ * The FPS counter in the HUD: small, on by default on a computer and off on a phone (where the screen is crowded
+ * enough), and the player can turn it on or off (P on a keyboard, the FPS button in ⚙ on phones); the choice is kept
+ * in localStorage.
  *
  * Frames are counted over a half-second window, so the number updates twice a second
  * and does not jitter. A very long gap between frames (the tab was in the background,
@@ -12,9 +13,12 @@ const MAX_GAP = 0.25;        // a longer gap than this is a pause, not a frame
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 
-/** on unless the player turned it off on this device */
-export function fpsEnabled(s: Pick<Storage, 'getItem'> = localStorage): boolean {
-  try { return s.getItem(STORE) !== '0'; } catch { return true; }
+/** the player's choice on this device, or `fallback` (on a computer on, on a phone off) */
+export function fpsEnabled(s: Pick<Storage, 'getItem'> = localStorage, fallback = true): boolean {
+  try {
+    const v = s.getItem(STORE);
+    return v === '1' ? true : v === '0' ? false : fallback;
+  } catch { return fallback; }
 }
 export function storeFpsEnabled(on: boolean, s: Pick<Storage, 'setItem'> = localStorage) {
   try { s.setItem(STORE, on ? '1' : '0'); } catch { /* private mode: the choice lasts for this session */ }
@@ -46,8 +50,8 @@ export class FpsCounter {
   enabled: boolean;
   private meter = new FpsMeter();
 
-  constructor(private el: HTMLElement, private storage: Store = localStorage) {
-    this.enabled = fpsEnabled(storage);
+  constructor(private el: HTMLElement, private storage: Store = localStorage, onByDefault = true) {
+    this.enabled = fpsEnabled(storage, onByDefault);
     this.el.hidden = !this.enabled;
     this.el.textContent = '— FPS';
   }

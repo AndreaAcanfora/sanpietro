@@ -7,6 +7,7 @@ import { ChaseCam } from './chase';
 import { CarFx, dustColour, dustRate } from './effects';
 import { carToWorld, type Fleet, type Moved, type Parked } from './fleet';
 import { CarHud } from './hud';
+import { toSettings } from '../touch';
 import { makeModel, type VehicleModel } from './model';
 import { Car, NO_CONTROLS, type CarSpec, type CarWorld, type Controls } from './physics';
 import type { DrivePadInput } from '../gamepad';
@@ -68,7 +69,27 @@ const STOPPED = 0.7;
 const ROOM_MIN = 0.5, STAND_GAP = 0.55;
 const CONTROLS_HINT = '<kbd>W</kbd><kbd>S</kbd> gas e freno (retro) · <kbd>A</kbd><kbd>D</kbd> sterzo · <kbd>Spazio</kbd> freno a mano · ' +
    '<kbd>L</kbd> fari · <kbd>B</kbd> clacson · <kbd>V</kbd> visuale · <kbd>J</kbd> autopilot · <kbd>F</kbd> scendi';
-const CONTROLS_HINT_TOUCH = 'Joystick: su gas, giù freno e retro, ai lati sterzo · 📱 giroscopio: sterzi inclinando il telefono, joystick solo gas/freno · Ⓟ freno a mano · 🚪 scendi';
+const CONTROLS_HINT_TOUCH = 'Joystick: sterzo · a destra gas e freno (fermo: retro) · Ⓟ freno a mano';
+const TOUCH_HINT_SEEN = 'sanpietro-drive-hint';
+
+/**
+ * The accelerator and the brake, 0..1: the keys (W/S, arrows), a controller or a wheel's pedals, and on a phone its
+ * pedals on screen (`touch`) or, with none, the joystick pushed up or down. With the pedals the joystick only steers:
+ * a thumb steering hard also drifts up or down, and that used to open the throttle or brake with it.
+ */
+export function pedalInput(o: { up: boolean; down: boolean; stickY: number; touch?: { gas: boolean; brake: boolean } | null;
+  pad?: { accel: number; brake: number } | null }): { accel: number; brake: number } {
+  const st = o.touch ? 0 : o.stickY;
+  return {
+    accel: Math.max(o.up ? 1 : 0, st < -0.15 ? Math.min(1, (-st - 0.15) / 0.7) : 0, o.touch?.gas ? 1 : 0, o.pad?.accel ?? 0),
+    brake: Math.max(o.down ? 1 : 0, st > 0.2 ? Math.min(1, (st - 0.2) / 0.6) : 0, o.touch?.brake ? 1 : 0, o.pad?.brake ?? 0),
+  };
+}
+
+/** a phone has no lights button: the dipped beams follow the dusk, on above 0.35 of night and off below 0.25 */
+export function autoLights(on: boolean, night: number): boolean {
+  return on ? night > 0.25 : night > 0.35;
+}
 const CONTROLS_HINT_PAD = 'Stick sinistro sterzo · <kbd>RT</kbd> gas · <kbd>LT</kbd> freno (fermo: retro) · <kbd>A</kbd> freno a mano · ' +
   'stick destro camera · <kbd>Y</kbd> visuale · D-pad su autopilot · <kbd>X</kbd>/<kbd>B</kbd> scendi';
 const CONTROLS_HINT_WHEEL = 'Volante sterzo · pedali gas e freno (fermo: retro) · pulsante 0 freno a mano · ' +
@@ -445,8 +466,8 @@ export class Driving {
     const pad = this.padInput;
     // analogue pedals stay separate (RT/LT, wheel pedals): holding the brake at a standstill
     // engages reverse in physics.ts, exactly as with S
-    const accel = Math.max(k('KeyW') || k('ArrowUp') ? 1 : 0, st.y < -0.15 ? Math.min(1, (-st.y - 0.15) / 0.7) : 0, pad?.accel ?? 0);
-    const brake = Math.max(k('KeyS') || k('ArrowDown') ? 1 : 0, st.y > 0.2 ? Math.min(1, (st.y - 0.2) / 0.6) : 0, pad?.brake ?? 0);
+    const { accel, brake } = pedalInput({ up: k('KeyW') || k('ArrowUp'), down: k('KeyS') || k('ArrowDown'), stickY: st.y,
+      touch: this.d.touch ? this.pedal : null, pad });
     // keys steer progressively (to full lock in about a third of a second), back to straight a little faster;
     // a stick or a wheel is already analogue, so it steers directly (physics.ts rates the lock itself)
     const want = (k('KeyA') || k('ArrowLeft') ? 1 : 0) - (k('KeyD') || k('ArrowRight') ? 1 : 0);
@@ -458,6 +479,8 @@ export class Driving {
     return { accel, brake, steer: this.steerIn, handbrake: k('Space') || this.handHeld || !!pad?.handbrake };
   }
   private handHeld = false;
+  /** the phone's pedals on screen, held */
+  private pedal = { gas: false, brake: false };
   /** F pressed while moving: braking to get out */
   private stopping = false;
 
@@ -496,7 +519,13 @@ export class Driving {
     const car = this.car!;
     if (s === STEP.crank) this.startCrank();
     if (s === STEP.smash || s === STEP.open || s === STEP.outOpen) this.doorMax = this.doorRoom(this.way);
-    if (s === STEP.drive && !this.hinted) { this.hinted = true; this.hintT = 9; }
+    if (s === STEP.drive && !this.hinted) {
+      this.hinted = true;
+      // on a phone the controls are told once ever, briefly (they are on screen); elsewhere at every session's first drive
+      let seen = false;
+      if (this.d.touch) { try { seen = localStorage.getItem(TOUCH_HINT_SEEN) === '1'; localStorage.setItem(TOUCH_HINT_SEEN, '1'); } catch { /* private mode */ } }
+      if (!seen) this.hintT = this.d.touch ? 5 : 9;
+    }
     // the engine off, the lights out (a two-wheeler's: when the key is turned back, in update())
     if (s === STEP.outOpen && !car.spec.bike) { if (car.engine !== 'off') this.audio.click(); car.engine = 'off'; this.horn = false; this.lights = false; }
     if (s === STEP.outOpen) this.horn = false;
@@ -886,6 +915,7 @@ export class Driving {
 
   private dash(dt: number, c: Controls) {
     const car = this.car!;
+    if (this.d.touch && car.engine === 'on') this.lights = autoLights(this.lights, this.d.lamps.value);
     if (this.hintT > 0) { this.hintT -= dt; if (this.sayT <= 0) this.hud.say(this.padPrompt === 'volante' ? CONTROLS_HINT_WHEEL : this.padPrompt ? CONTROLS_HINT_PAD : this.d.touch ? CONTROLS_HINT_TOUCH : CONTROLS_HINT); }
     else if (this.sayT <= 0) {
       this.hud.say(this.step === STEP.hotwire ? (car.spec.bike ? 'Giro la chiave…' : 'Collego i fili sotto il piantone…') : this.step === STEP.crank ? 'Avviamento…' :
@@ -967,7 +997,7 @@ export class Driving {
   private async toggleGyro(btn: HTMLButtonElement) {
     if (this.gyro) {
       this.gyro = false; this.steerIn = 0;
-      btn.classList.remove('active');
+      btn.classList.remove('active'); btn.textContent = '📱 Sterzo col giroscopio: no';
       this.flash('Giroscopio spento: sterzi col joystick');
       return;
     }
@@ -981,11 +1011,11 @@ export class Driving {
       }
     }
     this.gyro = true; this.gyroTilt = 0; this.gyroSeen = 0;
-    btn.classList.add('active');
-    this.flash('📱 Giroscopio attivo: inclina il telefono per sterzare, joystick solo gas e freno');
+    btn.classList.add('active'); btn.textContent = '📱 Sterzo col giroscopio: sì';
+    this.flash('📱 Giroscopio attivo: inclina il telefono per sterzare');
     setTimeout(() => {
       if (this.gyro && this.gyroSeen === 0) {
-        this.gyro = false; btn.classList.remove('active');
+        this.gyro = false; btn.classList.remove('active'); btn.textContent = '📱 Sterzo col giroscopio: no';
         this.flash('Giroscopio non disponibile in questo browser: prova Safari/Chrome aggiornati');
       }
     }, 2500);
@@ -1001,15 +1031,18 @@ export class Driving {
       this.ui[id.slice(2)] = x;
       return x;
     };
+    // what a phone shows while driving: the pedals and the handbrake under the right thumb, the horn beside them, the
+    // way out by ⚙; the lights follow the dusk (autoLights) and the gyroscope is a setting, not a button on screen
     b('t-car', '🚗', () => this.action()).hidden = true;
     b('t-exit', '🚪', () => this.action());
+    b('t-gas', '▲', () => { this.pedal.gas = true; }, () => { this.pedal.gas = false; });
+    b('t-brake', '▼', () => { this.pedal.brake = true; }, () => { this.pedal.brake = false; });
     b('t-hb', 'Ⓟ', () => { this.handHeld = true; }, () => { this.handHeld = false; });
     b('t-horn', '📯', () => { this.horn = true; }, () => { this.horn = false; });
-    b('t-lights', '💡', () => { if (this.seated) this.toggleLights(); });
     const gyroBtn = document.createElement('button');
-    gyroBtn.id = 't-gyro'; gyroBtn.className = 'tb'; gyroBtn.textContent = '📱';
+    gyroBtn.id = 't-gyro'; gyroBtn.type = 'button';
     gyroBtn.addEventListener('click', () => { this.audio.resume(); void this.toggleGyro(gyroBtn); });
-    document.body.appendChild(gyroBtn);
+    toSettings(gyroBtn, '📱 Sterzo col giroscopio: no');
     this.ui.gyro = gyroBtn;
     addEventListener('devicemotion', (e) => {
       if (!this.gyro) return;

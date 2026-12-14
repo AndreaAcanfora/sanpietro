@@ -364,7 +364,8 @@ export class GozzoDrive {
     const mk = (css: string) => { const el = document.createElement('div'); el.style.cssText = css; document.body.append(el); return el; };
     this.prompt = document.createElement('button');
     this.prompt.textContent = '⚓ Guida la barca (F)';
-    this.prompt.style.cssText = 'position:fixed;left:50%;bottom:176px;transform:translateX(-50%);z-index:30;display:none;' +
+    this.prompt.id = 'boat-prompt';   // placed by style.css (on a phone by the right thumb, not mid-screen)
+    this.prompt.style.cssText = 'z-index:30;display:none;' +
       'padding:10px 16px;border-radius:999px;border:0;background:rgba(10,40,70,.85);color:#fff;font-size:16px';
     this.prompt.onclick = () => { this.pick(); if (!this.driving && !this.nearHelm() && this.inWaterNearBoat()) this.climbAboard(); else this.toggle(); };
     document.body.append(this.prompt);
