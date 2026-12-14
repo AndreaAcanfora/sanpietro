@@ -403,8 +403,8 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
   colliders = new Colliders();
   /** floors above each other (the decks and stairs of the ferry) */
   decks = new Decks();
-  collide(x: number, z: number, feet: number, px: number, pz: number): [number, number] {
-    return this.colliders.resolve(x, z, feet, 0.3, px, pz);
+  collide(x: number, z: number, feet: number, px: number, pz: number, r = 0.3, ignoreKey?: (key: string) => boolean): [number, number] {
+    return this.colliders.resolve(x, z, feet, r, px, pz, ignoreKey);
   }
   ray(x0: number, z0: number, y0: number, x1: number, z1: number, y1: number): number {
     return Math.min(this.colliders.ray(x0, z0, y0, x1, z1, y1), this.decks.ray(x0, z0, y0, x1, z1, y1));

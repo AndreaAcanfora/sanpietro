@@ -101,6 +101,19 @@ export class Npcs {
 
 import { EMOTES } from './anims';
 import { MuseBrain, NPC_PERSONAS, type MuseCommand, type NpcPersona } from './musenpc';
+import { NavGraph, type NavData } from './nav';
+import { loadJSON } from './world';
+
+/** the foot road graph, loaded once for every companion's pathfinding (nav.ts) */
+let navGraph: NavGraph | null = null, navLoading = false;
+function routeFoot(x: number, z: number, tx: number, tz: number) {
+  if (!navGraph) {
+    if (!navLoading) { navLoading = true; loadJSON<NavData>('nav.json').then((d) => { navGraph = new NavGraph(d); }).catch(() => { navLoading = false; }); }
+    return undefined;
+  }
+  const r = navGraph.route(x, z, tx, tz, 'foot');
+  return r ? r.points : null;
+}
 
 /**
  * Muse, the free mixed NPC (musenpc.ts): a scripted body that strolls the lungomare while
@@ -119,13 +132,16 @@ export class MuseNpc {
     private collide?: (x: number, z: number, px: number, pz: number) => [number, number]) {
     this.brain = new MuseBrain(persona.route, persona.start);
     this.root.name = `npc:${persona.id}`;
+    for (const o of [...this.root.children]) if (o.name === 'npc-label') this.root.remove(o);
     const label = nameSprite(persona.name);
+    label.name = 'npc-label';
     label.position.y = 2.05;
     this.root.add(label);
     this.bar = healthBarSprite();
     this.root.add(this.bar);
     const c = characterById(persona.character);
     loadTemplate(characterUrl(c.lite)).then((t) => {
+      if (this.model) return;   // one body, one label, however often this resolves
       this.model = cloneSkinned(t.scene);
       if (persona.tint !== 0xffffff) this.model.traverse((o) => {
         const mesh = o as THREE.Mesh;
@@ -148,7 +164,7 @@ export class MuseNpc {
   update(dt: number, px: number, pz: number, active: boolean, prey: { x: number; z: number } | null = null) {
     this.root.visible = active;
     if (!active) return;
-    this.brain.step(Math.min(dt, 0.1), { x: px, z: pz }, prey, this.collide);
+    this.brain.step(Math.min(dt, 0.1), { x: px, z: pz }, prey, this.collide, routeFoot);
     this.place();
     if (Math.round(this.barDrawn) !== Math.round(this.brain.hp)) { drawHealthBar(this.bar, this.brain.hp); this.barDrawn = this.brain.hp; }
     const d = Math.hypot(this.brain.x - px, this.brain.z - pz);

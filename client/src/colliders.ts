@@ -7,7 +7,7 @@ export interface Circle { x: number; z: number; r: number; top: number; bottom?:
 
 /** a walker passes under an obstacle whose bottom is more than this above the feet */
 export const HEADROOM = 1.5;
-type Shape = (Segment | Circle) & { cells?: string[] };
+type Shape = (Segment | Circle) & { cells?: string[]; key?: string };
 
 const CELL = 8;
 const isCircle = (s: Shape): s is Circle & { cells?: string[] } => 'r' in s;
@@ -46,7 +46,7 @@ export class Colliders {
   /** replace the shapes of a group (an object moved, a chunk loaded) */
   set(key: string, shapes: (Segment | Circle)[]): void {
     this.remove(key);
-    const own = shapes.map((s) => ({ ...s }) as Shape);
+    const own = shapes.map((s) => ({ ...s, key }) as Shape);
     for (const s of own) this.insert(s);
     this.groups.set(key, own);
   }
@@ -121,11 +121,12 @@ export class Colliders {
 
   /** Move (x, z) out of every obstacle closer than r whose top is above the feet; prev is where the walker was
    * (it decides the side when the step went right onto a line). Returns the corrected position. */
-  resolve(x: number, z: number, feet: number, r: number, px: number, pz: number): [number, number] {
+  resolve(x: number, z: number, feet: number, r: number, px: number, pz: number, ignoreKey?: (key: string) => boolean): [number, number] {
     for (let pass = 0; pass < 2; pass++) {
       const l = this.grid.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`);
       if (!l) return [x, z];
       for (const s of l) {
+        if (s.key && ignoreKey?.(s.key)) continue;
         if (feet >= s.top - 0.12) continue;          // above it (jumping onto a wall, a bench)
         if (s.bottom !== undefined && feet + HEADROOM <= s.bottom) continue;   // below it (an upper deck's wall)
         if (isCircle(s)) {

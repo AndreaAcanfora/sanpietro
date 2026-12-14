@@ -299,6 +299,20 @@ export class Gunplay {
     if (id === me) this.die(name(by));
   }
   onSpawn(id: string, i: number) { if (id === this.d.net?.id) this.bornAt(i); }
+  /** Lisanna's shot at the player who told her "uccidimi": applied at once on this client
+   * (25 body damage, as the server), so it works even before the server deploy that knows
+   * npc-shot; the server's hp message then confirms the same number. Returns the new hp. */
+  npcHit(dmg = 25, by = 'Lisanna'): number {
+    if (this.dead || this.peaceful) return this.hp;
+    this.hp = Math.max(0, this.hp - dmg);
+    this.hurtT = 0.6; this.sinceHurt = 0; this.d.character.animator?.hit();
+    if (this.hp <= 0) {
+      this.die(by);
+      // an old server never respawns us for a shot it does not know: born again locally
+      setTimeout(() => { if (this.dead) this.bornAt(3); }, 6500);
+    }
+    return this.hp;
+  }
 
   private die(by: string) {
     if (this.dead) return;

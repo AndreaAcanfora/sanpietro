@@ -56,7 +56,6 @@ import { createWater } from './water';
 import { Ferry } from './ferry';
 import { Gozzo, GozzoDrive, ExternalBoat, quayWall, quayBasin, pierQuay, type DrivableBoat } from './boat';
 import { MOORINGS, QUAY_EDGES, cutEdges, type BoatType } from './moorings';
-import { CANAL, canalBasins, canalColliders, canalDecks, canalMesh, canalPlanes } from './canale-saline';
 import { onSurface, surfaceY } from './decks';
 import { patches } from './car/surface';
 import { Fleet } from './car/fleet';
@@ -269,14 +268,6 @@ async function main() {
   let boatDrive: GozzoDrive | undefined;
   scene.add(quayWall());
   terrain.addBasin(quayBasin(), -5.5, 2, 1.4);
-  // the salt-pan channel: carved to a 1.5 m bed under the sea surface (no orthophoto, no
-  // painted boats), vertical quay walls 1 m from the road down to the water, stone sidewalk,
-  // asphalt road, sidewalk, wooden fence and cycle path on the far bank (canale-saline.ts)
-  scene.add(canalMesh());
-  for (const quad of canalBasins()) terrain.addBasin(quad, CANAL.bedY, 0.5, CANAL.quayY + 0.2);
-  terrain.addPlanes(canalPlanes());
-  terrain.decks.set('canale-saline', canalDecks());
-  terrain.colliders.set('canale-saline', canalColliders());
   const pier = pierQuay();
   terrain.decks.set('quay-pier', pier);
   // the quays' edges over the sea, open under the passerellas lying on them (GozzoDrive: openings)
@@ -776,59 +767,57 @@ async function main() {
   // Muse, the free mixed NPC (musenpc.ts): strolls while somebody is online, obeys chat
   // commands at once, and forwards what it cannot parse to the server inbox for Andrea's Muse
   const companions = NPC_PERSONAS.map((persona) => new MuseNpc((x, z) => terrain.heightAt(x, z), persona,
-    (x, z, px, pz) => terrain.collide(x, z, terrain.heightAt(px, pz), px, pz)));
+    (x, z, px, pz) => terrain.collide(x, z, terrain.heightAt(px, pz), px, pz, 0.45, (k) => k.startsWith('npc:'))));
   const muse = companions[0];
   for (const c of companions) scene.add(c.root);
   const npcById = (id: string) => companions.find((c) => c.persona.id === id) ?? muse;
-  let museHuntMine = false, museShotT = 0;
-  const musePrey = () => {
-    if (!muse.brain.prey) return null;
-    if (muse.brain.prey.startsWith('self:')) {
-      const id = muse.brain.prey.slice(5);
-      if (sync && id === sync.id) return { id, name: startScreen.profile?.name ?? 'tu', x: player.pos.x, y: player.pos.y - 1.7, z: player.pos.z, peace: peaceful, dead: gunplay.dead };
+  const huntMine = new Map<string, boolean>(), shotT = new Map<string, number>();
+  const preyOf = (npc: MuseNpc) => {
+    if (!npc.brain.prey) return null;
+    if (npc.brain.prey.startsWith('self:')) {
+      const id = npc.brain.prey.slice(5);
+      if (!sync || id === sync.id || id === 'local') return { id: sync?.id ?? 'local', name: startScreen.profile?.name ?? 'tu', x: player.pos.x, y: player.pos.y - 1.7, z: player.pos.z, peace: peaceful, dead: gunplay.dead };
       return sync?.players.get(id) ?? null;
     }
-    const want = norm(muse.brain.prey);
+    const want = norm(npc.brain.prey);
     for (const p of sync ? sync.players.values() : [])
       if (norm(p.name) === want || norm(p.name).startsWith(want)) return p;
     return null;
   };
   const museDo = (cmd: MuseCommand, me: { x: number; z: number }, name: string, mine: boolean, npcId = 'lisanna', commanderId = '') => {
     const npc = npcById(npcId), npcName = npc.persona.name;
-    if ((cmd.k === 'place' || cmd.k === 'remove' || cmd.k === 'hunt') && npcId !== 'lisanna') {
-      if (mine) chat?.add(cmd.k === 'hunt' ? 'Non sparo io: chiedi a Lisanna.' : 'Per gli oggetti chiedi a Lisanna.', npcName);
-      return;
-    }
-    if (cmd.k === 'remove' && mine && !sync?.admin) { chat?.add('Le rimozioni le faccio solo per Andrea e i collaboratori.', 'Lisanna'); return; }
+    // every companion can do everything: combat, objects, free messages
+    if (cmd.k === 'remove' && mine && sync && !sync.admin) { chat?.add('Le rimozioni le faccio solo per Andrea e i collaboratori.', npcName); return; }
     if (cmd.k === 'hunt') {
       const selfTarget = cmd.target === '__self__';
-      if (selfTarget && !commanderId) { if (mine) chat?.add('Non so chi sei online.', 'Lisanna'); return; }
-      muse.brain.prey = selfTarget ? `self:${commanderId}` : cmd.target;
-      const prey = musePrey();
-      muse.brain.prey = '';
-      if (!prey || prey.x === undefined || prey.z === undefined) { if (mine) chat?.add(`Non vedo ${selfTarget ? name : cmd.target} online.`, 'Lisanna'); return; }
-      if (prey.peace || prey.dead) { if (mine) chat?.add(prey.peace ? `${prey.name} è in modalità pacifica: non gli sparo.` : `${prey.name} è già a terra.`, 'Lisanna'); return; }
-      if (mine && peaceful) { chat?.add('Sei in modalità pacifica: non posso sparare per te.', 'Lisanna'); return; }
-      museHuntMine = mine;
-      muse.command(cmd, me);
-      if (Math.hypot(muse.brain.x - prey.x, muse.brain.z - prey.z) > 80) { muse.brain.x = prey.x + 18; muse.brain.z = prey.z + 18; }
-      if (mine) chat?.add(selfTarget ? 'Va bene, combatto con te.' : `Vado a prendere ${prey.name}.`, 'Lisanna');
+      if (selfTarget && !commanderId) { if (mine) chat?.add('Non so chi sei online.', npcName); return; }
+      npc.brain.prey = selfTarget ? `self:${commanderId}` : cmd.target;
+      const prey = preyOf(npc);
+      npc.brain.prey = '';
+      if (!prey || prey.x === undefined || prey.z === undefined) { if (mine) chat?.add(`Non vedo ${selfTarget ? name : cmd.target} online.`, npcName); return; }
+      if (prey.peace || prey.dead) { if (mine) chat?.add(prey.peace ? `${prey.name} è in modalità pacifica: non gli sparo.` : `${prey.name} è già a terra.`, npcName); return; }
+      if (mine && peaceful) { chat?.add('Sei in modalità pacifica: non posso sparare per te.', npcName); return; }
+      huntMine.set(npcId, mine);
+      npc.command(cmd, me);
+      npc.brain.prey = selfTarget ? `self:${commanderId}` : cmd.target;   // command() stores '__self__': preyOf needs who
+      if (Math.hypot(npc.brain.x - prey.x, npc.brain.z - prey.z) > 80) { npc.brain.x = prey.x + 18; npc.brain.z = prey.z + 18; }
+      if (mine) chat?.add(selfTarget ? 'Va bene, combatto con te.' : `Vado a prendere ${prey.name}.`, npcName);
       return;
     }
-    if (npcId === 'lisanna') museHuntMine = false;
+    huntMine.set(npcId, false);
     npc.command(cmd, me);
     if (!mine) return;
     if (cmd.k === 'place') editor.placeAt(cmd.asset, me.x + 1.8, me.z + 1.8, npc.brain.heading);
     if (cmd.k === 'remove') {
       const gone = editor.removeNearest(me.x, me.z, 5);
-      chat?.add(gone ? `Rimosso: ${gone}.` : 'Non trovo niente da rimuovere qui vicino.', 'Lisanna');
+      chat?.add(gone ? `Rimosso: ${gone}.` : 'Non trovo niente da rimuovere qui vicino.', npcName);
       return;
     }
     chat?.add(museReply(cmd, name, npcName), npcName);
-    if (cmd.k === 'unknown' && npcId === 'lisanna' && syncUrl && syncUrl !== 'off') {
+    if (cmd.k === 'unknown' && syncUrl && syncUrl !== 'off') {
       void fetch(`${httpBase(syncUrl)}/muse-inbox${roomChoice ? `?room=${roomChoice}` : ''}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, text: cmd.text, x: me.x, z: me.z }),
+        body: JSON.stringify({ name, text: `${npcName}: ${cmd.text}`, x: me.x, z: me.z }),
       }).catch(() => { /* old server without the inbox: the chat line itself is the record */ });
     }
   };
@@ -1491,25 +1480,29 @@ async function main() {
     { const v = (topCam ?? camera).position; islandLamps.update(v.x, v.y, v.z); }   // by distance (daynight.ts pickLamps)
     others.update(dt, player.pos.x, player.pos.z);
     npcs.update(dt, player.pos.x, player.pos.z);
-    for (const c of companions.slice(1)) c.update(dt, player.pos.x, player.pos.z, entered);
-    { const prey = muse.brain.mode === 'hunt' ? musePrey() : null;
-      muse.update(dt, player.pos.x, player.pos.z, entered, prey && prey.x !== undefined && prey.z !== undefined ? { x: prey.x, z: prey.z } : null);
-      museShotT -= dt;
-      if (muse.brain.mode === 'hunt' && (!prey || prey.dead || prey.peace)) {
-        muse.command({ k: 'stop' }, { x: player.pos.x, z: player.pos.z }); museHuntMine = false;
-        if (prey) chat?.add(prey.peace ? `${prey.name} è pacifico: mi fermo.` : `${prey.name} è a terra. Fatto.`, 'Lisanna');
-      } else if (museHuntMine && prey && prey.x !== undefined && prey.y !== undefined && prey.z !== undefined && sync?.connected && !peaceful && museShotT <= 0) {
-        const o = new THREE.Vector3(muse.brain.x, terrain.heightAt(muse.brain.x, muse.brain.z) + muse.brain.alt + 1.45, muse.brain.z);
+    for (const c of companions) {
+      const prey = c.brain.mode === 'hunt' ? preyOf(c) : null;
+      c.update(dt, player.pos.x, player.pos.z, entered, prey && prey.x !== undefined && prey.z !== undefined ? { x: prey.x, z: prey.z } : null);
+      shotT.set(c.persona.id, (shotT.get(c.persona.id) ?? 0) - dt);
+      if (c.brain.mode === 'hunt' && (!prey || prey.dead || prey.peace)) {
+        c.command({ k: 'stop' }, { x: player.pos.x, z: player.pos.z }); huntMine.set(c.persona.id, false);
+        if (prey) chat?.add(prey.peace ? `${prey.name} è pacifico: mi fermo.` : `${prey.name} è a terra. Fatto.`, c.persona.name);
+      } else if (huntMine.get(c.persona.id) && prey && prey.x !== undefined && prey.y !== undefined && prey.z !== undefined && !peaceful && (shotT.get(c.persona.id) ?? 0) <= 0) {
+        const o = new THREE.Vector3(c.brain.x, terrain.heightAt(c.brain.x, c.brain.z) + c.brain.alt + 1.45, c.brain.z);
         const e = new THREE.Vector3(prey.x, prey.y + 1.15, prey.z);
         const d = e.clone().sub(o), dist = d.length();
         if (dist < 24 && worldHit(terrain, o, d.clone().normalize(), dist).t >= dist - 0.5) {
-          museShotT = 0.55;
+          shotT.set(c.persona.id, 0.55);
           shotFx.shot(o, e, 'player');
           gunAudio.bang(o.distanceTo(camera.position), 0, false);
           const r3 = (v: THREE.Vector3): [number, number, number] => [+v.x.toFixed(2), +v.y.toFixed(2), +v.z.toFixed(2)];
-          if (sync && prey.id === sync.id) sync.npcShot(r3(o), r3(e)); else sync.shot(r3(o), r3(e), { id: prey.id, part: 'body' }, 'pistol');
+          if (!sync || prey.id === sync.id || prey.id === 'local') {
+            if (sync?.connected) sync.npcShot(r3(o), r3(e), c.persona.id);
+            gunplay.npcHit(25, c.persona.name);   // at once on this client, deploy or not (gunplay.ts)
+          } else sync?.shot(r3(o), r3(e), { id: prey.id, part: 'body' }, 'pistol');
         }
-      } }
+      }
+    }
     for (const c of companions) { const s = c.spot; terrain.colliders.set(`npc:${c.persona.id}`, [{ x: s.x, z: s.z, r: 0.35, top: s.y + 1.8 }]); }
     race.update(dt);
     voice?.update(dt);

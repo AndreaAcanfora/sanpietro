@@ -573,7 +573,8 @@ export class Island extends DurableObject<Env> {
     }
     if (msg.t === 'npc-shot') {                    // Lisanna shoots the player who told her "uccidimi":
       // only ever at the sender themselves, so nobody can use her against others this way
-      const m = msg as { o?: unknown; e?: unknown; part?: unknown };
+      const m = msg as { o?: unknown; e?: unknown; part?: unknown; npc?: unknown };
+      const npcId = ['lisanna','valeria','elena','sara'].includes(m.npc as string) ? m.npc as string : 'lisanna';
       const now = Date.now();
       if (!att.joined || att.peace || !isV3(m.o) || !isV3(m.e) || now - (att.npcShotAt ?? 0) < 500) return;
       att.npcShotAt = now;
@@ -582,9 +583,9 @@ export class Island extends DurableObject<Env> {
       const r = applyHit(shooter, att.f, m.part ?? 'body', now, 'pistol');
       if ('refused' in r) { ws.serializeAttachment(att); return; }
       att.hpSent = Math.round(att.f.hp); ws.serializeAttachment(att);
-      this.broadcast({ t: 'shot', id: 'lisanna', o: m.o, e: m.e, hit: true, w: 'pistol' }, ws);
-      this.broadcast({ t: 'hp', id: att.id, hp: att.f.hp, by: 'lisanna', part: m.part ?? 'body' });
-      if (r.killed) { this.freeSeat(ws, att); this.broadcast({ t: 'kill', id: att.id, by: 'lisanna', part: m.part ?? 'body' }); }
+      this.broadcast({ t: 'shot', id: npcId, o: m.o, e: m.e, hit: true, w: 'pistol' }, ws);
+      this.broadcast({ t: 'hp', id: att.id, hp: att.f.hp, by: npcId, part: m.part ?? 'body' });
+      if (r.killed) { this.freeSeat(ws, att); this.broadcast({ t: 'kill', id: att.id, by: npcId, part: m.part ?? 'body' }); }
       return;
     }
     if (msg.t === 'respawn') {                      // dead long enough: born again where nobody is waiting

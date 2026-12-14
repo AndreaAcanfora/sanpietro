@@ -52,7 +52,7 @@ describe('Muse NPC commands', () => {
     for (let i = 0; i < 300; i++) b.step(0.1, { x: 120, z: 200 });
     expect(Math.hypot(b.x - 120, b.z - 200)).toBeLessThan(3);
   });
-  it('walks around a building instead of through it', () => {
+  it('pathfinds around a building instead of bumping into it', () => {
     const b = new MuseBrain([[0, 0], [30, 0]], 0);
     b.command({ k: 'goto', place: { id: 'x', name: 'x', x: 30, z: 0, aliases: [] } }, { x: 0, z: 0 });
     // a wall at x=10, z from -5 to 5: x may not pass 9.7 while beside it
@@ -62,13 +62,27 @@ describe('Muse NPC commands', () => {
       const side = px < 10 ? -1 : 1;
       return d < 1e-6 ? [10 + side * 0.3, z] : [10 + (dx / d) * 0.3, cz + (dz / d) * 0.3];
     };
-    let minWallDist = Infinity;
+    // the foot graph route around the south end of the wall
+    const routeTo = () => [{ x: 5, z: 8 }, { x: 15, z: 8 }, { x: 30, z: 0 }];
+    let minWallDist = Infinity, bumps = 0, px = b.x, pz = b.z;
     for (let i = 0; i < 3000 && b.mode !== 'stop'; i++) {
-      b.step(0.1, null, null, collide);
+      b.step(0.1, null, null, collide, routeTo);
+      if (b.speed > 0 && Math.hypot(b.x - px, b.z - pz) < 0.005) bumps++;
+      px = b.x; pz = b.z;
       minWallDist = Math.min(minWallDist, Math.hypot(b.x - 10, b.z - Math.max(-5, Math.min(5, b.z))));
     }
     expect(minWallDist).toBeGreaterThanOrEqual(0.29);
-    expect(b.x).toBeGreaterThan(25);   // got around the end of the wall and reached the goal side
+    expect(bumps).toBeLessThan(10);   // no repeated bumping against the wall
+    expect(b.x).toBeGreaterThan(25);
+  });
+  it('skips unreachable wander waypoints and steps out of a building', () => {
+    const b = new MuseBrain([[0, 0], [30, 0], [0, 30]], 0);
+    const collide = (x: number, z: number): [number, number] =>
+      Math.hypot(x, z) < 2 ? [x + 2, z] : [x, z];   // inside a building at the origin
+    b.step(0.1, null, null, collide, () => null);
+    expect(Math.hypot(b.x, b.z)).toBeGreaterThanOrEqual(2);   // unstuck, outside
+    for (let i = 0; i < 200; i++) b.step(0.1, null, null, collide, () => null);
+    expect(b.speed).toBe(0);   // unreachable goals are skipped/paused, never pushed against
   });
   it('hunts a prey and stops on command', () => {
     const b = new MuseBrain();

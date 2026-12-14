@@ -19,7 +19,7 @@ export const MUSE_PLACES: MusePlace[] = [
 /** lungomare/piazza stroll, in order (game metres) */
 export const MUSE_WANDER: [number, number][] = [
   [3404, -628], [3438, -665], [3442, -700], [3446, -730], [3438, -700],
-  [3418, -660], [3392, -640], [3350, -646], [3316, -650], [3350, -646], [3392, -640],
+  [3418, -660], [3404, -628], [3350, -646], [3316, -650], [3350, -646], [3404, -628],
 ];
 export const MUSE_ASSETS: Record<string, string> = {
   panchina: 'bench_lungomare', lampione: 'lamp_lungomare_double', albero: 'ficus_lungomare',
@@ -37,9 +37,9 @@ export interface NpcPersona { id: string; name: string; character: string; tint:
 export const NPC_PERSONAS: NpcPersona[] = [
   { id: 'lisanna', name: 'Lisanna', character: 'manager', tint: 0xffffff, route: MUSE_WANDER, start: 0 },
   { id: 'valeria', name: 'Valeria', character: 'bagnante', tint: 0xffd9c2, start: 2,
-    route: [[3438,-665],[3418,-660],[3392,-640],[3350,-646],[3316,-650],[3350,-646],[3392,-640],[3418,-660]] },
+    route: [[3438,-665],[3418,-660],[3404,-628],[3350,-646],[3316,-650],[3350,-646],[3404,-628],[3418,-660]] },
   { id: 'elena', name: 'Elena', character: 'escursionista', tint: 0xd7e8ff, start: 4,
-    route: [[3316,-650],[3350,-646],[3392,-640],[3404,-628],[3438,-665],[3404,-628],[3392,-640],[3350,-646]] },
+    route: [[3316,-650],[3350,-646],[3404,-628],[3438,-665],[3404,-628],[3350,-646]] },
   { id: 'sara', name: 'Sara', character: 'meccanica', tint: 0xe2ffd7, start: 6,
     route: [[3446,-730],[3442,-700],[3438,-665],[3418,-660],[3438,-665],[3442,-700]] },
 ];
@@ -87,8 +87,8 @@ export function parseMuseCommand(raw: string): MuseCommand {
 export function museReply(cmd: MuseCommand, name = '', npc = 'Lisanna'): string {
   const who = name ? ` ${name}` : '';
   switch (cmd.k) {
-    case 'greet': return `Ciao${who}! Sono ${npc}. Scrivimi "${npc} aiuto" per i comandi${npc === 'Lisanna' ? ', o dimmi cosa sistemare' : ''}.`;
-    case 'help': return npc === 'Lisanna' ? 'Comandi: seguimi · fermati · vieni qui · vai al faro/statua/traghetto · teletrasportati da me · vola · atterra · balla · siediti · saluta · metti una panchina qui · ammazzare Roy. Per il resto scrivimi pure: leggo e rispondo io.' : 'Comandi: seguimi · fermati · vieni qui · vai al faro/statua/traghetto · teletrasportati da me · vola · atterra · balla · siediti · saluta · vai in giro.';
+    case 'greet': return `Ciao${who}! Sono ${npc}. Scrivimi "${npc} aiuto" per i comandi, o dimmi cosa sistemare.`;
+    case 'help': return 'Comandi: seguimi · fermati · vieni qui · vai al faro/statua/traghetto · teletrasportati da me · vola · atterra · balla · siediti · saluta · metti una panchina qui · ammazzare Roy · uccidimi. Per il resto scrivimi pure: leggo e rispondo io.';
     case 'follow': return `Va bene${who}, ti seguo.`;
     case 'stop': return 'Mi fermo qui.';
     case 'come': return 'Arrivo da te.';
@@ -101,7 +101,7 @@ export function museReply(cmd: MuseCommand, name = '', npc = 'Lisanna'): string 
     case 'place': return `Metto ${cmd.label === 'albero' || cmd.label === 'lampione' || cmd.label === 'tavolo' || cmd.label === 'ombrellone' || cmd.label === 'cestino' ? 'un' : 'una'} ${cmd.label} qui.`;
     case 'remove': return 'Lo rimuovo.';
     case 'hunt': return cmd.target === '__self__' ? 'Va bene, combatto con te.' : `Vado a prendere ${cmd.target}.`;
-    case 'unknown': return npc === 'Lisanna' ? `Ho letto${who}: lo guardo io e ti rispondo qui appena posso.` : `Non ho capito${who}: scrivimi "${npc} aiuto" per i comandi.`;
+    case 'unknown': return `Ho letto${who}: lo guardo io e ti rispondo qui appena posso.`;
   }
 }
 export type MuseMode = 'wander' | 'follow' | 'goto' | 'stop' | 'emote' | 'hunt';
@@ -109,14 +109,18 @@ export class MuseBrain {
   x: number; z: number; heading = 0; speed = 0; fly = false; alt = 0;
   mode: MuseMode = 'wander'; prey = ''; hp = 100; dead = false; emote: 'wave' | 'dance' | 'sit' | null = null; emoteSeq = 0;
   private wp: number; private pause = 0; private target: { x: number; z: number } | null = null; private emoteT = 0;
-  private detour: { x: number; z: number } | null = null; private detourT = 0; private side = 1;
+  /** the foot path being followed (nav graph points), and what it was planned for */
+  private path: { x: number; z: number }[] = [];
+  private pathGoal = ''; private repathT = 0; private blockedT = 0; private blocks = 0; private freeT = 0;
+  private progD = Infinity; private progT = 0;
   constructor(private route: [number, number][] = MUSE_WANDER, start = 0) {
     const at = route[start % route.length];
-    this.x = at[0]; this.z = at[1]; this.wp = start + 1; this.side = start % 2 ? -1 : 1;
+    this.x = at[0]; this.z = at[1]; this.wp = start + 1;
   }
+  private clearPath() { this.path = []; this.pathGoal = ''; this.progD = Infinity; this.progT = 0; }
   /** apply a command; `me` is the commanding player's place */
   command(cmd: MuseCommand, me: { x: number; z: number }) {
-    this.emote = null;
+    this.emote = null; this.clearPath(); this.blocks = 0; this.blockedT = 0;
     if (cmd.k !== 'hunt') this.prey = '';
     switch (cmd.k) {
       case 'follow': this.mode = 'follow'; break;
@@ -135,55 +139,134 @@ export class MuseBrain {
     }
   }
   private face(x: number, z: number) { this.heading = Math.atan2(-(x - this.x), -(z - this.z)); }
-  /** advance; `me` is the followed/nearest player (null: nobody online) */
+  /** is the straight line to (tx, tz) free of walls? sampled with the collider resolver */
+  private lineClear(tx: number, tz: number, collide: (x: number, z: number, px: number, pz: number) => [number, number]): boolean {
+    const d = Math.hypot(tx - this.x, tz - this.z), n = Math.max(1, Math.ceil(d / 0.5));
+    let px = this.x, pz = this.z;
+    for (let i = 1; i <= n; i++) {
+      const x = this.x + (tx - this.x) * i / n, z = this.z + (tz - this.z) * i / n;
+      const [cx, cz] = collide(x, z, px, pz);
+      if (Math.hypot(cx - x, cz - z) > 0.2) return false;
+      px = x; pz = z;
+    }
+    return true;
+  }
+  /** standing inside a wall/building (spawn, teleport, a push): step out to the nearest free spot */
+  private unstuck(collide: (x: number, z: number, px: number, pz: number) => [number, number]): boolean {
+    const free = (x: number, z: number) => {
+      const [cx, cz] = collide(x, z, x, z);
+      return Math.hypot(cx - x, cz - z) < 0.05;
+    };
+    if (free(this.x, this.z)) return false;
+    for (let r = 0.6; r <= 12; r += 0.6)
+      for (let k = 0; k < 16; k++) {
+        const x = this.x + Math.cos(k / 16 * Math.PI * 2) * r, z = this.z + Math.sin(k / 16 * Math.PI * 2) * r;
+        if (free(x, z)) { this.x = x; this.z = z; this.clearPath(); return true; }
+      }
+    return false;
+  }
+  /**
+   * Advance; `me` is the followed/nearest player (null: nobody online). `routeTo` plans a
+   * foot path on the road graph (nav.ts): points to follow, null when unreachable, undefined
+   * while the graph is still loading (wait rather than walk through buildings). Without a
+   * router (tests) it walks straight, still respecting the colliders.
+   */
   step(dt: number, me: { x: number; z: number } | null, prey: { x: number; z: number } | null = null,
-    collide?: (x: number, z: number, px: number, pz: number) => [number, number]) {
+    collide?: (x: number, z: number, px: number, pz: number) => [number, number],
+    routeTo?: (x: number, z: number, tx: number, tz: number) => { x: number; z: number }[] | null | undefined) {
     this.alt += ((this.fly ? 12 : 0) - this.alt) * Math.min(1, dt * 1.5);
-    if (this.emote) { this.emoteT -= dt; if (this.emoteT <= 0) { this.emote = null; this.mode = 'wander'; } }
-    let tx: number | null = null, tz = 0, pace = 1.6, keep = 0.6;
+    if (this.emote) { this.emoteT -= dt; if (this.emoteT <= 0) { this.emote = null; this.mode = 'wander'; this.clearPath(); } }
+    // never stay inside a building: checked a few times a second, and after teleports
+    if (collide && this.alt < 2) { this.freeT -= dt; if (this.freeT <= 0) { this.freeT = 0.4; this.unstuck(collide); } }
+    let tx: number | null = null, tz = 0, pace = 2.2, keep = 0.6;
     if (this.mode === 'wander') {
       if (this.pause > 0) { this.pause -= dt; this.speed = 0; return; }
       [tx, tz] = this.route[this.wp % this.route.length];
-    } else if (this.mode === 'follow' && me) { tx = me.x; tz = me.z; pace = 3.4; keep = 2.2; }
-    else if (this.mode === 'goto' && this.target) { tx = this.target.x; tz = this.target.z; pace = 3.2; }
-    else if (this.mode === 'hunt' && prey) { tx = prey.x; tz = prey.z; pace = 4.6; keep = 10; }
+    } else if (this.mode === 'follow' && me) { tx = me.x; tz = me.z; pace = 3.9; keep = 2.2; }
+    else if (this.mode === 'goto' && this.target) { tx = this.target.x; tz = this.target.z; pace = 3.9; }
+    else if (this.mode === 'hunt' && prey) { tx = prey.x; tz = prey.z; pace = 5.5; keep = 10; }
     if (tx === null) { this.speed = 0; return; }
-    const dx = tx - this.x, dz = tz - this.z, d = Math.hypot(dx, dz);
-    if (d <= keep) {
-      this.speed = 0;
+    const dGoal = Math.hypot(tx - this.x, tz - this.z);
+    if (dGoal <= keep) {
+      this.speed = 0; this.clearPath(); this.blocks = 0;
       if (this.mode === 'wander') { this.wp++; this.pause = 4; }
       if (this.mode === 'goto') this.mode = 'stop';
       if (this.mode === 'hunt') this.face(tx, tz);
       return;
     }
-    // blocked by a building/wall: walk around it via a side detour, then resume
-    if (this.detour && collide && this.alt < 2) {
-      const gx = dx / d, gz = dz / d;
-      const clear = [0.5, 1, 1.5, 2].every((t) => {
-        const probe = collide(this.x + gx * t, this.z + gz * t, this.x, this.z);
-        return Math.hypot(probe[0] - (this.x + gx * t), probe[1] - (this.z + gz * t)) < 0.35;
-      });
-      if (clear) this.detour = null;
+    // where to head this frame: the next path point, or straight at the goal when it is in
+    // clear sight (open piazza) or there is no router
+    let hx = tx, hz = tz;
+    const direct = !collide || this.alt >= 2 || dGoal < 30 && this.lineClear(tx, tz, collide);
+    if (routeTo && !direct) {
+      const goalKey = `${this.mode}:${Math.round(tx / 6)},${Math.round(tz / 6)}`;
+      this.repathT -= dt;
+      if ((goalKey !== this.pathGoal || !this.path.length) && this.repathT <= 0) {
+        this.repathT = 1;
+        const planned = routeTo(this.x, this.z, tx, tz);
+        if (planned === undefined) { this.speed = 0; this.repathT = 0.2; return; }   // graph loading: wait, retry soon
+        this.pathGoal = goalKey;
+        this.path = planned ? planned.filter((p) => Math.hypot(p.x - this.x, p.z - this.z) > 1) : [];
+        if (!this.path.length) {
+          // unreachable: wander picks the next reachable waypoint, goto gives up here,
+          // follow/hunt wait and replan instead of bumping into the wall between us
+          this.speed = 0;
+          if (this.mode === 'wander') { this.wp++; this.pause = 0.5; this.clearPath(); }
+          else if (this.mode === 'goto') this.mode = 'stop';
+          return;
+        }
+      }
+      if (!this.path.length) { this.speed = 0; return; }
+      // drop points reached, and skip ahead where the line is clear (no zig-zag on the graph)
+      while (this.path.length > 1 && Math.hypot(this.path[0].x - this.x, this.path[0].z - this.z) < 1.4) this.path.shift();
+      if (collide) for (let i = Math.min(this.path.length - 1, 6); i > 0; i--)
+        if (Math.hypot(this.path[i].x - this.x, this.path[i].z - this.z) < 30 && this.lineClear(this.path[i].x, this.path[i].z, collide)) { this.path.splice(0, i); break; }
+      hx = this.path[0].x; hz = this.path[0].z;
+      // last point is the road nearest the goal: if the goal itself is walled off, arrive here
+      if (this.path.length === 1 && Math.hypot(hx - this.x, hz - this.z) < 1.4) {
+        this.speed = 0; this.clearPath();
+        if (this.mode === 'wander') { this.wp++; this.pause = 4; }
+        else if (this.mode === 'goto') this.mode = 'stop';
+        return;
+      }
     }
-    if (this.detour) {
-      this.detourT -= dt;
-      if (this.detourT <= 0) this.detour = null;
-      else { tx = this.x + this.detour.x * 4; tz = this.z + this.detour.z * 4; }
-    }
-    const mx = tx - this.x, mz = tz - this.z, md = Math.hypot(mx, mz) || 1;
-    this.face(tx, tz);
-    this.speed = this.fly ? 8 : Math.min(pace, d);
+    const mx = hx - this.x, mz = hz - this.z, md = Math.hypot(mx, mz) || 1;
+    this.face(hx, hz);
+    this.speed = this.fly ? 6 : Math.min(pace, Math.max(dGoal, md));
     const step = Math.min(md, this.speed * dt);
     const px = this.x, pz = this.z;
     let nx = this.x + (mx / md) * step, nz = this.z + (mz / md) * step;
     if (collide && this.alt < 2) [nx, nz] = collide(nx, nz, px, pz);
     const moved = Math.hypot(nx - px, nz - pz);
     this.x = nx; this.z = nz;
-    if (collide && this.alt < 2 && !this.detour && moved < step * 0.45 && d > keep + 0.5) {
-      // slide along the obstacle and aim past its side; repeated blocks walk further around
-      const fx = dx / d, fz = dz / d;
-      this.detour = { x: -fz * this.side, z: fx * this.side };
-      this.detourT = 20;
+    // no progress towards the heading point (sliding along a wall, point inside an obstacle):
+    // drop that point / replan instead of grinding against it
+    if (md < this.progD - 0.3) { this.progD = md; this.progT = 0; }
+    else if (this.speed > 0) {
+      this.progT += dt;
+      if (this.progT > 3) {
+        this.progT = 0; this.progD = Infinity; this.blocks++;
+        if (this.path.length > 1) this.path.shift();
+        else { this.clearPath(); this.repathT = 0.5; }
+        if (this.blocks >= 3) {
+          this.blocks = 0;
+          if (this.mode === 'wander') { this.wp++; this.pause = 2; this.clearPath(); }
+          else if (this.mode === 'goto') this.mode = 'stop';
+        }
+      }
     }
+    // bumping: stop pushing at once, pause, replan around; repeated blocks abandon the goal
+    if (collide && this.alt < 2 && step > 0.01 && moved < step * 0.4) {
+      this.blockedT += dt;
+      if (this.blockedT > 0.5) {
+        this.blockedT = 0; this.blocks++; this.speed = 0; this.clearPath(); this.repathT = 0.8;
+        this.unstuck(collide);
+        if (this.blocks >= 3) {
+          this.blocks = 0;
+          if (this.mode === 'wander') { this.wp++; this.pause = 2; }
+          else if (this.mode === 'goto') this.mode = 'stop';
+        }
+      }
+    } else this.blockedT = Math.max(0, this.blockedT - dt * 2);
   }
 }
