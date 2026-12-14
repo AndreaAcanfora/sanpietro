@@ -100,11 +100,6 @@ def test_model_clear_trees(tmp_path):
     assert not [e for e in ov.validate_model({**meta, "clear_trees": 4.0}, glb) if "clear_trees" in e]
     assert any("clear_trees" in e for e in ov.validate_model({**meta, "clear_trees": 0}, glb))
     assert any("clear_trees" in e for e in ov.validate_model({**meta, "clear_trees": "big"}, glb))
-    # one circle per rebuilt tree, in the model's frame
-    assert not [e for e in ov.validate_model({**meta, "clear_trees": [[1.0, 2.0, 3.5], [10, -4, 2]]}, glb) if "clear_trees" in e]
-    assert any("clear_trees" in e for e in ov.validate_model({**meta, "clear_trees": [[1.0, 2.0]]}, glb))
-    assert any("clear_trees" in e for e in ov.validate_model({**meta, "clear_trees": [[1.0, 2.0, 40]]}, glb))
-    assert any("clear_trees" in e for e in ov.validate_model({**meta, "clear_trees": []}, glb))
 
 
 def test_model_hide(tmp_path):

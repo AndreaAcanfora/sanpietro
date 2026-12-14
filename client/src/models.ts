@@ -25,10 +25,8 @@ export interface PlacedModel {
   ground_cut?: [number, number][][];
   /** a room interior at ground level inside its building: drawn only while the player is inside (interior.ts) */
   interior?: boolean;
-  /** radius (m) around the origin where the trees found in the LiDAR are not drawn; or circles [x, z, r] in the
-   * model's frame, one per LiDAR tree the model rebuilds (a long street: one big circle would also take the trees of
-   * the courtyards behind it) */
-  clear_trees?: number | [number, number, number][];
+  /** radius (m) around the origin where the trees found in the LiDAR are not drawn */
+  clear_trees?: number;
   /** lamps of the model: where their light is, [x, y, z] in the model's frame (glass of material `lamp_light`) */
   lights?: [number, number, number][];
   /** radius (m) around the origin where the generic street lamps are not drawn (the model has the real ones) */
@@ -47,15 +45,6 @@ export const publishedModels = (models: PlacedModel[]): PlacedModel[] =>
 export function modelLights(m: PlacedModel): THREE.Vector3[] {
   const c = Math.cos(m.yaw), s = Math.sin(m.yaw), k = m.scale || 1;
   return (m.lights ?? []).map(([x, y, z]) => new THREE.Vector3(m.x + k * (x * c + z * s), m.y + k * y, m.z + k * (-x * s + z * c)));
-}
-
-/** Where the LiDAR trees give way to the model, in world coordinates (same transform as the collide shapes). */
-export function modelTreeClears(m: PlacedModel): { x: number; z: number; r: number }[] {
-  const ct = m.clear_trees;
-  if (!ct) return [];
-  if (typeof ct === 'number') return [{ x: m.x, z: m.z, r: ct }];
-  const c = Math.cos(m.yaw), s = Math.sin(m.yaw), k = m.scale || 1;
-  return ct.map(([x, z, r]) => ({ x: m.x + k * (x * c + z * s), z: m.z + k * (-x * s + z * c), r: k * r }));
 }
 
 /** The model's hide boxes as rings in world coordinates (same transform as the collide shapes). */
@@ -229,7 +218,7 @@ export class Models {
 
   /** places where the generated trees must give way to a model */
   get treeExclusions(): { x: number; z: number; r: number }[] {
-    return this.models.flatMap(modelTreeClears);
+    return this.models.filter((m) => m.clear_trees).map((m) => ({ x: m.x, z: m.z, r: m.clear_trees as number }));
   }
 
   /** places where the generic street lamps must give way to a model's own */
