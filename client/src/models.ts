@@ -252,7 +252,8 @@ export class Models {
     return this.models.filter((m) => m.clear_lamps).map((m) => ({ x: m.x, z: m.z, r: m.clear_lamps as number }));
   }
 
-  update(x: number, z: number): Promise<unknown> {
+  /** load what is within `reach` m (the start asks for the near ones only, the frame loop for all within LOAD) */
+  update(x: number, z: number, reach = Models.LOAD): Promise<unknown> {
     const waits: Promise<unknown>[] = [];
     for (const m of this.models) {
       const d = Math.hypot(m.x - x, m.z - z);
@@ -280,7 +281,7 @@ export class Models {
         }
         continue;
       }
-      if (have || d > Models.LOAD) continue;
+      if (have || d > reach) continue;
       const entry: { obj?: THREE.Object3D; lo?: THREE.Object3D; lights: THREE.Vector3[]; view: number; shown?: boolean; d?: number } = { lights: [], view: 450, d };
       this.loaded.set(m.slug, entry);
       const p = this.loader.loadAsync(worldUrl(`${BASE}models/${m.slug}.glb`)).then((g) => {

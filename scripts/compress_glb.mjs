@@ -1,4 +1,4 @@
-// Compress the published GLBs (community models, asset library) with gltfpack: EXT_meshopt_compression for the
+// Compress the published GLBs (community models, asset library, walls, hero areas, building chunks) with gltfpack: EXT_meshopt_compression for the
 // geometry, positions and normals left as floats (no quantization: the game reads some geometry back, models.ts LODs),
 // every vertex attribute kept (UVs of untextured materials too), named nodes, named materials and extras kept,
 // because the game looks objects and materials up by name. With the native gltfpack (GLTFPACK=path, or gltfpack on

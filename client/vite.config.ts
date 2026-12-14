@@ -22,10 +22,13 @@ function desktopCharacter(): Plugin {
   };
 }
 
-// The community models and the asset library are published compressed, read by src/gltf.ts: meshopt geometry
-// (EXT_meshopt_compression) and, where the native gltfpack is installed (the CI installs it), KTX2 textures
-// (KHR_texture_basisu). scripts/compress_glb.mjs runs over them in dist, keeping names and materials, and leaves any
-// file whose compressed copy would differ from the original in what the game relies on.
+// The community models, the asset library, the dry-stone walls, the hero areas and the building chunks are published
+// compressed, read by src/gltf.ts: meshopt geometry (EXT_meshopt_compression) and, where the native gltfpack is
+// installed (the CI installs it), KTX2 textures (KHR_texture_basisu). scripts/compress_glb.mjs runs over them in dist,
+// keeping names and materials, and leaves any file whose compressed copy would differ from the original in what the
+// game relies on. The walls, hero areas and buildings are most of what a first visit downloads around the start
+// (7.6, 8.1 and 3.6 MB at Piazza Pegli): about 2.5 times smaller, and read back the same (the walls' colliders, the
+// cuts under the models and the paving's surfaces come out identical: test/compressed.test.ts).
 function compressedModels(): Plugin {
   let outDir = '';
   return {
@@ -35,7 +38,7 @@ function compressedModels(): Plugin {
     async closeBundle() {
       // @ts-expect-error plain .mjs helper at the repository root, no types
       const { compressDirs } = await import('../scripts/compress_glb.mjs');
-      const r = await compressDirs([resolve(outDir, 'world/models'), resolve(outDir, 'world/library')]);
+      const r = await compressDirs(['models', 'library', 'walls', 'hero', 'buildings'].map((d) => resolve(outDir, 'world', d)));
       if (r.n) console.log(`meshopt: ${r.n} GLBs (${r.ktx2} with KTX2 textures${r.native ? '' : ', no native gltfpack'}), ` +
         `${(r.before / 1e6).toFixed(1)} MB -> ${(r.after / 1e6).toFixed(1)} MB`);
       if (r.kept.length) console.log(`meshopt: left as they were: ${r.kept.join(', ')}`);

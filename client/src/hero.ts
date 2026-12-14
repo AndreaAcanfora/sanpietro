@@ -611,11 +611,11 @@ export class Heroes {
     this.exclusions = this.heroes.flatMap((h) => [{ x: h.x, z: h.z, r: h.exclude }, ...(h.excl ?? []).map(([x, z, r]) => ({ x, z, r }))]);
   }
 
-  /** Load what is near (x, z); resolves when the areas within LOAD m are in the scene. Also the
+  /** Load what is near (x, z); resolves when the areas within `reach` m (LOAD) are in the scene. Also the
    * per-area detail culling: small props and detailed trees are only drawn within their cullR
    * (hundreds of library objects, each a few draw calls, in the town heroes), and their LODs
    * are refreshed here, a few times a second, instead of every frame. */
-  update(x: number, z: number, camera?: THREE.Camera): Promise<unknown> {
+  update(x: number, z: number, camera?: THREE.Camera, reach = Heroes.LOAD): Promise<unknown> {
     for (const g of this.groups.values()) {
       if (!g.parent) continue;
       for (const child of g.children) {
@@ -631,7 +631,7 @@ export class Heroes {
     const waits: Promise<unknown>[] = [];
     for (const h of this.heroes) {
       const d = Math.hypot(h.x - x, h.z - z);
-      if (d < Heroes.LOAD) {
+      if (d < reach) {
         let p = this.built.get(h.id);
         if (!p) {
           p = buildHero(h, this.wallMat, this.night, this.hideBoxes).then((g) => { this.groups.set(h.id, g); this.onBuilt?.(g); return g; });
