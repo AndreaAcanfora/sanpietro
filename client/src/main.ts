@@ -477,7 +477,7 @@ async function main() {
   const heading = () => (character.enabled && character.thirdPerson && !player.fly ? character.heading : player.yaw);
   hud.hidden = !params.has('hud');
   // the FPS counter (fps.ts): on by default, P or the FPS button on phones turns it off, remembered
-  const fpsCounter = new FpsCounter($('fps'));
+  const fpsCounter = new FpsCounter($('fps'), localStorage, !isTouch());   // off by default on a phone
   const toggleFps = () => {
     const on = fpsCounter.toggle();
     const b = document.getElementById('t-fps');
@@ -734,9 +734,10 @@ async function main() {
     setupTouch(player, canvas, toggleMenu, (() => (canSetTime() ? cycleTime() : '')) as () => string,
       () => character.toggleView(), { toggle: toggleFps, enabled: fpsCounter.enabled },
       () => { pauseTitle.textContent = 'Impostazioni'; pause.hidden = false; renderPause(); showDayNightBtn(); });
-    // the rest of the old top row goes into ⚙ too: day/night (the clock itself is display-only on phones)
-    // and the object editor's ✎, which closes the card when it opens the editor
+    // the rest of the old top row goes into ⚙ too: day/night, the clock (display-only on phones: off the screen, the
+    // time is in the card) and the object editor's ✎, which closes the card when it opens the editor
     toSettings(dayNightBtn);
+    toSettings(clockEl);
     const editBtn = document.getElementById('t-edit') as HTMLButtonElement | null;
     if (editBtn) { toSettings(editBtn, '✎ Modifica oggetti'); editBtn.addEventListener('touchend', () => { pause.hidden = true; }); }
     const flyBtn = document.getElementById('t-fly');
@@ -1287,6 +1288,7 @@ async function main() {
   // automatic quality: still too slow at the lowest render scale for a while, one tier down
   const tierGuard = new TierGuard();
   let frameNo = 0, mapT = 1, placeT = 1, playersT = 1;
+  let placeShown = 0;   // the timer that hides the place name again on a phone
   const texel = (2 * S) / sun.shadow.mapSize.x;
   // ?top=x0,z0,x1,z1: orthographic view straight down on that box, north up, nothing but the scene
   // (scripts/compare_ortho.py puts it side by side with the orthophoto of the same box)
@@ -1507,7 +1509,13 @@ async function main() {
         const dx = p.x - player.pos.x, dz = p.z - player.pos.z, d = dx * dx + dz * dz;
         if (d < bd) { bd = d; best = p; }
       }
-      placeEl.textContent = best ? best.name : '';
+      const name = best ? best.name : '';
+      if (placeEl.textContent !== name) {
+        placeEl.textContent = name;
+        // on a phone the name shows for a few seconds when it changes, then leaves the top of the screen to the view
+        // (not while navigating: the navigator's card is up there)
+        if (touch && name && !nav?.destination) { placeEl.classList.add('shown'); clearTimeout(placeShown); placeShown = window.setTimeout(() => placeEl.classList.remove('shown'), 3500); }
+      }
     }
     const lbl = daynight.label + (daynight.speed > 1 ? ' ▸▸' : '');
     if (clockTimeEl.textContent !== lbl) clockTimeEl.textContent = lbl;

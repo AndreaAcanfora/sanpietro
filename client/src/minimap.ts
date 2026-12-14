@@ -92,8 +92,8 @@ export function formatDistance(m: number): string {
 /**
  * Round minimap, GTA-style: the map turns with the camera (straight ahead is up), the arrow is the player's heading,
  * N marks north on the rim, the points of interest (poi.ts) have their icons (on the rim when they are farther
- * away, in their direction). Top left on a computer, where a click opens the big map (bigmap.ts); bottom left on
- * phones (the 🗺 button opens it there). Drawn from the orthophoto tiles, darkened and tinted.
+ * away, in their direction). Top left, where a click (a tap on a phone) opens the big map (bigmap.ts): on a phone it
+ * used to sit bottom left, under the thumb that walks and steers. Drawn from the orthophoto tiles, darkened and tinted.
  */
 export class Minimap {
   readonly el = document.createElement('canvas');
@@ -101,13 +101,13 @@ export class Minimap {
   private size: number;
 
   constructor(private tiles: OrthoTiles, touch: boolean, onOpen?: () => void) {
-    this.size = touch ? 128 : 176;
+    this.size = touch ? 100 : 176;
     const dpr = Math.min(devicePixelRatio, 2);
     this.el.id = 'minimap';
     this.el.width = this.el.height = Math.round(this.size * dpr);
     this.el.style.width = this.el.style.height = `${this.size}px`;
-    if (!touch && onOpen) {
-      this.el.title = 'Mappa (M)';
+    if (onOpen) {
+      this.el.title = touch ? 'Mappa' : 'Mappa (M)';
       this.el.addEventListener('click', (e) => { e.stopPropagation(); onOpen(); });
     }
     document.body.appendChild(this.el);

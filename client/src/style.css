@@ -277,13 +277,9 @@ body.touch.riding #t-exit { display: block; right: calc(24px + env(safe-area-ins
 body.touch.riding #t-jump, body.touch.riding #t-down, body.touch.riding #t-fire, body.touch.riding #t-aim,
 body.touch.riding #t-reload, body.touch.riding #t-car { display: none; }
 #t-car { right: calc(118px + env(safe-area-inset-right)); bottom: 196px; width: 70px; height: 70px; font-size: 32px; }
-#t-exit, #t-hb, #t-horn, #t-lights, #t-gyro { display: none; }
-body.touch.driving #t-exit { display: block; right: calc(24px + env(safe-area-inset-right)); bottom: 196px; }
-body.touch.driving #t-hb { display: block; right: calc(24px + env(safe-area-inset-right)); bottom: 28px; width: 84px; height: 84px; font-size: 34px; }
-body.touch.driving #t-horn { display: block; right: calc(124px + env(safe-area-inset-right)); bottom: 36px; }
-body.touch.driving #t-lights { display: block; right: calc(124px + env(safe-area-inset-right)); bottom: 108px; }
-body.touch.driving #t-gyro { display: block; right: calc(124px + env(safe-area-inset-right)); bottom: 176px; }
-#t-gyro.active { background: rgba(255,210,63,.9); }
+#t-exit, #t-hb, #t-horn, #t-gas, #t-brake { display: none; }
+body.touch.driving #t-exit, body.touch.driving #t-hb, body.touch.driving #t-horn, body.touch.driving #t-gas,
+body.touch.driving #t-brake { display: block; }
 body.touch.driving #t-jump, body.touch.driving #t-down, body.touch.driving #t-fire, body.touch.driving #t-aim,
 body.touch.driving #t-reload, body.touch.driving #t-car { display: none; }
 
@@ -584,3 +580,57 @@ body.touch #p-pad-keys { grid-template-columns: 1fr; }
 #p-graphics .prow2 button { border: 1px solid rgba(255,255,255,.32); background: rgba(0,0,0,.4); color: #fff; font: 600 14px system-ui; cursor: pointer; }
 #p-graphics .prow2 button:hover { background: #f0c27a; color: #1a1207; border-color: #f0c27a; }
 #p-graphics .prow2 button.active { background: rgba(240,194,122,.55); border-color: #f0c27a; }
+
+/* ---- the phone's HUD (body.touch), laid out by thumb (the rest of this file places the computer's) ----
+   As mobile shooters and driving games do: the left thumb walks and steers anywhere on the left (the floating joystick),
+   so nothing sits bottom left; the right thumb's corner holds the actions of the moment, in an arc around the corner
+   (walking: jump, fire, aim, and the contextual one: get in the car, open the door, take the boat; driving: the pedals,
+   the handbrake, the horn); the map, health and ammo sit top left, out of the thumbs' way; ⚙ (and the way out of a
+   car) top right; the middle of the screen is the view, with only the crosshair; messages are short, at the top. */
+body.touch .tb { width: 52px; height: 52px; font-size: 21px; }
+body.touch .tb.big { width: 72px; height: 72px; font-size: 30px; }
+body.touch #t-settings { top: 10px; right: calc(14px + env(safe-area-inset-right)); width: 44px; height: 44px; font-size: 19px; }
+body.touch #t-chat { top: 10px; left: calc(122px + env(safe-area-inset-left)); width: 44px; height: 44px; font-size: 19px; }
+body.touch #minimap { top: 8px; bottom: auto; left: calc(12px + env(safe-area-inset-left)); pointer-events: auto; z-index: 21; }
+/* the place's name: a few seconds when it changes (main.ts), then the top of the screen is the view's again */
+body.touch #place { top: 8px; opacity: 0; transition: opacity .6s; }
+body.touch #place.shown { opacity: 1; }
+body.touch #fps { top: 10px; left: auto; right: calc(66px + env(safe-area-inset-right)); transform: none; }
+/* the clock is in ⚙ on a phone (main.ts toSettings): the time, display only */
+body.touch #p-touch #clock { position: static; transform: none; justify-content: center; pointer-events: none; opacity: 1; font-size: 14px; }
+/* health and ammo under the map */
+body.touch #vitals { left: calc(10px + env(safe-area-inset-left)); top: 116px; bottom: auto; transform: scale(.78); transform-origin: top left; gap: 8px; }
+body.touch #hp b { width: 96px; }
+body.touch #shield { left: calc(12px + env(safe-area-inset-left)); top: 150px; bottom: auto; transform: none; font-size: 12px; }
+body.touch #feed { top: 62px; }
+/* walking: the right thumb's arc */
+body.touch #t-jump { right: calc(18px + env(safe-area-inset-right)); bottom: 18px; }
+body.touch #t-fire { right: calc(102px + env(safe-area-inset-right)); bottom: 44px; width: 72px; height: 72px; font-size: 32px; }
+body.touch #t-aim { right: calc(186px + env(safe-area-inset-right)); bottom: 18px; }
+body.touch #t-reload { right: calc(118px + env(safe-area-inset-right)); bottom: 128px; width: 46px; height: 46px; }
+body.touch #t-down { right: calc(186px + env(safe-area-inset-right)); bottom: 80px; }
+/* the action of the moment, above jump: the car's button, the door's, the boat's, a person's; its words beside it */
+body.touch #t-car { right: calc(18px + env(safe-area-inset-right)); bottom: 112px; width: 62px; height: 62px; font-size: 28px; }
+body.touch #car-hint { left: auto; right: calc(88px + env(safe-area-inset-right)); bottom: 128px; transform: none; max-width: 40vw; padding: 5px 10px; font-size: 13px; }
+body.touch #interior-prompt { left: auto; right: calc(18px + env(safe-area-inset-right)); bottom: 128px; transform: none; align-items: flex-end; gap: 6px; }
+body.touch #interior-prompt button, body.touch #npc-prompt { padding: 9px 14px; font-size: 14px; }
+body.touch #npc-prompt { left: auto; right: calc(18px + env(safe-area-inset-right)); bottom: 128px; transform: none; }
+#boat-prompt { position: fixed; left: 50%; bottom: 176px; transform: translateX(-50%); }
+body.touch #boat-prompt { left: auto; right: calc(18px + env(safe-area-inset-right)); bottom: 128px; transform: none; font-size: 14px !important; }
+/* driving (and riding): the pedals under the right thumb, the handbrake above, the horn beside; the speedometer at the
+   right edge, small; the way out top right by ⚙; the hints short and at the top */
+body.touch.driving #t-gas { right: calc(16px + env(safe-area-inset-right)); bottom: 16px; width: 84px; height: 84px; font-size: 30px; border-radius: 22px; }
+body.touch.driving #t-brake { right: calc(110px + env(safe-area-inset-right)); bottom: 16px; width: 72px; height: 72px; font-size: 26px; border-radius: 20px; }
+body.touch.driving #t-hb { right: calc(26px + env(safe-area-inset-right)); bottom: 112px; width: 62px; height: 62px; font-size: 28px; }
+body.touch.driving #t-horn { right: calc(116px + env(safe-area-inset-right)); bottom: 100px; width: 46px; height: 46px; font-size: 19px; }
+body.touch.driving #t-exit, body.touch.riding #t-exit { top: 10px; bottom: auto; right: calc(66px + env(safe-area-inset-right)); width: 44px; height: 44px; font-size: 19px; }
+body.touch.driving #fps, body.touch.riding #fps { right: calc(118px + env(safe-area-inset-right)); }
+body.touch #car-hud { left: auto; right: calc(14px + env(safe-area-inset-right)); bottom: 184px; transform: none; }
+body.touch.driving #car-hint, body.touch.riding #car-hint { top: 8px; bottom: auto; left: 50%; right: auto; transform: translateX(-50%); max-width: 56vw; font-size: 12px; }
+body.touch.driving #vitals, body.touch.riding #vitals { display: none; }
+body.touch #t-toast { top: 8px; font-size: 13px; }
+/* the navigator's card at the top, between the map and ⚙ */
+body.touch #nav-hud { top: 8px; left: 50%; right: auto; transform: translateX(-50%); max-width: min(360px, 52vw); }
+@media (max-height: 360px) {
+  body.touch #car-hud { bottom: 172px; transform: scale(.85); transform-origin: bottom right; }
+}
