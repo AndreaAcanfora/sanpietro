@@ -49,15 +49,16 @@ export const NPC_PERSONAS: NpcPersona[] = [
 ];
 /** transport the companions take now and then: a scooter or a car round the lungomare, then
  * parked where it started; a boat out of the harbour and back to its mooring. Boarding points
- * are on the pavement/quay they already stroll, loops on the carriageway (x~3456-3468) and in
- * the harbour water east of the moorings, clear of the ferry. Speeds are ordinary town ones. */
+ * are snapped onto car roads; scooter/car loops are only anchors — the actual ride is planned
+ * leg by leg on the car road graph (nav.ts, one-ways included) and followed point to point, so
+ * they never leave the roads. The boat is the exception: its loop is harbour water. */
 export type NpcVehicle = 'scooter' | 'car' | 'boat';
 export interface NpcTrip { vehicle: NpcVehicle; board: [number, number]; loop: [number, number][]; pace: number; label: string }
 export const NPC_TRIPS: Record<NpcVehicle, NpcTrip> = {
-  scooter: { vehicle: 'scooter', label: 'lo scooter', board: [3450, -700], pace: 8,
-    loop: [[3456, -700], [3456, -640], [3458, -600], [3468, -600], [3468, -660], [3462, -700], [3450, -700]] },
-  car: { vehicle: 'car', label: 'la macchina', board: [3450, -654], pace: 7,
-    loop: [[3456, -654], [3456, -730], [3462, -752], [3468, -730], [3468, -660], [3460, -646], [3450, -654]] },
+  scooter: { vehicle: 'scooter', label: 'lo scooter', board: [3453.2, -698.6], pace: 8,
+    loop: [[3435, -610]] },
+  car: { vehicle: 'car', label: 'la macchina', board: [3448.4, -644.6], pace: 7,
+    loop: [[3453, -699], [3435, -610]] },
   boat: { vehicle: 'boat', label: 'la barca', board: [3462, -642], pace: 4,
     loop: [[3506, -648], [3546, -700], [3560, -780], [3596, -720], [3600, -600], [3560, -540], [3520, -590], [3506, -648]] },
 };
@@ -160,6 +161,8 @@ export class MuseBrain {
   vehicle: NpcVehicle | null = null; vehicleX = 0; vehicleZ = 0; vehicleHeading = 0;
   tripPhase: 'board' | 'mount' | 'ride' | 'dismount' | null = null;
   private tripWp = 0; private tripT = 0; private trips = 0; private rideSpeed = 0;
+  /** planned ride points: car-graph points for scooter/car, water loop for the boat */
+  private ridePath: { x: number; z: number }[] | null = null;
   /** seconds of strolling before the next ride; staggered by start so the four do not all leave together */
   private nextTripIn: number;
   /** players she has met (name -> times greeted): she remembers faces and says so */
@@ -216,13 +219,13 @@ export class MuseBrain {
     this.vehicle = vehicle; this.tripPhase = 'board'; this.mode = 'trip'; this.fly = false;
     this.vehicleX = trip.board[0]; this.vehicleZ = trip.board[1];
     this.vehicleHeading = Math.atan2(-(trip.loop[0][0] - trip.board[0]), -(trip.loop[0][1] - trip.board[1]));
-    this.tripWp = 0; this.rideSpeed = 0; this.clearPath();
+    this.tripWp = 0; this.rideSpeed = 0; this.ridePath = null; this.clearPath();
   }
   /** trip over (parked/moored, back on foot) or interrupted by a command: never left in the water */
   private endTrip(interrupted = false) {
     if (!this.vehicle) return;
     if (interrupted && this.vehicle === 'boat' && this.seated) { this.x = NPC_TRIPS.boat.board[0]; this.z = NPC_TRIPS.boat.board[1]; }
-    this.vehicle = null; this.tripPhase = null; this.rideSpeed = 0;
+    this.vehicle = null; this.tripPhase = null; this.rideSpeed = 0; this.ridePath = null;
     this.nextTripIn = 90 + (this.trips++ % 4) * 30;
     if (this.mode === 'trip') this.mode = 'wander';
   }
@@ -261,7 +264,8 @@ export class MuseBrain {
    */
   step(dt: number, me: { x: number; z: number } | null, prey: { x: number; z: number } | null = null,
     collide?: (x: number, z: number, px: number, pz: number) => [number, number],
-    routeTo?: (x: number, z: number, tx: number, tz: number) => { x: number; z: number }[] | null | undefined) {
+    routeTo?: (x: number, z: number, tx: number, tz: number) => { x: number; z: number }[] | null | undefined,
+    routeCar?: (x: number, z: number, tx: number, tz: number) => { x: number; z: number }[] | null | undefined) {
     if (this.dead) {
       this.speed = 0; this.deadT -= dt;
       if (this.deadT <= 0) {
@@ -309,30 +313,56 @@ export class MuseBrain {
         return;
       }
       if (this.tripPhase === 'ride') {
-        const [wx, wz] = trip.loop[this.tripWp % trip.loop.length];
-        const d = Math.hypot(wx - this.vehicleX, wz - this.vehicleZ);
-        const last = this.tripWp >= trip.loop.length - 1;
-        if (d < (last ? 1.2 : 6)) {
-          this.tripWp++;
-          if (this.tripWp >= trip.loop.length) {
+        if (!this.ridePath) {
+          if (this.vehicle === 'boat') this.ridePath = trip.loop.map(([x, z]) => ({ x, z }));
+          else {
+            if (!routeCar) { this.speed = 0; return; }   // road graph loading: wait parked, never cut across
+            const anchors = [...trip.loop, trip.board];
+            const pts: { x: number; z: number }[] = [];
+            let [cx, cz] = trip.board;
+            for (const [ax, az] of anchors) {
+              const leg = routeCar(cx, cz, ax, az);
+              if (leg === undefined) { this.speed = 0; return; }
+              if (!leg || leg.length < 2) { this.endTrip(); this.pause = 3; return; }
+              for (const pt of leg) if (!pts.length || Math.hypot(pt.x - pts[pts.length - 1].x, pt.z - pts[pts.length - 1].z) > 0.5) pts.push(pt);
+              cx = ax; cz = az;
+            }
+            this.ridePath = pts; this.tripWp = 0;
+          }
+        }
+        // move along the segments themselves, not along the (lagging) heading, consuming
+        // each waypoint exactly before turning onto the next: the vehicle stays precisely
+        // on the road-graph edge / water leg it is following, corners included
+        let budget = 0;
+        for (let guard = 0; guard < 8; guard++) {
+          const wp = this.ridePath[this.tripWp];
+          if (!wp) {
             this.vehicleX = trip.board[0]; this.vehicleZ = trip.board[1];
             this.tripPhase = 'dismount'; this.tripT = 1.2; this.rideSpeed = 0; this.speed = 0;
-            this.x = this.vehicleX; this.z = this.vehicleZ;
-            return;
+            this.x = this.vehicleX; this.z = this.vehicleZ; return;
           }
-        } else {
-          const want = Math.atan2(-(wx - this.vehicleX), -(wz - this.vehicleZ));
-          let turn = want - this.vehicleHeading;
-          turn = Math.atan2(Math.sin(turn), Math.cos(turn));
-          this.vehicleHeading += Math.max(-0.9 * dt, Math.min(0.9 * dt, turn));
-          const cruise = (last ? Math.min(trip.pace, Math.max(1.2, d * 0.5)) : trip.pace) * Math.max(0.35, 1 - Math.abs(turn) * 0.55);
-          this.rideSpeed += Math.max(-3 * dt, Math.min(2.2 * dt, cruise - this.rideSpeed));
-          this.speed = this.rideSpeed;
-          const step = Math.min(d, this.rideSpeed * dt);
-          this.vehicleX += -Math.sin(this.vehicleHeading) * step;
-          this.vehicleZ += -Math.cos(this.vehicleHeading) * step;
-          this.x = this.vehicleX; this.z = this.vehicleZ; this.heading = this.vehicleHeading;
+          const d = Math.hypot(wp.x - this.vehicleX, wp.z - this.vehicleZ);
+          if (d < 0.01) { this.tripWp++; continue; }
+          if (!budget) {
+            const last = this.tripWp >= this.ridePath.length - 1;
+            const want = Math.atan2(-(wp.x - this.vehicleX), -(wp.z - this.vehicleZ));
+            let turn = want - this.vehicleHeading;
+            turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+            this.vehicleHeading += Math.max(-1.2 * dt, Math.min(1.2 * dt, turn));
+            const cruise = (last ? Math.min(trip.pace, Math.max(1.2, d * 0.5)) : trip.pace) * Math.max(0.35, 1 - Math.abs(turn) * 0.55);
+            this.rideSpeed += Math.max(-3 * dt, Math.min(2.2 * dt, cruise - this.rideSpeed));
+            this.speed = this.rideSpeed;
+            budget = this.rideSpeed * dt;
+            if (budget <= 0) break;
+          }
+          const step = Math.min(d, budget);
+          this.vehicleX += (wp.x - this.vehicleX) / d * step;
+          this.vehicleZ += (wp.z - this.vehicleZ) / d * step;
+          budget -= step;
+          if (step >= d) { this.tripWp++; continue; }
+          break;
         }
+        this.x = this.vehicleX; this.z = this.vehicleZ; this.heading = this.vehicleHeading;
         return;
       }
     }

@@ -117,6 +117,12 @@ function routeFoot(x: number, z: number, tx: number, tz: number) {
   const r = navGraph.route(x, z, tx, tz, 'foot');
   return r ? r.points : null;
 }
+/** scooter/car rides: only car roads (one-ways included), never pavement or water */
+function routeCar(x: number, z: number, tx: number, tz: number) {
+  if (!navGraph) { routeFoot(x, z, tx, tz); return undefined; }
+  const r = navGraph.route(x, z, tx, tz, 'car');
+  return r ? r.points : null;
+}
 
 /**
  * Muse, the free mixed NPC (musenpc.ts): a scripted body that strolls the lungomare while
@@ -229,7 +235,7 @@ export class MuseNpc {
   update(dt: number, px: number, pz: number, active: boolean, prey: { x: number; z: number } | null = null) {
     this.root.visible = active;
     if (!active) return;
-    this.brain.step(Math.min(dt, 0.1), { x: px, z: pz }, prey, this.collide, routeFoot);
+    this.brain.step(Math.min(dt, 0.1), { x: px, z: pz }, prey, this.collide, routeFoot, routeCar);
     this.place();
     if (Math.round(this.barDrawn) !== Math.round(this.brain.hp)) { drawHealthBar(this.bar, this.brain.hp); this.barDrawn = this.brain.hp; }
     const d = Math.hypot(this.brain.x - px, this.brain.z - pz);
