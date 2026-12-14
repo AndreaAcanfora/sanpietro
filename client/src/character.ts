@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { Animator, type CarHands } from './anims';
-import { carry, legYawFrom } from './locomotion';
+import { carry, Lean, legYawFrom } from './locomotion';
 import { MUZZLE, pistol, Smg, SMG_MUZZLE } from './weapon';
 import type { WeaponId } from './combat';
 import { Mode } from './player';
@@ -44,6 +44,8 @@ export class Character {
   private speed = 0;
   /** walking backwards (locomotion.ts: the way back to forwards is a lower angle) */
   private back = false;
+  /** the body's lean as it gets going, stops and turns (locomotion.ts): the controls stay instant */
+  private lean = new Lean();
   private camDist = 3.4;
   /** smoothed activity-camera position, kept here: player.update puts the camera at the eyes
    *  every frame, so easing from camera.position would restart inside the character each frame
@@ -139,9 +141,17 @@ export class Character {
       this.heading += wrap(Math.atan2(-dx, -dz) - this.heading) * Math.min(1, dt * 10);
       this.back = false;
     } else if (v <= 0.3) this.back = false;
+    // the body's weight: it leans into getting going, stopping and turning (a jump to a new place does not count)
+    const vx = dt > 0 ? dx / dt : 0, vz = dt > 0 ? dz / dt : 0;
+    if (Math.hypot(vx, vz) > 15) this.lean.reset();
+    else this.lean.update(dt, vx, vz, this.heading, onFeet && p.mode === Mode.Ground && !this.dead && !emoting);
     // walk, run, jump, swim...: blended by what the player does (anims.ts), the pistol over it
     const a = this.anim!;
     Object.assign(a.combat, { gun: armed, aim: stance ? 1 : 0, pitch: p.pitch, dead: this.dead, ...turn });
+    // the head towards the view, seen from behind (in first person the head is the camera)
+    a.look.yaw = Math.atan2(Math.sin(p.yaw - this.heading), Math.cos(p.yaw - this.heading));
+    a.look.pitch = p.pitch * 0.6;
+    a.look.w = this.thirdPerson && !this.dead && !emoting && onFeet ? 1 : 0;
     this.gun.visible = (armed || this.dead) && this.weapon === 'pistol';
     this.smg.group.visible = (armed || this.dead) && this.weapon === 'smg';
     this.smg.update(dt);
@@ -149,7 +159,8 @@ export class Character {
 
     const feet = p.pos.y - EYE;
     this.root.position.set(p.pos.x, feet + a.lift, p.pos.z);
-    this.root.rotation.set(a.pitch, this.heading + Math.PI, 0, 'YXZ');   // glTF models face +z; tilted when diving
+    // glTF models face +z; tilted when diving, leaning with the body's weight (forwards: about +x; to its left, +x: -z)
+    this.root.rotation.set(a.pitch + this.lean.pitch, this.heading + Math.PI, -this.lean.roll, 'YXZ');
 
     // aimed: the camera comes in over the right shoulder and zooms (in first person too); dead: it backs off
     const aimed = stance && this.aiming;

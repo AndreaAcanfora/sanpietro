@@ -214,18 +214,61 @@ export function hideTriangles(geometry: THREE.BufferGeometry, offsetX: number, o
       const x = pos.getX(i) + offsetX, z = pos.getZ(i) + offsetZ;
       pts.push([x, z]); cx += x; cz += z;
     }
-    // centroid inside, or any vertex / edge midpoint inside: a long wall
-    // triangle of the neighbouring generated building can cross the ring
-    // with its centroid outside and stand through the model as a diagonal
-    // second facade (bar south of Via Garibaldi, owner photo 2026-12-14)
-    const hit = inHide(cx / 3, cz / 3, boxes)
-      || pts.some(([x, z]) => inHide(x, z, boxes))
-      || pts.some(([x, z], k) => inHide((x + pts[(k + 1) % 3][0]) / 2, (z + pts[(k + 1) % 3][1]) / 2, boxes));
+    // centroid inside, or most of the triangle's ground area inside: a long
+    // triangle of the replaced building can cross the ring with its centroid
+    // outside. Any-vertex/edge tests are too greedy: the attached neighbour
+    // south of the Via Garibaldi bar shares the party wall, so its roof and
+    // wall triangles touch the ring and the whole body vanished, leaving
+    // floating balconies (owner photo 2026-12-14). Touching is not replaced.
+    // But a triangle with every vertex inside the rings is wholly the
+    // replaced building, even when its centroid falls in the diagonal gap
+    // between the tiled hide boxes: the bar's north wall is one long
+    // generated triangle whose ends sit in different boxes, and it stayed
+    // as a beige diagonal strip across the salmon wall (owner photo
+    // 2026-12-14). A neighbour only ever has some vertices inside.
+    const hit = inHide(cx / 3, cz / 3, boxes) || hideAreaFraction(pts, boxes) > 0.5
+      || pts.every(([x, z]) => inHide(x, z, boxes));
     if (hit) dropped++;
     else kept.push(at(t), at(t + 1), at(t + 2));
   }
   if (dropped) geometry.setIndex(kept);
   return dropped;
+}
+
+/** Fraction of a triangle's ground (x/z) area inside the hide rings. Rings are
+ * rotated rectangles (convex), so Sutherland-Hodgman clipping is exact.
+ * Vertical walls have no ground area and report 0: their centroid decides. */
+export function hideAreaFraction(pts: [number, number][], boxes: HideRing[]): number {
+  const area = (p: [number, number][]) => Math.abs(p.reduce((a, [x, z], i) => {
+    const [nx, nz] = p[(i + 1) % p.length]; return a + x * nz - nx * z;
+  }, 0)) / 2;
+  const total = area(pts);
+  if (total < 1e-6) return 0;
+  let inside = 0;
+  for (const ring of boxes) {
+    const signed = ring.reduce((a, [x, z], i) => {
+      const [nx, nz] = ring[(i + 1) % ring.length]; return a + x * nz - nx * z;
+    }, 0);
+    const sign = signed >= 0 ? 1 : -1;
+    let poly = pts;
+    for (let i = 0; i < ring.length && poly.length; i++) {
+      const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % ring.length];
+      const cross = ([x, z]: [number, number]) => sign * ((bx - ax) * (z - az) - (bz - az) * (x - ax));
+      const input = poly; poly = [];
+      for (let j = 0; j < input.length; j++) {
+        const cur = input[j], prv = input[j - 1 < 0 ? input.length - 1 : j - 1];
+        const cc = cross(cur), pc = cross(prv);
+        if (cc >= -1e-9) {
+          if (pc < -1e-9) { const t = pc / (pc - cc); poly.push([prv[0] + t * (cur[0] - prv[0]), prv[1] + t * (cur[1] - prv[1])]); }
+          poly.push(cur);
+        } else if (pc >= -1e-9) {
+          const t = pc / (pc - cc); poly.push([prv[0] + t * (cur[0] - prv[0]), prv[1] + t * (cur[1] - prv[1])]);
+        }
+      }
+    }
+    inside += area(poly);
+  }
+  return Math.min(1, inside / total);
 }
 
 /** Drop collision outline segments whose middle lies in a hide ring (the replaced building's outline). */

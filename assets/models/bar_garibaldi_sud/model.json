@@ -424,12 +424,58 @@
         ]
       ],
       "top": 3.0
+    },
+    {
+      "poly": [
+        [
+          -47.86,
+          -4.43
+        ],
+        [
+          -47.51,
+          -4.48
+        ],
+        [
+          -46.95,
+          -0.52
+        ],
+        [
+          -47.3,
+          -0.47
+        ]
+      ],
+      "top": 3.0
+    },
+    {
+      "poly": [
+        [
+          -59.79,
+          -2.73
+        ],
+        [
+          -59.44,
+          -2.78
+        ],
+        [
+          -58.88,
+          1.18
+        ],
+        [
+          -59.23,
+          1.23
+        ]
+      ],
+      "top": 3.0
     }
   ],
   "sources": [
     {
       "photo": "survey:video by the repository owner, bar south of Via Garibaldi, 13 December 2026",
       "note": "pink palazzo 4 bays x 2 floors above the bar, exactly three tendoni: one attached coffee pergola, clear pedestrian lane, two front tendoni in front of the planter row with louvres/LED/screens, planters, menu boards, stone stacks; colours sampled after HLG tonemapping"
+    },
+    {
+      "photo": "survey:photos by the repository owner, right wall of the bar, 14 December 2026",
+      "note": "blank first-floor start with corner lantern, two balconies the first much larger, two ground doors, darker red textured ground floor; north front tendone closed on its north short end only, south one closed on the short end facing the oval flower bed"
     },
     {
       "photo": "ortho:Regione Sardegna, volo costa 2022",

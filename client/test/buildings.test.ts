@@ -43,17 +43,39 @@ describe('hiding a replaced building', () => {
     expect(Array.from(g.getIndex()!.array)).toEqual([3, 4, 5]);
   });
 
-  it('drops a long neighbour wall triangle crossing the ring (diagonal second facade)', () => {
-    // bar south of Via Garibaldi (owner photo 2026-12-14): the generated
-    // neighbour's wall crossed the hide ring with its centroid outside and
-    // stood through the salmon facade as a yellow diagonal layer
+  it('keeps the attached neighbour whose triangles only touch the ring', () => {
+    // bar south of Via Garibaldi (owner photos 2026-12-14): the attached
+    // neighbour shares the party wall, so its big roof/wall triangles have
+    // vertices and edge midpoints inside the hide ring while most of the
+    // building stands outside it. Dropping those erased the whole body and
+    // left floating balconies; only a triangle mostly inside is replaced.
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
-      3300, 0, -424, 3400, 0, -390, 3400, 12, -390, // crossing wall, centroid outside
-      3000, 0, -424, 3020, 0, -424, 3020, 9, -424, // far neighbour
+      3300, 15, -424, 3450, 15, -390, 3450, 15, -424, // neighbour roof touching the ring
+      3340, 0, -420, 3380, 0, -420, 3380, 0, -400, // mostly inside, centroid outside
     ]), 3));
     g.setIndex([0, 1, 2, 3, 4, 5]);
     expect(hideTriangles(g, 0, 0, [box])).toBe(1);
+    expect(Array.from(g.getIndex()!.array)).toEqual([0, 1, 2]);
+  });
+
+  it('drops a wall triangle whose vertices sit in different hide boxes, centroid in the gap', () => {
+    // bar south of Via Garibaldi (owner photo 2026-12-14): the generated
+    // north wall is one long triangle from the east corner to the west
+    // corner; the tiled hide boxes cover both ends but its centroid falls
+    // in the diagonal gap between them, so it stayed as a beige strip
+    // across the salmon wall. Every vertex inside = wholly replaced.
+    // The attached neighbour shares the party wall and has only some
+    // vertices inside: it must stay whole.
+    const east: HideRing = [[3393, -682], [3403, -682], [3403, -672], [3393, -672]];
+    const west: HideRing = [[3376, -684], [3386, -684], [3386, -674], [3376, -674]];
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
+      3401.5, 0, -679.5, 3380, 0, -680.1, 3380, 12.4, -680.1, // replaced north wall, centroid in the gap
+      3380, 0, -680.1, 3370, 0, -660, 3370, 12, -660, // attached neighbour touching the ring
+    ]), 3));
+    g.setIndex([0, 1, 2, 3, 4, 5]);
+    expect(hideTriangles(g, 0, 0, [east, west])).toBe(1);
     expect(Array.from(g.getIndex()!.array)).toEqual([3, 4, 5]);
   });
 

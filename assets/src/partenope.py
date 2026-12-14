@@ -592,131 +592,6 @@ def leaf_cards(B, cx, cy, cz, rx, ry, rz, n, size, seed, mat_name="leaves_dark_p
         B.add(mat_name, set_uv(quad, [(0, 0), (1, 0), (1, 1), (0, 1)]))
 
 
-def _bx(B, name, cx, cy, cz, sx, sy, sz, tile=None):
-    """A box with planar UVs (`tile` m per repeat), as build()'s bx() but usable outside it."""
-    m = box(sx, sy, sz, (cx, cy, cz))
-    B.add(name, planar_uv(m, tile) if tile else m)
-
-
-def palm(B, px_, pz_, seed=7, height=8.6, dy=None, planter=True):
-    """Tall palm with a ringed trunk and leafleted fronds (Partenope's pair). With `planter` it stands in the
-    raised white planter with grass and three small pots on top; without, the trunk rises straight from a
-    paving at `dy` (a palm in a pavement pit, Corso Cavour). `dy` is the paving level the props were built
-    for: Partenope's DY by default."""
-    DY = globals()["DY"] if dy is None else dy  # noqa: N806
-    cream = M(B, "cream_trim", "#f3efe6", 0.8)
-    grass_tex = TM(B, "grass_tex", grass_texture(), 1.0)
-    palm_trunk = M(B, "palm_trunk", "#5d4c3a", 0.95)
-    palm_leaf = M(B, "palm_frond", "#4e7440", 0.85)
-    palm_leaf2 = M(B, "palm_frond_light", "#648c4e", 0.85)
-    if planter:
-        _bx(B, cream, px_, 0.28 + DY, pz_, 3.6, 0.56, 2.5)
-        _bx(B, cream, px_, PALM_RIM_TOP - 0.045, pz_, PALM_PLANTER_SIZE[0], 0.09, PALM_PLANTER_SIZE[1])
-        # grass over the entire inner top, raised clear of the rim plane (see PALM_GRASS_TOP)
-        _bx(B, grass_tex, px_, PALM_GRASS_TOP - 0.03, pz_, PALM_GRASS_SIZE[0], 0.06, PALM_GRASS_SIZE[1], tile=1.4)
-    # vertical trunk through the exact centre of the planter (no lean off-centre)
-    trunk_pts = [(px_, 0.55 + DY + t * height, pz_) for t in np.linspace(0, 1, 15)]
-    B.add(palm_trunk, tube(trunk_pts, 0.3, 12, radius_end=0.19))
-    for k in range(30):                                                            # trunk rings
-        t = k / 30
-        y = 0.75 + DY + t * (height - 0.3)
-        r = 0.315 - 0.115 * t
-        ring = trimesh.creation.torus(r, 0.02, major_sections=16, minor_sections=5)
-        ring.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [1, 0, 0]))
-        ring.apply_translation((px_, y, pz_))
-        B.add(M(B, "palm_ring", "#4c3d30", 0.95), ring)
-    top = np.array([px_, 0.65 + DY + height, pz_])   # canopy centred over the planter
-    rng = np.random.default_rng(seed)
-    for k in range(23):                                                            # fronds with leaflets
-        a = k * 2 * math.pi / 23 + rng.uniform(-0.12, 0.12)
-        length = rng.uniform(3.3, 4.3)
-        lift = rng.uniform(0.55, 1.25)
-        pts = []
-        for s in np.linspace(0, 1, 9):
-            pts.append(tuple(top + np.array([math.cos(a) * length * s,
-                                             lift * math.sin(s * math.pi * 0.72) - 1.5 * s * s,
-                                             math.sin(a) * length * s])))
-        B.add(palm_leaf, tube(pts, 0.032, 6, radius_end=0.008))
-        side = np.array([-math.sin(a), 0, math.cos(a)])
-        for s in np.linspace(0.14, 0.98, 21):
-            base = top + np.array([math.cos(a) * length * s,
-                                   lift * math.sin(s * math.pi * 0.72) - 1.5 * s * s,
-                                   math.sin(a) * length * s])
-            ll = 1.05 * math.sin(math.pi * min(1.0, s * 1.12)) + 0.14
-            for sgn in (-1, 1):
-                tip = base + side * sgn * ll + np.array([math.cos(a) * 0.3, -0.34 * ll, math.sin(a) * 0.3])
-                mid = (base + tip) / 2 + np.array([0, 0.05, 0])
-                wdt = np.array([math.cos(a), 0, math.sin(a)]) * 0.075
-                B.quad(palm_leaf if (k + int(s * 20)) % 2 else palm_leaf2,
-                     tuple(base - wdt), tuple(base + wdt), tuple(tip + wdt * 0.3), tuple(tip - wdt * 0.3))
-    for dx, dz in ((-1.35, 0.75), (1.35, 0.75), (0.0, -0.8)) if planter else ():   # pots symmetric about the trunk                       # small pots on the grass
-        pot = lathe([(0.0, 0), (0.17, 0), (0.23, 0.34), (0.0, 0.34)], seg=16)
-        pot.apply_translation((px_ + dx, PALM_GRASS_TOP, pz_ + dz))
-        B.add(M(B, "pot_light", "#cfc8ba", 0.85), pot)
-        leaf_cards(B, px_ + dx, PALM_GRASS_TOP + 0.56, pz_ + dz, 0.3, 0.26, 0.3, 60, 0.24, 40 + seed + int(dx * 10))
-
-
-def ficus(B, x, z, seed, scale=1.0, dy=None):
-    """Big gnarled whitewashed ficus in a square stone pit with a leaf-card canopy (Partenope's row)."""
-    DY = globals()["DY"] if dy is None else dy  # noqa: N806
-    soil = M(B, "soil_p", "#4c4238", 1.0)
-    trunk_w = M(B, "whitewashed_trunk", "#c9bda6", 0.95)
-    trunk_grey = M(B, "ficus_bark", "#b9ac98", 0.95)
-    _bx(B, M(B, "pit_stone", "#b3aa99", 0.95), x, 0.13 + DY, z, 2.15, 0.26, 2.15)
-    _bx(B, soil, x, 0.27 + DY, z, 1.85, 0.05, 1.85)
-    rng = np.random.default_rng(seed)
-    lean = rng.uniform(-0.35, 0.35)
-    main = [(x, 0.2 + DY, z), (x + lean * 0.4, 1.3 * scale + DY, z + 0.12), (x + lean, 2.5 * scale + DY, z - 0.08),
-            (x + lean * 1.25, 3.5 * scale + DY, z + 0.05)]
-    B.add(trunk_w, tube(main, 0.42 * scale, 11, radius_end=0.2 * scale))
-    B.add(trunk_grey, tube([(x - 0.3, 0.2 + DY, z + 0.25), (x - 0.42, 1.1 * scale + DY, z + 0.3),
-                            (x - 0.3, 2.1 * scale + DY, z + 0.18)], 0.2 * scale, 9, radius_end=0.1))
-    for k in range(6):                                                         # branches into the canopy
-        a = k * 1.13 + seed
-        start = np.array(main[2]) + np.array([0, 0.35 * k / 6, 0])
-        end = start + np.array([math.cos(a) * 1.7 * scale, rng.uniform(1.2, 2.0) * scale,
-                                math.sin(a) * 1.7 * scale])
-        mid = (start + end) / 2 + np.array([rng.uniform(-0.2, 0.2), 0.25, rng.uniform(-0.2, 0.2)])
-        B.add(trunk_w, tube([tuple(start), tuple(mid), tuple(end)], 0.13 * scale, 8, radius_end=0.05))
-    for k in range(5):                                                         # roots over the pit edge
-        a = k * 1.35 + seed * 0.7
-        B.add(trunk_grey, tube([(x, 0.42 + DY, z), (x + math.cos(a) * 0.75, 0.3 + DY, z + math.sin(a) * 0.75),
-                                (x + math.cos(a) * 1.12, 0.24 + DY, z + math.sin(a) * 1.12)],
-                               0.09, 7, radius_end=0.035))
-    leaf_cards(B, x + lean, 5.35 * scale + DY, z, 2.45 * scale, 1.35 * scale, 2.45 * scale,
-               620, 0.62, seed * 3 + 1)
-    leaf_cards(B, x + lean - 1.5 * scale, 4.7 * scale + DY, z + 0.7, 1.35 * scale, 0.95 * scale, 1.35 * scale,
-               300, 0.55, seed * 5 + 2)
-    leaf_cards(B, x + lean + 1.65 * scale, 4.95 * scale + DY, z - 0.55, 1.2 * scale, 0.85 * scale, 1.2 * scale,
-               260, 0.52, seed * 7 + 3)
-
-
-def small_olive(B, x, z, seed, dy=None):
-    """Small slender olive-like tree in a low square concrete bed (owner photo):
-    bed flush with the slab, soil and a small shrub at the base, three thin curved
-    stems, sparse silvery-green canopy. Centred in its bed."""
-    DY = globals()["DY"] if dy is None else dy  # noqa: N806
-    soil = M(B, "soil_p", "#4c4238", 1.0)
-    _bx(B, M(B, "bed_concrete", "#a49a8a", 0.95), x, 0.14 + DY, z, 1.7, 0.16, 1.7)
-    _bx(B, soil, x, 0.21 + DY, z, 1.42, 0.05, 1.42)
-    leaf_cards(B, x, 0.38 + DY, z, 0.34, 0.16, 0.34, 70, 0.2, seed + 5)   # shrub at the base
-    rng = np.random.default_rng(seed)
-    for k, (dx, dz) in enumerate(((-0.14, 0.05), (0.13, -0.08), (0.02, 0.15))):
-        lean = rng.uniform(0.25, 0.5) * (1 if k % 2 else -1)
-        pts = [(x + dx, 0.2 + DY, z + dz), (x + dx + lean * 0.35, 1.15 + DY, z + dz + 0.08),
-               (x + dx + lean * 0.7, 2.05 + DY, z + dz - 0.05), (x + lean, 2.75 + DY, z + dz)]
-        B.add(M(B, "olive_stem", "#6b6257", 0.9), tube(pts, 0.045, 7, radius_end=0.018))
-        for b in range(3):   # thin branches into the canopy
-            a = rng.uniform(0, 6.28)
-            start = np.array(pts[2]) + np.array([0, 0.25 * b, 0])
-            end = start + np.array([math.cos(a) * rng.uniform(0.55, 0.95),
-                                    rng.uniform(0.45, 0.8), math.sin(a) * rng.uniform(0.55, 0.95)])
-            B.add(M(B, "olive_stem", "#6b6257", 0.9), tube([tuple(start), tuple((start + end) / 2), tuple(end)],
-                                   0.016, 5, radius_end=0.006))
-    leaf_cards(B, x - 0.35, 3.2 + DY, z, 0.8, 0.62, 0.8, 75, 0.3, seed, mat_name="leaves_olive_p")
-    leaf_cards(B, x + 0.42, 3.45 + DY, z + 0.15, 0.72, 0.55, 0.72, 65, 0.3, seed + 3, mat_name="leaves_olive_p")
-
-
 def build() -> Builder:
     B = Builder()
     plaster = TM(B, "plaster_peach", plaster_texture(), 0.95)
@@ -1032,22 +907,30 @@ def build() -> Builder:
         fin.apply_translation((cx, ya, cz))
         B.add(wood_dark, fin)
 
-    for ux in (2.6, 6.3):
-        umbrella(ux, 3.1)
-        for dx in (-0.95, 0.95):
-            bx(wood_tex, ux + dx, 0.75, 3.1, 1.5, 0.055, 0.92, tile=1.1)          # rectangular wood table
-            bx(iron, ux + dx, 0.72, 3.1, 1.3, 0.04, 0.72)
-            bx(iron, ux + dx, 0.36, 3.1, 0.09, 0.7, 0.09)
-            bx(iron, ux + dx, 0.025, 3.1, 0.72, 0.05, 0.5)
-            for cx_, cz_, yaw in ((-0.45, -0.78, math.pi), (0.45, -0.78, math.pi),
-                                  (-0.45, 0.78, 0.0), (0.45, 0.78, 0.0)):
-                place(B, library.chair_resin_black(), ux + dx + cx_, 3.1 + cz_, yaw)
-            for px_ in (-0.42, 0.42):                                              # plates and glasses
-                B.add(cream, disc(0.13, 0.018, (ux + dx + px_, 0.79, 3.1 - 0.24), seg=18))
-                B.add(cream, disc(0.13, 0.018, (ux + dx + px_, 0.79, 3.1 + 0.24), seg=18))
+    # the dehors furniture is editable in the object editor (select, move,
+    # duplicate, remove), like Bar Sud's: each prop is one named node, not
+    # merged into the palazzo (owner 2026-12-14: the vases could not be removed)
+    for ui, ux in enumerate((2.6, 6.3)):
+        with B.editable(f'ombrellone_{ui}', 'cafe_umbrella', ux, 0, 3.1):
+            umbrella(ux, 3.1)
+        for ti, dx in enumerate((-0.95, 0.95)):
+            with B.editable(f'tavolo_dehors_{ui}_{ti}', 'cafe_table', ux + dx, 0, 3.1):
+                bx(wood_tex, ux + dx, 0.75, 3.1, 1.5, 0.055, 0.92, tile=1.1)      # rectangular wood table
+                bx(iron, ux + dx, 0.72, 3.1, 1.3, 0.04, 0.72)
+                bx(iron, ux + dx, 0.36, 3.1, 0.09, 0.7, 0.09)
+                bx(iron, ux + dx, 0.025, 3.1, 0.72, 0.05, 0.5)
+                for px_ in (-0.42, 0.42):                                          # plates and glasses
+                    B.add(cream, disc(0.13, 0.018, (ux + dx + px_, 0.79, 3.1 - 0.24), seg=18))
+                    B.add(cream, disc(0.13, 0.018, (ux + dx + px_, 0.79, 3.1 + 0.24), seg=18))
+            for ci, (cx_, cz_, yaw) in enumerate(((-0.45, -0.78, math.pi), (0.45, -0.78, math.pi),
+                                                  (-0.45, 0.78, 0.0), (0.45, 0.78, 0.0))):
+                with B.editable(f'sedia_dehors_{ui}_{ti}_{ci}', 'chair_resin_black',
+                                ux + dx + cx_, 0, 3.1 + cz_, yaw=yaw):
+                    place(B, library.chair_resin_black(), ux + dx + cx_, 3.1 + cz_, yaw)
     for i, (x, z) in enumerate(((-7.6, 4.6), (-5.4, 4.55), (-2.9, 4.55), (-0.4, 4.6),
                                 (1.1, 5.1), (4.45, 5.15), (8.1, 4.9), (8.15, 2.2))):
-        grey_pot_tree(x, z, h=1.55 + 0.25 * (i % 3), seed=20 + i)
+        with B.editable(f'vaso_dehors_{i}', 'pot_topiary', x, 0, z):
+            grey_pot_tree(x, z, h=1.55 + 0.25 * (i % 3), seed=20 + i)
 
     # =============================================================== lungomare
     # The slab's south edge is the straight line x=-8.8, parallel to Bar Napoleone's side at
@@ -1273,8 +1156,55 @@ def build() -> Builder:
     # planters and symmetric as a pair (see PALM_* above; owner corrections 2026-12-12, and
     # the video: both on the terrace front, the first by the menu boards), menu boards
     # leaning in front of the first planter
-    palm(B, PALM_CENTRES_X[0], PALM_CENTRE_Z, seed=7)
-    palm(B, PALM_CENTRES_X[1], PALM_CENTRE_Z, seed=19)   # same height, same z: a centred pair
+    def palm(px_, pz_, seed=7, height=8.6):
+     bx(cream, px_, 0.28 + DY, pz_, 3.6, 0.56, 2.5)
+     bx(cream, px_, PALM_RIM_TOP - 0.045, pz_, PALM_PLANTER_SIZE[0], 0.09, PALM_PLANTER_SIZE[1])
+     # grass over the entire inner top, raised clear of the rim plane (see PALM_GRASS_TOP)
+     bx(grass_tex, px_, PALM_GRASS_TOP - 0.03, pz_, PALM_GRASS_SIZE[0], 0.06, PALM_GRASS_SIZE[1], tile=1.4)
+     # vertical trunk through the exact centre of the planter (no lean off-centre)
+     trunk_pts = [(px_, 0.55 + DY + t * height, pz_) for t in np.linspace(0, 1, 15)]
+     B.add(palm_trunk, tube(trunk_pts, 0.3, 12, radius_end=0.19))
+     for k in range(30):                                                            # trunk rings
+         t = k / 30
+         y = 0.75 + DY + t * (height - 0.3)
+         r = 0.315 - 0.115 * t
+         ring = trimesh.creation.torus(r, 0.02, major_sections=16, minor_sections=5)
+         ring.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [1, 0, 0]))
+         ring.apply_translation((px_, y, pz_))
+         B.add(M(B, "palm_ring", "#4c3d30", 0.95), ring)
+     top = np.array([px_, 0.65 + DY + height, pz_])   # canopy centred over the planter
+     rng = np.random.default_rng(seed)
+     for k in range(23):                                                            # fronds with leaflets
+         a = k * 2 * math.pi / 23 + rng.uniform(-0.12, 0.12)
+         length = rng.uniform(3.3, 4.3)
+         lift = rng.uniform(0.55, 1.25)
+         pts = []
+         for s in np.linspace(0, 1, 9):
+             pts.append(tuple(top + np.array([math.cos(a) * length * s,
+                                              lift * math.sin(s * math.pi * 0.72) - 1.5 * s * s,
+                                              math.sin(a) * length * s])))
+         B.add(palm_leaf, tube(pts, 0.032, 6, radius_end=0.008))
+         side = np.array([-math.sin(a), 0, math.cos(a)])
+         for s in np.linspace(0.14, 0.98, 21):
+             base = top + np.array([math.cos(a) * length * s,
+                                    lift * math.sin(s * math.pi * 0.72) - 1.5 * s * s,
+                                    math.sin(a) * length * s])
+             ll = 1.05 * math.sin(math.pi * min(1.0, s * 1.12)) + 0.14
+             for sgn in (-1, 1):
+                 tip = base + side * sgn * ll + np.array([math.cos(a) * 0.3, -0.34 * ll, math.sin(a) * 0.3])
+                 mid = (base + tip) / 2 + np.array([0, 0.05, 0])
+                 wdt = np.array([math.cos(a), 0, math.sin(a)]) * 0.075
+                 quad(palm_leaf if (k + int(s * 20)) % 2 else palm_leaf2,
+                      tuple(base - wdt), tuple(base + wdt), tuple(tip + wdt * 0.3), tuple(tip - wdt * 0.3))
+     for dx, dz in ((-1.35, 0.75), (1.35, 0.75), (0.0, -0.8)):   # pots symmetric about the trunk                       # small pots on the grass
+         pot = lathe([(0.0, 0), (0.17, 0), (0.23, 0.34), (0.0, 0.34)], seg=16)
+         pot.apply_translation((px_ + dx, PALM_GRASS_TOP, pz_ + dz))
+         B.add(M(B, "pot_light", "#cfc8ba", 0.85), pot)
+         leaf_cards(B, px_ + dx, PALM_GRASS_TOP + 0.56, pz_ + dz, 0.3, 0.26, 0.3, 60, 0.24, 40 + seed + int(dx * 10))
+
+    for pi, px_ in enumerate(PALM_CENTRES_X):
+        with B.editable(f'palma_{pi}', 'palma_partenope', px_, DY, PALM_CENTRE_Z):
+            palm(px_, PALM_CENTRE_Z, seed=7 if pi == 0 else 19)   # same height, same z: a centred pair
 
     def menu_board(x, z, yaw, tex_name):
         """A-frame menu board: two panels hinged at the top, feet spread on the ground.
@@ -1311,31 +1241,89 @@ def build() -> Builder:
         B.add(iron, tube([(x - half_w * math.cos(yaw), hinge_y + 0.01, z + half_w * math.sin(yaw)),
                           (x + half_w * math.cos(yaw), hinge_y + 0.01, z - half_w * math.sin(yaw))], 0.016, 6))
 
-    menu_board(-1.95, 10.45, 0.05, "menu_list_partenope")
-    menu_board(-0.7, 10.45, -0.03, "menu_partenope")
+    with B.editable('menu_0', 'menu_board_black', -1.95, DY, 10.45, yaw=0.05):
+        menu_board(-1.95, 10.45, 0.05, "menu_list_partenope")
+    with B.editable('menu_1', 'menu_board_black', -0.7, DY, 10.45, yaw=-0.03):
+        menu_board(-0.7, 10.45, -0.03, "menu_partenope")
 
     # wooden pallet planter with lime troughs beside the terrace (video)
-    bx(wood_tex, 11.6, 0.55 + DY, 7.2, 0.75, 1.1, 2.6, tile=1.3)
-    for k in range(5):
-        bx(wood_dark, 11.2, 0.18 + DY + k * 0.22, 7.2, 0.05, 0.13, 2.6)
-    for dz in (-0.75, 0.75):
-        bx(lime, 11.6, 1.22 + DY, 7.2 + dz, 0.62, 0.2, 1.15)
-        leaf_cards(B, 11.6, 1.5 + DY, 7.2 + dz, 0.34, 0.24, 0.55, 80, 0.26, 60 + int(dz * 10))
+    with B.editable('fioriera_pallet', 'planter_box_hedge', 11.6, DY, 7.2):
+        bx(wood_tex, 11.6, 0.55 + DY, 7.2, 0.75, 1.1, 2.6, tile=1.3)
+        for k in range(5):
+            bx(wood_dark, 11.2, 0.18 + DY + k * 0.22, 7.2, 0.05, 0.13, 2.6)
+        for dz in (-0.75, 0.75):
+            bx(lime, 11.6, 1.22 + DY, 7.2 + dz, 0.62, 0.2, 1.15)
+            leaf_cards(B, 11.6, 1.5 + DY, 7.2 + dz, 0.34, 0.24, 0.55, 80, 0.26, 60 + int(dz * 10))
 
     # gnarled whitewashed ficus trees in square pits, benches, lamps, bin
+    def ficus(x, z, seed, scale=1.0):
+        bx(M(B, "pit_stone", "#b3aa99", 0.95), x, 0.13 + DY, z, 2.15, 0.26, 2.15)
+        bx(soil, x, 0.27 + DY, z, 1.85, 0.05, 1.85)
+        rng = np.random.default_rng(seed)
+        lean = rng.uniform(-0.35, 0.35)
+        main = [(x, 0.2 + DY, z), (x + lean * 0.4, 1.3 * scale + DY, z + 0.12), (x + lean, 2.5 * scale + DY, z - 0.08),
+                (x + lean * 1.25, 3.5 * scale + DY, z + 0.05)]
+        B.add(trunk_w, tube(main, 0.42 * scale, 11, radius_end=0.2 * scale))
+        B.add(trunk_grey, tube([(x - 0.3, 0.2 + DY, z + 0.25), (x - 0.42, 1.1 * scale + DY, z + 0.3),
+                                (x - 0.3, 2.1 * scale + DY, z + 0.18)], 0.2 * scale, 9, radius_end=0.1))
+        for k in range(6):                                                         # branches into the canopy
+            a = k * 1.13 + seed
+            start = np.array(main[2]) + np.array([0, 0.35 * k / 6, 0])
+            end = start + np.array([math.cos(a) * 1.7 * scale, rng.uniform(1.2, 2.0) * scale,
+                                    math.sin(a) * 1.7 * scale])
+            mid = (start + end) / 2 + np.array([rng.uniform(-0.2, 0.2), 0.25, rng.uniform(-0.2, 0.2)])
+            B.add(trunk_w, tube([tuple(start), tuple(mid), tuple(end)], 0.13 * scale, 8, radius_end=0.05))
+        for k in range(5):                                                         # roots over the pit edge
+            a = k * 1.35 + seed * 0.7
+            B.add(trunk_grey, tube([(x, 0.42 + DY, z), (x + math.cos(a) * 0.75, 0.3 + DY, z + math.sin(a) * 0.75),
+                                    (x + math.cos(a) * 1.12, 0.24 + DY, z + math.sin(a) * 1.12)],
+                                   0.09, 7, radius_end=0.035))
+        leaf_cards(B, x + lean, 5.35 * scale + DY, z, 2.45 * scale, 1.35 * scale, 2.45 * scale,
+                   620, 0.62, seed * 3 + 1)
+        leaf_cards(B, x + lean - 1.5 * scale, 4.7 * scale + DY, z + 0.7, 1.35 * scale, 0.95 * scale, 1.35 * scale,
+                   300, 0.55, seed * 5 + 2)
+        leaf_cards(B, x + lean + 1.65 * scale, 4.95 * scale + DY, z - 0.55, 1.2 * scale, 0.85 * scale, 1.2 * scale,
+                   260, 0.52, seed * 7 + 3)
+
     # THREE big whitewashed ficus on the building side of the small trees (z=13.4), the
     # lower row in the top-down render; their positions are settled (owner 2026-12-12).
     # The first stands squarely in front of Via Porcile's mouth on the slab. They sit
     # well out from the veranda/awning (z=13.4 against the facade at z=0).
     for i, tx in enumerate(BIG_TREE_CENTRES_X):
-        ficus(B, tx, BIG_TREE_CENTRE_Z, 37 + i * 11, 1.06 - 0.04 * i)
+        with B.editable(f'ficus_{i}', 'ficus_lungomare', tx, DY, BIG_TREE_CENTRE_Z):
+            ficus(tx, BIG_TREE_CENTRE_Z, 37 + i * 11, 1.06 - 0.04 * i)
     # Bar Napoleone's four big ficus on the same row line (z=13.4, 6 m pitch continuing
     # across Via Porcile), in the same square beds: seven aligned big trees in all
     for i, tx in enumerate(NAPOLEONE_BIG_TREE_CENTRES_X):
-        ficus(B, tx, BIG_TREE_CENTRE_Z, 71 + i * 13, 1.02 - 0.03 * i)
+        with B.editable(f'ficus_napoleone_{i}', 'ficus_lungomare', tx, DY, BIG_TREE_CENTRE_Z):
+            ficus(tx, BIG_TREE_CENTRE_Z, 71 + i * 13, 1.02 - 0.03 * i)
+
+    def small_olive(x, z, seed):
+        """Small slender olive-like tree in a low square concrete bed (owner photo):
+        bed flush with the slab, soil and a small shrub at the base, three thin curved
+        stems, sparse silvery-green canopy. Centred in its bed."""
+        bx(M(B, "bed_concrete", "#a49a8a", 0.95), x, 0.14 + DY, z, 1.7, 0.16, 1.7)
+        bx(soil, x, 0.21 + DY, z, 1.42, 0.05, 1.42)
+        leaf_cards(B, x, 0.38 + DY, z, 0.34, 0.16, 0.34, 70, 0.2, seed + 5)   # shrub at the base
+        rng = np.random.default_rng(seed)
+        for k, (dx, dz) in enumerate(((-0.14, 0.05), (0.13, -0.08), (0.02, 0.15))):
+            lean = rng.uniform(0.25, 0.5) * (1 if k % 2 else -1)
+            pts = [(x + dx, 0.2 + DY, z + dz), (x + dx + lean * 0.35, 1.15 + DY, z + dz + 0.08),
+                   (x + dx + lean * 0.7, 2.05 + DY, z + dz - 0.05), (x + lean, 2.75 + DY, z + dz)]
+            B.add(M(B, "olive_stem", "#6b6257", 0.9), tube(pts, 0.045, 7, radius_end=0.018))
+            for b in range(3):   # thin branches into the canopy
+                a = rng.uniform(0, 6.28)
+                start = np.array(pts[2]) + np.array([0, 0.25 * b, 0])
+                end = start + np.array([math.cos(a) * rng.uniform(0.55, 0.95),
+                                        rng.uniform(0.45, 0.8), math.sin(a) * rng.uniform(0.55, 0.95)])
+                B.add(M(B, "olive_stem", "#6b6257", 0.9), tube([tuple(start), tuple((start + end) / 2), tuple(end)],
+                                       0.016, 5, radius_end=0.006))
+        leaf_cards(B, x - 0.35, 3.2 + DY, z, 0.8, 0.62, 0.8, 75, 0.3, seed, mat_name="leaves_olive_p")
+        leaf_cards(B, x + 0.42, 3.45 + DY, z + 0.15, 0.72, 0.55, 0.72, 65, 0.3, seed + 3, mat_name="leaves_olive_p")
 
     for i, tx in enumerate(SMALL_TREE_CENTRES_X):
-        small_olive(B, tx, SMALL_TREE_CENTRE_Z, 51 + i * 7)
+        with B.editable(f'olivo_{i}', 'olivo_lungomare', tx, DY, SMALL_TREE_CENTRE_Z):
+            small_olive(tx, SMALL_TREE_CENTRE_Z, 51 + i * 7)
 
     def iron_bench(x, z):
         """Bench as in the owner's photo: dark/black metal, horizontal thin slats with gaps
@@ -1362,13 +1350,18 @@ def build() -> Builder:
             ring.apply_translation((x + sx, 0.3 + DY, z - 0.02))
             B.add(iron_dark, ring)
             B.add(iron_dark, tube([(x + sx, 0.44 + DY, z - 0.26), (x + sx, 0.44 + DY, z + 0.26)], 0.02, 8))
-    iron_bench(*LEFT_BENCH_CENTRE)   # left bench between 1st and 2nd big ficus (owner 2026-12-12)
-    iron_bench(10.6, 12.7)
+    with B.editable('panchina_0', 'bench_black_metal', LEFT_BENCH_CENTRE[0], DY, LEFT_BENCH_CENTRE[1]):
+        iron_bench(*LEFT_BENCH_CENTRE)   # left bench between 1st and 2nd big ficus (owner 2026-12-12)
+    with B.editable('panchina_1', 'bench_black_metal', 10.6, DY, 12.7):
+        iron_bench(10.6, 12.7)
     # owner 2026-12-13: the white swan-neck poles on this frontage read as
     # standing in the road by the scooter parking -- removed entirely.
-    place(B, library.bin_cast_iron(), 2.0, 12.5, y=DY)   # between the big ficus beds, clear of them
-    grey_pot_tree(-7.5, 6.4, h=1.7, seed=71, y=DY)
-    grey_pot_tree(11.9, 10.8, h=1.8, seed=73, y=DY)
+    with B.editable('cestino', 'bin_cast_iron', 2.0, DY, 12.5):
+        place(B, library.bin_cast_iron(), 2.0, 12.5, y=DY)   # between the big ficus beds, clear of them
+    with B.editable('vaso_lungomare_0', 'pot_topiary', -7.5, DY, 6.4):
+        grey_pot_tree(-7.5, 6.4, h=1.7, seed=71, y=DY)
+    with B.editable('vaso_lungomare_1', 'pot_topiary', 11.9, DY, 10.8):
+        grey_pot_tree(11.9, 10.8, h=1.8, seed=73, y=DY)
     return B
 
 
@@ -1477,21 +1470,8 @@ META = {
         {"poly": [[-9.28, 0.0], [9.36, 0.0], [8.47, -13.25],
                   [-10.64, -11.65], [-10.43, -9.91], [-10.20, -7.92]], "top": 10.8},
         {"box": [-9.2, 0.2, 0.8, 3.85], "top": 3.5},
-        {"box": [-3.0, 7.25, 0.75, 9.95], "top": 0.47},   # palm planters, centred pair shifted south (PALM_CENTRES_X)
-        {"box": [1.32, 7.25, 5.08, 9.95], "top": 0.47},
-        {"box": [11.2, 5.9, 12.0, 8.5], "top": 1.15},
-        {"box": [-8.1, 12.3, -5.9, 14.5], "top": 0.1},   # three big ficus beds, building side of the small row
-        {"box": [-2.1, 12.3, 0.1, 14.5], "top": 0.1},
-        {"box": [3.9, 12.3, 6.1, 14.5], "top": 0.1},
-        {"box": [-38.1, 12.3, -35.9, 14.5], "top": 0.1},   # Napoleone's four big ficus beds,
-        {"box": [-32.1, 12.3, -29.9, 14.5], "top": 0.1},   # aligned with Partenope's three
-        {"box": [-26.1, 12.3, -23.9, 14.5], "top": 0.1},
-        {"box": [-20.1, 12.3, -17.9, 14.5], "top": 0.1},
-        {"box": [-8.45, 15.05, -6.75, 16.75], "top": 0.1},   # three small olive beds, in front of the big ficus
-        {"box": [-2.45, 15.05, -0.75, 16.75], "top": 0.1},
-        {"box": [3.55, 15.05, 5.25, 16.75], "top": 0.1},
-        {"box": [-4.95, 13.0, -3.05, 13.8], "top": 0.75},   # black iron benches (left one aligned between 1st/2nd ficus trunks)
-        {"box": [9.65, 12.3, 11.55, 13.1], "top": 0.75},
+        # (palm planters, pallet planter, ficus/olive beds and benches are editable
+        # objects now: their colliders are the editor's and follow them)
     ],
     "sources": [
         {"photo": "survey:video by the repository owner, Pizzeria Partenope, 2026-12-12",
