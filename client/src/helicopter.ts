@@ -4,7 +4,7 @@ import type { Character } from './character';
 
 /**
  * The yellow helicopter on the Carloforte dam (Danilo's screenshot, 14 Dec 2026):
- * a painted H helipad where the dam arm turns south-east, a usable helicopter parked on it.
+ * a painted H helipad just east of the junction spur on the SP103 dam road, a usable helicopter parked on it.
  * F (🚁 on phones, X on a pad) gets in and out (out only once landed). Flight controls follow
  * the cars/scooters: W/S pitch forward/back, A/D yaw, Space up, C or Shift down, V swaps the
  * rear chase view (like the cars) with the first-person cockpit (dashboard, sticks, windshield).
@@ -17,7 +17,7 @@ import type { Character } from './character';
 /** helipad centre on the dam (local metres; the dam arm junction in Danilo's screenshot) */
 /** paved dam arm is ~8 m wide here: the whole marking (disc, ring, H, lamps) stays inside it */
 export const DAM_PAVED_WIDTH = 8;
-export const HELIPAD = { x: 3765, z: -545, y: 2.4, r: 3.55, yaw: -0.72 };
+export const HELIPAD = { x: 3814, z: -824, y: 2.4, r: 3.55, yaw: -1.95 };
 
 export interface HeliState { x: number; y: number; z: number; yaw: number; vx: number; vy: number; vz: number; pitch: number; roll: number; rotor: number; landed: boolean }
 export interface HeliInput { pitch: number; yaw: number; lift: number }   // each -1..1

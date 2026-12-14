@@ -413,6 +413,10 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
   floorAt(x: number, z: number, feet: number): number {
     return Math.max(this.heightAt(x, z), this.decks.floorAt(x, z, feet));
   }
+  /** what a wheel at height y stands on: the ground, or a deck it climbs gradually (decks.driveFloorAt) */
+  driveAt(x: number, z: number, y: number): number {
+    return Math.max(this.heightAt(x, z), this.decks.driveFloorAt(x, z, y));
+  }
   /**
    * What the ground is at (x, z) for a wheel at height y (car/surface.ts): from the detailed tile's mask; on a deck
    * (a quay, a pier, a model's floor) a smooth built surface; asphalt where no detailed tile is loaded. The mask is read
