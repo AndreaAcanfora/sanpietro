@@ -424,6 +424,27 @@
         ]
       ],
       "top": 3.0
+    },
+    {
+      "poly": [
+        [
+          -53.72,
+          -3.75
+        ],
+        [
+          -47.68,
+          -4.61
+        ],
+        [
+          -47.63,
+          -4.26
+        ],
+        [
+          -53.67,
+          -3.4
+        ]
+      ],
+      "top": 3.0
     }
   ],
   "sources": [
@@ -433,7 +454,7 @@
     },
     {
       "photo": "survey:photos by the repository owner, right wall of the bar, 14 December 2026",
-      "note": "blank first-floor start with corner lantern, two balconies the first much larger, two ground doors, darker red textured ground floor"
+      "note": "blank first-floor start with corner lantern, two balconies the first much larger, two ground doors, darker red textured ground floor; north front tendone closed on both long sides"
     },
     {
       "photo": "ortho:Regione Sardegna, volo costa 2022",
