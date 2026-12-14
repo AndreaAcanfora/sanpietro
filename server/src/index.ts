@@ -44,6 +44,10 @@
  *                                island asks { t:'ice' } over the WebSocket and gets { t:'ice', iceServers } with
  *                                short-lived credentials minted from TURN_KEY_ID/TURN_API_TOKEN (client/src/ice.ts,
  *                                README.md), at most once every ICE_MS per connection and ICE_IP_HOUR per address.
+ * POST /muse-inbox               { name, text, x, z }: a chat message for the Muse NPC the script
+ *                                cannot parse (client/src/musenpc.ts), stored in table muse_inbox;
+ *                                GET /admin/muse-inbox lists it and POST /admin/muse-reply
+ *                                { id?, text, cmd?, place? } answers in game chat as Muse (admin token).
  * POST /bug-report               { text, x, z, yaw, hours, name, ua, screen, shot } (roadmap 13): stored in
  *                                table bug_reports; GET /admin/bug-reports lists them (admin token), and
  *                                scripts/fetch_bug_reports.mjs downloads them into a bug-reports/ folder.
@@ -206,6 +210,7 @@ export class Island extends DurableObject<Env> {
   private ipSignIns = new Map<string, number[]>();
   private profileSaves = new Map<string, number[]>();
   private ipBugs = new Map<string, number[]>();
+  private ipMuse = new Map<string, number[]>();
   private ipIce = new Map<string, number[]>();
   /** the voice chat's TURN credentials, minted from the key and shared while they last (client/src/ice.ts) */
   private turn?: TurnMinter;
@@ -221,6 +226,7 @@ export class Island extends DurableObject<Env> {
       ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS accounts (uid TEXT PRIMARY KEY, name TEXT, character TEXT, updated INTEGER)`);
       ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, uid TEXT, created INTEGER, seen INTEGER)`);
       ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS bug_reports (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, ip TEXT, report TEXT)`);
+      ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS muse_inbox (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, ip TEXT, name TEXT, text TEXT, x REAL, z REAL, replied INTEGER DEFAULT 0)`);
       // each player's best time of each race (who: the device, or the connection for a game without one)
       ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS race_times (race TEXT, who TEXT, name TEXT, time REAL, ts INTEGER, PRIMARY KEY (race, who))`);
       const cols = [...ctx.storage.sql.exec<{ name: string }>(`PRAGMA table_info(ops)`)].map((c) => c.name);
@@ -336,6 +342,16 @@ export class Island extends DurableObject<Env> {
       this.ctx.storage.sql.exec('INSERT INTO bug_reports (ts, ip, report) VALUES (?, ?, ?)', Date.now(), ip, JSON.stringify(clean));
       return reply({ ok: true });
     }
+    if (url.pathname === '/muse-inbox' && req.method === 'POST') {
+      const ip = await ipHash(req, this.env.IP_SALT ?? 'sanpietro');
+      if (!take(this.ipMuse, ip, 3600000, 30, Date.now())) return reply({ error: 'rate' }, 429);
+      const r = await body(req) as Record<string, unknown> | null;
+      const text = clip(r?.text, 200);
+      if (!text) return reply({ error: 'text' }, 400);
+      this.ctx.storage.sql.exec('INSERT INTO muse_inbox (ts, ip, name, text, x, z) VALUES (?, ?, ?, ?, ?, ?)',
+        Date.now(), ip, clip(r?.name, 40), text, fin(r?.x, 30000) ? r.x : null, fin(r?.z, 30000) ? r.z : null);
+      return reply({ ok: true });
+    }
     if (url.pathname === '/auth/google' && req.method === 'POST') return this.signIn(req);
     if (url.pathname === '/auth/logout' && req.method === 'POST') {
       const s = await this.session(req);
@@ -360,6 +376,20 @@ export class Island extends DurableObject<Env> {
           'SELECT id, ts, report FROM bug_reports ORDER BY id DESC LIMIT ?', limit)]
           .map((r) => ({ id: r.id, ts: r.ts, ...JSON.parse(r.report) }));
         return Response.json(rows, { headers: cors });
+      }
+      if (url.pathname === '/admin/muse-inbox') {
+        const limit = Math.min(Number(url.searchParams.get('limit') ?? 100), 500);
+        const rows = [...this.ctx.storage.sql.exec('SELECT id, ts, name, text, x, z, replied FROM muse_inbox ORDER BY id DESC LIMIT ?', limit)];
+        return Response.json(rows, { headers: cors });
+      }
+      if (url.pathname === '/admin/muse-reply' && req.method === 'POST') {
+        const r = await body(req) as Record<string, unknown> | null;
+        const text = clip(r?.text, 200);
+        if (!text && typeof r?.cmd !== 'string' && typeof r?.place !== 'string') return reply({ error: 'text' }, 400);
+        if (r && Number.isInteger(r.id)) this.ctx.storage.sql.exec('UPDATE muse_inbox SET replied = 1 WHERE id = ?', r.id);
+        this.broadcast({ t: 'muse', text, cmd: typeof r?.cmd === 'string' ? clip(r.cmd, 120) : undefined,
+          place: typeof r?.place === 'string' ? clip(r.place, 40) : undefined });
+        return reply({ ok: true, online: this.ctx.getWebSockets().filter((w) => w.readyState === WebSocket.OPEN).length });
       }
       if (url.pathname === '/admin/log') {
         const limit = Math.min(Number(url.searchParams.get('limit') ?? 200), 5000);

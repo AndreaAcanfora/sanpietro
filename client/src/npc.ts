@@ -98,3 +98,50 @@ export class Npcs {
     for (const n of this.list) n.update(dt, px, pz);
   }
 }
+
+import { EMOTES } from './anims';
+import { MuseBrain, type MuseCommand } from './musenpc';
+
+/**
+ * Muse, the free mixed NPC (musenpc.ts): a scripted body that strolls the lungomare while
+ * somebody is online and obeys Italian chat commands at once; messages it cannot parse go
+ * to the server inbox, where Andrea's own Muse reads and answers them (no paid API).
+ * Every client runs the same brain from the same chat lines, so everybody sees him move.
+ */
+export class MuseNpc {
+  readonly root = new THREE.Group();
+  readonly brain = new MuseBrain();
+  private anim?: Animator;
+  private model?: THREE.Object3D;
+  constructor(private groundAt: (x: number, z: number) => number) {
+    this.root.name = 'npc:muse';
+    const label = nameSprite('Lisanna');
+    label.position.y = 2.05;
+    this.root.add(label);
+    const c = characterById('manager');
+    loadTemplate(characterUrl(c.lite)).then((t) => {
+      this.model = cloneSkinned(t.scene);
+      this.root.add(this.model);
+      this.anim = new Animator(new THREE.AnimationMixer(this.model), t);
+    }).catch((e) => console.warn('npc muse', e));
+    this.place();
+  }
+  get spot() { return { x: this.brain.x, y: this.groundAt(this.brain.x, this.brain.z) + this.brain.alt, z: this.brain.z, heading: this.brain.heading }; }
+  command(cmd: MuseCommand, me: { x: number; z: number }) { this.brain.command(cmd, me); this.place(); }
+  private place() {
+    const s = this.spot;
+    this.root.position.set(s.x, s.y, s.z);
+    if (this.model) this.model.rotation.y = this.brain.heading + Math.PI;
+  }
+  update(dt: number, px: number, pz: number, active: boolean) {
+    this.root.visible = active;
+    if (!active) return;
+    this.brain.step(Math.min(dt, 0.1), { x: px, z: pz });
+    this.place();
+    const d = Math.hypot(this.brain.x - px, this.brain.z - pz);
+    if (d < 220 && this.anim) {
+      this.anim.setEmote(this.brain.emote ? EMOTES[this.brain.emote === 'sit' ? 'sitGround' : this.brain.emote] : null, this.brain.emoteSeq);
+      this.anim.update(dt, this.brain.speed, this.brain.alt > 0.5 ? Mode.Air : Mode.Ground, this.brain.fly ? 1 : 0);
+    }
+  }
+}

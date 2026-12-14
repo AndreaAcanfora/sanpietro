@@ -108,6 +108,8 @@ export class Sync {
   onLeave?: (p: PlayerInfo) => void;
   onPose?: (id: string, p: PoseMsg) => void;
   onChat?: (name: string, text: string, id: string) => void;
+  /** an action for the Muse NPC from the server (an admin reply, musenpc.ts) */
+  onMuse?: (m: Record<string, unknown>) => void;
   onTime?: (mode: 'real' | 'fixed', hours?: number) => void;
   onAdmin?: () => void;
   onRtc?: (from: string, data: unknown) => void;
@@ -221,6 +223,7 @@ export class Sync {
           this.onPose?.(m.id as string, m as unknown as PoseMsg); break;
         }
         case 'chat': this.onChat?.(m.name as string, m.text as string, m.id as string); break;
+        case 'muse': this.onMuse?.(m); break;
         case 'time': this.time = { mode: m.mode as 'real' | 'fixed', hours: m.hours as number | undefined }; this.onTime?.(this.time.mode, this.time.hours); break;
         case 'admin': this.admin = true; this.onAdmin?.(); break;
         case 'rtc': this.onRtc?.(m.from as string, m.data); break;

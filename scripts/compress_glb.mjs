@@ -1,14 +1,15 @@
-// Compress the published GLBs (community models, asset library) with gltfpack: EXT_meshopt_compression for the
-// geometry, positions and normals left as floats (no quantization: the game reads some geometry back, models.ts LODs),
-// every vertex attribute kept (UVs of untextured materials too), named nodes, named materials and extras kept,
-// because the game looks objects and materials up by name. With the native gltfpack (GLTFPACK=path, or gltfpack on
-// the PATH: the CI installs the release binary, scripts/install_gltfpack.sh) the textures also become KTX2 with
-// BasisU ETC1S (KHR_texture_basisu, read by src/gltf.ts): smaller files, and compressed in video memory too; the npm
-// gltfpack has no BasisU encoder, so without the native one the textures stay as they are. Each result is checked
-// with glTF-Transform against the original: the same named nodes, material names, vertex attributes, textured
-// material slots and bounds, and no more triangles (gltfpack drops degenerate ones, zero-area leftovers of the
-// generators, never more than half), and smaller (with KTX2: at most a little larger, see compressGlb). When the
-// KTX2 result does not pass, the geometry-only one is tried; a file that passes neither is left as it was. The Vite build runs it over dist (vite.config.ts).
+// Compress the published GLBs (community models, asset library, walls, hero areas, building chunks) with gltfpack:
+// EXT_meshopt_compression for the geometry, positions and normals left as floats (no quantization: the game reads some
+// geometry back, models.ts LODs), every vertex attribute kept (UVs of untextured materials too), named nodes, named
+// materials and extras kept, because the game looks objects and materials up by name. With the native gltfpack
+// (GLTFPACK=path, or gltfpack on the PATH: the CI installs the release binary, scripts/install_gltfpack.sh) the
+// textures also become KTX2 with BasisU ETC1S (KHR_texture_basisu, read by src/gltf.ts): smaller files, and compressed
+// in video memory too; the npm gltfpack has no BasisU encoder, so without the native one the textures stay as they are.
+// Each result is checked with glTF-Transform against the original: the same named nodes, material names, vertex
+// attributes, textured material slots and bounds, and no more triangles (gltfpack drops degenerate ones, zero-area
+// leftovers of the generators, never more than half), and smaller (with KTX2: at most a little larger, see
+// compressGlb). When the KTX2 result does not pass, the geometry-only one is tried; a file that passes neither is left
+// as it was. The Vite build runs it over dist (vite.config.ts).
 //
 //   node scripts/compress_glb.mjs DIR...      compress every .glb under the directories, in place
 import { execFile, execFileSync } from 'child_process';

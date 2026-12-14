@@ -364,6 +364,22 @@ const after = racer.msgs.filter((m) => m.t === 'rally' && m.op === 'group').pop(
 check('a member gone: the group races on without them', after?.rally?.members?.map((x) => x.name).join() === 'racer', JSON.stringify(after));
 racer.ws.close();
 
+// Muse NPC inbox: a player message is stored, the admin reads and answers in chat
+{
+  r = await fetch(`${BASE}/muse-inbox`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'Andrea', text: 'sistema questo muro', x: 3400, z: -690 }) });
+  check('muse inbox accepts a message', r.status === 200, r.status);
+  r = await fetch(`${BASE}/admin/muse-inbox`);
+  check('muse inbox needs the admin token', r.status === 403, r.status);
+  const rows = await (await fetch(`${BASE}/admin/muse-inbox`, { headers: { Authorization: `Bearer ${TOKEN}` } })).json();
+  check('muse inbox lists the message', rows.some((m) => m.text === 'sistema questo muro' && m.name === 'Andrea'), JSON.stringify(rows[0]));
+  const id = rows.find((m) => m.text === 'sistema questo muro')?.id;
+  r = await fetch(`${BASE}/admin/muse-reply`, { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id, text: 'Lo sistemo io.', cmd: 'vai alla statua' }) });
+  check('muse reply accepted', r.status === 200, r.status);
+  await sleep(400);
+  check('muse reply broadcast to players', watcher.msgs.some((m) => m.t === 'muse' && m.text === 'Lo sistemo io.'));
+}
 for (const c of [adm, v, v2, watcher]) c.ws.close();
 console.log(results.join('\n'));
 process.exit(results.some((x) => x.startsWith('FAIL')) ? 1 : 0);
