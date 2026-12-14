@@ -111,6 +111,7 @@ import { MUZZLE, pistol } from './weapon';
 import { NavGraph, type NavData } from './nav';
 import { loadJSON } from './world';
 import { carShot, type CarShot } from './car/glass';
+import { shotDamage, zoneAt } from './car/damage';
 
 /** the foot road graph, loaded once for every companion's pathfinding (nav.ts) */
 let navGraph: NavGraph | null = null, navLoading = false;
@@ -238,14 +239,19 @@ export class MuseNpc {
     }
     return { x: s.x, y: b.seated ? s.y - 0.45 : s.y, z: s.z };
   }
-  /** a shot at her car while she drives it: glass breaks, body stops it */
-  shootCar(o: readonly number[], d: readonly number[], maxT: number): (CarShot & { breakIt(): void }) | null {
+  /** her car exploded (main.ts: the blast, and she was in it or near it) */
+  onExplode?: (at: { x: number; y: number; z: number }, inside: boolean) => void;
+  /** a shot at her car while she drives it: glass breaks, the body bends and loses health */
+  shootCar(o: readonly number[], d: readonly number[], maxT: number): (CarShot & { breakIt(remote?: boolean, weapon?: string): void }) | null {
     const b = this.brain, m = this.rides.get('car')?.model;
     if (!b.vehicle || b.vehicle !== 'car' || !m) return null;
     const hit = carShot(m.spec, { x: b.vehicleX, y: this.groundAt(b.vehicleX, b.vehicleZ), z: b.vehicleZ, yaw: b.vehicleHeading }, o, d, maxT, m.glassMask);
     if (!hit) return null;
     const pane = hit.pane, local = hit.local;
-    return { ...hit, breakIt: () => { if (pane) m.breakGlass(pane, local); } };
+    return { ...hit, breakIt: (_remote = false, weapon = 'pistol') => {
+      if (pane) m.breakGlass(pane, local);
+      else m.hurt(zoneAt(local, m.spec), shotDamage(zoneAt(local, m.spec), weapon));
+    } };
   }
   /** she fires: recoil, and where the muzzle is (the flash/tracer start there, main.ts) */
   muzzle(): THREE.Vector3 {
@@ -340,6 +346,10 @@ export class MuseNpc {
     this.root.visible = active;
     if (!active) return;
     this.brain.step(Math.min(dt, 0.1), { x: px, z: pz }, prey, this.collide, routeFoot, routeCar);
+    const carModel = this.rides.get('car')?.model;
+    if (carModel && carModel.tickDamage(dt) === 'explode')
+      this.onExplode?.({ x: this.brain.vehicleX, y: this.groundAt(this.brain.vehicleX, this.brain.vehicleZ), z: this.brain.vehicleZ },
+        this.brain.seated && this.brain.vehicle === 'car');
     this.place(Math.min(dt, 0.1));
     this.fx.update(dt);
     if (Math.round(this.barDrawn) !== Math.round(this.brain.hp)) { drawHealthBar(this.bar, this.brain.hp); this.barDrawn = this.brain.hp; }

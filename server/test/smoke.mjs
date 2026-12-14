@@ -173,6 +173,19 @@ check('cars left sent on connect', carsMsg?.list?.some((c) => c.id === 'gar1' &&
 late.ws.close();
 await sleep(200);
 
+// car explosion: relayed once, the blast hurts who is near, a repeat does not blast again
+watcher.ws.send(JSON.stringify({ t: 'pose', x: 3305, y: 2, z: -690.25, h: 0, s: 0 }));
+await sleep(200);
+v.ws.send(JSON.stringify({ t: 'boom', id: 'gar1', x: 3300.5, y: 2, z: -690.25 }));
+await sleep(400);
+const booms = watcher.msgs.filter((m) => m.t === 'boom');
+const blastHp = watcher.msgs.filter((m) => m.t === 'hp' && m.by === 'boom');
+check('boom relayed and blast hurts near player', booms.length === 1 && blastHp.length === 1 && blastHp[0].hp < 60, JSON.stringify({ booms, blastHp }));
+await sleep(1100);
+v.ws.send(JSON.stringify({ t: 'boom', id: 'gar1', x: 3300.5, y: 2, z: -690.25 }));
+await sleep(400);
+check('boom not repeated for the same car', watcher.msgs.filter((m) => m.t === 'boom').length === 1);
+
 // boats: a boat left is kept for everybody, at most one every 1.5 s per connection
 v.ws.send(JSON.stringify({ t: 'boat', id: 'gozzo-3', x: 3520.25, z: -760.5, yaw: -1.9, extra: 1 }));
 v.ws.send(JSON.stringify({ t: 'boat', id: 'vela-11', x: 3500, z: -700, yaw: 1 }));

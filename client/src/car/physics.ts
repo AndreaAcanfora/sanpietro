@@ -174,6 +174,8 @@ export class Car {
   /** angle of the front wheels (rad, + left) */
   steer = 0;
   engine: Engine = 'off';
+  /** the engine's strength left (damage.ts powerFactor): a hurt car pulls less, a wreck not at all */
+  powerScale = 1;
   rpm = 0;
   /** -1 reverse, 0 neutral, 1.. forward */
   gear = 1;
@@ -374,7 +376,7 @@ export class Car {
     let drive = 0;                                         // force at the front wheels' contact, + forward
     if (this.shifting > 0) this.shifting -= H;
     const ratio = this.gear > 0 ? s.gears[this.gear - 1] * s.final : rev ? REVERSE_RATIO * s.final : 0;
-    const peak = s.torque;
+    const peak = s.torque * this.powerScale;
     if (this.engine === 'on') {
       const wr = this.wheelRpm();
       const launch = IDLE + throttle * (Math.min(s.torque_rpm, 3200) - IDLE);
