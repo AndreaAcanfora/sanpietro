@@ -41,6 +41,12 @@ export function gltfLoader(): GLTFLoader {
   return loader;
 }
 
+/** a KTX2 picture on its own (world/far.ktx2, written at build): after useRenderer */
+export function loadKtx2(url: string): Promise<THREE.CompressedTexture> {
+  if (!ktx2) return Promise.reject(new Error('KTX2 before the renderer'));
+  return ktx2.loadAsync(worldUrl(url));
+}
+
 /** the renderer the KTX2 textures are for: once, before the first compressed model is read */
 export function useRenderer(renderer: THREE.WebGLRenderer): void {
   if (ktx2) return;

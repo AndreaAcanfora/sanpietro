@@ -1,4 +1,4 @@
-import { existsSync, writeFileSync } from 'fs';
+import { existsSync, readFileSync, writeFileSync } from 'fs';
 import { resolve } from 'path';
 import { defineConfig, type Plugin } from 'vite';
 
@@ -14,10 +14,18 @@ function desktopCharacter(): Plugin {
     configResolved(config) { outDir = resolve(config.root, config.build.outDir); },
     async closeBundle() {
       const served = resolve(outDir, 'characters/player_hd.glb');
-      if (!existsSync(served)) return;
+      if (existsSync(served)) {
+        // @ts-expect-error plain .mjs helper at the repository root, no types
+        const { simplifyGlb } = await import('../scripts/simplify_glb.mjs');
+        writeFileSync(served, await simplifyGlb(served, 0.35, 0.005));
+      }
+      // then the characters' normal and metal/roughness maps as KTX2, their meshes and clips untouched
+      // (scripts/ktx2_textures.mjs): a character's textures take about 8 MB of video memory instead of 17 (the
+      // desktop one's, 2048 px, 34 instead of 67), for the same download. Without the native gltfpack they stay JPEG
       // @ts-expect-error plain .mjs helper at the repository root, no types
-      const { simplifyGlb } = await import('../scripts/simplify_glb.mjs');
-      writeFileSync(served, await simplifyGlb(served, 0.35, 0.005));
+      const { ktx2Dirs } = await import('../scripts/ktx2_textures.mjs');
+      const r = await ktx2Dirs([resolve(outDir, 'characters')]);
+      if (r.n) console.log(`characters: KTX2 textures in ${r.n} GLBs, ${(r.before / 1e6).toFixed(1)} MB -> ${(r.after / 1e6).toFixed(1)} MB`);
     },
   };
 }
@@ -39,6 +47,14 @@ function compressedModels(): Plugin {
       if (r.n) console.log(`meshopt: ${r.n} GLBs (${r.ktx2} with KTX2 textures${r.native ? '' : ', no native gltfpack'}), ` +
         `${(r.before / 1e6).toFixed(1)} MB -> ${(r.after / 1e6).toFixed(1)} MB`);
       if (r.kept.length) console.log(`meshopt: left as they were: ${r.kept.join(', ')}`);
+      // the island seen from afar also as KTX2 (src/terrain.ts farPicture): 3-6 MB on the card instead of 22
+      const far = resolve(outDir, 'world/far.jpg');
+      if (existsSync(far)) {
+        // @ts-expect-error plain .mjs helper at the repository root, no types
+        const { ktx2Image } = await import('../scripts/ktx2_textures.mjs');
+        const k = await ktx2Image(readFileSync(far), 'image/jpeg').catch(() => undefined);
+        if (k) { writeFileSync(resolve(outDir, 'world/far.ktx2'), k); console.log(`far.ktx2: ${(k.length / 1e6).toFixed(2)} MB`); }
+      }
     },
   };
 }

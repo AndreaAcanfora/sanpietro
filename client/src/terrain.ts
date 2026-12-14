@@ -6,6 +6,7 @@ import { loadTexture, uploaded } from './texload';
 import { BASE, fetchJSON, loadHeights, worldUrl, sampleGrid, type TileInfo, type World } from './world';
 import { PAV_CUT_GLSL, pavingCuts } from './cuts';
 import { ASPHALT as SMOOTH, patches, sampleSurface, surfaceGrid, type Surface } from './car/surface';
+import { loadKtx2 } from './gltf';
 
 const SKIRT = 6;
 
@@ -324,7 +325,7 @@ export class Terrain {
     const f = this.world.far;
     this.farHeights = await loadHeights('far.bin');
     const geo = gridGeometry(this.farHeights, f.w, f.h, f.step, 1, -6);
-    const tex = await this.texLoader.loadAsync(BASE + 'far.jpg');
+    const tex = await this.farPicture();
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = this.anisotropy;
     const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 1, metalness: 0 });
@@ -366,6 +367,19 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
     this.far.receiveShadow = true;
     this.far.matrixAutoUpdate = false; this.far.updateMatrix();
     this.group.add(this.far);
+  }
+
+  /**
+   * The island seen from afar, 2048 px over the whole of it: as a JPEG it is 22 MB on the card (and its decoded copy
+   * 17 MB more in the page); the published game also has it as KTX2 (vite.config.ts, scripts/ktx2_textures.mjs), which
+   * the card keeps compressed, 3-6 MB by the GPU's format, its rows flipped as the JPEG's are. Where that copy is missing (development,
+   * a build without the native gltfpack) or unreadable, the JPEG as before.
+   */
+  private async farPicture(): Promise<THREE.Texture> {
+    if (import.meta.env.PROD) {
+      try { return await loadKtx2(BASE + 'far.ktx2'); } catch { /* not published: the JPEG */ }
+    }
+    return this.texLoader.loadAsync(BASE + 'far.jpg');
   }
 
   /** crossings that reach into tile t (bounding circle against the tile's square) */
