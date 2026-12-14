@@ -967,6 +967,7 @@ async function main() {
     sync.onPose = (id, p) => { others.pose(id, p); editor.remoteCarry(id, p.carry); };
     sync.onChat = (name, text, id) => {
       chat.add(text, name);
+      if (id !== sync.id) others.say(id, text);   // the bubble over their head, never over our own
       const addressed = addressedToNpc(text);
       if (!addressed) return;
       const mine = id === sync.id;

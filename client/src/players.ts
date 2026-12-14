@@ -11,6 +11,7 @@ import { rider, STEP, type CarPose, type Step } from './car/steal';
 import { passengerClip, passengerRoot, type RidePose } from './car/seats';
 import type { Fleet } from './car/fleet';
 import { Track, type CarAt } from './interp';
+import { bubbleLines, bubbleSeconds } from './chat';
 
 /** another player's car while they steal it, drive it or get out: its model, where their poses put it (interp.ts) */
 interface RemoteCar {
@@ -40,6 +41,8 @@ interface Remote {
   smg: Smg;
   weapon: WeaponId;
   hp: number; dead: boolean;
+  /** what they just said in chat, over their head for a few seconds (say()) */
+  bubble?: { sprite: THREE.Sprite; until: number; h: number };
   /** seconds since they were last hit (health regeneration, combat.ts) */
   sinceHurt?: number;
   bar: THREE.Sprite; barDrawn: number;
@@ -123,6 +126,7 @@ export class RemotePlayers {
     const r = this.list.get(id);
     if (!r) return;
     if (r.car) this.park(r);
+    this.clearBubble(r);
     this.group.remove(r.root);
     r.label.material.map?.dispose(); r.label.material.dispose();
     r.bar.material.map?.dispose(); r.bar.material.dispose();
@@ -275,6 +279,26 @@ export class RemotePlayers {
     return out;
   }
   name(id: string) { return this.list.get(id)?.name; }
+  /** they wrote in chat: a speech bubble over their head, facing whoever looks (a sprite, like
+   *  the name), for as long as it takes to read; a new message replaces the old one. Only the
+   *  others are in this list, so the sender never sees their own bubble. */
+  say(id: string, text: string) {
+    const r = this.list.get(id);
+    if (!r || !text.trim()) return;
+    this.clearBubble(r);
+    const sprite = bubbleSprite(text);
+    const h = sprite.scale.y;
+    sprite.position.y = r.label.position.y + 0.42 + h / 2;
+    r.root.add(sprite);
+    r.bubble = { sprite, until: performance.now() + bubbleSeconds(text) * 1000, h };
+  }
+  private clearBubble(r: Remote) {
+    if (!r.bubble) return;
+    r.root.remove(r.bubble.sprite);
+    r.bubble.sprite.material.map?.dispose();
+    r.bubble.sprite.material.dispose();
+    r.bubble = undefined;
+  }
   /** they fired: recoil; returns where their muzzle is (for the flash and the tracer) */
   fired(id: string): THREE.Vector3 | undefined {
     const r = this.list.get(id);
@@ -354,6 +378,16 @@ export class RemotePlayers {
       const seated = emote?.id === 3 || emote?.id === 5;
       r.label.position.y = seated ? 1.55 : 2.05;
       r.bar.position.y = seated ? 1.35 : 1.83;
+      if (r.bubble) {
+        const left = r.bubble.until - now;
+        if (left <= 0) this.clearBubble(r);
+        else {
+          // over the name, following them; gone from far away (it would be unreadable anyway)
+          r.bubble.sprite.position.y = r.label.position.y + 0.42 + r.bubble.h / 2;
+          r.bubble.sprite.visible = !r.dead && Math.hypot(r.cur.x - px, r.cur.z - pz) < 60;
+          r.bubble.sprite.material.opacity = Math.min(1, left / 600);
+        }
+      }
       r.bar.visible = !r.dead && !p.peace;
       if (r.anim) {
         // the pistol: in the hand on their feet, aimed when they aim (a = 1), up and down with their look (pitch p);
@@ -407,6 +441,38 @@ export function healthBarSprite(): THREE.Sprite {
   const bar = new THREE.Sprite(new THREE.SpriteMaterial({ map: barTexture(), depthWrite: false }));
   bar.scale.set(0.9, 0.09, 1); bar.position.y = 1.83; drawBar(bar, MAX_HP); return bar;
 }
+/** the speech bubble over a head: what they just wrote, white on dark, a little tail pointing
+ *  down at them; sized to the text, at most four lines (the rest is in the chat history) */
+function bubbleSprite(text: string): THREE.Sprite {
+  const font = '500 34px system-ui, sans-serif', pad = 22, lineH = 44, tail = 18;
+  const probe = document.createElement('canvas').getContext('2d')!;
+  probe.font = font;
+  const lines = bubbleLines(text, 430, (s) => probe.measureText(s).width);
+  const w = Math.ceil(Math.max(...lines.map((l) => probe.measureText(l).width))) + pad * 2;
+  const h = lines.length * lineH + pad + tail;
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const g = c.getContext('2d')!;
+  g.font = font;
+  g.fillStyle = 'rgba(250,252,255,.95)';
+  g.beginPath();
+  g.roundRect(1, 1, w - 2, h - tail - 1, 18);
+  g.moveTo(w / 2 - 13, h - tail - 2);
+  g.lineTo(w / 2, h - 1);
+  g.lineTo(w / 2 + 13, h - tail - 2);
+  g.closePath();
+  g.fill();
+  g.fillStyle = '#12222f'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  lines.forEach((l, i) => g.fillText(l, w / 2, pad / 2 + lineH * (i + 0.5)));
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, transparent: true }));
+  // about 2.2 m wide at most, the height in proportion: readable across a street, not a billboard
+  const scale = 2.2 / 474;
+  s.scale.set(w * scale, h * scale, 1);
+  return s;
+}
+
 function barTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 128; c.height = 12;
