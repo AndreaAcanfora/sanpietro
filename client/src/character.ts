@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
-import { Animator, legTurn, type CarHands } from './anims';
+import { Animator, type CarHands } from './anims';
+import { carry, legYawFrom } from './locomotion';
 import { MUZZLE, pistol, Smg, SMG_MUZZLE } from './weapon';
 import type { WeaponId } from './combat';
 import { Mode } from './player';
@@ -41,6 +42,8 @@ export class Character {
   activityHeading = 0;
   private last = new THREE.Vector3();
   private speed = 0;
+  /** walking backwards (locomotion.ts: the way back to forwards is a lower angle) */
+  private back = false;
   private camDist = 3.4;
   /** smoothed activity-camera position, kept here: player.update puts the camera at the eyes
    *  every frame, so easing from camera.position would restart inside the character each frame
@@ -121,16 +124,21 @@ export class Character {
     // with the gun up (aimed, or just fired) the body faces the aim and the legs walk any way under it
     const stance = armed && !this.dead && (this.aiming || this.alert > 0);
     let turn = { legYaw: 0, back: false };
-    if (stance) {
-      const d = Math.atan2(Math.sin(p.yaw - this.heading), Math.cos(p.yaw - this.heading));
-      this.heading += d * Math.min(1, dt * 16);
-      if (v > 0.3) turn = legTurn(this.heading, Math.atan2(-dx, -dz));
-    } else if (v > 0.3 && !this.dead && !emoting) {   // turn towards the direction of travel (not while emoting: the pose faces where it started)
-      const target = Math.atan2(-dx, -dz);
-      let d = target - this.heading;
-      d = Math.atan2(Math.sin(d), Math.cos(d));
-      this.heading += d * Math.min(1, dt * 10);
-    }
+    const moving = v > 0.3 && !this.dead && !emoting;   // (not while emoting: the pose faces where it started)
+    const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+    if (onFeet && (moving || stance)) {
+      // on its feet (locomotion.ts): the shoulders towards the view, part of the way to where it goes (the aim, exactly,
+      // with the gun up; the whole way at a sprint), the legs walking where it goes under them, backwards beyond
+      const way = Math.atan2(-dx, -dz);
+      const c = moving ? carry(p.yaw, way, this.speed, stance, this.back) : { face: p.yaw, legs: p.yaw, back: false };
+      this.heading += wrap(c.face - this.heading) * Math.min(1, dt * (stance ? 16 : 9));
+      this.back = c.back;
+      if (moving) turn = { legYaw: legYawFrom(this.heading, c, stance), back: c.back };
+    } else if (moving) {
+      // swimming: the body lies along where it goes
+      this.heading += wrap(Math.atan2(-dx, -dz) - this.heading) * Math.min(1, dt * 10);
+      this.back = false;
+    } else if (v <= 0.3) this.back = false;
     // walk, run, jump, swim...: blended by what the player does (anims.ts), the pistol over it
     const a = this.anim!;
     Object.assign(a.combat, { gun: armed, aim: stance ? 1 : 0, pitch: p.pitch, dead: this.dead, ...turn });

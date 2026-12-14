@@ -360,8 +360,10 @@ export class RemotePlayers {
         // put away while emoting or peaceful
         const armed = !p.fly && (mode === Mode.Ground || mode === Mode.Air) && !p.carry && !emote && !p.peace;
         const stance = armed && !r.dead && p.a === 1;
+        // their legs walk where they go under the shoulders they send (h: locomotion.ts), backwards past 105 degrees
         const dx = r.cur.x - x0, dz = r.cur.z - z0;
-        const turn = stance && dt > 0 && Math.hypot(dx, dz) / dt > 0.3 ? legTurn(r.cur.h, Math.atan2(-dx, -dz)) : { legYaw: 0, back: false };
+        const onFeet = !p.fly && (mode === Mode.Ground || mode === Mode.Air) && !emote && !r.dead;
+        const turn = onFeet && dt > 0 && Math.hypot(dx, dz) / dt > 0.3 ? legTurn(r.cur.h, Math.atan2(-dx, -dz)) : { legYaw: 0, back: false };
         Object.assign(r.anim.combat, { gun: armed, aim: stance ? 1 : 0, pitch: p.p ?? 0, dead: r.dead, ...turn });
         const w = cleanWeapon(p.w);
         if (w !== r.weapon) { r.weapon = w; if (w === 'smg') r.smg.equip(); }
