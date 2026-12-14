@@ -408,7 +408,7 @@ body.touch #p-social .hint2, body.touch #p-social button[data-soc="peace"] { dis
 #exercise-hud button.exit { background: rgba(255,90,90,.28); }
 #npc-panel { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 27; width: min(430px, calc(100vw - 32px)); padding: 16px 18px; border-radius: 16px; background: rgba(10,25,40,.94); color: #fff; font: 15px/1.45 system-ui; box-shadow: 0 8px 30px rgba(0,0,0,.45);
   /* never taller than the screen above it (a phone held sideways): the races scroll */
-  max-height: calc(100vh - 112px); max-height: calc(100dvh - 112px - env(safe-area-inset-top)); overflow-y: auto; overscroll-behavior: contain; }
+  box-sizing: border-box; max-height: calc(100vh - 112px); max-height: calc(100dvh - 112px - env(safe-area-inset-top)); overflow-y: auto; overscroll-behavior: contain; }
 #npc-panel h3 { margin: 0 0 8px; font-size: 18px; }
 #npc-panel p { margin: 0 0 10px; }
 #npc-panel .row { display: flex; gap: 10px; }
