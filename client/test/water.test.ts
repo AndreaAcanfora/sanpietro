@@ -22,6 +22,12 @@ describe('water tints by place, exact perimeters', () => {
     expect(waterTints(4140, -380)[0]).toBe(1);
   });
 
+  it('the salt-pan channel is murky green like the harbours, not salt pink', () => {
+    expect(waterTints(3424, -220)).toEqual([1, 0]);   // east reach, by the roundabout
+    expect(waterTints(3069, -119)).toEqual([1, 0]);   // north-west reach
+    expect(waterTints(2963, 214)).toEqual([1, 0]);    // south reach along the pans
+  });
+
   it('no harbour tint outside the breakwaters', () => {
     expect(waterTints(3900, -820)[0]).toBe(0);    // just north of the long breakwater
     expect(waterTints(4000, -780)[0]).toBe(0);    // open sea north of it

@@ -56,6 +56,7 @@ import { createWater } from './water';
 import { Ferry } from './ferry';
 import { Gozzo, GozzoDrive, ExternalBoat, quayWall, quayBasin, pierQuay, type DrivableBoat } from './boat';
 import { MOORINGS, QUAY_EDGES, cutEdges, type BoatType } from './moorings';
+import { CANAL, canalBasins, canalColliders, canalDecks, canalMesh, canalPlanes } from './canale-saline';
 import { onSurface, surfaceY } from './decks';
 import { patches } from './car/surface';
 import { Fleet } from './car/fleet';
@@ -268,6 +269,14 @@ async function main() {
   let boatDrive: GozzoDrive | undefined;
   scene.add(quayWall());
   terrain.addBasin(quayBasin(), -5.5, 2, 1.4);
+  // the salt-pan channel: carved to a 1.5 m bed under the sea surface (no orthophoto, no
+  // painted boats), vertical quay walls 1 m from the road down to the water, stone sidewalk,
+  // asphalt road, sidewalk, wooden fence and cycle path on the far bank (canale-saline.ts)
+  scene.add(canalMesh());
+  for (const quad of canalBasins()) terrain.addBasin(quad, CANAL.bedY, 0.5, CANAL.quayY + 0.2);
+  terrain.addPlanes(canalPlanes());
+  terrain.decks.set('canale-saline', canalDecks());
+  terrain.colliders.set('canale-saline', canalColliders());
   const pier = pierQuay();
   terrain.decks.set('quay-pier', pier);
   // the quays' edges over the sea, open under the passerellas lying on them (GozzoDrive: openings)

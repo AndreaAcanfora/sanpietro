@@ -132,6 +132,35 @@ def harbour_basins(island: Polygon, features: dict) -> tuple[dict[str, Polygon],
     return basins, mouths
 
 
+CANAL_WAYS = (136506795, 1491019054, 1115472805)
+
+
+def canal_line(features: dict) -> LineString:
+    """The salt-pan channel (waterway=canal) as one line, harbour end first.
+
+    The three ways are separated by short culvert gaps: they are chained end to
+    end, bridging each gap with a straight segment (the channel runs under the
+    crossings there). Shared with pipeline/canale_saline.py, which builds the
+    channel's quays, road and fence along the same line.
+    """
+    import math
+    lines = [LineString(local(e["geometry"])) for e in features["elements"]
+             if e["id"] in CANAL_WAYS and "geometry" in e]
+    if len(lines) != len(CANAL_WAYS):
+        raise ValueError(f"canal ways found: {len(lines)}, expected {len(CANAL_WAYS)}")
+    merged = linemerge(unary_union(lines))
+    parts = list(merged.geoms) if merged.geom_type == "MultiLineString" else [merged]
+    parts.sort(key=lambda g: -max(c[0] for c in g.coords))  # east end first
+    coords: list[tuple[float, float]] = []
+    for part in parts:
+        pts = list(part.coords)
+        if coords and math.hypot(pts[-1][0] - coords[-1][0], pts[-1][1] - coords[-1][1]) < \
+                math.hypot(pts[0][0] - coords[-1][0], pts[0][1] - coords[-1][1]):
+            pts.reverse()
+        coords.extend(pts[1:] if coords else pts)
+    return LineString(coords)
+
+
 def salt_pans(features: dict):
     """The salt_pond multipolygon as one geometry (outer rings minus inner islets).
 
@@ -179,7 +208,13 @@ def main() -> None:
         .simplify(SALT_TOL, preserve_topology=True)
     salt = list(salt.geoms) if salt.geom_type == "MultiPolygon" else [salt]
     salt.sort(key=lambda g: -g.area)
-    harbour = [basins["north"], basins["south"]]
+    # the salt-pan channel: the same murky green as the harbours (the owner's
+    # photos IMG_4206/IMG_4207 show green, reflective water, not the pans' pink),
+    # 11 m wide around the OSM centreline, cut by the pans so it never pinks over
+    canal = canal_line(features).buffer(5.5).difference(salt_pans(features)) \
+        .simplify(HARBOUR_TOL, preserve_topology=True)
+    canal_parts = list(canal.geoms) if canal.geom_type == "MultiPolygon" else [canal]
+    harbour = [basins["north"], basins["south"], *canal_parts]
     mouth_list = [mouths["north"], mouths["south"]]
     for name, poly in [("harbour north", basins["north"]), ("harbour south", basins["south"])] + \
                       [(f"salt {i}", p) for i, p in enumerate(salt)]:
