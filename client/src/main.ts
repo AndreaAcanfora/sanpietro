@@ -533,9 +533,11 @@ async function main() {
     // the pointer locked again while Paolino's panel is up (a click back into the game)
     // closes the panel instead of leaving the races unclickable over a locked pointer
     if (document.pointerLockElement && raceRef?.panelOpen) raceRef.closePanel();
+    // the pointer locked again while the object inventory is up closes it, like Paolino's panel
+    if (document.pointerLockElement && editorRef?.inventoryOpen) editorRef.closeInventory(false);
     // the chat releases the pointer to let the player type, and Paolino's panel to click a
     // race: neither is a pause, and the pause card would cover the field / the races
-    pause.hidden = !entered || !!document.pointerLockElement || !menu.hidden || !!chat?.open || !!raceRef?.dialogOpen;
+    pause.hidden = !entered || !!document.pointerLockElement || !menu.hidden || !!chat?.open || !!raceRef?.dialogOpen || !!editorRef?.inventoryOpen;
     // Escape in a race lands on the Gara tab: its actions used to be HUD icons the locked
     // pointer could never click, and this card hid them anyway
     if (!pause.hidden) { if (raceRef?.active) pauseMenu.show('race'); renderPause(); }
@@ -822,7 +824,7 @@ async function main() {
     // closing back into the game (Chiudi, Escape, a race picked) locks the pointer again,
     // with the pause card waiting for a click if the browser refuses (too soon after Escape)
     touch,
-    canTalk: () => entered && pause.hidden && menu.hidden && !chat?.open,
+    canTalk: () => entered && pause.hidden && menu.hidden && !chat?.open && !editor.inventoryOpen,
     onPanelChange: (open, backToGame = true) => {
       if (open) { pause.hidden = true; if (editor.active) editor.toggle(false); return; }
       if (backToGame && entered && !touch)
@@ -832,6 +834,13 @@ async function main() {
   raceRef = race;
   // here E talks to Paolino; the editor keeps E everywhere else
   editor.canToggle = () => !race.dialogOpen && !race.nearPaolino;
+  // the object inventory (N in edit mode) frees the pointer to click a tile: no pause over
+  // it, and closing it back into the game locks the pointer again (pause card if refused)
+  editor.onInventoryChange = (open) => {
+    if (open) { pause.hidden = true; return; }
+    if (entered && !touch)
+      void lock().then((ok) => { if (!ok && !chat?.open && menu.hidden && !race.dialogOpen && !editor.inventoryOpen) pause.hidden = false; });
+  };
   gunplay.peaceful = peaceful;
   // the navigator (navigator.ts): destination from the map/places, route line on the ground, autopilot
   nav = new Navigator({
@@ -907,7 +916,7 @@ async function main() {
     sync.onRally = (m) => race.onRally(m);
     if (sync.rallies) race.onRally(sync.rallies);
     chat.onSend = (t) => sync.chat(t);
-    chat.canOpen = () => entered && pause.hidden && !!menu.hidden && !race.dialogOpen;
+    chat.canOpen = () => entered && pause.hidden && !!menu.hidden && !race.dialogOpen && !editor.inventoryOpen;
     chat.onOpenChange = (open) => {
       if (open) { pause.hidden = true; return; }
       // back into the game; if the browser refuses the lock (too soon after Esc), the
