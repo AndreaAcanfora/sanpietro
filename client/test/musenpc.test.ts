@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addressedToMuse, MuseBrain, parseMuseCommand } from '../src/musenpc';
+import { addressedToMuse, addressedToNpc, MuseBrain, NPC_PERSONAS, parseMuseCommand } from '../src/musenpc';
 describe('Muse NPC commands', () => {
   it('recognises being addressed', () => {
     expect(addressedToMuse('Muse seguimi')).toBe('seguimi');
@@ -7,8 +7,25 @@ describe('Muse NPC commands', () => {
     expect(addressedToMuse('Lisanna seguimi')).toBe('seguimi');
     expect(addressedToMuse('ciao a tutti')).toBeNull();
   });
+  it('recognises Valeria, Elena and Sara with distinct looks and routes', () => {
+    expect(addressedToNpc('Valeria seguimi')).toMatchObject({ id: 'valeria', rest: 'seguimi' });
+    expect(addressedToNpc('fermati, Elena')).toMatchObject({ id: 'elena', rest: 'fermati' });
+    expect(addressedToNpc('Sara vai alla statua')).toMatchObject({ id: 'sara', rest: 'vai alla statua' });
+    expect(addressedToMuse('Valeria seguimi')).toBeNull();
+    const companions = NPC_PERSONAS.slice(1);
+    expect(companions.map((p) => p.name)).toEqual(['Valeria', 'Elena', 'Sara']);
+    expect(new Set(NPC_PERSONAS.map((p) => p.character)).size).toBe(4);
+    expect(new Set(companions.map((p) => JSON.stringify(p.route))).size).toBe(3);
+    for (const p of companions) {
+      const b = new MuseBrain(p.route, p.start), x0 = b.x, z0 = b.z;
+      for (let i = 0; i < 600; i++) b.step(0.1, null);
+      expect(Math.hypot(b.x - x0, b.z - z0)).toBeGreaterThan(3);
+    }
+  });
   it('parses Italian commands', () => {
     expect(parseMuseCommand('seguimi').k).toBe('follow');
+    expect(parseMuseCommand('vieni').k).toBe('come');
+    expect(parseMuseCommand('vieni qui').k).toBe('come');
     expect(parseMuseCommand('fermati').k).toBe('stop');
     expect(parseMuseCommand('vai al faro')).toMatchObject({ k: 'goto', place: { id: 'faro' } });
     expect(parseMuseCommand('teletrasportati da me').k).toBe('teleport');
@@ -17,6 +34,13 @@ describe('Muse NPC commands', () => {
     expect(parseMuseCommand('balla')).toMatchObject({ k: 'emote', emote: 'dance' });
     expect(parseMuseCommand('metti una panchina qui')).toMatchObject({ k: 'place', asset: 'bench_lungomare' });
     expect(parseMuseCommand('sistema questo muro').k).toBe('unknown');
+    expect(parseMuseCommand('ammazzare Roy')).toMatchObject({ k: 'hunt', target: 'roy' });
+    expect(parseMuseCommand('uccidi Roy')).toMatchObject({ k: 'hunt', target: 'roy' });
+    expect(parseMuseCommand('spara a Roy')).toMatchObject({ k: 'hunt', target: 'roy' });
+    expect(parseMuseCommand('uccidimi')).toMatchObject({ k: 'hunt', target: '__self__' });
+    expect(parseMuseCommand('sparami')).toMatchObject({ k: 'hunt', target: '__self__' });
+    expect(parseMuseCommand('combatti con me')).toMatchObject({ k: 'hunt', target: '__self__' });
+    expect(parseMuseCommand('lascia stare')).toEqual({ k: 'stop' });
   });
   it('wanders, follows and teleports', () => {
     const b = new MuseBrain(); const x0 = b.x;
@@ -27,5 +51,32 @@ describe('Muse NPC commands', () => {
     b.command({ k: 'follow' }, { x: 120, z: 200 });
     for (let i = 0; i < 300; i++) b.step(0.1, { x: 120, z: 200 });
     expect(Math.hypot(b.x - 120, b.z - 200)).toBeLessThan(3);
+  });
+  it('walks around a building instead of through it', () => {
+    const b = new MuseBrain([[0, 0], [30, 0]], 0);
+    b.command({ k: 'goto', place: { id: 'x', name: 'x', x: 30, z: 0, aliases: [] } }, { x: 0, z: 0 });
+    // a wall at x=10, z from -5 to 5: x may not pass 9.7 while beside it
+    const collide = (x: number, z: number, px: number): [number, number] => {
+      const cz = Math.max(-5, Math.min(5, z)), dx = x - 10, dz = z - cz, d = Math.hypot(dx, dz);
+      if (d >= 0.3) return [x, z];
+      const side = px < 10 ? -1 : 1;
+      return d < 1e-6 ? [10 + side * 0.3, z] : [10 + (dx / d) * 0.3, cz + (dz / d) * 0.3];
+    };
+    let minWallDist = Infinity;
+    for (let i = 0; i < 3000 && b.mode !== 'stop'; i++) {
+      b.step(0.1, null, null, collide);
+      minWallDist = Math.min(minWallDist, Math.hypot(b.x - 10, b.z - Math.max(-5, Math.min(5, b.z))));
+    }
+    expect(minWallDist).toBeGreaterThanOrEqual(0.29);
+    expect(b.x).toBeGreaterThan(25);   // got around the end of the wall and reached the goal side
+  });
+  it('hunts a prey and stops on command', () => {
+    const b = new MuseBrain();
+    b.command({ k: 'hunt', target: 'roy' }, { x: 0, z: 0 });
+    for (let i = 0; i < 300; i++) b.step(0.1, null, { x: 3444, z: -628 });
+    expect(b.mode).toBe('hunt');
+    expect(b.speed).toBe(0);   // in shooting range, facing the prey
+    b.command({ k: 'stop' }, { x: 0, z: 0 });
+    expect(b.mode).toBe('stop'); expect(b.prey).toBe('');
   });
 });

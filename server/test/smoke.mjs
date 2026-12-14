@@ -379,6 +379,20 @@ racer.ws.close();
   check('muse reply accepted', r.status === 200, r.status);
   await sleep(400);
   check('muse reply broadcast to players', watcher.msgs.some((m) => m.t === 'muse' && m.text === 'Lo sistemo io.'));
+  const latest = await (await fetch(`${BASE}/muse-inbox/latest`)).json();
+  check('muse latest is counts only', latest.latest >= id && latest.unreplied === 0 && !('text' in latest), JSON.stringify(latest));
+  const since = await (await fetch(`${BASE}/admin/muse-inbox?since=${id}&unreplied=1`, { headers: { Authorization: `Bearer ${TOKEN}` } })).json();
+  check('muse inbox since/unreplied filters', Array.isArray(since) && since.length === 0, JSON.stringify(since));
+  r = await fetch(`${BASE}/admin/muse-command`, { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ npc: 'valeria', cmd: 'saluta', text: 'Ciao!' }) });
+  check('muse command accepted', r.status === 200, r.status);
+  await sleep(400);
+  check('muse command broadcast for Valeria', watcher.msgs.some((m) => m.t === 'muse' && m.npc === 'valeria' && m.cmd === 'saluta'));
+  watcher.ws.send(JSON.stringify({ t: 'pose', x: 3400, y: 1, z: -620, h: 0, s: 0 }));
+  await sleep(300);
+  watcher.ws.send(JSON.stringify({ t: 'npc-shot', npc: 'lisanna', o: [3410, 2.4, -620], e: [3400, 2.1, -620], part: 'body' }));
+  await sleep(400);
+  check('lisanna npc-shot hurts the commander', watcher.msgs.some((m) => m.t === 'hp' && m.by === 'lisanna' && m.hp < 100), JSON.stringify(watcher.msgs.filter((m) => m.t === 'hp').pop()));
 }
 for (const c of [adm, v, v2, watcher]) c.ws.close();
 console.log(results.join('\n'));

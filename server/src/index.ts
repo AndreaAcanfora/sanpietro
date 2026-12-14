@@ -45,9 +45,14 @@
  *                                short-lived credentials minted from TURN_KEY_ID/TURN_API_TOKEN (client/src/ice.ts,
  *                                README.md), at most once every ICE_MS per connection and ICE_IP_HOUR per address.
  * POST /muse-inbox               { name, text, x, z }: a chat message for the Muse NPC the script
- *                                cannot parse (client/src/musenpc.ts), stored in table muse_inbox;
- *                                GET /admin/muse-inbox lists it and POST /admin/muse-reply
- *                                { id?, text, cmd?, place? } answers in game chat as Muse (admin token).
+ *                                cannot parse (client/src/musenpc.ts), stored in table muse_inbox.
+ * GET  /muse-inbox/latest        { latest, unreplied }: counts only, no text, so a lightweight
+ *                                watcher can poll every few seconds and wake Andrea's Muse only
+ *                                when a new non-automatic message is waiting (no paid API).
+ *                                GET /admin/muse-inbox?since=&unreplied=1 lists it and
+ *                                POST /admin/muse-reply { id?, text, cmd?, place?, npc? } answers in
+ *                                game chat; POST /admin/muse-command { cmd?, place?, text?, npc? }
+ *                                commands Lisanna/Valeria/Elena/Sara directly (admin token, MCP).
  * POST /bug-report               { text, x, z, yaw, hours, name, ua, screen, shot } (roadmap 13): stored in
  *                                table bug_reports; GET /admin/bug-reports lists them (admin token), and
  *                                scripts/fetch_bug_reports.mjs downloads them into a bug-reports/ folder.
@@ -138,7 +143,7 @@ interface Att {
   /** hash of the network address (never stored in clear) */
   ip: string; poseAt?: number; carAt?: number; boatAt?: number; iceAt?: number; lapAt?: number; boardsAt?: number; rallyAt?: number;
   /** the health last told to everybody (regeneration is told when its whole number changes) */
-  hpSent?: number;
+  hpSent?: number; npcShotAt?: number;
   /** the game reads poses in binary (client/src/posewire.ts); older games only JSON */
   bin?: boolean;
   /** the shoot-out: health, deaths, birth (client/src/combat.ts) */
@@ -352,6 +357,11 @@ export class Island extends DurableObject<Env> {
         Date.now(), ip, clip(r?.name, 40), text, fin(r?.x, 30000) ? r.x : null, fin(r?.z, 30000) ? r.z : null);
       return reply({ ok: true });
     }
+    if (url.pathname === '/muse-inbox/latest' && req.method === 'GET') {
+      const row = [...this.ctx.storage.sql.exec<{ latest: number | null; unreplied: number }>(
+        'SELECT MAX(id) AS latest, SUM(CASE WHEN replied = 0 THEN 1 ELSE 0 END) AS unreplied FROM muse_inbox')][0];
+      return reply({ latest: row?.latest ?? 0, unreplied: row?.unreplied ?? 0 });
+    }
     if (url.pathname === '/auth/google' && req.method === 'POST') return this.signIn(req);
     if (url.pathname === '/auth/logout' && req.method === 'POST') {
       const s = await this.session(req);
@@ -378,18 +388,24 @@ export class Island extends DurableObject<Env> {
         return Response.json(rows, { headers: cors });
       }
       if (url.pathname === '/admin/muse-inbox') {
-        const limit = Math.min(Number(url.searchParams.get('limit') ?? 100), 500);
-        const rows = [...this.ctx.storage.sql.exec('SELECT id, ts, name, text, x, z, replied FROM muse_inbox ORDER BY id DESC LIMIT ?', limit)];
+        const limit = Math.min(Math.max(Number(url.searchParams.get('limit') ?? 100) || 100, 1), 500);
+        const since = Math.max(Number(url.searchParams.get('since') ?? 0) || 0, 0);
+        const unreplied = url.searchParams.get('unreplied') === '1';
+        const rows = [...this.ctx.storage.sql.exec(
+          `SELECT id, ts, name, text, x, z, replied FROM muse_inbox WHERE id > ?${unreplied ? ' AND replied = 0' : ''} ORDER BY id ASC LIMIT ?`,
+          since, limit)];
         return Response.json(rows, { headers: cors });
       }
-      if (url.pathname === '/admin/muse-reply' && req.method === 'POST') {
+      if ((url.pathname === '/admin/muse-reply' || url.pathname === '/admin/muse-command') && req.method === 'POST') {
         const r = await body(req) as Record<string, unknown> | null;
         const text = clip(r?.text, 200);
+        const npcRaw = typeof r?.npc === 'string' ? r.npc.toLowerCase() : 'lisanna';
+        const npc = ['lisanna', 'valeria', 'elena', 'sara'].includes(npcRaw) ? npcRaw : 'lisanna';
         if (!text && typeof r?.cmd !== 'string' && typeof r?.place !== 'string') return reply({ error: 'text' }, 400);
         if (r && Number.isInteger(r.id)) this.ctx.storage.sql.exec('UPDATE muse_inbox SET replied = 1 WHERE id = ?', r.id);
-        this.broadcast({ t: 'muse', text, cmd: typeof r?.cmd === 'string' ? clip(r.cmd, 120) : undefined,
+        this.broadcast({ t: 'muse', npc, text, cmd: typeof r?.cmd === 'string' ? clip(r.cmd, 120) : undefined,
           place: typeof r?.place === 'string' ? clip(r.place, 40) : undefined });
-        return reply({ ok: true, online: this.ctx.getWebSockets().filter((w) => w.readyState === WebSocket.OPEN).length });
+        return reply({ ok: true, npc, online: this.ctx.getWebSockets().filter((w) => w.readyState === WebSocket.OPEN).length });
       }
       if (url.pathname === '/admin/log') {
         const limit = Math.min(Number(url.searchParams.get('limit') ?? 200), 5000);
@@ -553,6 +569,22 @@ export class Island extends DurableObject<Env> {
       ta.hpSent = Math.round(ta.f.hp); target.serializeAttachment(ta);
       this.broadcast({ t: 'hp', id: ta.id, hp: ta.f.hp, by: att.id, part: m.part });
       if (r.killed) { this.freeSeat(target, ta); this.broadcast({ t: 'kill', id: ta.id, by: att.id, part: m.part }); }
+      return;
+    }
+    if (msg.t === 'npc-shot') {                    // Lisanna shoots the player who told her "uccidimi":
+      // only ever at the sender themselves, so nobody can use her against others this way
+      const m = msg as { o?: unknown; e?: unknown; part?: unknown };
+      const now = Date.now();
+      if (!att.joined || att.peace || !isV3(m.o) || !isV3(m.e) || now - (att.npcShotAt ?? 0) < 500) return;
+      att.npcShotAt = now;
+      const shooter = newFighter(now);
+      shooter.pose = { x: m.o[0], y: m.o[1], z: m.o[2] } as Fighter['pose'];
+      const r = applyHit(shooter, att.f, m.part ?? 'body', now, 'pistol');
+      if ('refused' in r) { ws.serializeAttachment(att); return; }
+      att.hpSent = Math.round(att.f.hp); ws.serializeAttachment(att);
+      this.broadcast({ t: 'shot', id: 'lisanna', o: m.o, e: m.e, hit: true, w: 'pistol' }, ws);
+      this.broadcast({ t: 'hp', id: att.id, hp: att.f.hp, by: 'lisanna', part: m.part ?? 'body' });
+      if (r.killed) { this.freeSeat(ws, att); this.broadcast({ t: 'kill', id: att.id, by: 'lisanna', part: m.part ?? 'body' }); }
       return;
     }
     if (msg.t === 'respawn') {                      // dead long enough: born again where nobody is waiting

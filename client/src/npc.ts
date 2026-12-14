@@ -5,7 +5,7 @@ import { characterById, characterUrl, loadTemplate } from './characters';
 import { QUAY_TOP, type Ferry } from './ferry';
 import { HL, RAMP } from './ferry/ship';
 import { Mode } from './player';
-import { nameSprite } from './players';
+import { drawHealthBar, healthBarSprite, nameSprite } from './players';
 
 /**
  * Non-player characters: people who stand in the world for everybody, the same on every client (no server
@@ -100,7 +100,7 @@ export class Npcs {
 }
 
 import { EMOTES } from './anims';
-import { MuseBrain, type MuseCommand } from './musenpc';
+import { MuseBrain, NPC_PERSONAS, type MuseCommand, type NpcPersona } from './musenpc';
 
 /**
  * Muse, the free mixed NPC (musenpc.ts): a scripted body that strolls the lungomare while
@@ -110,20 +110,32 @@ import { MuseBrain, type MuseCommand } from './musenpc';
  */
 export class MuseNpc {
   readonly root = new THREE.Group();
-  readonly brain = new MuseBrain();
+  readonly brain: MuseBrain;
   private anim?: Animator;
   private model?: THREE.Object3D;
-  constructor(private groundAt: (x: number, z: number) => number) {
-    this.root.name = 'npc:muse';
-    const label = nameSprite('Lisanna');
+  private bar: THREE.Sprite;
+  private barDrawn = -1;
+  constructor(private groundAt: (x: number, z: number) => number, readonly persona: NpcPersona = NPC_PERSONAS[0],
+    private collide?: (x: number, z: number, px: number, pz: number) => [number, number]) {
+    this.brain = new MuseBrain(persona.route, persona.start);
+    this.root.name = `npc:${persona.id}`;
+    const label = nameSprite(persona.name);
     label.position.y = 2.05;
     this.root.add(label);
-    const c = characterById('manager');
+    this.bar = healthBarSprite();
+    this.root.add(this.bar);
+    const c = characterById(persona.character);
     loadTemplate(characterUrl(c.lite)).then((t) => {
       this.model = cloneSkinned(t.scene);
+      if (persona.tint !== 0xffffff) this.model.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        const tint = (m: THREE.Material) => { const c2 = m.clone() as THREE.MeshStandardMaterial; c2.color?.multiply(new THREE.Color(persona.tint)); return c2; };
+        mesh.material = Array.isArray(mesh.material) ? mesh.material.map(tint) : tint(mesh.material);
+      });
       this.root.add(this.model);
       this.anim = new Animator(new THREE.AnimationMixer(this.model), t);
-    }).catch((e) => console.warn('npc muse', e));
+    }).catch((e) => console.warn('npc', persona.id, e));
     this.place();
   }
   get spot() { return { x: this.brain.x, y: this.groundAt(this.brain.x, this.brain.z) + this.brain.alt, z: this.brain.z, heading: this.brain.heading }; }
@@ -133,11 +145,12 @@ export class MuseNpc {
     this.root.position.set(s.x, s.y, s.z);
     if (this.model) this.model.rotation.y = this.brain.heading + Math.PI;
   }
-  update(dt: number, px: number, pz: number, active: boolean) {
+  update(dt: number, px: number, pz: number, active: boolean, prey: { x: number; z: number } | null = null) {
     this.root.visible = active;
     if (!active) return;
-    this.brain.step(Math.min(dt, 0.1), { x: px, z: pz });
+    this.brain.step(Math.min(dt, 0.1), { x: px, z: pz }, prey, this.collide);
     this.place();
+    if (Math.round(this.barDrawn) !== Math.round(this.brain.hp)) { drawHealthBar(this.bar, this.brain.hp); this.barDrawn = this.brain.hp; }
     const d = Math.hypot(this.brain.x - px, this.brain.z - pz);
     if (d < 220 && this.anim) {
       this.anim.setEmote(this.brain.emote ? EMOTES[this.brain.emote === 'sit' ? 'sitGround' : this.brain.emote] : null, this.brain.emoteSeq);
