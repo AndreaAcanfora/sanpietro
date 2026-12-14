@@ -755,9 +755,9 @@ async function main() {
     onAction: () => caprera?.action() ?? false,
     net: sync ? {
       get id() { return sync.id; },
-      shot: (o, e, hit) => sync.shot(o, e, hit),
+      shot: (o, e, hit, weapon) => sync.shot(o, e, hit, weapon),
       respawn: () => sync.respawn(),
-      reload: () => sync.reload(),
+      reload: (weapon) => sync.reload(weapon),
       others: () => [...sync.players.values()].filter((p) => p.x !== undefined && !p.dead) as { x: number; z: number }[],
     } : undefined,
   });
@@ -878,16 +878,16 @@ async function main() {
     sync.onPose = (id, p) => { others.pose(id, p); editor.remoteCarry(id, p.carry); };
     sync.onChat = (name, text) => chat.add(text, name);
     // the others' shots: recoil, flash and tracer from their gun, the bang (later and duller far away)
-    sync.onShot = (id, o, e, hit) => {
+    sync.onShot = (id, o, e, hit, weapon) => {
       const from = others.fired(id) ?? new THREE.Vector3(...o), to = new THREE.Vector3(...e);
       shotFx.shot(from, to, hit ? 'player' : 'world');
       const rel = from.clone().sub(camera.position), right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
-      gunAudio.bang(rel.length(), rel.normalize().dot(right));
+      gunAudio.bang(rel.length(), rel.normalize().dot(right), weapon === 'smg');
     };
     sync.onHp = (id, hp, by) => { others.setHp(id, hp); gunplay.onHp(id, hp, by); };
     sync.onKill = (id, by, part) => { others.setDead(id, true); gunplay.onKill(id, by, part); };
     sync.onSpawn = (id, i) => { others.setDead(id, false); gunplay.onSpawn(id, i); };
-    sync.onReload = (id) => others.reloading(id);
+    sync.onReload = (id, weapon) => others.reloading(id, weapon);
     // cars the players left about the island (all of them on connecting): there, with their window broken
     sync.onCars = (list, full) => { const l = list.filter((c) => c.id !== driving.parked?.id); if (full) fleet.resetLeft(l); else fleet.placeLeft(l); };
     // the boats the players left somewhere (all of them on connecting, maybe while the island was loading)
@@ -1333,6 +1333,7 @@ async function main() {
         player.pitch = Math.max(-1.5, Math.min(1.5, player.pitch - pad.look.y * dt * 1.9));
       }
       gunplay.aimPad = pad.aim;
+      gunplay.padHeld = pad.fire;
       driving.padInput = pad.drive;
       driving.padPrompt = pad.kind ?? '';
       if (driving.driving && pad.drive.handbrake && driving.car && Math.abs(driving.car.speed) > 3) gamepads?.rumble(0.25, 90);
@@ -1362,7 +1363,8 @@ async function main() {
         h: +(third || emote ? character.heading : player.yaw).toFixed(3), s: +character.moveSpeed.toFixed(2), fly: player.fly, carry: editor.carryInfo(),
         v: !!voice?.enabled, c: wornId, m: player.fly ? undefined : player.mode,
         a: gunplay.stance ? 1 : undefined, p: gunplay.stance || emote?.id === EMOTES.point ? +player.pitch.toFixed(2) : undefined,
-        car: driving.pose(), e: emote?.id, q: emote?.seq, peace: peaceful || undefined };
+        car: driving.pose(), e: emote?.id, q: emote?.seq, peace: peaceful || undefined,
+        w: gunplay.weapon === 'smg' ? 'smg' as const : undefined };
       const k = JSON.stringify(p);
       if (k !== lastPose) { lastPose = k; const wire = { ...p, ts: Math.round(performance.now()) }; sync.pose(wire); voice?.sendPose(wire); }
     }

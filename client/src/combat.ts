@@ -1,21 +1,48 @@
 /**
  * The rules of the shoot-out, shared by the game and the server (server/src/index.ts imports this file, like
- * edits.ts): health, the pistol, damage, where players are born and how a shot finds a player.
+ * edits.ts): health, the two guns, damage, where players are born and how a shot finds a player.
  *
- * The shooter's game finds what its shot hits (it sees the others where they are drawn) and tells the server;
- * the server keeps everybody's health, checks that the shot is possible (the shooter alive and not shooting faster
- * than the pistol can, the target alive, in range, not just born) and tells everybody. No three.js here.
+ * Everybody is born with the pistol; on a desktop the mouse wheel swaps it for the submachine gun (and back).
+ * The shooter's game finds what its shot hits (it sees the others where they are drawn) and tells the server,
+ * with the gun it fired; the server keeps everybody's health, checks that the shot is possible (the shooter
+ * alive and not shooting faster than that gun can, the target alive, in range, not just born), applies that
+ * gun's damage and tells everybody. No three.js here.
  */
 
 export const MAX_HP = 100;
-/** rounds in the magazine */
-export const MAG = 12;
-/** seconds between two shots (semi-automatic pistol) */
-export const FIRE_GAP = 0.2;
-/** the server accepts shots this close together (ms): a bit less than FIRE_GAP, for network jitter */
-export const SERVER_FIRE_GAP = 140;
-/** seconds to change the magazine */
-export const RELOAD = 1.7;
+
+/** the two guns: the pistol everybody is born with, and the submachine gun a desktop swaps to with the wheel */
+export type WeaponId = 'pistol' | 'smg';
+export interface WeaponSpec {
+  /** rounds in the magazine */
+  mag: number;
+  /** seconds between two shots */
+  gap: number;
+  /** the server accepts shots this close together (ms): a bit less than gap, for network jitter */
+  serverGap: number;
+  /** seconds to change the magazine */
+  reload: number;
+  /** fires on while the trigger is held (the pistol is one shot per pull) */
+  auto: boolean;
+  damage: Record<Part, number>;
+}
+export const WEAPONS: Record<WeaponId, WeaponSpec> = {
+  pistol: { mag: 12, gap: 0.2, serverGap: 140, reload: 1.7, auto: false, damage: { head: 50, body: 25, legs: 18 } },
+  smg: { mag: 30, gap: 0.1, serverGap: 70, reload: 2.2, auto: true, damage: { head: 34, body: 17, legs: 12 } },
+};
+/** a weapon name off the network: anything but 'smg' is the pistol (older games send nothing) */
+export const cleanWeapon = (v: unknown): WeaponId => (v === 'smg' ? 'smg' : 'pistol');
+/** the other gun, where swapping is allowed at all: a desktop only, never on a phone */
+export const nextWeapon = (w: WeaponId, desktop: boolean): WeaponId => (desktop ? (w === 'smg' ? 'pistol' : 'smg') : w);
+
+/** rounds in the pistol's magazine */
+export const MAG = WEAPONS.pistol.mag;
+/** seconds between two pistol shots (semi-automatic) */
+export const FIRE_GAP = WEAPONS.pistol.gap;
+/** the server accepts pistol shots this close together (ms) */
+export const SERVER_FIRE_GAP = WEAPONS.pistol.serverGap;
+/** seconds to change the pistol's magazine */
+export const RELOAD = WEAPONS.pistol.reload;
 /** metres a shot carries */
 export const RANGE = 120;
 /** seconds dead before being born again */
@@ -29,12 +56,11 @@ export const REGEN_RATE = 4;
 
 export type Part = 'head' | 'body' | 'legs';
 export const PARTS: Part[] = ['head', 'body', 'legs'];
-const DAMAGE: Record<Part, number> = { head: 50, body: 25, legs: 18 };
 
 /** damage of a hit on that part at that distance: full up to 40 m, then down to 60% at the end of the range */
-export function damageFor(part: Part, dist: number): number {
+export function damageFor(part: Part, dist: number, weapon: WeaponId = 'pistol'): number {
   const fall = dist <= 40 ? 1 : 1 - 0.4 * Math.min(1, (dist - 40) / (RANGE - 40));
-  return Math.round(DAMAGE[part] * fall);
+  return Math.round(WEAPONS[weapon].damage[part] * fall);
 }
 
 /**
@@ -116,18 +142,27 @@ function cylinder(o: number[], d: number[], cx: number, cz: number, r: number, y
   return best;
 }
 
-/** the pistol in the hand: magazine, rate of fire, reload */
-export class Pistol {
-  ammo = MAG;
+/**
+ * The gun in the hand: which one it is, its magazine, rate of fire and reload. Both guns keep their own
+ * rounds while the other is out; swapping mid-reload leaves the magazine as it was. A new life starts with
+ * the pistol, both magazines full.
+ */
+export class Gun {
+  weapon: WeaponId = 'pistol';
+  private ammoBy: Record<WeaponId, number> = { pistol: WEAPONS.pistol.mag, smg: WEAPONS.smg.mag };
   /** seconds left of a reload (0: not reloading) */
   reloading = 0;
   private cool = 0;
+
+  get spec(): WeaponSpec { return WEAPONS[this.weapon]; }
+  get ammo(): number { return this.ammoBy[this.weapon]; }
+  set ammo(n: number) { this.ammoBy[this.weapon] = n; }
 
   update(dt: number) {
     this.cool = Math.max(0, this.cool - dt);
     if (this.reloading > 0) {
       this.reloading = Math.max(0, this.reloading - dt);
-      if (this.reloading === 0) this.ammo = MAG;
+      if (this.reloading === 0) this.ammo = this.spec.mag;
     }
   }
   get ready() { return this.ammo > 0 && this.cool === 0 && this.reloading === 0; }
@@ -135,18 +170,33 @@ export class Pistol {
   fire(): boolean {
     if (!this.ready) return false;
     this.ammo--;
-    this.cool = FIRE_GAP;
+    this.cool = this.spec.gap;
     return true;
   }
   /** start changing the magazine: true if it started (not already full or reloading) */
   reload(): boolean {
-    if (this.reloading > 0 || this.ammo === MAG) return false;
-    this.reloading = RELOAD;
+    if (this.reloading > 0 || this.ammo === this.spec.mag) return false;
+    this.reloading = this.spec.reload;
     return true;
   }
-  /** a new life: full magazine */
-  reset() { this.ammo = MAG; this.reloading = 0; this.cool = 0; }
+  /** swap guns: true if the gun changed (a desktop only; the reload in progress is left unfinished) */
+  swap(desktop: boolean): boolean {
+    const w = nextWeapon(this.weapon, desktop);
+    if (w === this.weapon) return false;
+    this.weapon = w;
+    this.reloading = 0;
+    this.cool = Math.max(this.cool, 0.25);   // the swap itself takes a moment: no instant shot with the new gun
+    return true;
+  }
+  /** a new life: the pistol, both magazines full */
+  reset() {
+    this.weapon = 'pistol';
+    this.ammoBy = { pistol: WEAPONS.pistol.mag, smg: WEAPONS.smg.mag };
+    this.reloading = 0; this.cool = 0;
+  }
 }
+/** the gun as it was when there was only the pistol */
+export class Pistol extends Gun {}
 
 /** what the server keeps of each player for the shoot-out */
 export interface Fighter {
@@ -176,9 +226,9 @@ export function regen(f: Fighter, now: number): number {
   return f.hp;
 }
 
-/** may this player fire now? (alive and not faster than the pistol); records the shot */
-export function canShoot(f: Fighter, now: number): boolean {
-  if (f.deadAt || f.hp <= 0 || now - f.lastShot < SERVER_FIRE_GAP) return false;
+/** may this player fire now? (alive and not faster than that gun can); records the shot */
+export function canShoot(f: Fighter, now: number, weapon: WeaponId = 'pistol'): boolean {
+  if (f.deadAt || f.hp <= 0 || now - f.lastShot < WEAPONS[weapon].serverGap) return false;
   f.lastShot = now;
   return true;
 }
@@ -187,7 +237,7 @@ export function canShoot(f: Fighter, now: number): boolean {
  * A hit the shooter's game reports on target: the damage it does, or why it is refused. Applies it (health,
  * death, kills and deaths); `killed` when it was the last one.
  */
-export function applyHit(shooter: Fighter, target: Fighter, part: unknown, now: number): { dmg: number; killed: boolean } | { refused: string } {
+export function applyHit(shooter: Fighter, target: Fighter, part: unknown, now: number, weapon: WeaponId = 'pistol'): { dmg: number; killed: boolean } | { refused: string } {
   if (!PARTS.includes(part as Part)) return { refused: 'part' };
   if (shooter === target) return { refused: 'self' };
   if (shooter.deadAt || shooter.hp <= 0) return { refused: 'shooter dead' };
@@ -197,7 +247,7 @@ export function applyHit(shooter: Fighter, target: Fighter, part: unknown, now: 
   const dist = Math.hypot(shooter.pose.x - target.pose.x, shooter.pose.y - target.pose.y, shooter.pose.z - target.pose.z);
   if (dist > RANGE + 15) return { refused: 'range' };
   regen(target, now);                              // healed first, then hurt: the wait starts again from this hit
-  const dmg = damageFor(part as Part, dist);
+  const dmg = damageFor(part as Part, dist, weapon);
   target.hp = Math.max(0, target.hp - dmg);
   target.hurtAt = now; target.regenAt = now;
   if (target.hp > 0) return { dmg, killed: false };

@@ -4,6 +4,7 @@ import { cleanBoat, type LeftBoat } from './boatsave';
 import { cleanIce, STUN, type IceServer } from './ice';
 import { cleanRide, type BoardRefusal, type RidePose, type Seat } from './car/seats';
 import { decodePose, encodePose } from './posewire';
+import { cleanWeapon, type WeaponId } from './combat';
 import { cleanBoards, type Boards } from './racenet';
 
 /** what a player shows to the others: feet position, heading, speed (animation), flying, carried object, voice on,
@@ -13,6 +14,8 @@ export interface Carry { key?: string; asset?: string; x: number; y: number; z: 
 export interface PoseMsg { x: number; y: number; z: number; h: number; s: number; fly?: boolean; carry?: Carry | null; v?: boolean; c?: string; m?: number; a?: number; p?: number; car?: CarPose; ride?: RidePose;
   /** emote (anims.ts EMOTES) and its sequence, so the same one twice in a row restarts; peace: cannot shoot or be shot */
   e?: number; q?: number; peace?: boolean;
+  /** the gun out: 'smg' for the submachine gun, absent for the pistol (older games send nothing) */
+  w?: WeaponId;
   /** the sender's clock when sent (ms): the others time the pose by it (interp.ts) */
   ts?: number }
 
@@ -43,7 +46,7 @@ export function peerPose(raw: Record<string, unknown>, known: PlayerInfo | undef
     c: typeof raw.c === 'string' ? raw.c.slice(0, 24) : undefined,
     m: Number.isInteger(raw.m) && (raw.m as number) >= 0 && (raw.m as number) <= 3 ? raw.m as number : undefined,
     a: raw.a === 1 ? 1 : undefined, p: finite(raw.p, 1.6) ? raw.p : undefined, car: cleanCar(raw.car),
-    ...cleanEmote(raw.e, raw.q), ride: known.ride, peace: !!known.peace, ts: Math.round(raw.ts),
+    ...cleanEmote(raw.e, raw.q), ride: known.ride, peace: !!known.peace, w: cleanWeapon(raw.w), ts: Math.round(raw.ts),
   };
 }
 type V3 = [number, number, number];
@@ -109,11 +112,11 @@ export class Sync {
   onAdmin?: () => void;
   onRtc?: (from: string, data: unknown) => void;
   // the shoot-out (combat.ts): a shot fired (o muzzle, e where it ended), health, deaths, births, reloads
-  onShot?: (id: string, o: V3, e: V3, hit: boolean) => void;
+  onShot?: (id: string, o: V3, e: V3, hit: boolean, weapon: WeaponId) => void;
   onHp?: (id: string, hp: number, by: string, part: string) => void;
   onKill?: (id: string, by: string, part: string) => void;
   onSpawn?: (id: string, spawn: number) => void;
-  onReload?: (id: string) => void;
+  onReload?: (id: string, weapon: WeaponId) => void;
   /** cars left by the players where they are now: all of them on connecting, then one at a time */
   onCars?: (list: LeftCar[], full?: boolean) => void;
   /** boats left by the players where they are now (boatsave.ts): all of them on connecting, then one at a time */
@@ -221,7 +224,7 @@ export class Sync {
         case 'time': this.time = { mode: m.mode as 'real' | 'fixed', hours: m.hours as number | undefined }; this.onTime?.(this.time.mode, this.time.hours); break;
         case 'admin': this.admin = true; this.onAdmin?.(); break;
         case 'rtc': this.onRtc?.(m.from as string, m.data); break;
-        case 'shot': this.onShot?.(m.id as string, m.o as V3, m.e as V3, !!m.hit); break;
+        case 'shot': this.onShot?.(m.id as string, m.o as V3, m.e as V3, !!m.hit, cleanWeapon(m.w)); break;
         case 'hp': {
           const p = this.players.get(m.id as string);
           if (p) p.hp = m.hp as number;
@@ -237,7 +240,7 @@ export class Sync {
           if (p) { p.dead = false; p.hp = 100; }
           this.onSpawn?.(m.id as string, m.i as number); break;
         }
-        case 'reload': this.onReload?.(m.id as string); break;
+        case 'reload': this.onReload?.(m.id as string, cleanWeapon(m.w)); break;
         case 'cars': this.onCars?.((Array.isArray(m.list) ? m.list : []).map(cleanLeft).filter((c): c is LeftCar => !!c), true); break;
         case 'car': { const c = cleanLeft(m); if (c) this.onCars?.([c]); break; }
         case 'boats': {
@@ -307,12 +310,12 @@ export class Sync {
   }
   chat(text: string) { if (this.connected) this.ws!.send(JSON.stringify({ t: 'chat', text })); }
   /** a shot from o to e; hit: the player it hit and where */
-  shot(o: V3, e: V3, hit?: { id: string; part: string }) {
-    if (this.connected) this.ws!.send(JSON.stringify({ t: 'shot', o, e, ...(hit ? { hit: hit.id, part: hit.part } : {}) }));
+  shot(o: V3, e: V3, hit: { id: string; part: string } | undefined, weapon: WeaponId) {
+    if (this.connected) this.ws!.send(JSON.stringify({ t: 'shot', o, e, w: weapon, ...(hit ? { hit: hit.id, part: hit.part } : {}) }));
   }
   /** dead long enough: be born again (the server picks where) */
   respawn() { if (this.connected) this.ws!.send(JSON.stringify({ t: 'respawn' })); }
-  reload() { if (this.connected) this.ws!.send(JSON.stringify({ t: 'reload' })); }
+  reload(weapon: WeaponId) { if (this.connected) this.ws!.send(JSON.stringify({ t: 'reload', w: weapon })); }
   /** we left a car here (the server keeps it there for everybody) */
   leftCar(c: LeftCar) { if (this.connected) this.ws!.send(JSON.stringify({ t: 'car', ...c })); }
   /** we left a boat here (the server keeps it there for everybody) */

@@ -85,6 +85,26 @@ check('bad pose clock dropped', watcher.msgs.filter((m) => m.t === 'pose').pop()
   bv.ws.close(); bw.ws.close();
   await sleep(300);
 }
+// the submachine gun (combat.ts): the pose carries it, shots are checked at its rate and relayed with it
+{
+  const shots = () => watcher.msgs.filter((m) => m.t === 'shot').length;
+  v.ws.send(JSON.stringify({ t: 'pose', x: 4, y: 2, z: 3, h: 0, s: 0, w: 'smg' }));
+  await sleep(300);
+  check('pose carries the submachine gun', watcher.msgs.filter((m) => m.t === 'pose').pop()?.w === 'smg');
+  v.ws.send(JSON.stringify({ t: 'pose', x: 4, y: 2, z: 3, h: 0, s: 0, w: 'bazooka' }));
+  await sleep(300);
+  check('a made-up gun in a pose is the pistol', watcher.msgs.filter((m) => m.t === 'pose').pop()?.w === undefined);
+  const n0 = shots();
+  v.ws.send(JSON.stringify({ t: 'shot', o: [4, 3, 3], e: [4, 3, 13], w: 'smg' }));
+  await sleep(100);
+  v.ws.send(JSON.stringify({ t: 'shot', o: [4, 3, 3], e: [4, 3, 13], w: 'smg' }));   // 100 ms on: the burst's next round
+  await sleep(300);
+  check('burst shots relayed at the submachine gun rate', shots() - n0 === 2
+    && watcher.msgs.filter((m) => m.t === 'shot').pop()?.w === 'smg', `shots=${shots() - n0}`);
+  v.ws.send(JSON.stringify({ t: 'reload', w: 'smg' }));
+  await sleep(300);
+  check('reload relayed with its gun', watcher.msgs.filter((m) => m.t === 'reload').pop()?.w === 'smg');
+}
 // interest management: a moving player's poses reach the near players every time, the far ones about once a
 // second; a pose at rest reaches everybody (a private island, so nobody else is around)
 {

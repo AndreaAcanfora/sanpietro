@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { Animator, legTurn, type CarHands } from './anims';
-import { MUZZLE, pistol } from './weapon';
+import { MUZZLE, pistol, Smg, SMG_MUZZLE } from './weapon';
+import type { WeaponId } from './combat';
 import { Mode } from './player';
 import { loadTemplate, type CharacterTemplate } from './characters';
 import type { Ground, Player } from './player';
@@ -48,8 +49,11 @@ export class Character {
   private lastActivityCam: CapreraCam = null;   // mode change: snap framed, never lerp through a wall
   private shoulder = 0.45;
   private baseFov: number;
-  /** the pistol in the right hand */
+  /** the pistol in the right hand, and the submachine gun (weapon.ts) in the same grip when it is the one out */
   gun = pistol();
+  smg = new Smg();
+  /** which gun is out (gunplay.ts sets it; the pistol unless the wheel swapped it) */
+  weapon: WeaponId = 'pistol';
   /** set by gunplay.ts every frame: aimed (the camera over the shoulder), seconds left of facing the aim after a
    * shot (shooting from the hip turns the body too), dead, the gun out (not carrying an object) */
   aiming = false;
@@ -66,6 +70,8 @@ export class Character {
   constructor(private player: Player, private camera: THREE.PerspectiveCamera, private ground: Ground) {
     this.baseFov = camera.fov;
     this.gun.matrixAutoUpdate = false;
+    this.smg.group.matrixAutoUpdate = false;
+    this.smg.group.visible = false;
     addEventListener('keydown', (e) => { if (e.code === 'KeyV' && !(e.target instanceof HTMLInputElement)) this.toggleView(); });
   }
 
@@ -81,7 +87,7 @@ export class Character {
       this.model = model;
       this.root.add(model);
       const hand = model.getObjectByName('RightHand');
-      if (hand && t.grip) { this.gun.matrix.copy(t.grip); hand.add(this.gun); }
+      if (hand && t.grip) { this.gun.matrix.copy(t.grip); hand.add(this.gun); this.smg.group.matrix.copy(t.grip); hand.add(this.smg.group); }
       this.anim = new Animator(new THREE.AnimationMixer(model), t);
       this.headBone = model.getObjectByName('Head') ?? undefined;
       this.template = t;
@@ -128,7 +134,9 @@ export class Character {
     // walk, run, jump, swim...: blended by what the player does (anims.ts), the pistol over it
     const a = this.anim!;
     Object.assign(a.combat, { gun: armed, aim: stance ? 1 : 0, pitch: p.pitch, dead: this.dead, ...turn });
-    this.gun.visible = armed || this.dead;
+    this.gun.visible = (armed || this.dead) && this.weapon === 'pistol';
+    this.smg.group.visible = (armed || this.dead) && this.weapon === 'smg';
+    this.smg.update(dt);
     if (show) a.update(dt, this.speed, p.mode, p.vy);   // hidden model: no mixer, no finger IK
 
     const feet = p.pos.y - EYE;
@@ -203,6 +211,7 @@ export class Character {
     a.setEmote(null);
     Object.assign(a.combat, { gun: false, aim: 0, pitch: 0, dead: this.dead, legYaw: 0, back: false });
     this.gun.visible = false;
+    this.smg.group.visible = false;
     a.car = { clip: r.clip, t: r.t };
     a.hands = r.hands ?? null;
     a.grip = r.grip ?? { l: 0, r: 0 };
@@ -213,11 +222,12 @@ export class Character {
     this.heading = Math.atan2(-f.x, -f.z);
   }
 
-  /** where the pistol's muzzle is in the world now (false if the character is not shown) */
+  /** where the gun's muzzle is in the world now (false if the character is not shown) */
   muzzle(out: THREE.Vector3): boolean {
-    if (!this.enabled || !this.root.visible || !this.gun.parent) return false;
+    const g = this.weapon === 'smg' ? this.smg.group : this.gun;
+    if (!this.enabled || !this.root.visible || !g.parent) return false;
     this.root.updateMatrixWorld(true);
-    out.copy(MUZZLE).applyMatrix4(this.gun.matrixWorld);
+    out.copy(this.weapon === 'smg' ? SMG_MUZZLE : MUZZLE).applyMatrix4(g.matrixWorld);
     return true;
   }
 }
