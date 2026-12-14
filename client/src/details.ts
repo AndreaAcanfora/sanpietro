@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { hideTriangles, type HideRing } from './buildings';
 import { gltfLoader } from './gltf';
 import { BASE, countedRecords, fetchParsed, worldUrl } from './world';
+import { releaseGeometry } from './release';
 
 export interface DetailsIndex {
   chunk: number;
@@ -286,6 +287,7 @@ export class Walls {
             });
             this.colliders.set(`wall:${key}`, segs);
           }
+          releaseGeometry(g.scene);   // its walls traced: the copies go once on the card (release.ts)
         }).catch(() => this.loaded.delete(key));
       } else if (!near && have && have !== 'loading') {
         this.group.remove(have);
