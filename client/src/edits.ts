@@ -4,7 +4,11 @@
  * the same operations in the same order gets the same map.
  */
 export interface Pose { x: number; y: number; z: number; yaw: number }
-export interface Added extends Pose { id: string; asset: string }
+/** a placed object; `src` is the key of the object it was duplicated from:
+ * the copy is a clone of that object's own meshes (exact materials/colours),
+ * not a fresh library copy of `asset` -- a model's white chair whose asset is
+ * the black library chair duplicated black before this (owner 2026-12-14) */
+export interface Added extends Pose { id: string; asset: string; src?: string }
 export interface Edits { removed: string[]; moved: Record<string, Pose>; added: Added[] }
 
 export type Op =
@@ -56,7 +60,8 @@ export function invalid(op: unknown): string | null {
   switch (o.k) {
     case 'move': return KEY.test(o.key) && pose(o.p) ? null : 'bad move';
     case 'unmove': case 'remove': case 'restore': return KEY.test(o.key) ? null : 'bad key';
-    case 'add': return o.a && KEY.test(o.a.id) && o.a.id.startsWith('new:') && ASSET.test(o.a.asset) && pose(o.a) ? null : 'bad add';
+    case 'add': return o.a && KEY.test(o.a.id) && o.a.id.startsWith('new:') && ASSET.test(o.a.asset) && pose(o.a)
+      && (o.a.src === undefined || KEY.test(o.a.src)) ? null : 'bad add';
     default: return 'unknown op';
   }
 }
@@ -78,7 +83,7 @@ export function applyOp(e: Edits, op: Op): Edits {
       break;
     case 'restore': e.removed = e.removed.filter((k) => k !== op.key); break;
     case 'add':
-      if (!e.added.some((x) => x.id === op.a.id)) e.added.push({ id: op.a.id, asset: op.a.asset, ...clean(op.a) });
+      if (!e.added.some((x) => x.id === op.a.id)) e.added.push({ id: op.a.id, asset: op.a.asset, ...(op.a.src ? { src: op.a.src } : {}), ...clean(op.a) });
       break;
   }
   return e;

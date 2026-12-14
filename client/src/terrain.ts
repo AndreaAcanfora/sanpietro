@@ -321,7 +321,7 @@ export class Terrain {
     try {
       this.crossings = (await fetchJSON<{ crossings: Crossing[] }>(worldUrl(BASE + 'roads.json'), { cache: 'no-cache' })).crossings ?? [];
     } catch { /* no road corrections: fine */ }
-    const farLights = await this.texLoader.loadAsync(BASE + 'far_lights.png').catch(() => this.black);
+    const farLights = await this.texLoader.loadAsync(worldUrl(BASE + 'far_lights.png')).catch(() => this.black);
     const f = this.world.far;
     this.farHeights = await loadHeights('far.bin');
     const geo = gridGeometry(this.farHeights, f.w, f.h, f.step, 1, -6);
@@ -379,7 +379,7 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
     if (import.meta.env.PROD) {
       try { return await loadKtx2(BASE + 'far.ktx2'); } catch { /* not published: the JPEG */ }
     }
-    return this.texLoader.loadAsync(BASE + 'far.jpg');
+    return this.texLoader.loadAsync(worldUrl(BASE + 'far.jpg'));
   }
 
   /** crossings that reach into tile t (bounding circle against the tile's square) */

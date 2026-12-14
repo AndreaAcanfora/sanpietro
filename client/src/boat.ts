@@ -3,7 +3,7 @@ import { mergeByMaterial } from './merge';
 import type { Circle, Segment } from './colliders';
 import type { Pt, Surface } from './decks';
 import { gltfLoader } from './gltf';
-import { fetchBuffer } from './world';
+import { fetchBuffer, worldUrl } from './world';
 
 /**
  * A Mediterranean gozzo (11.2 m x 3.7 m, the proportions of the classic Sorrento gozzo) moored on the
@@ -275,7 +275,7 @@ function boatModel(url:string, len:number, waterline:number): Promise<THREE.Obje
   const key=`${url}|${len}|${waterline}`;
   let p=boatModels.get(key);
   if(!p){
-    p=fetchBuffer(import.meta.env.BASE_URL + url).then(async(buf)=>{ const txt=new TextDecoder().decode(buf);
+    p=fetchBuffer(worldUrl(import.meta.env.BASE_URL + url)).then(async(buf)=>{ const txt=new TextDecoder().decode(buf);
       const bin=atob(txt.trim()); const bytes=new Uint8Array(bin.length);
       for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
       const g=await gltfLoader().parseAsync(bytes.buffer,'');
