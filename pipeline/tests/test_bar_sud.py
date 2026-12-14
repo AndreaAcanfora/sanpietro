@@ -57,6 +57,12 @@ def test_bar_sud_layout():
     # both SHORT ends (photo end + opposite end), long sides unchanged:
     # piazza closed, lane open
     assert bar_sud.CLOSED_SHORT_ENDS == ("front_north",)
+    # owner correction later 2026-12-14: the south tendone is closed on
+    # its south short end, in front of the oval flower bed, and the bed
+    # (aiuola_porto) is moved 1 m south so it no longer overlaps it
+    assert bar_sud.CLOSED_SOUTH_END == ("front_south",)
+    bed = json.loads((ROOT / "assets" / "models" / "aiuola_porto" / "model.json").read_text())
+    assert bed["z"] == -657.5  # was -658.5, overlapping the south tendone
     assert south[2] - south[1] < north[2] - north[1]
     assert 0.8 < north[1] - south[2] <= 1.2  # lamp gap preserved
     for tx, tz in bar_sud.TABLES_GREY + bar_sud.TABLES_ROUND:
@@ -108,4 +114,4 @@ def test_bar_sud_furniture_is_editable(tmp_path, monkeypatch):
         assert name in roots
     # furniture colliders are the editor's now: only the building footprint
     # and the tendoni structures remain in the model collide list
-    assert len(bar_sud.COLLIDE) <= 22  # building + tendoni posts/screens only
+    assert len(bar_sud.COLLIDE) <= 23  # building + tendoni posts/screens only

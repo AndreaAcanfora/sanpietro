@@ -13,7 +13,8 @@ towards the piazza (dark-brown aluminium
 posts/beams, cream louvre roofs with warm LED strips and a colour LED edge,
 beige roller screens closing both front tendoni on the piazza side, open
 on the lane side; the north front tendone is also closed on both short
-ends -- owner correction 2026-12-14), corten planters with shrubs, banana + papaya +
+ends and the south one on its south short end, facing the oval flower
+bed -- owner corrections 2026-12-14), corten planters with shrubs, banana + papaya +
 poinsettia in grey planters, grey square tables with grey moulded chairs,
 two round pale-wood tables with white chairs, rattan chairs in the north bay,
 two pyramid glass patio heaters, wine barrels, wire high stools, stacked-stone
@@ -83,6 +84,11 @@ TENDONI = [
 # ends -- the end facing the photo and the opposite end by the lamp gap.
 # Its long sides stay as before: piazza closed, lane open.
 CLOSED_SHORT_ENDS = ("front_north",)
+# Owner correction 2026-12-14 (photo from the north): the left (north)
+# tendone is correct; the other (south) one must be closed on the short
+# end in front of the oval flower bed (aiuola_porto), which overlapped
+# it -- the bed is moved 1 m south in its own model.json/generator.
+CLOSED_SOUTH_END = ("front_south",)
 PERG_X = ATT_X
 # Right/north wall from owner's photos 2026-12-14 (d = metres from the
 # harbour-front corner along FOOT[1]->FOOT[2], wall 21.5 m): no window at
@@ -645,6 +651,14 @@ def build() -> Builder:
                  (sx0 + 0.05, 3.0, FPERG_Z[1] - 0.1),
                  (sx0 + 0.05, 3.0, FPERG_Z[0] + 0.1),
                  uv=((0, 0), (3.8, 0), (3.8, 1), (0, 1)))
+    for _name, sx0, sx1, _z0, _z1, _posts in TENDONI:
+        if _name in CLOSED_SOUTH_END:
+            # south short end, in front of the oval flower bed, outward -x
+            quad(screen, (sx0 + 0.05, 0.05, FPERG_Z[0] + 0.1),
+                 (sx0 + 0.05, 0.05, FPERG_Z[1] - 0.1),
+                 (sx0 + 0.05, 3.0, FPERG_Z[1] - 0.1),
+                 (sx0 + 0.05, 3.0, FPERG_Z[0] + 0.1),
+                 uv=((0, 0), (3.8, 0), (3.8, 1), (0, 1)))
     # white squiggle light on the front pergola's north-east post (video)
     pts = [(FPERG_UNITS[0][1] + 0.13, 2.5 - k * 0.16, FPERG_Z[0] + 0.02) for k in range(10)]
     pts = [(q[0] + 0.07 * math.sin(k * 2.2), q[1], q[2]) for k, q in enumerate(pts)]
@@ -877,6 +891,8 @@ COLLIDE += [
     # short-end screens of the north front tendone, both ends closed
     _box_poly(FPERG_UNITS[1][1] - 0.2, FPERG_Z[0], FPERG_UNITS[1][1] + 0.15, FPERG_Z[1], 3.0),
     _box_poly(FPERG_UNITS[1][0] - 0.15, FPERG_Z[0], FPERG_UNITS[1][0] + 0.2, FPERG_Z[1], 3.0),
+    # south short-end screen of the south front tendone, facing the bed
+    _box_poly(FPERG_UNITS[0][0] - 0.15, FPERG_Z[0], FPERG_UNITS[0][0] + 0.2, FPERG_Z[1], 3.0),
     # furniture collisions are the editor's (editable objects): their
     # colliders follow the object when a player moves or deletes it
 ]
@@ -903,7 +919,8 @@ META = {
         {"photo": "survey:photos by the repository owner, right wall of the bar, 14 December 2026",
          "note": "blank first-floor start with corner lantern, two balconies the first "
                  "much larger, two ground doors, darker red textured ground floor; "
-                 "north front tendone closed on both short ends"},
+                 "north front tendone closed on both short ends, south one closed "
+                 "on the short end facing the oval flower bed"},
         {"photo": "ortho:Regione Sardegna, volo costa 2022",
          "note": "footprint and pergola position south of Via Garibaldi"}],
     "license": "CC BY-SA 4.0",
