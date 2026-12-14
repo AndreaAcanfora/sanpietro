@@ -302,6 +302,20 @@ export class Walls {
 // ----------------------------------------------------------------------------- trees
 
 /** Unit tree shapes (height 1, crown radius 1), vertex colour green channel > 0.9 marks the crown. */
+/**
+ * Upload only the instances in use, not the whole capacity buffer (tens of MB a rebuild): at least one slot, so a mesh
+ * that has just emptied still clears its last instance, but never past the buffer. A mesh built with no room at all
+ * (the moored boats are made with an empty list now that the drivable ones replaced them) uploads nothing: asking for
+ * one slot of an empty buffer made WebGL refuse the call every frame ("bufferSubData: srcOffset + length too large").
+ */
+export function uploadInstances(attr: THREE.InstancedBufferAttribute, used: number): void {
+  const n = Math.min(Math.max(used, 1), attr.count);
+  attr.clearUpdateRanges();
+  if (!n) return;
+  attr.addUpdateRange(0, n * attr.itemSize);
+  attr.needsUpdate = true;
+}
+
 function treeGeometry(kind: number, detail: number): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
   const paint = (g: THREE.BufferGeometry, rgb: [number, number, number]) => {
@@ -554,15 +568,8 @@ export class Trees {
     for (let k = 0; k < 3; k++) for (let lod = 0; lod < 2; lod++) {
       const m = this.meshes[k][lod];
       m.count = counts[k][lod];
-      // upload only the instances in use, not the whole capacity buffer (tens of MB a rebuild)
-      m.instanceMatrix.clearUpdateRanges();
-      m.instanceMatrix.addUpdateRange(0, Math.max(m.count, 1) * 16);
-      m.instanceMatrix.needsUpdate = true;
-      if (m.instanceColor) {
-        m.instanceColor.clearUpdateRanges();
-        m.instanceColor.addUpdateRange(0, Math.max(m.count, 1) * 3);
-        m.instanceColor.needsUpdate = true;
-      }
+      uploadInstances(m.instanceMatrix, m.count);
+      if (m.instanceColor) uploadInstances(m.instanceColor, m.count);
     }
   }
 
@@ -668,15 +675,7 @@ export class Boats {
     }
     this.hulls.count = i;
     this.masts.count = j;
-    for (const m of [this.hulls, this.masts]) {
-      m.instanceMatrix.clearUpdateRanges();
-      m.instanceMatrix.addUpdateRange(0, Math.max(m.count, 1) * 16);
-      m.instanceMatrix.needsUpdate = true;
-    }
-    if (this.hulls.instanceColor) {
-      this.hulls.instanceColor.clearUpdateRanges();
-      this.hulls.instanceColor.addUpdateRange(0, Math.max(this.hulls.count, 1) * 3);
-      this.hulls.instanceColor.needsUpdate = true;
-    }
+    for (const m of [this.hulls, this.masts]) uploadInstances(m.instanceMatrix, m.count);
+    if (this.hulls.instanceColor) uploadInstances(this.hulls.instanceColor, this.hulls.count);
   }
 }
