@@ -57,6 +57,7 @@ import { Ferry } from './ferry';
 import { Gozzo, GozzoDrive, ExternalBoat, quayWall, quayBasin, pierQuay, type DrivableBoat } from './boat';
 import { MOORINGS, QUAY_EDGES, cutEdges, type BoatType } from './moorings';
 import { CANAL, canalBasins, canalColliders, canalDecks, canalMesh, canalPlanes } from './canale-saline';
+import { rotondaColliders, rotondaDecks, rotondaMesh, rotondaPlanes } from './rotonda';
 import { onSurface, surfaceY } from './decks';
 import { patches } from './car/surface';
 import { Fleet } from './car/fleet';
@@ -277,6 +278,12 @@ async function main() {
   terrain.addPlanes(canalPlanes());
   terrain.decks.set('canale-saline', canalDecks());
   terrain.colliders.set('canale-saline', canalColliders());
+  // the roundabout where the channel road meets Viale Osservatorio Astronomico, the bridge over
+  // the channel mouth (boats pass underneath) and the open gate at the cycle path start (rotonda.ts)
+  scene.add(rotondaMesh());
+  terrain.addPlanes(rotondaPlanes());
+  terrain.decks.set('rotonda-canale', rotondaDecks());
+  terrain.colliders.set('rotonda-canale', rotondaColliders());
   const pier = pierQuay();
   terrain.decks.set('quay-pier', pier);
   // the quays' edges over the sea, open under the passerellas lying on them (GozzoDrive: openings)
