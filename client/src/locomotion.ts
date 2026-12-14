@@ -58,3 +58,45 @@ export function legYawFrom(heading: number, c: Carry, aim = false): number {
   const max = aim ? AIM_LEG_MAX : LEG_MAX;
   return THREE.MathUtils.clamp(wrap(c.legs - heading), -max, max);
 }
+
+/** how long the body takes to catch up with a change of speed or way (s): the controls are instant, the body is not */
+const CATCH_UP = 0.18;
+/** the lean for the body's acceleration: this share of the angle that balances it, at most MAX_LEAN */
+const LEAN_GAIN = 0.4;
+const MAX_LEAN = 10 * DEG;
+/**
+ * The body's weight, seen and not felt: the controls move the character at once, the body leans as if it had to get
+ * going. Its own velocity follows the character's with a short lag; the difference is the acceleration it feels, and
+ * it leans into it on a damped spring: forwards starting off, back stopping, into a turn, with a little overshoot.
+ */
+export class Lean {
+  /** lean forwards (+) and to the left (+), radians, in the frame of where the shoulders face */
+  pitch = 0;
+  roll = 0;
+  private vx = 0; private vz = 0;
+  private vp = 0; private vr = 0;
+  private started = false;
+
+  /** dt; the character's velocity (m/s, world x and z); where its shoulders face (yaw); on the ground (else it eases off) */
+  update(dt: number, vx: number, vz: number, face: number, ground = true): this {
+    if (!this.started) { this.vx = vx; this.vz = vz; this.started = true; }
+    const h = Math.min(dt, 0.1);
+    const k = 1 - Math.exp(-h / CATCH_UP);
+    const ax = ((vx - this.vx) * k) / Math.max(h, 1e-4), az = ((vz - this.vz) * k) / Math.max(h, 1e-4);
+    this.vx += (vx - this.vx) * k; this.vz += (vz - this.vz) * k;
+    // the acceleration in the shoulders' frame: forward (-sin face, -cos face), left (-cos face, sin face)
+    const fa = ground ? -Math.sin(face) * ax - Math.cos(face) * az : 0;
+    const la = ground ? -Math.cos(face) * ax + Math.sin(face) * az : 0;
+    const want = (a: number) => THREE.MathUtils.clamp(Math.atan(a / 9.81) * LEAN_GAIN, -MAX_LEAN, MAX_LEAN);
+    // damped springs (about 1.4 Hz, a little overshoot), in small steps
+    const w = 9, z = 0.55;
+    for (let left = h; left > 1e-6; left -= 1 / 120) {
+      const s = Math.min(1 / 120, left);
+      this.vp += (w * w * (want(fa) - this.pitch) - 2 * z * w * this.vp) * s; this.pitch += this.vp * s;
+      this.vr += (w * w * (want(la) - this.roll) - 2 * z * w * this.vr) * s; this.roll += this.vr * s;
+    }
+    return this;
+  }
+  /** a jump to a new place (respawn, a car left): no lean from it */
+  reset(vx = 0, vz = 0) { this.vx = vx; this.vz = vz; this.pitch = this.roll = this.vp = this.vr = 0; }
+}
