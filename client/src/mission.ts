@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { formatDelta, GhostRecorder, ghostAt, loadGhost, saveGhost, splitDelta, type GhostRun } from './ghost';
-import { RACE_START, RACES, type Checkpoint, type Race } from './races';
+import { RACE_CARS, RACE_START, RACES, type Checkpoint, type Race, type RaceCar } from './races';
 import { cleanRallyView, gridSpot, standings, type Boards, type RallyMember, type RallyView } from './racenet';
-export { RACE_CHECKPOINTS, RACE_FINISH, RACE_ROUTE, RACE_START, RACES, type Checkpoint, type Race } from './races';
+export { RACE_CARS, RACE_CHECKPOINTS, RACE_FINISH, RACE_ROUTE, RACE_START, RACES, type Checkpoint, type Race, type RaceCar } from './races';
 
 /**
  * Paolino's mission: the car race from the statue to La Caletta.
@@ -57,6 +57,18 @@ export function saveBest(s: number, id = 'caletta'): boolean {
   return true;
 }
 
+/** the car picked in Paolino's panel for the races (RACE_CARS), kept between sessions; the coupé when none was */
+const CAR_KEY = 'sanpietro-race-car';
+export function loadRaceCar(): RaceCar {
+  let kind: string | null = null;
+  try { kind = localStorage.getItem(CAR_KEY); } catch { /* private mode */ }
+  return RACE_CARS.find((c) => c.kind === kind) ?? RACE_CARS[0];
+}
+export function saveRaceCar(kind: string) {
+  if (!RACE_CARS.some((c) => c.kind === kind)) return;
+  try { localStorage.setItem(CAR_KEY, kind); } catch { /* private mode */ }
+}
+
 type Phase = 'idle' | 'toStart' | 'countdown' | 'racing' | 'done';
 
 export interface MissionDeps {
@@ -71,8 +83,10 @@ export interface MissionDeps {
   heightAt: (x: number, z: number) => number;
   /** put the driven car back at the start, facing the first checkpoint */
   restartCar: (x: number, z: number, yaw: number) => boolean;
-  /** accepting the race puts you straight in a car at the start */
-  startCar: (x: number, z: number, yaw: number) => boolean;
+  /** accepting the race puts you straight in a car at the start: Paolino's of the class picked (RACE_CARS) */
+  startCar: (x: number, z: number, yaw: number, kind: string) => boolean;
+  /** a race car picked in the panel: its model loaded now, so it is ready at the start */
+  preloadCar?: (kind: string) => void;
   /** ground navigator line to a point (autopilot blocked while racing), and off again */
   navTo: (x: number, z: number, name: string) => void;
   navOff: () => void;
@@ -228,17 +242,27 @@ export class RaceMission {
     const groups = net ? this.open.filter((g) => g.id !== this.group?.id).map((g) =>
       `<div class="race-row"><span>👥 <b>${esc(g.hostName)}</b>: ${raceName(g.race)} (${g.members.length}/8)</span>` +
       `<button class="race-join" data-id="${esc(g.id)}">Unisciti</button></div>`).join('') : '';
+    const car = loadRaceCar();
+    const cars = RACE_CARS.map((c) => `<button class="race-car${c.kind === car.kind ? ' on' : ''}" data-car="${c.kind}" ` +
+      `aria-pressed="${c.kind === car.kind}">${c.icon} ${c.name}</button>`).join('');
     this.panel.innerHTML =
       `<h3>Paolino</h3>` +
       `<p>«Oh, uno che sa guidare! Io mi occupo dei giri in macchina: scegli la <b>gara</b>. ` +
       `Parti dalla <b>statua</b> in piazza Carlo Emanuele, prendi tutti i <b>checkpoint</b> sulla strada ` +
       `e arrivi nel minor tempo possibile. Al via conto io: tre, due, uno…»</p>` +
+      `<p>La macchina te la presto io:</p><div class="race-cars">${cars}</div>` +
       `<div class="races">${rows}</div>` +
       (groups ? `<p><b>Gare di gruppo aperte</b></p><div class="races">${groups}</div>` : '') +
       (racing ? `<p>Gara in corso: ${this.race.name}. ${this.bestText()}</p>` : '') +
       `<div class="row"><button id="npc-close">Chiudi</button></div>`;
     this.panel.hidden = false;
     this.panel.querySelector('#npc-close')!.addEventListener('click', () => this.closePanel());
+    this.panel.querySelectorAll('.race-car').forEach((b) => b.addEventListener('click', () => {
+      const kind = (b as HTMLElement).dataset.car ?? '';
+      saveRaceCar(kind);
+      this.d.preloadCar?.(kind);
+      this.talk(false);
+    }));
     this.panel.querySelectorAll('.race-pick').forEach((b) => b.addEventListener('click', () => this.start((b as HTMLElement).dataset.race ?? 'caletta')));
     this.panel.querySelectorAll('.race-group').forEach((b) => b.addEventListener('click', () => {
       this.d.net?.rally({ op: 'open', race: (b as HTMLElement).dataset.race });
@@ -338,7 +362,7 @@ export class RaceMission {
     const yaw = Math.atan2(-(cp.x - RACE_START.x), -(cp.z - RACE_START.z));
     const spot = gridSpot(grid, yaw);
     this.rings.visible = true;
-    this.d.startCar(spot.x, spot.z, yaw);
+    this.d.startCar(spot.x, spot.z, yaw, loadRaceCar().kind);
     this.phase = 'countdown'; this.count = Math.max(0.5, inSeconds); this.navNext();
   }
   /** the group's arrivals so far */
@@ -370,7 +394,7 @@ export class RaceMission {
     const cp = this.route[0];
     const yaw = Math.atan2(-(cp.x - RACE_START.x), -(cp.z - RACE_START.z));
     this.rings.visible = true;
-    if (this.d.startCar(RACE_START.x, RACE_START.z, yaw)) {
+    if (this.d.startCar(RACE_START.x, RACE_START.z, yaw, loadRaceCar().kind)) {
       this.phase = 'countdown'; this.count = 2.999; this.navNext();
     } else {
       this.phase = 'toStart';

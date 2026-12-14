@@ -422,7 +422,9 @@ body.touch #p-social .hint2, body.touch #p-social button[data-soc="peace"] { dis
 #exercise-hud button { width: 42px; height: 42px; border: 2px solid transparent; border-radius: 50%; background: rgba(255,255,255,.14); color: #fff; font: 700 18px system-ui; cursor: pointer; touch-action: manipulation; }
 #exercise-hud button.go { width: 52px; height: 52px; background: #ffd23f; color: #1a1a1a; font-size: 24px; }
 #exercise-hud button.exit { background: rgba(255,90,90,.28); }
-#npc-panel { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 27; width: min(430px, calc(100vw - 32px)); padding: 16px 18px; border-radius: 16px; background: rgba(10,25,40,.94); color: #fff; font: 15px/1.45 system-ui; box-shadow: 0 8px 30px rgba(0,0,0,.45); }
+#npc-panel { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 27; width: min(430px, calc(100vw - 32px)); padding: 16px 18px; border-radius: 16px; background: rgba(10,25,40,.94); color: #fff; font: 15px/1.45 system-ui; box-shadow: 0 8px 30px rgba(0,0,0,.45);
+  /* never taller than the screen above it (a phone held sideways): the races scroll */
+  box-sizing: border-box; max-height: calc(100vh - 112px); max-height: calc(100dvh - 112px - env(safe-area-inset-top)); overflow-y: auto; overscroll-behavior: contain; }
 #npc-panel h3 { margin: 0 0 8px; font-size: 18px; }
 #npc-panel p { margin: 0 0 10px; }
 #npc-panel .row { display: flex; gap: 10px; }
@@ -430,6 +432,10 @@ body.touch #p-social .hint2, body.touch #p-social button[data-soc="peace"] { dis
 #npc-panel #npc-close { background: rgba(255,255,255,.16); color: #fff; }
 #npc-panel .races { display: flex; flex-direction: column; gap: 8px; margin: 0 0 10px; }
 #npc-panel .race-pick { text-align: left; }
+/* the race car picked: one of three side by side, the picked one yellow as the panel's buttons, the others dim */
+#npc-panel .race-cars { display: flex; gap: 8px; margin: 0 0 12px; }
+#npc-panel .race-car { padding: 8px 6px; background: rgba(255,255,255,.14); color: #fff; font-size: 14px; white-space: nowrap; }
+#npc-panel .race-car.on { background: #ffd23f; color: #1a1a1a; }
 #race-hud { position: fixed; left: 50%; top: 74px; transform: translateX(-50%); z-index: 26; padding: 8px 16px; border-radius: 999px; background: rgba(10,25,40,.85); color: #fff; font: 600 15px system-ui; white-space: nowrap; max-width: calc(100vw - 24px); overflow: hidden; text-overflow: ellipsis; }
 #race-big { position: fixed; left: 50%; top: 34%; transform: translate(-50%,-50%); z-index: 28; color: #ffd23f; font: 900 92px system-ui; text-shadow: 0 4px 24px rgba(0,0,0,.6); pointer-events: none; }
 

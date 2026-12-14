@@ -26,10 +26,12 @@ OWN_PHOTOS = ROOT / "reference" / "photos"
 HEROES = ROOT / "pipeline" / "heroes"
 ROADS = ROOT / "pipeline" / "overrides" / "roads.json"
 PARKING = ROOT / "pipeline" / "overrides" / "parking.json"
-CAR_CLASSES = ("tonda", "squadrata", "utilitaria", "tre_porte", "micro", "crossover")
+CAR_CLASSES = ("tonda", "squadrata", "utilitaria", "tre_porte", "micro", "crossover", "classica", "fuoristrada",
+               "supercar", "rally")
 # the two-wheelers (assets/src/bikes.py), parked and driven as the cars are
 BIKE_CLASSES = ("scooter", "moto")
-# the race cars (assets/src/cars.py, drivable.py): lent by Paolino at a race's start, never parked in the streets
+# the race cars (assets/src/cars.py, drivable.py) lent by Paolino at a race's start and never parked in the streets
+# (his supercar and rally hatch are also parked in town, a few: CAR_CLASSES; client/src/races.ts RACE_CARS)
 RACE_CLASSES = ("sportiva",)
 VEHICLES = CAR_CLASSES + BIKE_CLASSES + RACE_CLASSES
 

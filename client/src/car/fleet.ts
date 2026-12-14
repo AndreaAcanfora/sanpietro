@@ -50,6 +50,8 @@ export class Fleet {
   /** ground under a point (the slope under a car near the player) */
   ground?: (x: number, z: number, y: number) => number;
   static LOOSE = 12;
+  /** a class parked fewer times than this is loaded after the others (init) */
+  static RARE = 20;
 
   constructor(private colliders: Colliders, private lamps: { value: number }, coarse = false) {
     if (coarse) { this.near = 35; this.far = 140; }
@@ -60,13 +62,23 @@ export class Fleet {
     try { this.cars = await fetchJSON<Parked[]>(worldUrl(`${import.meta.env.BASE_URL}world/cars/parked.json`)); }
     catch { return; }   // no parked cars this session rather than a half-loaded fleet
     for (const c of this.cars) this.byId.set(c.id, c);
-    const kinds = [...new Set(this.cars.map((c) => c.kind))];
-    await Promise.all(kinds.map(async (k) => {
-      try { const c = await carClass(k); this.cls.set(k, c); this.build(k, c); } catch (e) { console.warn('car class', k, e); }
-    }));
+    const load = async (k: string) => {
+      try { const c = await carClass(k); this.cls.set(k, c); if (!this.inst.has(k)) this.build(k, c); } catch (e) { console.warn('car class', k, e); }
+    };
+    const [common, rare] = byRarity(this.cars, Fleet.RARE);
+    await Promise.all(common.map(load));
     for (const c of this.cars) this.collide(c.id, c);
     this.ready = true; this.dirty = true;
     this.placeLeft(this.pending.splice(0));
+    // the classes parked only a handful of times (the rally hatch, the mid-engined car) after the town's others, so
+    // they do not hold those up: their cars appear when they come
+    for (const k of rare) {
+      load(k).then(() => {
+        for (const c of this.cars) if (c.kind === k && !this.taken.has(c.id) && !this.loose.has(c.id)) this.collide(c.id, c);
+        this.dirty = true;
+        this.placeLeft(this.waiting.splice(0));
+      });
+    }
   }
 
   get(id: string): Parked | undefined { return this.byId.get(id); }
@@ -78,6 +90,9 @@ export class Fleet {
     carClass(kind).then((c) => { this.cls.set(kind, c); }).catch((e) => console.warn('car class', kind, e)).finally(() => this.loading.delete(kind));
   }
   private loading = new Set<string>();
+  /** the cars put down by spawn: never drawn by the instanced copies (a class of them may also be parked in town,
+   * and its instances are only as many as those) */
+  private nowhere = new Set<string>();
   /**
    * A car that is parked nowhere (Paolino lends his for the races): put where `p` says and drawn in full there, as a
    * car left by a player is. Undefined while its class is still loading (preload).
@@ -88,6 +103,7 @@ export class Fleet {
     if (!this.ready || !this.cls.has(p.kind)) { this.preload(p.kind); return undefined; }
     this.cars.push(p);
     this.byId.set(p.id, p);
+    this.nowhere.add(p.id);
     this.leave(p.id, { x: p.x, y: p.y, z: p.z, yaw: p.yaw, broken: false, hot: true });
     return p;
   }
@@ -149,8 +165,8 @@ export class Fleet {
     this.collide(id, m, c.kind);
     // too many full models about: the oldest goes back to the instanced ones, where it was left
     if (this.loose.size > Fleet.LOOSE) {
-      // (not a car parked nowhere, such as the race coupé: it has no instanced copy to go back to)
-      const [oid, o] = [...this.loose].filter(([i]) => this.inst.has(this.byId.get(i)?.kind ?? '')).sort((a, b) => a[1].at - b[1].at)[0] ?? [];
+      // (not a car parked nowhere, such as Paolino's race cars: it has no instanced copy to go back to)
+      const [oid, o] = [...this.loose].filter(([i]) => !this.nowhere.has(i) && this.inst.has(this.byId.get(i)?.kind ?? '')).sort((a, b) => a[1].at - b[1].at)[0] ?? [];
       if (!oid || !o) { this.dirty = true; return; }
       this.loose.delete(oid);
       o.model.dispose();
@@ -164,7 +180,12 @@ export class Fleet {
    * Before the fleet is ready they wait */
   placeLeft(list: LeftCar[]) {
     if (!this.ready) { this.pending.push(...list); return; }
-    for (const c of list) if (this.byId.has(c.id) && !this.taken.has(c.id)) this.leave(c.id, { x: c.x, y: c.y, z: c.z, yaw: c.yaw, broken: true, hot: true, glass: c.g || 1 });
+    for (const c of list) {
+      const p = this.byId.get(c.id);
+      if (!p || this.taken.has(c.id)) continue;
+      if (!this.cls.has(p.kind)) { this.waiting.push(c); continue; }       // a rare class still loading (init)
+      this.leave(c.id, { x: c.x, y: c.y, z: c.z, yaw: c.yaw, broken: true, hot: true, glass: c.g || 1 });
+    }
   }
   /** the whole list from a (new) server: cars left on the old island go back to where they were parked */
   resetLeft(list: LeftCar[]) {
@@ -181,6 +202,7 @@ export class Fleet {
     this.placeLeft(list);
   }
   private pending: LeftCar[] = [];
+  private waiting: LeftCar[] = [];
 
   /** an obstacle that moves (another player's car): its box where it is now, or none */
   obstacle(key: string, at: { x: number; y: number; z: number; yaw: number } | null, kind?: string) {
@@ -265,7 +287,7 @@ export class Fleet {
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
     const col = new THREE.Color();
     for (const c of this.cars) {
-      if (this.taken.has(c.id) || this.loose.has(c.id)) continue;
+      if (this.taken.has(c.id) || this.loose.has(c.id) || this.nowhere.has(c.id)) continue;
       const set = this.inst.get(c.kind), n = counts.get(c.kind);
       if (!set || !n) continue;
       const d = Math.hypot(c.x - x, c.z - z, y === undefined ? 0 : y - c.y);
@@ -286,11 +308,20 @@ export class Fleet {
       for (const lod of ['near', 'far'] as const) for (const part of PARTS) {
         const m = set[lod][part];
         m.count = n[lod];
+        m.visible = n[lod] > 0;            // a class with none about costs nothing (no draw, no shadow pass)
         m.instanceMatrix.needsUpdate = true;
         if (m.instanceColor) m.instanceColor.needsUpdate = true;
       }
     }
   }
+}
+
+/** the classes of the parked cars, [those parked at least `rare` times, the others], each by how many, most first */
+export function byRarity(cars: { kind: string }[], rare: number): [string[], string[]] {
+  const n = new Map<string, number>();
+  for (const c of cars) n.set(c.kind, (n.get(c.kind) ?? 0) + 1);
+  const kinds = [...n.keys()].sort((a, b) => n.get(b)! - n.get(a)! || (a < b ? -1 : 1));
+  return [kinds.filter((k) => n.get(k)! >= rare), kinds.filter((k) => n.get(k)! < rare)];
 }
 
 /** a class's model merged into three geometries (paint, glass, the rest with its colours in the vertices), without
