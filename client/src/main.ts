@@ -63,7 +63,7 @@ import { Navigator } from './navigator';
 import { mapNavCancelLabel } from './nav-hud';
 import { shipMesh } from './ferry/model';
 import { loadJSON, toUTM, type BuildingIndex, type Place, type World } from './world';
-import { watchForNewVersion } from './version';
+import { loadFileHashes, watchForNewVersion } from './version';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const params = new URLSearchParams(location.search);
@@ -73,6 +73,7 @@ const lite = matchMedia('(pointer: coarse)').matches || params.has('touch') || p
 const modelOf = (id: string) => { const c = characterById(id); return characterUrl(lite ? c.lite : c.hd); };
 
 async function main() {
+  const fingerprints = loadFileHashes();   // asked for at once, awaited before the first world file
   const loading = loadingScreen();
   loading.step('Preparo il motore grafico');
   const canvas = $<HTMLCanvasElement>('view');
@@ -116,8 +117,9 @@ async function main() {
   // keys move the player and open menus only in the game, not while the start screen is up
   addEventListener('keydown', (e) => { if (startScreen.visible && !startScreen.contains(e.target)) e.stopImmediatePropagation(); }, true);
   // the character picked is loaded at once (models are cached), before the island is ready; the one confirmed is
-  // worn as soon as the player's character exists (`wear` below). Entra waits for the island and that model
-  startScreen.onPick = (id) => { void loadTemplate(modelOf(id)).catch(() => undefined); };
+  // worn as soon as the player's character exists (`wear` below). Entra waits for the island and that model. It is
+  // asked for once the fingerprints are in (a moment), so a returning player's copy comes from the worker's cache
+  startScreen.onPick = (id) => { void fingerprints.then(() => loadTemplate(modelOf(id))).catch(() => undefined); };
   let wanted = startScreen.profile?.character ?? (params.has('nointro') ? characterById(null).id : undefined);
   if (wanted) startScreen.onPick(wanted);
   let wear = () => {};
@@ -227,6 +229,7 @@ async function main() {
   relief.value = tierSpec(tier, coarse).relief ? 1 : 0;
   if (params.has('speed')) { daynight.cycle = false; daynight.speed = Number(params.get('speed')); }
 
+  await fingerprints;                      // the published files' fingerprints and the worker that keeps them (version.ts)
   const world = await loadJSON<World>('world.json');
   const places = await loadJSON<Place[]>('places.json');
   const bindex = await loadJSON<BuildingIndex>('buildings.json');
@@ -360,7 +363,7 @@ async function main() {
   void fleet.init().catch((e) => console.warn('cars', e));
   fleet.preload('sportiva');                 // Paolino's race coupé, lent at a race's start (car/drive.ts raceStart)
   // object editor (E / ✎) and the warm lights of the nearest lamps
-  const editor = new Editor(scene, terrain, daynight.lamps, islandLamps, coarse);
+  const editor = new Editor(scene, terrain, daynight.lamps, islandLamps, coarse, trees);
   editorRef = editor;
   heroes.onBuilt = (g) => editor.register(g);
   // the furniture baked into the community models (bar sud, Napoleone,
@@ -536,9 +539,11 @@ async function main() {
     // the pointer locked again while Paolino's panel is up (a click back into the game)
     // closes the panel instead of leaving the races unclickable over a locked pointer
     if (document.pointerLockElement && raceRef?.panelOpen) raceRef.closePanel();
+    // the pointer locked again while the object inventory is up closes it, like Paolino's panel
+    if (document.pointerLockElement && editorRef?.inventoryOpen) editorRef.closeInventory(false);
     // the chat releases the pointer to let the player type, and Paolino's panel to click a
     // race: neither is a pause, and the pause card would cover the field / the races
-    pause.hidden = !entered || !!document.pointerLockElement || !menu.hidden || !!chat?.open || !!raceRef?.dialogOpen;
+    pause.hidden = !entered || !!document.pointerLockElement || !menu.hidden || !!chat?.open || !!raceRef?.dialogOpen || !!editorRef?.inventoryOpen;
     // Escape in a race lands on the Gara tab: its actions used to be HUD icons the locked
     // pointer could never click, and this card hid them anyway
     if (!pause.hidden) { if (raceRef?.active) pauseMenu.show('race'); renderPause(); }
@@ -825,7 +830,7 @@ async function main() {
     // closing back into the game (Chiudi, Escape, a race picked) locks the pointer again,
     // with the pause card waiting for a click if the browser refuses (too soon after Escape)
     touch,
-    canTalk: () => entered && pause.hidden && menu.hidden && !chat?.open,
+    canTalk: () => entered && pause.hidden && menu.hidden && !chat?.open && !editor.inventoryOpen,
     onPanelChange: (open, backToGame = true) => {
       if (open) { pause.hidden = true; if (editor.active) editor.toggle(false); return; }
       if (backToGame && entered && !touch)
@@ -835,6 +840,13 @@ async function main() {
   raceRef = race;
   // here E talks to Paolino; the editor keeps E everywhere else
   editor.canToggle = () => !race.dialogOpen && !race.nearPaolino;
+  // the object inventory (N in edit mode) frees the pointer to click a tile: no pause over
+  // it, and closing it back into the game locks the pointer again (pause card if refused)
+  editor.onInventoryChange = (open) => {
+    if (open) { pause.hidden = true; return; }
+    if (entered && !touch)
+      void lock().then((ok) => { if (!ok && !chat?.open && menu.hidden && !race.dialogOpen && !editor.inventoryOpen) pause.hidden = false; });
+  };
   gunplay.peaceful = peaceful;
   // the navigator (navigator.ts): destination from the map/places, route line on the ground, autopilot
   nav = new Navigator({
@@ -910,7 +922,7 @@ async function main() {
     sync.onRally = (m) => race.onRally(m);
     if (sync.rallies) race.onRally(sync.rallies);
     chat.onSend = (t) => sync.chat(t);
-    chat.canOpen = () => entered && pause.hidden && !!menu.hidden && !race.dialogOpen;
+    chat.canOpen = () => entered && pause.hidden && !!menu.hidden && !race.dialogOpen && !editor.inventoryOpen;
     chat.onOpenChange = (open) => {
       if (open) { pause.hidden = true; return; }
       // back into the game; if the browser refuses the lock (too soon after Esc), the

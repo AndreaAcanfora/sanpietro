@@ -7,6 +7,9 @@ import { lampLight, type IslandLamps } from './daynight';
 import type { Ground } from './player';
 import { applyOp, emptyEdits, inverse, napoleoneRoadLamp, napoleoneScooterBay, type Edits, type Op, type Pose } from './edits';
 import { esc, type Carry, type Sync } from './sync';
+import { buildCatalog, CATEGORIES, duplicatePose, filterCatalog, labelOf, type CatalogEntry, type CategoryId } from './editor-catalog';
+import { assetThumb } from './editor-thumbs';
+import type { TreeInstance, Trees } from './details';
 
 /** One movable thing: a library asset (Object3D) or an island street lamp (instance of the lamp InstancedMesh). */
 /** the posts ([u, w]) and walls ([u0, w0, u1, w1]) of open structures, in the model's frame */
@@ -36,6 +39,7 @@ interface Item {
   asset: string;
   obj?: THREE.Object3D;
   lamp?: number;                       // instance index in IslandLamps
+  tree?: TreeInstance;                 // a generated tree/shrub instance: removable, not movable/placeable
   local?: THREE.Box3;                  // the object's bounds in its own frame (for its collider)
   orig: { x: number; y: number; z: number; yaw: number };
   added?: boolean;
@@ -47,8 +51,9 @@ const empty = emptyEdits;
 
 /**
  * Object editor: in edit mode (E, or ✎ on phones) the nearest object in front of the player is highlighted; it can be picked up
- * and put down elsewhere (click / ✋), turned (Q R / ⟲ ⟳), deleted (X / 🗑), and new objects of every library asset
- * can be placed (N, mouse wheel to change type / ＋ ◀ ▶). Ctrl+Z undoes. Edits are kept in the browser
+ * and put down elsewhere (click / ✋), turned (Q R / ⟲ ⟳), deleted (X / 🗑), duplicated beside itself
+ * (⧉ / Ctrl+D), and new objects of every library asset can be placed from a Minecraft-style inventory
+ * (N or ＋: preview picture, sections, search; the mouse wheel still changes type while placing). Ctrl+Z undoes. Edits are kept in the browser
  * (localStorage) and can be exported as JSON. Objects are picked by walking up to them, carried in front of the player. Lamps keep working after being moved or added.
  */
 export class Editor {
@@ -56,17 +61,23 @@ export class Editor {
   active = false;
   /** main.ts: E is not the editor's while talking to Paolino (E opens his race panel there) */
   canToggle?: () => boolean;
+  /** main.ts: the inventory frees the pointer to click a tile; that is not a pause, and
+   * closing it back into the game locks the pointer again (like Paolino's panel) */
+  onInventoryChange?: (open: boolean) => void;
+  inventoryOpen = false;
   private items = new Map<string, Item>();
   private edits: Edits = empty();
   private undo: Op[][] = [];
   /** shared map: when set, every change goes to the server and the others' changes arrive here */
   private sync?: Sync;
   private status = '';
-  private assets: string[] = [];
+  private catalog: CatalogEntry[] = [];
+  private invCategory: CategoryId | 'tutte' = 'tutte';
+  private invQuery = '';
+  private invEl?: HTMLDivElement;
   private target?: Item;
   private carried?: Item;
   private placing?: { asset: string; obj?: THREE.Object3D; loading?: boolean };
-  private assetIdx = 0;
   private box = new THREE.Box3Helper(new THREE.Box3(), 0xffd34d);
   private ui: HTMLDivElement;
 
@@ -75,7 +86,8 @@ export class Editor {
   anchor: () => { x: number; y: number; z: number; heading: number } = () => ({ x: 0, y: 0, z: 0, heading: 0 });
 
   constructor(private scene: THREE.Scene, private ground: Ground,
-    private lampUniform: { value: number }, private lamps?: IslandLamps, private touch = false) {
+    private lampUniform: { value: number }, private lamps?: IslandLamps, private touch = false,
+    private trees?: Trees) {
     scene.add(this.group, this.box);
     this.box.visible = false;
     try { this.edits = { ...empty(), ...JSON.parse(localStorage.getItem(STORE) ?? '{}') }; } catch { this.edits = empty(); }
@@ -83,8 +95,9 @@ export class Editor {
     this.ui.id = 'editor';
     this.ui.hidden = true;
     document.body.appendChild(this.ui);
-    fetchJSON<{ name: string }[]>(worldUrl(`${BASE}library/index.json`)).then((ix) => {
-      this.assets = ix.map((a) => a.name).filter((n) => !n.endsWith('_lo'));
+    fetchJSON<{ name: string; size_m?: [number, number, number] }[]>(worldUrl(`${BASE}library/index.json`)).then((ix) => {
+      this.catalog = buildCatalog(ix);
+      if (this.inventoryOpen) this.renderInventory();
     }).catch(() => { /* no library */ });
     if (lamps) {
       for (let i = 0; i < lamps.pos.length / 3; i++) {
@@ -109,6 +122,7 @@ export class Editor {
       this.items.set(e.key, it);
       this.applyItem(it);
     });
+    this.applyAll();                       // duplicates cloned from these objects can appear now
   }
 
   /**
@@ -128,6 +142,7 @@ export class Editor {
       this.items.set(key, it);
       this.applyItem(it);
     }
+    this.applyAll();                       // duplicates cloned from this model's furniture can appear now
   }
 
   /** the model unloaded (player far away): its furniture goes with it, the
@@ -295,6 +310,9 @@ export class Editor {
     } else if (it.asset === 'cabin_ormeggiatori') {          // the cabin's walls (the flag pole makes it tall)
       shapes.push(...boxSegments(p.x, p.z, p.yaw, [-3.2, -1.35], [3.2, 1.35], p.y + 2.8));
       shapes.push({ ...local(-3.45, -1.6), r: 0.06, top: p.y + 7.5 });
+    } else if (it.asset === 'palma_partenope') {             // the raised planter and the trunk, not the fronds
+      shapes.push(...boxSegments(p.x, p.z, p.yaw, [-1.85, -1.3], [1.85, 1.3], p.y + 0.47));
+      shapes.push({ x: p.x, z: p.z, r: 0.32, top });
     } else if (it.asset === 'planter_round_palm') {          // the pot, not the fronds above it
       shapes.push({ ...local(0, 0), r: 0.5, top: p.y + 0.6 });
     } else if (it.asset === 'monument_carlo_emanuele') {    // the basin ring and the pedestal, not the statue
@@ -329,6 +347,7 @@ export class Editor {
   }
   /** make the scene match `edits` (start, undo, reset) */
   private applyAll() {
+    this.trees?.setHidden(this.edits.removed.filter((k) => k.startsWith('tree:')));
     const removed = new Set(this.edits.removed);
     for (const it of this.items.values()) this.applyItem(it, removed);
     const added = this.edits.added.filter((a) => !napoleoneRoadLamp(a.asset, a.x, a.z));
@@ -338,14 +357,31 @@ export class Editor {
     }
     for (const a of added) {
       const it = this.items.get(a.id);
-      if (it) { this.setPose(it, a); continue; }
+      if (it?.obj) { this.setPose(it, a); continue; }
+      if (it && !a.src) continue;                      // library copy still loading
+      // a duplicate clones its source object's own meshes, materials and all:
+      // the library copy of its asset can be another colour entirely (a model's
+      // white chair declared as the black library chair duplicated black)
+      const src = a.src ? this.items.get(a.src) : undefined;
+      if (a.src && src?.obj && hasRealMeshes(src.obj)) {
+        const o = cloneObject(src.obj);
+        const item: Item = it ?? { key: a.id, asset: a.asset, added: true, orig: a };
+        item.obj = o;
+        this.items.set(a.id, item);
+        this.group.add(o);
+        this.setPose(item, a);
+        continue;
+      }
+      if (it) continue;                                // clone waiting for its source model to load
       const placeholder: Item = { key: a.id, asset: a.asset, added: true, orig: a };
       this.items.set(a.id, placeholder);
+      if (a.src) continue;                             // appears when the source registers (applyAll above)
       libraryAsset(a.asset, this.lampUniform).then((o) => {
         if (this.items.get(a.id) !== placeholder) return;
         placeholder.obj = o; this.group.add(o);
         const now = this.edits.added.find((b) => b.id === a.id);
-        if (now) this.setPose(placeholder, now); else { this.group.remove(o); this.items.delete(a.id); }
+        if (now) { this.setPose(placeholder, now); this.applyAll(); }
+        else { this.group.remove(o); this.items.delete(a.id); }
       });
     }
   }
@@ -379,7 +415,7 @@ export class Editor {
   toggle(on = !this.active) {
     this.active = on;
     this.ui.hidden = !on;
-    if (!on) { this.drop(); this.stopPlacing(); this.box.visible = false; }
+    if (!on) { this.closeInventory(false); this.drop(); this.stopPlacing(); this.box.visible = false; }
     this.render();
   }
 
@@ -390,7 +426,8 @@ export class Editor {
     return new THREE.Vector3(x, this.ground.heightAt(x, z), z);
   }
   private boxOf(it: Item, b: THREE.Box3): THREE.Box3 {
-    if (it.obj) b.setFromObject(it.obj);
+    if (it.tree) { const t = it.tree; b.set(new THREE.Vector3(t.x - t.r, t.y, t.z - t.r), new THREE.Vector3(t.x + t.r, t.y + t.h, t.z + t.r)); }
+    else if (it.obj) b.setFromObject(it.obj);
     else { const p = this.pose(it); b.set(new THREE.Vector3(p.x - 0.35, p.y, p.z - 0.35), new THREE.Vector3(p.x + 0.35, p.y + 5.2, p.z + 0.35)); }
     return b.expandByScalar(0.15);
   }
@@ -408,6 +445,23 @@ export class Editor {
       const dx = Math.max(b.min.x - f.x, 0, f.x - b.max.x), dz = Math.max(b.min.z - f.z, 0, f.z - b.max.z);
       const d = Math.hypot(dx, dz);
       if (d < bd) { bd = d; best = it; }
+    }
+    // generated trees and shrubs (details.ts): instanced, so they are not items,
+    // but one in front of the player can be picked out and removed (X) -- a
+    // floating bush over the water was the owner's case. Not movable, not in
+    // the inventory: removal only, through the same shared removed list.
+    // a generated tree can stand over water or behind a railing, out of arm's
+    // reach: it is pickable from further than a chair, when nothing nearer is
+    let treeBd = best ? bd : 7;
+    for (const t of this.trees?.nearby(f.x, f.z, 14) ?? []) {
+      if (this.edits.removed.includes(t.key)) continue;
+      const dx = Math.max(t.x - t.r - f.x, 0, f.x - t.x - t.r), dz = Math.max(t.z - t.r - f.z, 0, f.z - t.z - t.r);
+      const d = Math.hypot(dx, dz);
+      if (d < treeBd) { treeBd = d;
+        bd = d;
+        best = { key: t.key, asset: t.cls === 0 ? 'cespuglio' : t.cls === 2 ? 'pino' : 'albero', tree: t,
+          orig: { x: t.x, y: t.y, z: t.z, yaw: 0 } };
+      }
     }
     return best;
   }
@@ -460,6 +514,7 @@ export class Editor {
     if (this.placing) { this.placeNew(); return; }
     if (this.carried) { this.drop(); return; }
     this.target = this.pick();
+    if (this.target?.tree) { this.status = `${labelOf(this.target.asset)} generato: X per rimuoverlo`; this.render(); return; }
     if (this.target) { this.carried = this.target; this.carryYaw = this.pose(this.target).yaw - this.anchor().heading; }
     this.render();
   }
@@ -480,19 +535,31 @@ export class Editor {
   }
   rotate(dir: number) {
     const it = this.carried ?? this.target;
+    if (it?.tree) { this.status = `${labelOf(it.asset)} generato: X per rimuoverlo`; this.render(); return; }
     if (this.placing || this.carried) { this.carryYaw += dir * Math.PI / 12; return; }
     if (!this.active || !it) return;
     const p = this.pose(it); p.yaw += dir * Math.PI / 12;
     this.commit({ k: 'move', key: it.key, p });
   }
-  /** start placing new objects (or change type while placing) */
+  /** the assets the wheel cycles through while placing: the inventory section last shown */
+  private cycleAssets(): string[] {
+    const shown = filterCatalog(this.catalog, this.invCategory, this.invQuery).map((e) => e.name);
+    return shown.length ? shown : this.catalog.map((e) => e.name);
+  }
+  /** start placing a chosen asset (an inventory tile), or change type while placing (wheel / ◀ ▶) */
   add(step = 0) {
-    if (!this.active || !this.assets.length) return;
+    if (!this.active || !this.catalog.length) return;
+    if (step === 0) { this.openInventory(); return; }
+    const list = this.cycleAssets();
+    const at = this.placing ? list.indexOf(this.placing.asset) : -1;
+    this.placeAsset(list[(at + step + list.length) % list.length]);
+  }
+  /** put the ghost of one asset in front of the player, ready to place (again and again) */
+  placeAsset(asset: string) {
+    if (!this.active) return;
     this.drop();
-    if (this.placing && step === 0) { this.stopPlacing(); this.render(); return; }
-    this.assetIdx = (this.assetIdx + step + this.assets.length) % this.assets.length;
-    const asset = this.assets[this.assetIdx];
-        this.stopPlacing();
+    this.stopPlacing();
+    this.carryYaw = 0;
     const pl: { asset: string; obj?: THREE.Object3D } = { asset };
     this.placing = pl;
     libraryAsset(asset, this.lampUniform).then((o) => {
@@ -500,6 +567,109 @@ export class Editor {
       pl.obj = o; o.position.copy(this.front(1.8)); o.rotation.y = this.anchor().heading + this.carryYaw; this.scene.add(o);
     });
     this.render();
+  }
+  /**
+   * Duplicate the selected object (the one in hand, the nearest, or the one being placed):
+   * a copy of the same asset lands beside it, so a row of chairs or tables needs no new
+   * search. While placing, it places one and keeps the ghost up for the next.
+   */
+  duplicate() {
+    if (!this.active) return;
+    if (this.placing) { this.placeNew(); return; }
+    const it = this.carried ?? this.target ?? this.pick();
+    if (!it) { this.status = 'Avvicinati a un oggetto da duplicare'; this.render(); return; }
+    if (it.tree) { this.status = `${labelOf(it.asset)} generato: non si duplica, X per rimuoverlo`; this.render(); return; }
+    // an object with meshes of its own is cloned exactly (materials, colours,
+    // textures); only a thing without (an island lamp instance) needs a
+    // library copy, and then only if the catalog has one
+    const clone = !!(it.obj && hasRealMeshes(it.obj));
+    if (!clone && !this.catalog.some((e) => e.name === it.asset)) {
+      this.status = `${labelOf(it.asset)}: non è nel catalogo, non si può duplicare`;
+      this.render();
+      return;
+    }
+    const p = this.pose(it);
+    const q = duplicatePose(p, this.anchor().heading);
+    q.y = this.ground.heightAt(q.x, q.z) + (p.y - this.ground.heightAt(p.x, p.z));
+    const id = `new:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    this.status = `Duplicato: ${labelOf(it.asset)}`;
+    this.commit({ k: 'add', a: { id, asset: it.asset, ...(clone ? { src: it.key } : {}), ...this.snap(it.asset, q, it) } });
+  }
+
+  // ------------------------------------------------------------------ the inventory (Minecraft-style)
+  openInventory() {
+    if (!this.active || this.inventoryOpen) return;
+    this.inventoryOpen = true;
+    this.onInventoryChange?.(true);          // announced before the pointer is freed: no pause over it
+    if (!this.touch) document.exitPointerLock();
+    this.renderInventory();
+    this.invEl?.querySelector<HTMLInputElement>('.inv-search')?.focus();
+  }
+  /** close the inventory; `backToGame` locks the pointer again (not when the editor itself closes) */
+  closeInventory(backToGame = true) {
+    if (!this.inventoryOpen) return;
+    this.inventoryOpen = false;
+    if (this.invEl) this.invEl.hidden = true;
+    if (backToGame) this.onInventoryChange?.(false);
+  }
+  private renderInventory() {
+    if (!this.invEl) {
+      this.invEl = document.createElement('div');
+      this.invEl.id = 'editor-inventory';
+      document.body.appendChild(this.invEl);
+    }
+    const el = this.invEl;
+    el.hidden = !this.inventoryOpen;
+    if (!this.inventoryOpen) return;
+    const shown = filterCatalog(this.catalog, this.invCategory, this.invQuery);
+    const counts = new Map<string, number>();
+    for (const e of this.catalog) counts.set(e.category, (counts.get(e.category) ?? 0) + 1);
+    const tabs = CATEGORIES
+      .filter((c) => c.id === 'tutte' || counts.get(c.id))
+      .map((c) => `<button type="button" class="inv-tab${this.invCategory === c.id ? ' on' : ''}" data-cat="${c.id}">${c.label} <small>${c.id === 'tutte' ? this.catalog.length : counts.get(c.id)}</small></button>`)
+      .join('');
+    const tiles = shown.map((e) => {
+      const size = e.size ? ` · ${e.size[0].toFixed(1)}×${e.size[2].toFixed(1)} m, alto ${e.size[1].toFixed(1)} m` : '';
+      const on = this.placing?.asset === e.name ? ' on' : '';
+      return `<button type="button" class="inv-tile${on}" data-asset="${esc(e.name)}" title="${esc(e.label)}${size}">
+        <img alt="" data-thumb="${esc(e.name)}"><span>${esc(e.label)}</span></button>`;
+    }).join('');
+    el.innerHTML = `<div class="inv-head"><b>Oggetti</b>
+        <input class="inv-search" type="search" placeholder="Cerca: sedia, tavolo, siepe…" autocomplete="off" value="${esc(this.invQuery)}">
+        <button type="button" class="inv-close" aria-label="Chiudi">✕</button></div>
+      <div class="inv-tabs">${tabs}</div>
+      <div class="inv-grid">${tiles || '<div class="inv-none">Nessun oggetto trovato</div>'}</div>
+      <div class="inv-foot">${shown.length} oggetti · tocca un oggetto per metterlo · ⧉ o Ctrl+D duplica quello vicino</div>`;
+    const search = el.querySelector<HTMLInputElement>('.inv-search')!;
+    search.addEventListener('input', () => {
+      this.invQuery = search.value;
+      const at = search.selectionStart;
+      this.renderInventory();
+      const again = el.querySelector<HTMLInputElement>('.inv-search')!;
+      again.focus();
+      again.setSelectionRange(at, at);
+    });
+    search.addEventListener('keydown', (e) => {
+      if (e.code === 'Escape') { e.stopPropagation(); this.closeInventory(); }
+      if (e.code === 'Enter') {
+        const first = filterCatalog(this.catalog, this.invCategory, this.invQuery)[0];
+        if (first) { this.closeInventory(); this.placeAsset(first.name); }
+      }
+    });
+    el.querySelector('.inv-close')!.addEventListener('click', () => this.closeInventory());
+    el.querySelectorAll<HTMLButtonElement>('.inv-tab').forEach((b) => b.addEventListener('click', () => {
+      this.invCategory = b.dataset.cat as CategoryId | 'tutte';
+      this.renderInventory();
+    }));
+    el.querySelectorAll<HTMLButtonElement>('.inv-tile').forEach((b) => b.addEventListener('click', () => {
+      this.closeInventory();
+      this.placeAsset(b.dataset.asset!);
+    }));
+    // every preview at once, below the fold included: they are cropped from one small
+    // pre-rendered atlas (editor-thumbs.ts), so no tile ever waits its turn to be drawn
+    el.querySelectorAll<HTMLImageElement>('img[data-thumb]').forEach((img) => {
+      assetThumb(img.dataset.thumb!).then((url) => { img.src = url; }).catch(() => { img.remove(); });
+    });
   }
   private stopPlacing() {
     if (this.placing?.obj) this.scene.remove(this.placing.obj);
@@ -533,8 +703,10 @@ export class Editor {
   private bindKeys() {
     addEventListener('keydown', (e) => {
       if (e.target instanceof HTMLInputElement) return;
+      if (this.inventoryOpen) { if (e.code === 'Escape' || e.code === 'KeyN') this.closeInventory(); return; }
       if (e.code === 'KeyE') { if (this.canToggle?.() !== false) this.toggle(); return; }
       if (!this.active) return;
+      if (e.code === 'KeyD' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); this.duplicate(); }
       if (e.code === 'KeyX' || e.code === 'Delete' || e.code === 'Backspace') this.remove();
       else if (e.code === 'KeyQ') this.rotate(1);
       else if (e.code === 'KeyR') this.rotate(-1);
@@ -555,8 +727,8 @@ export class Editor {
   private render() {
     if (!this.active) return;
     // asset names and the status (who changed what, server errors) come from the network: escaped
-    const name = this.placing ? `Nuovo: <b>${esc(this.placing.asset)}</b>` : this.carried ? `In mano: <b>${esc(this.carried.asset)}</b>`
-      : this.target ? `Vicino: <b>${esc(this.target.asset)}</b>` : 'Avvicinati a un oggetto';
+    const name = this.placing ? `Nuovo: <b>${esc(labelOf(this.placing.asset))}</b>` : this.carried ? `In mano: <b>${esc(labelOf(this.carried.asset))}</b>`
+      : this.target ? `Vicino: <b>${esc(labelOf(this.target.asset))}</b>` : 'Avvicinati a un oggetto';
     const n = this.edits.added.length, m = Object.keys(this.edits.moved).length, r = this.edits.removed.length;
     const net = this.sync ? (this.sync.connected ? `🟢 mappa condivisa · ${this.sync.online} online` : '🟠 riconnessione…') : '⚪ solo su questo dispositivo';
     const st = `<div class="net">${net}${this.status ? ' · ' + esc(this.status) : ''}</div>`;
@@ -564,24 +736,45 @@ export class Editor {
       this.ui.innerHTML = `${st}<div class="state">${name}</div>
         <button data-a="primary">${this.placing ? '＋ Metti' : this.carried ? '✋ Posa' : '✋ Prendi'}</button>
         <button data-a="remove">🗑</button><button data-a="rl">⟲</button><button data-a="rr">⟳</button>
-        <button data-a="add">${this.placing ? '✕ Fine' : '＋ Nuovo'}</button>${this.placing ? '<button data-a="prev">◀</button><button data-a="next">▶</button>' : ''}
+        <button data-a="add">＋ Oggetti</button>${this.placing ? '<button data-a="prev">◀</button><button data-a="next">▶</button><button data-a="stop">✕ Fine</button>' : ''}
+        <button data-a="dup" title="Duplica">⧉</button>
         <button data-a="undo">↶</button><button data-a="more">⋯</button>`;
       this.ui.querySelectorAll<HTMLButtonElement>('button').forEach((bt) => bt.addEventListener('touchend', (e) => {
         e.preventDefault();
         const a = bt.dataset.a;
         if (a === 'primary') this.primary(); else if (a === 'remove') this.remove(); else if (a === 'rl') this.rotate(1);
         else if (a === 'rr') this.rotate(-1); else if (a === 'add') this.add(); else if (a === 'prev') this.add(-1);
-        else if (a === 'next') this.add(1); else if (a === 'undo') this.undoLast();
+        else if (a === 'next') this.add(1); else if (a === 'dup') this.duplicate();
+        else if (a === 'stop') { this.stopPlacing(); this.render(); } else if (a === 'undo') this.undoLast();
         else if (a === 'more') { if (confirm('Esportare le modifiche in un file?')) this.exportJSON(); else if (!this.sync) this.reset(); }
       }));
     } else {
       this.ui.innerHTML = `${st}<div class="state">${name} · sulla mappa: ${n} aggiunti, ${m} spostati, ${r} eliminati</div>
-        <div class="keys">G o clic prendi / posa · X elimina · Q R ruota · N nuovo oggetto (rotella: tipo) · Ctrl+Z annulla · E esci
+        <div class="keys">G o clic prendi / posa · <a href="#" data-a="add">N oggetti</a> · <a href="#" data-a="dup">⧉ duplica (Ctrl+D)</a>
+        · X elimina · Q R ruota · rotella: tipo · Ctrl+Z annulla · E esci
         · <a href="#" data-a="export">esporta</a>${this.sync ? '' : ' · <a href="#" data-a="reset">azzera</a>'}</div>`;
       this.ui.querySelector('[data-a="export"]')!.addEventListener('click', (e) => { e.preventDefault(); this.exportJSON(); });
+      this.ui.querySelector('[data-a="add"]')!.addEventListener('click', (e) => { e.preventDefault(); this.openInventory(); });
+      this.ui.querySelector('[data-a="dup"]')!.addEventListener('click', (e) => { e.preventDefault(); this.duplicate(); });
       this.ui.querySelector('[data-a="reset"]')?.addEventListener('click', (e) => { e.preventDefault(); this.reset(); });
     }
   }
+}
+
+/** a real object (meshes of its own), not an instanced proxy whose meshes are drawn elsewhere */
+export function hasRealMeshes(o: THREE.Object3D): boolean {
+  let real = false;
+  o.traverse((c) => { const m = c as THREE.Mesh; if (m.isMesh && m.visible) real = true; });
+  return real;
+}
+
+/** an exact copy of an object: same geometry, materials, colours and textures
+ * (shared, not reloaded), standing at its own origin like the source */
+export function cloneObject(o: THREE.Object3D): THREE.Object3D {
+  const c = o.clone(true);
+  c.traverse((n) => { delete n.userData.edit; });   // child visibility as the source (LOD levels included)
+  c.visible = true;
+  return c;
 }
 
 const opLabel = (op: Op) => ({ move: 'ha spostato un oggetto', unmove: 'ha rimesso a posto un oggetto', remove: 'ha eliminato un oggetto',

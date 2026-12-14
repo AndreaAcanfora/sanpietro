@@ -321,11 +321,11 @@ export class Terrain {
     try {
       this.crossings = (await fetchJSON<{ crossings: Crossing[] }>(worldUrl(BASE + 'roads.json'), { cache: 'no-cache' })).crossings ?? [];
     } catch { /* no road corrections: fine */ }
-    const farLights = await this.texLoader.loadAsync(BASE + 'far_lights.png').catch(() => this.black);
+    const farLights = await this.texLoader.loadAsync(worldUrl(BASE + 'far_lights.png')).catch(() => this.black);
     const f = this.world.far;
     this.farHeights = await loadHeights('far.bin');
     const geo = gridGeometry(this.farHeights, f.w, f.h, f.step, 1, -6);
-    const tex = await this.texLoader.loadAsync(BASE + 'far.jpg');
+    const tex = await this.texLoader.loadAsync(worldUrl(BASE + 'far.jpg'));
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = this.anisotropy;
     const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 1, metalness: 0 });

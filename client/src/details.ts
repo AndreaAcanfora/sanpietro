@@ -304,6 +304,20 @@ export class Walls {
 // ----------------------------------------------------------------------------- trees
 
 /** Unit tree shapes (height 1, crown radius 1), vertex colour green channel > 0.9 marks the crown. */
+/**
+ * Upload only the instances in use, not the whole capacity buffer (tens of MB a rebuild): at least one slot, so a mesh
+ * that has just emptied still clears its last instance, but never past the buffer. A mesh built with no room at all
+ * (the moored boats are made with an empty list now that the drivable ones replaced them) uploads nothing: asking for
+ * one slot of an empty buffer made WebGL refuse the call every frame ("bufferSubData: srcOffset + length too large").
+ */
+export function uploadInstances(attr: THREE.InstancedBufferAttribute, used: number): void {
+  const n = Math.min(Math.max(used, 1), attr.count);
+  attr.clearUpdateRanges();
+  if (!n) return;
+  attr.addUpdateRange(0, n * attr.itemSize);
+  attr.needsUpdate = true;
+}
+
 function treeGeometry(kind: number, detail: number): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
   const paint = (g: THREE.BufferGeometry, rgb: [number, number, number]) => {
@@ -374,6 +388,11 @@ const TREE_RGB = [[92, 104, 58], [104, 116, 68], [70, 96, 52]];
 
 interface TreeChunk { key: string; n: number; x: Float32Array; z: Float32Array; y: Float32Array; h: Float32Array; r: Float32Array; col: Uint8Array; cls: Uint8Array; rgb: Float32Array; seed: Float32Array }
 
+/** One generated tree/shrub instance, as the object editor sees it: removable
+ * (its key goes in the shared edits' removed list), never placeable. */
+export interface TreeInstance { key: string; cls: number; x: number; y: number; z: number; h: number; r: number }
+export const treeKey = (chunk: string, i: number) => `tree:${chunk}:${i}`;
+
 /**
  * All loaded trees, drawn with one InstancedMesh per class and level of detail; the instance
  * lists are rebuilt around the camera when it has moved enough.
@@ -390,6 +409,9 @@ export class Trees {
   shrubFar = 500;  // shrubs drawn within (m)
   exclusions: { x: number; z: number; r: number }[] = [];
   loadRadius = 1500;
+  /** instances a player removed in the editor, by chunk: skipped when the
+   * instance lists are rebuilt, so instancing (and its cost) is unchanged */
+  private hidden = new Map<string, Set<number>>();
 
   constructor(private index: DetailsIndex) {
     const mat = treeMaterial(this.time);
@@ -441,15 +463,54 @@ export class Trees {
     }
     this.chunks.set(key, t);
     this.dirty = true;
-    if (this.colliders) {
-      const trunks: Circle[] = [];
-      for (let i = 0; i < n; i++) {
-        if (t.h[i] < 3) continue;
-        if (this.exclusions.some((e) => Math.hypot(t.x[i] - e.x, t.z[i] - e.z) < e.r)) continue;
-        trunks.push({ x: t.x[i], z: t.z[i], r: Math.min(0.35, 0.12 + t.h[i] * 0.015), top: t.y[i] + t.h[i] });
-      }
-      this.colliders.set(`tree:${key}`, trunks);
+    this.chunkColliders(t);
+  }
+
+  private chunkColliders(t: TreeChunk) {
+    if (!this.colliders) return;
+    const hid = this.hidden.get(t.key);
+    const trunks: Circle[] = [];
+    for (let i = 0; i < t.n; i++) {
+      if (t.h[i] < 3 || hid?.has(i)) continue;
+      if (this.exclusions.some((e) => Math.hypot(t.x[i] - e.x, t.z[i] - e.z) < e.r)) continue;
+      trunks.push({ x: t.x[i], z: t.z[i], r: Math.min(0.35, 0.12 + t.h[i] * 0.015), top: t.y[i] + t.h[i] });
     }
+    this.colliders.set(`tree:${t.key}`, trunks);
+  }
+
+  /** the editor's removed instances (keys `tree:<chunk>:<i>` from the shared edits) */
+  setHidden(keys: Iterable<string>) {
+    const next = new Map<string, Set<number>>();
+    for (const k of keys) {
+      const m = /^tree:(-?\d+_-?\d+):(\d+)$/.exec(k);
+      if (!m) continue;
+      if (!next.has(m[1])) next.set(m[1], new Set());
+      next.get(m[1])!.add(Number(m[2]));
+    }
+    const sig = (mm: Map<string, Set<number>>) => [...mm].map(([k, v]) => `${k}:${[...v].sort((a, b) => a - b)}`).sort().join('|');
+    if (sig(next) === sig(this.hidden)) return;
+    this.hidden = next;
+    this.dirty = true;
+    for (const t of this.chunks.values()) if (t !== 'loading') this.chunkColliders(t);
+  }
+
+  /** generated trees/shrubs near (x, z), for the editor to pick one to remove:
+   * only loaded chunks are scanned, and only the ones the point can reach */
+  nearby(x: number, z: number, rad: number): TreeInstance[] {
+    const C = this.index.chunk, out: TreeInstance[] = [];
+    for (const t of this.chunks.values()) {
+      if (t === 'loading') continue;
+      const [cx, cy] = t.key.split('_').map(Number);
+      if (x < cx * C - rad || x > (cx + 1) * C + rad || z < -cy * C - C - rad || z > -cy * C + rad) continue;
+      const hid = this.hidden.get(t.key);
+      for (let i = 0; i < t.n; i++) {
+        if (hid?.has(i)) continue;
+        if (Math.abs(t.x[i] - x) > rad || Math.abs(t.z[i] - z) > rad) continue;
+        if (this.exclusions.some((e) => Math.hypot(t.x[i] - e.x, t.z[i] - e.z) < e.r)) continue;
+        out.push({ key: treeKey(t.key, i), cls: t.cls[i], x: t.x[i], y: t.y[i], z: t.z[i], h: t.h[i], r: t.r[i] });
+      }
+    }
+    return out;
   }
 
   setExclusions(ex: { x: number; z: number; r: number }[]) { this.exclusions = ex; this.dirty = true; }
@@ -478,7 +539,9 @@ export class Trees {
       // whole chunk beyond the drawn radius (centre further than far + half the diagonal)
       const [cx, cy] = t.key.split('_').map(Number);
       if (Math.hypot((cx + 0.5) * C - cam.x, -(cy + 0.5) * C - cam.z) > this.far + C * 0.71) continue;
+      const hid = this.hidden.get(t.key);
       for (let i = 0; i < t.n; i++) {
+        if (hid?.has(i)) continue;                 // removed in the editor
         const k = t.cls[i];
         const dx = t.x[i] - cam.x, dz = t.z[i] - cam.z, d2 = dx * dx + dz * dz;
         if (d2 > (k === 0 ? shrub2 : far2)) continue;
@@ -507,15 +570,8 @@ export class Trees {
     for (let k = 0; k < 3; k++) for (let lod = 0; lod < 2; lod++) {
       const m = this.meshes[k][lod];
       m.count = counts[k][lod];
-      // upload only the instances in use, not the whole capacity buffer (tens of MB a rebuild)
-      m.instanceMatrix.clearUpdateRanges();
-      m.instanceMatrix.addUpdateRange(0, Math.max(m.count, 1) * 16);
-      m.instanceMatrix.needsUpdate = true;
-      if (m.instanceColor) {
-        m.instanceColor.clearUpdateRanges();
-        m.instanceColor.addUpdateRange(0, Math.max(m.count, 1) * 3);
-        m.instanceColor.needsUpdate = true;
-      }
+      uploadInstances(m.instanceMatrix, m.count);
+      if (m.instanceColor) uploadInstances(m.instanceColor, m.count);
     }
   }
 
@@ -621,15 +677,7 @@ export class Boats {
     }
     this.hulls.count = i;
     this.masts.count = j;
-    for (const m of [this.hulls, this.masts]) {
-      m.instanceMatrix.clearUpdateRanges();
-      m.instanceMatrix.addUpdateRange(0, Math.max(m.count, 1) * 16);
-      m.instanceMatrix.needsUpdate = true;
-    }
-    if (this.hulls.instanceColor) {
-      this.hulls.instanceColor.clearUpdateRanges();
-      this.hulls.instanceColor.addUpdateRange(0, Math.max(this.hulls.count, 1) * 3);
-      this.hulls.instanceColor.needsUpdate = true;
-    }
+    for (const m of [this.hulls, this.masts]) uploadInstances(m.instanceMatrix, m.count);
+    if (this.hulls.instanceColor) uploadInstances(this.hulls.instanceColor, this.hulls.count);
   }
 }

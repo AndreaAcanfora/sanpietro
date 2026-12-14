@@ -3,6 +3,8 @@
  * so it shows before the game code loads), changing every EVERY ms with a cross-fade and a slow zoom and drift
  * (CSS "Ken Burns"); "Caricamento…" with the current step at the bottom. Add images to IMAGES (and index.html).
  */
+import { worldUrl } from './version';
+
 export const IMAGES = ['loading/sanpietro-1.jpg', 'loading/sanpietro-2.jpg', 'loading/sanpietro-3.jpg', 'loading/sanpietro-4.jpg'];
 const EVERY = 6000;   // ms per image
 
@@ -18,7 +20,7 @@ export function loadingScreen() {
     if (i === 0 && order.length > 2) order.sort(() => Math.random() - 0.5);
     const img = document.createElement('img');
     img.className = `kb${Math.floor(Math.random() * 4)}`;
-    img.src = `${import.meta.env.BASE_URL}${order[i]}`;
+    img.src = worldUrl(`${import.meta.env.BASE_URL}${order[i]}`);
     img.onload = () => {
       box.insertBefore(img, box.querySelector('.bottom'));
       requestAnimationFrame(() => img.classList.add('shown'));

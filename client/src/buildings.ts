@@ -21,7 +21,7 @@ let plasterTex: THREE.Texture | undefined;
 /** Pebble-dash plaster (owner's photo IMG_4160), greyscale, 0.6 m tile: half of the buildings use it. */
 function plaster(): THREE.Texture {
   if (!plasterTex) {
-    plasterTex = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/intonaco.jpg`);
+    plasterTex = new THREE.TextureLoader().load(worldUrl(`${import.meta.env.BASE_URL}textures/intonaco.jpg`));
     plasterTex.wrapS = plasterTex.wrapT = THREE.RepeatWrapping;
     plasterTex.colorSpace = THREE.NoColorSpace;
     plasterTex.anisotropy = 8;
@@ -221,7 +221,14 @@ export function hideTriangles(geometry: THREE.BufferGeometry, offsetX: number, o
     // south of the Via Garibaldi bar shares the party wall, so its roof and
     // wall triangles touch the ring and the whole body vanished, leaving
     // floating balconies (owner photo 2026-12-14). Touching is not replaced.
-    const hit = inHide(cx / 3, cz / 3, boxes) || hideAreaFraction(pts, boxes) > 0.5;
+    // But a triangle with every vertex inside the rings is wholly the
+    // replaced building, even when its centroid falls in the diagonal gap
+    // between the tiled hide boxes: the bar's north wall is one long
+    // generated triangle whose ends sit in different boxes, and it stayed
+    // as a beige diagonal strip across the salmon wall (owner photo
+    // 2026-12-14). A neighbour only ever has some vertices inside.
+    const hit = inHide(cx / 3, cz / 3, boxes) || hideAreaFraction(pts, boxes) > 0.5
+      || pts.every(([x, z]) => inHide(x, z, boxes));
     if (hit) dropped++;
     else kept.push(at(t), at(t + 1), at(t + 2));
   }

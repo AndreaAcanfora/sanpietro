@@ -26,7 +26,7 @@ def test_bar_sud_builds_and_validates(tmp_path, monkeypatch):
     import trimesh
     scene = trimesh.load(glb)
     materials = {g.visual.material.name for g in scene.geometry.values()}
-    assert {"sud_facade", "sud_frame", "sud_louvre", "sud_screen", "sud_menu"} <= materials
+    assert {"sud_facade", "sud_frame", "sud_louvre", "sud_screen", "sud_menu", "sud_ground"} <= materials
 
 
 def test_bar_sud_layout():
@@ -53,6 +53,17 @@ def test_bar_sud_layout():
     assert bar_sud.FPERG_X[0] > -59.0
     # second front tendone smaller, closer to the other, off the planter
     south, north = bar_sud.TENDONI[1], bar_sud.TENDONI[2]
+    # owner correction 2026-12-14: the north front tendone is closed on
+    # its north SHORT end only; the small centre panel by the lamp gap
+    # was removed at his request, long sides unchanged
+    assert bar_sud.CLOSED_NORTH_END == ("front_north",)
+    assert not hasattr(bar_sud, "CLOSED_SHORT_ENDS")
+    # owner correction later 2026-12-14: the south tendone is closed on
+    # its south short end, in front of the oval flower bed, and the bed
+    # (aiuola_porto) is moved 1 m south so it no longer overlaps it
+    assert bar_sud.CLOSED_SOUTH_END == ("front_south",)
+    bed = json.loads((ROOT / "assets" / "models" / "aiuola_porto" / "model.json").read_text())
+    assert bed["z"] == -657.5  # was -658.5, overlapping the south tendone
     assert south[2] - south[1] < north[2] - north[1]
     assert 0.8 < north[1] - south[2] <= 1.2  # lamp gap preserved
     for tx, tz in bar_sud.TABLES_GREY + bar_sud.TABLES_ROUND:
@@ -60,6 +71,14 @@ def test_bar_sud_layout():
         assert bar_sud.ATT_X[0] < tx < bar_sud.ATT_X[1]
     # owner 2026-12-14: left/south wall is a party wall, attached neighbour,
     # that facade is not visible; right/north facade is the one to fix
+    # owner photos 2026-12-14: right wall, two first-floor balconies the
+    # first much larger, no window at the start (corner lantern only),
+    # two ground doors
+    assert len(bar_sud.RIGHT_BALCONIES) == 2
+    assert bar_sud.RIGHT_BALCONIES[0][1] > 1.8 * bar_sud.RIGHT_BALCONIES[1][1]
+    assert bar_sud.RIGHT_BALCONIES[0][0] - bar_sud.RIGHT_BALCONIES[0][1] / 2 > 9.0
+    assert len(bar_sud.RIGHT_DOORS) == 2
+    assert bar_sud.RIGHT_CORNER_LAMP_D < 3.0
     assert bar_sud.PARTY_EDGE == (bar_sud.FOOT[7], bar_sud.FOOT[0])
     assert len(bar_sud.BAYS_X) == 4
     assert len(bar_sud.FLOORS) == 2
@@ -96,4 +115,4 @@ def test_bar_sud_furniture_is_editable(tmp_path, monkeypatch):
         assert name in roots
     # furniture colliders are the editor's now: only the building footprint
     # and the tendoni structures remain in the model collide list
-    assert len(bar_sud.COLLIDE) <= 20  # building + tendoni posts/screens only
+    assert len(bar_sud.COLLIDE) <= 23  # building + tendoni posts/screens only
