@@ -1,4 +1,4 @@
-import { existsSync, writeFileSync } from 'fs';
+import { existsSync, readFileSync, writeFileSync } from 'fs';
 import { resolve } from 'path';
 import { defineConfig, type Plugin } from 'vite';
 
@@ -6,16 +6,24 @@ import { defineConfig, type Plugin } from 'vite';
 // characters are published at 105k. Simplify it into dist at build time (the same ratio and
 // error as scripts/optimize_glb.py's desktop command) so the served game gets the lighter
 // character without committing a binary or touching the Pages workflow.
-/** done when the desktop character in dist is simplified (fileHashes fingerprints the published bytes) */
+/** done when the characters in dist are final (fileHashes fingerprints the published bytes) */
 let simplified: Promise<void> = Promise.resolve();
 function desktopCharacter(): Plugin {
   let outDir = '';
   const simplify = async () => {
     const served = resolve(outDir, 'characters/player_hd.glb');
-    if (!existsSync(served)) return;
+    if (existsSync(served)) {
+      // @ts-expect-error plain .mjs helper at the repository root, no types
+      const { simplifyGlb } = await import('../scripts/simplify_glb.mjs');
+      writeFileSync(served, await simplifyGlb(served, 0.35, 0.005));
+    }
+    // then the characters' normal and metal/roughness maps as KTX2, their meshes and clips untouched
+    // (scripts/ktx2_textures.mjs): a character's textures take about 8 MB of video memory instead of 17 (the
+    // desktop one's, 2048 px, 34 instead of 67), for the same download. Without the native gltfpack they stay JPEG
     // @ts-expect-error plain .mjs helper at the repository root, no types
-    const { simplifyGlb } = await import('../scripts/simplify_glb.mjs');
-    writeFileSync(served, await simplifyGlb(served, 0.35, 0.005));
+    const { ktx2Dirs } = await import('../scripts/ktx2_textures.mjs');
+    const r = await ktx2Dirs([resolve(outDir, 'characters')]);
+    if (r.n) console.log(`characters: KTX2 textures in ${r.n} GLBs, ${(r.before / 1e6).toFixed(1)} MB -> ${(r.after / 1e6).toFixed(1)} MB`);
   };
   return {
     name: 'desktop-character-105k',
@@ -40,6 +48,16 @@ function compressedModels(): Plugin {
     if (r.n) console.log(`meshopt: ${r.n} GLBs (${r.ktx2} with KTX2 textures${r.native ? '' : ', no native gltfpack'}), ` +
       `${(r.before / 1e6).toFixed(1)} MB -> ${(r.after / 1e6).toFixed(1)} MB`);
     if (r.kept.length) console.log(`meshopt: left as they were: ${r.kept.join(', ')}`);
+    // the island seen from afar (src/terrain.ts farPicture) and the two big paving photos (src/props.ts photoUniform)
+    // also as KTX2: 3-6 MB each on the card instead of 22
+    // @ts-expect-error plain .mjs helper at the repository root, no types
+    const { ktx2Image } = await import('../scripts/ktx2_textures.mjs');
+    for (const jpeg of ['world/far.jpg', 'textures/porfido.jpg', 'textures/graniglia.jpg']) {
+      const from = resolve(outDir, jpeg);
+      if (!existsSync(from)) continue;
+      const k = await ktx2Image(readFileSync(from), 'image/jpeg').catch(() => undefined);
+      if (k) { writeFileSync(from.replace(/\.jpg$/, '.ktx2'), k); console.log(`${jpeg.replace(/\.jpg$/, '.ktx2')}: ${(k.length / 1e6).toFixed(2)} MB`); }
+    }
   };
   return {
     name: 'compressed-models',
@@ -52,7 +70,8 @@ function compressedModels(): Plugin {
 // The fingerprint of every published file of the world, the characters, the textures, the boats, the weapons and the
 // loading screen, in dist/hashes.json (scripts/file_hashes.mjs): the game asks for each file by it (src/version.ts
 // worldUrl) and its service worker (public/sw.js) keeps it, so after a deploy a returning player downloads only the
-// files that changed. Written after the models are compressed and the character simplified: their published bytes.
+// files that changed. Written after the models and pictures are compressed and the characters made final: their
+// published bytes (the KTX2 copies included).
 function fileHashes(): Plugin {
   let outDir = '';
   return {

@@ -147,8 +147,12 @@ const OUTSIDE = new Set(['antifoul', 'hullBlue', 'funnelBlue', 'white', 'rail', 
 export function shipMesh(ship: Ship): THREE.Group {
   const mats = materials();
   const group = ship.geom!.build(mats, (k) => ({ cast: OUTSIDE.has(k), receive: true }));
+  // one picture per kind of decal, shared by its copies (the name on both sides, the logo on both funnel faces):
+  // the 2048 px Delcomar script alone is 5 MB on the card for each copy
+  const maps = new Map<string, THREE.Texture | null>();
   for (const d of ship.decals) {
-    const map = lettering(d.key);
+    if (!maps.has(d.key)) maps.set(d.key, lettering(d.key));
+    const map = maps.get(d.key)!;
     if (!map) continue;
     const [a, b, c, e] = d.corners;
     const geo = new THREE.BufferGeometry();

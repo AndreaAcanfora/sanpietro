@@ -26,7 +26,7 @@ const KTX2 = ['-tc', '-tj', '1'];
 
 /** the native gltfpack, when there is one (GLTFPACK, or on the PATH): not the npm one in node_modules/.bin, which npx
  * and npm scripts put first on the PATH and which cannot encode KTX2 */
-function nativeGltfpack() {
+export function nativeGltfpack() {
   const onPath = (process.env.PATH ?? '').split(delimiter).filter((d) => d && !d.includes('node_modules'))
     .map((d) => join(d, 'gltfpack')).filter((f) => existsSync(f));
   for (const bin of [process.env.GLTFPACK, ...onPath].filter(Boolean)) {

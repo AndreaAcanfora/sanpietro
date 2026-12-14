@@ -269,16 +269,13 @@ export class Gozzo implements DrivableBoat {
 /** External GLB boats (runtime-loaded; binary GLBs cannot go through the snapshot push).
  *  Fishing trawler, sailboat and speedboat by vinish.dev, CC BY 4.0 (https://vinish.dev/free-3d-models/);
  *  centre-console fishing boat CC0 via 3dassets.dev. Deck/colliders/gangway are ours, like the gozzo. */
-export class ExternalBoat implements DrivableBoat {
-  group=new THREE.Group(); floors:Surface[]=[]; walls:Segment[]=[]; circles:Circle[]=[];
-  home:{x:number;z:number;yaw:number}; passerella:Passerella;
-  constructor(public name:string, public at:{x:number;z:number;yaw:number}, url:string,
-              public len:number, public beam:number, public deckY:number, waterline:number, quay = 1.45) {
-    this.home={...at};
-    this.group.position.set(at.x,0,at.z); this.group.rotation.y=at.yaw; this.group.name=name;
-    // the passerella, hinged on the stern's edge
-    this.passerella=new Passerella(this.group,deckY+0.03,len/2-0.3,quay);
-    fetchBuffer(worldUrl(import.meta.env.BASE_URL + url)).then(async(buf)=>{ const txt=new TextDecoder().decode(buf);
+/** a boat model from its .glb.b64, scaled to its length, centred, at its waterline and merged: loaded once per kind */
+const boatModels = new Map<string, Promise<THREE.Object3D>>();
+function boatModel(url:string, len:number, waterline:number): Promise<THREE.Object3D> {
+  const key=`${url}|${len}|${waterline}`;
+  let p=boatModels.get(key);
+  if(!p){
+    p=fetchBuffer(worldUrl(import.meta.env.BASE_URL + url)).then(async(buf)=>{ const txt=new TextDecoder().decode(buf);
       const bin=atob(txt.trim()); const bytes=new Uint8Array(bin.length);
       for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
       const g=await gltfLoader().parseAsync(bytes.buffer,'');
@@ -288,8 +285,27 @@ export class ExternalBoat implements DrivableBoat {
       inner.position.set(-c.x,-waterline,-c.z); inner.rotation.y=Math.PI; // bow (+z in the file) to -z
       inner.traverse((o)=>{ if(o instanceof THREE.Mesh){o.castShadow=true;o.receiveShadow=true;} });
       mergeByMaterial(inner, { dedupe: true });             // a draw call per material, not per part (merge.ts)
-      this.group.add(inner);
-    }).catch(()=>{ /* offline: deck/colliders still work */ });
+      return inner;
+    });
+    p.catch(()=>boatModels.delete(key));                    // a failed load is tried again by the next boat
+    boatModels.set(key,p);
+  }
+  return p;
+}
+
+export class ExternalBoat implements DrivableBoat {
+  group=new THREE.Group(); floors:Surface[]=[]; walls:Segment[]=[]; circles:Circle[]=[];
+  home:{x:number;z:number;yaw:number}; passerella:Passerella;
+  constructor(public name:string, public at:{x:number;z:number;yaw:number}, url:string,
+              public len:number, public beam:number, public deckY:number, waterline:number, quay = 1.45) {
+    this.home={...at};
+    this.group.position.set(at.x,0,at.z); this.group.rotation.y=at.yaw; this.group.name=name;
+    // the passerella, hinged on the stern's edge
+    this.passerella=new Passerella(this.group,deckY+0.03,len/2-0.3,quay);
+    // the boats of a kind share one model: its geometry and pictures once in memory and on the card, however many lie
+    // at the quays (two sailboats, two speedboats, two trawlers: each used to load and decode its own copy)
+    boatModel(url,len,waterline).then((model)=>{ this.group.add(model.clone()); })
+      .catch(()=>{ /* offline: deck/colliders still work */ });
     this.refresh();
   }
   helm:[number,number]=[0.4,0.6];
