@@ -10,20 +10,32 @@ const store = () => {
 };
 
 describe('first flight mission (#270)', () => {
-  it('route: statue → Piazza Pegli → walls → statue, with intermediate rings', () => {
-    expect(FLY_RINGS.length).toBeGreaterThanOrEqual(8);
+  it('route: statue → Piazza Pegli → elementary school and walls → lungomare → statue', () => {
+    expect(FLY_RINGS.length).toBeGreaterThanOrEqual(13);
     expect(FLY_RINGS[0].name).toContain('statua');
     expect(FLY_RINGS.at(-1)!.name).toContain('statua');
-    expect(FLY_RINGS.some((r) => r.name === 'Piazza Pegli')).toBe(true);
-    expect(FLY_RINGS.some((r) => r.name === 'le mura')).toBe(true);
-    // no jump is a leap in the void, and the whole loop fits the 2 minutes at fly speed (40 m/s)
+    const at = (name: string) => FLY_RINGS.findIndex((r) => r.name === name);
+    // after Piazza Pegli the loop goes to the elementary school and the walls, then
+    // down the lungomare and back to the statue (owner, 2026-12-15)
+    expect(at('Piazza Pegli')).toBeGreaterThan(0);
+    expect(at('le scuole elementari')).toBeGreaterThan(at('Piazza Pegli'));
+    expect(at('le mura')).toBeGreaterThan(at('Piazza Pegli'));
+    expect(at('il lungomare')).toBeGreaterThan(at('le scuole elementari'));
+    expect(at('il lungomare')).toBeLessThan(FLY_RINGS.length - 1);
+    // the school ring is over the Scuola Primaria footprint along the Castello walls
+    const school = FLY_RINGS[at('le scuole elementari')];
+    expect(school.x).toBeGreaterThan(3237); expect(school.x).toBeLessThan(3315);
+    expect(school.z).toBeGreaterThan(-963); expect(school.z).toBeLessThan(-881);
+    // no jump is a leap in the void, and the longer loop (~1.43 km) still fits the
+    // 2 minutes from the first ring even at half the normal fly speed (40 m/s)
     let total = 0;
     for (let i = 1; i < FLY_RINGS.length; i++) {
       const d = Math.hypot(FLY_RINGS[i].x - FLY_RINGS[i - 1].x, FLY_RINGS[i].z - FLY_RINGS[i - 1].z);
       expect(d).toBeLessThan(180);
       total += d;
     }
-    expect(total / 40).toBeLessThan(FLY_TIME / 2);
+    expect(total).toBeGreaterThan(1300);          // longer than the first 0.69 km loop
+    expect(total / 20).toBeLessThan(FLY_TIME);    // ~72 s at half speed, turns included in the margin
     expect(FLY_RINGS.every((r) => r.alt >= 35)).toBe(true);   // clear of the roofs
   });
 
