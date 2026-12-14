@@ -895,11 +895,13 @@ async function main() {
   { const c = Math.cos(-0.72), sn = Math.sin(-0.72), h = 3.8;
     const ring = [[-h,-h],[h,-h],[h,h],[-h,h]].map(([dx, dz]) => [3796 + dx * c - dz * sn, -835 + dx * sn + dz * c] as [number, number]);
     terrain.decks.set('eliporto-emergenza', [{ ring, y: 2.4 }]); }   // deck inside the ~8 m paved dam arm
-  // SUP activity at Spiaggia Guidi (sup.ts): boards on the shore, F takes one,
-  // right-hand button strokes, turn buttons steer, F gets off
+  // SUP activity at Spiaggia Guidi (sup.ts): boards on the shore, F takes one or joins
+  // in two, big right-hand button strokes, left arrows steer, sit/lie smaller on the right
   sup = new SupGuidi({ player, character, camera, scene, touch,
     heightAt: (x, z) => terrain.heightAt(x, z), seaAt: (x, z) => water.heightAt(x, z),
-    blocked: () => editor.active || !menu.hidden || !!editor.carryInfo() || bigmap.isOpen || driving.busy || !!heli?.busy || gunplay.dead });
+    blocked: () => editor.active || !menu.hidden || !!editor.carryInfo() || bigmap.isOpen || driving.busy || !!heli?.busy || gunplay.dead,
+    net: sync ? { id: () => sync.id || undefined, connected: () => sync.connected, send: (m) => sync.sup(m) } : undefined });
+  if (sync) sync.onSup = (m) => sup?.netMsg(m);
   // Via Caprera 51a: F by the doors enters Danilo's room, F by its door leaves (interior.ts)
   const interior = new CapreraInterior({ player, models: community, scene, touch, terrain, character,
     outside: () => [terrain.group, buildings, walls.group, trees.group, heroes.group, propInstances.group, islandLamps.group, fleet.group] });
@@ -1584,7 +1586,7 @@ async function main() {
         h: +(third || emote ? character.heading : player.yaw).toFixed(3), s: +character.moveSpeed.toFixed(2), fly: player.fly, carry: editor.carryInfo(),
         v: !!voice?.enabled, c: wornId, m: player.fly ? undefined : player.mode,
         a: gunplay.stance ? 1 : undefined, p: gunplay.stance || emote?.id === EMOTES.point ? +player.pitch.toFixed(2) : undefined,
-        car: driving.pose(), heli: !!heli?.flying, e: emote?.id, q: emote?.seq, peace: peaceful || undefined,
+        car: driving.pose(), heli: !!heli?.flying, sup: sup?.poseInfo(), e: emote?.id, q: emote?.seq, peace: peaceful || undefined,
         w: gunplay.weapon === 'smg' ? 'smg' as const : undefined };
       const k = JSON.stringify(p);
       if (k !== lastPose) { lastPose = k; const wire = { ...p, ts: Math.round(performance.now()) }; sync.pose(wire); voice?.sendPose(wire); }

@@ -399,6 +399,16 @@ export class RemotePlayers {
         if (r.anim) { r.anim.setEmote(null); r.anim.combat.gun=false; r.anim.car={clip:'car_sit',t:0.15}; r.anim.hands=null; r.anim.update(dt,0,Mode.Ground,0); }
         r.gun.visible=false; r.smg.group.visible=false; continue;
       }
+      if (p.sup) { // on a SUP board at Guidi (sup.ts): body on the deck at their slot, pose from the pose
+        r.root.position.set(r.cur.x, r.cur.y, r.cur.z);
+        if (r.model) r.model.rotation.set(0, r.cur.h + Math.PI, 0, 'YXZ');
+        const labelY = p.sup.pose === 2 ? 0.85 : p.sup.pose === 1 ? 1.45 : 2.05;
+        r.label.position.y = labelY; r.bar.position.y = labelY - 0.22; r.bar.visible = !r.dead && !p.peace;
+        if (r.anim) { r.anim.setEmote(null); r.anim.combat.gun = false;
+          r.anim.car = { clip: p.sup.pose === 2 ? 'sup_lie' : p.sup.pose === 1 ? 'sup_sit' : 'sup_stand', t: p.sup.phase };
+          r.anim.hands = null; r.anim.update(dt, 0, Mode.Ground, 0); }
+        r.gun.visible = false; r.smg.group.visible = false; continue;
+      }
       if (r.model && r.model.position.lengthSq() > 0) r.model.position.set(0, 0, 0);
       if (r.anim?.car) { r.anim.car = null; r.anim.hands = null; }
       // older clients send no mode: on the ground, or in the air when flying

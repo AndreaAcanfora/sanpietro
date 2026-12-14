@@ -1,4 +1,5 @@
 import type { CarPose } from './car/steal';
+import type { SupPoseInfo } from './supsave';
 
 /**
  * Poses in binary (the game and the server, server/src/index.ts): a pose is sent 15 times a second by every
@@ -18,9 +19,11 @@ export interface WirePose {
   car?: CarPose; ride?: { id: string; seat: number }; e?: number; q?: number; peace?: boolean; ts?: number;
   /** the submachine gun out instead of the pistol (combat.ts) */
   w?: string;
+  /** on a SUP board at Guidi (sup.ts): board, slot, pose, stroke phase/side */
+  sup?: SupPoseInfo;
 }
 
-const F = { fly: 1, v: 2, a: 4, peace: 8, m: 16, p: 32, e: 64, c: 128, carry: 256, car: 512, ride: 1024, w: 2048, heli: 4096, br: 8192 } as const;
+const F = { fly: 1, v: 2, a: 4, peace: 8, m: 16, p: 32, e: 64, c: 128, carry: 256, car: 512, ride: 1024, w: 2048, heli: 4096, br: 8192, sup: 16384 } as const;
 
 const enc = new TextEncoder(), dec = new TextDecoder();
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -74,7 +77,7 @@ export function encodePose(p: WirePose, id?: string): ArrayBuffer {
   const has = (v: unknown) => v !== undefined && v !== null;
   const flags = (p.fly ? F.fly : 0) | (p.v ? F.v : 0) | (p.a === 1 ? F.a : 0) | (p.peace ? F.peace : 0) | (has(p.m) ? F.m : 0)
     | (has(p.p) ? F.p : 0) | (has(p.e) ? F.e : 0) | (p.c ? F.c : 0) | (p.carry ? F.carry : 0) | (p.car ? F.car : 0) | (p.ride ? F.ride : 0)
-    | (p.w === 'smg' ? F.w : 0) | (p.heli ? F.heli : 0) | (p.car && (p.car.br & ~3) ? F.br : 0);   // broken panes past the front side windows
+    | (p.w === 'smg' ? F.w : 0) | (p.heli ? F.heli : 0) | (p.car && (p.car.br & ~3) ? F.br : 0) | (p.sup ? F.sup : 0);   // broken panes past the front side windows
   w.u16(flags);
   if (flags & F.m) w.u8(p.m!);
   if (flags & F.p) w.i16(p.p! * 10000);
@@ -98,6 +101,7 @@ export function encodePose(p: WirePose, id?: string): ArrayBuffer {
   }
   if (p.ride) { w.str(p.ride.id); w.u8(p.ride.seat); }
   if (flags & F.br) w.u8(p.car!.br & 63);   // last, so an older game reading the pose just ignores it
+  if (p.sup) { w.u8(p.sup.b); w.u8(p.sup.slot); w.u8(p.sup.pose); w.u8(p.sup.phase * 100); w.u8(p.sup.side === 1 ? 1 : 0); }
   return w.done();
 }
 
@@ -139,6 +143,8 @@ export function decodePose(buf: ArrayBuffer, withId: boolean): (Record<string, u
     }
     if (flags & F.ride) out.ride = { id: r.str(), seat: r.u8() };
     if ((flags & F.br) && out.car) (out.car as CarPose).br = r.u8() & 63;
+  if (flags & F.sup) { const b = r.u8(), slot = r.u8(), pose = r.u8(), phase = r.u8(), side = r.u8();
+    out.sup = { b, slot, pose, phase: phase / 100, side: side ? 1 : -1 }; }
     return out;
   } catch {
     return undefined;

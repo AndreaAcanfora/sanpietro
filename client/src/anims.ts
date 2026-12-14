@@ -375,8 +375,9 @@ export const CAR_CLIPS = { car_smash: 1.1, car_open: 0.9, car_enter: 1.3, car_si
   car_smash_r: 1.1, car_open_r: 0.9, car_enter_r: 1.3, car_sit_r: 1, car_close_r: 0.7,
   // two-wheelers (car/steal.ts): off the stand, on, the key, riding; a scooter's and a motorcycle's
   bike_unstand: 1.3, scooter_mount: 1.3, scooter_key: 0.9, scooter_ride: 1, moto_mount: 1.3, moto_key: 0.9, moto_ride: 1,
-  // stand-up paddleboard at Spiaggia Guidi (sup.ts sets the time from the stroke phase)
-  sup_stand: 1 } as const;
+  // stand-up paddleboard at Spiaggia Guidi (sup.ts sets the time from the stroke phase;
+  // seated paddling and lying on the deck, no paddling, are the same phase clock)
+  sup_stand: 1, sup_sit: 1, sup_lie: 1 } as const;
 export type CarClip = keyof typeof CAR_CLIPS;
 /** the strike of the elbow on the window, s into car_smash */
 export const SMASH_AT = 0.45;
@@ -571,12 +572,46 @@ export function supClips(rest: Map<string, Rest>, A: number): THREE.AnimationCli
     LeftForeArm: [['x', -34]], RightForeArm: [['x', -34]],
     LeftHand: [['x', -10]], RightHand: [['x', -10]],
   });
+  // seated on the deck, legs stretched forward along the board, paddling from the seat:
+  // hips down on the pad, torso leaning into the stroke like standing, hands IK'd to the paddle
+  const sit = (lean: number, twist: number): Pose => ({
+    Hips: [['x', -10]], Spine01: [['x', lean * 0.6], ['y', twist]], Spine02: [['x', lean], ['y', twist * 1.4]],
+    neck: [['x', -lean * 0.5]], Head: [['x', -lean * 0.35]],
+    LeftUpLeg: [['x', -82], ['z', 7]], RightUpLeg: [['x', -82], ['z', -7]],
+    LeftLeg: [['x', 10]], RightLeg: [['x', 10]],
+    LeftFoot: [['x', -18]], RightFoot: [['x', -18]],
+    LeftArm: [['z', -A + 18], ['x', -52]], RightArm: [['z', A - 18], ['x', -52]],
+    LeftForeArm: [['x', -34]], RightForeArm: [['x', -34]],
+    LeftHand: [['x', -10]], RightHand: [['x', -10]],
+  });
+  // lying on the back on the deck, sunbathing: back flat, legs stretched to the nose,
+  // hands behind the head; no paddling in this pose (sup.ts disables the stroke)
+  const lie: Pose = {
+    Hips: [['x', -88]], Spine01: [['x', -2]], Spine02: [['x', -2]],
+    neck: [['x', 8]], Head: [['x', 6]],
+    LeftUpLeg: [['x', 4], ['z', 5]], RightUpLeg: [['x', 4], ['z', -5]],
+    LeftLeg: [['x', 6]], RightLeg: [['x', 6]],
+    LeftFoot: [['x', 24]], RightFoot: [['x', 24]],
+    LeftArm: [['z', -A + 6], ['x', -148]], RightArm: [['z', A - 6], ['x', -148]],
+    LeftForeArm: [['x', -118]], RightForeArm: [['x', -118]],
+    LeftHand: [['x', -16]], RightHand: [['x', -16]],
+  };
   return [buildClip(rest, 'sup_stand', [
     { t: 0, pose: stand(15, 7), hips: [0, -0.075, 0] },
     { t: 0.45, pose: stand(9, 2), hips: [0, -0.06, 0] },
     { t: 0.78, pose: stand(5, -3), hips: [0, -0.045, 0] },
     { t: 1, pose: stand(11, 4), hips: [0, -0.065, 0] },
-  ], CAR_CLIPS.sup_stand)];
+  ], CAR_CLIPS.sup_stand),
+  buildClip(rest, 'sup_sit', [
+    { t: 0, pose: sit(16, 7), hips: [0, -0.80, 0.10] },
+    { t: 0.45, pose: sit(10, 2), hips: [0, -0.80, 0.10] },
+    { t: 0.78, pose: sit(6, -3), hips: [0, -0.79, 0.10] },
+    { t: 1, pose: sit(12, 4), hips: [0, -0.80, 0.10] },
+  ], CAR_CLIPS.sup_sit),
+  buildClip(rest, 'sup_lie', [
+    { t: 0, pose: lie, hips: [0, -0.84, 0.06] },
+    { t: 1, pose: lie, hips: [0, -0.84, 0.06] },
+  ], CAR_CLIPS.sup_lie)];
 }
 
 /** a pose's mirror image across the body's middle (x -> -x): left and right swapped, the turns about y and z
