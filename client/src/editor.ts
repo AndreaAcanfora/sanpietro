@@ -683,6 +683,23 @@ export class Editor {
     const q = this.snap(this.placing!.asset, { x: g.x, y: g.y, z: g.z, yaw: this.anchor().heading + this.carryYaw });
     this.commit({ k: 'add', a: { id, asset: this.placing!.asset, ...q } });
   }
+  /** place a library object at a world point (the Muse NPC's "metti una panchina qui") */
+  placeAt(asset: string, x: number, z: number, yaw: number) {
+    const id = `new:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    this.commit({ k: 'add', a: { id, asset, x, y: this.ground.heightAt(x, z), z, yaw } });
+  }
+  /** remove the nearest editable object to a point (Muse, admin only in main.ts); its label, or null */
+  removeNearest(x: number, z: number, r = 4): string | null {
+    let best: Item | undefined, bd = r;
+    for (const it of this.items.values()) {
+      if (this.edits.removed.includes(it.key) && !it.added) continue;
+      const p = this.pose(it), d = Math.hypot(p.x - x, p.z - z);
+      if (d < bd) { bd = d; best = it; }
+    }
+    if (!best) return null;
+    this.commit({ k: 'remove', key: best.key });
+    return labelOf(best.asset);
+  }
   undoLast() {
     const ops = this.undo.pop();
     if (!ops) return;

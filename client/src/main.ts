@@ -27,7 +27,8 @@ import { BigMap } from './bigmap';
 import { Editor, LampLights } from './editor';
 import { peerPose, storeAdminKey, Sync } from './sync';
 import { RemotePlayers } from './players';
-import { Npcs } from './npc';
+import { MuseNpc, Npcs } from './npc';
+import { addressedToMuse, MUSE_PLACES, museReply, parseMuseCommand, type MuseCommand } from './musenpc';
 import { RaceMission } from './mission';
 import { bugPanel } from './bugreport';
 import { Chat } from './chat';
@@ -454,15 +455,11 @@ async function main() {
   };
   wear();
   $('credits').textContent += ' · Characters: Grab3D (CC0)';
-  // what is visible from the start point first; the rest streams in while playing (frame loop). The start waits for
-  // the hero areas and models within START_REACH m only: those further off (up to 420-450 m, drawn from their distant
-  // copies or small on screen) follow a moment later, while the start screen is up. With the walls, hero areas and
-  // buildings also compressed (vite.config.ts), a first visit at Piazza Pegli shows the island after 26 MB instead of 52
+  // what is visible from the start point first; the rest streams in while playing (frame loop)
   loading.step('Edifici, piazze e personaggi intorno a te');
   const groundAt = () => player.pos.y - terrain.heightAt(player.pos.x, player.pos.z);
-  const START_REACH = 200;
   await Promise.all([buildingStream.update(player.pos.x, player.pos.z, groundAt()),
-    heroes.update(player.pos.x, player.pos.z, camera, START_REACH), community.update(player.pos.x, player.pos.z, START_REACH)]);
+    heroes.update(player.pos.x, player.pos.z, camera), community.update(player.pos.x, player.pos.z)]);
 
   // HUD, places menu
   const hud = $('hud');
@@ -758,6 +755,28 @@ async function main() {
   // the NPCs (npc.ts): Paolino in front of the ferry, the same for everybody; solid, like a person standing there
   const npcs = new Npcs(ferry, (x, z) => terrain.heightAt(x, z));
   scene.add(npcs.group);
+  // Muse, the free mixed NPC (musenpc.ts): strolls while somebody is online, obeys chat
+  // commands at once, and forwards what it cannot parse to the server inbox for Andrea's Muse
+  const muse = new MuseNpc((x, z) => terrain.heightAt(x, z));
+  scene.add(muse.root);
+  const museDo = (cmd: MuseCommand, me: { x: number; z: number }, name: string, mine: boolean) => {
+    if (cmd.k === 'remove' && mine && !sync?.admin) { chat?.add('Le rimozioni le faccio solo per Andrea e i collaboratori.', 'Lisanna'); return; }
+    muse.command(cmd, me);
+    if (!mine) return;
+    if (cmd.k === 'place') editor.placeAt(cmd.asset, me.x + 1.8, me.z + 1.8, muse.brain.heading);
+    if (cmd.k === 'remove') {
+      const gone = editor.removeNearest(me.x, me.z, 5);
+      chat?.add(gone ? `Rimosso: ${gone}.` : 'Non trovo niente da rimuovere qui vicino.', 'Lisanna');
+      return;
+    }
+    chat?.add(museReply(cmd, name), 'Lisanna');
+    if (cmd.k === 'unknown' && syncUrl && syncUrl !== 'off') {
+      void fetch(`${httpBase(syncUrl)}/muse-inbox${roomChoice ? `?room=${roomChoice}` : ''}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, text: cmd.text, x: me.x, z: me.z }),
+      }).catch(() => { /* old server without the inbox: the chat line itself is the record */ });
+    }
+  };
   for (const s of npcs.spots()) terrain.colliders.set(`npc:${s.x},${s.z}`, [{ x: s.x, z: s.z, r: 0.35, top: s.y + 1.8 }]);
   // the shoot-out: a pistol in everybody's hand, health, shots seen and heard, born again at a spawn point
   const shotFx = new ShotFx(), gunAudio = new GunAudio();
@@ -902,7 +921,23 @@ async function main() {
     sync.onJoin = (p) => { others.add(p); chat.add(`${p.name} è entrato`); };
     sync.onLeave = (p) => { others.remove(p.id); editor.remoteCarry(p.id, null); chat.add(`${p.name} è uscito`); };
     sync.onPose = (id, p) => { others.pose(id, p); editor.remoteCarry(id, p.carry); };
-    sync.onChat = (name, text) => chat.add(text, name);
+    sync.onChat = (name, text, id) => {
+      chat.add(text, name);
+      const rest = addressedToMuse(text);
+      if (rest === null) return;
+      const mine = id === sync.id;
+      const p = mine ? { x: player.pos.x, z: player.pos.z } : sync.players.get(id);
+      museDo(parseMuseCommand(rest), { x: p?.x ?? muse.brain.x, z: p?.z ?? muse.brain.z }, name, mine);
+    };
+    sync.onMuse = (m) => {   // Andrea's Muse answered from the inbox (server /admin/muse-reply)
+      if (typeof m.text === 'string' && m.text) chat.add(m.text, 'Lisanna');
+      const cmd = typeof m.cmd === 'string' ? parseMuseCommand(m.cmd) : null;
+      if (cmd && cmd.k !== 'unknown') muse.command(cmd, { x: player.pos.x, z: player.pos.z });
+      else if (typeof m.place === 'string') {
+        const place = MUSE_PLACES.find((pl) => pl.id === m.place);
+        if (place) muse.command({ k: 'teleport', place }, { x: player.pos.x, z: player.pos.z });
+      }
+    };
     // the others' shots: recoil, flash and tracer from their gun, the bang (later and duller far away)
     sync.onShot = (id, o, e, hit, weapon) => {
       const from = others.fired(id) ?? new THREE.Vector3(...o), to = new THREE.Vector3(...e);
@@ -1398,6 +1433,8 @@ async function main() {
     { const v = (topCam ?? camera).position; islandLamps.update(v.x, v.y, v.z); }   // by distance (daynight.ts pickLamps)
     others.update(dt, player.pos.x, player.pos.z);
     npcs.update(dt, player.pos.x, player.pos.z);
+    muse.update(dt, player.pos.x, player.pos.z, entered);
+    { const s = muse.spot; terrain.colliders.set('npc:muse', [{ x: s.x, z: s.z, r: 0.35, top: s.y + 1.8 }]); }
     race.update(dt);
     voice?.update(dt);
     poseT += dt;
@@ -1534,7 +1571,7 @@ async function main() {
     readyToEnter();
   }
   frame();
-  (window as unknown as { __game: unknown }).__game = { post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, warmup, fleet, drive: driving, boatDrive, gozzo, editor, drivable, gamepads, navigator: nav, bigmap, npcs, race };
+  (window as unknown as { __game: unknown }).__game = { post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, warmup, fleet, drive: driving, boatDrive, gozzo, editor, drivable, gamepads, navigator: nav, bigmap, npcs, muse, museCommand: (t: string) => museDo(parseMuseCommand(addressedToMuse(t) ?? t), { x: player.pos.x, z: player.pos.z }, 'Andrea', true), race };
 }
 
 main().catch((e) => {
