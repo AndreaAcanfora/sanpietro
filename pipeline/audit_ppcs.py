@@ -35,7 +35,7 @@ from shapely.geometry import Point, Polygon
 from shapely.strtree import STRtree
 
 from common import ORIGIN
-from ppcs import Footprint, audit_block, parse_umi_csv
+from ppcs import Footprint, audit_block, load_block_spec, parse_umi_csv, umi_volumes
 
 # Isolato 11 outline in UTM 32N, from the street centrelines that bound it
 # (Via Venezia NW->SE, Via Genova, Via Bruno Danero SE->NW). Buildings whose
@@ -132,8 +132,10 @@ def generated_heights(world: Path, footprints: list[tuple[str, Polygon]]) -> dic
         pos, uv1, col = _glb_arrays(world / "buildings" / f"{cx}_{cy}.glb")
         wx, wz = pos[:, 0] + cx * 1000, pos[:, 2] - cy * 1000
         for fid, fp in fps:
+            # the building's own outline: mostly inside the footprint, unlike a
+            # taller neighbour sharing a party wall (split UMI volumes)
             tops = [outlines[i][1] for i in tree.query(fp, predicate="intersects")
-                    if outlines[i][0].intersection(fp).area > 0.5]
+                    if outlines[i][0].intersection(fp).area > 0.5 * outlines[i][0].area]
             ground = terrain_ground(world, fp.centroid.x, fp.centroid.y)
             top = round(max(tops) - ground, 2) if tops else None
             minx, miny, maxx, maxy = fp.bounds
@@ -170,14 +172,31 @@ def main() -> None:
     ap.add_argument("--osm-xml", required=True)
     ap.add_argument("--world", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--umi-volumes", action="store_true",
+                    help="audit the per-UMI volumes of the block spec (after build_ppcs) "
+                         "instead of the fused generated footprints")
     args = ap.parse_args()
 
     umis = {u.code: u for u in parse_umi_csv(Path(args.umi).read_text())}
     umis_by_row = {row: [umis[c] for c in codes if c in umis]
                    for row, codes in UMI_ROWS.items()}
     raw_fps = osm_footprints(Path(args.osm_xml))
+    if args.umi_volumes:
+        spec = load_block_spec(Path(__file__).parent / "ppcs_isolato11.json")
+        volumes = umi_volumes(spec, dict(raw_fps))
+        raw_fps = [(v["code"], v["poly"]) for v in volumes]
     heights = generated_heights(Path(args.world), raw_fps)
     fps_by_row: dict[str, list[Footprint]] = {"NE": [], "SW": []}
+    if args.umi_volumes:
+        for row, codes in UMI_ROWS.items():
+            for code in codes:
+                if code in heights:
+                    eave, top = heights[code]
+                    fps_by_row[row].append(Footprint(id=code, row=row, area_m2=umis[code].area_m2,
+                                                     eave_m=eave, top_m=top))
+        # one footprint per UMI in row order: audit_block's partition is the identity
+        report = audit_block(umis_by_row, fps_by_row)
+        return _write_report(args, report, fps_by_row, after=True)
     for fid, fp in raw_fps:
         eave, top = heights[fid]
         fps_by_row[row_of(fp)].append(Footprint(
@@ -188,13 +207,18 @@ def main() -> None:
              next(fp.centroid.y for fid, fp in raw_fps if fid == f.id)], AXIS))
 
     report = audit_block(umis_by_row, fps_by_row)
+    return _write_report(args, report, fps_by_row, after=False)
+
+
+def _write_report(args, report, fps_by_row, after: bool) -> None:
     report["footprints"] = {row: [vars(f) for f in fps] for row, fps in fps_by_row.items()}
     report["notes"] = [
         "UMI heights transcribed from the indexed copy of All. B1 (verified=false): "
         "recheck on the original PDF before using them as overrides.",
         "11_18 is on the PPCS sheet but absent from All. B1: not audited.",
         "Generated heights read back from the published world (collide top, GLB eave, "
-        "terrain ground); the world release predates this audit.",
+        "terrain ground)" + (" after the PPCS volumes were applied (build_ppcs.py)."
+                             if after else "; the world release predates this audit."),
     ]
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -202,7 +226,7 @@ def main() -> None:
 
     s = report["summary"]
     lines = [
-        "# PPCS audit — isolato 11 (pilot, issue #261 PR 1)",
+        "# PPCS audit — isolato 11 (pilot, issue #261" + (", after UMI volumes)" if after else " PR 1)"),
         "",
         f"UMI audited: {s['umi_total']} (secure {s['secure']}, ambiguous {s['ambiguous']}, "
         f"unmatched {s['unmatched']}). Generated footprints: "

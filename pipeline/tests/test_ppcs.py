@@ -92,3 +92,169 @@ def test_fetch_documents_records_failures(tmp_path):
     # Second run reuses the cache instead of refetching.
     again = ppcs.fetch_documents(tmp_path, session=Session())
     assert {e["id"]: e for e in again}["tavola-isolato-11"]["cached"]
+
+
+def test_split_by_area_shares_and_order():
+    from shapely.geometry import Polygon
+
+    poly = Polygon([(0, 0), (40, 0), (40, 10), (0, 10)])
+    parts = ppcs.split_by_area(poly, [100, 300], [1, 0])
+    assert [round(p.area) for p in parts] == [100, 300]
+    assert parts[0].bounds[2] <= parts[1].bounds[0] + 0.01  # consecutive along the axis
+    # a diagonal row (isolato 11 axis): cuts stay perpendicular, areas still match
+    parts = ppcs.split_by_area(poly, [50, 50, 300], [0.85, -0.53])
+    assert [round(p.area) for p in parts] == [50, 50, 300]
+    assert ppcs.split_by_area(poly, [400], [1, 0]) == [poly]
+
+
+def test_roof_rise_is_contained():
+    assert ppcs.roof_rise(4) == 0.72
+    assert ppcs.roof_rise(10) == ppcs.ROOF_RISE_MAX_M == 1.5
+    assert ppcs.roof_rise(40) == 1.5  # never the fused block's steep roof
+
+
+def test_floors_for_surveyed_height():
+    assert [ppcs.floors_for_height(h) for h in (3.8, 6.2, 7.5, 8.3, 9.8, 14.5)] == [1, 2, 2, 3, 3, 5]
+
+
+def test_pilot_block_spec_covers_every_umi_once():
+    spec = ppcs.load_block_spec(PILOT_CSV.parent / "ppcs_isolato11.json")
+    codes = [c for codes in spec["footprints"].values() for c in codes]
+    assert len(codes) == len(set(codes)) == 31
+    assert set(codes) == set(spec["umis"])
+    assert not spec["verified"]  # transcribed heights: recheck before publishing
+    assert set(spec["footprint_polys"]) == set(spec["footprints"])
+
+
+def test_umi_volumes_split_the_fused_footprint():
+    from shapely.geometry import Polygon
+
+    spec = ppcs.load_block_spec(PILOT_CSV.parent / "ppcs_isolato11.json")
+    fps = {fid: Polygon(pts) for fid, pts in spec["footprint_polys"].items()}
+    volumes = ppcs.umi_volumes(spec, fps)
+    assert len(volumes) == 31
+    by_footprint = {}
+    for v in volumes:
+        by_footprint.setdefault(v["footprint"], []).append(v)
+    for fid, vs in by_footprint.items():
+        # the parts tile the footprint (a concave sliver under 2 m2 may drop)
+        # and keep the surveyed area shares
+        assert abs(sum(v["poly"].area for v in vs) - fps[fid].area) < 2.0
+        shares = [v["poly"].area / fps[fid].area for v in vs]
+        want = [v["umi"].area_m2 for v in vs]
+        want = [w / sum(want) for w in want]
+        assert all(abs(a - b) < 0.01 for a, b in zip(shares, want))
+
+
+def test_facade_code_keeps_ppcs_and_ashlar_offsets():
+    import build_facades as bf
+
+    assert bf.code_for(bf.FRONT, 247) == 247
+    assert bf.code_for(bf.COMMERCIAL, 247) == 213
+    assert bf.code_for(bf.BACK, 213) == 179
+    assert bf.code_for(bf.BLIND, 247) == 128  # a PPCS party wall is plain
+    assert bf.code_for(bf.FRONT, 230) == 230
+    assert bf.code_for(bf.BLIND, 230) == 103
+    assert bf.code_for(bf.FRONT, 255) == 255
+    assert {247, 213, 179} <= bf.WINDOW_CODES
+
+
+def test_whole_centre_blocks_data():
+    import json
+    pipeline = Path(__file__).resolve().parent.parent
+    data = json.loads((pipeline / "ppcs_blocks.json").read_text())
+    blocks = data["blocks"]
+    assert len(blocks) == 108
+    umi = [e for b in blocks for e in b["umi"]]
+    assert len(umi) == 1357
+    applied = [e for e in umi if e["status"] == "applied"]
+    assert len(applied) == 1309
+    # every applied UMI: surveyed height, official palette colour, polygon
+    for e in applied:
+        assert e["height"] > 0 and e["poly"] and len(e["poly"]) >= 4
+        assert tuple(e["rgb"]) == ppcs.COLOUR_PLAN[e["colour"]]
+    # excluded UMI always carry a reason; the church and the theatre are
+    # hand models and must never be rebuilt as PPCS volumes
+    excluded = {e["code"]: e for e in umi if e["status"] != "applied"}
+    assert all(e["reasons"] for e in excluded.values())
+    assert "58_08" in excluded and "18_01" in excluded
+    entries = ppcs.load_blocks(pipeline)
+    assert len(entries) == len(applied)
+    assert len({e["block"] for e in entries}) == 107
+    # isolato 11 fully applied, heights now from the original All. B1
+    by_code = {e["code"]: e for e in entries}
+    assert by_code["11_10"]["height"] == 14.5
+    assert by_code["11_12"]["height"] == 3.8
+
+
+def test_whole_centre_umi_table_verified():
+    pipeline = Path(__file__).resolve().parent.parent
+    umis = ppcs.parse_umi_csv((pipeline / "ppcs_umi.csv").read_text())
+    assert len(umis) == 1357
+    assert len({u.block for u in umis}) == 108
+    assert all(u.verified for u in umis)
+    assert all(u.source == "ppcs:all-b1-variante-2024" for u in umis)
+
+
+def test_weathered_colours_mute_the_official_palette():
+    # F6 full red and F2 full yellow come down; hue order survives
+    f6 = ppcs.weathered_wall(ppcs.COLOUR_PLAN["F6"])
+    assert f6[0] > f6[1] > f6[2] and f6[0] - f6[2] < 100
+    f2 = ppcs.weathered_wall(ppcs.COLOUR_PLAN["F2"])
+    assert f2[0] >= f2[1] > f2[2]
+    # near-white swatches barely move; roofs mute toward warm grey
+    assert ppcs.weathered_wall(ppcs.COLOUR_PLAN["F15"])[0] > 240
+    roof = ppcs.weathered_roof((181, 85, 58))
+    assert roof[0] > roof[1] > roof[2] and roof[0] - roof[2] < 80
+    # load_blocks renders weathered, keeps the official swatch alongside
+    entries = ppcs.load_blocks(Path(__file__).resolve().parent.parent)
+    e = next(e for e in entries if e["colour"] == "F6")
+    assert tuple(e["rgb_official"]) == ppcs.COLOUR_PLAN["F6"]
+    assert e["rgb"] == ppcs.weathered_wall(ppcs.COLOUR_PLAN["F6"])
+
+
+def test_party_segments_and_wall_cull():
+    from shapely.geometry import Polygon
+
+    def entry(code, x0, height):
+        return {"code": code, "height": height,
+                "polygon": Polygon([(x0, 0), (x0 + 10, 0), (x0 + 10, -12), (x0, -12)])}  # local x/z, z south
+
+    entries = [entry("a", 0, 6.0), entry("b", 10, 9.0)]
+    party = ppcs.party_segments(entries)
+    assert party["a"] and party["a"][0]["cover_h"] == 9.0
+    assert party["b"] and party["b"][0]["cover_h"] == 6.0
+
+    # build_one: the taller neighbour covers a's whole party wall, so a
+    # has one wall quad fewer; b keeps the exposed strip above a's eave
+    import numpy as np
+
+    from build_buildings import Mesh, build_one
+    from common import ORIGIN
+
+    class Flat:
+        def ground_at(self, xs, ys):
+            return np.zeros(len(xs))
+
+    def walls(code, x0, height, segs):
+        poly = Polygon([(ORIGIN[0] + x0, ORIGIN[1]), (ORIGIN[0] + x0 + 10, ORIGIN[1]),
+                        (ORIGIN[0] + x0 + 10, ORIGIN[1] + 12), (ORIGIN[0] + x0, ORIGIN[1] + 12)])
+        utm = [(ORIGIN[0] + s["a"][0], ORIGIN[1] - s["a"][1],
+                ORIGIN[0] + s["b"][0], ORIGIN[1] - s["b"][1], s["cover_h"])
+               for s in segs]
+        mesh = Mesh()
+        build_one(mesh, poly, 0.0, height, height + 1.0, "pitched",
+                  np.array([230, 220, 200], np.float32),
+                  np.array([160, 100, 80], np.float32),
+                  (ORIGIN[0], ORIGIN[1]), Flat(), ppcs=True,
+                  roof_axis=[1.0, 0.0], party=utm)
+        pos, _, col, _, _, idx = mesh.arrays()
+        tris = idx.reshape(-1, 3)
+        return int((col[tris[:, 0], 3] > 0).sum()), int((col[tris[:, 0], 3] == 0).sum())
+
+    wa, ra = walls("a", 0, 6.0, party["a"])
+    wb, rb = walls("b", 10, 9.0, party["b"])
+    wa0, _ = walls("a", 0, 6.0, [])
+    assert wa == wa0 - 4          # party edge (split at the ridge) culled
+    assert wb == wa0              # exposed strip kept
+    assert ra <= 8 and rb <= 8    # split-earcut roof, no Delaunay fan

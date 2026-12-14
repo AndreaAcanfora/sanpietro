@@ -64,6 +64,10 @@ def publish_library():
 
 
 def main():
+    # the extra-urban roads first (rounder, their width, a level carriageway, painted lines): the models, the cars and
+    # the lamps below stand on the ground as it is levelled
+    import build_roadways
+    build_roadways.main()
     build_generated_models()
     publish_library()
     out = OUT / "models"
@@ -101,6 +105,8 @@ def main():
     print(f"{len(placed)} models")
     import build_carved   # the published buildings cut by the models that carve, as the next world build will do
     build_carved.main(models=published, ground=ground or ground_fn())
+    import build_ppcs   # PPCS surveyed UMI volumes over the fused blocks (issue #261)
+    build_ppcs.main()
     import build_roads   # road surfaces and crossings: published with the models, no world rebuild needed
     build_roads.main()
     import build_cars    # the cars to steal and drive, and where they are parked
