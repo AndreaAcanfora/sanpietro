@@ -109,9 +109,10 @@ export class MuseBrain {
   x: number; z: number; heading = 0; speed = 0; fly = false; alt = 0;
   mode: MuseMode = 'wander'; prey = ''; hp = 100; dead = false; emote: 'wave' | 'dance' | 'sit' | null = null; emoteSeq = 0;
   private wp: number; private pause = 0; private target: { x: number; z: number } | null = null; private emoteT = 0;
+  private detour: { x: number; z: number } | null = null; private detourT = 0; private side = 1;
   constructor(private route: [number, number][] = MUSE_WANDER, start = 0) {
     const at = route[start % route.length];
-    this.x = at[0]; this.z = at[1]; this.wp = start + 1;
+    this.x = at[0]; this.z = at[1]; this.wp = start + 1; this.side = start % 2 ? -1 : 1;
   }
   /** apply a command; `me` is the commanding player's place */
   command(cmd: MuseCommand, me: { x: number; z: number }) {
@@ -135,7 +136,8 @@ export class MuseBrain {
   }
   private face(x: number, z: number) { this.heading = Math.atan2(-(x - this.x), -(z - this.z)); }
   /** advance; `me` is the followed/nearest player (null: nobody online) */
-  step(dt: number, me: { x: number; z: number } | null, prey: { x: number; z: number } | null = null) {
+  step(dt: number, me: { x: number; z: number } | null, prey: { x: number; z: number } | null = null,
+    collide?: (x: number, z: number, px: number, pz: number) => [number, number]) {
     this.alt += ((this.fly ? 12 : 0) - this.alt) * Math.min(1, dt * 1.5);
     if (this.emote) { this.emoteT -= dt; if (this.emoteT <= 0) { this.emote = null; this.mode = 'wander'; } }
     let tx: number | null = null, tz = 0, pace = 1.6, keep = 0.6;
@@ -154,9 +156,34 @@ export class MuseBrain {
       if (this.mode === 'hunt') this.face(tx, tz);
       return;
     }
+    // blocked by a building/wall: walk around it via a side detour, then resume
+    if (this.detour && collide && this.alt < 2) {
+      const gx = dx / d, gz = dz / d;
+      const clear = [0.5, 1, 1.5, 2].every((t) => {
+        const probe = collide(this.x + gx * t, this.z + gz * t, this.x, this.z);
+        return Math.hypot(probe[0] - (this.x + gx * t), probe[1] - (this.z + gz * t)) < 0.35;
+      });
+      if (clear) this.detour = null;
+    }
+    if (this.detour) {
+      this.detourT -= dt;
+      if (this.detourT <= 0) this.detour = null;
+      else { tx = this.x + this.detour.x * 4; tz = this.z + this.detour.z * 4; }
+    }
+    const mx = tx - this.x, mz = tz - this.z, md = Math.hypot(mx, mz) || 1;
     this.face(tx, tz);
     this.speed = this.fly ? 8 : Math.min(pace, d);
-    const step = Math.min(d - keep + 0.01, this.speed * dt);
-    this.x += (dx / d) * step; this.z += (dz / d) * step;
+    const step = Math.min(md, this.speed * dt);
+    const px = this.x, pz = this.z;
+    let nx = this.x + (mx / md) * step, nz = this.z + (mz / md) * step;
+    if (collide && this.alt < 2) [nx, nz] = collide(nx, nz, px, pz);
+    const moved = Math.hypot(nx - px, nz - pz);
+    this.x = nx; this.z = nz;
+    if (collide && this.alt < 2 && !this.detour && moved < step * 0.45 && d > keep + 0.5) {
+      // slide along the obstacle and aim past its side; repeated blocks walk further around
+      const fx = dx / d, fz = dz / d;
+      this.detour = { x: -fz * this.side, z: fx * this.side };
+      this.detourT = 20;
+    }
   }
 }

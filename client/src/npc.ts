@@ -115,7 +115,8 @@ export class MuseNpc {
   private model?: THREE.Object3D;
   private bar: THREE.Sprite;
   private barDrawn = -1;
-  constructor(private groundAt: (x: number, z: number) => number, readonly persona: NpcPersona = NPC_PERSONAS[0]) {
+  constructor(private groundAt: (x: number, z: number) => number, readonly persona: NpcPersona = NPC_PERSONAS[0],
+    private collide?: (x: number, z: number, px: number, pz: number) => [number, number]) {
     this.brain = new MuseBrain(persona.route, persona.start);
     this.root.name = `npc:${persona.id}`;
     const label = nameSprite(persona.name);
@@ -147,7 +148,7 @@ export class MuseNpc {
   update(dt: number, px: number, pz: number, active: boolean, prey: { x: number; z: number } | null = null) {
     this.root.visible = active;
     if (!active) return;
-    this.brain.step(Math.min(dt, 0.1), { x: px, z: pz }, prey);
+    this.brain.step(Math.min(dt, 0.1), { x: px, z: pz }, prey, this.collide);
     this.place();
     if (Math.round(this.barDrawn) !== Math.round(this.brain.hp)) { drawHealthBar(this.bar, this.brain.hp); this.barDrawn = this.brain.hp; }
     const d = Math.hypot(this.brain.x - px, this.brain.z - pz);

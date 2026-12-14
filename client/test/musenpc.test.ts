@@ -52,6 +52,24 @@ describe('Muse NPC commands', () => {
     for (let i = 0; i < 300; i++) b.step(0.1, { x: 120, z: 200 });
     expect(Math.hypot(b.x - 120, b.z - 200)).toBeLessThan(3);
   });
+  it('walks around a building instead of through it', () => {
+    const b = new MuseBrain([[0, 0], [30, 0]], 0);
+    b.command({ k: 'goto', place: { id: 'x', name: 'x', x: 30, z: 0, aliases: [] } }, { x: 0, z: 0 });
+    // a wall at x=10, z from -5 to 5: x may not pass 9.7 while beside it
+    const collide = (x: number, z: number, px: number): [number, number] => {
+      const cz = Math.max(-5, Math.min(5, z)), dx = x - 10, dz = z - cz, d = Math.hypot(dx, dz);
+      if (d >= 0.3) return [x, z];
+      const side = px < 10 ? -1 : 1;
+      return d < 1e-6 ? [10 + side * 0.3, z] : [10 + (dx / d) * 0.3, cz + (dz / d) * 0.3];
+    };
+    let minWallDist = Infinity;
+    for (let i = 0; i < 3000 && b.mode !== 'stop'; i++) {
+      b.step(0.1, null, null, collide);
+      minWallDist = Math.min(minWallDist, Math.hypot(b.x - 10, b.z - Math.max(-5, Math.min(5, b.z))));
+    }
+    expect(minWallDist).toBeGreaterThanOrEqual(0.29);
+    expect(b.x).toBeGreaterThan(25);   // got around the end of the wall and reached the goal side
+  });
   it('hunts a prey and stops on command', () => {
     const b = new MuseBrain();
     b.command({ k: 'hunt', target: 'roy' }, { x: 0, z: 0 });

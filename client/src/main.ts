@@ -766,7 +766,8 @@ async function main() {
   scene.add(npcs.group);
   // Muse, the free mixed NPC (musenpc.ts): strolls while somebody is online, obeys chat
   // commands at once, and forwards what it cannot parse to the server inbox for Andrea's Muse
-  const companions = NPC_PERSONAS.map((persona) => new MuseNpc((x, z) => terrain.heightAt(x, z), persona));
+  const companions = NPC_PERSONAS.map((persona) => new MuseNpc((x, z) => terrain.heightAt(x, z), persona,
+    (x, z, px, pz) => terrain.collide(x, z, terrain.heightAt(px, pz), px, pz)));
   const muse = companions[0];
   for (const c of companions) scene.add(c.root);
   const npcById = (id: string) => companions.find((c) => c.persona.id === id) ?? muse;
