@@ -39,6 +39,12 @@
  *                                to them), { op:'start', id, race, at, now, grid } (to each member: when, by the server's clock,
  *                                and its place on the grid), { op:'cp' | 'done', id, who, name, n?, at?, time? } (to the members),
  *                                { op:'refused', why }. Groups are kept in kv 'rallies' (RallyBook): they end with the connections.
+ *                                SUP boards at Spiaggia Guidi (client/src/sup.ts, supsave.ts): two people a board.
+ *                                Client { t:'sup', a:'join'|'leave'|'state'|'stroke'|'turn'|'pose', board, … }; the
+ *                                server arbitrates the two slots (SupBook, in memory: a slot ends with the
+ *                                connection), answers { a:'joined', ok, board, slot, shared }, broadcasts
+ *                                { a:'crew'|'state', shared } and relays strokes/steering to the crew. A pose
+ *                                carries `sup` { b, slot, pose, phase, side } while aboard.
  *                                Presence (players, poses with the character picked `c`, carried objects) and chat are relayed, not stored.
  * GET  /state                    current edits (JSON)
  * GET  /ice                      the public STUN servers of the voice chat (voice.ts). The TURN relay (two phones on
@@ -80,6 +86,7 @@ import { boardRefusal, SeatBook, type RidePose } from '../../client/src/car/seat
 import { decodePose, encodePose, POSE, type WirePose } from '../../client/src/posewire';
 import { cleanBoat, type LeftBoat } from '../../client/src/boatsave';
 import { cleanHeli, type HeliShared } from '../../client/src/helisave';
+import { cleanBoard, cleanSupPose, cleanSupPoseKind, cleanSupState, SupBook } from '../../client/src/supsave';
 import { STUN, TurnMinter } from '../../client/src/ice';
 import { BOARD_TOP, cleanLap, RallyBook, view, type Boards, type Rally } from '../../client/src/racenet';
 import { cleanProfile, GOOGLE_CERTS, googleKeys, newSession, sessionHash, verifyIdToken, type KeyLookup, type Profile } from './google';
@@ -157,7 +164,7 @@ interface Att {
  * fixed hour set by the admin */
 interface TimeState { mode: 'real' | 'fixed'; hours?: number }
 interface Pose { x: number; y: number; z: number; h: number; s: number; fly?: boolean; carry?: unknown; v?: boolean; c?: string; m?: number; a?: number; p?: number; car?: CarPose; ride?: RidePose;
-  e?: number; q?: number; peace?: boolean; ts?: number; w?: string; heli?: boolean }
+  e?: number; q?: number; peace?: boolean; ts?: number; w?: string; heli?: boolean; sup?: ReturnType<typeof cleanSupPose> }
 /** constant-time comparison with the admin token (no early exit that would leak how much of a guess is right) */
 function isAdmin(given: unknown, token: string | undefined): boolean {
   if (!token || typeof given !== 'string' || !given) return false;
@@ -210,6 +217,8 @@ export class Island extends DurableObject<Env> {
   private heli?: HeliShared;
   /** who the passengers of each car are (in memory only: a seat ends with the connection) */
   private seats = new SeatBook();
+  /** who is on which SUP board at Guidi (supsave.ts, in memory: a slot ends with the connection) */
+  private sups = new SupBook();
   /** group races (racenet.ts), kept in kv 'rallies': an idle object is put to sleep and loses its memory */
   private rallies = new RallyBook();
   private saveRallies() { this.ctx.storage.sql.exec(`INSERT OR REPLACE INTO kv (k, v) VALUES ('rallies', ?)`, this.rallies.save()); }
@@ -332,6 +341,7 @@ export class Island extends DurableObject<Env> {
       server.send(JSON.stringify({ t: 'cars', list: [...this.cars.values()] }));
       server.send(JSON.stringify({ t: 'boats', list: [...this.boats.values()] }));
       if (this.heli) server.send(JSON.stringify({ t: 'heli', ...this.heli }));
+      for (const shared of this.sups.occupied()) server.send(JSON.stringify({ t: 'sup', a: 'crew', shared }));
       for (const car of this.seats.occupied()) server.send(JSON.stringify({ t: 'seats', car, list: this.seats.list(car) }));
       server.send(JSON.stringify({ t: 'rally', op: 'list', list: this.rallies.list() }));
       this.online();
@@ -513,7 +523,7 @@ export class Island extends DurableObject<Env> {
       att.pose = { x: p.x, y: p.y, z: p.z, h: p.h, s: p.s, fly: !!p.fly, carry: cleanCarry(p.carry), v: !!p.v,
         c: clip(p.c, 24) || undefined, m: Number.isInteger(p.m) && p.m! >= 0 && p.m! <= 3 ? p.m : undefined,
         a: p.a === 1 ? 1 : undefined, p: typeof p.p === 'number' && Number.isFinite(p.p) ? Math.max(-1.6, Math.min(1.6, p.p)) : undefined,
-        car: cleanCar(p.car), heli: !!p.heli, peace: !!att.peace, w: cleanWeapon(p.w) === 'smg' ? 'smg' : undefined,
+        car: cleanCar(p.car), heli: !!p.heli, sup: cleanSupPose(p.sup), peace: !!att.peace, w: cleanWeapon(p.w) === 'smg' ? 'smg' : undefined,
         ts: typeof p.ts === 'number' && Number.isFinite(p.ts) && p.ts >= 0 && p.ts < 2 ** 31 ? Math.round(p.ts) : undefined };
       // an emote (anims.ts) only on foot, still, not carrying, not aiming, alive: anything else drops it
       const emoteOk = Number.isInteger(p.e) && p.e! >= 1 && p.e! <= 5 && !att.pose.car && !p.fly && (p.m === undefined || p.m === 0)
@@ -523,6 +533,10 @@ export class Island extends DurableObject<Env> {
       if (att.pose.car) this.freeSeat(ws, att);
       const held = this.seats.seatOf(att.id);
       if (held) { att.pose.ride = { id: held.car, seat: held.seat }; delete att.pose.e; delete att.pose.q; }
+      // on a SUP board only as the server's book says (supsave.ts)
+      const supHeld = this.sups.slotOf(att.id);
+      if (!supHeld || att.pose.sup?.b !== supHeld.board || att.pose.sup?.slot !== supHeld.slot) delete att.pose.sup;
+      else this.sups.setPose(att.id, att.pose.sup.pose);
       att.f.pose = { x: p.x, y: p.y, z: p.z };
       this.where.set(ws, { x: p.x, z: p.z });
       // health comes back on its own a while after the last hit (combat.ts regen): applied here, on the
@@ -664,6 +678,55 @@ export class Island extends DurableObject<Env> {
       this.heli = { ...h, pilot: h.pilot ? att.id : null };
       this.ctx.storage.sql.exec(`INSERT OR REPLACE INTO kv (k, v) VALUES ('heli', ?)`, JSON.stringify(this.heli));
       this.broadcast({ t: 'heli', ...this.heli }, ws);
+      return;
+    }
+    if (msg.t === 'sup') { // SUP boards at Guidi: two slots a board, strokes/steering relayed (supsave.ts)
+      if (!att.joined) return;
+      const m = msg as Record<string, unknown>;
+      const board = cleanBoard(m.board);
+      if (board === undefined) return;
+      if (m.a === 'join') {
+        const slot = this.sups.join(att.id, board);
+        ws.send(JSON.stringify({ t: 'sup', a: 'joined', ok: slot !== undefined, board, slot, shared: this.sups.shared(board) }));
+        const shared = this.sups.shared(board);
+        if (shared) this.broadcast({ t: 'sup', a: 'crew', shared }, ws);
+        return;
+      }
+      if (m.a === 'leave') {
+        const left = this.sups.leave(att.id);
+        if (left !== undefined) {
+          const shared = this.sups.shared(left);
+          this.broadcast({ t: 'sup', a: 'crew', shared: shared ?? { board: left, x: 0, z: 0, yaw: 0, speed: 0, slots: [null, null], poses: [0, 0] } }, ws);
+        }
+        return;
+      }
+      const held = this.sups.slotOf(att.id);
+      if (!held || held.board !== board) return;
+      if (m.a === 'pose') {
+        this.sups.setPose(att.id, cleanSupPoseKind(m.pose));
+        const shared = this.sups.shared(board);
+        if (shared) this.broadcast({ t: 'sup', a: 'crew', shared }, ws);
+        return;
+      }
+      if (m.a === 'state') {
+        const now = Date.now();
+        if (att.supAt && now - att.supAt < 80) return;
+        const st = cleanSupState(m);
+        if (!st || !this.sups.setState(att.id, st)) return;
+        att.supAt = now; ws.serializeAttachment(att);
+        const shared = this.sups.shared(board);
+        if (shared) this.broadcast({ t: 'sup', a: 'state', shared }, ws);
+        return;
+      }
+      if (m.a === 'stroke') {
+        if (this.sups.poseOf(att.id) === 2) return;   // lying down: no paddling
+        this.broadcast({ t: 'sup', a: 'stroke', board, slot: held.slot }, ws);
+        return;
+      }
+      if (m.a === 'turn' && typeof m.turn === 'number' && Number.isFinite(m.turn)) {
+        this.broadcast({ t: 'sup', a: 'turn', board, slot: held.slot, turn: Math.max(-1, Math.min(1, m.turn)) }, ws);
+        return;
+      }
       return;
     }
     if (msg.t === 'lap' || msg.t === 'boards') { this.lap(ws, att, msg); return; }
@@ -813,6 +876,9 @@ export class Island extends DurableObject<Env> {
   private left(ws: WebSocket) {
     const att = ws.deserializeAttachment() as Att | null;
     if (att) this.freeSeat(ws, att);
+    if (att) { const leftBoard = this.sups.leave(att.id);
+      if (leftBoard !== undefined) { const shared = this.sups.shared(leftBoard);
+        this.broadcast({ t: 'sup', a: 'crew', shared: shared ?? { board: leftBoard, x: 0, z: 0, yaw: 0, speed: 0, slots: [null, null], poses: [0, 0] } }, ws); } }
     const was = att ? this.rallies.leave(att.id) : undefined;     // out of a group race
     if (was) {
       this.saveRallies();

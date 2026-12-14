@@ -7,6 +7,7 @@ import { decodePose, encodePose } from './posewire';
 import { cleanWeapon, type WeaponId } from './combat';
 import { cleanBoards, type Boards } from './racenet';
 import { cleanHeli, type HeliShared } from './helisave';
+import { cleanSupPose, type SupPoseInfo } from './supsave';
 
 /** what a player shows to the others: feet position, heading, speed (animation), flying, carried object, voice on,
  * character picked (c), what they are doing (m: 0 ground, 1 air, 2 swimming, 3 under water), the pistol aimed
@@ -14,7 +15,7 @@ import { cleanHeli, type HeliShared } from './helisave';
 export interface Carry { key?: string; asset?: string; x: number; y: number; z: number; yaw: number }
 export interface PoseMsg { x: number; y: number; z: number; h: number; s: number; fly?: boolean; carry?: Carry | null; v?: boolean; c?: string; m?: number; a?: number; p?: number; car?: CarPose; ride?: RidePose;
   /** emote (anims.ts EMOTES) and its sequence, so the same one twice in a row restarts; peace: cannot shoot or be shot */
-  e?: number; q?: number; peace?: boolean; heli?: boolean;
+  e?: number; q?: number; peace?: boolean; heli?: boolean; sup?: SupPoseInfo;
   /** the gun out: 'smg' for the submachine gun, absent for the pistol (older games send nothing) */
   w?: WeaponId;
   /** the sender's clock when sent (ms): the others time the pose by it (interp.ts) */
@@ -47,7 +48,7 @@ export function peerPose(raw: Record<string, unknown>, known: PlayerInfo | undef
     c: typeof raw.c === 'string' ? raw.c.slice(0, 24) : undefined,
     m: Number.isInteger(raw.m) && (raw.m as number) >= 0 && (raw.m as number) <= 3 ? raw.m as number : undefined,
     a: raw.a === 1 ? 1 : undefined, p: finite(raw.p, 1.6) ? raw.p : undefined, car: cleanCar(raw.car),
-    ...cleanEmote(raw.e, raw.q), heli: !!raw.heli, ride: known.ride, peace: !!known.peace, w: cleanWeapon(raw.w), ts: Math.round(raw.ts),
+    ...cleanEmote(raw.e, raw.q), heli: !!raw.heli, sup: cleanSupPose(raw.sup), ride: known.ride, peace: !!known.peace, w: cleanWeapon(raw.w), ts: Math.round(raw.ts),
   };
 }
 type V3 = [number, number, number];
@@ -125,6 +126,8 @@ export class Sync {
   /** boats left by the players where they are now (boatsave.ts): all of them on connecting, then one at a time */
   onBoats?: (list: LeftBoat[], full?: boolean) => void;
   onHeli?: (h: HeliShared) => void;
+  /** SUP boards at Guidi (sup.ts/supsave.ts): crew, state, strokes, steering */
+  onSup?: (m: Record<string, unknown>) => void;
   heliState?: HeliShared;
   /** the boats left where they are, as the server last said (the list can come before the game is listening) */
   boats = new Map<string, LeftBoat>();
@@ -221,6 +224,7 @@ export class Sync {
         case 'pose': {
           const p = this.players.get(m.id as string);
           (m as { ride?: unknown }).ride = cleanRide(m.ride);
+          (m as { sup?: unknown }).sup = cleanSupPose(m.sup);
           Object.assign(m, { e: undefined, q: undefined }, cleanEmote(m.e, m.q), { peace: !!m.peace });
           if (p) Object.assign(p, m);
           this.onPose?.(m.id as string, m as unknown as PoseMsg); break;
@@ -256,6 +260,7 @@ export class Sync {
         }
         case 'boat': { const b = cleanBoat(m); if (b) { this.boats.set(b.id, b); this.onBoats?.([b]); } break; }
         case 'heli': { const h=cleanHeli(m); if(h){this.heliState=h; this.onHeli?.(h);} break; }
+        case 'sup': this.onSup?.(m); break;
         case 'ice': { const list = cleanIce(m.iceServers); for (const f of this.icePending.splice(0)) f(list); break; }
         case 'boards': this.onBoards?.(cleanBoards(m.boards)); break;
         case 'record': if (typeof m.race === 'string' && typeof m.name === 'string' && typeof m.time === 'number') this.onRecord?.(m.race, m.name, m.time); break;
@@ -332,6 +337,8 @@ export class Sync {
   /** we left a boat here (the server keeps it there for everybody) */
   leftBoat(b: LeftBoat) { if (this.connected) this.ws!.send(JSON.stringify({ t: 'boat', ...b })); }
   heli(h: HeliShared) { this.heliState=h; if (this.connected) this.ws!.send(JSON.stringify({ t: 'heli', ...h })); }
+  /** a SUP board message (join/leave/state/stroke/turn/pose, supsave.ts) */
+  sup(m: Record<string, unknown>) { if (this.connected) this.ws!.send(JSON.stringify(m)); }
   /** ask the server for a passenger seat in that car (it decides: car/seats.ts), or give ours up (null) */
   seatRequest(car: string | null) { if (this.connected) this.ws!.send(JSON.stringify({ t: 'seat', car })); }
   /** a race finished in `time` (the server keeps our best: racenet.ts) */

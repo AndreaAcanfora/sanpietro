@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BOARD_LENGTH, BOARD_WIDTH, DECK_Y, GUIDI, SEA_DIR, SUP_YAW,
-  makeSupBoard, paddlePose, stepSup, strokeSup, supStart,
+  BOARD_LENGTH, BOARD_WIDTH, DECK_Y, GUIDI, SEA_DIR, SUP_HUD, SUP_YAW,
+  canPaddle, makeSupBoard, paddlePose, slotZ, stepSup, strokeSup, supStart,
 } from './sup';
+import { SupBook, cleanSupPose } from './supsave';
+import { decodePose, encodePose } from './posewire';
 
 const deep = () => -4;
 const flatSea = () => 0;
@@ -82,6 +84,65 @@ describe('SUP at Spiaggia Guidi', () => {
         expect(Math.abs(pose.lower.x)).toBeLessThan(BOARD_WIDTH);
       }
     }
+  });
+
+  it('HUD layout: stroke big on the right, turn arrows left, sit/lie smaller on the right', () => {
+    expect(SUP_HUD.paddle.side).toBe('right');
+    expect(SUP_HUD.turn.side).toBe('left');
+    expect(SUP_HUD.sit.side).toBe('right');
+    expect(SUP_HUD.lie.side).toBe('right');
+    expect(SUP_HUD.sit.size).toBeLessThan(SUP_HUD.paddle.size);
+    expect(SUP_HUD.lie.size).toBeLessThan(SUP_HUD.paddle.size);
+  });
+
+  it('seated paddling works lower; lying cannot paddle', () => {
+    expect(canPaddle('stand')).toBe(true);
+    expect(canPaddle('sit')).toBe(true);
+    expect(canPaddle('lie')).toBe(false);
+    const seated = paddlePose(1, 0.3, 'sit', slotZ(0, 2));
+    const standing = paddlePose(1, 0.3, 'stand', slotZ(0, 2));
+    expect(seated.top.y).toBeLessThan(standing.top.y);        // grip at seated chest height
+    expect(seated.inWater).toBe(true);                        // blade still pulls in the water
+    expect(paddlePose(1, 0.08, 'sit', slotZ(0, 2)).blade.z).toBeLessThan(slotZ(0, 2));  // planted ahead of the seat
+    const along = seated.lower.clone().sub(seated.blade).normalize();
+    expect(along.dot(seated.shaft)).toBeCloseTo(1, 5);        // hands on the shaft seated too
+  });
+
+  it('two aboard: slots front/rear, both strokes push, third refused, exit frees', () => {
+    const book = new SupBook();
+    expect(book.join('anna', 2)).toBe(0);
+    expect(book.join('bob', 2)).toBe(1);
+    expect(book.join('cleo', 2)).toBeUndefined();             // capacity 2
+    expect(slotZ(0, 2)).toBeLessThan(slotZ(1, 2));            // front and rear, no overlap
+    expect(Math.abs(slotZ(0, 2) - slotZ(1, 2))).toBeGreaterThan(1.1);
+    expect(book.driver(2)).toBe('anna');
+    // both riders' strokes impulse the same board (owner applies the relayed one)
+    const s = supStart(0, 0, 0);
+    expect(strokeSup(s, 1.05)).toBe(true);
+    s.phase = 1;
+    expect(strokeSup(s, 0.8)).toBe(true);                     // seated second rider
+    expect(s.strokes).toBe(2);
+    expect(s.speed).toBeGreaterThan(1.5);
+    // lying rider: server book knows, stroke relay is refused there
+    book.setPose('bob', 2);
+    expect(book.poseOf('bob')).toBe(2);
+    expect(canPaddle('lie')).toBe(false);
+    // independent exit: bob leaves, anna keeps the board; anna leaves, board resets
+    expect(book.leave('bob')).toBe(2);
+    expect(book.shared(2)?.slots).toEqual(['anna', null]);
+    expect(book.join('cleo', 2)).toBe(1);
+    book.leave('anna');
+    expect(book.driver(2)).toBe('cleo');                      // alone in slot 1 simulates
+    book.leave('cleo');
+    expect(book.shared(2)).toBeUndefined();
+  });
+
+  it('pose wire carries board/slot/pose/phase/side and cleans bad values', () => {
+    const wire = encodePose({ x: 1, y: 2, z: 3, h: 0.5, s: 0, sup: { b: 2, slot: 1, pose: 1, phase: 0.42, side: -1 } }, 'bob');
+    const back = decodePose(wire, true);
+    expect(back?.sup).toEqual({ b: 2, slot: 1, pose: 1, phase: 0.42, side: -1 });
+    expect(cleanSupPose({ b: 9, slot: 0, pose: 0, phase: 0, side: 1 })).toBeUndefined();
+    expect(cleanSupPose({ b: 1, slot: 5, pose: 0, phase: 0, side: 1 })).toBeUndefined();
   });
 
   it('board model: hull, deck pad, fin, leash and a paddle with blade and grip', () => {

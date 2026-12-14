@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Player } from './player';
 import type { Character } from './character';
 import type { CarHands, HandTarget } from './anims';
+import { cleanSupShared, type SupPoseInfo, type SupPoseKind, type SupShared } from './supsave';
 
 /**
  * SUP activity at Spiaggia Guidi (Danilo, 14 Dec 2026).
@@ -12,9 +13,17 @@ import type { CarHands, HandTarget } from './anims';
  * the board is launched into the shallows. There is no motor and no automatic
  * paddling: every press of the dedicated right-hand stroke button (also Space/X,
  * pad RT/RB) is one paddle stroke, alternating sides, and the board coasts and
- * slows between strokes. The turn buttons (A/D or Q/E, pad stick/d-pad) steer.
+ * slows between strokes. The turn arrows are on the LEFT of the screen (A/D or
+ * Q/E, pad stick/d-pad); on the right, under the big stroke button, two smaller
+ * buttons sit down (C, paddling seated works) and lie down (B, no paddling
+ * lying: the stroke button is disabled until standing or sitting again).
+ * Two people fit on a board: a second player interacts with an occupied board
+ * and joins the free slot with their own paddle and pose; both strokes push
+ * the board (the server arbitrates the slots, supsave.ts, and relays the
+ * second rider's strokes/steering to the rider simulating the board).
  * F again gets off in the shallows or on the sand; getting off in deep water
- * leaves the swimmer in the sea and the board returns to the beach rack.
+ * leaves the swimmer in the sea and the board returns to the beach rack when
+ * the last rider leaves it.
  *
  * Position: the game's published places index puts "Spiagga Guidi" at
  * (2610.5, 4305.8) in local metres (OSM-derived world data). The coast there
@@ -37,6 +46,25 @@ export const DECK_Y = 0.16;          // deck top above the board group's origin
 const STROKE_TIME = 0.72;            // one paddle stroke, seconds
 const MAX_SPEED = 3.4;               // m/s, a brisk SUP pace
 
+export type SupPose = 'stand' | 'sit' | 'lie';
+export const poseKind = (p: SupPose): SupPoseKind => (p === 'sit' ? 1 : p === 'lie' ? 2 : 0);
+export const poseOfKind = (k: SupPoseKind): SupPose => (k === 1 ? 'sit' : k === 2 ? 'lie' : 'stand');
+/** lying down you cannot paddle: the stroke button is disabled until up again */
+export const canPaddle = (p: SupPose): boolean => p !== 'lie';
+/** where a rider stands/sits/lies on the deck (board-local z, nose -z): alone
+ * centred, two aboard front and rear with room for both paddles */
+export const slotZ = (slot: number, crew: number): number =>
+  crew <= 1 ? 0.05 : slot === 0 ? -0.62 : 0.72;
+/** HUD layout (Danilo): stroke big on the right, turn arrows on the left,
+ * sit/lie on the right and slightly smaller than the stroke button */
+export const SUP_HUD = {
+  paddle: { side: 'right', size: 76 },
+  turn: { side: 'left', size: 60 },
+  sit: { side: 'right', size: 52 },
+  lie: { side: 'right', size: 52 },
+  exit: { side: 'right', size: 52 },
+} as const;
+
 export interface SupState {
   x: number; z: number; yaw: number; speed: number;
   strokes: number; side: 1 | -1; phase: number; grounded: boolean;
@@ -50,12 +78,12 @@ export const supStart = (x: number, z: number, yaw = SUP_YAW): SupState =>
  * the next stroke. Returns false when a stroke is already under way (the press
  * is not queued and never becomes an automatic second stroke).
  */
-export function strokeSup(s: SupState): boolean {
+export function strokeSup(s: SupState, impulse = 1.05): boolean {
   if (s.phase < 0.55) return false;
   s.phase = 0;
   s.side = (s.side === 1 ? -1 : 1) as 1 | -1;
   s.strokes += 1;
-  s.speed = Math.min(MAX_SPEED, s.speed + 1.05);
+  s.speed = Math.min(MAX_SPEED, s.speed + impulse);
   s.grounded = false;
   return true;
 }
@@ -96,18 +124,19 @@ export function stepSup(s: SupState, dt: number, turn: number,
  * Hands: the hand opposite the blade holds the top grip, the blade-side hand
  * holds the shaft lower down (real SUP technique, swapping every stroke).
  */
-export function paddlePose(side: 1 | -1, phase: number) {
+export function paddlePose(side: 1 | -1, phase: number, pose: SupPose = 'stand', zOff = 0) {
   const u = Math.max(0, Math.min(1, phase));
   const pull = Math.sin(Math.min(1, u / 0.78) * Math.PI / 2);       // plant -> pull -> exit
   const lift = u > 0.78 ? (u - 0.78) / 0.22 : 0;                    // blade out, swinging forward
+  const seated = pose === 'sit';
   const blade = new THREE.Vector3(
-    side * 0.54,
+    side * (seated ? 0.50 : 0.54),
     -0.10 + lift * 0.42 + (u === 0 ? 0.30 : 0),
-    -0.78 + pull * 1.42 - lift * 0.55,
+    zOff + (seated ? -0.62 : -0.78) + pull * (seated ? 1.18 : 1.42) - lift * 0.55,
   );
-  const top = new THREE.Vector3(side * 0.16, DECK_Y + 1.34, blade.z * 0.32 - 0.08);
+  const top = new THREE.Vector3(side * 0.16, DECK_Y + (seated ? 0.86 : 1.34), zOff + (blade.z - zOff) * 0.32 - 0.08);
   const shaft = top.clone().sub(blade).normalize();
-  const lower = blade.clone().addScaledVector(shaft, 1.02);
+  const lower = blade.clone().addScaledVector(shaft, seated ? 0.88 : 1.02);
   return { blade, top, lower, shaft, inWater: u > 0.02 && u < 0.78 };
 }
 
@@ -180,17 +209,31 @@ function makeSign(): THREE.Group {
   return g;
 }
 
+export interface SupNet {
+  id(): string | undefined;
+  connected(): boolean;
+  send(m: Record<string, unknown>): void;
+}
+
 export interface SupDeps {
   player: Player; character: Character; camera: THREE.PerspectiveCamera; scene: THREE.Scene;
   heightAt(x: number, z: number): number;
   seaAt(x: number, z: number): number;
   touch: boolean;
   blocked: () => boolean;
+  net?: SupNet;
 }
 
+interface RiderAnim { pose: SupPose; phase: number; side: 1 | -1 }
+
 interface Board {
-  group: THREE.Group; paddle: THREE.Group;
-  home: { x: number; z: number }; state: SupState; active: boolean;
+  idx: number;
+  group: THREE.Group; paddles: THREE.Group[];
+  home: { x: number; z: number }; state: SupState;
+  /** who is aboard by slot (player ids; 'local' offline), and their pose/paddle */
+  slots: (string | null)[]; riders: RiderAnim[];
+  /** shared state target while somebody else simulates this board */
+  remote?: { x: number; z: number; yaw: number; speed: number };
 }
 
 const COLOURS: [number, number][] = [
@@ -198,27 +241,49 @@ const COLOURS: [number, number][] = [
   [0x3f8cff, 0xffcf3f], [0xf2f0e6, 0xe23b6e],
 ];
 
+const freshRider = (): RiderAnim => ({ pose: 'stand', phase: 1, side: 1 });
+
 export class SupGuidi {
+  /** the board the local player is on, and their slot on it */
   active: Board | null = null;
+  slot = 0;
+  pose: SupPose = 'stand';
   private boards: Board[] = [];
   private sign = makeSign();
   private keys = new Set<string>();
   private turnButtons = { left: false, right: false };
-  private padStrokeWas = false;
+  private padWas = { stroke: false, sit: false, lie: false, exit: false };
   private prompt: HTMLButtonElement;
-  private hud: HTMLDivElement;
+  private hudRight: HTMLDivElement;
+  private hudLeft: HTMLDivElement;
+  private paddleBtn: HTMLButtonElement;
+  private sitBtn: HTMLButtonElement;
+  private lieBtn: HTMLButtonElement;
   private info: HTMLDivElement;
   private camPos = new THREE.Vector3();
   private time = 0;
   private refreshT = 0;
+  private poseBlend = 1;
+  private remoteTurn = 0;
+  private remoteTurnAt = -9;
+  private sentTurn = 0;
+  private stateT = 0;
+  private notice = '';
+  private noticeT = 0;
 
   constructor(private d: SupDeps) {
     COLOURS.forEach(([c, a], i) => {
       const { group, paddle } = makeSupBoard(c, a);
+      const second = makeSupBoard(c, a).paddle;   // the second rider's own paddle
+      second.name = 'sup-paddle-2';
+      group.add(second);
       const off = (i - 2) * 2.6;
       const base = { x: GUIDI.x + SHORE_TANGENT.x * off, z: GUIDI.z + SHORE_TANGENT.z * off };
       const home = this.shoreSpot(base.x, base.z);
-      const b: Board = { group, paddle, home, state: supStart(home.x, home.z), active: false };
+      const b: Board = {
+        idx: i, group, paddles: [paddle, second], home, state: supStart(home.x, home.z),
+        slots: [null, null], riders: [freshRider(), freshRider()],
+      };
       this.boards.push(b);
       d.scene.add(group);
       this.restBoard(b);
@@ -233,34 +298,37 @@ export class SupGuidi {
     this.prompt.onclick = () => this.interact();
     document.body.appendChild(this.prompt);
 
-    this.hud = document.createElement('div');
-    this.hud.style.cssText = 'position:fixed;right:14px;top:50%;transform:translateY(-50%);display:none;flex-direction:column;gap:10px;z-index:41;align-items:center';
-    const btn = (label: string, title: string, down: () => void, up?: () => void) => {
+    const mkBtn = (parent: HTMLElement, label: string, title: string, size: number,
+      down: () => void, up?: () => void) => {
       const b = document.createElement('button'); b.textContent = label; b.title = title;
-      b.style.cssText = 'width:64px;height:64px;border-radius:50%;border:2px solid rgba(255,255,255,.7);background:rgba(8,42,56,.68);color:#fff;font-size:26px;touch-action:none';
+      b.style.cssText = `width:${size}px;height:${size}px;border-radius:50%;border:2px solid rgba(255,255,255,.7);background:rgba(8,42,56,.68);color:#fff;font-size:${Math.round(size * 0.42)}px;touch-action:none`;
       b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); down(); });
       if (up) { b.addEventListener('pointerup', up); b.addEventListener('pointerleave', up); b.addEventListener('pointercancel', up); }
-      this.hud.appendChild(b); return b;
+      parent.appendChild(b); return b;
     };
-    btn('🏄', 'Remata (Spazio)', () => this.stroke());
-    const row = document.createElement('div');
-    row.style.cssText = 'display:flex;gap:10px';
-    this.hud.appendChild(row);
-    const turnBtn = (label: string, title: string, side: 'left' | 'right') => {
-      const b = document.createElement('button'); b.textContent = label; b.title = title;
-      b.style.cssText = 'width:56px;height:56px;border-radius:50%;border:2px solid rgba(255,255,255,.7);background:rgba(8,42,56,.68);color:#fff;font-size:24px;touch-action:none';
-      b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.turnButtons[side] = true; });
-      const off = () => { this.turnButtons[side] = false; };
-      b.addEventListener('pointerup', off); b.addEventListener('pointerleave', off); b.addEventListener('pointercancel', off);
-      row.appendChild(b);
-    };
-    turnBtn('↩', 'Gira a sinistra (A)', 'left');
-    turnBtn('↪', 'Gira a destra (D)', 'right');
-    btn('🚪', 'Scendi dal SUP (F)', () => this.interact());
+    // right: the big stroke button, sit/lie a little smaller under it, exit, info
+    this.hudRight = document.createElement('div');
+    this.hudRight.style.cssText = 'position:fixed;right:14px;top:50%;transform:translateY(-50%);display:none;flex-direction:column;gap:10px;z-index:41;align-items:center';
+    this.paddleBtn = mkBtn(this.hudRight, '🏄', 'Remata (Spazio)', SUP_HUD.paddle.size, () => this.stroke());
+    const poseRow = document.createElement('div');
+    poseRow.style.cssText = 'display:flex;gap:10px';
+    this.hudRight.appendChild(poseRow);
+    this.sitBtn = mkBtn(poseRow, '🪑', 'Siediti / alzati (C) — da seduto si rema', SUP_HUD.sit.size, () => this.setPose(this.pose === 'sit' ? 'stand' : 'sit'));
+    this.lieBtn = mkBtn(poseRow, '🛌', 'Sdraiati / alzati (B) — da sdraiato non si rema', SUP_HUD.lie.size, () => this.setPose(this.pose === 'lie' ? 'stand' : 'lie'));
+    mkBtn(this.hudRight, '🚪', 'Scendi dal SUP (F)', SUP_HUD.exit.size, () => this.interact());
     this.info = document.createElement('div');
     this.info.style.cssText = 'color:#fff;background:rgba(8,42,56,.68);border-radius:10px;padding:5px 9px;font:600 13px system-ui;text-align:center;white-space:pre-line';
-    this.hud.appendChild(this.info);
-    document.body.appendChild(this.hud);
+    this.hudRight.appendChild(this.info);
+    document.body.appendChild(this.hudRight);
+    // left: the turn arrows
+    this.hudLeft = document.createElement('div');
+    this.hudLeft.style.cssText = 'position:fixed;left:14px;top:50%;transform:translateY(-50%);display:none;flex-direction:row;gap:10px;z-index:41;align-items:center';
+    const turnBtn = (label: string, title: string, side: 'left' | 'right') =>
+      mkBtn(this.hudLeft, label, title, SUP_HUD.turn.size,
+        () => { this.turnButtons[side] = true; }, () => { this.turnButtons[side] = false; });
+    turnBtn('↩', 'Gira a sinistra (A)', 'left');
+    turnBtn('↪', 'Gira a destra (D)', 'right');
+    document.body.appendChild(this.hudLeft);
 
     addEventListener('keydown', (e) => {
       if (e.target instanceof HTMLInputElement) return;
@@ -270,10 +338,12 @@ export class SupGuidi {
         return;
       }
       if (!this.active) return;
-      if (['Space', 'KeyX', 'KeyA', 'KeyD', 'KeyQ', 'KeyE', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+      if (['Space', 'KeyX', 'KeyA', 'KeyD', 'KeyQ', 'KeyE', 'ArrowLeft', 'ArrowRight', 'KeyC', 'KeyB'].includes(e.code)) {
         e.stopImmediatePropagation();
         this.keys.add(e.code);
         if (!e.repeat && (e.code === 'Space' || e.code === 'KeyX')) this.stroke();
+        if (!e.repeat && e.code === 'KeyC') this.setPose(this.pose === 'sit' ? 'stand' : 'sit');
+        if (!e.repeat && e.code === 'KeyB') this.setPose(this.pose === 'lie' ? 'stand' : 'lie');
       }
     }, true);
     addEventListener('keyup', (e) => this.keys.delete(e.code), true);
@@ -281,6 +351,35 @@ export class SupGuidi {
   }
 
   get busy() { return this.active !== null; }
+  private get myId() { return this.d.net?.id() ?? 'local'; }
+  private crew(b: Board) { return b.slots.filter(Boolean).length; }
+  /** the local player simulates the board when in slot 0, or alone in slot 1 */
+  private get owner() {
+    if (!this.active) return false;
+    return this.slot === 0 || !this.active.slots[0];
+  }
+
+  /** sit / lie / stand; lying disables paddling until up again */
+  setPose(p: SupPose): boolean {
+    if (!this.active || p === this.pose) return false;
+    this.pose = p;
+    this.poseBlend = 0;
+    this.active.riders[this.slot].pose = p;
+    this.d.net?.send({ t: 'sup', a: 'pose', board: this.active.idx, pose: poseKind(p) });
+    this.refreshHud();
+    return true;
+  }
+
+  private refreshHud() {
+    const lying = !canPaddle(this.pose);
+    this.paddleBtn.disabled = lying;
+    this.paddleBtn.style.opacity = lying ? '0.35' : '1';
+    this.paddleBtn.title = lying ? 'Da sdraiato non si rema: alzati o siediti' : 'Remata (Spazio)';
+    this.sitBtn.textContent = this.pose === 'sit' ? '🧍' : '🪑';
+    this.lieBtn.textContent = this.pose === 'lie' ? '🧍' : '🛌';
+    this.sitBtn.style.background = this.pose === 'sit' ? 'rgba(14,110,140,.9)' : 'rgba(8,42,56,.68)';
+    this.lieBtn.style.background = this.pose === 'lie' ? 'rgba(14,110,140,.9)' : 'rgba(8,42,56,.68)';
+  }
 
   /** a dry resting spot near (x, z): walk inland until the sand is above the waterline */
   private shoreSpot(x: number, z: number): { x: number; z: number } {
@@ -301,25 +400,30 @@ export class SupGuidi {
     return { x: b.home.x + SEA_DIR.x * 14, z: b.home.z + SEA_DIR.z * 14 };
   }
 
+  /** the nearest board to take or join (occupied boards are where they float) */
   private nearest(): Board | null {
     if (this.active || this.d.blocked()) return null;
     const p = this.d.player.pos;
     let best: Board | null = null, bd = 4.6;
     for (const b of this.boards) {
-      const dist = Math.hypot(p.x - b.home.x, p.z - b.home.z);
+      const at = this.crew(b) ? b.state : b.home;
+      const dist = Math.hypot(p.x - at.x, p.z - at.z);
       if (dist < bd) { bd = dist; best = b; }
     }
     return best;
   }
 
-  /** board resting on the sand, paddle lying beside it */
+  /** board resting on the sand, both paddles lying beside it */
   private restBoard(b: Board) {
     const y = Math.max(0.02, this.d.heightAt(b.home.x, b.home.z));
     b.group.position.set(b.home.x, y + 0.03, b.home.z);
     b.group.rotation.set(0, SUP_YAW, 0);
-    b.paddle.position.set(0.62, DECK_Y + 0.05, 0.25);
-    b.paddle.rotation.set(Math.PI / 2, 0, 0.12);
+    b.paddles[0].position.set(0.62, DECK_Y + 0.05, 0.25);
+    b.paddles[0].rotation.set(Math.PI / 2, 0, 0.12);
+    b.paddles[1].position.set(-0.62, DECK_Y + 0.05, 0.25);
+    b.paddles[1].rotation.set(Math.PI / 2, 0, -0.12);
     b.state = supStart(b.home.x, b.home.z);
+    b.remote = undefined;
   }
 
   interact(): boolean {
@@ -327,16 +431,27 @@ export class SupGuidi {
     if (this.d.blocked()) return false;
     const b = this.nearest();
     if (!b) return false;
-    const at = this.launchSpot(b);
-    b.active = true;
-    b.state = supStart(at.x, at.z);
+    if (this.crew(b) >= 2) { this.say('SUP pieno: già in 2'); return false; }
+    const joining = this.crew(b) === 1;
+    this.slot = joining ? (b.slots[0] ? 1 : 0) : 0;
+    if (!joining) {
+      const at = this.launchSpot(b);
+      b.state = supStart(at.x, at.z);
+    }
+    b.slots[this.slot] = this.myId;
+    b.riders[this.slot] = freshRider();
     this.active = b;
+    this.pose = 'stand';
+    this.poseBlend = 1;
     this.camPos.set(0, 0, 0);
     this.d.player.riding = true;
     this.d.player.fly = false;
     this.d.player.yaw = b.state.yaw;
     this.d.player.pitch = -0.18;
-    this.syncActive(0);
+    this.d.net?.send({ t: 'sup', a: 'join', board: b.idx });
+    this.refreshHud();
+    this.syncBoard(b, 0);
+    if (this.owner) this.sendState();
     return true;
   }
 
@@ -346,18 +461,108 @@ export class SupGuidi {
     const s = b.state;
     const sideX = Math.cos(s.yaw), sideZ = -Math.sin(s.yaw);
     const px = s.x + sideX * 1.15, pz = s.z + sideZ * 1.15;
+    this.d.net?.send({ t: 'sup', a: 'leave', board: b.idx });
+    b.slots[this.slot] = null;
     this.active = null;
-    b.active = false;
     this.d.character.ride = null;
     this.d.player.riding = false;
     this.d.player.place(px, pz, s.yaw);
-    this.restBoard(b);                    // the board goes back to the beach rack
+    if (!this.crew(b)) this.restBoard(b);   // last rider off: back to the beach rack
   }
 
-  /** one press of the stroke button = one stroke */
+  /** one press of the stroke button = one stroke (never lying down) */
   stroke(): boolean {
-    if (!this.active) return false;
-    return strokeSup(this.active.state);
+    const b = this.active;
+    if (!b || !canPaddle(this.pose)) return false;
+    const me = b.riders[this.slot];
+    if (me.phase < 0.55) return false;
+    me.phase = 0;
+    me.side = (me.side === 1 ? -1 : 1) as 1 | -1;
+    if (this.owner) {
+      b.state.phase = 0;                    // strokeSup's own gate, already checked per rider
+      strokeSup(b.state, this.pose === 'sit' ? 0.8 : 1.05);
+      this.sendState();
+    } else {
+      // the simulating rider applies the impulse when the stroke reaches them
+      this.d.net?.send({ t: 'sup', a: 'stroke', board: b.idx, pose: poseKind(this.pose) });
+    }
+    return true;
+  }
+
+  private say(msg: string) { this.notice = msg; this.noticeT = 2.5; }
+
+  private sendState() {
+    const b = this.active;
+    if (!b || !this.d.net) return;
+    this.d.net.send({
+      t: 'sup', a: 'state', board: b.idx,
+      x: +b.state.x.toFixed(2), z: +b.state.z.toFixed(2),
+      yaw: +b.state.yaw.toFixed(3), speed: +b.state.speed.toFixed(2),
+    });
+  }
+
+  /** shared-board messages from the server (sync.ts onSup) */
+  netMsg(m: Record<string, unknown>) {
+    if (m.a === 'joined') {
+      const b = this.boards[m.board as number];
+      if (!b || this.active !== b) return;
+      if (m.ok === false) { this.say('SUP pieno: già in 2'); this.dismount(); return; }
+      const slot = m.slot === 1 ? 1 : 0;
+      if (slot !== this.slot) {             // somebody took the free slot first: move over
+        b.slots[this.slot] = null;
+        this.slot = slot;
+        b.slots[slot] = this.myId;
+        b.riders[slot] = { pose: this.pose, phase: 1, side: 1 };
+      }
+      const shared = cleanSupShared(m.shared);
+      if (shared && !this.owner) this.applyShared(b, shared);
+      return;
+    }
+    if (m.a === 'crew' || m.a === 'state') {
+      const shared = cleanSupShared(m.shared ?? m);
+      if (!shared) return;
+      const b = this.boards[shared.board];
+      if (b) this.applyShared(b, shared);
+      return;
+    }
+    if (m.a === 'stroke') {
+      const b = this.boards[m.board as number];
+      const slot = m.slot === 1 ? 1 : 0;
+      if (!b || slot === this.slot && this.active === b) return;
+      const rider = b.riders[slot];
+      rider.phase = 0;
+      rider.side = (rider.side === 1 ? -1 : 1) as 1 | -1;
+      if (this.active === b && this.owner && canPaddle(rider.pose)) {
+        b.state.phase = 0;
+        strokeSup(b.state, rider.pose === 'sit' ? 0.8 : 1.05);
+        this.sendState();
+      }
+      return;
+    }
+    if (m.a === 'turn') {
+      if (this.active && this.owner && m.board === this.active.idx && typeof m.turn === 'number') {
+        this.remoteTurn = Math.max(-1, Math.min(1, m.turn));
+        this.remoteTurnAt = this.time;
+      }
+    }
+  }
+
+  private applyShared(b: Board, shared: SupShared) {
+    const mine = this.active === b;
+    b.slots = shared.slots.map((id) => (mine && id === this.myId ? id : id));
+    if (mine) b.slots[this.slot] = this.myId;
+    shared.poses.forEach((k, i) => { if (!(mine && i === this.slot)) b.riders[i].pose = poseOfKind(k); });
+    if (!(mine && this.owner)) {
+      b.remote = { x: shared.x, z: shared.z, yaw: shared.yaw, speed: shared.speed };
+      if (!this.crew(b)) this.restBoard(b);
+    }
+  }
+
+  /** what the pose message carries while aboard (main.ts), so others draw us on the board */
+  poseInfo(): SupPoseInfo | undefined {
+    if (!this.active) return undefined;
+    const me = this.active.riders[this.slot];
+    return { b: this.active.idx, slot: this.slot, pose: poseKind(this.pose), phase: +me.phase.toFixed(2), side: me.side };
   }
 
   private turnInput(): number {
@@ -371,24 +576,29 @@ export class SupGuidi {
       if (Math.abs(pad.axes[0] ?? 0) > 0.18) turn -= pad.axes[0] ?? 0;
       if (pad.buttons[14]?.pressed) turn += 1;
       if (pad.buttons[15]?.pressed) turn -= 1;
-      const strokePad = !!(pad.buttons[7]?.pressed || pad.buttons[5]?.pressed);
-      if (strokePad && !this.padStrokeWas) this.stroke();
-      this.padStrokeWas = strokePad;
+      const edge = (name: keyof typeof this.padWas, pressed: boolean, fn: () => void) => {
+        if (pressed && !this.padWas[name]) fn();
+        this.padWas[name] = pressed;
+      };
+      edge('stroke', !!(pad.buttons[7]?.pressed || pad.buttons[5]?.pressed), () => this.stroke());
+      edge('sit', !!pad.buttons[4]?.pressed, () => this.setPose(this.pose === 'sit' ? 'stand' : 'sit'));   // LB
+      edge('lie', !!pad.buttons[3]?.pressed, () => this.setPose(this.pose === 'lie' ? 'stand' : 'lie'));   // Y
+      edge('exit', !!pad.buttons[2]?.pressed, () => this.interact());                                       // X
     }
     return Math.max(-1, Math.min(1, turn));
   }
 
-  /** place the active board, the standing character, the paddle and the camera */
-  private syncActive(dt: number) {
-    const b = this.active;
-    if (!b) return;
+  /** place a floating board, its paddles and (for the local board) the character + camera */
+  private syncBoard(b: Board, dt: number) {
     const s = b.state;
     const sea = this.d.seaAt(s.x, s.z);
     const bowSea = this.d.seaAt(s.x - Math.sin(s.yaw) * 1.4, s.z - Math.cos(s.yaw) * 1.4);
     const sternSea = this.d.seaAt(s.x + Math.sin(s.yaw) * 1.4, s.z + Math.cos(s.yaw) * 1.4);
     const leftSea = this.d.seaAt(s.x - Math.cos(s.yaw) * 0.5, s.z + Math.sin(s.yaw) * 0.5);
     const rightSea = this.d.seaAt(s.x + Math.cos(s.yaw) * 0.5, s.z - Math.sin(s.yaw) * 0.5);
-    const strokeRoll = s.phase < 1 ? Math.sin(s.phase * Math.PI) * 0.045 * s.side : 0;
+    const crew = this.crew(b);
+    const strokeRoll = b.riders.reduce((sum, r, i) =>
+      sum + (b.slots[i] && r.phase < 1 && canPaddle(r.pose) ? Math.sin(r.phase * Math.PI) * 0.04 * r.side : 0), 0);
     const pitch = Math.atan2(sternSea - bowSea, 2.8) + Math.sin(this.time * 1.7) * 0.012;
     const roll = Math.atan2(rightSea - leftSea, 1.0) * 0.7 + strokeRoll;
     const y = sea + 0.035 + Math.sin(this.time * 2.1 + s.x * 0.05) * 0.018;
@@ -396,39 +606,58 @@ export class SupGuidi {
     b.group.rotation.set(pitch, s.yaw, roll, 'YXZ');
     b.group.updateMatrixWorld(true);
 
-    // paddle in the hands, blade pulling on the current side
-    const pose = paddlePose(s.side, s.phase);
-    b.paddle.position.copy(pose.blade);
-    b.paddle.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), pose.shaft);
-    b.paddle.updateMatrixWorld(true);
+    // each rider's paddle: in their hands standing/seated, resting on the deck lying
+    b.riders.forEach((r, i) => {
+      const paddle = b.paddles[i];
+      if (!b.slots[i]) { paddle.visible = crew === 0; return; }
+      paddle.visible = true;
+      const zOff = slotZ(i, crew);
+      if (r.pose === 'lie') {
+        paddle.position.set(i === 0 ? 0.34 : -0.34, DECK_Y + 0.04, zOff - 0.1);
+        paddle.rotation.set(Math.PI / 2, 0, i === 0 ? 0.1 : -0.1);
+        paddle.quaternion.setFromEuler(new THREE.Euler(Math.PI / 2, 0, i === 0 ? 0.1 : -0.1));
+        return;
+      }
+      const pose = paddlePose(r.side, r.phase, r.pose, zOff);
+      paddle.position.copy(pose.blade);
+      paddle.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), pose.shaft);
+    });
+    b.group.updateMatrixWorld(true);
+    if (this.active !== b) return;
 
-    // character standing centred on the deck, feet on the pad, hands on the paddle
-    const deck = new THREE.Vector3(0, DECK_Y, 0.05).applyMatrix4(b.group.matrixWorld);
+    // the local character on the deck at their slot, hands on their paddle
+    const me = b.riders[this.slot];
+    const zOff = slotZ(this.slot, crew);
+    const deck = new THREE.Vector3(0, DECK_Y, zOff).applyMatrix4(b.group.matrixWorld);
     const quat = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, s.yaw + Math.PI, roll, 'YXZ'));
     const toWorld = (v: THREE.Vector3) => v.clone().applyMatrix4(b.group.matrixWorld);
-    const shaftWorld = pose.shaft.clone().transformDirection(b.group.matrixWorld);
-    const palmWorld = new THREE.Vector3(-s.side, 0, 0).transformDirection(b.group.matrixWorld);
-    const hand = (at: THREE.Vector3): HandTarget => ({
-      wrist: toWorld(at),
-      bar: { at: toWorld(at), palm: palmWorld, thumb: shaftWorld, radius: 0.024 },
-      pole: new THREE.Vector3(0, -1, 0.25).transformDirection(b.group.matrixWorld),
-    });
-    const topHand = hand(pose.top), lowerHand = hand(pose.lower);
-    const hands: CarHands = s.side === 1
-      ? { left: topHand, right: lowerHand, wl: 1, wr: 1 }     // paddling right: left hand on top
-      : { left: lowerHand, right: topHand, wl: 1, wr: 1 };
+    let hands: CarHands | undefined;
+    if (canPaddle(this.pose)) {
+      const pose = paddlePose(me.side, me.phase, this.pose, zOff);
+      const shaftWorld = pose.shaft.clone().transformDirection(b.group.matrixWorld);
+      const palmWorld = new THREE.Vector3(-me.side, 0, 0).transformDirection(b.group.matrixWorld);
+      const hand = (at: THREE.Vector3): HandTarget => ({
+        wrist: toWorld(at),
+        bar: { at: toWorld(at), palm: palmWorld, thumb: shaftWorld, radius: 0.024 },
+        pole: new THREE.Vector3(0, -1, 0.25).transformDirection(b.group.matrixWorld),
+      });
+      const topHand = hand(pose.top), lowerHand = hand(pose.lower);
+      hands = me.side === 1
+        ? { left: topHand, right: lowerHand, wl: 1, wr: 1 }
+        : { left: lowerHand, right: topHand, wl: 1, wr: 1 };
+    }
+    const clip = this.pose === 'sit' ? 'sup_sit' : this.pose === 'lie' ? 'sup_lie' : 'sup_stand';
     this.d.character.ride = {
       matrix: new THREE.Matrix4().compose(deck, quat, new THREE.Vector3(1, 1, 1)),
-      clip: 'sup_stand', t: s.phase, hands, grip: { l: 1, r: 1 },
+      clip, t: me.phase, hands, grip: hands ? { l: 1, r: 1 } : { l: 0, r: 0 },
     };
     this.d.character.heading = s.yaw;
     this.d.player.pos.set(deck.x, deck.y + 1.7, deck.z);
 
-    // chase/orbit camera: behind the board, whole character and board in frame;
-    // mouse / right thumb / touch drag orbit it (player yaw/pitch)
+    // chase/orbit camera behind the board, whole crew and board in frame
     const p = this.d.player;
     const pitchCam = Math.max(-0.12, Math.min(0.62, -p.pitch));
-    const dist = 7.8;
+    const dist = crew > 1 ? 9.4 : 7.8;
     const back = new THREE.Vector3(
       Math.sin(p.yaw) * Math.cos(pitchCam), Math.sin(pitchCam) + 0.34, Math.cos(p.yaw) * Math.cos(pitchCam),
     ).multiplyScalar(dist).add(new THREE.Vector3(s.x, y + 1.1, s.z));
@@ -437,24 +666,35 @@ export class SupGuidi {
     const floor = Math.max(this.d.heightAt(this.camPos.x, this.camPos.z), this.d.seaAt(this.camPos.x, this.camPos.z)) + 0.45;
     if (this.camPos.y < floor) this.camPos.y = floor;
     this.d.camera.position.copy(this.camPos);
-    this.d.camera.lookAt(s.x, y + 1.25, s.z);
+    this.d.camera.lookAt(s.x, y + 1.05, s.z);
   }
 
   update(dt: number) {
     this.time += dt;
+    this.noticeT = Math.max(0, this.noticeT - dt);
     const near = this.nearest();
-    this.prompt.style.display = near ? 'block' : 'none';
-    if (near) this.prompt.textContent = this.d.touch ? '🏄 Tocca per prendere il SUP' : 'F — Prendi il SUP · Spiaggia Guidi';
-    this.hud.style.display = this.active ? 'flex' : 'none';
+    this.prompt.style.display = near || this.noticeT > 0 ? 'block' : 'none';
+    if (this.noticeT > 0) this.prompt.textContent = this.notice;
+    else if (near) {
+      const crew = this.crew(near);
+      this.prompt.textContent = crew >= 2 ? '🏄 SUP pieno (2/2)'
+        : crew === 1 ? (this.d.touch ? '🏄 Tocca per salire in due (1/2)' : 'F — Sali sul SUP in due (1/2)')
+        : (this.d.touch ? '🏄 Tocca per prendere il SUP (0/2)' : 'F — Prendi il SUP · Spiaggia Guidi (0/2)');
+    }
+    const show = this.active ? 'flex' : 'none';
+    this.hudRight.style.display = show;
+    this.hudLeft.style.display = show;
+    this.poseBlend = Math.min(1, this.poseBlend + dt / 0.45);
 
     // idle boards settle on the detailed terrain once its tile has streamed in
     this.refreshT -= dt;
-    if (!this.active && this.refreshT <= 0) {
+    if (this.refreshT <= 0) {
       this.refreshT = 0.6;
       const p = this.d.player.pos;
       if (Math.hypot(p.x - GUIDI.x, p.z - GUIDI.z) < 500) {
         for (const b of this.boards) {
-          const off = this.boards.indexOf(b) - 2;
+          if (this.crew(b)) continue;
+          const off = b.idx - 2;
           b.home = this.shoreSpot(GUIDI.x + SHORE_TANGENT.x * off * 2.6, GUIDI.z + SHORE_TANGENT.z * off * 2.6);
           this.restBoard(b);
         }
@@ -463,12 +703,41 @@ export class SupGuidi {
       }
     }
 
+    for (const b of this.boards) {
+      for (const r of b.riders) r.phase = Math.min(1, r.phase + dt / STROKE_TIME);
+      if (!this.crew(b)) continue;
+      if (this.active === b && this.owner) {
+        const mine = this.turnInput();
+        const theirs = this.time - this.remoteTurnAt < 0.7 ? this.remoteTurn : 0;
+        b.state = stepSup(b.state, dt, Math.max(-1, Math.min(1, mine + theirs)),
+          (x, z) => this.d.heightAt(x, z), (x, z) => this.d.seaAt(x, z));
+        this.stateT -= dt;
+        if (this.stateT <= 0) { this.stateT = 0.12; this.sendState(); }
+      } else if (b.remote) {
+        // somebody else simulates it: glide to their state, keep paddling locally
+        const k = Math.min(1, dt * 6);
+        const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+        b.state.x += (b.remote.x - b.state.x) * k;
+        b.state.z += (b.remote.z - b.state.z) * k;
+        b.state.yaw += wrap(b.remote.yaw - b.state.yaw) * k;
+        b.state.speed = b.remote.speed;
+        if (this.active === b) {
+          const turn = this.turnInput();
+          if (Math.abs(turn - this.sentTurn) > 0.05 || (turn !== 0 && this.stateT <= 0)) {
+            this.sentTurn = turn;
+            this.stateT = 0.4;
+            this.d.net?.send({ t: 'sup', a: 'turn', board: b.idx, turn: +turn.toFixed(2) });
+          }
+          this.stateT -= dt;
+        }
+      }
+      this.syncBoard(b, dt);
+    }
+
     const b = this.active;
     if (!b) return;
-    b.state = stepSup(b.state, dt, this.turnInput(),
-      (x, z) => this.d.heightAt(x, z), (x, z) => this.d.seaAt(x, z));
-    this.syncActive(dt);
     const s = b.state;
-    this.info.textContent = `🏄 ${(s.speed * 3.6).toFixed(1)} km/h\nremate ${s.strokes}${s.grounded ? '\n⚠ acqua bassa' : ''}`;
+    const poseWord = this.pose === 'sit' ? 'seduto' : this.pose === 'lie' ? 'sdraiato · niente remate' : 'in piedi';
+    this.info.textContent = `🏄 ${(s.speed * 3.6).toFixed(1)} km/h · ${this.crew(b)}/2\n${poseWord} · remate ${s.strokes}${s.grounded ? '\n⚠ acqua bassa' : ''}`;
   }
 }
