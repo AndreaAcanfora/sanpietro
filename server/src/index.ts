@@ -50,6 +50,12 @@
  *                                connection), answers { a:'joined', ok, board, slot, shared }, broadcasts
  *                                { a:'crew'|'state', shared } and relays strokes/steering to the crew. A pose
  *                                carries `sup` { b, slot, pose, phase, side } while aboard.
+ *                                Helicopter (client/src/helicopter.ts, helisave.ts): client { t:'heli', x, y, z, yaw, pitch,
+ *                                roll, rotor, landed, pilot } while flying or parking it; server { t:'heli', … } to the
+ *                                others and on connecting (kv 'heli'). The pilot named is the connection that sent it.
+ *                                If the pilot disconnects mid-flight the helicopter goes back to the dam helipad
+ *                                (landed, it stays where it was parked); an orphaned airborne state found on a new
+ *                                connection is reset the same way, so it never hangs in the sky without a pilot.
  *                                Presence (players, poses with the character picked `c`, carried objects) and chat are relayed, not stored.
  * GET  /state                    current edits (JSON)
  * GET  /ice                      the public STUN servers of the voice chat (voice.ts). The TURN relay (two phones on
@@ -91,7 +97,7 @@ import { blastDamage, cleanDamage, encodeDamage, mergeDamage } from '../../clien
 import { boardRefusal, SeatBook, type RidePose } from '../../client/src/car/seats';
 import { decodePose, encodePose, POSE, type WirePose } from '../../client/src/posewire';
 import { cleanBoat, type LeftBoat } from '../../client/src/boatsave';
-import { cleanHeli, type HeliShared } from '../../client/src/helisave';
+import { cleanHeli, heliOrphaned, heliWhenPilotLeaves, type HeliShared } from '../../client/src/helisave';
 import { cleanBoard, cleanSupPose, cleanSupPoseKind, cleanSupState, SupBook } from '../../client/src/supsave';
 import { STUN, TurnMinter } from '../../client/src/ice';
 import { BOARD_TOP, cleanLap, RallyBook, view, type Boards, type Rally } from '../../client/src/racenet';
@@ -158,7 +164,7 @@ interface Att {
   /** the private server's code (absent on the global island); peace: cannot shoot or be shot */
   room?: string; peace?: boolean;
   /** hash of the network address (never stored in clear) */
-  ip: string; poseAt?: number; carAt?: number; glassAt?: number; boatAt?: number; heliAt?: number; iceAt?: number; lapAt?: number; boardsAt?: number; rallyAt?: number;
+  ip: string; poseAt?: number; carAt?: number; glassAt?: number; boatAt?: number; heliAt?: number; supAt?: number; iceAt?: number; lapAt?: number; boardsAt?: number; rallyAt?: number;
   /** the health last told to everybody (regeneration is told when its whole number changes) */
   hpSent?: number; npcShotAt?: number; boomAt?: number;
   /** the game reads poses in binary (client/src/posewire.ts); older games only JSON */
@@ -283,6 +289,12 @@ export class Island extends DurableObject<Env> {
     const s = JSON.stringify(msg);
     for (const ws of this.ctx.getWebSockets()) if (ws !== except) { try { ws.send(s); } catch { /* closed */ } }
   }
+  /** keep the helicopter state (kv 'heli') and tell everybody else where it is */
+  private saveHeli(except?: WebSocket) {
+    if (!this.heli) return;
+    this.ctx.storage.sql.exec(`INSERT OR REPLACE INTO kv (k, v) VALUES ('heli', ?)`, JSON.stringify(this.heli));
+    this.broadcast({ t: 'heli', ...this.heli }, except);
+  }
   /** who reads poses in binary, remembered in memory (asked to the connection once after waking up) */
   private bins = new WeakMap<WebSocket, boolean>();
   private wantsBin(ws: WebSocket) {
@@ -335,6 +347,12 @@ export class Island extends DurableObject<Env> {
       const ip = await ipHash(req, this.env.IP_SALT ?? 'sanpietro');
       const same = this.ctx.getWebSockets().filter((w) => (w.deserializeAttachment() as Att | null)?.ip === ip).length;
       if (same >= IP_CONNS) return new Response('too many connections', { status: 429 });
+      // an orphaned helicopter (airborne, pilot no longer connected — hibernated sockets still count
+      // as connected) goes back to the helipad instead of hanging in the sky for everybody
+      const joinedIds = new Set(this.ctx.getWebSockets()
+        .map((w) => w.deserializeAttachment() as Att | null).filter((a) => a?.joined).map((a) => a!.id));
+      const orphan = heliOrphaned(this.heli, joinedIds);
+      if (orphan) { this.heli = orphan; this.saveHeli(); }
       const [client, server] = Object.values(new WebSocketPair());
       this.ctx.acceptWebSocket(server);
       const id = crypto.randomUUID().slice(0, 8);
@@ -713,8 +731,7 @@ export class Island extends DurableObject<Env> {
       if (!att.joined || !h || (att.heliAt && now - att.heliAt < 80)) return;
       att.heliAt = now; ws.serializeAttachment(att);
       this.heli = { ...h, pilot: h.pilot ? att.id : null };
-      this.ctx.storage.sql.exec(`INSERT OR REPLACE INTO kv (k, v) VALUES ('heli', ?)`, JSON.stringify(this.heli));
-      this.broadcast({ t: 'heli', ...this.heli }, ws);
+      this.saveHeli(ws);
       return;
     }
     if (msg.t === 'sup') { // SUP boards at Guidi: two slots a board, strokes/steering relayed (supsave.ts)
@@ -923,6 +940,9 @@ export class Island extends DurableObject<Env> {
       this.rallyList();
     }                // a passenger who leaves frees the seat; the driver leaving leaves the passengers seated
     if (att?.joined) this.broadcast({ t: 'leave', id: att.id, name: att.name }, ws);
+    // gone at the helicopter's controls: airborne it goes back to the helipad (clients apply the
+    // shared state with no gravity, so it would hang in the sky forever), landed it stays parked there
+    if (att) { const h = heliWhenPilotLeaves(this.heli, att.id); if (h) { this.heli = h; this.saveHeli(ws); } }
     // gone in a car: it stays where it was
     const c = att?.pose?.car;
     if (att?.joined && c) this.leaveCar({ id: c.id, x: c.x, y: c.y, z: c.z, yaw: c.yaw, ...(c.br ? { g: c.br } : {}), ...(c.dm ? { dm: c.dm } : {}) }, ws);
