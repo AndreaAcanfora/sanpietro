@@ -127,7 +127,7 @@ export class Colliders {
       if (!l) return [x, z];
       for (const s of l) {
         if (s.key && ignoreKey?.(s.key)) continue;
-        if (feet >= s.top - 0.35) continue;          // above it, or a low wall/kerb stepped over (the dam's muretto)
+        if (feet >= s.top - 0.25) continue;          // above it, or a low wall/kerb stepped over (the dam's muretto)
         if (s.bottom !== undefined && feet + HEADROOM <= s.bottom) continue;   // below it (an upper deck's wall)
         if (isCircle(s)) {
           let nx = x - s.x, nz = z - s.z;
