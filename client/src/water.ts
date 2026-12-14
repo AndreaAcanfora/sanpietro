@@ -81,9 +81,15 @@ export function waterTints(x: number, z: number): [number, number] {
 export interface ZoneMask { data: Uint8Array; width: number; height: number; minX: number; minZ: number }
 
 /**
- * Rasterise zone polygons into a 1 m/px weight mask (scanline fill, even-odd so holes stay
- * empty), with the harbour-mouth feather baked in when mouths are given. Done once at startup:
- * a few hundred thousand pixels, each row tested against the polygon edges only.
+ * Rasterise zone polygons into a 1 m/px weight mask, with the harbour-mouth feather
+ * baked in when mouths are given. Done once at startup: a few hundred thousand pixels,
+ * each row tested against the polygon edges only.
+ *
+ * Each polygon is scanline-filled on its own (even-odd within the polygon, so its
+ * holes stay empty) and OR-ed into the mask: where two zone polygons overlap - the
+ * dilated salt-pan rings along their shared diagonal, the two basins by the long
+ * breakwater - the overlap stays tinted instead of cancelling out even-odd, which
+ * left an untinted line along the salt pans' north diagonal.
  */
 export function buildZoneMask(polygons: ZonePolygon[], mouths: boolean): ZoneMask {
   const pad = mouths ? FEATHER + 2 : 2;
@@ -95,32 +101,35 @@ export function buildZoneMask(polygons: ZonePolygon[], mouths: boolean): ZoneMas
   minX = Math.floor(minX - pad); minZ = Math.floor(minZ - pad);
   const width = Math.ceil(maxX + pad) - minX, height = Math.ceil(maxZ + pad) - minZ;
   const data = new Uint8Array(width * height);
-  // scanline fill with an active-edge sweep: edges sorted by their top end, only the
-  // handful crossing the current row are tested (the naive row x edge loop took ~150 ms)
-  const edges: [number, number, number, number][] = [];
-  for (const p of polygons) for (const ring of [p.outer, ...p.holes]) {
-    for (let i = 0, k = ring.length - 1; i < ring.length; k = i++) {
-      const [xi, zi] = ring[i], [xk, zk] = ring[k];
-      if (zi !== zk) edges.push(zi < zk ? [xi, zi, xk, zk] : [xk, zk, xi, zi]);
+  for (const p of polygons) {
+    // scanline fill with an active-edge sweep: edges sorted by their top end, only the
+    // handful crossing the current row are tested (the naive row x edge loop took ~150 ms)
+    const edges: [number, number, number, number][] = [];
+    for (const ring of [p.outer, ...p.holes]) {
+      for (let i = 0, k = ring.length - 1; i < ring.length; k = i++) {
+        const [xi, zi] = ring[i], [xk, zk] = ring[k];
+        if (zi !== zk) edges.push(zi < zk ? [xi, zi, xk, zk] : [xk, zk, xi, zi]);
+      }
     }
-  }
-  edges.sort((a, b) => a[1] - b[1]);
-  const crossings: number[] = [];
-  let active: [number, number, number, number][] = [];
-  let next = 0;
-  for (let j = 0; j < height; j++) {
-    const z = minZ + j + 0.5;
-    while (next < edges.length && edges[next][1] <= z) active.push(edges[next++]);
-    active = active.filter((e) => z < e[3]);
-    crossings.length = 0;
-    for (const [x0, z0, x1, z1] of active) {
-      crossings.push(x0 + ((z - z0) / (z1 - z0)) * (x1 - x0));
-    }
-    crossings.sort((a, b) => a - b);
-    for (let c = 0; c + 1 < crossings.length; c += 2) {
-      const i0 = Math.max(0, Math.ceil(crossings[c] - minX - 0.5));
-      const i1 = Math.min(width - 1, Math.floor(crossings[c + 1] - minX - 0.5));
-      data.fill(255, j * width + i0, j * width + i1 + 1);
+    edges.sort((a, b) => a[1] - b[1]);
+    const crossings: number[] = [];
+    let active: [number, number, number, number][] = [];
+    let next = 0;
+    for (let j = 0; j < height; j++) {
+      const z = minZ + j + 0.5;
+      while (next < edges.length && edges[next][1] <= z) active.push(edges[next++]);
+      active = active.filter((e) => z < e[3]);
+      if (!active.length) continue;
+      crossings.length = 0;
+      for (const [x0, z0, x1, z1] of active) {
+        crossings.push(x0 + ((z - z0) / (z1 - z0)) * (x1 - x0));
+      }
+      crossings.sort((a, b) => a - b);
+      for (let c = 0; c + 1 < crossings.length; c += 2) {
+        const i0 = Math.max(0, Math.ceil(crossings[c] - minX - 0.5));
+        const i1 = Math.min(width - 1, Math.floor(crossings[c + 1] - minX - 0.5));
+        data.fill(255, j * width + i0, j * width + i1 + 1);
+      }
     }
   }
   if (mouths) {
