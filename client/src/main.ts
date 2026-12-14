@@ -360,6 +360,10 @@ async function main() {
   const editor = new Editor(scene, terrain, daynight.lamps, islandLamps, coarse);
   editorRef = editor;
   heroes.onBuilt = (g) => editor.register(g);
+  // the furniture baked into the community models (bar sud, Napoleone,
+  // Partenope...) is editable too, not just hero props and added objects
+  community.onEditables = (slug, objs) => editor.registerModel(slug, objs);
+  community.onDrop = (slug) => editor.unregisterModel(slug);
   editor.setColliders(terrain.colliders);
   buildingStream.colliders = terrain.colliders;
   trees.colliders = terrain.colliders;
@@ -1511,7 +1515,7 @@ async function main() {
     readyToEnter();
   }
   frame();
-  (window as unknown as { __game: unknown }).__game = { post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, warmup, fleet, drive: driving, boatDrive, gozzo, drivable, gamepads, navigator: nav, bigmap, npcs, race };
+  (window as unknown as { __game: unknown }).__game = { post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, warmup, fleet, drive: driving, boatDrive, gozzo, editor, drivable, gamepads, navigator: nav, bigmap, npcs, race };
 }
 
 main().catch((e) => {

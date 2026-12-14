@@ -211,18 +211,68 @@ def as_jpeg(img: Image.Image, quality=84) -> Image.Image:
 # ----------------------------------------------------------------------------------------------- geometry
 
 class Builder:
-    """Meshes grouped by material, in the model frame (x east, y up, z south, origin at the house's anchor)."""
+    """Meshes grouped by material, in the model frame (x east, y up, z south, origin at the house's anchor).
+
+    Furniture a player may move or delete in the game's object editor is built
+    inside `with B.editable(key, asset, x, y, z):`: those meshes are saved as
+    one named node (`edit__<asset>__<key>`) standing at that origin instead of
+    being merged into the model's material meshes, and the client registers
+    the node with the editor (shared moved/removed state, collider follows).
+    Everything else (the building, paving, planted trees) stays merged.
+    """
 
     def __init__(self):
         self.mats: dict[str, PBRMaterial] = {}
         self.parts: dict[str, list[trimesh.Trimesh]] = {}
+        # key -> {asset, origin (x, y, z, yaw), parts by material}
+        self.editables: dict[str, dict] = {}
+        self._tag: str | None = None
 
     def material(self, name, m):
         self.mats.setdefault(name, m)
         return name
 
     def add(self, name, mesh):
-        self.parts.setdefault(name, []).append(mesh)
+        if self._tag is not None:
+            self.editables[self._tag]["parts"].setdefault(name, []).append(mesh)
+        else:
+            self.parts.setdefault(name, []).append(mesh)
+
+    def editable(self, key, asset, x, y, z, yaw=0.0):
+        """Context manager: meshes added inside belong to one editable object
+        whose origin (the point the editor carries it by) is (x, y, z)."""
+        import contextlib
+
+        assert key not in self.editables, f"duplicate editable {key}"
+        self.editables[key] = {"asset": asset, "origin": [x, y, z, yaw], "parts": {}}
+
+        @contextlib.contextmanager
+        def tag():
+            prev, self._tag = self._tag, key
+            try:
+                yield
+            finally:
+                self._tag = prev
+
+        return tag()
+
+    def transform_all(self, matrix, skip_mats=()):
+        """Apply a 4x4 matrix to every mesh (merged and editable) and to the
+        editable origins, for a generator that authors in one frame and maps
+        onto another at the end (bar_sud's facade mapping)."""
+        for name, meshes in self.parts.items():
+            if name in skip_mats:
+                continue
+            for m in meshes:
+                m.apply_transform(matrix)
+        # the yaw a Y-rotation in the matrix adds to an editable's origin
+        yaw_add = math.atan2(matrix[0][2], matrix[0][0])
+        for e in self.editables.values():
+            for meshes in e["parts"].values():
+                for m in meshes:
+                    m.apply_transform(matrix)
+            o = matrix @ np.array([e["origin"][0], e["origin"][1], e["origin"][2], 1.0])
+            e["origin"] = [o[0], o[1], o[2], e["origin"][3] + yaw_add]
 
     def quad(self, name, p0, p1, p2, p3, uv=None):
         """p0..p3 counter-clockwise seen from the side the face looks at"""
@@ -240,10 +290,10 @@ class Builder:
         me = trimesh.convex.convex_hull(np.array(V))
         self.add(name, me)
 
-    def save(self, path: Path) -> int:
-        scene = trimesh.Scene()
+    def _merged(self, scene, parts, parent=None):
+        """One geometry per material (textured/plain apart), under `parent`."""
         tris = 0
-        for name, meshes in self.parts.items():
+        for name, meshes in parts.items():
             textured = [m for m in meshes if isinstance(m.visual, trimesh.visual.TextureVisuals) and m.visual.uv is not None]
             plain = [m for m in meshes if m not in textured]
             for group, label in ((textured, "t"), (plain, "p")):
@@ -254,7 +304,38 @@ class Builder:
                     me.visual = trimesh.visual.TextureVisuals(uv=np.zeros((len(me.vertices), 2)))
                 me.visual.material = self.mats[name]
                 tris += len(me.faces)
-                scene.add_geometry(me, geom_name=f"{name}_{label}")
+                tag = f"{parent.rsplit('__', 1)[-1]}__{name}_{label}" if parent else f"{name}_{label}"
+                scene.add_geometry(me, geom_name=tag, node_name=tag, parent_node_name=parent)
+        return tris
+
+    def save(self, path: Path) -> int:
+        scene = trimesh.Scene()
+        tris = self._merged(scene, self.parts)
+        for key, e in self.editables.items():
+            x, y, z, yaw = e["origin"]
+            node = f"edit__{e['asset']}__{key}"
+            # the node's own transform stands at the origin; its meshes are
+            # authored in the model frame, so shift them into the node's
+            # frame (inverse of translation * rotY(yaw))
+            inv = np.linalg.inv(
+                trimesh.transformations.translation_matrix((x, y, z))
+                @ trimesh.transformations.rotation_matrix(yaw, [0, 1, 0]))
+            local = {}
+            for name, meshes in e["parts"].items():
+                local[name] = []
+                for m in meshes:
+                    mm = m.copy()
+                    uv = mm.visual.uv.copy() if isinstance(mm.visual, trimesh.visual.TextureVisuals) \
+                        and mm.visual.uv is not None else None
+                    mm.apply_transform(inv)
+                    if uv is not None:
+                        mm.visual = trimesh.visual.TextureVisuals(uv=uv)
+                    local[name].append(mm)
+            # an empty parent node carrying the transform, geometry under it
+            scene.graph.update(frame_from=scene.graph.base_frame, frame_to=node,
+                               matrix=trimesh.transformations.translation_matrix((x, y, z))
+                               @ trimesh.transformations.rotation_matrix(yaw, [0, 1, 0]))
+            tris += self._merged(scene, local, parent=node)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(scene.export(file_type="glb"))
         return tris

@@ -200,6 +200,29 @@ export function modelShapes(m: PlacedModel): { segments: Segment[]; raises: Rais
  * or looks up by name goes here (the interiors never are merged). */
 export const KEEP_PARTS = new Set<string>([]);
 
+/** Furniture a generator built as one named node (`edit__<asset>__<key>`, houses.py Builder.editable):
+ * the player can move or delete it in the object editor, so it is taken out of the model before the
+ * rest is merged per material and handed to the editor with its world pose baked in. The building,
+ * paving and planted trees stay merged and fixed. */
+export function extractEditables(scene: THREE.Object3D, m: PlacedModel): THREE.Object3D[] {
+  const found: THREE.Object3D[] = [];
+  scene.traverse((o) => { if (/^edit__[a-z0-9]+(?:_[a-z0-9]+)*__[a-z0-9]+(?:_[a-z0-9]+)*$/.test(o.name)) found.push(o); });
+  const modelMatrix = new THREE.Matrix4().compose(
+    new THREE.Vector3(m.x, m.y, m.z),
+    new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), m.yaw),
+    new THREE.Vector3(m.scale || 1, m.scale || 1, m.scale || 1));
+  for (const o of found) {
+    o.removeFromParent();
+    o.applyMatrix4(modelMatrix);
+    // normalise to a plain yaw: the Euler XYZ form of a yaw past 90 degrees
+    // flips x/z by pi and would hand the editor the wrong heading
+    const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(o.quaternion);
+    o.rotation.set(0, Math.atan2(fwd.x, fwd.z), 0);
+    o.traverse((c) => { const mesh = c as THREE.Mesh; if (mesh.isMesh) { mesh.castShadow = true; mesh.receiveShadow = true; } });
+  }
+  return found;
+}
+
 /** Community models (assets/models, published by pipeline/build_models.py), with their own materials.
  * models.json is read at start (credits); each model is loaded when the player comes within LOAD m. */
 export class Models {
@@ -218,6 +241,9 @@ export class Models {
   }
   /** world positions of the lamps of the models that are loaded */
   lights: THREE.Vector3[] = [];
+  /** editable furniture of a model that just loaded / unloaded (the editor registers it) */
+  onEditables?: (slug: string, objs: THREE.Object3D[]) => void;
+  onDrop?: (slug: string) => void;
 
   constructor(private lamps: { value: number } = { value: 0 }) {}
 
@@ -253,6 +279,7 @@ export class Models {
       }
       if (have && d > Models.DROP) {
         this.loaded.delete(m.slug);
+        this.onDrop?.(m.slug);
         if (have.obj) {
           this.group.remove(have.obj);
           if (have.lo) { this.group.remove(have.lo); have.lo.traverse((o) => { const mesh = o as THREE.Mesh; if (mesh.isMesh) mesh.geometry.dispose(); }); }
@@ -277,6 +304,10 @@ export class Models {
         tileModelTextures(g.scene);
         glowLampGlass(g.scene, this.lamps);
         carFinish(g.scene, this.lamps);
+        // editable furniture out before the merge and the distant copy, so a
+        // moved or deleted chair is not still drawn merged into the model
+        const editables = m.interior ? [] : extractEditables(g.scene, m);
+        if (editables.length) this.onEditables?.(m.slug, editables);
         // a draw call per material instead of one per part (merge.ts); not the interiors, whose parts the game moves
         // and finds by name (interior.ts), nor the models listed in KEEP_PARTS
         if (!m.interior && !KEEP_PARTS.has(m.slug)) mergeByMaterial(g.scene);

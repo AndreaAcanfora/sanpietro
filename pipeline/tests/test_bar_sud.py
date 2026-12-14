@@ -58,6 +58,9 @@ def test_bar_sud_layout():
     for tx, tz in bar_sud.TABLES_GREY + bar_sud.TABLES_ROUND:
         assert bar_sud.ATT_Z[0] < tz < bar_sud.ATT_Z[1]
         assert bar_sud.ATT_X[0] < tx < bar_sud.ATT_X[1]
+    # owner 2026-12-14: left/south wall is a party wall, attached neighbour,
+    # that facade is not visible; right/north facade is the one to fix
+    assert bar_sud.PARTY_EDGE == (bar_sud.FOOT[7], bar_sud.FOOT[0])
     assert len(bar_sud.BAYS_X) == 4
     assert len(bar_sud.FLOORS) == 2
     assert bar_sud.PERG_X[1] < -45.7
@@ -75,3 +78,22 @@ def test_bar_sud_layout():
     assert min(xs) >= -70.4 and min(zs) >= -32.8
     # the simple pergolas it replaces must not be published alongside it
     assert "pergole_porto" in SUPERSEDED_MODELS
+
+
+def test_bar_sud_furniture_is_editable(tmp_path, monkeypatch):
+    # owner 2026-12-14: the objects placed in the model must be movable /
+    # removable in the object editor, like hero props. The generator tags
+    # furniture as edit__<asset>__<key> nodes; the building stays merged.
+    monkeypatch.setattr(bar_sud, "MODELS", tmp_path)
+    bar_sud.build_glbs()
+    import trimesh
+    scene = trimesh.load(tmp_path / "bar_garibaldi_sud" / "model.glb")
+    roots = [n for n in scene.graph.nodes if n.startswith("edit__") and n.count("__") == 2]
+    assert len(roots) >= 50
+    for name in ("edit__cafe_table__tavolo_grigio_0", "edit__lamp_piazza_four__lampione",
+                 "edit__planter_hedge__fioriera_corten_0", "edit__stufa__stufa_0",
+                 "edit__bin_cast_iron__cestino"):
+        assert name in roots
+    # furniture colliders are the editor's now: only the building footprint
+    # and the tendoni structures remain in the model collide list
+    assert len(bar_sud.COLLIDE) <= 20  # building + tendoni posts/screens only
