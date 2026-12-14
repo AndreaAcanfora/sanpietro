@@ -8,8 +8,9 @@ import { ASPHALT, type Surface } from './surface';
  *   limited by its friction circle (grip used to drive or brake is taken from cornering). Loads move between the
  *   axles with acceleration and braking (the nose dives, the front grips more when braking).
  * - Engine: torque curve of a small petrol engine (the class's peak torque and the rpm of the peak), rev limiter,
- *   engine braking; front-wheel drive (the race coupé, spec.drive 'rear': rear-wheel drive, the tail stepping out under
- *   power), wheelspin when the driven tyres cannot take the torque.
+ *   engine braking; front-wheel drive (the race coupé and the mid-engined car, spec.drive 'rear': rear-wheel drive,
+ *   the tail stepping out under power; the off-roaders and the rally hatch, 'all': four-wheel drive, the torque split
+ *   between the axles by spec.drive_rear), wheelspin when the driven tyres cannot take the torque.
  * - Gearbox: automatic, five gears and reverse; up and down shifts by rpm and throttle, a short torque cut while
  *   shifting; a slipping clutch when moving off. Reverse is engaged by holding the brake at a standstill (as in
  *   driving games): then the brake pedal drives backwards and the accelerator brakes.
@@ -42,8 +43,11 @@ export interface CarSpec {
   exhaust: [number, number, number]; headlights: [number, number, number][];
   /** cylinders of the engine (its note: audio.ts); four when not given */
   cylinders?: number;
-  /** the driven wheels: a car's front ones unless 'rear' (the race coupé); a two-wheeler's rear one */
-  drive?: 'front' | 'rear';
+  /** the driven wheels: a car's front ones unless 'rear' (the race coupé) or 'all' (four-wheel drive); a
+   * two-wheeler's rear one */
+  drive?: 'front' | 'rear' | 'all';
+  /** four-wheel drive: the share of the torque sent to the rear wheels; 0.5 when not given */
+  drive_rear?: number;
   /** the share of the weight on the front wheels; 0.6 (engine in front, front-wheel drive) when not given */
   weight_front?: number;
   /** a two-wheeler (assets/src/bikes.py) and what only it has: the lean on its side stand when parked (rad, to the
@@ -383,16 +387,25 @@ export class Car {
     if (bR > 0.92 * gripR) { bR = 0.92 * gripR; this.abs = this.abs || speed > 2; }
     const sgn = (v: number) => (v > 0 ? 1 : v < 0 ? -1 : 0);
     const fade = (v: number) => Math.min(1, Math.abs(v) / 0.4);        // brakes and rolling fade out at a standstill
-    // a car drives its front wheels, a two-wheeler its rear one
-    const bike = !!s.bike, rwd = bike || s.drive === 'rear';
+    // a car drives its front wheels, a two-wheeler its rear one; a four-wheel-driven car both, split by drive_rear
+    const bike = !!s.bike, rwd = bike || s.drive === 'rear', awd = !bike && s.drive === 'all';
+    const toRear = rwd ? 1 : awd ? Math.max(0, Math.min(1, s.drive_rear ?? 0.5)) : 0;
+    let driveF = drive * (1 - toRear), driveR = drive * toRear;
     // a rear-driven car's traction control: no more drive than its tyres take, so it launches cleanly instead of
-    // smoking its tyres for three seconds; near the limit the friction circle still lets the tail step out
-    if (rwd && !bike && Math.abs(drive) > TRACTION * gripR) drive = Math.sign(drive) * TRACTION * gripR;
-    const driveF = rwd ? 0 : drive, driveR = rwd ? drive : 0;
+    // smoking its tyres for three seconds; near the limit the friction circle still lets the tail step out. A
+    // four-wheel-driven car's the same on each axle (its centre differential sends the torque where it grips)
+    if (rwd && !bike && Math.abs(driveR) > TRACTION * gripR) driveR = Math.sign(driveR) * TRACTION * gripR;
+    if (awd) {
+      if (Math.abs(driveF) > TRACTION * gripF) driveF = Math.sign(driveF) * TRACTION * gripF;
+      if (Math.abs(driveR) > TRACTION * gripR) driveR = Math.sign(driveR) * TRACTION * gripR;
+    }
+    drive = driveF + driveR;
     let FxF = driveF - (bF * fade(fLong) + (CRR + sF.roll) * fzF) * sgn(fLong);
     // the driven tyres can only pass on so much: past it they spin
-    this.spin = Math.abs(drive) > (rwd ? gripR : gripF) * 0.98 && ground;
-    if (this.spin && !rwd) FxF = sgn(drive) * MU_SLIDE * sF.grip * fzF - (bF * fade(fLong)) * sgn(fLong);
+    const spinFront = !!driveF && Math.abs(driveF) > gripF * 0.98 && ground;
+    const spinRear = !!driveR && Math.abs(driveR) > gripR * 0.98 && ground;
+    this.spin = spinFront || spinRear;
+    if (spinFront) FxF = sgn(driveF) * MU_SLIDE * sF.grip * fzF - (bF * fade(fLong)) * sgn(fLong);
     let FyF = -gripF * lateralShare(aF, sF.B);
     if (FxF * FxF + FyF * FyF > gripF * gripF) FyF = sgn(FyF) * Math.sqrt(Math.max(0, gripF * gripF - FxF * FxF));
     let FxR: number, FyR: number;
@@ -402,7 +415,7 @@ export class Car {
     } else {
       if (c.handbrake) bR = Math.max(bR, 0.9 * gripR);
       FxR = driveR - (bR * fade(rLong) + (CRR + sR.roll) * fzR) * sgn(rLong);
-      if (this.spin && rwd) FxR = sgn(drive) * MU_SLIDE * sR.grip * fzR - (bR * fade(rLong)) * sgn(rLong);
+      if (spinRear) FxR = sgn(driveR) * MU_SLIDE * sR.grip * fzR - (bR * fade(rLong)) * sgn(rLong);
       FyR = -gripR * lateralShare(aR, sR.B + 1);
       if (FxR * FxR + FyR * FyR > gripR * gripR) FyR = sgn(FyR) * Math.sqrt(Math.max(0, gripR * gripR - FxR * FxR));
     }
@@ -494,13 +507,13 @@ export class Car {
     // ---- what the game shows and plays
     const over = (a: number) => Math.max(0, Math.min(1, (Math.abs(a) - 0.12) / 0.25));
     const v = Math.hypot(this.vx, this.vy);
-    this.slideF = ground ? Math.max(over(aF) * Math.min(1, v / 5), this.spin && !rwd ? 0.8 : 0) : 0;
-    this.slideR = ground ? Math.max(over(aR) * Math.min(1, v / 5), c.handbrake && rearSpeed > 2 ? 0.9 : 0, this.spin && rwd ? 0.8 : 0) : 0;
+    this.slideF = ground ? Math.max(over(aF) * Math.min(1, v / 5), spinFront ? 0.8 : 0) : 0;
+    this.slideR = ground ? Math.max(over(aR) * Math.min(1, v / 5), c.handbrake && rearSpeed > 2 ? 0.9 : 0, spinRear ? 0.8 : 0) : 0;
     this.slide = Math.max(this.slideF, this.slideR);
     this.braking = c.brake > 0.05 && !rev || c.accel > 0.05 && rev;
     this.reversing = rev;
-    this.spinF += ((this.spin && !rwd ? Math.sign(drive) * 25 : fLong) / s.wheel_radius) * H;
-    this.spinR += (c.handbrake ? 0 : (this.spin && rwd ? Math.sign(drive) * 25 : rLong) / s.wheel_radius) * H;
+    this.spinF += ((spinFront ? Math.sign(driveF) * 25 : fLong) / s.wheel_radius) * H;
+    this.spinR += (c.handbrake ? 0 : (spinRear ? Math.sign(driveR) * 25 : rLong) / s.wheel_radius) * H;
     // two wheels: leaning in as far as balances the turn (the speed times the turn's rate against gravity), less
     // in the air, upright at a standstill
     if (bike) {

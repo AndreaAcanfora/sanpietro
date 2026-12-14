@@ -280,7 +280,10 @@ def test_the_seafront_stalls():
 def test_the_seafront_cars_are_in_the_file():
     d = json.loads(ov.PARKING.read_text())
     sea = [c for c in d["cars"] if c["source"] == "ortho"]
-    assert [{k: v for k, v in c.items() if k not in ("id", "source")} for c in sea] == sp.seafront()
+    # as the survey makes them, with a few stalls given over to the rare classes (sp.rare)
+    want = sp.rare([{**c, "id": sp.car_id(c), "source": "ortho"} for c in sp.seafront()])
+    strip = lambda cs: [{k: v for k, v in c.items() if k not in ("id", "source")} for c in cs]  # noqa: E731
+    assert strip(sea) == strip(want)
     assert all(c["street"] == "Lungomare" for c in sea)
     assert any(s["photo"].startswith("ortho:") for s in d["sources"])
 
@@ -292,3 +295,34 @@ def test_the_models_have_both_front_doors():
         n = struct.unpack_from("<I", b, 12)[0]
         nodes = {nd.get("name") for nd in json.loads(b[20:20 + n])["nodes"]}
         assert {"door_l", "glass_driver", "door_r", "glass_passenger", "steer_col", "steer"} <= nodes, k
+
+
+def test_the_rare_classes_have_a_few_places():
+    """the classes the photos did not show (sp.RARE): the city car of the eighties and the off-roader in a share of
+    the small cars' and the crossovers' places, only a handful of rally hatches and mid-engined cars, in their colours,
+    the same ones every time, each kept off the kerb as the car it replaced"""
+    d = json.loads(ov.PARKING.read_text())
+    cars = d["cars"]
+    n = {k: sum(c["kind"] == k for c in cars) for k in ("classica", "fuoristrada", "rally", "supercar")}
+    small = sum(c["kind"] in ("tonda", "squadrata", "tre_porte", "classica") for c in cars)
+    assert 0.08 < n["classica"] / small < 0.2
+    assert 0.15 < n["fuoristrada"] / sum(c["kind"] in ("crossover", "fuoristrada", "supercar") for c in cars) < 0.35
+    assert n["rally"] == sp.RARE_RALLY and n["supercar"] == sp.RARE_SUPER
+    assert all(c["colour"] == "#f4f4f0" for c in cars if c["kind"] == "rally")
+    assert len({c["colour"] for c in cars if c["kind"] == "supercar"}) >= 2
+    assert all(c["source"] == "dbgt" for c in cars if c["kind"] in ("rally", "supercar"))
+    assert not any(c["source"] == "photo" and c["kind"] in n for c in cars)       # the photographed ones as seen
+    # running it again changes nothing
+    assert sp.rare(cars) == cars
+    # a car given over keeps its side 25 cm from the kerb on its right: the kerb line stays where it was
+    c = {"id": "00000002", "kind": "crossover", "colour": "#eceeee", "x": 10.0, "z": 20.0, "yaw": 0.7, "source": "dbgt"}
+    r = sp.refit(c, "supercar")
+    kerb = lambda q: (q["x"] + math.cos(q["yaw"]) * sp.SIZES[q["kind"]][1] / 2,  # noqa: E731
+                      q["z"] - math.sin(q["yaw"]) * sp.SIZES[q["kind"]][1] / 2)
+    assert all(abs(a - b) < 0.011 for a, b in zip(kerb(c), kerb(r)))
+
+    # a larger one takes a place only where it does not touch its neighbour (a city car `gap` m ahead, centre to centre)
+    def ahead(gap):
+        return [c, {**c, "id": "00000007", "kind": "tonda", "x": 10.0 - gap * math.sin(0.7), "z": 20.0 - gap * math.cos(0.7)}]
+    assert sp.rare(ahead(10.0))[0]["kind"] == "supercar"
+    assert sp.rare(ahead(4.0))[0]["kind"] == "crossover"

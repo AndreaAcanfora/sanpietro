@@ -21,7 +21,8 @@ third brake light), `car_reverse`, `car_indicator`. The paint is `car_paint`, wh
 
 Generic shapes, no make, no badge, blank number plates (see cars.py).
 
-Run: .venv/bin/python assets/src/drivable.py  ->  assets/cars/car_<class>.glb, assets/cars/cars.json (the cars' keys)
+Run: .venv/bin/python assets/src/drivable.py [class...]  ->  assets/cars/car_<class>.glb, assets/cars/cars.json (the cars'
+keys); with class names only those are built again.
 """
 from __future__ import annotations
 
@@ -71,6 +72,18 @@ ENGINES = {
     # a six-cylinder sports coupé: rear-wheel drive, the weight even on the axles, six gears, revving to 7,400
     "sportiva": dict(mass=1320, torque=330, torque_rpm=4600, power=210, gears=[3.82, 2.36, 1.69, 1.31, 1.0, 0.82],
                      final=3.62, redline=7400, cylinders=6, drive="rear", weight_front=0.5),
+    # the eighties' city car on its four-wheel drive: a litre, light, short gears
+    "classica": dict(mass=840, torque=80, torque_rpm=3000, power=37, gears=[3.909, 2.158, 1.345, 0.974, 0.766],
+                     final=4.92, redline=6000, drive="all", drive_rear=0.5, weight_front=0.6),
+    # the off-roader: a big petrol six, heavy, four-wheel drive, long-legged gears
+    "fuoristrada": dict(mass=1800, torque=285, torque_rpm=3600, power=118, gears=[3.85, 2.33, 1.45, 1.0, 0.8],
+                        final=3.73, redline=6000, cylinders=6, drive="all", drive_rear=0.5, weight_front=0.55),
+    # the mid-engined two-seater: a V8 behind the seats, rear-wheel drive, the weight on the rear, seven gears
+    "supercar": dict(mass=1480, torque=560, torque_rpm=5500, power=420, gears=[3.13, 2.12, 1.63, 1.3, 1.07, 0.88, 0.72],
+                     final=3.65, redline=8500, cylinders=8, drive="rear", weight_front=0.42),
+    # the rally hatch: a turbo four, four-wheel drive with a little more to the rear, short gears for the stages
+    "rally": dict(mass=1260, torque=310, torque_rpm=3000, power=165, gears=[3.5, 2.17, 1.52, 1.13, 0.89],
+                  final=4.1, redline=6800, drive="all", drive_rear=0.56, weight_front=0.6),
 }
 
 
@@ -178,8 +191,9 @@ def interior(kind: str, body, parts: Parts) -> dict:
     # the dashboard's back face 41 cm behind the windscreen's base, the steering wheel 12 cm out of it, the hip 47 cm
     # behind the wheel, the backrest 13 cm behind the hip
     x_wheel = X(s.ws + 0.41) - 0.12
-    # a low car (the coupé) seats its driver lower: the hip 14 cm down, the seats with it
-    sink = SEAT_SINK if s.H < 1.4 else 0.0
+    # a low car (the coupé) seats its driver lower: the hip 14 cm down, the seats with it; a lower one (the mid-engined
+    # car) further still, so the eyes keep their room under the roof
+    sink = SEAT_SINK + max(0.0, 1.27 - s.H) * 0.6 if s.H < 1.4 else 0.0
     hip = np.array([x_wheel - 0.47, floor + 0.36 - sink, -seat_z])
     d_back = s.L / 2 - (hip[0] - 0.13)
 
@@ -196,7 +210,7 @@ def interior(kind: str, body, parts: Parts) -> dict:
         box("body", "car_seat", (X(d_back) - 0.02, floor + 0.58 - sink, z), (0.1, 0.62, 0.48), tilt(14))   # backrest
         box("body", "car_seat", (X(d_back) - 0.1, floor + 0.96 - sink, z), (0.08, 0.16, 0.26), tilt(10))   # headrest
         box("body", "car_seat", (X(d_back) + 0.22, floor + 0.1 - sink * 0.6, z), (0.42, 0.18 - sink * 0.8, 0.36))  # base
-    if kind not in ("micro", "sportiva"):                # two-seaters: no rear bench
+    if kind not in ("micro", "sportiva", "supercar"):    # two-seaters: no rear bench
         d_rear = d_back + 0.78
         wb_ = 2 * (seat_z + 0.2)
         box("body", "car_seat", (X(d_rear) + 0.22, floor + 0.2, 0), (0.46, 0.14, wb_))
@@ -354,13 +368,18 @@ def build(kind: str):
 
 
 def main():
-    # the cars' specs, keeping the two-wheelers' (assets/src/bikes.py writes those)
+    # the cars' specs, keeping the two-wheelers' (assets/src/bikes.py writes those); with class names, only those
+    # classes are built again and the other cars keep their specs and models as they are
     path = OUT / "cars.json"
-    specs = {k: v for k, v in json.loads(path.read_text()).items() if v.get("bike")} if path.exists() else {}
-    for kind in SHAPES:
+    only = [k for k in sys.argv[1:] if k in SHAPES]
+    old = json.loads(path.read_text()) if path.exists() else {}
+    specs = {k: v for k, v in old.items() if v.get("bike") or (only and k not in only)}
+    for kind in (only or SHAPES):
         specs[kind] = build(kind)
         print(f"car_{kind:12s} {specs[kind]['triangles']:6d} triangles")
-    path.write_text(json.dumps(specs, indent=1) + "\n")
+    # in the order the file had, new classes at the end (a rebuilt class keeps its place)
+    order = [k for k in old if k in specs] + [k for k in specs if k not in old]
+    path.write_text(json.dumps({k: specs[k] for k in order}, indent=1) + "\n")
 
 
 if __name__ == "__main__":

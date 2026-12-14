@@ -12,6 +12,7 @@ import { makeModel, type VehicleModel } from './model';
 import { Car, NO_CONTROLS, type CarSpec, type CarWorld, type Controls } from './physics';
 import type { DrivePadInput } from '../gamepad';
 import { BIKE_STEP_TIME, rider, STEP, stepsIn, stepsOut, stepTime, type CarPose, type LeftCar, type Side, type Step } from './steal';
+import { RACE_CARS } from '../races';
 import { BOARD_DIST, capacity, exitPoint, passengerClip, passengerEye, passengerRoot, type BoardRefusal, type RidePose, type Seat } from './seats';
 
 export interface DriveDeps {
@@ -56,8 +57,6 @@ export function gyroSteer(ax: number, ay: number, angle: number): number {
   return Math.max(-1, Math.min(1, -s)) || 0;   // sign checked on a real phone: tilt right must steer right
 }
 
-/** Paolino's car for the races (assets/src/cars.py 'sportiva'): parked nowhere, lent at the start */
-const RACE_CAR = 'sportiva', RACE_COLOUR = '#c1121f';
 
 /** the race's ghost car: pale blue glass, seen through, casting nothing */
 const GHOST = new THREE.MeshBasicMaterial({ color: 0x8fd3ff, transparent: true, opacity: 0.3, depthWrite: false });
@@ -232,13 +231,19 @@ export class Driving {
   }
   get driving() { return this.step === STEP.drive; }
   /** put the driven car back at (x, z) facing yaw, stopped, engine on (Paolino's race restart) */
-  /** Paolino's race accepted: straight into his race coupé (or, while its model loads, the nearest parked car),
-   * already at the start, engine on */
-  raceStart(x: number, z: number, yaw: number) {
-    if (this.driving) return this.teleport(x, z, yaw);
+  /** Paolino's race accepted: straight into the race car picked in his panel (races.ts RACE_CARS: one of his, parked
+   * nowhere, lent at the start; or, while its model loads, the nearest parked car), already at the start, engine on.
+   * Driving a car of that class already: to the start in it; another: out of it where it is, into his */
+  raceStart(x: number, z: number, yaw: number, kind = RACE_CARS[0].kind) {
+    const rc = RACE_CARS.find((c) => c.kind === kind) ?? RACE_CARS[0];
+    if (this.driving) {
+      if (this.parked?.kind === rc.kind || !this.d.fleet.classOf(rc.kind)) return this.teleport(x, z, yaw);
+      this.leave();
+    }
     if (this.busy) return false;
     let best: { car: Parked; at: Moved } | undefined, bd = Infinity;
-    const own = this.d.fleet.spawn({ id: this.raceCarId, kind: RACE_CAR, colour: RACE_COLOUR, x, y: this.d.heightAt(x, z), z, yaw });
+    // one of each of his cars this session (an id of at most 16 characters, as the server takes: steal.ts cleanCar)
+    const own = this.d.fleet.spawn({ id: this.raceCarId + rc.code, kind: rc.kind, colour: rc.colour, x, y: this.d.heightAt(x, z), z, yaw });
     const ownAt = own && this.d.fleet.where(own.id);
     if (own && ownAt) best = { car: own, at: ownAt };
     else for (const c of this.d.fleet.cars) {

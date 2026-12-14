@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { Car, lateralShare, NO_CONTROLS, torqueShare, type CarSpec, type CarWorld, type Controls } from '../src/car/physics';
 import { Colliders } from '../src/colliders';
+import { SURFACES } from '../src/car/surface';
 
 const specs = JSON.parse(readFileSync(new URL('../../assets/cars/cars.json', import.meta.url), 'utf8')) as Record<string, CarSpec>;
 const flat: CarWorld = { ground: () => 0 };
@@ -41,7 +42,8 @@ describe('engine and tyres', () => {
 
 describe('driving on the flat', () => {
   it('every class of the streets reaches 100 km/h in 9 to 18 s, changing up through the gears', () => {
-    for (const kind of Object.keys(specs).filter((k) => !specs[k].bike && specs[k].drive !== 'rear')) {   // the race coupé: below
+    // the race cars (the coupé, the mid-engined car, the rally hatch): below
+    for (const kind of Object.keys(specs).filter((k) => !specs[k].bike && !['sportiva', 'supercar', 'rally'].includes(k))) {
       const car = running(kind);
       const t = run(car, go({ accel: 1 }), flat, () => car.kmh >= 100);
       expect(t, kind).toBeGreaterThan(8);
@@ -376,5 +378,51 @@ describe('the race coupé', () => {
     const c = coupe(), t = running();
     expect(c.a / c.spec.wheelbase).toBeCloseTo(0.5, 6);
     expect(t.a / t.spec.wheelbase).toBeCloseTo(0.4, 6);
+  });
+});
+
+describe('four-wheel drive', () => {
+  const dirt = SURFACES.find((x) => x.kind === 'dirt')!;
+  const onDirt: CarWorld = { ground: () => 0, surface: () => dirt };
+  it('the off-roaders and the rally hatch drive all four wheels, the rally hatch a little more the rear', () => {
+    for (const k of ['classica', 'fuoristrada', 'rally']) expect(specs[k].drive, k).toBe('all');
+    expect(specs.rally.drive_rear).toBeGreaterThan(0.5);
+    expect(specs.supercar.drive).toBe('rear');
+  });
+
+  it('the rally hatch launches without spinning its tyres and is much quicker than a city car', () => {
+    const car = running('rally');
+    let spun = 0;
+    const t = run(car, go({ accel: 1 }), flat, () => { if (car.spin) spun++; return car.kmh >= 100; });
+    expect(spun).toBe(0);
+    const city = running();
+    expect(t).toBeLessThan(run(city, go({ accel: 1 }), flat, () => city.kmh >= 100) * 0.6);
+    expect(t).toBeLessThan(6.5);
+  });
+
+  it('on dirt, the same car pulls away harder on four driven wheels than on two', () => {
+    const at = (drive: 'front' | 'rear' | 'all') => {
+      const car = new Car({ ...specs.rally, drive });
+      car.place(0, 0, 0, onDirt);
+      car.engine = 'on';
+      car.rpm = 850;
+      return run(car, go({ accel: 1 }), onDirt, () => car.kmh >= 60, 20);
+    };
+    const all = at('all');
+    expect(all).toBeLessThan(at('front') * 0.92);
+    expect(all).toBeLessThan(at('rear') * 0.97);
+  });
+
+  it('the mid-engined car is the quickest, launches cleanly, and holds a fast bend', () => {
+    const car = running('supercar');
+    let spun = 0;
+    const t = run(car, go({ accel: 1 }), flat, () => { if (car.spin) spun++; return car.kmh >= 100; });
+    expect(spun).toBe(0);
+    const coupe = running('sportiva');
+    expect(t).toBeLessThan(run(coupe, go({ accel: 1 }), flat, () => coupe.kmh >= 100));
+    run(car, go({ accel: 1 }), flat, () => car.kmh >= 110);
+    let s = 0, most = 0;
+    for (let i = 0; i < 120; i++) { s = Math.min(1, s + 3.2 / 60); car.update(1 / 60, go({ accel: 0.5, steer: s }), flat); most = Math.max(most, Math.abs(Math.atan2(car.vy, Math.max(0.1, car.vx)))); }
+    expect(most).toBeLessThan(0.15);
   });
 });

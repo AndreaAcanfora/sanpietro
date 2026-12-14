@@ -35,12 +35,21 @@ published world's (its collide chunks), so they need the world: `make world-rele
 And the two-wheelers in the stalls a community model draws for them (MODEL_STALLS: Bar Napoleone's scooter bay,
 assets/src/napoleone.py), turned and moved like the model.
 
+The classes the photos did not show (RARE, `--rare` without the raw layers): a few places of the classes they stand in
+for are given over to them, picked by the car's id (the same ones every time, and running it again changes nothing):
+the eighties' city car in about one place in seven of the small city cars', the three-door off-roader in about one in
+four of the crossovers', and only RARE_RALLY rally hatches (white, in the superminis' places) and RARE_SUPER
+mid-engined cars (red, yellow or black, in the crossovers') along the streets: those two are Paolino's race cars as
+well (client/src/races.ts), rare in town. A car of another size keeps its side 25 cm from the kerb (its nose 30 cm
+from the promenade's on the Lungomare), and a larger one only takes a place where it fits between its neighbours.
+
 These are generic cars where cars usually park, not a record of any real car. The game lets the player steal and
 drive them (client/src/car).
 
 Needs the raw DBGT layers (data/raw/dbgt, `make fetch`). Run: .venv/bin/python pipeline/survey_parking.py
 (`--bikes`: only put the two-wheelers into the cars of the file as it is, without the raw layers; both need the
-terrain: `make world-release` is enough)
+terrain: `make world-release` is enough. `--rare`: only give the rare classes their places in the file as it is,
+without the raw layers or the terrain)
 """
 from __future__ import annotations
 
@@ -60,7 +69,8 @@ from overrides import HEROES, MODELS, PARKING, ROADS, model_outlines
 
 # car sizes (length, width) of assets/src/cars.py
 SIZES = {"tonda": (3.57, 1.63), "squadrata": (3.65, 1.64), "utilitaria": (4.02, 1.72), "tre_porte": (3.62, 1.66),
-         "micro": (2.69, 1.56), "crossover": (4.25, 1.80)}
+         "micro": (2.69, 1.56), "crossover": (4.25, 1.80), "classica": (3.38, 1.49), "fuoristrada": (4.05, 1.80),
+         "supercar": (4.50, 1.95), "rally": (3.90, 1.70)}
 # shares of the classes and colours (what the photos of Via Garibaldi, Via Porcile and Piazza Pegli show, and the
 # usual mix of a small Italian town: many city cars, mostly white, grey and silver)
 CLASSES = [("tonda", 4), ("squadrata", 5), ("utilitaria", 5), ("tre_porte", 3), ("micro", 1), ("crossover", 3)]
@@ -77,6 +87,13 @@ BIKE_COLOURS = {"scooter": [("#eceeee", 3), ("#b3261e", 3), ("#1f2124", 2), ("#9
                 "moto": [("#1f2124", 3), ("#7d1d22", 2), ("#1d3557", 2), ("#5b6066", 2), ("#d35400", 1),
                          ("#eceeee", 2), ("#c0392b", 2), ("#3a7d44", 1), ("#e3b505", 1), ("#2e86c1", 1),
                          ("#b8bcbf", 1)]}
+# the classes not seen in the photos (rare): (class, the classes whose places it may take, the sources of those
+# places, a share of them or how many, its colours (None: the car's own))
+RARE_RALLY, RARE_SUPER = 6, 4
+RARE = [("classica", ("tonda", "squadrata", "tre_porte"), ("dbgt", "ortho"), 1 / 7, None),
+        ("fuoristrada", ("crossover",), ("dbgt", "ortho"), 1 / 4, None),
+        ("rally", ("utilitaria",), ("dbgt",), RARE_RALLY, ["#f4f4f0"]),
+        ("supercar", ("crossover",), ("dbgt",), RARE_SUPER, ["#c1121f", "#f2c200", "#151515"])]
 BIKE_EVERY = 35          # one car's place in this many (along the streets) holds two-wheelers instead
 BIKE_GAP = 1.15          # between two side by side (m)
 BIKE_BANK = 0.2          # nor where the ground climbs more steeply than this under one, or ahead of its nose
@@ -321,6 +338,54 @@ SOURCES = [
 
 def car_id(c: dict) -> str:
     return hashlib.sha1(f"{c['x']:.1f},{c['z']:.1f}".encode()).hexdigest()[:8]
+
+
+def _draw(c: dict, salt: str) -> float:
+    """a number in [0, 1) for a car and a purpose, from its id: the same every time"""
+    return int(hashlib.sha1(f"{salt}:{c['id']}".encode()).hexdigest()[:8], 16) / 2 ** 32
+
+
+def refit(c: dict, kind: str) -> dict:
+    """the car c as one of `kind`, moved so that its side keeps its gap to the kerb on its right (along the streets)
+    or its nose its gap to the promenade's kerb (the Lungomare's stalls)"""
+    (L0, W0), (L1, W1) = SIZES[c["kind"]], SIZES[kind]
+    f = np.array([-math.sin(c["yaw"]), -math.cos(c["yaw"])])
+    right = np.array([math.cos(c["yaw"]), -math.sin(c["yaw"])])
+    p = np.array([c["x"], c["z"]])
+    if c.get("source") == "ortho":
+        p = p - f * (L1 - L0) / 2
+    else:
+        p = p - right * (W1 - W0) / 2
+    return {**c, "kind": kind, "x": round(float(p[0]), 2), "z": round(float(p[1]), 2)}
+
+
+def rare(cars: list[dict]) -> list[dict]:
+    """the cars with a few places given over to the classes the photos did not show (RARE), picked by their ids; a
+    place already given keeps its car, so running it again changes nothing"""
+    out = [dict(c) for c in cars]
+    shapes = [footprint(c["x"], c["z"], c["yaw"], *KINDS[c["kind"]]) for c in out]
+    tree = STRtree(shapes)
+    for kind, among, sources, much, colours in RARE:
+        pool = sorted((i for i, c in enumerate(out) if c.get("source") in sources and c["kind"] in (*among, kind)),
+                      key=lambda i: _draw(out[i], kind))
+        if isinstance(much, float):
+            pool = [i for i in pool if _draw(out[i], kind) < much]
+        taken = 0
+        for i in pool:
+            if not isinstance(much, float) and taken >= much:
+                break
+            c = out[i]
+            if c["kind"] != kind:
+                new = refit(c, kind)
+                fp = footprint(new["x"], new["z"], new["yaw"], *SIZES[kind])
+                # a larger car only where it fits between the others
+                if any(j != i and fp.intersects(shapes[j]) for j in tree.query(fp.buffer(0.15))):
+                    continue
+                if colours:
+                    new["colour"] = colours[int(_draw(c, kind + ":colour") * len(colours))]
+                out[i], shapes[i] = new, fp
+            taken += 1
+    return out
 
 
 def on_bank(ground):
@@ -573,6 +638,15 @@ def bikes_only():
     print(f"{n} two-wheelers ({town} in the old town), {len(doc['cars']) - n} cars -> {PARKING}")
 
 
+def rare_only():
+    """--rare: the rare classes given their places in the file's cars as they are (no raw layers needed)"""
+    doc = json.loads(PARKING.read_text())
+    doc["cars"] = rare(doc["cars"])
+    PARKING.write_text(json.dumps(doc, indent=1, ensure_ascii=False) + "\n")
+    n = {k: sum(c["kind"] == k for c in doc["cars"]) for k, *_ in RARE}
+    print(", ".join(f"{v} {k}" for k, v in n.items()) + f" -> {PARKING}")
+
+
 def main():
     old = json.loads(PARKING.read_text()) if PARKING.exists() else {}
     photo = [c for c in old.get("cars", []) if c.get("source") == "photo"]
@@ -585,6 +659,7 @@ def main():
     every = photo + sea + cars
     for c in every:
         c.setdefault("id", car_id(c))
+    every = rare(every)
     ground = terrain()
     every = more_two_wheelers(two_wheelers(every, on_bank(ground)), ground)
     doc = {
@@ -601,4 +676,4 @@ def main():
 
 if __name__ == "__main__":
     import sys
-    bikes_only() if "--bikes" in sys.argv[1:] else main()
+    rare_only() if "--rare" in sys.argv[1:] else bikes_only() if "--bikes" in sys.argv[1:] else main()

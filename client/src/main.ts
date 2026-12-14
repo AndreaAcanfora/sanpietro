@@ -29,7 +29,7 @@ import { peerPose, storeAdminKey, Sync } from './sync';
 import { RemotePlayers } from './players';
 import { MuseNpc, Npcs } from './npc';
 import { addressedToMuse, MUSE_PLACES, museReply, parseMuseCommand, type MuseCommand } from './musenpc';
-import { RaceMission } from './mission';
+import { loadRaceCar, RaceMission } from './mission';
 import { bugPanel } from './bugreport';
 import { Chat } from './chat';
 import { Gunplay } from './gunplay';
@@ -362,7 +362,7 @@ async function main() {
   fleet.ground = (x, z, y) => terrain.floorAt(x, z, y);
   scene.add(fleet.group);
   void fleet.init().catch((e) => console.warn('cars', e));
-  fleet.preload('sportiva');                 // Paolino's race coupé, lent at a race's start (car/drive.ts raceStart)
+  fleet.preload(loadRaceCar().kind);         // Paolino's race car picked last, lent at a race's start (car/drive.ts raceStart)
   // object editor (E / ✎) and the warm lights of the nearest lamps
   const editor = new Editor(scene, terrain, daynight.lamps, islandLamps, coarse, trees);
   editorRef = editor;
@@ -845,7 +845,8 @@ async function main() {
     ghostModel: () => driving.ghostModel(),
     heightAt: (x, z) => terrain.heightAt(x, z),
     restartCar: (x, z, yaw) => driving.teleport(x, z, yaw),
-    startCar: (x, z, yaw) => driving.raceStart(x, z, yaw),
+    startCar: (x, z, yaw, kind) => driving.raceStart(x, z, yaw, kind),
+    preloadCar: (kind) => fleet.preload(kind),
     navTo: (x, z, name) => { nav?.setAutopilotBlocked(true); void nav?.setDestination(x, z, name); },
     navOff: () => { nav?.cancel(); nav?.setAutopilotBlocked(false); },
     // the shared leaderboard and the group races (racenet.ts), through the server

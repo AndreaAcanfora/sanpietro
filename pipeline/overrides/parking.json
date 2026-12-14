@@ -246,10 +246,10 @@
    "id": "72cf26b9"
   },
   {
-   "kind": "tre_porte",
+   "kind": "classica",
    "colour": "#b8bcbf",
-   "x": 3486.59,
-   "z": -763.37,
+   "x": 3486.7,
+   "z": -763.33,
    "yaw": -1.8748,
    "street": "Lungomare",
    "source": "ortho",
@@ -276,10 +276,10 @@
    "id": "1862dac6"
   },
   {
-   "kind": "crossover",
+   "kind": "fuoristrada",
    "colour": "#9a9ea2",
-   "x": 3489.52,
-   "z": -770.27,
+   "x": 3489.62,
+   "z": -770.24,
    "yaw": -1.8748,
    "street": "Lungomare",
    "source": "ortho",
@@ -316,10 +316,10 @@
    "id": "5a90c7dd"
   },
   {
-   "kind": "squadrata",
+   "kind": "classica",
    "colour": "#1f2124",
-   "x": 3496.16,
-   "z": -783.72,
+   "x": 3496.29,
+   "z": -783.68,
    "yaw": -1.8452,
    "street": "Lungomare",
    "source": "ortho",
@@ -366,10 +366,10 @@
    "id": "5220a3c0"
   },
   {
-   "kind": "crossover",
+   "kind": "fuoristrada",
    "colour": "#3e1c22",
-   "x": 3500.79,
-   "z": -794.98,
+   "x": 3500.89,
+   "z": -794.95,
    "yaw": -1.8452,
    "street": "Lungomare",
    "source": "ortho",
@@ -486,10 +486,10 @@
    "id": "b91d7c8b"
   },
   {
-   "kind": "tre_porte",
+   "kind": "classica",
    "colour": "#b8bcbf",
-   "x": 3513.04,
-   "z": -821.7,
+   "x": 3513.15,
+   "z": -821.67,
    "yaw": -1.8605,
    "street": "Lungomare",
    "source": "ortho",
@@ -686,10 +686,10 @@
    "id": "1970ab81"
   },
   {
-   "kind": "squadrata",
+   "kind": "classica",
    "colour": "#1f2124",
-   "x": 3540.43,
-   "z": -882.04,
+   "x": 3540.56,
+   "z": -882.0,
    "yaw": -1.8528,
    "street": "Lungomare",
    "source": "ortho",
@@ -736,10 +736,10 @@
    "id": "21210a07"
   },
   {
-   "kind": "squadrata",
+   "kind": "classica",
    "colour": "#eceeee",
-   "x": 3545.97,
-   "z": -895.51,
+   "x": 3546.1,
+   "z": -895.47,
    "yaw": -1.8482,
    "street": "Lungomare",
    "source": "ortho",
@@ -846,10 +846,10 @@
    "id": "cfd28676"
   },
   {
-   "kind": "squadrata",
+   "kind": "classica",
    "colour": "#7d1d22",
-   "x": 3557.74,
-   "z": -922.2,
+   "x": 3557.87,
+   "z": -922.16,
    "yaw": -1.8449,
    "street": "Lungomare",
    "source": "ortho",
@@ -876,10 +876,10 @@
    "id": "32e1c618"
   },
   {
-   "kind": "squadrata",
+   "kind": "classica",
    "colour": "#2c3f66",
-   "x": 2755.81,
-   "z": -362.24,
+   "x": 2755.88,
+   "z": -362.23,
    "yaw": -0.1883,
    "street": "Via Pozzo Grande",
    "source": "dbgt",
@@ -1026,17 +1026,17 @@
    "id": "53499a9d"
   },
   {
-   "kind": "tre_porte",
+   "kind": "classica",
    "colour": "#1f2124",
-   "x": 2878.48,
-   "z": -314.97,
+   "x": 2878.43,
+   "z": -314.9,
    "yaw": -2.1887,
    "street": "Via La Valee'",
    "source": "dbgt",
    "id": "92d81d62"
   },
   {
-   "kind": "crossover",
+   "kind": "fuoristrada",
    "colour": "#eceeee",
    "x": 2882.14,
    "z": -312.41,
@@ -1126,7 +1126,7 @@
    "id": "22c5994a"
   },
   {
-   "kind": "crossover",
+   "kind": "fuoristrada",
    "colour": "#2c3f66",
    "x": 2800.4,
    "z": -378.02,
@@ -1196,10 +1196,10 @@
    "id": "ac7f257e"
   },
   {
-   "kind": "crossover",
-   "colour": "#f0f0ee",
-   "x": 2826.79,
-   "z": -359.12,
+   "kind": "supercar",
+   "colour": "#f2c200",
+   "x": 2826.75,
+   "z": -359.06,
    "yaw": 0.9529,
    "street": "Via La Valee'",
    "source": "dbgt",
@@ -1286,10 +1286,10 @@
    "id": "4a0818f4"
   },
   {
-   "kind": "utilitaria",
-   "colour": "#c8b89a",
-   "x": 2931.84,
-   "z": -280.11,
+   "kind": "rally",
+   "colour": "#f4f4f0",
+   "x": 2931.85,
+   "z": -280.12,
    "yaw": 0.9602,
    "street": "Via La Valee'",
    "source": "dbgt",
@@ -1356,7 +1356,7 @@
    "id": "65648f70"
   },
   {
-   "kind": "crossover",
+   "kind": "fuoristrada",
    "colour": "#1f2124",
    "x": 2867.38,
    "z": -323.07,
@@ -1386,10 +1386,10 @@
    "id": "90b7d0eb"
   },
   {
-   "kind": "tre_porte",
+   "kind": "classica",
    "colour": "#eceeee",
-   "x": 2937.95,
-   "z": -267.84,
+   "x": 2937.9,
+   "z": -267.77,
    "yaw": -2.1814,
    "street": "Via La Valee'",
    "source": "dbgt",
@@ -1626,10 +1626,10 @@
    "id": "c28a4b49"
   },
   {
-   "kind": "utilitaria",
-   "colour": "#f0f0ee",
-   "x": 2829.45,
-   "z": -836.23,
+   "kind": "rally",
+   "colour": "#f4f4f0",
+   "x": 2829.44,
+   "z": -836.22,
    "yaw": -2.2494,
    "street": "Strada Senza Nome Es_Amm_9763",
    "source": "dbgt",
@@ -1666,10 +1666,10 @@
    "id": "649bd1b1"
   },
   {
-   "kind": "tre_porte",
+   "kind": "classica",
    "colour": "#2c3f66",
-   "x": 2809.82,
-   "z": -411.0,
+   "x": 2809.79,
+   "z": -411.08,
    "yaw": 1.9834,
    "street": "Via La Valee'",
    "source": "dbgt",
@@ -1776,10 +1776,10 @@
    "id": "58de2d09"
   },
   {
-   "kind": "tonda",
+   "kind": "classica",
    "colour": "#b8bcbf",
-   "x": 2853.61,
-   "z": -387.37,
+   "x": 2853.57,
+   "z": -387.31,
    "yaw": -2.1911,
    "street": "Via Cavallera",
    "source": "dbgt",
@@ -1896,10 +1896,10 @@
    "id": "5e991c71"
   },
   {
-   "kind": "tonda",
+   "kind": "classica",
    "colour": "#eceeee",
-   "x": 2909.32,
-   "z": -347.66,
+   "x": 2909.28,
+   "z": -347.6,
    "yaw": -2.1911,
    "street": "Via Cavallera",
    "source": "dbgt",
@@ -1916,10 +1916,10 @@
    "id": "5fa07d23"
   },
   {
-   "kind": "squadrata",
+   "kind": "classica",
    "colour": "#2c3f66",
-   "x": 2917.63,
-   "z": -341.74,
+   "x": 2917.59,
+   "z": -341.68,
    "yaw": -2.1911,
    "street": "Via Cavallera",
    "source": "dbgt",
@@ -1936,10 +1936,10 @@
    "id": "afb59aad"
   },
   {
-   "kind": "squadrata",
+   "kind": "classica",
    "colour": "#4a0e17",
-   "x": 2925.84,
-   "z": -335.89,
+   "x": 2925.8,
+   "z": -335.83,
    "yaw": -2.1911,
    "street": "Via Cavallera",
    "source": "dbgt",
@@ -2116,10 +2116,10 @@
    "id": "524dd4b0"
   },
   {
-   "kind": "tonda",
+   "kind": "classica",
    "colour": "#f0f0ee",
-   "x": 2950.47,
-   "z": -318.33,
+   "x": 2950.43,
+   "z": -318.27,
    "yaw": -2.1911,
    "street": "Via Cavallera",
    "source": "dbgt",
@@ -2236,10 +2236,10 @@
    "id": "683acff0"
   },
   {
-   "kind": "tre_porte",
+   "kind": "classica",
    "colour": "#5b6066",
-   "x": 2875.16,
-   "z": -380.09,
+   "x": 2875.21,
+   "z": -380.16,
    "yaw": 0.9505,
    "street": "Via Cavallera",
    "source": "dbgt",
@@ -2276,10 +2276,10 @@
    "id": "6eb2f54b"
   },
   {
-   "kind": "squadrata",
+   "kind": "classica",
    "colour": "#eceeee",
-   "x": 2941.48,
-   "z": -332.06,
+   "x": 2941.52,
+   "z": -332.12,
    "yaw": 0.9505,
    "street": "Via Cavallera",
    "source": "dbgt",
@@ -2486,10 +2486,10 @@
    "id": "01232b8f"
   },
   {
-   "kind": "squadrata",
+   "kind": "classica",
    "colour": "#b8bcbf",
-   "x": 2846.28,
-   "z": -512.73,
+   "x": 2846.22,
+   "z": -512.69,
    "yaw": -2.5693,
    "street": "Strada Senza Nome Es_Amm_5031",
    "source": "dbgt",
@@ -2596,10 +2596,10 @@
    "id": "7e78b781"
   },
   {
-   "kind": "tre_porte",
+   "kind": "classica",
    "colour": "#eceeee",
-   "x": 2903.05,
-   "z": -126.64,
+   "x": 2903.09,
+   "z": -126.72,
    "yaw": 1.0821,
    "street": "Strada Senza Nome Es_Amm_2253",
    "source": "dbgt",
@@ -2726,10 +2726,10 @@
    "id": "57abd3f0"
   },
   {
-   "kind": "tre_porte",
+   "kind": "classica",
    "colour": "#9a9ea2",
-   "x": 2940.89,
-   "z": -94.55,
+   "x": 2940.85,
+   "z": -94.48,
    "yaw": -2.071,
    "street": "Strada Senza Nome Es_Amm_2253",
    "source": "dbgt",
@@ -2816,7 +2816,7 @@
    "id": "e584174f"
   },
   {
-   "kind": "crossover",
+   "kind": "fuoristrada",
    "colour": "#9a9ea2",
    "x": 2894.03,
    "z": -794.97,
@@ -2836,10 +2836,10 @@
    "id": "a2bfecea"
   },
   {
-   "kind": "squadrata",
+   "kind": "classica",
    "colour": "#eceeee",
-   "x": 2902.7,
-   "z": -789.13,
+   "x": 2902.66,
+   "z": -789.07,
    "yaw": -2.1338,
    "street": "Strada Senza Nome Es_Amm_9763",
    "source": "dbgt",
@@ -3036,10 +3036,10 @@
    "id": "1719a83b"
   },
   {
-   "kind": "tonda",
+   "kind": "classica",
    "colour": "#7d1d22",
-   "x": 2843.34,
-   "z": -472.93,
+   "x": 2843.28,
+   "z": -472.89,
    "yaw": -2.5986,
    "street": "Strada Senza Nome Es_Amm_3769",
    "source": "dbgt",
@@ -3126,10 +3126,10 @@
    "id": "10700f76"
   },
   {
-   "kind": "squadrata",
+   "kind": "classica",
    "colour": "#b8bcbf",
-   "x": 2853.59,
-   "z": -467.46,
+   "x": 2853.65,
+   "z": -467.5,
    "yaw": 0.543,
    "street": "Strada Senza Nome Es_Amm_3769",
    "source": "dbgt",
@@ -3216,10 +3216,10 @@
    "id": "860065c6"
   },
   {
-   "kind": "tre_porte",
+   "kind": "classica",
    "colour": "#eceeee",
-   "x": 2900.42,
-   "z": -479.42,
+   "x": 2900.49,
+   "z": -479.46,
    "yaw": 0.5549,
    "street": "Strada Senza Nome Es_Amm_4533",
    "source": "dbgt",
@@ -3256,10 +3256,10 @@
    "id": "ada21765"
   },
   {
-   "kind": "tre_porte",
+   "kind": "classica",
    "colour": "#b8bcbf",
-   "x": 2883.97,
-   "z": -485.93,
+   "x": 2883.9,
+   "z": -485.89,
    "yaw": -2.5867,
    "street": "Strada Senza Nome Es_Amm_4533",
    "source": "dbgt",
@@ -3396,7 +3396,7 @@
    "id": "56a8ca79"
   },
   {
-   "kind": "crossover",
+   "kind": "fuoristrada",
    "colour": "#1f2124",
    "x": 2957.29,
    "z": -868.15,
@@ -3446,10 +3446,10 @@
    "id": "2af98908"
   },
   {
-   "kind": "squadrata",
+   "kind": "classica",
    "colour": "#b8bcbf",
-   "x": 3004.59,
-   "z": -868.69,
+   "x": 3004.54,
+   "z": -868.63,
    "yaw": -2.2833,
    "street": "Piazzetta Monsignor Ghiga",
    "source": "dbgt",
@@ -3496,7 +3496,7 @@
    "id": "c0c8c50d"
   },
   {
-   "kind": "crossover",
+   "kind": "fuoristrada",
    "colour": "#eceeee",
    "x": 2944.09,
    "z": -863.55,
@@ -3506,10 +3506,10 @@
    "id": "4ce4239e"
   },
   {
-   "kind": "squadrata",
+   "kind": "classica",
    "colour": "#eceeee",
-   "x": 2947.64,
-   "z": -867.2,
+   "x": 2947.59,
+   "z": -867.25,
    "yaw": 2.3388,
    "street": "Piazzetta Monsignor Ghiga",
    "source": "dbgt",
@@ -3666,10 +3666,10 @@
    "id": "03380a90"
   },
   {
-   "kind": "squadrata",
+   "kind": "classica",
    "colour": "#b8bcbf",
-   "x": 3028.41,
-   "z": -856.23,
+   "x": 3028.46,
+   "z": -856.29,
    "yaw": 0.8583,
    "street": "Piazzetta Monsignor Ghiga",
    "source": "dbgt",
@@ -3746,10 +3746,10 @@
    "id": "0fbeda23"
   },
   {
-   "kind": "tonda",
+   "kind": "classica",
    "colour": "#b8bcbf",
-   "x": 2924.84,
-   "z": -844.49,
+   "x": 2924.79,
+   "z": -844.54,
    "yaw": 2.3388,
    "street": "Piazzetta Monsignor Ghiga",
    "source": "dbgt",
@@ -3766,7 +3766,7 @@
    "id": "82bca380"
   },
   {
-   "kind": "crossover",
+   "kind": "fuoristrada",
    "colour": "#9a9ea2",
    "x": 2907.42,
    "z": -648.83,
@@ -4006,7 +4006,7 @@
    "id": "0cb7d232"
   },
   {
-   "kind": "crossover",
+   "kind": "fuoristrada",
    "colour": "#5b6066",
    "x": 2850.04,
    "z": -284.36,
@@ -4016,10 +4016,10 @@
    "id": "59d0c239"
   },
   {
-   "kind": "tonda",
+   "kind": "classica",
    "colour": "#c8b89a",
-   "x": 2845.22,
-   "z": -287.67,
+   "x": 2845.26,
+   "z": -287.73,
    "yaw": 0.9579,
    "street": "Via Porta Leone",
    "source": "dbgt",
@@ -4156,17 +4156,17 @@
    "id": "1fe587c2"
   },
   {
-   "kind": "squadrata",
+   "kind": "classica",
    "colour": "#c8b89a",
-   "x": 2789.37,
-   "z": -328.08,
+   "x": 2789.41,
+   "z": -328.14,
    "yaw": 0.9579,
    "street": "Via Porta Leone",
    "source": "dbgt",
    "id": "b517583f"
   },
   {
-   "kind": "crossover",
+   "kind": "fuoristrada",
    "colour": "#1f2124",
    "x": 2785.25,
    "z": -331.03,
@@ -4176,20 +4176,20 @@
    "id": "39142738"
   },
   {
-   "kind": "squadrata",
+   "kind": "classica",
    "colour": "#f0f0ee",
-   "x": 2781.22,
-   "z": -334.12,
+   "x": 2781.26,
+   "z": -334.18,
    "yaw": 0.9579,
    "street": "Via Porta Leone",
    "source": "dbgt",
    "id": "d00ebe05"
   },
   {
-   "kind": "tre_porte",
+   "kind": "classica",
    "colour": "#1f2124",
-   "x": 2769.62,
-   "z": -342.7,
+   "x": 2769.67,
+   "z": -342.77,
    "yaw": 0.9579,
    "street": "Via Porta Leone",
    "source": "dbgt",
@@ -4216,7 +4216,7 @@
    "id": "a372528a"
   },
   {
-   "kind": "crossover",
+   "kind": "fuoristrada",
    "colour": "#9a9ea2",
    "x": 2906.61,
    "z": -248.98,
@@ -4246,7 +4246,7 @@
    "id": "0e56e15f"
   },
   {
-   "kind": "crossover",
+   "kind": "fuoristrada",
    "colour": "#f0f0ee",
    "x": 2889.57,
    "z": -259.12,
@@ -4326,7 +4326,7 @@
    "id": "dadd47f3"
   },
   {
-   "kind": "crossover",
+   "kind": "fuoristrada",
    "colour": "#2c3f66",
    "x": 2796.78,
    "z": -314.53,
@@ -4336,7 +4336,7 @@
    "id": "cf30fefb"
   },
   {
-   "kind": "crossover",
+   "kind": "fuoristrada",
    "colour": "#d8d3c4",
    "x": 2792.43,
    "z": -317.63,
@@ -4496,7 +4496,7 @@
    "id": "a9057404"
   },
   {
-   "kind": "crossover",
+   "kind": "fuoristrada",
    "colour": "#eceeee",
    "x": 2969.15,
    "z": -621.92,
@@ -4556,10 +4556,10 @@
    "id": "cd033dbd"
   },
   {
-   "kind": "tonda",
+   "kind": "classica",
    "colour": "#1f2124",
-   "x": 2968.86,
-   "z": -574.72,
+   "x": 2968.82,
+   "z": -574.78,
    "yaw": 2.1038,
    "street": "Via Pastorelli",
    "source": "dbgt",
@@ -4606,10 +4606,10 @@
    "id": "e65f15a6"
   },
   {
-   "kind": "squadrata",
+   "kind": "classica",
    "colour": "#eceeee",
-   "x": 2959.33,
-   "z": -637.95,
+   "x": 2959.27,
+   "z": -637.91,
    "yaw": -2.608,
    "street": "Via Pastorelli",
    "source": "dbgt",
@@ -4646,7 +4646,7 @@
    "id": "975cbaab"
   },
   {
-   "kind": "crossover",
+   "kind": "fuoristrada",
    "colour": "#eceeee",
    "x": 2987.57,
    "z": -592.95,
@@ -4676,10 +4676,10 @@
    "id": "37a49681"
   },
   {
-   "kind": "squadrata",
+   "kind": "classica",
    "colour": "#3d5a40",
-   "x": 2977.68,
-   "z": -579.78,
+   "x": 2977.64,
+   "z": -579.84,
    "yaw": 2.1038,
    "street": "Via Pastorelli",
    "source": "dbgt",
@@ -4786,7 +4786,7 @@
    "id": "5a321a83"
   },
   {
-   "kind": "crossover",
+   "kind": "fuoristrada",
    "colour": "#9a9ea2",
    "x": 2939.03,
    "z": -498.23,
@@ -4876,10 +4876,10 @@
    "id": "9e1ca8b2"
   },
   {
-   "kind": "tre_porte",
+   "kind": "classica",
    "colour": "#d8d3c4",
-   "x": 2914.32,
-   "z": -538.55,
+   "x": 2914.39,
+   "z": -538.6,
    "yaw": 0.5659,
    "street": "Via Parodo",
    "source": "dbgt",
@@ -4906,7 +4906,7 @@
    "id": "55fd8d5c"
   },
   {
-   "kind": "crossover",
+   "kind": "fuoristrada",
    "colour": "#eceeee",
    "x": 2906.87,
    "z": -550.53,
@@ -4956,7 +4956,7 @@
    "id": "2593e4fc"
   },
   {
-   "kind": "crossover",
+   "kind": "fuoristrada",
    "colour": "#1f2124",
    "x": 2893.07,
    "z": -572.99,
@@ -4986,7 +4986,7 @@
    "id": "994d95a9"
   },
   {
-   "kind": "crossover",
+   "kind": "fuoristrada",
    "colour": "#b8bcbf",
    "x": 2878.73,
    "z": -544.03,
@@ -5006,10 +5006,10 @@
    "id": "6991affa"
   },
   {
-   "kind": "tre_porte",
+   "kind": "classica",
    "colour": "#1f2124",
-   "x": 2883.79,
-   "z": -535.18,
+   "x": 2883.72,
+   "z": -535.13,
    "yaw": -2.5809,
    "street": "Via Parodo",
    "source": "dbgt",
@@ -5046,10 +5046,10 @@
    "id": "04c13947"
   },
   {
-   "kind": "squadrata",
+   "kind": "classica",
    "colour": "#b8bcbf",
-   "x": 2930.13,
-   "z": -498.89,
+   "x": 2930.07,
+   "z": -498.85,
    "yaw": -2.5757,
    "street": "Via Parodo",
    "source": "dbgt",
@@ -5146,10 +5146,10 @@
    "id": "a6cd714b"
   },
   {
-   "kind": "squadrata",
+   "kind": "classica",
    "colour": "#1f2124",
-   "x": 2899.44,
-   "z": -548.02,
+   "x": 2899.38,
+   "z": -547.98,
    "yaw": -2.5757,
    "street": "Via Parodo",
    "source": "dbgt",
@@ -5256,10 +5256,10 @@
    "id": "839c039f"
   },
   {
-   "kind": "utilitaria",
-   "colour": "#9a9ea2",
-   "x": 2889.37,
-   "z": -579.07,
+   "kind": "rally",
+   "colour": "#f4f4f0",
+   "x": 2889.38,
+   "z": -579.08,
    "yaw": 0.5659,
    "street": "Via Parodo",
    "source": "dbgt",
@@ -5286,7 +5286,7 @@
    "id": "e54fb6ca"
   },
   {
-   "kind": "crossover",
+   "kind": "fuoristrada",
    "colour": "#5b6066",
    "x": 2935.58,
    "z": -490.33,
@@ -5366,10 +5366,10 @@
    "id": "21f37890"
   },
   {
-   "kind": "squadrata",
+   "kind": "classica",
    "colour": "#1f2124",
-   "x": 2962.53,
-   "z": -543.4,
+   "x": 2962.6,
+   "z": -543.44,
    "yaw": 0.5163,
    "street": "Via Napoleone Bonaparte",
    "source": "dbgt",
@@ -5426,10 +5426,10 @@
    "id": "49f84e45"
   },
   {
-   "kind": "crossover",
-   "colour": "#b8bcbf",
-   "x": 2970.32,
-   "z": -530.52,
+   "kind": "supercar",
+   "colour": "#c1121f",
+   "x": 2970.25,
+   "z": -530.48,
    "yaw": 0.5163,
    "street": "Via Napoleone Bonaparte",
    "source": "dbgt",
@@ -5516,7 +5516,7 @@
    "id": "41d4c689"
   },
   {
-   "kind": "crossover",
+   "kind": "fuoristrada",
    "colour": "#d8d3c4",
    "x": 2931.55,
    "z": -594.08,
@@ -5526,10 +5526,10 @@
    "id": "c4a9106a"
   },
   {
-   "kind": "tre_porte",
+   "kind": "classica",
    "colour": "#2c3f66",
-   "x": 2912.88,
-   "z": -624.37,
+   "x": 2912.95,
+   "z": -624.42,
    "yaw": 0.561,
    "street": "Vico Pastorelli",
    "source": "dbgt",
@@ -5716,9 +5716,9 @@
    "id": "2b05230c"
   },
   {
-   "kind": "squadrata",
+   "kind": "classica",
    "colour": "#f0f0ee",
-   "x": 2984.36,
+   "x": 2984.43,
    "z": -316.45,
    "yaw": -0.0006,
    "street": "Via Cavallera",
@@ -5746,7 +5746,7 @@
    "id": "b9a18d3f_1"
   },
   {
-   "kind": "crossover",
+   "kind": "fuoristrada",
    "colour": "#b8bcbf",
    "x": 2953.23,
    "z": -274.94,
@@ -5886,10 +5886,10 @@
    "id": "6d05c24e"
   },
   {
-   "kind": "tonda",
+   "kind": "classica",
    "colour": "#b8bcbf",
-   "x": 2986.66,
-   "z": -325.83,
+   "x": 2986.72,
+   "z": -325.8,
    "yaw": -0.4376,
    "street": "Strada Senza Nome Es_Amm_2640",
    "source": "dbgt",
@@ -5916,10 +5916,10 @@
    "id": "aac86cff"
   },
   {
-   "kind": "squadrata",
+   "kind": "classica",
    "colour": "#b8bcbf",
-   "x": 2975.42,
-   "z": -497.75,
+   "x": 2975.46,
+   "z": -497.69,
    "yaw": -1.0026,
    "street": "Via Corvetto",
    "source": "dbgt",
@@ -6126,10 +6126,10 @@
    "id": "52602a76"
   },
   {
-   "kind": "tonda",
+   "kind": "classica",
    "colour": "#4a0e17",
-   "x": 3005.93,
-   "z": -231.47,
+   "x": 3005.97,
+   "z": -231.53,
    "yaw": 0.9483,
    "street": "Via Portoscuso",
    "source": "dbgt",
@@ -6186,10 +6186,10 @@
    "id": "4e81b794"
   },
   {
-   "kind": "squadrata",
+   "kind": "classica",
    "colour": "#c8b89a",
-   "x": 2988.69,
-   "z": -397.39,
+   "x": 2988.75,
+   "z": -397.35,
    "yaw": -0.632,
    "street": "Strada Senza Nome Es_Amm_2784",
    "source": "dbgt",
@@ -6306,7 +6306,7 @@
    "id": "faf769c7"
   },
   {
-   "kind": "crossover",
+   "kind": "fuoristrada",
    "colour": "#5b6066",
    "x": 3015.64,
    "z": -399.29,
@@ -6326,10 +6326,10 @@
    "id": "6fc6a69f"
   },
   {
-   "kind": "tonda",
+   "kind": "classica",
    "colour": "#5b6066",
-   "x": 3026.46,
-   "z": -416.28,
+   "x": 3026.52,
+   "z": -416.24,
    "yaw": -0.5715,
    "street": "Strada Senza Nome Es_Amm_2784",
    "source": "dbgt",
@@ -6426,10 +6426,10 @@
    "id": "1477d9ad"
   },
   {
-   "kind": "tre_porte",
+   "kind": "classica",
    "colour": "#9a9ea2",
-   "x": 3050.13,
-   "z": -436.53,
+   "x": 3050.18,
+   "z": -436.6,
    "yaw": 0.9468,
    "street": "Strada Senza Nome Es_Amm_2784",
    "source": "dbgt",
@@ -6646,10 +6646,10 @@
    "id": "c7d628b3"
   },
   {
-   "kind": "squadrata",
+   "kind": "classica",
    "colour": "#2c3f66",
-   "x": 3011.54,
-   "z": -745.49,
+   "x": 3011.6,
+   "z": -745.45,
    "yaw": -0.6203,
    "street": "Via Salvo D'Acquisto",
    "source": "dbgt",
@@ -6726,10 +6726,10 @@
    "id": "763478e7"
   },
   {
-   "kind": "tonda",
+   "kind": "classica",
    "colour": "#eceeee",
-   "x": 3029.9,
-   "z": -515.12,
+   "x": 3029.85,
+   "z": -515.07,
    "yaw": -2.3659,
    "street": "Via Vittorio Veneto",
    "source": "dbgt",
@@ -6886,10 +6886,10 @@
    "id": "e4025899"
   },
   {
-   "kind": "squadrata",
+   "kind": "classica",
    "colour": "#f0f0ee",
-   "x": 3055.69,
-   "z": -187.73,
+   "x": 3055.65,
+   "z": -187.67,
    "yaw": -2.1534,
    "street": "Via Portoscuso",
    "source": "dbgt",
@@ -6926,10 +6926,10 @@
    "id": "26d6d5d3"
   },
   {
-   "kind": "utilitaria",
-   "colour": "#1f2124",
-   "x": 3071.54,
-   "z": -184.21,
+   "kind": "rally",
+   "colour": "#f4f4f0",
+   "x": 3071.55,
+   "z": -184.22,
    "yaw": 0.918,
    "street": "Via Portoscuso",
    "source": "dbgt",
@@ -7276,10 +7276,10 @@
    "id": "0f805950"
   },
   {
-   "kind": "crossover",
-   "colour": "#c8b89a",
-   "x": 3050.82,
-   "z": -828.37,
+   "kind": "supercar",
+   "colour": "#c1121f",
+   "x": 3050.87,
+   "z": -828.43,
    "yaw": -2.2738,
    "street": "Via Monsignor Ghiga",
    "source": "dbgt",
@@ -7396,10 +7396,10 @@
    "id": "befeda3b"
   },
   {
-   "kind": "tonda",
+   "kind": "classica",
    "colour": "#1f2124",
-   "x": 2970.34,
-   "z": -803.86,
+   "x": 2970.29,
+   "z": -803.81,
    "yaw": -2.3649,
    "street": "Piazzetta Segni",
    "source": "dbgt",
@@ -7426,7 +7426,7 @@
    "id": "8a95b504"
   },
   {
-   "kind": "crossover",
+   "kind": "fuoristrada",
    "colour": "#eceeee",
    "x": 3013.48,
    "z": -811.09,
@@ -7456,7 +7456,7 @@
    "id": "c56aa910"
   },
   {
-   "kind": "crossover",
+   "kind": "fuoristrada",
    "colour": "#eceeee",
    "x": 3000.54,
    "z": -807.86,
@@ -7666,10 +7666,10 @@
    "id": "3f8c1d55"
   },
   {
-   "kind": "tre_porte",
+   "kind": "classica",
    "colour": "#5b6066",
-   "x": 3007.83,
-   "z": -666.55,
+   "x": 3007.91,
+   "z": -666.58,
    "yaw": 0.3075,
    "street": "Strada Senza Nome Es_Amm_7968",
    "source": "dbgt",
@@ -7846,10 +7846,10 @@
    "id": "0cfbf59c"
   },
   {
-   "kind": "crossover",
-   "colour": "#f0f0ee",
+   "kind": "supercar",
+   "colour": "#f2c200",
    "x": 3000.76,
-   "z": -677.44,
+   "z": -677.37,
    "yaw": 1.5314,
    "street": "Strada Senza Nome Es_Amm_7968",
    "source": "dbgt",
@@ -7956,7 +7956,7 @@
    "id": "43704a81"
   },
   {
-   "kind": "crossover",
+   "kind": "fuoristrada",
    "colour": "#9a9ea2",
    "x": 3051.77,
    "z": -816.59,
@@ -8006,9 +8006,9 @@
    "id": "731145b0"
   },
   {
-   "kind": "utilitaria",
-   "colour": "#c8b89a",
-   "x": 3061.87,
+   "kind": "rally",
+   "colour": "#f4f4f0",
+   "x": 3061.88,
    "z": -610.83,
    "yaw": 0.2571,
    "street": "Via Porta Cassebba",
@@ -8126,7 +8126,7 @@
    "id": "63831c01"
   },
   {
-   "kind": "crossover",
+   "kind": "fuoristrada",
    "colour": "#eceeee",
    "x": 3088.56,
    "z": -622.09,
@@ -8146,10 +8146,10 @@
    "id": "c25cea88"
   },
   {
-   "kind": "tonda",
+   "kind": "classica",
    "colour": "#eceeee",
-   "x": 3090.91,
-   "z": -631.77,
+   "x": 3090.84,
+   "z": -631.79,
    "yaw": 2.9024,
    "street": "Strada Senza Nome Es_Amm_9729",
    "source": "dbgt",
@@ -8166,10 +8166,10 @@
    "id": "2fc30a73"
   },
   {
-   "kind": "squadrata",
+   "kind": "classica",
    "colour": "#7d1d22",
-   "x": 3070.83,
-   "z": -952.79,
+   "x": 3070.87,
+   "z": -952.73,
    "yaw": -1.0064,
    "street": "Via Albenga",
    "source": "dbgt",
@@ -8186,20 +8186,20 @@
    "id": "9ee27c8c"
   },
   {
-   "kind": "squadrata",
+   "kind": "classica",
    "colour": "#3e1c22",
-   "x": 3081.35,
-   "z": -160.51,
+   "x": 3081.29,
+   "z": -160.56,
    "yaw": 2.3999,
    "street": "Strada Provinciale N. 102",
    "source": "dbgt",
    "id": "0c5b42b7"
   },
   {
-   "kind": "tre_porte",
+   "kind": "classica",
    "colour": "#b8bcbf",
-   "x": 3078.38,
-   "z": -157.27,
+   "x": 3078.32,
+   "z": -157.33,
    "yaw": 2.3999,
    "street": "Strada Provinciale N. 102",
    "source": "dbgt",
@@ -8246,40 +8246,40 @@
    "id": "5f8b306f"
   },
   {
-   "kind": "squadrata",
+   "kind": "classica",
    "colour": "#1f2124",
-   "x": 3062.63,
-   "z": -139.19,
+   "x": 3062.57,
+   "z": -139.24,
    "yaw": 2.3999,
    "street": "Strada Provinciale N. 102",
    "source": "dbgt",
    "id": "64112883"
   },
   {
-   "kind": "tonda",
+   "kind": "classica",
    "colour": "#1f2124",
-   "x": 3056.67,
-   "z": -130.04,
+   "x": 3056.61,
+   "z": -130.08,
    "yaw": 2.5525,
    "street": "Strada Provinciale N. 102",
    "source": "dbgt",
    "id": "72a423d3"
   },
   {
-   "kind": "tonda",
+   "kind": "classica",
    "colour": "#eceeee",
-   "x": 3050.31,
-   "z": -122.19,
+   "x": 3050.25,
+   "z": -122.23,
    "yaw": 2.5525,
    "street": "Strada Provinciale N. 102",
    "source": "dbgt",
    "id": "aa372b24"
   },
   {
-   "kind": "tonda",
+   "kind": "classica",
    "colour": "#3d5a40",
-   "x": 3033.67,
-   "z": -97.55,
+   "x": 3033.61,
+   "z": -97.59,
    "yaw": 2.5525,
    "street": "Strada Provinciale N. 102",
    "source": "dbgt",
@@ -8356,10 +8356,10 @@
    "id": "6d135f15"
   },
   {
-   "kind": "squadrata",
+   "kind": "classica",
    "colour": "#eceeee",
-   "x": 3082.69,
-   "z": -432.21,
+   "x": 3082.73,
+   "z": -432.27,
    "yaw": 0.9636,
    "street": "Via Xxiv Maggio",
    "source": "dbgt",
@@ -8386,10 +8386,10 @@
    "id": "c5387d8f"
   },
   {
-   "kind": "tonda",
+   "kind": "classica",
    "colour": "#1f2124",
-   "x": 3100.01,
-   "z": -752.73,
+   "x": 3100.06,
+   "z": -752.78,
    "yaw": 0.7862,
    "street": "Strada Senza Nome Es_Amm_8178",
    "source": "dbgt",
@@ -8486,17 +8486,17 @@
    "id": "dc376403"
   },
   {
-   "kind": "tonda",
+   "kind": "classica",
    "colour": "#eceeee",
-   "x": 3145.6,
-   "z": -975.1,
+   "x": 3145.64,
+   "z": -975.04,
    "yaw": -0.9595,
    "street": "Strada Senza Nome Es_Amm_9067",
    "source": "dbgt",
    "id": "91cfa0dd"
   },
   {
-   "kind": "crossover",
+   "kind": "fuoristrada",
    "colour": "#eceeee",
    "x": 3149.38,
    "z": -977.97,
@@ -8676,10 +8676,10 @@
    "id": "2853ecdf"
   },
   {
-   "kind": "tonda",
+   "kind": "classica",
    "colour": "#1f2124",
-   "x": 3064.21,
-   "z": -519.64,
+   "x": 3064.25,
+   "z": -519.7,
    "yaw": 1.0243,
    "street": "Via Danero",
    "source": "dbgt",
@@ -8886,10 +8886,10 @@
    "id": "10727cfa"
   },
   {
-   "kind": "tre_porte",
+   "kind": "classica",
    "colour": "#5b6066",
-   "x": 2999.66,
-   "z": -289.19,
+   "x": 2999.71,
+   "z": -289.26,
    "yaw": 0.9404,
    "street": "Via Cavallera",
    "source": "dbgt",
@@ -8936,10 +8936,10 @@
    "id": "724dc598"
   },
   {
-   "kind": "squadrata",
+   "kind": "classica",
    "colour": "#f0f0ee",
-   "x": 3038.58,
-   "z": -254.62,
+   "x": 3038.54,
+   "z": -254.56,
    "yaw": -2.2012,
    "street": "Via Cavallera",
    "source": "dbgt",
@@ -8976,10 +8976,10 @@
    "id": "26299a84_2"
   },
   {
-   "kind": "tonda",
+   "kind": "classica",
    "colour": "#f0f0ee",
-   "x": 3026.28,
-   "z": -263.45,
+   "x": 3026.24,
+   "z": -263.39,
    "yaw": -2.2012,
    "street": "Via Cavallera",
    "source": "dbgt",
@@ -9096,10 +9096,10 @@
    "id": "0da62dc6"
   },
   {
-   "kind": "tre_porte",
+   "kind": "classica",
    "colour": "#eceeee",
-   "x": 3071.29,
-   "z": -231.14,
+   "x": 3071.24,
+   "z": -231.07,
    "yaw": -2.2012,
    "street": "Via Cavallera",
    "source": "dbgt",
@@ -9146,7 +9146,7 @@
    "id": "b40b4a7e"
   },
   {
-   "kind": "crossover",
+   "kind": "fuoristrada",
    "colour": "#2c3f66",
    "x": 3110.33,
    "z": -210.14,
@@ -9206,10 +9206,10 @@
    "id": "f4c7e43f"
   },
   {
-   "kind": "tre_porte",
+   "kind": "classica",
    "colour": "#1f2124",
-   "x": 3111.78,
-   "z": -202.07,
+   "x": 3111.73,
+   "z": -202.0,
    "yaw": -2.2012,
    "street": "Via Cavallera",
    "source": "dbgt",
@@ -9286,10 +9286,10 @@
    "id": "2709a878"
   },
   {
-   "kind": "squadrata",
+   "kind": "classica",
    "colour": "#d8d3c4",
-   "x": 3055.78,
-   "z": -242.27,
+   "x": 3055.74,
+   "z": -242.21,
    "yaw": -2.2012,
    "street": "Via Cavallera",
    "source": "dbgt",
@@ -9306,7 +9306,7 @@
    "id": "7c7e32a0"
   },
   {
-   "kind": "crossover",
+   "kind": "fuoristrada",
    "colour": "#f0f0ee",
    "x": 3048.26,
    "z": -247.77,
@@ -9326,10 +9326,10 @@
    "id": "f600f860"
   },
   {
-   "kind": "squadrata",
+   "kind": "classica",
    "colour": "#1f2124",
-   "x": 2984.74,
-   "z": -293.29,
+   "x": 2984.7,
+   "z": -293.23,
    "yaw": -2.2012,
    "street": "Via Cavallera",
    "source": "dbgt",
@@ -9366,10 +9366,10 @@
    "id": "d921c446"
   },
   {
-   "kind": "tonda",
+   "kind": "classica",
    "colour": "#b8bcbf",
-   "x": 3135.29,
-   "z": -418.23,
+   "x": 3135.35,
+   "z": -418.2,
    "yaw": -0.3825,
    "street": "Via Gorizia",
    "source": "dbgt",
@@ -9386,10 +9386,10 @@
    "id": "4f6593f9"
   },
   {
-   "kind": "tonda",
+   "kind": "classica",
    "colour": "#d8d3c4",
-   "x": 3130.41,
-   "z": -227.56,
+   "x": 3130.45,
+   "z": -227.62,
    "yaw": 0.9429,
    "street": "Via Moro",
    "source": "dbgt",
@@ -9526,7 +9526,7 @@
    "id": "b0e5fd4c"
   },
   {
-   "kind": "crossover",
+   "kind": "fuoristrada",
    "colour": "#eceeee",
    "x": 3046.98,
    "z": -287.37,
@@ -9716,10 +9716,10 @@
    "id": "4654addc"
   },
   {
-   "kind": "squadrata",
+   "kind": "classica",
    "colour": "#f0f0ee",
-   "x": 3032.53,
-   "z": -289.82,
+   "x": 3032.49,
+   "z": -289.76,
    "yaw": -2.1987,
    "street": "Via Moro",
    "source": "dbgt",
@@ -9776,7 +9776,7 @@
    "id": "74fd7caa"
   },
   {
-   "kind": "crossover",
+   "kind": "fuoristrada",
    "colour": "#9a9ea2",
    "x": 3075.32,
    "z": -267.02,
@@ -9826,10 +9826,10 @@
    "id": "d8b8cbe7"
   },
   {
-   "kind": "tonda",
+   "kind": "classica",
    "colour": "#2c3f66",
-   "x": 3115.18,
-   "z": -231.49,
+   "x": 3115.14,
+   "z": -231.43,
    "yaw": -2.1987,
    "street": "Via Moro",
    "source": "dbgt",
@@ -9966,10 +9966,10 @@
    "id": "8a6bbe65"
   },
   {
-   "kind": "squadrata",
+   "kind": "classica",
    "colour": "#b8bcbf",
-   "x": 3011.75,
-   "z": -312.77,
+   "x": 3011.79,
+   "z": -312.83,
    "yaw": 0.9429,
    "street": "Via Moro",
    "source": "dbgt",
@@ -10146,7 +10146,7 @@
    "id": "555abe3b"
   },
   {
-   "kind": "crossover",
+   "kind": "fuoristrada",
    "colour": "#eceeee",
    "x": 3153.61,
    "z": -402.3,
@@ -10176,10 +10176,10 @@
    "id": "f2599e1c"
   },
   {
-   "kind": "tonda",
+   "kind": "classica",
    "colour": "#2c3f66",
-   "x": 3124.13,
-   "z": -542.65,
+   "x": 3124.17,
+   "z": -542.71,
    "yaw": 0.9574,
    "street": "Via Roma",
    "source": "dbgt",
@@ -10276,10 +10276,10 @@
    "id": "e581a7bd"
   },
   {
-   "kind": "tonda",
+   "kind": "classica",
    "colour": "#5b6066",
-   "x": 3117.29,
-   "z": -538.75,
+   "x": 3117.25,
+   "z": -538.69,
    "yaw": -2.1842,
    "street": "Via Roma",
    "source": "dbgt",
@@ -10446,19 +10446,19 @@
    "id": "6c073421"
   },
   {
-   "kind": "tre_porte",
+   "kind": "classica",
    "colour": "#2c3f66",
-   "x": 3143.15,
-   "z": -373.85,
+   "x": 3143.07,
+   "z": -373.88,
    "yaw": 2.8064,
    "street": "Via Giuseppe Mazzini",
    "source": "dbgt",
    "id": "00ad728e"
   },
   {
-   "kind": "tre_porte",
+   "kind": "classica",
    "colour": "#9a9ea2",
-   "x": 3147.84,
+   "x": 3147.92,
    "z": -355.7,
    "yaw": 0.0383,
    "street": "Via Giuseppe Mazzini",
@@ -10596,10 +10596,10 @@
    "id": "db4e2e10"
   },
   {
-   "kind": "squadrata",
+   "kind": "classica",
    "colour": "#5b6066",
-   "x": 3148.45,
-   "z": -1007.17,
+   "x": 3148.49,
+   "z": -1007.11,
    "yaw": -0.9589,
    "street": "Via Albenga",
    "source": "dbgt",
@@ -10626,10 +10626,10 @@
    "id": "ba7fe2ef"
   },
   {
-   "kind": "tre_porte",
+   "kind": "classica",
    "colour": "#eceeee",
-   "x": 3136.52,
-   "z": -998.92,
+   "x": 3136.57,
+   "z": -998.85,
    "yaw": -0.9644,
    "street": "Via Albenga",
    "source": "dbgt",
@@ -10716,10 +10716,10 @@
    "id": "e98a0c8f"
   },
   {
-   "kind": "tonda",
+   "kind": "classica",
    "colour": "#9a9ea2",
-   "x": 3130.96,
-   "z": -1002.21,
+   "x": 3130.92,
+   "z": -1002.27,
    "yaw": 2.1866,
    "street": "Via Albenga",
    "source": "dbgt",
@@ -10786,10 +10786,10 @@
    "id": "a8791d4f"
   },
   {
-   "kind": "tonda",
+   "kind": "classica",
    "colour": "#b8bcbf",
-   "x": 3174.75,
-   "z": -439.55,
+   "x": 3174.82,
+   "z": -439.53,
    "yaw": -0.332,
    "street": "Via Giuseppe Mazzini",
    "source": "dbgt",
@@ -10816,7 +10816,7 @@
    "id": "7b62c1e0"
   },
   {
-   "kind": "crossover",
+   "kind": "fuoristrada",
    "colour": "#9a9ea2",
    "x": 3167.79,
    "z": -443.24,
@@ -10826,10 +10826,10 @@
    "id": "657a43f5"
   },
   {
-   "kind": "squadrata",
+   "kind": "classica",
    "colour": "#9a9ea2",
-   "x": 3166.06,
-   "z": -438.59,
+   "x": 3165.99,
+   "z": -438.61,
    "yaw": 2.8096,
    "street": "Via Giuseppe Mazzini",
    "source": "dbgt",
@@ -10936,10 +10936,10 @@
    "id": "041ba9b5"
   },
   {
-   "kind": "tonda",
+   "kind": "classica",
    "colour": "#1f2124",
-   "x": 3158.91,
-   "z": -778.2,
+   "x": 3158.86,
+   "z": -778.25,
    "yaw": 2.4406,
    "street": "Salita Santa Cristina",
    "source": "dbgt",
@@ -11036,10 +11036,10 @@
    "id": "91857d02"
   },
   {
-   "kind": "tonda",
+   "kind": "classica",
    "colour": "#1f2124",
-   "x": 3214.5,
-   "z": -748.47,
+   "x": 3214.44,
+   "z": -748.5,
    "yaw": 2.6784,
    "street": "Via Genova",
    "source": "dbgt",
@@ -11236,7 +11236,7 @@
    "id": "a5a66a9a"
   },
   {
-   "kind": "crossover",
+   "kind": "fuoristrada",
    "colour": "#2c3f66",
    "x": 3230.38,
    "z": -1013.28,
@@ -11256,10 +11256,10 @@
    "id": "d68d97b7"
   },
   {
-   "kind": "tre_porte",
+   "kind": "classica",
    "colour": "#1f2124",
-   "x": 3220.6,
-   "z": -1010.63,
+   "x": 3220.56,
+   "z": -1010.7,
    "yaw": 2.1018,
    "street": "Via Salvo D'Acquisto",
    "source": "dbgt",
@@ -11316,10 +11316,10 @@
    "id": "0fdc60c6"
   },
   {
-   "kind": "tonda",
+   "kind": "classica",
    "colour": "#c8b89a",
-   "x": 3189.09,
-   "z": -981.61,
+   "x": 3189.04,
+   "z": -981.66,
    "yaw": 2.3799,
    "street": "Via Salvo D'Acquisto",
    "source": "dbgt",
@@ -11386,10 +11386,10 @@
    "id": "129d153f"
   },
   {
-   "kind": "tonda",
+   "kind": "classica",
    "colour": "#eceeee",
-   "x": 3179.87,
-   "z": -954.71,
+   "x": 3179.92,
+   "z": -954.66,
    "yaw": -0.718,
    "street": "Via Salvo D'Acquisto",
    "source": "dbgt",
@@ -11546,9 +11546,9 @@
    "id": "f2f9800a"
   },
   {
-   "kind": "utilitaria",
-   "colour": "#9a9ea2",
-   "x": 3278.04,
+   "kind": "rally",
+   "colour": "#f4f4f0",
+   "x": 3278.03,
    "z": -376.95,
    "yaw": 2.7758,
    "street": "Strada Senza Nome Es_Amm_9694",
@@ -11846,10 +11846,10 @@
    "id": "ce673c1a"
   },
   {
-   "kind": "tre_porte",
+   "kind": "classica",
    "colour": "#f0f0ee",
-   "x": 3321.49,
-   "z": -353.79,
+   "x": 3321.57,
+   "z": -353.78,
    "yaw": -0.1674,
    "street": "Via Armando Diaz",
    "source": "dbgt",
@@ -11936,7 +11936,7 @@
    "id": "7a116f2a"
   },
   {
-   "kind": "crossover",
+   "kind": "fuoristrada",
    "colour": "#9a9ea2",
    "x": 3245.39,
    "z": -1007.48,
@@ -11946,10 +11946,10 @@
    "id": "92ca33ee"
   },
   {
-   "kind": "tonda",
+   "kind": "classica",
    "colour": "#4a0e17",
-   "x": 3241.03,
-   "z": -1004.98,
+   "x": 3241.07,
+   "z": -1004.92,
    "yaw": -1.0074,
    "street": "Via Salvo D'Acquisto",
    "source": "dbgt",
@@ -12036,7 +12036,7 @@
    "id": "97417d05"
   },
   {
-   "kind": "crossover",
+   "kind": "fuoristrada",
    "colour": "#eceeee",
    "x": 3343.46,
    "z": -1205.06,
@@ -12126,10 +12126,10 @@
    "id": "5a766b44"
   },
   {
-   "kind": "tonda",
+   "kind": "classica",
    "colour": "#9a9ea2",
-   "x": 3400.43,
-   "z": -972.95,
+   "x": 3400.47,
+   "z": -972.89,
    "yaw": -0.9763,
    "street": "Strada Senza Nome Es_Amm_21918",
    "source": "dbgt",
@@ -12206,7 +12206,7 @@
    "id": "243928fa"
   },
   {
-   "kind": "crossover",
+   "kind": "fuoristrada",
    "colour": "#eceeee",
    "x": 3357.03,
    "z": -915.88,
@@ -12396,7 +12396,7 @@
    "id": "c1f73c29"
   },
   {
-   "kind": "crossover",
+   "kind": "fuoristrada",
    "colour": "#5b6066",
    "x": 3378.22,
    "z": -842.98,
@@ -12456,10 +12456,10 @@
    "id": "2a1b4e52"
   },
   {
-   "kind": "tonda",
+   "kind": "classica",
    "colour": "#eceeee",
-   "x": 3400.31,
-   "z": -980.77,
+   "x": 3400.35,
+   "z": -980.71,
    "yaw": -0.9449,
    "street": "Strada Senza Nome Es_Amm_22018",
    "source": "dbgt",
@@ -12476,7 +12476,7 @@
    "id": "2005a03c"
   },
   {
-   "kind": "crossover",
+   "kind": "fuoristrada",
    "colour": "#eceeee",
    "x": 3431.13,
    "z": -923.46,
@@ -12776,10 +12776,10 @@
    "id": "78518163"
   },
   {
-   "kind": "tonda",
+   "kind": "classica",
    "colour": "#b8bcbf",
-   "x": 3866.43,
-   "z": 96.16,
+   "x": 3866.49,
+   "z": 96.2,
    "yaw": -0.5699,
    "street": "Strada Senza Nome Es_Amm_9669",
    "source": "dbgt",
