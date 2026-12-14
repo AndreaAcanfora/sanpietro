@@ -36,13 +36,16 @@ def test_ramp_rises_from_the_road_to_the_pavement():
     assert drop["yk"] - drop["R"] < 0.05
 
 
-def test_models_validate_and_rebuild_every_lidar_tree():
+def test_models_validate_and_rebuild_every_lidar_tree(tmp_path):
+    # the GLBs are gitignored and built at publish time: build each one here, as the deploy does
     L = C.Levels()
     clears = 0
     for slug, ri, s0, s1 in C.segments():
         assert slug in GENERATED_MODELS
-        _, meta = C.build_segment(L, slug, ri, s0, s1)
-        assert not validate_model(meta, ROOT / "assets" / "models" / slug / "model.glb"), slug
+        B, meta = C.build_segment(L, slug, ri, s0, s1)
+        glb = tmp_path / f"{slug}.glb"
+        B.save(glb)
+        assert not validate_model(meta, glb), slug
         clears += len(meta.get("clear_trees", []))
         committed = json.loads((ROOT / "assets" / "models" / slug / "model.json").read_text())
         assert committed == json.loads(json.dumps(meta)), f"{slug}: model.json is stale, run assets/src/cavour_nord.py"
