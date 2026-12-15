@@ -1600,6 +1600,7 @@ async function main() {
   const padAction = (a: PadAction) => {
     gunAudio.resume(); driving.audio.resume();
     if (a === 'interact') {
+      if (heli?.interact()) return;
       if (sup?.interact()) return;
       void interior.interact().then((took) => {
         if (!took && !driving.interact() && editor.active) dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyG' }));

@@ -56,6 +56,21 @@ export function heliToWorld(s: Pick<HeliState, 'x' | 'y' | 'z' | 'yaw' | 'pitch'
     .add(new THREE.Vector3(s.x, s.y - 0.55, s.z));
 }
 
+/**
+ * Can the pilot get out now? Landed, or effectively on the ground (a hand's breadth above the
+ * surface and barely moving) even if the landed flag has not caught up: pressing F then must
+ * work, never silently do nothing. In the air it is false and the HUD says to land first.
+ */
+export function canExitHeli(s: HeliState, groundY: number): boolean {
+  if (s.landed) return true;
+  const alt = s.y - (groundY + 0.55);
+  return alt < 0.4 && Math.hypot(s.vx, s.vz) < 3 && Math.abs(s.vy) < 3;
+}
+/** where the pilot's eyes end up after getting out: beside the right door, feet on the skid line */
+export function heliExitSpot(s: Pick<HeliState, 'x' | 'y' | 'z' | 'yaw'>): THREE.Vector3 {
+  return new THREE.Vector3(s.x + Math.cos(s.yaw) * 2.6, s.y + 1.15, s.z - Math.sin(s.yaw) * 2.6);
+}
+
 /** one physics step; groundY is the surface under the skids (terrain, pad deck or sea) */
 export function stepHeli(s: HeliState, input: HeliInput, dt: number, groundY: number, flying: boolean): HeliState {
   const o = { ...s };
@@ -447,6 +462,7 @@ export class Helicopter {
   private shareT = 0; private remote?: HeliShared;
   private cockpit = makeCockpit();
   private lookYaw = 0; private lookPitch = 0;
+  private warnT = 0;   // seconds left showing the land-first warning after F in the air
 
   constructor(private d: HeliDeps) {
     d.scene.add(makeHelipad());
@@ -481,9 +497,17 @@ export class Helicopter {
     info.id = 'heli-info'; info.style.cssText = 'color:#fff;background:rgba(10,14,20,.62);border-radius:10px;padding:5px 9px;font:600 13px system-ui;text-align:center';
     this.hud.appendChild(info);
     document.body.appendChild(this.hud);
+    // F is the helicopter's while the pilot is in it (or standing by it ready to get in): capture
+    // it before player.ts hears it as the free-fly toggle, which used to flip fly mode on every
+    // enter/exit press and leave the pilot in free-fly instead of on foot after getting out
+    addEventListener('keydown', (e) => {
+      if (e.code !== 'KeyF' || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (!this.busy && (this.d.blocked() || !this.nearPad() || !this.state.landed)) return;
+      e.stopImmediatePropagation();
+      if (!e.repeat) this.interact();
+    }, true);
     addEventListener('keydown', (e) => {
       this.keys.add(e.code);
-      if (e.code === 'KeyF') this.interact();
       // V here is the cockpit camera; character.ts also hears it as first/third person, so undo
       // that flip: the on-foot preference must be the same when the pilot gets out
       if (this.flying && e.code === 'KeyV') { this.toggleView(); this.d.character.thirdPerson = !this.d.character.thirdPerson; }
@@ -513,20 +537,25 @@ export class Helicopter {
       if (!this.nearPad() || !this.state.landed) return false;
       this.boarding = 'in-anim'; this.boardT = 0;
       this.boardFrom.copy(this.d.player.pos);
-      this.d.player.riding = true; this.shareNow();
+      this.d.player.riding = true; this.d.player.fly = false; this.shareNow();
       return true;
     }
-    if (!this.state.landed) return true;               // out only once landed
+    if (!canExitHeli(this.state, this.groundY(this.state.x, this.state.z))) {
+      this.warnT = 3.5;                                 // out only once landed: say so, never silently nothing
+      return true;
+    }
+    this.state.landed = true; this.state.vy = 0;
     this.boarding = 'out-anim'; this.boardT = 0;
     this.boardFrom.copy(this.seatWorld(0)).y += 1.0;
-    this.d.character.ride = null;
+    this.d.character.ride = null; this.d.character.root.visible = true;
+    this.cockpitView = false;                           // watch himself climb out, exterior model back
     return true;
   }
   private boardStep(dt: number) {
     if (this.boarding !== 'in-anim' && this.boarding !== 'out-anim') return;
     this.boardT += dt / 1.4;
     const t = Math.min(1, this.boardT), ease = t * t * (3 - 2 * t), s = this.state;
-    const door = new THREE.Vector3(s.x + Math.cos(s.yaw) * 2.6, s.y + 1.15, s.z - Math.sin(s.yaw) * 2.6);
+    const door = heliExitSpot(s);
     const seat = heliToWorld(s, HELI_EYE);   // the eyes settle where the cockpit camera sits
     const [a, b] = this.boarding === 'in-anim' ? [this.boardFrom, seat] : [this.boardFrom, door];
     this.d.player.pos.lerpVectors(a, b, ease);
@@ -536,10 +565,33 @@ export class Helicopter {
     if (t >= 1) {
       if (this.boarding === 'in-anim') { this.boarding = 'in'; this.flying = true; this.cockpitView = false; }
       else {
-        this.boarding = 'out'; this.flying = false; this.d.player.riding = false; this.shareNow();
-        this.d.player.pos.set(door.x, s.y + 1.7, door.z); this.d.player.yaw = s.yaw;
+        this.boarding = 'out'; this.flying = false;
+        this.d.player.riding = false; this.d.player.fly = false; this.d.player.vy = 0;
+        this.d.character.ride = null; this.d.character.root.visible = true;
+        this.d.player.pos.copy(door); this.d.player.yaw = s.yaw;
+        this.shareNow();
       }
     }
+  }
+
+
+  /** the bottom prompt: get in by the helicopter, get out once landed, land-first warning in the air */
+  private promptStep(dt: number) {
+    this.warnT = Math.max(0, this.warnT - dt);
+    if (this.flying && canExitHeli(this.state, this.groundY(this.state.x, this.state.z))) this.warnT = 0;
+    let text = '';
+    if (this.warnT > 0) text = this.d.touch
+      ? '🚁 Atterra prima di scendere: tieni premuto ⬇, poi tocca 🚪'
+      : '🚁 Atterra prima di scendere: tieni premuto C (o Shift) per scendere, poi premi F';
+    else if (this.flying && this.boarding === 'in' && canExitHeli(this.state, this.groundY(this.state.x, this.state.z)))
+      text = this.d.touch ? '🚪 Tocca 🚪 per scendere dall’elicottero' : 'F — Scendi dall’elicottero';
+    else if (!this.flying && this.boarding === 'out' && this.nearPad() && !this.d.blocked())
+      text = this.d.touch ? '🚁 Tocca per salire sull’elicottero turistico' : 'F — Sali sull’elicottero turistico';
+    this.prompt.style.display = text ? 'block' : 'none';
+    if (text) this.prompt.textContent = text;
+    const tappable = this.d.touch && !this.flying && this.boarding === 'out' && this.nearPad();
+    this.prompt.style.pointerEvents = tappable ? 'auto' : 'none';
+    this.prompt.onclick = tappable ? () => this.interact() : null;
   }
 
   private groundY(x: number, z: number): number {
@@ -589,9 +641,7 @@ export class Helicopter {
       const s=this.state;
       if (Math.hypot(r.x-s.x,r.z-s.z)>80) Object.assign(s,{x:r.x,y:r.y,z:r.z,yaw:r.yaw,pitch:r.pitch,roll:r.roll,rotor:r.rotor,landed:r.landed,vx:0,vy:0,vz:0});
       else { s.x+=(r.x-s.x)*k; s.y+=(r.y-s.y)*k; s.z+=(r.z-s.z)*k; s.yaw=ang(s.yaw,r.yaw); s.pitch+=(r.pitch-s.pitch)*k; s.roll+=(r.roll-s.roll)*k; s.rotor+=(r.rotor-s.rotor)*k; s.landed=r.landed; }
-      this.syncModel(dt); this.prompt.style.display = !this.flying && this.nearPad() && !this.d.blocked() ? 'block' : 'none';
-      this.prompt.textContent = this.d.touch ? '🚁 Tocca per salire sull’elicottero turistico' : 'F — Sali sull’elicottero turistico';
-      if (this.d.touch && this.nearPad()) this.prompt.style.pointerEvents='auto', this.prompt.onclick=()=>this.interact();
+      this.syncModel(dt); this.promptStep(dt);
       return;
     }
     const input = this.input();
@@ -606,16 +656,13 @@ export class Helicopter {
     this.syncModel(dt);
     this.boardStep(dt);
     this.shareT += dt; if ((this.flying || this.boarding !== 'out') && this.shareT > 0.1) { this.shareT = 0; this.shareNow(); }
-    this.prompt.style.display = !this.flying && this.nearPad() && !this.d.blocked() ? 'block' : 'none';
-    this.prompt.textContent = this.d.touch ? '🚁 Tocca per salire sull’elicottero turistico' : 'F — Sali sull’elicottero turistico';
-    if (this.d.touch && !this.flying && this.nearPad()) this.prompt.style.pointerEvents = 'auto', this.prompt.onclick = () => this.interact();
-    this.hud.style.display = this.flying ? 'flex' : 'none';
+    this.promptStep(dt);
+    this.hud.style.display = this.flying && this.boarding === 'in' ? 'flex' : 'none';
     if (!this.flying) return;
     const info = this.hud.querySelector('#heli-info');
     if (info) info.textContent = `${Math.round(Math.hypot(s.vx, s.vz) * 3.6)} km/h · ${Math.max(0, Math.round(s.y - ground))} m\nrotore ${Math.round(s.rotor * 100)}%`;
-    this.d.player.pos.set(s.x, s.y + 1.15, s.z);
-    this.d.player.yaw = s.yaw;
-    { // the body on its seat, turned with the helicopter (yaw, pitch and roll), right hand on the
+    if (this.boarding === 'in') { this.d.player.pos.set(s.x, s.y + 1.15, s.z); this.d.player.yaw = s.yaw; }
+    if (this.boarding === 'in') { // the body on its seat, turned with the helicopter (yaw, pitch and roll), right hand on the
       // cyclic between the legs and left on the collective, as in the R44 photos
       const hips = this.d.character.template?.hips ?? [0, 0.95, 0.03] as [number, number, number];
       const root = heliToWorld(s, heliSeatRoot(0, hips));

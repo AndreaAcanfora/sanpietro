@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanHeli, DAM_PAVED_WIDTH, HELI_CYCLIC, HELI_EYE, HELI_SEATS, HELIPAD, HeliGuns, heliSeatRoot, heliStart, heliToWorld, makeCockpit, makeHelicopter, makeHelipad, stepHeli } from './helicopter';
+import { canExitHeli, cleanHeli, DAM_PAVED_WIDTH, HELI_CYCLIC, HELI_EYE, HELI_SEATS, HELIPAD, HeliGuns, heliExitSpot, heliSeatRoot, heliStart, heliToWorld, makeCockpit, makeHelicopter, makeHelipad, stepHeli } from './helicopter';
 
 describe('helicopter on the dam', () => {
   it('starts landed on the H pad and lifts only with the rotor up', () => {
@@ -80,6 +80,20 @@ describe('helicopter on the dam', () => {
     // turning right (nose from north towards east) swings the pilot seat east with the nose
     const p = heliToWorld(right, HELI_SEATS[0]);
     expect(p.x).toBeGreaterThan(straight.x);
+  });
+  it('getting out: landed or just touching works, in the air it does not', () => {
+    const ground = HELIPAD.y;
+    expect(canExitHeli(heliStart(), ground)).toBe(true);
+    // resting on the surface but the landed flag has not caught up: F must still work
+    expect(canExitHeli({ ...heliStart(), landed: false, vy: -1 }, ground)).toBe(true);
+    // a metre up, or sliding fast along the ground: land first
+    expect(canExitHeli({ ...heliStart(), landed: false, y: ground + 1.55 }, ground)).toBe(false);
+    expect(canExitHeli({ ...heliStart(), landed: false, vx: 8 }, ground)).toBe(false);
+    expect(canExitHeli({ ...heliStart(), landed: false, y: ground + 30 }, ground)).toBe(false);
+    // the exit spot is beside the fuselage (not inside it), eyes 1.7 m over the skid line
+    const spot = heliExitSpot(heliStart());
+    expect(Math.hypot(spot.x - HELIPAD.x, spot.z - HELIPAD.z)).toBeCloseTo(2.6, 5);
+    expect(spot.y - HELIPAD.y).toBeCloseTo(1.7, 5);
   });
   it('model is yellow with cockpit, guns underneath and an H pad', () => {
     const { group, guns, cockpit } = makeHelicopter();
