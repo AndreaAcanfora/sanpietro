@@ -330,9 +330,11 @@ export class Gunplay {
   onKill(id: string, by: string, part: string) {
     const me = this.d.net?.id;
     const name = (x: string) => (x === me ? 'tu' : this.d.others.name(x) ?? '?');
-    this.feed(`${by === me ? 'Hai' : name(by) + ' ha'} eliminato ${id === me ? 'te' : name(id)}${part === 'head' ? ' · alla testa' : ''}`, by === me || id === me);
+    this.feed(part === 'car'
+      ? `${by === me ? 'Hai' : name(by) + ' ha'} investito ${id === me ? 'te' : name(id)}`
+      : `${by === me ? 'Hai' : name(by) + ' ha'} eliminato ${id === me ? 'te' : name(id)}${part === 'head' ? ' · alla testa' : ''}`, by === me || id === me);
     if (by === me) { this.kills++; this.hitT = 0.5; this.ui.hit.classList.add('kill'); }
-    if (id === me) this.die(name(by));
+    if (id === me) this.die(name(by), part === 'car');
   }
   onSpawn(id: string, i: number) { if (id === this.d.net?.id) this.bornAt(i); }
   /** Lisanna's shot at the player who told her "uccidimi": applied at once on this client
@@ -350,13 +352,26 @@ export class Gunplay {
     return this.hp;
   }
 
-  private die(by: string) {
+  /** run over (runover.ts): the damage at once on this client, as npcHit; the server's hp/kill
+   * messages confirm the same numbers. The fall itself is main.ts (the Knockdown). */
+  runOverHit(dmg: number, by: string): number {
+    if (this.dead || this.peaceful) return this.hp;
+    this.hp = Math.max(0, this.hp - dmg);
+    this.hurtT = 0.6; this.sinceHurt = 0; this.d.character.animator?.hit();
+    if (this.hp <= 0) {
+      this.die(by, true);
+      setTimeout(() => { if (this.dead) this.bornAt(3); }, 6500);   // an old server never respawns us
+    }
+    return this.hp;
+  }
+
+  private die(by: string, runOver = false) {
     if (this.dead) return;
     this.dead = true; this.hp = 0; this.sinceHurt = Infinity; this.deadT = 0; this.askedT = 0; this.deaths++;
     this.aimHeld = false; this.mouseHeld = false;
     this.d.player.frozen = true;
     this.ui.dead.hidden = false;
-    this.ui.deadBy.textContent = `Ti ha colpito ${by}`;
+    this.ui.deadBy.textContent = runOver ? `Ti ha investito ${by}` : `Ti ha colpito ${by}`;
   }
 
   /** born (again) at SPAWNS[i], a metre or two from the point so two players do not stand in each other */

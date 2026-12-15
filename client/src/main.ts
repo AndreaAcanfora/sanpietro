@@ -36,6 +36,7 @@ import { Chat } from './chat';
 import { Gunplay, worldHit } from './gunplay';
 import { GunAudio, ShotFx } from './weapon';
 import { pickSpawn, SPAWNS } from './combat';
+import { carHitsPerson, Knockdown, runOverDamage } from './runover';
 import { Voice } from './voice';
 import { loadingScreen } from './loading';
 import { previewAsset } from './preview';
@@ -931,6 +932,76 @@ async function main() {
     }
     if (tell && id) sync?.boom(id, at);
   }
+
+  // run over (runover.ts): a car that hits a person on foot throws them down, hurt by the
+  // relative speed, dead at 50 km/h, peaceful protected. The driver's game sees the impact:
+  // companions fall here at once (and the server relays it), other players are told to the
+  // server, which applies the damage and tells everybody; our own fall is the same Knockdown.
+  const myKnock = new Knockdown();
+  const runOverCool = new Map<string, number>();
+  let myVel = { x: 0, z: 0 }, myPrev = { x: 0, z: 0 };
+  function knockMe(vx: number, vz: number, byName: string) {
+    if (peaceful || gunplay.dead || player.fly || driving.busy || player.seated) return;
+    if (!myKnock.start(player.pos.x, player.pos.z, vx, vz)) return;
+    character.heading = myKnock.heading;
+    gunplay.runOverHit(runOverDamage(Math.hypot(vx, vz)), byName);
+  }
+  function checkRunOvers(dt: number) {
+    for (const [id, t] of runOverCool) { if (t - dt <= 0) runOverCool.delete(id); else runOverCool.set(id, t - dt); }
+    if (dt > 0) myVel = { x: (player.pos.x - myPrev.x) / dt, z: (player.pos.z - myPrev.z) / dt };
+    myPrev = { x: player.pos.x, z: player.pos.z };
+    // our car against the companions and the other players
+    const car = driving.car;
+    if (driving.driving && car && driving.model) {
+      const [cx, cz] = car.centre();
+      const fx = -Math.sin(car.yaw), fz = -Math.cos(car.yaw), lx = -Math.cos(car.yaw), lz = Math.sin(car.yaw);
+      const body = { x: cx, z: cz, yaw: car.yaw, L: car.spec.L, W: car.spec.W,
+        vx: fx * car.vx + lx * car.vy, vz: fz * car.vx + lz * car.vy };
+      for (const c of companions) {
+        const b = c.brain;
+        if (b.dead || b.seated || b.fly || b.knock.active || runOverCool.has(c.persona.id)) continue;
+        const hit = carHitsPerson(body, { x: b.x, z: b.z, vx: -Math.sin(b.heading) * b.speed, vz: -Math.cos(b.heading) * b.speed });
+        if (!hit) continue;
+        runOverCool.set(c.persona.id, 3);
+        const died = b.runOver(hit.vx, hit.vz);
+        driving.model.hurt(hit.vz * fz + hit.vx * fx >= 0 ? 'front' : 'rear', Math.hypot(hit.vx, hit.vz) > 8 ? 3 : 1);
+        if (died) chat?.add('Mi hai investita… rinasco tra poco.', c.persona.name);
+        sync?.runOver(`npc:${c.persona.id}`, hit.vx, hit.vz);
+      }
+      if (sync) for (const p of sync.players.values()) {
+        if (p.x === undefined || p.z === undefined || p.dead || p.peace || p.car || p.ride || p.fly || runOverCool.has(p.id)) continue;
+        const hit = carHitsPerson(body, { x: p.x, z: p.z, vx: -Math.sin(p.h ?? 0) * (p.s ?? 0), vz: -Math.cos(p.h ?? 0) * (p.s ?? 0) });
+        if (!hit) continue;
+        runOverCool.set(p.id, 3);
+        others.knock(p.id, hit.vx, hit.vz);            // seen falling at once; the server confirms the damage
+        sync.runOver(p.id, hit.vx, hit.vz);
+      }
+    }
+    // a companion driving against us (offline too: no server in between)
+    if (!peaceful && !gunplay.dead && !driving.busy && !player.fly) {
+      for (const c of companions) {
+        const b = c.brain;
+        if (!b.seated || (b.vehicle !== 'car' && b.vehicle !== 'scooter') || b.speed < 1.4) continue;
+        const hit = carHitsPerson(
+          { x: b.vehicleX, z: b.vehicleZ, yaw: b.vehicleHeading, L: b.vehicle === 'car' ? 4.2 : 1.9, W: b.vehicle === 'car' ? 1.8 : 0.7,
+            vx: -Math.sin(b.vehicleHeading) * b.speed, vz: -Math.cos(b.vehicleHeading) * b.speed },
+          { x: player.pos.x, z: player.pos.z, vx: myVel.x, vz: myVel.z });
+        if (hit) { knockMe(hit.vx, hit.vz, c.persona.name); break; }
+      }
+    }
+  }
+  /** our fall, stepped before the character is drawn: the body where the Knockdown says */
+  function stepMyKnock(dt: number) {
+    if (!myKnock.active) { character.knockPose = 0; character.knockRoll = 0; return; }
+    myKnock.step(dt);
+    player.pos.x = myKnock.x; player.pos.z = myKnock.z;
+    player.pos.y = terrain.floorAt(myKnock.x, myKnock.z, player.pos.y - 1.7) + 1.7 + myKnock.h;
+    player.vy = 0;
+    player.frozen = true;
+    character.knockPose = gunplay.dead ? 0 : myKnock.pose;
+    character.knockRoll = gunplay.dead ? 0 : myKnock.roll;
+    if (!myKnock.active && !gunplay.dead) player.frozen = false;
+  }
   fleet.onExplode = (id, at) => carExploded(id, at);
   others.onExplode = (id, at) => carExploded(id, at);
   for (const c of companions) c.onExplode = (at, inside) => carExploded(`npc-car:${c.persona.id}`, at, false, false, inside ? c.persona.id : undefined);
@@ -1151,6 +1222,13 @@ async function main() {
     sync.onSpawn = (id, i) => { others.setDead(id, false); gunplay.onSpawn(id, i); };
     sync.onReload = (id, weapon) => others.reloading(id, weapon);
     sync.onBoom = (id, at) => { fleet.burstVisual(id); carExploded(id, at, false, false); };
+    sync.onRunOver = (id, by, vx, vz) => {
+      if (id === sync.id) knockMe(vx, vz, others.name(by) ?? 'qualcuno');
+      else if (id.startsWith('npc:')) {
+        const c = npcById(id.slice(4));
+        if (c.brain.runOver(vx, vz)) chat?.add('Mi hanno investita… rinasco tra poco.', c.persona.name);
+      } else others.knock(id, vx, vz);
+    };
     // cars the players left about the island (all of them on connecting): there, with their window broken
     fleet.onShotGlass = (c) => sync.leftCar(c);   // our shot panes stay broken for everybody (s: 1)
     sync.onCars = (list, full) => { const l = list.filter((c) => c.id !== driving.parked?.id); if (full) fleet.resetLeft(l); else fleet.placeLeft(l); };
@@ -1653,6 +1731,8 @@ async function main() {
       }
     });
     driving.update(dt);
+    checkRunOvers(dt);
+    stepMyKnock(dt);
     nav?.update(dt, t);
     character.update(dt);
     boatDrive?.update(dt);
@@ -1829,7 +1909,7 @@ async function main() {
     readyToEnter();
   }
   frame();
-  (window as unknown as { __game: unknown }).__game = { post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, warmup, fleet, drive: driving, boatDrive, gozzo, editor, drivable, gamepads, navigator: nav, bigmap, npcs, muse, companions, museCommand: (t: string) => { const a = addressedToNpc(t); museDo(parseMuseCommand(a?.rest ?? t), { x: player.pos.x, z: player.pos.z }, 'Andrea', true, a?.id ?? 'lisanna', sync?.id ?? 'local'); }, race, heli, flyMission, sup, chat: () => chat, thinking };
+  (window as unknown as { __game: unknown }).__game = { post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, warmup, fleet, drive: driving, boatDrive, gozzo, editor, drivable, gamepads, navigator: nav, bigmap, npcs, muse, companions, museCommand: (t: string) => { const a = addressedToNpc(t); museDo(parseMuseCommand(a?.rest ?? t), { x: player.pos.x, z: player.pos.z }, 'Andrea', true, a?.id ?? 'lisanna', sync?.id ?? 'local'); }, race, heli, flyMission, sup, chat: () => chat, thinking, knockMe, myKnock };
 }
 
 main().catch((e) => {

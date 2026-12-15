@@ -14,6 +14,7 @@ import { Track, type CarAt } from './interp';
 import { bubbleLines, bubbleSeconds } from './chat';
 import { carShot, type CarShot } from './car/glass';
 import { cleanDamage, mergeDamage, shotDamage, zoneAt } from './car/damage';
+import { Knockdown } from './runover';
 
 /** another player's car while they steal it, drive it or get out: its model, where their poses put it (interp.ts) */
 interface RemoteCar {
@@ -53,6 +54,8 @@ interface Remote {
   car?: RemoteCar;
   /** where their body is drawn seated in a car (feet-equivalent for shots), and glass we broke on their car */
   seatPos?: { x: number; y: number; z: number };
+  /** run over (runover.ts): the fall, while it lasts; their poses carry where the body lands */
+  knock: Knockdown;
   shotGlass: number;
 }
 
@@ -76,6 +79,11 @@ export class RemotePlayers {
     return r?.target ? new THREE.Vector3(r.cur.x, r.cur.y + 1.6, r.cur.z) : undefined;
   }
   names() { return [...this.list.values()].map((r) => r.name); }
+  /** they were run over (runover.ts): the body falls here; their own game moves them, poses follow */
+  knock(id: string, vx: number, vz: number) {
+    const r = this.list.get(id);
+    if (r && !r.dead) r.knock.start(r.cur.x, r.cur.z, vx, vz);
+  }
 
   set(players: PlayerInfo[]) {
     for (const id of [...this.list.keys()]) if (!players.some((p) => p.id === id)) this.remove(id);
@@ -105,7 +113,7 @@ export class RemotePlayers {
     const pi = p as PlayerInfo & { hp?: number; dead?: boolean };
     const r: Remote = { id: p.id, name: p.name, root, label, cur: { x: 0, y: 0, z: 0, h: 0, s: 0 }, vy: 0, gun, smg, weapon: 'pistol',
       track: new Track(), err: { x: 0, y: 0, z: 0 }, carErr: { x: 0, y: 0, z: 0 },
-      hp: pi.hp ?? MAX_HP, dead: !!pi.dead, bar, barDrawn: -1, shotGlass: 0 };
+      hp: pi.hp ?? MAX_HP, dead: !!pi.dead, bar, barDrawn: -1, shotGlass: 0, knock: new Knockdown() };
     this.list.set(p.id, r);
     this.group.add(root);
     this.dress(r, p.c);
@@ -456,6 +464,8 @@ export class RemotePlayers {
         const onFeet = !p.fly && (mode === Mode.Ground || mode === Mode.Air) && !emote && !r.dead;
         const turn = onFeet && dt > 0 && Math.hypot(dx, dz) / dt > 0.3 ? legTurn(r.cur.h, Math.atan2(-dx, -dz)) : { legYaw: 0, back: false };
         Object.assign(r.anim.combat, { gun: armed, aim: stance ? 1 : 0, pitch: p.p ?? 0, dead: r.dead, ...turn });
+        if (r.knock.active) r.knock.step(dt);
+        r.anim.knock = r.dead ? 0 : r.knock.pose;
         // their head up and down with their look (they send the pitch, not where they look sideways)
         Object.assign(r.anim.look, { yaw: 0, pitch: (p.p ?? 0) * 0.6, w: onFeet ? 1 : 0 });
         const w = cleanWeapon(p.w);
@@ -467,7 +477,7 @@ export class RemotePlayers {
       const far = Math.hypot(r.cur.x - px, r.cur.z - pz) > 160;
       if (!far || this.animT > 0.1) r.anim?.update(far ? this.animT : dt, r.cur.s, mode, r.vy);
       r.root.position.set(r.cur.x, r.cur.y + (r.anim?.lift ?? 0), r.cur.z);
-      if (r.model) r.model.rotation.set(r.anim?.pitch ?? 0, r.cur.h + Math.PI, 0, 'YXZ');
+      if (r.model) r.model.rotation.set(r.anim?.pitch ?? 0, r.cur.h + Math.PI, r.knock.active && !r.dead ? r.knock.roll : 0, 'YXZ');
     }
     if (this.animT > 0.1) this.animT = 0;
   }

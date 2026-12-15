@@ -1,4 +1,5 @@
 import { pickSpawn, SPAWNS } from './combat';
+import { Knockdown, runOverDamage } from './runover';
 
 /**
  * Muse NPC brain (free, no API): Italian chat commands + autonomous wandering.
@@ -228,7 +229,9 @@ export class NpcThinking {
 export type MuseMode = 'wander' | 'follow' | 'goto' | 'stop' | 'emote' | 'hunt' | 'trip' | 'passenger' | 'manual';
 export class MuseBrain {
   x: number; z: number; heading = 0; speed = 0; fly = false; alt = 0;
-  mode: MuseMode = 'wander'; prey = ''; hp = 100; dead = false; private deadT = 0; private sinceHurt = Infinity; emote: 'wave' | 'dance' | 'sit' | null = null; emoteSeq = 0;
+  mode: MuseMode = 'wander'; prey = ''; hp = 100; dead = false;
+  /** run over (runover.ts): the fall, while it lasts she does nothing else */
+  knock = new Knockdown(); private deadT = 0; private sinceHurt = Infinity; emote: 'wave' | 'dance' | 'sit' | null = null; emoteSeq = 0;
   private wp: number; private pause = 0; private target: { x: number; z: number } | null = null; private emoteT = 0;
   /** the foot path being followed (nav graph points), and what it was planned for */
   private path: { x: number; z: number }[] = [];
@@ -266,6 +269,14 @@ export class MuseBrain {
   private clearPath() { this.path = []; this.pathGoal = ''; this.progD = Infinity; this.progT = 0; }
   /** apply a command; `me` is the commanding player's place */
   /** shot by a player (combat.ts damage): health, death, respawn at her stroll start after 5 s */
+  /** run over by a car at this relative velocity (runover.ts): thrown, hurt by the speed, dead
+   * at 50 km/h like a player. Returns true if she died. Already down: nothing (no grinding). */
+  runOver(vx: number, vz: number): boolean {
+    if (this.dead || this.seated || this.fly || this.knock.active) return false;
+    if (!this.knock.start(this.x, this.z, vx, vz)) return false;
+    this.emote = null; this.prey = ''; this.speed = 0;
+    return this.hurt(runOverDamage(Math.hypot(vx, vz)));
+  }
   hurt(dmg: number): boolean {
     if (this.dead) return false;
     this.hp = Math.max(0, this.hp - dmg); this.sinceHurt = 0;
@@ -508,16 +519,24 @@ export class MuseBrain {
     routeCar?: (x: number, z: number, tx: number, tz: number) => { x: number; z: number }[] | null | undefined) {
     if (this.dead) {
       this.speed = 0; this.deadT -= dt;
+      if (this.knock.active) { this.knock.step(dt); this.x = this.knock.x; this.z = this.knock.z; }
       if (this.deadT <= 0) {
         // born again at a random spawn point, like the players (combat.ts SPAWNS), with
         // whatever she was doing before (hunt, trip, follow, emote) forgotten: she strolls
         const at = SPAWNS[pickSpawn([])];
         this.x = at.x; this.z = at.z; this.heading = at.yaw;
-        this.hp = 100; this.dead = false; this.sinceHurt = Infinity;
+        this.hp = 100; this.dead = false; this.sinceHurt = Infinity; this.knock.clear();
         this.mode = 'wander'; this.prey = ''; this.emote = null; this.fly = false; this.alt = 0;
         this.vehicle = null; this.tripPhase = null; this.rideSpeed = 0; this.vehicleSteer = 0; this.nextTripIn = 60;
         this.clearPath(); this.pause = 2;
       }
+      return;
+    }
+    if (this.knock.active) {
+      // on the ground: the fall moves her, nothing else does, until she is up again
+      this.knock.step(dt);
+      this.x = this.knock.x; this.z = this.knock.z; this.speed = 0;
+      this.sinceHurt += dt;
       return;
     }
     this.sinceHurt += dt;

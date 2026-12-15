@@ -27,6 +27,11 @@
  *                                exploded there; server { t:'boom', id, x, y, z } to the others, and the blast
  *                                hurts everybody in it (kills) or near it by distance, peaceful protected,
  *                                once per car (a burnt wreck left in kv 'cars' never blasts again).
+ *                                Run over (client/src/runover.ts): client { t:'runover', hit, vx, vz } (the driver's game
+ *                                saw its car hit that player, or npc:<persona>, at this relative velocity);
+ *                                server { t:'runover', id, by, vx, vz } to everybody (the body is thrown), and for a
+ *                                player the damage of that speed on their health (hp/kill with part 'car'), peaceful
+ *                                protected, the victim on foot and near the car, at most one report a moment.
  *                                Boats (client/src/boatsave.ts): the same for a boat moved and left: client { t:'boat', id, x, z,
  *                                yaw }, server { t:'boat', … } to the others and { t:'boats', list } on connecting (kv 'boats').
  *                                Passengers (client/src/car/seats.ts): at most four people in a car. Client { t:'seat', car }
@@ -94,6 +99,7 @@ import { applyOp, emptyEdits, invalid, type Edits, type Op } from '../../client/
 import { applyHit, canRespawn, canShoot, cleanWeapon, newFighter, pickSpawn, regen, respawn, type Fighter } from '../../client/src/combat';
 import { cleanCar, cleanLeft, type CarPose, type LeftCar } from '../../client/src/car/steal';
 import { blastDamage, cleanDamage, encodeDamage, mergeDamage } from '../../client/src/car/damage';
+import { applyRunOver, cleanRunOver } from '../../client/src/runover';
 import { boardRefusal, SeatBook, type RidePose } from '../../client/src/car/seats';
 import { decodePose, encodePose, POSE, type WirePose } from '../../client/src/posewire';
 import { cleanBoat, type LeftBoat } from '../../client/src/boatsave';
@@ -166,7 +172,7 @@ interface Att {
   /** hash of the network address (never stored in clear) */
   ip: string; poseAt?: number; carAt?: number; glassAt?: number; boatAt?: number; heliAt?: number; supAt?: number; iceAt?: number; lapAt?: number; boardsAt?: number; rallyAt?: number;
   /** the health last told to everybody (regeneration is told when its whole number changes) */
-  hpSent?: number; npcShotAt?: number; boomAt?: number;
+  hpSent?: number; npcShotAt?: number; boomAt?: number; runOverAt?: number;
   /** the game reads poses in binary (client/src/posewire.ts); older games only JSON */
   bin?: boolean;
   /** the shoot-out: health, deaths, birth (client/src/combat.ts) */
@@ -704,6 +710,31 @@ export class Island extends DurableObject<Env> {
         this.broadcast({ t: 'hp', id: a.id, hp: a.f.hp, by: 'boom', part: 'body' });
         if (killed) { this.freeSeat(w, a); this.broadcast({ t: 'kill', id: a.id, by: 'boom', part: 'body' }); }
       }
+      return;
+    }
+    if (msg.t === 'runover') {                     // a car hit a person (runover.ts): thrown, hurt by the speed
+      const r = cleanRunOver(msg);
+      const now = Date.now();
+      if (!att.joined || !r || !att.pose?.car || (att.runOverAt && now - att.runOverAt < 600)) return;
+      att.runOverAt = now; ws.serializeAttachment(att);
+      const speed = Math.hypot(r.vx, r.vz);
+      if (r.hit.startsWith('npc:')) {              // a companion: no server health, relayed so she falls for everybody
+        if (!['npc:lisanna', 'npc:valeria', 'npc:elena', 'npc:sara'].includes(r.hit)) return;
+        this.broadcast({ t: 'runover', id: r.hit, by: att.id, vx: r.vx, vz: r.vz }, ws);
+        return;
+      }
+      const target = this.socketOf(r.hit);
+      if (!target || target === ws) return;
+      const ta = target.deserializeAttachment() as Att;
+      // peaceful protected, as from bullets; in a car, on a seat or flying, a car does not run you over
+      if (!ta.f || ta.peace || ta.pose?.car || ta.pose?.ride || ta.pose?.fly) return;
+      const res = applyRunOver(att.f, ta.f, speed, now);
+      if ('refused' in res) return;
+      ws.serializeAttachment(att);
+      ta.hpSent = Math.round(ta.f.hp); target.serializeAttachment(ta);
+      this.broadcast({ t: 'runover', id: ta.id, by: att.id, vx: r.vx, vz: r.vz });
+      this.broadcast({ t: 'hp', id: ta.id, hp: ta.f.hp, by: att.id, part: 'car' });
+      if (res.killed) { this.freeSeat(target, ta); this.broadcast({ t: 'kill', id: ta.id, by: att.id, part: 'car' }); }
       return;
     }
     if (msg.t === 'ice') {                          // the voice chat's ICE servers, the TURN relay only for players here
