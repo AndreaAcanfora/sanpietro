@@ -218,8 +218,9 @@ for x, zz in ():
     props.append({"asset": "lamp_lungomare_double", "x": x, "z": zz, "yaw": math.pi / 2})
 for x, zz in ((3447.0, -628.0), (3447.0, -612.0)):
     props.append({"asset": "lamp_quay_lantern", "x": x, "z": zz, "yaw": math.pi / 2})
-for k in range(9):
-    props.append({"asset": "bollard_quay", "x": 3449.5, "z": -637.0 + k * 2.6, "yaw": 0.0, "chain_to_next": k < 8})
+# owner 2026-12-15: no posts-and-chain barrier in front of the Stazione
+# Marittima doors (the bollard_quay row at x=3449.5, z -637..-616.2) --
+# chain and posts both go, the apron in front of the building stays clear
 # litter bins (photo 8)
 for x, zz in ((3407.2, -636.5), (3406.0, -600.5), (3408.6, -668.0)):
     props.append({"asset": "bin_cast_iron", "x": x, "z": zz, "yaw": 0.0})
@@ -584,9 +585,8 @@ for s in (30.0, 43.0):
 x, z = _isle(_iL + 3.5, 0.0); _pput("lamp_three_lanterns", x, z, _south_face)
 for s in (33.0, 37.0, 41.0):
     x, z = _isle(s, -5.6); _pput("bench_lungomare", x, z, _south_face + math.pi)
-_ring = [(_ib[0] + 7.0 * math.cos(a), _ib[1] + 7.0 * math.sin(a)) for a in [math.radians(-100 + k * 20) for k in range(11)]]
-for k, (x, z) in enumerate(_ring):
-    _pput("bollard_chain_grey", x, z, 0.0, **({"chain_to_next": True} if k < len(_ring) - 1 else {}))
+# owner 2026-12-15: no chain-and-bollard ring at the moorers' island end in
+# front of the Stazione Marittima -- the whole barrier (chain and posts) goes
 props += molo_props
 # the island's granite kerb, and the pier's quay walls down into the water
 _kr = list(_isl.exterior.coords)
