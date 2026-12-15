@@ -27,15 +27,18 @@ import { BigMap } from './bigmap';
 import { Editor, LampLights } from './editor';
 import { peerPose, storeAdminKey, Sync } from './sync';
 import { RemotePlayers } from './players';
-import { MuseNpc, Npcs } from './npc';
-import { addressedToNpc, MUSE_PLACES, museReply, norm, NPC_PERSONAS, parseMuseCommand, type MuseCommand } from './musenpc';
+import { MuseNpc, Npcs, startBarPair, updateBarOutings } from './npc';
+import { addressedToNpc, MUSE_PLACES, museReply, norm, NPC_BARS, NPC_PERSONAS, NpcThinking, parseMuseCommand, type MuseCommand } from './musenpc';
 import { loadRaceCar, RaceMission } from './mission';
 import { ZombieMode } from './zombies/mode';
+import { FlyMission } from './flymission';
 import { bugPanel } from './bugreport';
 import { Chat } from './chat';
 import { Gunplay, worldHit } from './gunplay';
 import { GunAudio, ShotFx } from './weapon';
-import { pickSpawn, SPAWNS } from './combat';
+import { damageFor, hitPlayer, pickSpawn, SPAWNS } from './combat';
+import { carHitsPerson, Knockdown, runOverDamage } from './runover';
+import { aggroExpired, AGGRO_ESCAPE_M, mitraHitChance, MITRA_DAMAGE, MITRA_RANGE, MitraFire, shotThreatensNpc } from './aggro';
 import { Voice } from './voice';
 import { loadingScreen } from './loading';
 import { previewAsset } from './preview';
@@ -63,7 +66,9 @@ import { onSurface, surfaceY } from './decks';
 import { patches } from './car/surface';
 import { Fleet } from './car/fleet';
 import { Driving } from './car/drive';
+import { blastDamage } from './car/damage';
 import { Helicopter } from './helicopter';
+import { SupGuidi } from './sup';
 import { Navigator } from './navigator';
 import { mapNavCancelLabel } from './nav-hud';
 import { shipMesh } from './ferry/model';
@@ -104,6 +109,7 @@ async function main() {
   let chat: Chat | undefined;
   let raceRef: RaceMission | undefined;
   let zombieRef: ZombieMode | undefined;
+  let flyRef: FlyMission | undefined;
   const serverSay = (msg: string) => { startScreen.status(msg); chat?.add(msg); };
   const chooseRoom = (room: string | null) => {
     if (room === roomChoice) return;
@@ -563,10 +569,10 @@ async function main() {
     if (document.pointerLockElement && editorRef?.inventoryOpen) editorRef.closeInventory(false);
     // the chat releases the pointer to let the player type, and Paolino's panel to click a
     // race: neither is a pause, and the pause card would cover the field / the races
-    pause.hidden = !entered || !!document.pointerLockElement || !menu.hidden || !!chat?.open || !!raceRef?.dialogOpen || !!zombieRef?.dialogOpen || !!editorRef?.inventoryOpen;
+    pause.hidden = !entered || !!document.pointerLockElement || !menu.hidden || !!chat?.open || !!raceRef?.dialogOpen || !!flyRef?.dialogOpen || !!zombieRef?.dialogOpen || !!editorRef?.inventoryOpen;
     // Escape in a race lands on the Gara tab: its actions used to be HUD icons the locked
     // pointer could never click, and this card hid them anyway
-    if (!pause.hidden) { if (raceRef?.active) pauseMenu.show('race'); renderPause(); }
+    if (!pause.hidden) { if (raceRef?.active || flyRef?.active) pauseMenu.show('race'); renderPause(); }
     if (document.pointerLockElement) pauseTitle.textContent = 'Pausa';
   });
   const esc = (t: string) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -790,6 +796,9 @@ async function main() {
   const muse = companions[0];
   for (const c of companions) scene.add(c.root);
   const npcById = (id: string) => companions.find((c) => c.persona.id === id) ?? muse;
+  // off-script questions: silence, then a thinking line, then the inbox answer (musenpc.ts)
+  const thinking = new Map(companions.map((c) => [c.persona.id,
+    new NpcThinking(c.persona.id, (text) => chat?.add(text, c.persona.name))]));
   const huntMine = new Map<string, boolean>(), shotT = new Map<string, number>();
   const preyOf = (npc: MuseNpc) => {
     if (!npc.brain.prey) return null;
@@ -803,10 +812,32 @@ async function main() {
       if (norm(p.name) === want || norm(p.name).startsWith(want)) return p;
     return null;
   };
+  // retaliation (aggro.ts): a companion shot at takes out her mitra and hunts the shooter.
+  // Every client checks the same shot segment — the shooter's game as it fires, the others
+  // from the server's relay — so she is on the same target on every screen, while the
+  // damage is applied only on the target's own client (the firing loop below).
+  const aggro = new Map<string, { fire: MitraFire; aggroT: number; farT: number; noLosT: number }>();
+  const triggerAggro = (c: MuseNpc, shooterId: string, at: { x: number; z: number }, shooterName = '') => {
+    if (!shooterId || c.brain.dead || companions.some((x) => x.persona.id === shooterId)) return;
+    if (c.brain.mitra && c.brain.prey === `self:${shooterId}`) return;   // already on them
+    if (!c.brain.retaliate(`self:${shooterId}`, at)) return;
+    huntMine.set(c.persona.id, false);
+    aggro.set(c.persona.id, { fire: new MitraFire(), aggroT: 0, farT: 0, noLosT: 0 });
+    chat?.add(`${shooterName ? `${shooterName}, mi` : 'Mi'} hai sparato?! Prendo il mitra: ora ti faccio vedere io!`, c.persona.name);
+  };
   const museDo = (cmd: MuseCommand, me: { x: number; z: number }, name: string, mine: boolean, npcId = 'lisanna', commanderId = '') => {
     const npc = npcById(npcId), npcName = npc.persona.name;
     // every companion can do everything: combat, objects, free messages
     if (cmd.k === 'remove' && mine && sync && !sync.admin) { chat?.add('Le rimozioni le faccio solo per Andrea e i collaboratori.', npcName); return; }
+    if (cmd.k === 'refly') {
+      // redo the first flight mission to check it: Andrea/admin only, and only on his own
+      // client (the mission is personal) — normal players are never re-offered it
+      if (!mine) return;
+      if (sync && !sync.admin && !devMode) { chat?.add('La prima missione si fa una volta sola: rifarla è solo per Andrea, per controllare che sia tutto a posto.', npcName); return; }
+      flyRef?.replay();
+      chat?.add('Va bene, te la ripropongo: chiudi la chat e la più vicina di noi arriva a proportela!', npcName);
+      return;
+    }
     if (cmd.k === 'hunt') {
       const selfTarget = cmd.target === '__self__';
       if (selfTarget && !commanderId) { if (mine) chat?.add('Non so chi sei online.', npcName); return; }
@@ -824,7 +855,30 @@ async function main() {
       return;
     }
     huntMine.set(npcId, false);
+    if (cmd.k === 'bar') {
+      const partner = companions.find((c) => c.persona.id === cmd.partner && c !== npc)
+        ?? companions.find((c) => c !== npc && !c.brain.dead && c.brain.mode !== 'hunt');
+      const venue = cmd.venue ?? NPC_BARS[Math.floor(Math.random() * NPC_BARS.length)];
+      if (partner) startBarPair(npc, partner, venue);
+      if (mine) chat?.add(`Andiamo a sederci a ${venue.name}${partner ? ' con ' + partner.persona.name : ''}.`, npcName);
+      return;
+    }
     npc.command(cmd, me);
+    if (cmd.k === 'unknown') {
+      // off-script: no instant fallback — everybody who saw the question gets the same
+      // silence, then her thinking line; the asker forwards it to the inbox as before
+      thinking.get(npcId)?.ask();
+      if (mine) {
+        npc.brain.meet(name);
+        if (syncUrl && syncUrl !== 'off') {
+          void fetch(`${httpBase(syncUrl)}/muse-inbox${roomChoice ? `?room=${roomChoice}` : ''}`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name, text: `${npcName}: ${cmd.text}`, x: me.x, z: me.z }),
+          }).catch(() => { /* old server without the inbox: the chat line itself is the record */ });
+        }
+      }
+      return;
+    }
     if (!mine) return;
     if (cmd.k === 'place') editor.placeAt(cmd.asset, me.x + 1.8, me.z + 1.8, npc.brain.heading);
     if (cmd.k === 'remove') {
@@ -833,12 +887,6 @@ async function main() {
       return;
     }
     chat?.add(museReply(cmd, name, npcName, npc.brain.meet(name)), npcName);
-    if (cmd.k === 'unknown' && syncUrl && syncUrl !== 'off') {
-      void fetch(`${httpBase(syncUrl)}/muse-inbox${roomChoice ? `?room=${roomChoice}` : ''}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, text: `${npcName}: ${cmd.text}`, x: me.x, z: me.z }),
-      }).catch(() => { /* old server without the inbox: the chat line itself is the record */ });
-    }
   };
   for (const s of npcs.spots()) terrain.colliders.set(`npc:${s.x},${s.z}`, [{ x: s.x, z: s.z, r: 0.35, top: s.y + 1.8 }]);
   // the shoot-out: a pistol in everybody's hand, health, shots seen and heard, born again at a spawn point
@@ -849,6 +897,7 @@ async function main() {
   let gamepads: Gamepads | undefined;
   let caprera: CapreraInterior | undefined;
   let heli: Helicopter | undefined;
+  let sup: SupGuidi | undefined;
   const gunplay = new Gunplay({
     player, character, camera, world: terrain, fx: shotFx, audio: gunAudio, others, touch,
     npcs: {
@@ -862,7 +911,12 @@ async function main() {
     cars: { shoot: (o, d, maxT) => [fleet.shoot(o, d, maxT), others.shootCar(o, d, maxT),
       ...companions.map((c) => c.shootCar(o, d, maxT))].filter(Boolean).sort((a, b) => a!.t - b!.t)[0] ?? null },
     onGlass: (at, dir) => drive?.glassFx(at, dir),
-    busy: () => editor.active || !menu.hidden || !!editor.carryInfo() || !!drive?.busy || !!caprera?.actionActive || !!heli?.busy,
+    onShot: (o, e, npcHitId) => {
+      for (const c of companions)
+        if (npcHitId === c.persona.id || shotThreatensNpc(o, e, c.targetPos()))
+          triggerAggro(c, sync?.id ?? 'local', player.pos, startScreen.profile?.name ?? '');
+    },
+    busy: () => editor.active || !menu.hidden || !!editor.carryInfo() || !!drive?.busy || !!caprera?.actionActive || !!heli?.busy || !!sup?.busy,
     onUse: () => cancelEmote(true),
     onAction: () => caprera?.action() ?? false,
     net: sync ? {
@@ -880,9 +934,10 @@ async function main() {
       surface: (x, z, y) => terrain.surfaceAt(x, z, y) },
     ray: (x0, z0, y0, x1, z1, y1) => terrain.ray(x0, z0, y0, x1, z1, y1),
     heightAt: (x, z) => terrain.heightAt(x, z),
-    blocked: () => editor.active || !menu.hidden || !!editor.carryInfo() || bigmap.isOpen,
+    blocked: () => editor.active || !menu.hidden || !!editor.carryInfo() || bigmap.isOpen || !!sup?.busy,
     dead: () => gunplay.dead,
     onBump: (strength) => gamepads?.rumble(strength, 150),
+    onExplode: (id, at, inside) => carExploded(id, at, inside),
     onRespawnKey: () => { race.respawn(); },
     autopilot: (manual, dt) => nav?.driveControls(manual, dt) ?? null,
     left: sync ? (c) => sync.leftCar(c) : undefined,
@@ -892,13 +947,111 @@ async function main() {
     online: sync ? () => sync.connected : undefined,
   });
   const driving = drive;
+  // a car exploded (damage.ts): inside it kills, nearby it hurts by distance, peaceful
+  // protects. Applied here at once (also offline) and told to the server, which does the
+  // same for everybody else, once per car; a wreck learnt later never blasts again.
+  const explodedCars = new Set<string>();
+  function carExploded(id: string, at: { x: number; y: number; z: number }, inside = false, tell = true, npcInside?: string) {
+    if (id && explodedCars.has(id)) return;
+    if (id) explodedCars.add(id);
+    const seatedHere = inside || (driving.parked?.id === id && driving.seated);
+    const dmg = blastDamage(Math.hypot(player.pos.x - at.x, player.pos.z - at.z), seatedHere, peaceful);
+    if (dmg > 0) gunplay.npcHit(dmg, "l'esplosione");
+    for (const c of companions) {
+      if (c.brain.dead) continue;
+      const t = c.targetPos();
+      const d = blastDamage(Math.hypot(t.x - at.x, t.z - at.z), npcInside === c.persona.id, false);
+      if (d > 0 && c.brain.hurt(d)) chat?.add('A terra… rinasco tra poco.', c.persona.name);
+    }
+    if (tell && id) sync?.boom(id, at);
+  }
+
+  // run over (runover.ts): a car that hits a person on foot throws them down, hurt by the
+  // relative speed, dead at 50 km/h, peaceful protected. The driver's game sees the impact:
+  // companions fall here at once (and the server relays it), other players are told to the
+  // server, which applies the damage and tells everybody; our own fall is the same Knockdown.
+  const myKnock = new Knockdown();
+  const runOverCool = new Map<string, number>();
+  let myVel = { x: 0, z: 0 }, myPrev = { x: 0, z: 0 };
+  function knockMe(vx: number, vz: number, byName: string) {
+    if (peaceful || gunplay.dead || player.fly || driving.busy || player.seated) return;
+    if (!myKnock.start(player.pos.x, player.pos.z, vx, vz)) return;
+    character.heading = myKnock.heading;
+    gunplay.runOverHit(runOverDamage(Math.hypot(vx, vz)), byName);
+  }
+  function checkRunOvers(dt: number) {
+    for (const [id, t] of runOverCool) { if (t - dt <= 0) runOverCool.delete(id); else runOverCool.set(id, t - dt); }
+    if (dt > 0) myVel = { x: (player.pos.x - myPrev.x) / dt, z: (player.pos.z - myPrev.z) / dt };
+    myPrev = { x: player.pos.x, z: player.pos.z };
+    // our car against the companions and the other players
+    const car = driving.car;
+    if (driving.driving && car && driving.model) {
+      const [cx, cz] = car.centre();
+      const fx = -Math.sin(car.yaw), fz = -Math.cos(car.yaw), lx = -Math.cos(car.yaw), lz = Math.sin(car.yaw);
+      const body = { x: cx, z: cz, yaw: car.yaw, L: car.spec.L, W: car.spec.W,
+        vx: fx * car.vx + lx * car.vy, vz: fz * car.vx + lz * car.vy };
+      for (const c of companions) {
+        const b = c.brain;
+        if (b.dead || b.seated || b.fly || b.knock.active || runOverCool.has(c.persona.id)) continue;
+        const hit = carHitsPerson(body, { x: b.x, z: b.z, vx: -Math.sin(b.heading) * b.speed, vz: -Math.cos(b.heading) * b.speed });
+        if (!hit) continue;
+        runOverCool.set(c.persona.id, 3);
+        const died = b.runOver(hit.vx, hit.vz);
+        driving.model.hurt(hit.vz * fz + hit.vx * fx >= 0 ? 'front' : 'rear', Math.hypot(hit.vx, hit.vz) > 8 ? 3 : 1);
+        if (died) chat?.add('Mi hai investita… rinasco tra poco.', c.persona.name);
+        sync?.runOver(`npc:${c.persona.id}`, hit.vx, hit.vz);
+      }
+      if (sync) for (const p of sync.players.values()) {
+        if (p.x === undefined || p.z === undefined || p.dead || p.peace || p.car || p.ride || p.fly || runOverCool.has(p.id)) continue;
+        const hit = carHitsPerson(body, { x: p.x, z: p.z, vx: -Math.sin(p.h ?? 0) * (p.s ?? 0), vz: -Math.cos(p.h ?? 0) * (p.s ?? 0) });
+        if (!hit) continue;
+        runOverCool.set(p.id, 3);
+        others.knock(p.id, hit.vx, hit.vz);            // seen falling at once; the server confirms the damage
+        sync.runOver(p.id, hit.vx, hit.vz);
+      }
+    }
+    // a companion driving against us (offline too: no server in between)
+    if (!peaceful && !gunplay.dead && !driving.busy && !player.fly) {
+      for (const c of companions) {
+        const b = c.brain;
+        if (!b.seated || (b.vehicle !== 'car' && b.vehicle !== 'scooter') || b.speed < 1.4) continue;
+        const hit = carHitsPerson(
+          { x: b.vehicleX, z: b.vehicleZ, yaw: b.vehicleHeading, L: b.vehicle === 'car' ? 4.2 : 1.9, W: b.vehicle === 'car' ? 1.8 : 0.7,
+            vx: -Math.sin(b.vehicleHeading) * b.speed, vz: -Math.cos(b.vehicleHeading) * b.speed },
+          { x: player.pos.x, z: player.pos.z, vx: myVel.x, vz: myVel.z });
+        if (hit) { knockMe(hit.vx, hit.vz, c.persona.name); break; }
+      }
+    }
+  }
+  /** our fall, stepped before the character is drawn: the body where the Knockdown says */
+  function stepMyKnock(dt: number) {
+    if (!myKnock.active) { character.knockPose = 0; character.knockRoll = 0; return; }
+    myKnock.step(dt);
+    player.pos.x = myKnock.x; player.pos.z = myKnock.z;
+    player.pos.y = terrain.floorAt(myKnock.x, myKnock.z, player.pos.y - 1.7) + 1.7 + myKnock.h;
+    player.vy = 0;
+    player.frozen = true;
+    character.knockPose = gunplay.dead ? 0 : myKnock.pose;
+    character.knockRoll = gunplay.dead ? 0 : myKnock.roll;
+    if (!myKnock.active && !gunplay.dead) player.frozen = false;
+  }
+  fleet.onExplode = (id, at) => carExploded(id, at);
+  others.onExplode = (id, at) => carExploded(id, at);
+  for (const c of companions) c.onExplode = (at, inside) => carExploded(`npc-car:${c.persona.id}`, at, false, false, inside ? c.persona.id : undefined);
   // the yellow helicopter on the dam helipad (helicopter.ts): F gets in/out, V cockpit/chase
   heli = new Helicopter({ player, character, camera, scene, touch,
     heightAt: (x, z) => terrain.heightAt(x, z), seaAt: (x, z) => water.heightAt(x, z),
-    blocked: () => editor.active || !menu.hidden || !!editor.carryInfo() || bigmap.isOpen || driving.busy, share: (h) => sync?.heli(h) });
+    blocked: () => editor.active || !menu.hidden || !!editor.carryInfo() || bigmap.isOpen || driving.busy || !!sup?.busy, share: (h) => sync?.heli(h) });
   { const c = Math.cos(-0.72), sn = Math.sin(-0.72), h = 3.8;
     const ring = [[-h,-h],[h,-h],[h,h],[-h,h]].map(([dx, dz]) => [3796 + dx * c - dz * sn, -835 + dx * sn + dz * c] as [number, number]);
     terrain.decks.set('eliporto-emergenza', [{ ring, y: 2.4 }]); }   // deck inside the ~8 m paved dam arm
+  // SUP activity at Spiaggia Guidi (sup.ts): boards on the shore, F takes one or joins
+  // in two, big right-hand button strokes, left arrows steer, sit/lie smaller on the right
+  sup = new SupGuidi({ player, character, camera, scene, touch,
+    heightAt: (x, z) => terrain.heightAt(x, z), seaAt: (x, z) => water.heightAt(x, z),
+    blocked: () => editor.active || !menu.hidden || !!editor.carryInfo() || bigmap.isOpen || driving.busy || !!heli?.busy || gunplay.dead,
+    net: sync ? { id: () => sync.id || undefined, connected: () => sync.connected, send: (m) => sync.sup(m) } : undefined });
+  if (sync) sync.onSup = (m) => sup?.netMsg(m);
   // Via Caprera 51a: F by the doors enters Danilo's room, F by its door leaves (interior.ts)
   const interior = new CapreraInterior({ player, models: community, scene, touch, terrain, character,
     outside: () => [terrain.group, buildings, walls.group, trees.group, heroes.group, propInstances.group, islandLamps.group, fleet.group] });
@@ -944,6 +1097,49 @@ async function main() {
     },
   });
   raceRef = race;
+  // the first onboarding mission (#270, flymission.ts): the nearest available companion approaches a player who
+  // has not finished it, only while free; personal to this client, rings and timer included
+  const flyMission = new FlyMission({
+    scene,
+    heightAt: (x, z) => terrain.heightAt(x, z),
+    safeSpot: (x, z) => {
+      const y = terrain.heightAt(x, z);
+      if (y < 0.4) return null;   // not in the sea
+      const [cx, cz] = terrain.collide(x, z, y, x, z, 0.45, (k) => k.startsWith('npc:'));
+      return Math.hypot(cx - x, cz - z) < 0.35 ? { x, z } : null;
+    },
+    collide: (x, z, px, pz) => terrain.collide(x, z, terrain.heightAt(px, pz), px, pz, 0.45, (k) => k.startsWith('npc:')),
+    player: () => ({ x: player.pos.x, y: player.pos.y, z: player.pos.z, yaw: player.yaw, fly: player.fly }),
+    free: () => entered && pause.hidden && menu.hidden && !chat?.open && !race.active && !race.dialogOpen
+      && !editor.active && !editor.inventoryOpen && !driving.busy && !heli?.busy && !gunplay.dead
+      && !player.fly && player.mode === 0 && !player.seated && !bigmap.isOpen && !interior.actionActive,
+    paused: () => !pause.hidden || !!chat?.open || bigmap.isOpen,
+    interrupted: () => gunplay.dead || driving.busy || !!heli?.busy,
+    companions: () => companions.map((c) => ({ id: c.persona.id, x: c.brain.x, z: c.brain.z,
+      dead: c.brain.dead, mode: c.brain.mode, vehicle: c.brain.vehicle })),
+    // a local copy of her, only on this client: the shared companion stays where everybody sees her
+    makeNpc: (persona) => {
+      const npc = new MuseNpc((x, z) => terrain.heightAt(x, z), persona,
+        (x, z, px, pz) => terrain.collide(x, z, terrain.heightAt(px, pz), px, pz, 0.45, (k) => k.startsWith('npc:')));
+      npc.root.visible = false;
+      scene.add(npc.root);
+      return npc;
+    },
+    touch,
+    padConnected: () => [...(navigator.getGamepads?.() ?? [])].some((g) => !!g?.connected),
+    profileName: () => startScreen.profile?.name ?? '',
+    say: (msg, name) => chat?.add(msg, name),
+    force: params.has('volo'),
+    onDialogChange: (open, backToGame = true) => {
+      if (open) { pause.hidden = true; if (editor.active) editor.toggle(false);
+        if (document.pointerLockElement) document.exitPointerLock(); return; }
+      if (backToGame && entered && !touch)
+        void lock().then((ok) => { if (!ok && !chat?.open && menu.hidden && !raceRef?.dialogOpen && !flyRef?.dialogOpen) pause.hidden = false; });
+    },
+  });
+  flyRef = flyMission;
+  // here E talks to Paolino; the editor keeps E everywhere else
+  editor.canToggle = () => !race.dialogOpen && !race.nearPaolino && !flyMission.dialogOpen && !zombieRef?.dialogOpen && !zombieRef?.ownsE;
   // the zombie horde: Agente Sanna by Piazza Carlo Emanuele starts it (zombies/mode.ts)
   const zombies = new ZombieMode({
     scene,
@@ -961,8 +1157,6 @@ async function main() {
     },
   });
   zombieRef = zombies;
-  // here E talks to Paolino; the editor keeps E everywhere else
-  editor.canToggle = () => !race.dialogOpen && !race.nearPaolino && !zombies.dialogOpen && !zombies.ownsE;
   // the object inventory (N in edit mode) frees the pointer to click a tile: no pause over
   // it, and closing it back into the game locks the pointer again (pause card if refused)
   editor.onInventoryChange = (open) => {
@@ -980,7 +1174,7 @@ async function main() {
       const seat = bigmap.isOpen || !pause.hidden ? 'none' as const
         : driving.driving ? 'driver' as const
         : driving.ride ? 'passenger' as const
-        : !driving.busy && !player.fly && player.mode === 0 && !gunplay.dead ? 'foot' as const : 'none' as const;
+        : !driving.busy && !sup?.busy && !player.fly && player.mode === 0 && !gunplay.dead ? 'foot' as const : 'none' as const;
       const centre = seat === 'driver' && car ? car.centre() : [player.pos.x, player.pos.z] as [number, number];
       return {
         x: centre[0], z: centre[1],
@@ -1036,13 +1230,19 @@ async function main() {
     };
     sync.onMuse = (m) => {   // Andrea's Muse answered from the inbox (server /admin/muse-reply or MCP command)
       const npc = npcById(typeof m.npc === 'string' ? m.npc.toLowerCase() : 'lisanna');
-      if (typeof m.text === 'string' && m.text) chat.add(m.text, npc.persona.name);
-      const cmd = typeof m.cmd === 'string' ? parseMuseCommand(m.cmd) : null;
-      if (cmd && cmd.k !== 'unknown') npc.command(cmd, { x: player.pos.x, z: player.pos.z });
-      else if (typeof m.place === 'string') {
-        const place = MUSE_PLACES.find((pl) => pl.id === m.place);
-        if (place) npc.command({ k: 'teleport', place }, { x: player.pos.x, z: player.pos.z });
-      }
+      const deliver = () => {
+        if (typeof m.text === 'string' && m.text) chat.add(m.text, npc.persona.name);
+        const cmd = typeof m.cmd === 'string' ? parseMuseCommand(m.cmd) : null;
+        if (cmd && cmd.k !== 'unknown') npc.command(cmd, { x: player.pos.x, z: player.pos.z });
+        else if (typeof m.place === 'string') {
+          const place = MUSE_PLACES.find((pl) => pl.id === m.place);
+          if (place) npc.command({ k: 'teleport', place }, { x: player.pos.x, z: player.pos.z });
+        }
+      };
+      // an answer to an off-script question lands after her thinking line, never before;
+      // a spontaneous command (nothing pending) goes through at once
+      const gate = thinking.get(npc.persona.id);
+      if (gate) gate.answer(deliver); else deliver();
     };
     // the others' shots: recoil, flash and tracer from their gun, the bang (later and duller far away)
     sync.onShot = (id, o, e, hit, weapon) => {
@@ -1054,11 +1254,31 @@ async function main() {
         const car = [fleet.shoot(o, [dir.x, dir.y, dir.z], len), others.shootCar(o, [dir.x, dir.y, dir.z], len),
           driving.shootCar(o, [dir.x, dir.y, dir.z], len),
           ...companions.map((c) => c.shootCar(o, [dir.x, dir.y, dir.z], len))].filter(Boolean).sort((a, b) => a!.t - b!.t)[0];
-        if (car?.pane) {
-          car.breakIt(true);   // remote: the shooter already told the server (fleet.onShotGlass)
-          const at = new THREE.Vector3(...o).addScaledVector(dir, car.t);
-          shotFx.puff(at, 0xcfe8ff, 0.55);
-          driving.glassFx(at, dir);
+        if (car) {
+          car.breakIt(true, weapon);   // remote: glass or body; the shooter already told the server
+          if (car.pane) {
+            const at = new THREE.Vector3(...o).addScaledVector(dir, car.t);
+            shotFx.puff(at, 0xcfe8ff, 0.55);
+            driving.glassFx(at, dir);
+          }
+        }
+      }
+      // a companion shot at retaliates on the shooter, on this client too (aggro.ts);
+      // her health is kept here as on the shooter's client, from the same segment, so
+      // she falls (and stops) for everybody, not only for who shot her. A shot whose
+      // muzzle is nowhere near the shooter is a companion's own (a commanded hunt is
+      // relayed under the commander's id) and never turns her on the commander.
+      const shooter = sync.players.get(id);
+      if (shooter && shooter.x !== undefined && shooter.y !== undefined && shooter.z !== undefined
+        && Math.hypot(o[0] - shooter.x, o[1] - (shooter.y + 1.4), o[2] - shooter.z) < 4) {
+        const dl = Math.hypot(e[0] - o[0], e[1] - o[1], e[2] - o[2]);
+        for (const c of companions) {
+          if (c.brain.dead) continue;
+          const tp = c.targetPos();
+          const h = dl > 0.1 ? hitPlayer(o, [(e[0] - o[0]) / dl, (e[1] - o[1]) / dl, (e[2] - o[2]) / dl], dl, tp) : null;
+          if (h && c.brain.hurt(damageFor(h.part, h.t, weapon))) chat?.add('A terra… rinasco tra poco.', c.persona.name);
+          if (!c.brain.dead && shotThreatensNpc(o, e, tp))
+            triggerAggro(c, id, { x: shooter.x, z: shooter.z }, shooter.name);
         }
       }
       shotFx.shot(from, to, hit ? 'player' : 'world');
@@ -1069,6 +1289,14 @@ async function main() {
     sync.onKill = (id, by, part) => { others.setDead(id, true); gunplay.onKill(id, by, part); };
     sync.onSpawn = (id, i) => { others.setDead(id, false); gunplay.onSpawn(id, i); };
     sync.onReload = (id, weapon) => others.reloading(id, weapon);
+    sync.onBoom = (id, at) => { fleet.burstVisual(id); carExploded(id, at, false, false); };
+    sync.onRunOver = (id, by, vx, vz) => {
+      if (id === sync.id) knockMe(vx, vz, others.name(by) ?? 'qualcuno');
+      else if (id.startsWith('npc:')) {
+        const c = npcById(id.slice(4));
+        if (c.brain.runOver(vx, vz)) chat?.add('Mi hanno investita… rinasco tra poco.', c.persona.name);
+      } else others.knock(id, vx, vz);
+    };
     // cars the players left about the island (all of them on connecting): there, with their window broken
     fleet.onShotGlass = (c) => sync.leftCar(c);   // our shot panes stay broken for everybody (s: 1)
     sync.onCars = (list, full) => { const l = list.filter((c) => c.id !== driving.parked?.id); if (full) fleet.resetLeft(l); else fleet.placeLeft(l); };
@@ -1083,7 +1311,7 @@ async function main() {
     sync.onRally = (m) => race.onRally(m);
     if (sync.rallies) race.onRally(sync.rallies);
     chat.onSend = (t) => sync.chat(t);
-    chat.canOpen = () => entered && pause.hidden && !!menu.hidden && !race.dialogOpen && !editor.inventoryOpen;
+    chat.canOpen = () => entered && pause.hidden && !!menu.hidden && !race.dialogOpen && !flyRef?.dialogOpen && !editor.inventoryOpen;
     chat.onOpenChange = (open) => {
       if (open) { pause.hidden = true; return; }
       // back into the game; if the browser refuses the lock (too soon after Esc), the
@@ -1259,14 +1487,21 @@ async function main() {
   const renderPause = () => {
     // Gara, only while a race is on: the three HUD actions with their names written out
     const info = raceRef?.raceInfo ?? null;
-    pauseMenu.setVisible('race', !!info);
+    const flyInfo = flyRef?.active ? flyRef.state : null;
+    const canRefly = devMode || !sync || !!sync.admin;   // Andrea/admin: redo the flight mission to check it
+    pauseMenu.setVisible('race', !!info || !!flyInfo || canRefly);
     const raceEl = document.getElementById('p-race');
-    if (raceEl) raceEl.innerHTML = !info ? '' :
+    const flyHtml = !flyInfo ? (!canRefly ? '' :
+      `<h2>✈ Prima missione: il volo</h2><p class="gfx-note">Già completata: normalmente non viene riproposta. Da admin puoi rifarla per controllare che sia tutto a posto.</p>` +
+      `<div class="p-race-actions"><button type="button" data-fly-action="replay"><b>↻ Rifai la missione di volo</b><small>La compagna più vicina arriva a proportela, come la prima volta. Oppure scrivi in chat: «Lisanna rifai missione volo».</small></button></div>`) :
+      `<h2>✈ Prima missione: il volo</h2><p class="gfx-note">Cerchio ${Math.min(flyInfo.next + 1, flyInfo.rings)}/${flyInfo.rings}, tempo rimanente ${Math.floor(flyInfo.timeLeft / 60)}:${String(flyInfo.timeLeft % 60).padStart(2, '0')}.</p>` +
+      `<div class="p-race-actions"><button type="button" data-fly-action="cancel"><b>✕ Annulla la missione di volo</b><small>Nessun malus: ${flyInfo.npc ?? 'Lisanna'} te la ripropone più tardi.</small></button></div>`;
+    if (raceEl) raceEl.innerHTML = flyHtml + (!info ? '' :
       `<h2>🏁 ${esc(info.name)}</h2><p class="gfx-note">${info.grouped ? 'Gara di gruppo in corso.' : 'Gara in corso.'}</p>` +
       `<div class="p-race-actions">` +
       `<button type="button" data-race-action="checkpoint" ${info.phase === 'racing' ? '' : 'disabled'}><b>⟲ Torna all'ultimo checkpoint (R)</b><small>La macchina torna sull'ultimo checkpoint passato, il tempo continua a scorrere.</small></button>` +
       `<button type="button" data-race-action="restart"><b>↻ ${info.grouped ? 'Torna in pista' : 'Rifai la gara'}</b><small>${info.grouped ? 'Una gara di gruppo non riparte: torni sull\'ultimo checkpoint.' : 'Di nuovo alla statua, conto alla rovescia e via.'}</small></button>` +
-      `<button type="button" data-race-action="cancel"><b>✕ ${info.grouped ? 'Esci dalla gara di gruppo' : 'Annulla la gara'}</b><small>${info.grouped ? 'Lasci il gruppo, la macchina resta dov\'è.' : 'La gara finisce qui, la macchina resta dov\'è.'}</small></button></div>`;
+      `<button type="button" data-race-action="cancel"><b>✕ ${info.grouped ? 'Esci dalla gara di gruppo' : 'Annulla la gara'}</b><small>${info.grouped ? 'Lasci il gruppo, la macchina resta dov\'è.' : 'La gara finisce qui, la macchina resta dov\'è.'}</small></button></div>`);
     const srv = document.getElementById('p-server');
     const soc = document.getElementById('p-social');
     const gfx = document.getElementById('p-graphics');
@@ -1298,8 +1533,15 @@ async function main() {
   pause.addEventListener('click', (e) => {
     const el = e.target as HTMLElement;
     const b = el.closest('button');
-    if (!b || (!b.dataset.srv && !b.dataset.soc && !b.dataset.gfx && b.dataset.fps === undefined && b.dataset.time === undefined && !b.dataset.raceAction)) return;
+    if (!b || (!b.dataset.srv && !b.dataset.soc && !b.dataset.gfx && b.dataset.fps === undefined && b.dataset.time === undefined && !b.dataset.raceAction && !b.dataset.flyAction)) return;
     e.stopPropagation();
+    if (b.dataset.flyAction) {
+      if (b.dataset.flyAction === 'replay') flyRef?.replay();
+      else flyRef?.cancel();
+      renderPause();
+      pause.hidden = true;
+      if (!touch) void lock().then((ok) => { if (!ok && entered) { pause.hidden = false; renderPause(); } });
+    }
     if (b.dataset.raceAction) {
       if (!raceRef?.active) { renderPause(); return; }   // stale tab after the race ended
       if (b.dataset.raceAction === 'checkpoint') raceRef.respawn();
@@ -1344,6 +1586,7 @@ async function main() {
   const padAction = (a: PadAction) => {
     gunAudio.resume(); driving.audio.resume();
     if (a === 'interact') {
+      if (sup?.interact()) return;
       void interior.interact().then((took) => {
         if (!took && !driving.interact() && editor.active) dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyG' }));
       });
@@ -1353,7 +1596,7 @@ async function main() {
     else if (a === 'map') toggleMenu();
     else if (a === 'pause') {
       if (!touch && document.pointerLockElement) document.exitPointerLock();   // the pause card appears
-      else { pause.hidden = false; if (raceRef?.active) pauseMenu.show('race'); renderPause(); }
+      else { pause.hidden = false; if (raceRef?.active || flyRef?.active) pauseMenu.show('race'); renderPause(); }
     } else if (a === 'back') {
       if (bigmap.isOpen) closeMap();
       else { pause.hidden = true; lock(); }
@@ -1547,6 +1790,7 @@ async function main() {
     player.update(dt);
     interior.update();
     heli?.update(dt);
+    sup?.update(dt);
     if (heli) companions.forEach((c, i) => {
       if (c.brain.mode === 'passenger' && heli.busy) {
         const seat = heli.seatWorld(i + 1);
@@ -1555,6 +1799,8 @@ async function main() {
       }
     });
     driving.update(dt);
+    checkRunOvers(dt);
+    stepMyKnock(dt);
     nav?.update(dt, t);
     character.update(dt);
     boatDrive?.update(dt);
@@ -1565,13 +1811,76 @@ async function main() {
     others.update(dt, player.pos.x, player.pos.z);
     npcs.update(dt, player.pos.x, player.pos.z);
     zombieRef?.update(dt);
+    updateBarOutings(companions, dt, entered);
     for (const c of companions) {
       const prey = c.brain.mode === 'hunt' ? preyOf(c) : null;
       c.update(dt, player.pos.x, player.pos.z, entered, prey && prey.x !== undefined && prey.z !== undefined ? { x: prey.x, z: prey.z } : null);
       shotT.set(c.persona.id, (shotT.get(c.persona.id) ?? 0) - dt);
       if (c.brain.mode === 'hunt' && (!prey || prey.dead || prey.peace)) {
-        c.command({ k: 'stop' }, { x: player.pos.x, z: player.pos.z }); huntMine.set(c.persona.id, false);
+        // the shooter dead, peaceful or gone: she stops and never spawn-camps; a
+        // retaliation ends back on her stroll, a commanded hunt where she stands
+        if (c.brain.mitra) { c.brain.calm(); aggro.delete(c.persona.id); }
+        else c.command({ k: 'stop' }, { x: player.pos.x, z: player.pos.z });
+        huntMine.set(c.persona.id, false);
         if (prey) chat?.add(prey.peace ? `${prey.name} è pacifico: mi fermo.` : `${prey.name} è a terra. Fatto.`, c.persona.name);
+      } else if (c.brain.mitra && prey && prey.x !== undefined && prey.y !== undefined && prey.z !== undefined) {
+        // retaliation fire (aggro.ts): bursts everybody sees and hears, aimed at the
+        // shooter; cover and car bodywork stop the rounds, a window breaks and the
+        // rounds go through to the occupant, as a player's shot does (car/glass.ts).
+        // The damage tick is applied only on the shooter's own client, so a burst
+        // never hurts anybody twice however many clients are simulating her.
+        const st = aggro.get(c.persona.id) ?? { fire: new MitraFire(), aggroT: 0, farT: 0, noLosT: 0 };
+        aggro.set(c.persona.id, st);
+        st.aggroT += dt;
+        const eye = new THREE.Vector3(c.brain.x, c.spot.y + 1.45, c.brain.z);
+        const chest = new THREE.Vector3(prey.x, prey.y + 1.15, prey.z);
+        const to = chest.clone().sub(eye), dist = to.length(), dir = to.clone().normalize();
+        const los = dist <= MITRA_RANGE && worldHit(terrain, eye, dir, dist).t >= dist - 0.5;
+        const car = los ? [fleet.shoot([eye.x, eye.y, eye.z], [dir.x, dir.y, dir.z], dist),
+          others.shootCar([eye.x, eye.y, eye.z], [dir.x, dir.y, dir.z], dist),
+          driving.shootCar([eye.x, eye.y, eye.z], [dir.x, dir.y, dir.z], dist),
+          ...companions.map((x) => x.shootCar([eye.x, eye.y, eye.z], [dir.x, dir.y, dir.z], dist))]
+          .filter(Boolean).sort((a, b) => a!.t - b!.t)[0] ?? null : null;
+        const bodyBlocked = !!car && !car.pane && car.t < dist - 0.4;
+        const throughGlass = !!car?.pane && car.t < dist;
+        const far = Math.hypot(prey.x - c.brain.x, prey.z - c.brain.z);
+        st.farT = far > AGGRO_ESCAPE_M ? st.farT + dt : 0;
+        st.noLosT = los && !bodyBlocked ? 0 : st.noLosT + dt;
+        c.brain.closeIn = !los || bodyBlocked;   // cover: she comes round it, not strafes behind it
+        if (aggroExpired({ dist: far, farT: st.farT, noLosT: st.noLosT, aggroT: st.aggroT })) {
+          c.brain.calm(); aggro.delete(c.persona.id);
+          chat?.add('Ti è andata bene per stavolta. Ma non spararmi più.', c.persona.name);
+        } else {
+          const { rounds, tick } = st.fire.update(dt, los);
+          let muzzleAt = eye;
+          for (let i = 0; i < rounds; i++) {
+            const o = c.muzzle();   // flash and tracer from her mitra, recoil in the arms
+            muzzleAt = o;
+            const spread = dist * 0.022;
+            const end = bodyBlocked
+              ? eye.clone().addScaledVector(dir, car!.t)
+              : chest.clone().add(new THREE.Vector3((Math.random() - 0.5) * spread, (Math.random() - 0.5) * spread, (Math.random() - 0.5) * spread));
+            if (throughGlass && car) {
+              car.breakIt();
+              const at = eye.clone().addScaledVector(dir, car.t);
+              shotFx.puff(at, 0xcfe8ff, 0.55);
+              driving.glassFx(at, dir);
+            }
+            shotFx.shot(o, end, bodyBlocked ? 'world' : 'player', true);
+            const rel = o.clone().sub(camera.position);
+            const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+            gunAudio.bang(rel.length(), rel.normalize().dot(right), true);   // automatic fire
+          }
+          const mine = !sync || prey.id === sync.id || prey.id === 'local';
+          if (tick && los && !bodyBlocked && mine && !peaceful && !gunplay.dead) {
+            const speed = driving.driving && driving.car ? Math.abs(driving.car.speed) : character.moveSpeed;
+            if (Math.random() < mitraHitChance(dist, speed, throughGlass)) {
+              const r3 = (v: THREE.Vector3): [number, number, number] => [+v.x.toFixed(2), +v.y.toFixed(2), +v.z.toFixed(2)];
+              if (sync?.connected) sync.npcShot(r3(muzzleAt), r3(chest), c.persona.id, 'smg');
+              gunplay.npcHit(MITRA_DAMAGE, c.persona.name);   // at once on this client, deploy or not
+            }
+          }
+        }
       } else if (huntMine.get(c.persona.id) && prey && prey.x !== undefined && prey.y !== undefined && prey.z !== undefined && !peaceful && (shotT.get(c.persona.id) ?? 0) <= 0) {
         const o = c.muzzle();   // the flash and tracer start at her pistol, which she aims at the prey
         const e = new THREE.Vector3(prey.x, prey.y + 1.15, prey.z);
@@ -1590,6 +1899,7 @@ async function main() {
     }
     for (const c of companions) { const s = c.spot; terrain.colliders.set(`npc:${c.persona.id}`, [{ x: c.brain.vehicle ? c.brain.vehicleX : s.x, z: c.brain.vehicle ? c.brain.vehicleZ : s.z, r: c.brain.vehicle === 'boat' ? 2.2 : c.brain.vehicle === 'car' ? 1.6 : c.brain.vehicle ? 0.8 : 0.35, top: s.y + 1.8 }]); }
     race.update(dt);
+    flyMission.update(Math.min(rawDt, 0.5));   // real seconds: the 2 minutes are real even on a slow frame
     voice?.update(dt);
     poseT += dt;
     if (sync && poseT > 0.05) {               // 20 times a second, only when something changed (server allows ~22)
@@ -1599,7 +1909,7 @@ async function main() {
         h: +(third || emote ? character.heading : player.yaw).toFixed(3), s: +character.moveSpeed.toFixed(2), fly: player.fly, carry: editor.carryInfo(),
         v: !!voice?.enabled, c: wornId, m: player.fly ? undefined : player.mode,
         a: gunplay.stance ? 1 : undefined, p: gunplay.stance || emote?.id === EMOTES.point ? +player.pitch.toFixed(2) : undefined,
-        car: driving.pose(), heli: !!heli?.flying, e: emote?.id, q: emote?.seq, peace: peaceful || undefined,
+        car: driving.pose(), heli: !!heli?.flying, sup: sup?.poseInfo(), e: emote?.id, q: emote?.seq, peace: peaceful || undefined,
         w: gunplay.weapon === 'smg' ? 'smg' as const : undefined };
       const k = JSON.stringify(p);
       if (k !== lastPose) { lastPose = k; const wire = { ...p, ts: Math.round(performance.now()) }; sync.pose(wire); voice?.sendPose(wire); }
@@ -1731,7 +2041,7 @@ async function main() {
     readyToEnter();
   }
   frame();
-  (window as unknown as { __game: unknown }).__game = { zombies: () => zombieRef, post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, warmup, fleet, drive: driving, boatDrive, gozzo, editor, drivable, gamepads, navigator: nav, bigmap, npcs, muse, companions, museCommand: (t: string) => { const a = addressedToNpc(t); museDo(parseMuseCommand(a?.rest ?? t), { x: player.pos.x, z: player.pos.z }, 'Andrea', true, a?.id ?? 'lisanna', sync?.id ?? 'local'); }, race, heli };
+  (window as unknown as { __game: unknown }).__game = { zombies: () => zombieRef, post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, warmup, fleet, drive: driving, boatDrive, gozzo, editor, drivable, gamepads, navigator: nav, bigmap, npcs, muse, companions, museCommand: (t: string) => { const a = addressedToNpc(t); museDo(parseMuseCommand(a?.rest ?? t), { x: player.pos.x, z: player.pos.z }, 'Andrea', true, a?.id ?? 'lisanna', sync?.id ?? 'local'); }, race, heli, flyMission, sup, chat: () => chat, thinking, knockMe, myKnock };
 }
 
 main().catch((e) => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isNewerBuild, reloadUrl, worldKey, worldUrl } from '../src/version';
+import { bannerLines, cleanNotes, isNewerBuild, reloadUrl, worldKey, worldUrl } from '../src/version';
 
 describe('isNewerBuild', () => {
   it('a different published build is newer', () => {
@@ -58,5 +58,17 @@ describe('world files by their fingerprint', () => {
     expect(worldUrl('./characters/pescatore.glb', 'abc123', { 'characters/pescatore.glb': 'ffffffffffff' })).toBe('./characters/pescatore.glb?h=ffffffffffff');
     expect(worldUrl('/sanpietro/textures/porfido.jpg', 'abc123', table)).toBe('/sanpietro/textures/porfido.jpg?v=abc123');
     expect(worldKey('https://x.github.io/sanpietro/world/a/b.bin?h=1#z')).toBe('world/a/b.bin');
+  });
+});
+
+describe('whats new notes', () => {
+  it('cleans notes from the network', () => {
+    expect(cleanNotes([' Elicottero ', '', 42, null])).toEqual(['Elicottero']);
+    expect(cleanNotes('nope')).toEqual([]);
+    expect(cleanNotes(Array(9).fill('x'))).toHaveLength(5);
+  });
+  it('banner shows the news', () => {
+    expect(bannerLines(['Elicottero in prima persona'])).toEqual(
+      ['✨ Nuovo aggiornamento', '• Elicottero in prima persona', 'Tocca per aggiornare']);
   });
 });

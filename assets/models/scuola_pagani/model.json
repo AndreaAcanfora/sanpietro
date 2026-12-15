@@ -1,0 +1,684 @@
+{
+ "name": "Scuola elementare (edificio Don Gabriele Pagani)",
+ "x": 3288.27,
+ "z": -910.64,
+ "y": 24.4,
+ "yaw": 0.59172,
+ "carve": [
+  [
+   [
+    -43.11,
+    -0.02
+   ],
+   [
+    31.85,
+    0.03
+   ],
+   [
+    31.8,
+    -11.37
+   ],
+   [
+    28.29,
+    -11.35
+   ],
+   [
+    28.2,
+    -30.38
+   ],
+   [
+    31.82,
+    -30.4
+   ],
+   [
+    31.78,
+    -41.64
+   ],
+   [
+    13.45,
+    -41.56
+   ],
+   [
+    13.5,
+    -30.4
+   ],
+   [
+    17.14,
+    -30.41
+   ],
+   [
+    17.22,
+    -11.45
+   ],
+   [
+    -17.27,
+    -11.3
+   ],
+   [
+    -17.35,
+    -30.4
+   ],
+   [
+    -13.46,
+    -30.42
+   ],
+   [
+    -13.51,
+    -41.96
+   ],
+   [
+    -31.9,
+    -41.88
+   ],
+   [
+    -31.85,
+    -30.21
+   ],
+   [
+    -27.92,
+    -30.23
+   ],
+   [
+    -28.01,
+    -11.26
+   ],
+   [
+    -53.93,
+    -10.87
+   ],
+   [
+    -50.43,
+    1.78
+   ],
+   [
+    -43.1,
+    0.78
+   ]
+  ]
+ ],
+ "hide": [
+  [
+   -31.7,
+   -11.1,
+   31.7,
+   -0.1
+  ],
+  [
+   -43.0,
+   -10.8,
+   -31.9,
+   -0.1
+  ],
+  [
+   -50.4,
+   -10.8,
+   -43.2,
+   0.6
+  ],
+  [
+   -52.0,
+   -10.8,
+   -50.4,
+   -4.0
+  ],
+  [
+   -27.8,
+   -30.2,
+   -17.4,
+   -11.4
+  ],
+  [
+   -31.8,
+   -41.8,
+   -13.6,
+   -30.4
+  ],
+  [
+   17.2,
+   -30.3,
+   28.1,
+   -11.6
+  ],
+  [
+   13.5,
+   -41.5,
+   31.7,
+   -30.5
+  ],
+  [
+   -13.7,
+   -42.5,
+   13.6,
+   -40.9
+  ]
+ ],
+ "collide": [
+  {
+   "poly": [
+    [
+     -31.85,
+     0.0
+    ],
+    [
+     31.85,
+     0.0
+    ],
+    [
+     31.78,
+     -11.37
+    ],
+    [
+     28.26,
+     -11.33
+    ],
+    [
+     17.27,
+     -11.48
+    ],
+    [
+     -17.28,
+     -11.33
+    ],
+    [
+     -27.93,
+     -11.26
+    ],
+    [
+     -31.85,
+     -11.21
+    ]
+   ],
+   "top": 12.35
+  },
+  {
+   "poly": [
+    [
+     -27.93,
+     -11.26
+    ],
+    [
+     -17.28,
+     -11.33
+    ],
+    [
+     -17.36,
+     -30.41
+    ],
+    [
+     -27.93,
+     -30.29
+    ]
+   ],
+   "top": 12.35
+  },
+  {
+   "poly": [
+    [
+     17.27,
+     -11.48
+    ],
+    [
+     28.26,
+     -11.33
+    ],
+    [
+     28.19,
+     -30.41
+    ],
+    [
+     17.09,
+     -30.4
+    ]
+   ],
+   "top": 12.35
+  },
+  {
+   "poly": [
+    [
+     -31.81,
+     -30.25
+    ],
+    [
+     -27.93,
+     -30.29
+    ],
+    [
+     -17.36,
+     -30.41
+    ],
+    [
+     -13.47,
+     -30.46
+    ],
+    [
+     -13.57,
+     -41.97
+    ],
+    [
+     -31.93,
+     -41.9
+    ]
+   ],
+   "top": 12.35
+  },
+  {
+   "poly": [
+    [
+     13.49,
+     -30.41
+    ],
+    [
+     17.09,
+     -30.4
+    ],
+    [
+     28.19,
+     -30.41
+    ],
+    [
+     31.8,
+     -30.4
+    ],
+    [
+     31.76,
+     -41.63
+    ],
+    [
+     13.39,
+     -41.56
+    ]
+   ],
+   "top": 12.35
+  },
+  {
+   "poly": [
+    [
+     -53.95,
+     -10.91
+    ],
+    [
+     -50.45,
+     1.81
+    ],
+    [
+     -43.1,
+     0.72
+    ],
+    [
+     -43.1,
+     0.0
+    ],
+    [
+     -31.85,
+     0.0
+    ],
+    [
+     -31.85,
+     -11.21
+    ]
+   ],
+   "top": 6.0
+  },
+  {
+   "poly": [
+    [
+     13.38,
+     -41.1
+    ],
+    [
+     -8.21,
+     -41.43
+    ],
+    [
+     -8.2,
+     -41.95
+    ],
+    [
+     13.39,
+     -41.62
+    ]
+   ],
+   "top": 2.3
+  },
+  {
+   "poly": [
+    [
+     -12.41,
+     -41.49
+    ],
+    [
+     -13.58,
+     -41.51
+    ],
+    [
+     -13.57,
+     -42.03
+    ],
+    [
+     -12.4,
+     -42.01
+    ]
+   ],
+   "top": 2.3
+  },
+  {
+   "poly": [
+    [
+     -8.15,
+     -41.33
+    ],
+    [
+     -8.87,
+     -41.34
+    ],
+    [
+     -8.86,
+     -42.06
+    ],
+    [
+     -8.14,
+     -42.05
+    ]
+   ],
+   "top": 2.95
+  },
+  {
+   "poly": [
+    [
+     -11.75,
+     -41.38
+    ],
+    [
+     -12.47,
+     -41.39
+    ],
+    [
+     -12.46,
+     -42.11
+    ],
+    [
+     -11.74,
+     -42.1
+    ]
+   ],
+   "top": 2.95
+  },
+  {
+   "poly": [
+    [
+     -8.83,
+     -40.03
+    ],
+    [
+     -8.93,
+     -40.03
+    ],
+    [
+     -8.91,
+     -41.47
+    ],
+    [
+     -8.81,
+     -41.47
+    ]
+   ],
+   "top": 1.88
+  },
+  {
+   "poly": [
+    [
+     -11.73,
+     -40.07
+    ],
+    [
+     -11.83,
+     -40.07
+    ],
+    [
+     -11.81,
+     -41.51
+    ],
+    [
+     -11.71,
+     -41.51
+    ]
+   ],
+   "top": 1.88
+  },
+  {
+   "box": [
+    -4.4,
+    -41.3,
+    -1.4,
+    -38.0
+   ],
+   "top": 2.19
+  },
+  {
+   "poly": [
+    [
+     1.65,
+     -39.9
+    ],
+    [
+     1.4,
+     -39.3
+    ],
+    [
+     0.8,
+     -39.05
+    ],
+    [
+     0.2,
+     -39.3
+    ],
+    [
+     -0.05,
+     -39.9
+    ],
+    [
+     0.2,
+     -40.5
+    ],
+    [
+     0.8,
+     -40.75
+    ],
+    [
+     1.4,
+     -40.5
+    ]
+   ],
+   "top": 1.88
+  },
+  {
+   "poly": [
+    [
+     4.25,
+     -39.9
+    ],
+    [
+     4.0,
+     -39.3
+    ],
+    [
+     3.4,
+     -39.05
+    ],
+    [
+     2.8,
+     -39.3
+    ],
+    [
+     2.55,
+     -39.9
+    ],
+    [
+     2.8,
+     -40.5
+    ],
+    [
+     3.4,
+     -40.75
+    ],
+    [
+     4.0,
+     -40.5
+    ]
+   ],
+   "top": 1.95
+  },
+  {
+   "poly": [
+    [
+     6.85,
+     -39.9
+    ],
+    [
+     6.6,
+     -39.3
+    ],
+    [
+     6.0,
+     -39.05
+    ],
+    [
+     5.4,
+     -39.3
+    ],
+    [
+     5.15,
+     -39.9
+    ],
+    [
+     5.4,
+     -40.5
+    ],
+    [
+     6.0,
+     -40.75
+    ],
+    [
+     6.6,
+     -40.5
+    ]
+   ],
+   "top": 2.01
+  },
+  {
+   "box": [
+    11.45,
+    -27.25,
+    11.95,
+    -26.75
+   ],
+   "top": 6.62
+  },
+  {
+   "box": [
+    13.15,
+    -23.25,
+    13.65,
+    -22.75
+   ],
+   "top": 6.03
+  },
+  {
+   "box": [
+    -9.65,
+    -14.45,
+    -9.15,
+    -13.95
+   ],
+   "top": 6.42
+  },
+  {
+   "box": [
+    -9.4,
+    -16.22,
+    -5.8,
+    -15.78
+   ],
+   "top": 0.48
+  }
+ ],
+ "lights": [
+  [
+   -30.65,
+   4.56,
+   0.67
+  ],
+  [
+   27.55,
+   4.56,
+   0.67
+  ],
+  [
+   -8.27,
+   4.56,
+   0.5
+  ],
+  [
+   8.27,
+   4.56,
+   0.5
+  ],
+  [
+   -25.18,
+   4.56,
+   -42.43
+  ],
+  [
+   20.15,
+   4.56,
+   -42.09
+  ],
+  [
+   -39.35,
+   4.11,
+   0.5
+  ],
+  [
+   -8.49,
+   2.4,
+   -42.44
+  ],
+  [
+   -12.09,
+   2.4,
+   -42.5
+  ]
+ ],
+ "license": "CC BY-SA 4.0",
+ "author": "Francesco",
+ "sources": [
+  {
+   "photo": "own:Francesco, the front from the stepped square across the street (photo sent by the contributor)",
+   "note": "the composition of the front: nineteen bays, the end and middle pavilions with their doors, plaques, balconies with balusters, arched French windows and crowns, the pilasters of the middle section, the windows' surrounds and cornices, the string course, the bands, the frieze and the cornice, the lanterns; the bays fitted on it (5.5 m pavilions, a 3.95 m middle one, 0.8 m pilasters, bays of 2.95 m) and the floor levels scaled from it on the LiDAR heights; the red paint, the darker plinth"
+  },
+  {
+   "photo": "own:Francesco, the street front along the refectory, looking north-east (photo sent by the contributor)",
+   "note": "the refectory: one floor, its eared window surrounds, the cream door under the plaque REFETTORIO, the lantern on its curled bracket, the pilaster strips, its cornice level with the main body's string course; the south-west pavilion's cream door with its fanlight, the main body's upper windows on its south-west side over the refectory's roof"
+  },
+  {
+   "photo": "own:Francesco, the north-east corner over the old town wall (photo sent by the contributor)",
+   "note": "the north-east side: three windows a floor, the corner pilasters; the north-east pavilion's balcony, door and lantern; the flags on the front"
+  },
+  {
+   "photo": "dbgt:EDIFC_89403",
+   "note": "the school's outline: the main body, the refectory, the two wings and their pavilions round the courtyard"
+  },
+  {
+   "photo": "dbgt:EL_DIV_131945",
+   "note": "the fence behind the courtyard, from one pavilion's back corner to the other's: the line of the wall on the back street"
+  },
+  {
+   "photo": "lidar:Regione Sardegna 2008 DSM/DTM 1 m",
+   "note": "the line of the front (as the world's outline, 1.2 degrees off the DBGT's), the main body's ends, the cornice at 12.35 m and the roofs' ridges at 13.7 m over the street (24.40), the refectory's roof at 5.65 m and its parapet, the ground round the building (0.9 m higher at the refectory's end, 1.3 m lower behind the south-west pavilion); the courtyard's wall, its top 2.1 to 2.3 m over the street (2.76 m on the gate's south-west pillar) and its gap at the gate; the courtyard's ground, flat behind the main body and falling 0.6 m to the back street; a tree by the main body"
+  },
+  {
+   "photo": "ortho:Regione Sardegna 10 cm orthophoto 2022",
+   "note": "the roofs: hipped, pale terracotta tiles, the wings' ridges running into the main body's and the pavilions'; the refectory's flat roof; the courtyard: its concrete, the beaten earth between the pavilions and the lane from the gate, the shadow of the gate's bars on the street, the two trees on the north-east side, the shrubs along the south-west wing, the bench, the shed and the three tanks"
+  }
+ ]
+}

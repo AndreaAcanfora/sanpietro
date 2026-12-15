@@ -39,3 +39,5 @@ description: Finish a change and open the pull request the way this project expe
   none is failed or cancelled. A red check is fixed on the branch, not ignored; a check that fails for a reason
   unrelated to your change is reported in the pull request.
 - The maintainer reviews and squash-merges; do not merge your own pull request unless you were asked to.
+
+- **Update notes**: for every player-visible change, update `client/whatsnew.json` (short Italian notes); they are published in `version.json` and shown in the update banner.

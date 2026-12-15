@@ -17,11 +17,24 @@
  *                                server { t:'shot', id, o, e, hit, w }, { t:'hp', id, hp, by, part }, { t:'kill', id, by, part },
  *                                { t:'spawn', id, i } (born again at SPAWNS[i]), { t:'reload', id, w }. The server keeps
  *                                everybody's health and checks each shot against its gun's rate and damage.
+ *                                A companion shooting the sender (a commanded hunt, or her mitra
+ *                                retaliation, client/src/aggro.ts): client { t:'npc-shot', npc, o, e, w? },
+ *                                applied to the sender only, one burst tick twice a second at most.
  *                                Cars (client/src/car/steal.ts): a pose carries `car` while its player steals, drives or leaves one;
- *                                client { t:'car', id, x, y, z, yaw, g?, s? } (a car left there, g the glass panes broken
- *                                (glass.ts PANE_BIT), s: 1 only shot at where it stands), server { t:'car', ... } and on
+ *                                client { t:'car', id, x, y, z, yaw, g?, s?, dm? } (a car left there, g the glass panes broken
+ *                                (glass.ts PANE_BIT), s: 1 only shot at where it stands, dm its damage
+ *                                (car/damage.ts encodeDamage)), server { t:'car', ... } and on
  *                                connecting { t:'cars', list }. The server keeps where the cars were left (kv 'cars'),
- *                                merging the broken panes of every report of the same car.
+ *                                merging the broken panes and the damage of every report of the same car.
+ *                                A driven car's pose carries dm too. Client { t:'boom', id, x, y, z }: that car
+ *                                exploded there; server { t:'boom', id, x, y, z } to the others, and the blast
+ *                                hurts everybody in it (kills) or near it by distance, peaceful protected,
+ *                                once per car (a burnt wreck left in kv 'cars' never blasts again).
+ *                                Run over (client/src/runover.ts): client { t:'runover', hit, vx, vz } (the driver's game
+ *                                saw its car hit that player, or npc:<persona>, at this relative velocity);
+ *                                server { t:'runover', id, by, vx, vz } to everybody (the body is thrown), and for a
+ *                                player the damage of that speed on their health (hp/kill with part 'car'), peaceful
+ *                                protected, the victim on foot and near the car, at most one report a moment.
  *                                Boats (client/src/boatsave.ts): the same for a boat moved and left: client { t:'boat', id, x, z,
  *                                yaw }, server { t:'boat', … } to the others and { t:'boats', list } on connecting (kv 'boats').
  *                                Passengers (client/src/car/seats.ts): at most four people in a car. Client { t:'seat', car }
@@ -39,6 +52,18 @@
  *                                to them), { op:'start', id, race, at, now, grid } (to each member: when, by the server's clock,
  *                                and its place on the grid), { op:'cp' | 'done', id, who, name, n?, at?, time? } (to the members),
  *                                { op:'refused', why }. Groups are kept in kv 'rallies' (RallyBook): they end with the connections.
+ *                                SUP boards at Spiaggia Guidi (client/src/sup.ts, supsave.ts): two people a board.
+ *                                Client { t:'sup', a:'join'|'leave'|'state'|'stroke'|'turn'|'pose', board, … }; the
+ *                                server arbitrates the two slots (SupBook, in memory: a slot ends with the
+ *                                connection), answers { a:'joined', ok, board, slot, shared }, broadcasts
+ *                                { a:'crew'|'state', shared } and relays strokes/steering to the crew. A pose
+ *                                carries `sup` { b, slot, pose, phase, side } while aboard.
+ *                                Helicopter (client/src/helicopter.ts, helisave.ts): client { t:'heli', x, y, z, yaw, pitch,
+ *                                roll, rotor, landed, pilot } while flying or parking it; server { t:'heli', … } to the
+ *                                others and on connecting (kv 'heli'). The pilot named is the connection that sent it.
+ *                                If the pilot disconnects mid-flight the helicopter goes back to the dam helipad
+ *                                (landed, it stays where it was parked); an orphaned airborne state found on a new
+ *                                connection is reset the same way, so it never hangs in the sky without a pilot.
  *                                Presence (players, poses with the character picked `c`, carried objects) and chat are relayed, not stored.
  * GET  /state                    current edits (JSON)
  * GET  /ice                      the public STUN servers of the voice chat (voice.ts). The TURN relay (two phones on
@@ -76,10 +101,13 @@ import { DurableObject } from 'cloudflare:workers';
 import { applyOp, emptyEdits, invalid, type Edits, type Op } from '../../client/src/edits';
 import { applyHit, canRespawn, canShoot, cleanWeapon, newFighter, pickSpawn, regen, respawn, type Fighter } from '../../client/src/combat';
 import { cleanCar, cleanLeft, type CarPose, type LeftCar } from '../../client/src/car/steal';
+import { blastDamage, cleanDamage, encodeDamage, mergeDamage } from '../../client/src/car/damage';
+import { applyRunOver, cleanRunOver } from '../../client/src/runover';
 import { boardRefusal, SeatBook, type RidePose } from '../../client/src/car/seats';
 import { decodePose, encodePose, POSE, type WirePose } from '../../client/src/posewire';
 import { cleanBoat, type LeftBoat } from '../../client/src/boatsave';
-import { cleanHeli, type HeliShared } from '../../client/src/helisave';
+import { cleanHeli, heliOrphaned, heliWhenPilotLeaves, type HeliShared } from '../../client/src/helisave';
+import { cleanBoard, cleanSupPose, cleanSupPoseKind, cleanSupState, SupBook } from '../../client/src/supsave';
 import { STUN, TurnMinter } from '../../client/src/ice';
 import { BOARD_TOP, cleanLap, RallyBook, view, type Boards, type Rally } from '../../client/src/racenet';
 import { cleanProfile, GOOGLE_CERTS, googleKeys, newSession, sessionHash, verifyIdToken, type KeyLookup, type Profile } from './google';
@@ -145,9 +173,9 @@ interface Att {
   /** the private server's code (absent on the global island); peace: cannot shoot or be shot */
   room?: string; peace?: boolean;
   /** hash of the network address (never stored in clear) */
-  ip: string; poseAt?: number; carAt?: number; glassAt?: number; boatAt?: number; heliAt?: number; iceAt?: number; lapAt?: number; boardsAt?: number; rallyAt?: number;
+  ip: string; poseAt?: number; carAt?: number; glassAt?: number; boatAt?: number; heliAt?: number; supAt?: number; iceAt?: number; lapAt?: number; boardsAt?: number; rallyAt?: number;
   /** the health last told to everybody (regeneration is told when its whole number changes) */
-  hpSent?: number; npcShotAt?: number;
+  hpSent?: number; npcShotAt?: number; boomAt?: number; runOverAt?: number;
   /** the game reads poses in binary (client/src/posewire.ts); older games only JSON */
   bin?: boolean;
   /** the shoot-out: health, deaths, birth (client/src/combat.ts) */
@@ -157,7 +185,7 @@ interface Att {
  * fixed hour set by the admin */
 interface TimeState { mode: 'real' | 'fixed'; hours?: number }
 interface Pose { x: number; y: number; z: number; h: number; s: number; fly?: boolean; carry?: unknown; v?: boolean; c?: string; m?: number; a?: number; p?: number; car?: CarPose; ride?: RidePose;
-  e?: number; q?: number; peace?: boolean; ts?: number; w?: string; heli?: boolean }
+  e?: number; q?: number; peace?: boolean; ts?: number; w?: string; heli?: boolean; sup?: ReturnType<typeof cleanSupPose> }
 /** constant-time comparison with the admin token (no early exit that would leak how much of a guess is right) */
 function isAdmin(given: unknown, token: string | undefined): boolean {
   if (!token || typeof given !== 'string' || !given) return false;
@@ -206,10 +234,14 @@ export class Island extends DurableObject<Env> {
   private time: TimeState = { mode: 'real' };
   /** cars left by the players, by id, oldest first */
   private cars = new Map<string, LeftCar>();
+  /** cars already exploded here: the blast is told once per car, never replayed */
+  private exploded = new Set<string>();
   private boats = new Map<string, LeftBoat>();
   private heli?: HeliShared;
   /** who the passengers of each car are (in memory only: a seat ends with the connection) */
   private seats = new SeatBook();
+  /** who is on which SUP board at Guidi (supsave.ts, in memory: a slot ends with the connection) */
+  private sups = new SupBook();
   /** group races (racenet.ts), kept in kv 'rallies': an idle object is put to sleep and loses its memory */
   private rallies = new RallyBook();
   private saveRallies() { this.ctx.storage.sql.exec(`INSERT OR REPLACE INTO kv (k, v) VALUES ('rallies', ?)`, this.rallies.save()); }
@@ -266,6 +298,12 @@ export class Island extends DurableObject<Env> {
     const s = JSON.stringify(msg);
     for (const ws of this.ctx.getWebSockets()) if (ws !== except) { try { ws.send(s); } catch { /* closed */ } }
   }
+  /** keep the helicopter state (kv 'heli') and tell everybody else where it is */
+  private saveHeli(except?: WebSocket) {
+    if (!this.heli) return;
+    this.ctx.storage.sql.exec(`INSERT OR REPLACE INTO kv (k, v) VALUES ('heli', ?)`, JSON.stringify(this.heli));
+    this.broadcast({ t: 'heli', ...this.heli }, except);
+  }
   /** who reads poses in binary, remembered in memory (asked to the connection once after waking up) */
   private bins = new WeakMap<WebSocket, boolean>();
   private wantsBin(ws: WebSocket) {
@@ -318,6 +356,12 @@ export class Island extends DurableObject<Env> {
       const ip = await ipHash(req, this.env.IP_SALT ?? 'sanpietro');
       const same = this.ctx.getWebSockets().filter((w) => (w.deserializeAttachment() as Att | null)?.ip === ip).length;
       if (same >= IP_CONNS) return new Response('too many connections', { status: 429 });
+      // an orphaned helicopter (airborne, pilot no longer connected — hibernated sockets still count
+      // as connected) goes back to the helipad instead of hanging in the sky for everybody
+      const joinedIds = new Set(this.ctx.getWebSockets()
+        .map((w) => w.deserializeAttachment() as Att | null).filter((a) => a?.joined).map((a) => a!.id));
+      const orphan = heliOrphaned(this.heli, joinedIds);
+      if (orphan) { this.heli = orphan; this.saveHeli(); }
       const [client, server] = Object.values(new WebSocketPair());
       this.ctx.acceptWebSocket(server);
       const id = crypto.randomUUID().slice(0, 8);
@@ -332,6 +376,7 @@ export class Island extends DurableObject<Env> {
       server.send(JSON.stringify({ t: 'cars', list: [...this.cars.values()] }));
       server.send(JSON.stringify({ t: 'boats', list: [...this.boats.values()] }));
       if (this.heli) server.send(JSON.stringify({ t: 'heli', ...this.heli }));
+      for (const shared of this.sups.occupied()) server.send(JSON.stringify({ t: 'sup', a: 'crew', shared }));
       for (const car of this.seats.occupied()) server.send(JSON.stringify({ t: 'seats', car, list: this.seats.list(car) }));
       server.send(JSON.stringify({ t: 'rally', op: 'list', list: this.rallies.list() }));
       this.online();
@@ -513,7 +558,7 @@ export class Island extends DurableObject<Env> {
       att.pose = { x: p.x, y: p.y, z: p.z, h: p.h, s: p.s, fly: !!p.fly, carry: cleanCarry(p.carry), v: !!p.v,
         c: clip(p.c, 24) || undefined, m: Number.isInteger(p.m) && p.m! >= 0 && p.m! <= 3 ? p.m : undefined,
         a: p.a === 1 ? 1 : undefined, p: typeof p.p === 'number' && Number.isFinite(p.p) ? Math.max(-1.6, Math.min(1.6, p.p)) : undefined,
-        car: cleanCar(p.car), heli: !!p.heli, peace: !!att.peace, w: cleanWeapon(p.w) === 'smg' ? 'smg' : undefined,
+        car: cleanCar(p.car), heli: !!p.heli, sup: cleanSupPose(p.sup), peace: !!att.peace, w: cleanWeapon(p.w) === 'smg' ? 'smg' : undefined,
         ts: typeof p.ts === 'number' && Number.isFinite(p.ts) && p.ts >= 0 && p.ts < 2 ** 31 ? Math.round(p.ts) : undefined };
       // an emote (anims.ts) only on foot, still, not carrying, not aiming, alive: anything else drops it
       const emoteOk = Number.isInteger(p.e) && p.e! >= 1 && p.e! <= 5 && !att.pose.car && !p.fly && (p.m === undefined || p.m === 0)
@@ -523,6 +568,10 @@ export class Island extends DurableObject<Env> {
       if (att.pose.car) this.freeSeat(ws, att);
       const held = this.seats.seatOf(att.id);
       if (held) { att.pose.ride = { id: held.car, seat: held.seat }; delete att.pose.e; delete att.pose.q; }
+      // on a SUP board only as the server's book says (supsave.ts)
+      const supHeld = this.sups.slotOf(att.id);
+      if (!supHeld || att.pose.sup?.b !== supHeld.board || att.pose.sup?.slot !== supHeld.slot) delete att.pose.sup;
+      else this.sups.setPose(att.id, att.pose.sup.pose);
       att.f.pose = { x: p.x, y: p.y, z: p.z };
       this.where.set(ws, { x: p.x, z: p.z });
       // health comes back on its own a while after the last hit (combat.ts regen): applied here, on the
@@ -578,9 +627,12 @@ export class Island extends DurableObject<Env> {
       if (r.killed) { this.freeSeat(target, ta); this.broadcast({ t: 'kill', id: ta.id, by: att.id, part: m.part }); }
       return;
     }
-    if (msg.t === 'npc-shot') {                    // Lisanna shoots the player who told her "uccidimi":
-      // only ever at the sender themselves, so nobody can use her against others this way
-      const m = msg as { o?: unknown; e?: unknown; part?: unknown; npc?: unknown };
+    if (msg.t === 'npc-shot') {                    // a companion shoots the sender: the commander who told
+      // her "uccidimi", or the shooter she retaliates on with her mitra (client/src/aggro.ts).
+      // Only ever at the sender themselves, so nobody can use her against others this way.
+      // The damage is one burst tick (the pistol's body damage, twice a second at most,
+      // whatever the weapon): the mitra's rounds are the client's to show and hear.
+      const m = msg as { o?: unknown; e?: unknown; part?: unknown; npc?: unknown; w?: unknown };
       const npcId = ['lisanna','valeria','elena','sara'].includes(m.npc as string) ? m.npc as string : 'lisanna';
       const now = Date.now();
       if (!att.joined || att.peace || !isV3(m.o) || !isV3(m.e) || now - (att.npcShotAt ?? 0) < 500) return;
@@ -590,7 +642,7 @@ export class Island extends DurableObject<Env> {
       const r = applyHit(shooter, att.f, m.part ?? 'body', now, 'pistol');
       if ('refused' in r) { ws.serializeAttachment(att); return; }
       att.hpSent = Math.round(att.f.hp); ws.serializeAttachment(att);
-      this.broadcast({ t: 'shot', id: npcId, o: m.o, e: m.e, hit: true, w: 'pistol' }, ws);
+      this.broadcast({ t: 'shot', id: npcId, o: m.o, e: m.e, hit: true, w: cleanWeapon(m.w) }, ws);
       this.broadcast({ t: 'hp', id: att.id, hp: att.f.hp, by: npcId, part: m.part ?? 'body' });
       if (r.killed) { this.freeSeat(ws, att); this.broadcast({ t: 'kill', id: att.id, by: npcId, part: m.part ?? 'body' }); }
       return;
@@ -637,6 +689,60 @@ export class Island extends DurableObject<Env> {
       this.leaveCar(c, ws);
       return;
     }
+    if (msg.t === 'boom') {                         // a car exploded there (car/damage.ts): the blast, once per car
+      const m = msg as { id?: unknown; x?: unknown; y?: unknown; z?: unknown };
+      const now = Date.now();
+      if (!att.joined || typeof m.id !== 'string' || !/^[0-9a-z_]{1,16}$/.test(m.id)
+        || ![m.x, m.y, m.z].every((v) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 30000)) return;
+      if (this.exploded.has(m.id) || cleanDamage(this.cars.get(m.id)?.dm)?.stage === 2) return;   // already went up
+      if (att.boomAt && now - att.boomAt < 1000) return;
+      att.boomAt = now; ws.serializeAttachment(att);
+      this.exploded.add(m.id);
+      const at = { x: m.x as number, y: m.y as number, z: m.z as number };
+      this.broadcast({ t: 'boom', id: m.id, ...at }, ws);
+      for (const w of this.ctx.getWebSockets()) {
+        const a = w.deserializeAttachment() as Att | null;
+        if (!a?.joined || !a.f || a.f.deadAt || a.peace || !a.pose) continue;   // peaceful protected, as from bullets
+        const inside = a.pose.car?.id === m.id || this.seats.seatOf(a.id)?.car === m.id;
+        const dmg = blastDamage(Math.hypot(a.pose.x - at.x, a.pose.z - at.z), inside, false);
+        if (!dmg) continue;
+        regen(a.f, now);
+        a.f.hp = Math.max(0, a.f.hp - dmg);
+        a.f.hurtAt = now; a.f.regenAt = now;
+        a.hpSent = Math.round(a.f.hp);
+        const killed = a.f.hp <= 0;
+        if (killed) { a.f.deadAt = now; a.f.deaths++; }
+        w.serializeAttachment(a);
+        this.broadcast({ t: 'hp', id: a.id, hp: a.f.hp, by: 'boom', part: 'body' });
+        if (killed) { this.freeSeat(w, a); this.broadcast({ t: 'kill', id: a.id, by: 'boom', part: 'body' }); }
+      }
+      return;
+    }
+    if (msg.t === 'runover') {                     // a car hit a person (runover.ts): thrown, hurt by the speed
+      const r = cleanRunOver(msg);
+      const now = Date.now();
+      if (!att.joined || !r || !att.pose?.car || (att.runOverAt && now - att.runOverAt < 600)) return;
+      att.runOverAt = now; ws.serializeAttachment(att);
+      const speed = Math.hypot(r.vx, r.vz);
+      if (r.hit.startsWith('npc:')) {              // a companion: no server health, relayed so she falls for everybody
+        if (!['npc:lisanna', 'npc:valeria', 'npc:elena', 'npc:sara'].includes(r.hit)) return;
+        this.broadcast({ t: 'runover', id: r.hit, by: att.id, vx: r.vx, vz: r.vz }, ws);
+        return;
+      }
+      const target = this.socketOf(r.hit);
+      if (!target || target === ws) return;
+      const ta = target.deserializeAttachment() as Att;
+      // peaceful protected, as from bullets; in a car, on a seat or flying, a car does not run you over
+      if (!ta.f || ta.peace || ta.pose?.car || ta.pose?.ride || ta.pose?.fly) return;
+      const res = applyRunOver(att.f, ta.f, speed, now);
+      if ('refused' in res) return;
+      ws.serializeAttachment(att);
+      ta.hpSent = Math.round(ta.f.hp); target.serializeAttachment(ta);
+      this.broadcast({ t: 'runover', id: ta.id, by: att.id, vx: r.vx, vz: r.vz });
+      this.broadcast({ t: 'hp', id: ta.id, hp: ta.f.hp, by: att.id, part: 'car' });
+      if (res.killed) { this.freeSeat(target, ta); this.broadcast({ t: 'kill', id: ta.id, by: att.id, part: 'car' }); }
+      return;
+    }
     if (msg.t === 'ice') {                          // the voice chat's ICE servers, the TURN relay only for players here
       const now = Date.now();
       const ok = att.joined && !(att.iceAt && now - att.iceAt < ICE_MS) && take(this.ipIce, att.ip, 3600_000, ICE_IP_HOUR, now);
@@ -662,8 +768,56 @@ export class Island extends DurableObject<Env> {
       if (!att.joined || !h || (att.heliAt && now - att.heliAt < 80)) return;
       att.heliAt = now; ws.serializeAttachment(att);
       this.heli = { ...h, pilot: h.pilot ? att.id : null };
-      this.ctx.storage.sql.exec(`INSERT OR REPLACE INTO kv (k, v) VALUES ('heli', ?)`, JSON.stringify(this.heli));
-      this.broadcast({ t: 'heli', ...this.heli }, ws);
+      this.saveHeli(ws);
+      return;
+    }
+    if (msg.t === 'sup') { // SUP boards at Guidi: two slots a board, strokes/steering relayed (supsave.ts)
+      if (!att.joined) return;
+      const m = msg as Record<string, unknown>;
+      const board = cleanBoard(m.board);
+      if (board === undefined) return;
+      if (m.a === 'join') {
+        const slot = this.sups.join(att.id, board);
+        ws.send(JSON.stringify({ t: 'sup', a: 'joined', ok: slot !== undefined, board, slot, shared: this.sups.shared(board) }));
+        const shared = this.sups.shared(board);
+        if (shared) this.broadcast({ t: 'sup', a: 'crew', shared }, ws);
+        return;
+      }
+      if (m.a === 'leave') {
+        const left = this.sups.leave(att.id);
+        if (left !== undefined) {
+          const shared = this.sups.shared(left);
+          this.broadcast({ t: 'sup', a: 'crew', shared: shared ?? { board: left, x: 0, z: 0, yaw: 0, speed: 0, slots: [null, null], poses: [0, 0] } }, ws);
+        }
+        return;
+      }
+      const held = this.sups.slotOf(att.id);
+      if (!held || held.board !== board) return;
+      if (m.a === 'pose') {
+        this.sups.setPose(att.id, cleanSupPoseKind(m.pose));
+        const shared = this.sups.shared(board);
+        if (shared) this.broadcast({ t: 'sup', a: 'crew', shared }, ws);
+        return;
+      }
+      if (m.a === 'state') {
+        const now = Date.now();
+        if (att.supAt && now - att.supAt < 80) return;
+        const st = cleanSupState(m);
+        if (!st || !this.sups.setState(att.id, st)) return;
+        att.supAt = now; ws.serializeAttachment(att);
+        const shared = this.sups.shared(board);
+        if (shared) this.broadcast({ t: 'sup', a: 'state', shared }, ws);
+        return;
+      }
+      if (m.a === 'stroke') {
+        if (this.sups.poseOf(att.id) === 2) return;   // lying down: no paddling
+        this.broadcast({ t: 'sup', a: 'stroke', board, slot: held.slot }, ws);
+        return;
+      }
+      if (m.a === 'turn' && typeof m.turn === 'number' && Number.isFinite(m.turn)) {
+        this.broadcast({ t: 'sup', a: 'turn', board, slot: held.slot, turn: Math.max(-1, Math.min(1, m.turn)) }, ws);
+        return;
+      }
       return;
     }
     if (msg.t === 'lap' || msg.t === 'boards') { this.lap(ws, att, msg); return; }
@@ -813,6 +967,9 @@ export class Island extends DurableObject<Env> {
   private left(ws: WebSocket) {
     const att = ws.deserializeAttachment() as Att | null;
     if (att) this.freeSeat(ws, att);
+    if (att) { const leftBoard = this.sups.leave(att.id);
+      if (leftBoard !== undefined) { const shared = this.sups.shared(leftBoard);
+        this.broadcast({ t: 'sup', a: 'crew', shared: shared ?? { board: leftBoard, x: 0, z: 0, yaw: 0, speed: 0, slots: [null, null], poses: [0, 0] } }, ws); } }
     const was = att ? this.rallies.leave(att.id) : undefined;     // out of a group race
     if (was) {
       this.saveRallies();
@@ -820,9 +977,12 @@ export class Island extends DurableObject<Env> {
       this.rallyList();
     }                // a passenger who leaves frees the seat; the driver leaving leaves the passengers seated
     if (att?.joined) this.broadcast({ t: 'leave', id: att.id, name: att.name }, ws);
+    // gone at the helicopter's controls: airborne it goes back to the helipad (clients apply the
+    // shared state with no gravity, so it would hang in the sky forever), landed it stays parked there
+    if (att) { const h = heliWhenPilotLeaves(this.heli, att.id); if (h) { this.heli = h; this.saveHeli(ws); } }
     // gone in a car: it stays where it was
     const c = att?.pose?.car;
-    if (att?.joined && c) this.leaveCar({ id: c.id, x: c.x, y: c.y, z: c.z, yaw: c.yaw, ...(c.br ? { g: c.br } : {}) }, ws);
+    if (att?.joined && c) this.leaveCar({ id: c.id, x: c.x, y: c.y, z: c.z, yaw: c.yaw, ...(c.br ? { g: c.br } : {}), ...(c.dm ? { dm: c.dm } : {}) }, ws);
   }
   /** remember where a car was left (the oldest forgotten past MAX_CARS) and tell the others.
    * Broken panes only ever accumulate: a shot report (s) never moves a car somebody left, nor
@@ -831,8 +991,10 @@ export class Island extends DurableObject<Env> {
     const old = this.cars.get(c.id);
     if (old) {
       const g = (old.g ?? 0) | (c.g ?? 0);
+      const dm = mergeDamage(cleanDamage(old.dm), cleanDamage(c.dm));   // damage only accumulates, a wreck stays burnt
       c = c.s && !old.s ? { ...old, ...(g ? { g } : {}) } : { ...c, ...(g ? { g } : {}) };
       if (!g) delete c.g;
+      if (dm) c.dm = encodeDamage(dm); else delete c.dm;
     }
     this.cars.delete(c.id);
     this.cars.set(c.id, c);

@@ -219,6 +219,24 @@ export function extraClips(model: THREE.Object3D): THREE.AnimationClip[] {
     { t: 0, pose: {} }, { t: 0.12, pose: jolt, hips: [0, 0, -0.05] }, { t: 0.45, pose: knees, hips: [0, -0.42, 0.05] },
     { t: 0.75, pose: tip, hips: [0, -0.62, 0.25] }, { t: 1.0, pose: down, hips: [0, -0.84, 0.3] }, { t: 1.4, pose: down, hips: [0, -0.84, 0.3] },
   ], 1.4));
+  // run over (runover.ts): scrubbed by the fall, not played — 0 standing, 1 flat. The bumper takes
+  // the legs, the body folds over it with the arms thrown up, then it sprawls on its back, one knee
+  // bent, head turned aside. Getting up is the same clip rewound.
+  const fold: Pose = {
+    Hips: [['x', -38]], ...arms(-150, -130, 30, 40), LeftForeArm: [['x', -35]], RightForeArm: [['x', -20]],
+    LeftUpLeg: [['x', 30]], RightUpLeg: [['x', 18]], LeftLeg: [['x', 45]], RightLeg: [['x', 60]],
+    LeftFoot: [['x', 30]], RightFoot: [['x', 25]], Spine02: [['x', -16]], Spine01: [['x', -8]], Head: [['x', -22]],
+  };
+  const sprawl: Pose = {
+    Hips: [['x', -86]], ...arms(-95, -55, 55, 70), LeftForeArm: [['x', -30]], RightForeArm: [['x', -65]],
+    LeftUpLeg: [['x', -18], ['z', 10]], RightUpLeg: [['x', -48], ['z', -14]], LeftLeg: [['x', 14]], RightLeg: [['x', 72]],
+    LeftFoot: [['x', 45]], RightFoot: [['x', 20]], Spine02: [['x', 5]], neck: [['x', 14]], Head: [['x', 10], ['y', -55]],
+  };
+  clips.push(buildClip(rest, 'knock', [
+    { t: 0, pose: {} }, { t: 0.18, pose: jolt, hips: [0, 0.02, -0.08] },
+    { t: 0.45, pose: fold, hips: [0, -0.18, 0.12] }, { t: 0.75, pose: sprawl, hips: [0, -0.72, 0.28] },
+    { t: 1.0, pose: sprawl, hips: [0, -0.84, 0.3] },
+  ], 1.0));
   // emotes (the Animator's setEmote): the left arm does the talking, so the right one is free of the pistol layer
   // wave: the left arm up beside the head, the forearm and hand swinging, then back to rest
   const waveUp = (swing: number): Pose => ({
@@ -365,7 +383,7 @@ export function extraClips(model: THREE.Object3D): THREE.AnimationClip[] {
     // over the chest; pressing is the reverse, arm extension only
     return lie(-92 + 132 * d, 30 + 8 * d, -10 - 78 * d);
   }), 2.0));
-  clips.push(...carClips(rest, A), ...bikeClips(rest, A));
+  clips.push(...carClips(rest, A), ...bikeClips(rest, A), ...supClips(rest, A));
   return clips;
 }
 
@@ -374,7 +392,10 @@ export function extraClips(model: THREE.Object3D): THREE.AnimationClip[] {
 export const CAR_CLIPS = { car_smash: 1.1, car_open: 0.9, car_enter: 1.3, car_sit: 1, car_close: 0.7, car_hotwire: 2.4, car_slide: 1.5,
   car_smash_r: 1.1, car_open_r: 0.9, car_enter_r: 1.3, car_sit_r: 1, car_close_r: 0.7,
   // two-wheelers (car/steal.ts): off the stand, on, the key, riding; a scooter's and a motorcycle's
-  bike_unstand: 1.3, scooter_mount: 1.3, scooter_key: 0.9, scooter_ride: 1, moto_mount: 1.3, moto_key: 0.9, moto_ride: 1 } as const;
+  bike_unstand: 1.3, scooter_mount: 1.3, scooter_key: 0.9, scooter_ride: 1, moto_mount: 1.3, moto_key: 0.9, moto_ride: 1,
+  // stand-up paddleboard at Spiaggia Guidi (sup.ts sets the time from the stroke phase;
+  // seated paddling and lying on the deck, no paddling, are the same phase clock)
+  sup_stand: 1, sup_sit: 1, sup_lie: 1 } as const;
 export type CarClip = keyof typeof CAR_CLIPS;
 /** the strike of the elbow on the window, s into car_smash */
 export const SMASH_AT = 0.45;
@@ -552,6 +573,65 @@ export function bikeClips(rest: Map<string, Rest>, A: number): THREE.AnimationCl
   return out;
 }
 
+/**
+ * Standing on a SUP board (sup.ts, Spiaggia Guidi): feet apart across the deck, knees soft,
+ * hips a little down, torso leaning into the stroke and recovering. The clip time is the
+ * stroke phase; sup.ts IKs both palms onto the paddle (top grip + shaft) every frame, so
+ * the arms here are only the starting shape the reach bends from, elbows pointing down.
+ */
+export function supClips(rest: Map<string, Rest>, A: number): THREE.AnimationClip[] {
+  const stand = (lean: number, twist: number): Pose => ({
+    Spine01: [['x', lean * 0.55], ['y', twist]], Spine02: [['x', lean], ['y', twist * 1.4]],
+    neck: [['x', -lean * 0.5]], Head: [['x', -lean * 0.35]],
+    LeftUpLeg: [['x', -13], ['z', 8]], RightUpLeg: [['x', -13], ['z', -8]],
+    LeftLeg: [['x', 20]], RightLeg: [['x', 20]],
+    LeftFoot: [['x', -8]], RightFoot: [['x', -8]],
+    LeftArm: [['z', -A + 18], ['x', -58]], RightArm: [['z', A - 18], ['x', -58]],
+    LeftForeArm: [['x', -34]], RightForeArm: [['x', -34]],
+    LeftHand: [['x', -10]], RightHand: [['x', -10]],
+  });
+  // seated on the deck, legs stretched forward along the board, paddling from the seat:
+  // hips down on the pad, torso leaning into the stroke like standing, hands IK'd to the paddle
+  const sit = (lean: number, twist: number): Pose => ({
+    Hips: [['x', -10]], Spine01: [['x', lean * 0.6], ['y', twist]], Spine02: [['x', lean], ['y', twist * 1.4]],
+    neck: [['x', -lean * 0.5]], Head: [['x', -lean * 0.35]],
+    LeftUpLeg: [['x', -82], ['z', 7]], RightUpLeg: [['x', -82], ['z', -7]],
+    LeftLeg: [['x', 10]], RightLeg: [['x', 10]],
+    LeftFoot: [['x', -18]], RightFoot: [['x', -18]],
+    LeftArm: [['z', -A + 18], ['x', -52]], RightArm: [['z', A - 18], ['x', -52]],
+    LeftForeArm: [['x', -34]], RightForeArm: [['x', -34]],
+    LeftHand: [['x', -10]], RightHand: [['x', -10]],
+  });
+  // lying on the back on the deck, sunbathing: back flat, legs stretched to the nose,
+  // hands behind the head; no paddling in this pose (sup.ts disables the stroke)
+  const lie: Pose = {
+    Hips: [['x', -88]], Spine01: [['x', -2]], Spine02: [['x', -2]],
+    neck: [['x', 8]], Head: [['x', 6]],
+    LeftUpLeg: [['x', 4], ['z', 5]], RightUpLeg: [['x', 4], ['z', -5]],
+    LeftLeg: [['x', 6]], RightLeg: [['x', 6]],
+    LeftFoot: [['x', 24]], RightFoot: [['x', 24]],
+    LeftArm: [['z', -A + 6], ['x', -148]], RightArm: [['z', A - 6], ['x', -148]],
+    LeftForeArm: [['x', -118]], RightForeArm: [['x', -118]],
+    LeftHand: [['x', -16]], RightHand: [['x', -16]],
+  };
+  return [buildClip(rest, 'sup_stand', [
+    { t: 0, pose: stand(15, 7), hips: [0, -0.075, 0] },
+    { t: 0.45, pose: stand(9, 2), hips: [0, -0.06, 0] },
+    { t: 0.78, pose: stand(5, -3), hips: [0, -0.045, 0] },
+    { t: 1, pose: stand(11, 4), hips: [0, -0.065, 0] },
+  ], CAR_CLIPS.sup_stand),
+  buildClip(rest, 'sup_sit', [
+    { t: 0, pose: sit(16, 7), hips: [0, -0.80, 0.10] },
+    { t: 0.45, pose: sit(10, 2), hips: [0, -0.80, 0.10] },
+    { t: 0.78, pose: sit(6, -3), hips: [0, -0.79, 0.10] },
+    { t: 1, pose: sit(12, 4), hips: [0, -0.80, 0.10] },
+  ], CAR_CLIPS.sup_sit),
+  buildClip(rest, 'sup_lie', [
+    { t: 0, pose: lie, hips: [0, -0.84, 0.06] },
+    { t: 1, pose: lie, hips: [0, -0.84, 0.06] },
+  ], CAR_CLIPS.sup_lie)];
+}
+
 /** a pose's mirror image across the body's middle (x -> -x): left and right swapped, the turns about y and z
  * reversed (the rig's rest pose is symmetric) */
 export function mirrorPose(p: Pose): Pose {
@@ -715,6 +795,8 @@ export class Animator {
   /** in or at a car: the car clip and its time (s) instead of the clips of walking; the hands put on the steering wheel,
    * the handle or the door (reach), the fingers closed round it (grip 0..1 each hand) */
   car: { clip: string; t: number } | null = null;
+  /** run over (runover.ts): how far into the fall the body is, 0 standing .. 1 flat; scrubbed */
+  knock = 0;
   hands: CarHands | null = null;
   /** the emote being struck, if any (read by the game, e.g. to hide the pistol while it lasts) */
   emote: { id: EmoteId; seq: number } | null = null;
@@ -849,6 +931,11 @@ export class Animator {
       a.time = THREE.MathUtils.clamp(car.t, 0, a.getClip().duration - 1e-3);
     } else if (c.dead) {
       target.die = 1;
+    } else if (this.knock > 0 && this.acts.has('knock')) {
+      target.knock = 1;
+      const a = this.acts.get('knock')!;
+      a.timeScale = 0;
+      a.time = Math.min(this.knock, 1) * (a.getClip().duration - 1e-3);
     } else if (emoting) {
       target[emoting] = 1;                     // over idle and the landing crouch, under the car and death
     } else if (mode === Mode.Ground) {
@@ -875,7 +962,7 @@ export class Animator {
     target.idle = (target.idle ?? 0) + missing;
     const k = Math.min(1, dt * (car || emoting ? 14 : 9));
     for (const [name, a] of this.acts) {
-      const cur = this.w.get(name)! + ((target[name] ?? 0) - this.w.get(name)!) * (name === 'land' || name === 'die' ? 1 : k);
+      const cur = this.w.get(name)! + ((target[name] ?? 0) - this.w.get(name)!) * (name === 'land' || name === 'die' || name === 'knock' ? 1 : k);
       this.w.set(name, cur);
       a.setEffectiveWeight(cur);
     }

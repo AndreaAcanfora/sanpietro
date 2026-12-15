@@ -100,16 +100,18 @@ export class Npcs {
 }
 
 import { EMOTES } from './anims';
-import { MuseBrain, NPC_PERSONAS, type MuseCommand, type NpcPersona, type NpcVehicle } from './musenpc';
+import { MuseBrain, NPC_BARS, NPC_PERSONAS, npcSkidK, type MuseCommand, type NpcPersona, type NpcVehicle } from './musenpc';
+import { CarFx } from './car/effects';
 import { carClass, makeModel, STILL, type VehicleModel } from './car/model';
 import { seatRoot } from './car/steal';
 import type { CarSpec } from './car/physics';
 import { Gozzo } from './boat';
 import { loadTourHelicopter } from './helicopter';
-import { MUZZLE, pistol } from './weapon';
+import { MUZZLE, pistol, Smg, SMG_MUZZLE } from './weapon';
 import { NavGraph, type NavData } from './nav';
 import { loadJSON } from './world';
 import { carShot, type CarShot } from './car/glass';
+import { shotDamage, zoneAt } from './car/damage';
 
 /** the foot road graph, loaded once for every companion's pathfinding (nav.ts) */
 let navGraph: NavGraph | null = null, navLoading = false;
@@ -145,6 +147,27 @@ export function npcSeatRoot(vehicle: 'car' | 'scooter', spec: CarSpec | undefine
 }
 
 /**
+ * Where her ride's model stands under her root, and which way it faces. Her root is not
+ * rotated (only her body model is, by her heading), so the vehicle's yaw is its world
+ * heading itself — every vehicle model faces its nose along (-sin yaw, -cos yaw) at
+ * rotation.y = yaw (car/model.ts, boat.ts, helicopter.ts). Passing the heading relative
+ * to her body instead left the model facing north the whole ride (seated, body and
+ * vehicle headings coincide, so the relative yaw was 0) while she faced the way she
+ * travelled: the scooter's front pointed backwards under her, and the car, boat and
+ * helicopter only looked right while travelling north.
+ */
+export function npcRidePose(b: { x: number; z: number; vehicleX: number; vehicleZ: number; vehicleHeading: number }):
+  { dx: number; dz: number; yaw: number } {
+  return { dx: b.vehicleX - b.x, dz: b.vehicleZ - b.z, yaw: b.vehicleHeading };
+}
+
+/** how far the wheels roll in dt at this speed, as a player's do (players.ts spinF):
+ * the rolling angle is the distance over the tyre radius, forwards positive */
+export function npcWheelSpin(speed: number, dt: number, wheelRadius: number): number {
+  return speed * dt / Math.max(0.2, wheelRadius);
+}
+
+/**
  * Muse, the free mixed NPC (musenpc.ts): a scripted body that strolls the lungomare while
  * somebody is online and obeys Italian chat commands at once; messages it cannot parse go
  * to the server inbox, where Andrea's own Muse reads and answers them (no paid API).
@@ -160,9 +183,15 @@ export class MuseNpc {
   /** her ride (musenpc.ts trips): a real scooter/car model or a gozzo, loaded on first use */
   private rides = new Map<NpcVehicle, { root: THREE.Object3D; model?: VehicleModel; boat?: Gozzo; rotor?: THREE.Group }>();
   private spin = 0;
+  /** skid marks / tyre smoke, the player's own system (car/effects.ts); its group lives
+   * in the scene (world marks), not under her moving root */
+  private fx = new CarFx();
   /** her hips in the model standing (characters.ts), for seating her in/on a vehicle */
   private hips: [number, number, number] = [0, 0.95, 0];
   private gun = pistol();
+  /** her mitra (aggro.ts): the submachine gun, out only while retaliating on a shooter */
+  private smg = new Smg();
+  private wasMitra = false;
   private recoilT = 0;
   constructor(private groundAt: (x: number, z: number) => number, readonly persona: NpcPersona = NPC_PERSONAS[0],
     private collide?: (x: number, z: number, px: number, pz: number) => [number, number]) {
@@ -190,14 +219,18 @@ export class MuseNpc {
       this.anim = new Animator(new THREE.AnimationMixer(this.model), t);
       // her pistol, in the right hand like the other players' (players.ts): out only while hunting
       const hand = this.model.getObjectByName('RightHand');
-      if (hand && t.grip) { this.gun.matrixAutoUpdate = false; this.gun.matrix.copy(t.grip); hand.add(this.gun); }
+      if (hand && t.grip) {
+        this.gun.matrixAutoUpdate = false; this.gun.matrix.copy(t.grip); hand.add(this.gun);
+        this.smg.group.matrixAutoUpdate = false; this.smg.group.matrix.copy(t.grip); hand.add(this.smg.group);
+      }
       this.gun.visible = false;
+      this.smg.group.visible = false;
     }).catch((e) => console.warn('npc', persona.id, e));
     this.place();
   }
   get spot() {
     const y = this.brain.seated && this.brain.vehicle === 'boat' ? 1.02
-      : this.groundAt(this.brain.x, this.brain.z) + this.brain.alt;
+      : this.groundAt(this.brain.x, this.brain.z) + this.brain.alt + this.brain.hop;
     return { x: this.brain.x, y, z: this.brain.z, heading: this.brain.heading };
   }
   command(cmd: MuseCommand, me: { x: number; z: number }) { this.brain.command(cmd, me); this.place(); }
@@ -213,20 +246,29 @@ export class MuseNpc {
     }
     return { x: s.x, y: b.seated ? s.y - 0.45 : s.y, z: s.z };
   }
-  /** a shot at her car while she drives it: glass breaks, body stops it */
-  shootCar(o: readonly number[], d: readonly number[], maxT: number): (CarShot & { breakIt(): void }) | null {
+  /** her car exploded (main.ts: the blast, and she was in it or near it) */
+  onExplode?: (at: { x: number; y: number; z: number }, inside: boolean) => void;
+  /** a shot at her car while she drives it: glass breaks, the body bends and loses health */
+  shootCar(o: readonly number[], d: readonly number[], maxT: number): (CarShot & { breakIt(remote?: boolean, weapon?: string): void }) | null {
     const b = this.brain, m = this.rides.get('car')?.model;
     if (!b.vehicle || b.vehicle !== 'car' || !m) return null;
     const hit = carShot(m.spec, { x: b.vehicleX, y: this.groundAt(b.vehicleX, b.vehicleZ), z: b.vehicleZ, yaw: b.vehicleHeading }, o, d, maxT, m.glassMask);
     if (!hit) return null;
     const pane = hit.pane, local = hit.local;
-    return { ...hit, breakIt: () => { if (pane) m.breakGlass(pane, local); } };
+    return { ...hit, breakIt: (_remote = false, weapon = 'pistol') => {
+      if (pane) m.breakGlass(pane, local);
+      else m.hurt(zoneAt(local, m.spec), shotDamage(zoneAt(local, m.spec), weapon));
+    } };
   }
-  /** she fires: recoil, and where the muzzle is (the flash/tracer start there, main.ts) */
+  /** she fires: recoil, and where the muzzle is (the flash/tracer start there, main.ts);
+   * with the mitra out, its muzzle, and the arms kick as the Animator's do */
   muzzle(): THREE.Vector3 {
-    this.recoilT = 0.18;
+    this.recoilT = this.brain.mitra ? 0.1 : 0.18;
+    this.anim?.fire();
     this.root.updateMatrixWorld(true);
-    return MUZZLE.clone().applyMatrix4(this.gun.matrixWorld);
+    return this.brain.mitra
+      ? SMG_MUZZLE.clone().applyMatrix4(this.smg.group.matrixWorld)
+      : MUZZLE.clone().applyMatrix4(this.gun.matrixWorld);
   }
   get armed() { return this.brain.mode === 'hunt' && !this.brain.dead; }
   private ride(kind: NpcVehicle) {
@@ -249,11 +291,11 @@ export class MuseNpc {
     }
     return r;
   }
-  private place() {
+  private place(dt = 0) {
     const s = this.spot, b = this.brain;
-    this.root.position.set(s.x, s.y, s.z);
+    this.root.position.set(s.x, s.y + (b.knock.active ? b.knock.h : 0), s.z);
     if (this.model) {
-      this.model.rotation.y = b.heading + Math.PI;
+      this.model.rotation.set(0, b.heading + Math.PI, b.knock.active && !b.dead ? b.knock.roll : 0, 'YXZ');
       // seated: on the scooter saddle / car seat / at the gozzo helm, not standing through it
       const seat: [number, number, number] = !b.seated ? [0, 0, 0]
         : b.vehicle === 'boat' ? [0.75, 0.35, 0.55]
@@ -266,36 +308,74 @@ export class MuseNpc {
     if (b.vehicle) {
       const r = this.ride(b.vehicle);
       r.root.visible = true;
-      const dx = b.vehicleX - b.x, dz = b.vehicleZ - b.z, rel = b.vehicleHeading - b.heading;
+      const { dx, dz, yaw } = npcRidePose(b);
       if (b.vehicle === 'helicopter') {
         r.root.position.set(dx, this.groundAt(b.vehicleX, b.vehicleZ) + b.vehicleAlt - s.y, dz);
-        r.root.rotation.y = rel;
+        r.root.rotation.y = yaw;
         if (r.rotor) r.rotor.rotation.y -= 0.9 * Math.max(0.15, b.rotor);
       } else if (r.boat) {
         r.boat.group.position.set(dx, -s.y, dz);
-        r.boat.group.rotation.y = rel;
+        r.boat.group.rotation.y = yaw;
         if (r.boat.wake) (r.boat.wake.material as THREE.MeshBasicMaterial).opacity = Math.min(0.5, b.speed * 0.12);
         if (r.boat.wheel) r.boat.wheel.rotation.z += b.speed * 0.01;
       } else if (r.model) {
-        this.spin += b.speed * 0.016 / Math.max(0.2, r.model.spec.wheel_radius);
-        r.model.place(dx, this.groundAt(b.vehicleX, b.vehicleZ) - s.y, dz, rel);
+        // wheels rolling at the road speed and steering with her input, brake lights
+        // under braking: exactly as a player's car is drawn (car/drive.ts)
+        this.spin += npcWheelSpin(b.speed, dt, r.model.spec.wheel_radius);
+        r.model.place(dx, this.groundAt(b.vehicleX, b.vehicleZ) - s.y, dz, yaw);
         const steer = b.seated ? b.vehicleSteer : 0;
-        r.model.look({ ...STILL, spinF: this.spin, spinR: this.spin, steer, wheel: steer * 2.4, stand: b.seated ? 0 : 1, lean: b.seated ? 0 : 1 });
+        r.model.look({ ...STILL, brake: b.seated && b.vehicleBrake > 0.08, spinF: this.spin, spinR: this.spin, steer, wheel: steer * 2.4, stand: b.seated ? 0 : 1, lean: b.seated ? 0 : 1 });
+        this.skidMarks(r.model.spec);
       }
     }
+  }
+  /** hard braking leaves rubber on the road, as a player's does (car/drive.ts effects):
+   * a mark under each tyre while she slams the brakes, none for gentle slowing */
+  private skidMarks(spec: CarSpec) {
+    const b = this.brain;
+    if (this.root.parent && this.fx.group.parent !== this.root.parent) this.root.parent.add(this.fx.group);
+    const k = b.seated ? npcSkidK(b.vehicleDecel, b.speed) : 0;
+    if (k <= 0) { for (let i = 0; i < 4; i++) this.fx.lift(i); return; }
+    const yaw = b.vehicleHeading;
+    const side = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));   // the vehicle's right
+    const frontZ = -(spec.L / 2 - spec.front_overhang), rearZ = frontZ + spec.wheelbase;
+    const wheels: [number, number][] = spec.bike
+      ? [[0, frontZ], [0, rearZ]]
+      : [[-spec.track / 2, frontZ], [spec.track / 2, frontZ], [-spec.track / 2, rearZ], [spec.track / 2, rearZ]];
+    wheels.forEach(([lx, lz], i) => {
+      const x = b.vehicleX + Math.cos(yaw) * lx + Math.sin(yaw) * lz;
+      const z = b.vehicleZ - Math.sin(yaw) * lx + Math.cos(yaw) * lz;
+      // a hand above the terrain height: hero paving/decks sit a little over it, and a
+      // mark under the slab would never be seen (the player's marks use the deck top)
+      const y = this.groundAt(x, z) + 0.1;
+      this.fx.mark(i, new THREE.Vector3(x, y, z), side, k);
+      if (i >= wheels.length - 2 && Math.random() < 0.5)   // a wisp off the rear tyres
+        this.fx.puff(new THREE.Vector3(x, y + 0.2, z), new THREE.Vector3(0, 0.4, 0), 0.55, 2.4, 0xdedede, 0.22 * k);
+    });
   }
   update(dt: number, px: number, pz: number, active: boolean, prey: { x: number; z: number } | null = null) {
     this.root.visible = active;
     if (!active) return;
     this.brain.step(Math.min(dt, 0.1), { x: px, z: pz }, prey, this.collide, routeFoot, routeCar);
-    this.place();
+    const carModel = this.rides.get('car')?.model;
+    if (carModel && carModel.tickDamage(dt) === 'explode')
+      this.onExplode?.({ x: this.brain.vehicleX, y: this.groundAt(this.brain.vehicleX, this.brain.vehicleZ), z: this.brain.vehicleZ },
+        this.brain.seated && this.brain.vehicle === 'car');
+    this.place(Math.min(dt, 0.1));
+    this.fx.update(dt);
     if (Math.round(this.barDrawn) !== Math.round(this.brain.hp)) { drawHealthBar(this.bar, this.brain.hp); this.barDrawn = this.brain.hp; }
     const d = Math.hypot(this.brain.x - px, this.brain.z - pz);
     if (d < 220 && this.anim) {
-      this.anim.setEmote(this.brain.emote ? EMOTES[this.brain.emote === 'sit' ? 'sitGround' : this.brain.emote] : null, this.brain.emoteSeq);
+      this.anim.setEmote(this.brain.sitting ? EMOTES.sit : this.brain.emote ? EMOTES[this.brain.emote === 'sit' ? 'sitGround' : this.brain.emote] : null, this.brain.sitting ? 10000 + this.brain.barSeq * 2 + (this.brain.barPhase === 'sit' ? 1 : 0) : this.brain.emoteSeq);
       this.recoilT = Math.max(0, this.recoilT - dt);
-      this.gun.visible = this.armed;
-      Object.assign(this.anim.combat, { gun: this.armed, aim: this.armed ? 1 : 0, pitch: this.recoilT > 0 ? 0.12 : 0, dead: this.brain.dead });
+      const mitra = this.armed && this.brain.mitra;
+      if (mitra && !this.wasMitra) this.smg.equip();   // drawn: the stock slides out
+      this.wasMitra = mitra;
+      this.gun.visible = this.armed && !mitra;
+      this.smg.group.visible = mitra;
+      this.smg.update(dt);
+      Object.assign(this.anim.combat, { gun: this.armed, aim: this.armed ? 1 : 0, pitch: this.recoilT > 0 ? (mitra ? 0.06 : 0.12) : 0, dead: this.brain.dead });
+      this.anim.knock = this.brain.dead ? 0 : this.brain.knock.pose;
       this.anim.car = (this.brain.mode === 'passenger' && this.brain.speed < 0.5) ? { clip: 'car_sit', t: 0.15 } : this.brain.seated && this.brain.vehicle !== 'boat'
         ? { clip: this.brain.vehicle === 'scooter' ? 'scooter_ride' : 'car_sit', t: this.brain.speed > 0.5 ? 1 : 0.15 } : null;
       // hands on the steering wheel / handlebar grips, as the players' (players.ts)
@@ -305,8 +385,39 @@ export class MuseNpc {
         const wheel = this.brain.vehicleSteer * 2.4;
         this.anim.hands = { left: rideModel.hold('wheel', 'l', wheel), right: rideModel.hold('wheel', 'r', wheel), wl: 1, wr: 1 };
         this.anim.grip = { l: 1, r: 1 };
+      } else if (mitra) {
+        // two hands on the mitra: the right on the grip (the aim pose), the left under
+        // the fore-end, palm up to it, thumb along the barrel (the reach in anims.ts)
+        this.root.updateMatrixWorld(true);
+        const m = this.smg.group.matrixWorld;
+        const at = new THREE.Vector3(0, -0.015, 0.235).applyMatrix4(m);
+        const palm = new THREE.Vector3(0, 1, 0).transformDirection(m);
+        const thumb = new THREE.Vector3(0, 0, 1).transformDirection(m);
+        this.anim.hands = { left: { wrist: at, bar: { at, palm, thumb, radius: 0.028 }, pole: new THREE.Vector3(0, -1, 0) }, wl: 1, wr: 0 };
+        this.anim.grip = { l: 1, r: 0 };
       } else { this.anim.hands = null; this.anim.grip = { l: 0, r: 0 }; }
-      this.anim.update(dt, this.brain.seated ? 0 : this.brain.speed, this.brain.alt > 0.5 ? Mode.Air : Mode.Ground, this.brain.fly ? 1 : 0);
+      this.anim.update(dt, this.brain.seated || this.brain.sitting ? 0 : this.brain.speed, this.brain.alt > 0.5 || this.brain.hop > 0.05 ? Mode.Air : Mode.Ground, this.brain.fly ? 1 : 0);
     }
   }
+}
+
+/** bar outings in pairs: now and then two companions who are just strolling go and
+ * sit at one venue's fixed table (NPC_BARS), then stroll again. One outing at a
+ * time, venues in turn, so the fixed chairs are never double-booked. */
+let barTimer = 75, barTurn = 0;
+export function updateBarOutings(companions: MuseNpc[], dt: number, active: boolean) {
+  if (!active) return;
+  if (companions.some((c) => c.brain.mode === 'bar')) return;
+  barTimer -= dt;
+  if (barTimer > 0) return;
+  barTimer = 170;
+  const free = companions.filter((c) => !c.brain.dead && c.brain.mode === 'wander' && !c.brain.vehicle);
+  if (free.length < 2) return;
+  const venue = NPC_BARS[barTurn++ % NPC_BARS.length];
+  startBarPair(free[0], free[1], venue);
+}
+/** send these two to sit opposite each other at the venue's fixed table */
+export function startBarPair(a: MuseNpc, b: MuseNpc, venue = NPC_BARS[0]) {
+  a.brain.startBar(venue, 0, b.persona.id);
+  b.brain.startBar(venue, 1, a.persona.id);
 }

@@ -64,6 +64,9 @@ export class Character {
   aiming = false;
   alert = 0;
   dead = false;
+  /** run over (runover.ts, main.ts sets it): the fall's pose 0..1 and the body's roll while it tumbles */
+  knockPose = 0;
+  knockRoll = 0;
   armed = true;
   /** at or in a car (car/drive.ts): where the model is (its root's world matrix), the car clip and its time, the hands
    * on the controls; the camera is the car's. head: false hides the head (the view from the driver's eyes) */
@@ -147,6 +150,7 @@ export class Character {
     else this.lean.update(dt, vx, vz, this.heading, onFeet && p.mode === Mode.Ground && !this.dead && !emoting);
     // walk, run, jump, swim...: blended by what the player does (anims.ts), the pistol over it
     const a = this.anim!;
+    a.knock = this.dead ? 0 : this.knockPose;
     Object.assign(a.combat, { gun: armed, aim: stance ? 1 : 0, pitch: p.pitch, dead: this.dead, ...turn });
     // the head towards the view, seen from behind (in first person the head is the camera)
     a.look.yaw = Math.atan2(Math.sin(p.yaw - this.heading), Math.cos(p.yaw - this.heading));
@@ -160,7 +164,7 @@ export class Character {
     const feet = p.pos.y - EYE;
     this.root.position.set(p.pos.x, feet + a.lift, p.pos.z);
     // glTF models face +z; tilted when diving, leaning with the body's weight (forwards: about +x; to its left, +x: -z)
-    this.root.rotation.set(a.pitch + this.lean.pitch, this.heading + Math.PI, -this.lean.roll, 'YXZ');
+    this.root.rotation.set(a.pitch + this.lean.pitch, this.heading + Math.PI, -this.lean.roll + this.knockRoll, 'YXZ');
 
     // aimed: the camera comes in over the right shoulder and zooms (in first person too); dead: it backs off
     const aimed = stance && this.aiming;
@@ -197,7 +201,7 @@ export class Character {
     const pitch = THREE.MathUtils.clamp(p.pitch, this.indoor ? -0.7 : -1.1, aimed ? 0.9 : this.indoor ? 0.4 : 0.55);
     const yaw = p.yaw;
     const seated = this.anim?.emote?.id === 3 || this.anim?.emote?.id === 5;
-    const tgt = new THREE.Vector3(p.pos.x, feet + (this.dead ? 0.5 : seated ? 1.15 : 1.55), p.pos.z);
+    const tgt = new THREE.Vector3(p.pos.x, feet + (this.dead || this.knockPose > 0.5 ? 0.5 : seated ? 1.15 : 1.55), p.pos.z);
     const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
     const back = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
     const cam = tgt.clone().addScaledVector(back, this.camDist).addScaledVector(right, this.shoulder);

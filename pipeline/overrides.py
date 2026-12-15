@@ -395,7 +395,7 @@ GENERATED_MODELS = {"fontana_piazza", "faro_capo_sandalo", "via_solferino_palazz
                     "via_caprera_51a_interno", "via_porcile_arredi",
                     "le_colonne", "cineteatro_cavallera", "pizzeria_partenope", "bar_napoleone_palazzo",
                     "hotel_riviera", "istituto_nautico", "bar_garibaldi_sud", "mura_porta_leone",
-                    "mura_porta_leone_sudovest", "mura_porta_leone_sud"}   # built from code/photos at publish time
+                    "mura_porta_leone_sudovest", "mura_porta_leone_sud", "scuola_pagani"}   # built from code/photos at publish time
 
 
 def build_generated_models() -> None:
@@ -482,6 +482,13 @@ def build_generated_models() -> None:
     porta = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(porta)
     porta.build_glbs()
+    # the red school below the old town and its refectory (assets/src/scuola_pagani.py writes model.glb and
+    # model.json)
+    scuola_src = MODELS.parent / "src" / "scuola_pagani.py"
+    spec = importlib.util.spec_from_file_location("scuola_pagani", scuola_src)
+    scuola = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(scuola)
+    scuola.main()
 
 
 def validate_parking(o: dict) -> list[str]:

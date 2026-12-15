@@ -63,9 +63,12 @@ export interface GunplayDeps {
   npcs?: { targets(): (Target & { id: string; name: string })[]; hit(id: string, dmg: number, part?: Part): boolean };
   /** cars a shot can meet (parked, other players', NPCs'): glass breaks, the body stops the
    * shot, an occupant behind the glass is hit through it */
-  cars?: { shoot(o: readonly number[], d: readonly number[], maxT: number): (CarShot & { breakIt(remote?: boolean): void }) | null };
+  cars?: { shoot(o: readonly number[], d: readonly number[], maxT: number): (CarShot & { breakIt(remote?: boolean, weapon?: string): void }) | null };
   /** a pane just shattered at this point, the shot along dir: shards and the glass sound */
   onGlass?: (at: THREE.Vector3, dir: THREE.Vector3) => void;
+  /** our shot, muzzle to where it stopped, and the companion it hit if any: a companion
+   * shot at (hit, or missed by a whisker) retaliates with her mitra (aggro.ts, main.ts) */
+  onShot?: (o: [number, number, number], e: [number, number, number], npcHitId?: string) => void;
   /** the server, when there is one */
   net?: {
     id: string;
@@ -296,10 +299,10 @@ export class Gunplay {
     const car = this.d.cars?.shoot([start.x, start.y, start.z], [dir.x, dir.y, dir.z], w.t);
     let glassAt: THREE.Vector3 | undefined;
     if (car && car.t < t + (car.pane && (hit || npcHit) ? 0.35 : 0)) {
-      if (car.pane) { car.breakIt(); glassAt = start.clone().addScaledVector(dir, car.t); }
-      else { t = car.t; hit = undefined; npcHit = undefined; }
-    } else if (car?.pane && !hit && !npcHit && car.t <= t) {
-      car.breakIt(); glassAt = start.clone().addScaledVector(dir, car.t); t = car.t;
+      if (car.pane) { car.breakIt(false, this.gun.weapon); glassAt = start.clone().addScaledVector(dir, car.t); }
+      else { car.breakIt(false, this.gun.weapon); t = car.t; hit = undefined; npcHit = undefined; }   // the body bends there
+    } else if (car && !hit && !npcHit && car.t <= t) {
+      car.breakIt(false, this.gun.weapon); if (car.pane) glassAt = start.clone().addScaledVector(dir, car.t); t = car.t;
     }
     const end = start.clone().addScaledVector(dir, t);
     const muzzle = new THREE.Vector3();
@@ -309,6 +312,7 @@ export class Gunplay {
     if (w.what === 'water' && !hit) fx.puff(end, 0xe8f4ff, 0.6);
     const r3 = (v: THREE.Vector3): [number, number, number] => [+v.x.toFixed(2), +v.y.toFixed(2), +v.z.toFixed(2)];
     this.d.net?.shot(r3(muzzle), r3(end), hit, this.gun.weapon);
+    this.d.onShot?.(r3(muzzle), r3(end), npcHit?.id);
     if (hit) { this.hitT = 0.25; this.ui.hit.classList.toggle('head', hit.part === 'head'); audio.click('hit', Math.min(0.2, t / 343)); }
     if (npcHit && this.d.npcs) {
       this.hitT = 0.25; this.ui.hit.classList.toggle('head', npcHit.part === 'head'); audio.click('hit', Math.min(0.2, t / 343));
@@ -331,9 +335,11 @@ export class Gunplay {
   onKill(id: string, by: string, part: string) {
     const me = this.d.net?.id;
     const name = (x: string) => (x === me ? 'tu' : this.d.others.name(x) ?? '?');
-    this.feed(`${by === me ? 'Hai' : name(by) + ' ha'} eliminato ${id === me ? 'te' : name(id)}${part === 'head' ? ' · alla testa' : ''}`, by === me || id === me);
+    this.feed(part === 'car'
+      ? `${by === me ? 'Hai' : name(by) + ' ha'} investito ${id === me ? 'te' : name(id)}`
+      : `${by === me ? 'Hai' : name(by) + ' ha'} eliminato ${id === me ? 'te' : name(id)}${part === 'head' ? ' · alla testa' : ''}`, by === me || id === me);
     if (by === me) { this.kills++; this.hitT = 0.5; this.ui.hit.classList.add('kill'); }
-    if (id === me) this.die(name(by));
+    if (id === me) this.die(name(by), part === 'car');
   }
   onSpawn(id: string, i: number) { if (id === this.d.net?.id) this.bornAt(i); }
   /** Lisanna's shot at the player who told her "uccidimi": applied at once on this client
@@ -351,13 +357,26 @@ export class Gunplay {
     return this.hp;
   }
 
-  private die(by: string) {
+  /** run over (runover.ts): the damage at once on this client, as npcHit; the server's hp/kill
+   * messages confirm the same numbers. The fall itself is main.ts (the Knockdown). */
+  runOverHit(dmg: number, by: string): number {
+    if (this.dead || this.peaceful) return this.hp;
+    this.hp = Math.max(0, this.hp - dmg);
+    this.hurtT = 0.6; this.sinceHurt = 0; this.d.character.animator?.hit();
+    if (this.hp <= 0) {
+      this.die(by, true);
+      setTimeout(() => { if (this.dead) this.bornAt(3); }, 6500);   // an old server never respawns us
+    }
+    return this.hp;
+  }
+
+  private die(by: string, runOver = false) {
     if (this.dead) return;
     this.dead = true; this.hp = 0; this.sinceHurt = Infinity; this.deadT = 0; this.askedT = 0; this.deaths++;
     this.aimHeld = false; this.mouseHeld = false;
     this.d.player.frozen = true;
     this.ui.dead.hidden = false;
-    this.ui.deadBy.textContent = `Ti ha colpito ${by}`;
+    this.ui.deadBy.textContent = runOver ? `Ti ha investito ${by}` : `Ti ha colpito ${by}`;
   }
 
   /** born (again) at SPAWNS[i], a metre or two from the point so two players do not stand in each other */

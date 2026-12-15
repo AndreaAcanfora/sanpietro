@@ -110,13 +110,15 @@ function stampedManifest(): Plugin {
 }
 
 function versionFile(): Plugin {
-  let outDir = '';
+  let outDir = ''; let configRoot = '';
   return {
     name: 'version-file',
     apply: 'build',
-    configResolved(config) { outDir = resolve(config.root, config.build.outDir); },
+    configResolved(config) { outDir = resolve(config.root, config.build.outDir); configRoot = config.root; },
     closeBundle() {
-      writeFileSync(resolve(outDir, 'version.json'), JSON.stringify({ build: BUILD_ID }) + '\n');
+      let notes: string[] = [];
+      try { notes = (JSON.parse(readFileSync(resolve(configRoot, 'whatsnew.json'), 'utf8')) as { notes?: string[] }).notes ?? []; } catch { /* no notes */ }
+      writeFileSync(resolve(outDir, 'version.json'), JSON.stringify({ build: BUILD_ID, notes }) + '\n');
     },
   };
 }
