@@ -30,6 +30,7 @@ import { RemotePlayers } from './players';
 import { MuseNpc, Npcs, startBarPair, updateBarOutings } from './npc';
 import { addressedToNpc, MUSE_PLACES, museReply, norm, NPC_BARS, NPC_PERSONAS, NpcThinking, parseMuseCommand, type MuseCommand } from './musenpc';
 import { loadRaceCar, RaceMission } from './mission';
+import { ZombieMode } from './zombies/mode';
 import { FlyMission } from './flymission';
 import { bugPanel } from './bugreport';
 import { Chat } from './chat';
@@ -107,6 +108,7 @@ async function main() {
   let editorRef: Editor | undefined;
   let chat: Chat | undefined;
   let raceRef: RaceMission | undefined;
+  let zombieRef: ZombieMode | undefined;
   let flyRef: FlyMission | undefined;
   const serverSay = (msg: string) => { startScreen.status(msg); chat?.add(msg); };
   const chooseRoom = (room: string | null) => {
@@ -567,7 +569,7 @@ async function main() {
     if (document.pointerLockElement && editorRef?.inventoryOpen) editorRef.closeInventory(false);
     // the chat releases the pointer to let the player type, and Paolino's panel to click a
     // race: neither is a pause, and the pause card would cover the field / the races
-    pause.hidden = !entered || !!document.pointerLockElement || !menu.hidden || !!chat?.open || !!raceRef?.dialogOpen || !!flyRef?.dialogOpen || !!editorRef?.inventoryOpen;
+    pause.hidden = !entered || !!document.pointerLockElement || !menu.hidden || !!chat?.open || !!raceRef?.dialogOpen || !!flyRef?.dialogOpen || !!zombieRef?.dialogOpen || !!editorRef?.inventoryOpen;
     // Escape in a race lands on the Gara tab: its actions used to be HUD icons the locked
     // pointer could never click, and this card hid them anyway
     if (!pause.hidden) { if (raceRef?.active || flyRef?.active) pauseMenu.show('race'); renderPause(); }
@@ -899,8 +901,12 @@ async function main() {
   const gunplay = new Gunplay({
     player, character, camera, world: terrain, fx: shotFx, audio: gunAudio, others, touch,
     npcs: {
-      targets: () => companions.filter((c) => !c.brain.dead).map((c) => ({ id: c.persona.id, name: c.persona.name, ...c.targetPos() })),
-      hit: (id, dmg) => { const c = npcById(id); const died = c.brain.hurt(dmg); if (died) chat?.add('A terra… rinasco tra poco.', c.persona.name); return died; },
+      targets: () => [...companions.filter((c) => !c.brain.dead).map((c) => ({ id: c.persona.id, name: c.persona.name, ...c.targetPos() })),
+        ...(zombieRef?.targets() ?? [])],
+      hit: (id, dmg, part) => {
+        if (id.startsWith('z:')) return zombieRef?.hit(id, dmg, part) ?? false;     // the horde (zombies/mode.ts)
+        const c = npcById(id); const died = c.brain.hurt(dmg); if (died) chat?.add('A terra… rinasco tra poco.', c.persona.name); return died;
+      },
     },
     cars: { shoot: (o, d, maxT) => [fleet.shoot(o, d, maxT), others.shootCar(o, d, maxT),
       ...companions.map((c) => c.shootCar(o, d, maxT))].filter(Boolean).sort((a, b) => a!.t - b!.t)[0] ?? null },
@@ -1133,7 +1139,24 @@ async function main() {
   });
   flyRef = flyMission;
   // here E talks to Paolino; the editor keeps E everywhere else
-  editor.canToggle = () => !race.dialogOpen && !race.nearPaolino && !flyMission.dialogOpen;
+  editor.canToggle = () => !race.dialogOpen && !race.nearPaolino && !flyMission.dialogOpen && !zombieRef?.dialogOpen && !zombieRef?.ownsE;
+  // the zombie horde: Agente Sanna by Piazza Carlo Emanuele starts it (zombies/mode.ts)
+  const zombies = new ZombieMode({
+    scene,
+    heightAt: (x, z) => terrain.heightAt(x, z),
+    wall: (x, z) => !!terrain.colliders.push(x, z, terrain.heightAt(x, z), 0.75),
+    player,
+    gun: { get dead() { return gunplay.dead; }, get hp() { return gunplay.hp; }, bite: (dmg) => { gunplay.npcHit(dmg, 'uno zombie'); } },
+    touch,
+    lite: touch,
+    canTalk: () => entered && pause.hidden && menu.hidden && !chat?.open && !editor.inventoryOpen,
+    onPanelChange: (open, backToGame = true) => {
+      if (open) { pause.hidden = true; if (editor.active) editor.toggle(false); return; }
+      if (backToGame && entered && !touch)
+        void lock().then((ok) => { if (!ok && !chat?.open && menu.hidden && !raceRef?.dialogOpen) pause.hidden = false; });
+    },
+  });
+  zombieRef = zombies;
   // the object inventory (N in edit mode) frees the pointer to click a tile: no pause over
   // it, and closing it back into the game locks the pointer again (pause card if refused)
   editor.onInventoryChange = (open) => {
@@ -1787,6 +1810,7 @@ async function main() {
     { const v = (topCam ?? camera).position; islandLamps.update(v.x, v.y, v.z); }   // by distance (daynight.ts pickLamps)
     others.update(dt, player.pos.x, player.pos.z);
     npcs.update(dt, player.pos.x, player.pos.z);
+    zombieRef?.update(dt);
     updateBarOutings(companions, dt, entered);
     for (const c of companions) {
       const prey = c.brain.mode === 'hunt' ? preyOf(c) : null;
@@ -2017,7 +2041,7 @@ async function main() {
     readyToEnter();
   }
   frame();
-  (window as unknown as { __game: unknown }).__game = { post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, warmup, fleet, drive: driving, boatDrive, gozzo, editor, drivable, gamepads, navigator: nav, bigmap, npcs, muse, companions, museCommand: (t: string) => { const a = addressedToNpc(t); museDo(parseMuseCommand(a?.rest ?? t), { x: player.pos.x, z: player.pos.z }, 'Andrea', true, a?.id ?? 'lisanna', sync?.id ?? 'local'); }, race, heli, flyMission, sup, chat: () => chat, thinking, knockMe, myKnock };
+  (window as unknown as { __game: unknown }).__game = { zombies: () => zombieRef, post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, warmup, fleet, drive: driving, boatDrive, gozzo, editor, drivable, gamepads, navigator: nav, bigmap, npcs, muse, companions, museCommand: (t: string) => { const a = addressedToNpc(t); museDo(parseMuseCommand(a?.rest ?? t), { x: player.pos.x, z: player.pos.z }, 'Andrea', true, a?.id ?? 'lisanna', sync?.id ?? 'local'); }, race, heli, flyMission, sup, chat: () => chat, thinking, knockMe, myKnock };
 }
 
 main().catch((e) => {

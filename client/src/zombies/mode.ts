@@ -1,0 +1,417 @@
+import * as THREE from 'three';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { Animator } from '../anims';
+import { characterById, characterUrl, loadTemplate } from '../characters';
+import { Mode } from '../player';
+import { nameSprite } from '../players';
+import { bake, type Baked } from './body';
+import { HordeView } from './render';
+import {
+  cellOf, flowField, Horde, INF, makeGrid, MAX_ALIVE, MAX_PLANKS, POINTS, REPAIR_REACH, REPAIR_TIME, RUN, runnerShare,
+  spawnGap, WALK, waveHp, waveSize, Z, type Barricade, type Grid,
+} from './sim';
+import { barricades, bounds, inside, MARGIN, POLICE, spawns, ZONE } from './zone';
+
+/**
+ * The zombie horde (a game mode for one player, after Call of Duty's zombies but not a copy): Agente Sanna, the
+ * policeman on the corner of Piazza Carlo Emanuele, starts it. The port and the first streets up to the Piazza dei
+ * 4 alberi are closed by barricades (zone.ts); wave after wave the dead come up the streets, more of them, tougher,
+ * then running, tear the planks off and come for you. You shoot them for points (sim.ts POINTS), and hold E (or 🔨)
+ * at a barricade to put its planks back. Die, or leave the zone, and it is over: the wave you reached is kept as
+ * your record. The points are the money of the shop (next: the submachine gun, then allies).
+ *
+ * Built to keep the frame rate with 150 zombies (sim.ts, body.ts, render.ts): one draw call per kind of body,
+ * the way to the player worked out once for the whole horde, the far ones thinking every third frame.
+ */
+export interface ZombieDeps {
+  scene: THREE.Scene;
+  heightAt(x: number, z: number): number;
+  /** a wall there (the buildings' colliders), for the grid */
+  wall(x: number, z: number): boolean;
+  player: { pos: THREE.Vector3; mode: Mode; fly: boolean };
+  gun: { dead: boolean; hp: number; bite(dmg: number): void; give?(weapon: 'smg'): void };
+  touch: boolean;
+  /** main.ts: the pause card stays away while the panel is open; closing back into the game locks the pointer */
+  onPanelChange?: (open: boolean, backToGame?: boolean) => void;
+  canTalk?: () => boolean;
+  /** phones: lighter bodies */
+  lite: boolean;
+}
+
+type Phase = 'off' | 'loading' | 'break' | 'wave' | 'over';
+const RECORD_KEY = 'sanpietro-zombie-record';
+const BREAK = 9;           // seconds between two waves
+const LEAVE = 6;           // seconds outside the zone before it counts as running away
+
+export class ZombieMode {
+  readonly group = new THREE.Group();
+  phase: Phase = 'off';
+  wave = 0;
+  points = 0;
+  kills = 0;
+  private grid?: Grid;
+  private bars: Barricade[] = [];
+  private spawnAt: [number, number][] = [];
+  private horde?: Horde;
+  private view?: HordeView;
+  private bodies?: Baked[];
+  private left = 0;               // zombies of this wave still to come out
+  private spawnT = 0;
+  private breakT = 0;
+  private fieldT = 0;
+  private fieldCell = -1;
+  /** the field worked out off the main thread (field.worker.ts); null: on this thread (no workers here) */
+  private worker: Worker | null = null;
+  private asked = false;
+  private spare: Int32Array | null = null;
+  private outsideT = 0;
+  private repairT = 0;
+  private repairHeld = false;
+  private plankMesh?: THREE.InstancedMesh;
+  private cop = new THREE.Group();
+  private copAnim?: Animator;
+  private nearCop = false;
+  private ui: Record<string, HTMLElement> = {};
+  private panelOpen = false;
+  /** how long the bodies took to load and bake (ms), for the probes */
+  timing = { load: 0, bake: 0 };
+
+  constructor(private d: ZombieDeps) {
+    this.group.name = 'zombies';
+    d.scene.add(this.group);
+    this.policeman();
+    this.makeUi();
+    addEventListener('keydown', (e) => {
+      if (e.code === 'KeyE' && !e.repeat) {
+        if (this.phase === 'wave' || this.phase === 'break') { if (this.repairable()) { this.repairHeld = true; e.stopImmediatePropagation(); } }
+        else if (this.nearCop && !this.panelOpen && this.d.canTalk?.() !== false) { e.stopImmediatePropagation(); this.talk(); }
+      }
+      if (e.code === 'Escape' && this.panelOpen) this.close(true);
+    }, true);
+    addEventListener('keyup', (e) => { if (e.code === 'KeyE') this.repairHeld = false; });
+  }
+
+  get dialogOpen(): boolean { return this.panelOpen; }
+  /** E is the policeman's (or the barricade's) here, not the editor's */
+  get ownsE(): boolean { return this.nearCop || this.phase === 'wave' || this.phase === 'break'; }
+  get active(): boolean { return this.phase !== 'off' && this.phase !== 'over'; }
+
+  // ---------------------------------------------------------------------------------------------- the policeman
+  private policeman() {
+    const y = this.d.heightAt(POLICE.x, POLICE.z);
+    this.cop.position.set(POLICE.x, y, POLICE.z);
+    const label = nameSprite('👮 Agente Sanna');
+    label.position.y = 2.05;
+    this.cop.add(label);
+    this.group.add(this.cop);
+    const c = characterById('ragazzo');
+    loadTemplate(characterUrl(c.lite)).then((t) => {
+      const model = cloneSkinned(t.scene);
+      model.rotation.y = POLICE.heading + Math.PI;
+      // the uniform: his clothes dark blue (a material of his own, the players' stays as it is)
+      model.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.isMesh) { const mat = (m.material as THREE.MeshStandardMaterial).clone(); mat.color = new THREE.Color(0.32, 0.4, 0.72); m.material = mat; }
+      });
+      this.cop.add(model);
+      this.copAnim = new Animator(new THREE.AnimationMixer(model), t);
+    }).catch((e) => console.warn('police', e));
+  }
+
+  // ---------------------------------------------------------------------------------------------- start and end
+  private async start() {
+    if (this.phase !== 'off' && this.phase !== 'over') return;
+    this.phase = 'loading';
+    this.say('Arrivano… preparati');
+    try {
+      if (!this.bodies) {
+        const tris = this.d.lite ? 1800 : 3600;
+        const t0 = performance.now();
+        const [a, b] = await Promise.all(['ragazzo', 'pescatore'].map((id) => loadTemplate(characterUrl(characterById(id).lite))));
+        const t1 = performance.now();
+        this.bodies = [await bake(a, tris), await bake(b, tris)];
+        this.timing = { load: Math.round(t1 - t0), bake: Math.round(performance.now() - t1) };
+      }
+      this.build();
+    } catch (e) {
+      console.warn('zombies', e);
+      this.phase = 'off';
+      this.say('Non riesco a preparare l\'orda: riprova');
+      return;
+    }
+    this.wave = 0; this.points = 500; this.kills = 0;
+    for (const b of this.bars) b.planks = MAX_PLANKS;
+    this.drawPlanks();
+    this.nextWave();
+  }
+
+  /** the grid, the barricades and the spawn points of the zone, and the horde (once) */
+  private build() {
+    if (!this.grid) {
+      const [x0, z0, x1, z1] = bounds(ZONE, MARGIN);
+      this.grid = makeGrid(x0, z0, x1, z1, (x, z) => this.d.wall(x, z) || this.d.heightAt(x, z) < 0.15);
+      // the barricades the horde can reach from outside and that lead in: none in a closed courtyard
+      flowField(this.grid, POLICE.x, POLICE.z);                 // from the square by the port: open ground
+      const g = this.grid;
+      this.bars = barricades(g, ZONE).filter((b) => {
+        const mx = (b.ax + b.bx) / 2, mz = (b.az + b.bz) / 2;
+        let nx = -(b.bz - b.az), nz = b.bx - b.ax; const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l;
+        const a = cellOf(g, mx + nx * 2, mz + nz * 2), c = cellOf(g, mx - nx * 2, mz - nz * 2);
+        return a >= 0 && c >= 0 && g.dist[a] < INF && g.dist[c] < INF;
+      });
+      this.spawnAt = spawns(g, ZONE, this.bars);
+      this.horde = new Horde(g, this.bars);
+      try {
+        this.worker = new Worker(new URL('./field.worker.ts', import.meta.url), { type: 'module' });
+        this.worker.postMessage({ grid: { x0: g.x0, z0: g.z0, w: g.w, h: g.h, blocked: g.blocked } });
+        this.worker.onmessage = (e: MessageEvent<{ dist: Int32Array }>) => {
+          // the new field in, the old one back to the worker next time
+          this.spare = this.grid!.dist; this.grid!.dist = e.data.dist; this.asked = false;
+        };
+        this.worker.onerror = () => { this.worker = null; this.asked = false; };
+      } catch { this.worker = null; }
+      this.view = new HordeView(this.bodies!, this.horde.cap);
+      this.group.add(this.view.group);
+      this.makePlanks();
+    }
+    const h = this.horde!;
+    for (let i = 0; i < h.cap; i++) h.state[i] = Z.Free;
+  }
+
+  private nextWave() {
+    this.wave++;
+    this.left = waveSize(this.wave);
+    this.phase = 'break';
+    this.breakT = this.wave === 1 ? 4 : BREAK;
+    this.say(`Ondata ${this.wave}`, 3);
+  }
+
+  private end(why: string) {
+    this.phase = 'over';
+    let rec = 0;
+    try { rec = Number(localStorage.getItem(RECORD_KEY)) || 0; if (this.wave > rec) localStorage.setItem(RECORD_KEY, String(this.wave)); } catch { /* private */ }
+    const best = this.wave > rec ? ' · 🏆 nuovo record!' : rec ? ` · record: ondata ${rec}` : '';
+    this.ui.over.innerHTML = `<b>${why}</b><p>Sei arrivato all'ondata <b>${this.wave}</b> con ${this.kills} zombie abbattuti${best}</p>` +
+      `<p>Torna dall'Agente Sanna per riprovare.</p><button id="zm-over-close">OK</button>`;
+    this.ui.over.hidden = false;
+    this.ui.over.querySelector('#zm-over-close')!.addEventListener('click', () => { this.ui.over.hidden = true; });
+    setTimeout(() => { this.ui.over.hidden = true; }, 9000);
+    const h = this.horde;
+    if (h) for (let i = 0; i < h.cap; i++) if (h.state[i] !== Z.Free && h.state[i] !== Z.Dying) { h.state[i] = Z.Dying; h.t[i] = 0; }
+    this.ui.hud.hidden = true;
+    this.ui.fix.hidden = true;
+  }
+
+  // ---------------------------------------------------------------------------------------------- shots
+  /** the zombies a shot can hit (gunplay.ts npcs): their feet, a little forward (they stoop) */
+  targets(): { id: string; name: string; x: number; y: number; z: number }[] {
+    const h = this.horde;
+    if (!h || !this.active) return [];
+    const out = [];
+    for (let i = 0; i < h.cap; i++) {
+      const s = h.state[i];
+      if (s < Z.Walk || s > Z.Bite) continue;
+      out.push({ id: `z:${i}`, name: 'uno zombie', x: h.x[i] - Math.sin(h.yaw[i]) * 0.18, y: h.y[i] - 0.12, z: h.z[i] - Math.cos(h.yaw[i]) * 0.18 });
+    }
+    return out;
+  }
+  /** a zombie hit: points, and whether it fell */
+  hit(id: string, dmg: number, part?: string): boolean {
+    const h = this.horde;
+    if (!h || !id.startsWith('z:')) return false;
+    const i = Number(id.slice(2));
+    this.points += POINTS.hit;
+    const fell = h.hurt(i, dmg);
+    if (fell) { this.kills++; this.points += POINTS.kill + (part === 'head' ? POINTS.head : 0); }
+    return fell;
+  }
+
+  // ---------------------------------------------------------------------------------------------- every frame
+  update(dt: number): void {
+    const p = this.d.player.pos;
+    // the policeman: idle, and E near him
+    const dc = Math.hypot(p.x - POLICE.x, p.z - POLICE.z);
+    this.cop.visible = dc < 300;
+    if (this.cop.visible && dc < 120) this.copAnim?.update(dt, 0, Mode.Ground, 0);
+    this.nearCop = dc < 3.2 && !this.active;
+    this.ui.prompt.hidden = !this.nearCop || this.panelOpen;
+    if (this.phase === 'off' || this.phase === 'loading') return;
+    const h = this.horde!, g = this.grid!;
+    if (this.phase === 'over') { h.update(dt, this.world()); this.view!.update(h); if (h.alive === 0 && ![...h.state].some((s) => s)) this.phase = 'off'; return; }
+    // the field, again when the player moved to another cell or a third of a second went by
+    this.fieldT -= dt;
+    const pc = cellOf(g, p.x, p.z);
+    if ((pc !== this.fieldCell && this.fieldT <= 0 || this.fieldT < -0.6) && !this.asked) {
+      this.fieldCell = pc; this.fieldT = 0.33;
+      if (this.worker) {
+        this.asked = true;
+        const back = this.spare; this.spare = null;
+        if (back) this.worker.postMessage({ x: p.x, z: p.z, dist: back }, [back.buffer]);
+        else this.worker.postMessage({ x: p.x, z: p.z });
+      } else flowField(g, p.x, p.z);
+    }
+    // the waves
+    if (this.phase === 'break') {
+      this.breakT -= dt;
+      if (this.breakT <= 0) { this.phase = 'wave'; this.spawnT = 0; }
+    } else if (this.phase === 'wave') {
+      this.spawnT -= dt;
+      if (this.left > 0 && this.spawnT <= 0 && h.alive < MAX_ALIVE && this.spawnAt.length) {
+        this.spawnT = spawnGap(this.wave);
+        // from the spawn points nearer the player more often (they come where the fight is)
+        const s = this.pickSpawn(p.x, p.z);
+        const run = Math.random() < runnerShare(this.wave);
+        const sp = (run ? RUN : WALK) * (0.85 + Math.random() * 0.3);
+        if (h.spawn(s[0] + (Math.random() - 0.5) * 2, s[1] + (Math.random() - 0.5) * 2, waveHp(this.wave), sp, Math.random() < 0.5 ? 0 : 1, Math.random()) >= 0) this.left--;
+      }
+      if (this.left === 0 && h.alive === 0) this.nextWave();
+    }
+    h.update(dt, this.world());
+    this.view!.update(h);
+    // the player: dead, or gone
+    if (this.d.gun.dead) { this.end('Ti hanno preso'); return; }
+    const out = !inside(ZONE, p.x, p.z) && !this.d.player.fly;
+    this.outsideT = out ? this.outsideT + dt : 0;
+    if (this.outsideT > LEAVE) { this.end('Sei scappato dalla zona'); return; }
+    // repairing
+    const b = this.repairable();
+    this.ui.fix.hidden = !b;
+    if (b && this.d.touch) this.ui.fix.textContent = `🔨 ${b.planks}/${MAX_PLANKS}`;
+    if (b && this.repairHeld) {
+      this.repairT += dt;
+      if (this.repairT >= REPAIR_TIME) { this.repairT = 0; b.planks++; this.points += POINTS.plank; this.drawPlanks(); }
+    } else this.repairT = 0;
+    this.hud(out);
+  }
+
+  private world() {
+    const p = this.d.player.pos;
+    return {
+      player: { x: p.x, z: p.z, alive: !this.d.gun.dead && this.phase !== 'over' },
+      ground: (x: number, z: number) => this.d.heightAt(x, z),
+      bite: (dmg: number) => this.d.gun.bite(dmg),
+      torn: () => this.drawPlanks(),
+    };
+  }
+
+  private pickSpawn(px: number, pz: number): [number, number] {
+    const w = this.spawnAt.map(([x, z]) => 1 / (10 + Math.hypot(x - px, z - pz)));
+    let r = Math.random() * w.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < w.length; i++) { r -= w[i]; if (r <= 0) return this.spawnAt[i]; }
+    return this.spawnAt[0];
+  }
+
+  /** the damaged barricade within reach, if any */
+  private repairable(): Barricade | undefined {
+    const p = this.d.player.pos;
+    let best: Barricade | undefined, bd = REPAIR_REACH;
+    for (const b of this.bars) {
+      if (b.planks >= MAX_PLANKS) continue;
+      const dx = b.bx - b.ax, dz = b.bz - b.az, l2 = dx * dx + dz * dz || 1;
+      const t = Math.max(0, Math.min(1, ((p.x - b.ax) * dx + (p.z - b.az) * dz) / l2));
+      const d = Math.hypot(p.x - (b.ax + t * dx), p.z - (b.az + t * dz));
+      if (d < bd) { bd = d; best = b; }
+    }
+    return best;
+  }
+
+  // ---------------------------------------------------------------------------------------------- the planks
+  private makePlanks() {
+    const n = this.bars.length * (MAX_PLANKS + 2);
+    const geo = new THREE.BoxGeometry(1, 0.16, 0.06);
+    const mat = new THREE.MeshStandardMaterial({ color: 0x8a6a45, roughness: 0.9 });
+    this.plankMesh = new THREE.InstancedMesh(geo, mat, Math.max(1, n));
+    this.plankMesh.castShadow = true; this.plankMesh.receiveShadow = true;
+    this.plankMesh.frustumCulled = false;
+    this.group.add(this.plankMesh);
+  }
+  /** each barricade: two posts and as many planks as it has left, a little askew */
+  private drawPlanks() {
+    const M = this.plankMesh;
+    if (!M) return;
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), s = new THREE.Vector3();
+    let k = 0;
+    for (const [bi, b] of this.bars.entries()) {
+      const len = Math.hypot(b.bx - b.ax, b.bz - b.az), yaw = Math.atan2(-(b.bz - b.az), b.bx - b.ax);
+      const mx = (b.ax + b.bx) / 2, mz = (b.az + b.bz) / 2, y = this.d.heightAt(mx, mz);
+      for (const t of [0, 1]) {                                  // the posts
+        const x = t ? b.bx : b.ax, z = t ? b.bz : b.az;
+        m.compose(v.set(x, this.d.heightAt(x, z) + 1.0, z), q.setFromEuler(e.set(0, yaw, Math.PI / 2)), s.set(2.0, 1.2, 2.0));
+        M.setMatrixAt(k++, m);
+      }
+      for (let i = 0; i < b.planks; i++) {
+        const tilt = Math.sin(bi * 7.1 + i * 3.3) * 0.12;
+        m.compose(v.set(mx, y + 0.35 + i * 0.33, mz), q.setFromEuler(e.set(0, yaw, tilt)), s.set(len + 0.3, 1, 1));
+        M.setMatrixAt(k++, m);
+      }
+    }
+    M.count = k;
+    M.instanceMatrix.needsUpdate = true;
+  }
+
+  // ---------------------------------------------------------------------------------------------- the panel and the hud
+  private makeUi() {
+    const el = (id: string, cls = '') => { const e = document.createElement('div'); e.id = id; if (cls) e.className = cls; e.hidden = true; document.body.appendChild(e); return e; };
+    const prompt = document.createElement('button');
+    prompt.id = 'zm-prompt';
+    prompt.hidden = true;
+    prompt.textContent = this.d.touch ? '💬 Parla con l\'Agente Sanna' : '💬 Premi E per parlare con l\'Agente Sanna';
+    prompt.addEventListener('click', () => this.talk());
+    document.body.appendChild(prompt);
+    this.ui.prompt = prompt;
+    this.ui.panel = el('zm-panel');
+    this.ui.hud = el('zm-hud');
+    this.ui.big = el('zm-big');
+    this.ui.over = el('zm-over');
+    const fix = document.createElement('button');
+    fix.id = 'zm-fix';
+    fix.hidden = true;
+    fix.textContent = this.d.touch ? '🔨' : 'Tieni premuto E per riparare la palizzata';
+    if (this.d.touch) {
+      fix.addEventListener('touchstart', (e) => { e.preventDefault(); this.repairHeld = true; }, { passive: false });
+      fix.addEventListener('touchend', (e) => { e.preventDefault(); this.repairHeld = false; });
+    }
+    document.body.appendChild(fix);
+    this.ui.fix = fix;
+  }
+  private bigT?: ReturnType<typeof setTimeout>;
+  private say(text: string, seconds = 2.5) {
+    this.ui.big.textContent = text;
+    this.ui.big.hidden = false;
+    clearTimeout(this.bigT);
+    this.bigT = setTimeout(() => { this.ui.big.hidden = true; }, seconds * 1000);
+  }
+  private hud(out: boolean) {
+    const h = this.horde!;
+    const left = this.left + h.alive;
+    const next = this.phase === 'break' ? ` · prossima tra ${Math.ceil(this.breakT)} s` : ` · 🧟 ${left}`;
+    this.ui.hud.innerHTML = `Ondata <b>${this.wave}</b>${next} · 💰 <b>${this.points}</b>` + (out ? ' · <span class="warn">torna nella zona!</span>' : '');
+    this.ui.hud.hidden = false;
+  }
+  private talk() {
+    this.d.onPanelChange?.(true);
+    if (document.pointerLockElement) document.exitPointerLock();
+    let rec = 0;
+    try { rec = Number(localStorage.getItem(RECORD_KEY)) || 0; } catch { /* private */ }
+    this.ui.panel.innerHTML = `<h3>👮 Agente Sanna</h3>` +
+      `<p>«Stanno arrivando dal paese: non li fermiamo più. Tieni il porto fino alla <b>Piazza dei 4 alberi</b>: ` +
+      `le palizzate reggono poco, ripara le assi (tieni premuto <b>E</b>) e spara alla testa. Ogni zombie abbattuto sono soldi.»</p>` +
+      (rec ? `<p>🏆 Il tuo record: ondata <b>${rec}</b></p>` : '') +
+      `<div class="row"><button id="zm-go">🧟 Difendi il porto</button><button id="zm-close">Chiudi</button></div>`;
+    this.ui.panel.hidden = false;
+    this.panelOpen = true;
+    this.ui.panel.querySelector('#zm-go')!.addEventListener('click', () => { this.close(true); void this.start(); });
+    this.ui.panel.querySelector('#zm-close')!.addEventListener('click', () => this.close(true));
+  }
+  private close(back: boolean) {
+    this.ui.panel.hidden = true;
+    this.panelOpen = false;
+    this.d.onPanelChange?.(false, back);
+  }
+
+  /** for tests and screenshots: how many are drawn, and how many triangles */
+  stats() { return { ...this.timing, alive: this.horde?.alive ?? 0, triangles: this.view?.triangles ?? 0, barricades: this.bars.length, spawns: this.spawnAt.length }; }
+  /** for tests: a wave of n at once */
+  debugWave(n: number) { if (!this.horde) return; for (let k = 0; k < n; k++) { const s = this.spawnAt[k % this.spawnAt.length]; this.horde.spawn(s[0] + Math.random() * 3, s[1] + Math.random() * 3, 1e6, Math.random() < 0.5 ? WALK : RUN, k % 2, Math.random()); } }
+  get dbgStart() { return () => this.start(); }
+}

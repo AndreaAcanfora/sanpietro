@@ -60,7 +60,7 @@ export interface GunplayDeps {
   others: { targets(): (Target & { id: string })[]; name(id: string): string | undefined };
   /** the companion NPCs (npc.ts): shootable like players, health kept on this client;
    * hit() applies the damage and says whether she died */
-  npcs?: { targets(): (Target & { id: string; name: string })[]; hit(id: string, dmg: number): boolean };
+  npcs?: { targets(): (Target & { id: string; name: string })[]; hit(id: string, dmg: number, part?: Part): boolean };
   /** cars a shot can meet (parked, other players', NPCs'): glass breaks, the body stops the
    * shot, an occupant behind the glass is hit through it */
   cars?: { shoot(o: readonly number[], d: readonly number[], maxT: number): (CarShot & { breakIt(remote?: boolean, weapon?: string): void }) | null };
@@ -316,9 +316,10 @@ export class Gunplay {
     if (hit) { this.hitT = 0.25; this.ui.hit.classList.toggle('head', hit.part === 'head'); audio.click('hit', Math.min(0.2, t / 343)); }
     if (npcHit && this.d.npcs) {
       this.hitT = 0.25; this.ui.hit.classList.toggle('head', npcHit.part === 'head'); audio.click('hit', Math.min(0.2, t / 343));
-      if (this.d.npcs.hit(npcHit.id, damageFor(npcHit.part, t, this.gun.weapon))) {
+      if (this.d.npcs.hit(npcHit.id, damageFor(npcHit.part, t, this.gun.weapon), npcHit.part)) {
         this.kills++; this.hitT = 0.5; this.ui.hit.classList.add('kill');
-        this.feed(`Hai eliminato ${npcHit.name}${npcHit.part === 'head' ? ' · alla testa' : ''}`, true);
+        // (not a line for every zombie of a horde: zombies/mode.ts counts them)
+        if (!npcHit.id.startsWith('z:')) this.feed(`Hai eliminato ${npcHit.name}${npcHit.part === 'head' ? ' · alla testa' : ''}`, true);
       }
     }
   }
