@@ -27,8 +27,8 @@ import { BigMap } from './bigmap';
 import { Editor, LampLights } from './editor';
 import { peerPose, storeAdminKey, Sync } from './sync';
 import { RemotePlayers } from './players';
-import { MuseNpc, Npcs } from './npc';
-import { addressedToNpc, MUSE_PLACES, museReply, norm, NPC_PERSONAS, NpcThinking, parseMuseCommand, type MuseCommand } from './musenpc';
+import { MuseNpc, Npcs, startBarPair, updateBarOutings } from './npc';
+import { addressedToNpc, MUSE_PLACES, museReply, norm, NPC_BARS, NPC_PERSONAS, NpcThinking, parseMuseCommand, type MuseCommand } from './musenpc';
 import { loadRaceCar, RaceMission } from './mission';
 import { FlyMission } from './flymission';
 import { bugPanel } from './bugreport';
@@ -853,6 +853,14 @@ async function main() {
       return;
     }
     huntMine.set(npcId, false);
+    if (cmd.k === 'bar') {
+      const partner = companions.find((c) => c.persona.id === cmd.partner && c !== npc)
+        ?? companions.find((c) => c !== npc && !c.brain.dead && c.brain.mode !== 'hunt');
+      const venue = cmd.venue ?? NPC_BARS[Math.floor(Math.random() * NPC_BARS.length)];
+      if (partner) startBarPair(npc, partner, venue);
+      if (mine) chat?.add(`Andiamo a sederci a ${venue.name}${partner ? ' con ' + partner.persona.name : ''}.`, npcName);
+      return;
+    }
     npc.command(cmd, me);
     if (cmd.k === 'unknown') {
       // off-script: no instant fallback — everybody who saw the question gets the same
@@ -1779,6 +1787,7 @@ async function main() {
     { const v = (topCam ?? camera).position; islandLamps.update(v.x, v.y, v.z); }   // by distance (daynight.ts pickLamps)
     others.update(dt, player.pos.x, player.pos.z);
     npcs.update(dt, player.pos.x, player.pos.z);
+    updateBarOutings(companions, dt, entered);
     for (const c of companions) {
       const prey = c.brain.mode === 'hunt' ? preyOf(c) : null;
       c.update(dt, player.pos.x, player.pos.z, entered, prey && prey.x !== undefined && prey.z !== undefined ? { x: prey.x, z: prey.z } : null);

@@ -100,7 +100,7 @@ export class Npcs {
 }
 
 import { EMOTES } from './anims';
-import { MuseBrain, NPC_PERSONAS, npcSkidK, type MuseCommand, type NpcPersona, type NpcVehicle } from './musenpc';
+import { MuseBrain, NPC_BARS, NPC_PERSONAS, npcSkidK, type MuseCommand, type NpcPersona, type NpcVehicle } from './musenpc';
 import { CarFx } from './car/effects';
 import { carClass, makeModel, STILL, type VehicleModel } from './car/model';
 import { seatRoot } from './car/steal';
@@ -230,7 +230,7 @@ export class MuseNpc {
   }
   get spot() {
     const y = this.brain.seated && this.brain.vehicle === 'boat' ? 1.02
-      : this.groundAt(this.brain.x, this.brain.z) + this.brain.alt;
+      : this.groundAt(this.brain.x, this.brain.z) + this.brain.alt + this.brain.hop;
     return { x: this.brain.x, y, z: this.brain.z, heading: this.brain.heading };
   }
   command(cmd: MuseCommand, me: { x: number; z: number }) { this.brain.command(cmd, me); this.place(); }
@@ -366,7 +366,7 @@ export class MuseNpc {
     if (Math.round(this.barDrawn) !== Math.round(this.brain.hp)) { drawHealthBar(this.bar, this.brain.hp); this.barDrawn = this.brain.hp; }
     const d = Math.hypot(this.brain.x - px, this.brain.z - pz);
     if (d < 220 && this.anim) {
-      this.anim.setEmote(this.brain.emote ? EMOTES[this.brain.emote === 'sit' ? 'sitGround' : this.brain.emote] : null, this.brain.emoteSeq);
+      this.anim.setEmote(this.brain.sitting ? EMOTES.sit : this.brain.emote ? EMOTES[this.brain.emote === 'sit' ? 'sitGround' : this.brain.emote] : null, this.brain.sitting ? 10000 + this.brain.barSeq * 2 + (this.brain.barPhase === 'sit' ? 1 : 0) : this.brain.emoteSeq);
       this.recoilT = Math.max(0, this.recoilT - dt);
       const mitra = this.armed && this.brain.mitra;
       if (mitra && !this.wasMitra) this.smg.equip();   // drawn: the stock slides out
@@ -396,7 +396,28 @@ export class MuseNpc {
         this.anim.hands = { left: { wrist: at, bar: { at, palm, thumb, radius: 0.028 }, pole: new THREE.Vector3(0, -1, 0) }, wl: 1, wr: 0 };
         this.anim.grip = { l: 1, r: 0 };
       } else { this.anim.hands = null; this.anim.grip = { l: 0, r: 0 }; }
-      this.anim.update(dt, this.brain.seated ? 0 : this.brain.speed, this.brain.alt > 0.5 ? Mode.Air : Mode.Ground, this.brain.fly ? 1 : 0);
+      this.anim.update(dt, this.brain.seated || this.brain.sitting ? 0 : this.brain.speed, this.brain.alt > 0.5 || this.brain.hop > 0.05 ? Mode.Air : Mode.Ground, this.brain.fly ? 1 : 0);
     }
   }
+}
+
+/** bar outings in pairs: now and then two companions who are just strolling go and
+ * sit at one venue's fixed table (NPC_BARS), then stroll again. One outing at a
+ * time, venues in turn, so the fixed chairs are never double-booked. */
+let barTimer = 75, barTurn = 0;
+export function updateBarOutings(companions: MuseNpc[], dt: number, active: boolean) {
+  if (!active) return;
+  if (companions.some((c) => c.brain.mode === 'bar')) return;
+  barTimer -= dt;
+  if (barTimer > 0) return;
+  barTimer = 170;
+  const free = companions.filter((c) => !c.brain.dead && c.brain.mode === 'wander' && !c.brain.vehicle);
+  if (free.length < 2) return;
+  const venue = NPC_BARS[barTurn++ % NPC_BARS.length];
+  startBarPair(free[0], free[1], venue);
+}
+/** send these two to sit opposite each other at the venue's fixed table */
+export function startBarPair(a: MuseNpc, b: MuseNpc, venue = NPC_BARS[0]) {
+  a.brain.startBar(venue, 0, b.persona.id);
+  b.brain.startBar(venue, 1, a.persona.id);
 }

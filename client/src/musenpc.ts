@@ -35,6 +35,7 @@ export type MuseCommand =
   | { k: 'fly' } | { k: 'land' } | { k: 'emote'; emote: 'wave' | 'dance' | 'sit' }
   | { k: 'place'; asset: string; label: string } | { k: 'remove' } | { k: 'hunt'; target: string }
   | { k: 'trip'; vehicle: NpcVehicle } | { k: 'passenger' } | { k: 'getout' }
+  | { k: 'bar'; partner?: string; venue?: NpcBar }
   | { k: 'talk'; topic: 'how' | 'who' | 'where' | 'doing' | 'thanks' | 'joke' | 'bye' }
   | { k: 'greet' } | { k: 'help' } | { k: 'refly' } | { k: 'unknown'; text: string };
 export interface NpcPersona { id: string; name: string; character: string; tint: number; route: [number, number][]; start: number; trait: string; hello: string; lines: string[] }
@@ -66,6 +67,26 @@ export const NPC_TRIPS: Record<NpcVehicle, NpcTrip> = {
   helicopter: { vehicle: 'helicopter', label: "l'elicottero", board: [3796, -835], pace: 18,
     loop: [[3700, -760], [3560, -700], [3460, -660], [3440, -720], [3560, -800], [3700, -860], [3796, -835]] },
 };
+/**
+ * Bars the companions go to in pairs, one FIXED table and its two FIXED chairs per
+ * venue (Andrea: always the same seats, so the sitting can be checked properly).
+ * Coordinates are the real dehors furniture: Cipollina and La Fontana from the hero props, Napoleone, Partenope and 1738 (the bar opposite Napoleone, Piazza Carlo
+ * Emanuele 28) from their models' editable dehors furniture, converted to world.
+ * A future venue joins by adding one entry here with its table and two chairs.
+ */
+export interface NpcBar { id: string; name: string; aliases: string[]; table: [number, number]; chairs: [[number, number], [number, number]] }
+export const NPC_BARS: NpcBar[] = [
+  { id: 'cipollina', name: 'il Bar Cipollina', aliases: ['cipollina'], table: [3341.87, -640.99], chairs: [[3342.09, -640.41], [3341.64, -641.57]] },
+  { id: 'napoleone', name: 'il Bar Napoleone', aliases: ['napoleone'], table: [3425.88, -698.78], chairs: [[3425.2, -699.02], [3426.56, -698.54]] },
+  { id: '1738', name: 'la Locanda 1738', aliases: ['1738', 'locanda'], table: [3410.13, -672.76], chairs: [[3409.43, -672.91], [3410.84, -672.62]] },
+  { id: 'fontana', name: 'il caffè della Fontana', aliases: ['fontana'], table: [3398.8, -617.3], chairs: [[3398.8, -617.92], [3398.8, -616.68]] },
+  { id: 'partenope', name: 'la Pizzeria Partenope', aliases: ['partenope'], table: [3432.67, -721.52], chairs: [[3431.79, -721.36], [3433.26, -720.83]] },
+];
+/** where she stands just before sitting / just after standing: behind her chair, clear of the table */
+export function barApproach(bar: NpcBar, seat: number): { x: number; z: number } {
+  const [cx, cz] = bar.chairs[seat], dx = cx - bar.table[0], dz = cz - bar.table[1], d = Math.hypot(dx, dz) || 1;
+  return { x: cx + dx / d * 0.55, z: cz + dz / d * 0.55 };
+}
 /** braking like a player (car/physics.ts BRAKE_G): gentle slowing for bends and parking
  * stays under NPC_GENTLE_DECEL, but an emergency stop (somebody in the road ahead, or a
  * sudden "fermati" while riding) brakes at up to NPC_HARD_DECEL and the tyres leave
@@ -114,6 +135,11 @@ export function parseMuseCommand(raw: string): MuseCommand {
   if (/\b(uccidimi|ammazzami|sparami|combatti con me|inseguimi e sparami)\b/.test(t)) return { k: 'hunt', target: '__self__' };
   const hunt = t.match(/\b(?:ammazza|ammazzare|uccidi|uccidere|spara|sparare|elimina|insegui)\s+(?:a\s+|il\s+|la\s+)?(.+)$/);
   if (hunt && hunt[1].trim()) return { k: 'hunt', target: hunt[1].trim() };
+  if (/\b(bar|sediamoci|sedetevi|siediti al tavolo|al tavolo)\b/.test(t) || NPC_BARS.some((b) => b.aliases.some((a) => t.includes(a))) && /\b(vai|andiamo|siedi|sediamoci|sedetevi)\b/.test(t)) {
+    const partner = NPC_PERSONAS.find((p) => new RegExp(`\\bcon ${p.id}\\b`).test(t))?.id;
+    const venue = NPC_BARS.find((b) => b.aliases.some((a) => t.includes(a)));
+    if (/\b(vai|andiamo|siedi|sediamoci|sedetevi|bar)\b/.test(t)) return { k: 'bar', partner, venue };
+  }
   const trip = t.match(/\b(?:prendi|vai in|vai con|guida|fai un giro in|fai un giro con|giretto in)\s+(?:lo |la |il |in )?(scooter|motorino|macchina|auto|barca|gozzo|elicottero)\b/);
   if (trip) return { k: 'trip', vehicle: /scooter|motorino/.test(trip[1]) ? 'scooter' : /barca|gozzo/.test(trip[1]) ? 'boat' : /elicottero/.test(trip[1]) ? 'helicopter' : 'car' };
   if (/\b(vai in giro|passeggia|cammina|gira per il paese|libero)\b/.test(t)) return { k: 'wander' };
@@ -137,7 +163,7 @@ export function museReply(cmd: MuseCommand, name = '', npc = 'Lisanna', seen = 0
   const who = name ? ` ${name}` : '';
   switch (cmd.k) {
     case 'greet': return seen > 1 ? `Ciao di nuovo${who}! Mi fa piacere rivederti. ${persona.lines[seen % persona.lines.length]}` : `${persona.hello} Sono ${npc}, ${persona.trait}. Scrivimi "${npc} aiuto" per i comandi.`;
-    case 'help': return 'Comandi: seguimi · fermati · vieni qui · vai al faro/statua/traghetto · teletrasportati da me · vola · atterra · balla · siediti · saluta · metti una panchina qui · sali in macchina come passeggera · scendi · prendi lo scooter/la macchina/la barca/elicottero · ammazzare Roy · uccidimi · come stai. Per il resto scrivimi pure: leggo e rispondo io.';
+    case 'help': return 'Comandi: seguimi · fermati · vieni qui · vai al faro/statua/traghetto · teletrasportati da me · vola · atterra · balla · siediti · saluta · metti una panchina qui · sali in macchina come passeggera · scendi · prendi lo scooter/la macchina/la barca/elicottero · vai al bar con Sara (Cipollina, Napoleone, 1738, Fontana, Partenope) · ammazzare Roy · uccidimi · come stai. Per il resto scrivimi pure: leggo e rispondo io.';
     case 'follow': return `Va bene${who}, ti seguo.`;
     case 'stop': return 'Mi fermo qui.';
     case 'come': return 'Arrivo da te.';
@@ -151,6 +177,7 @@ export function museReply(cmd: MuseCommand, name = '', npc = 'Lisanna', seen = 0
     case 'place': return `Metto ${cmd.label === 'albero' || cmd.label === 'lampione' || cmd.label === 'tavolo' || cmd.label === 'ombrellone' || cmd.label === 'cestino' ? 'un' : 'una'} ${cmd.label} qui.`;
     case 'remove': return 'Lo rimuovo.';
     case 'hunt': return cmd.target === '__self__' ? 'Va bene, combatto con te.' : `Vado a prendere ${cmd.target}.`;
+    case 'bar': return `Andiamo a sederci ${cmd.venue ? 'a ' + cmd.venue.name : 'al bar'}${cmd.partner ? ' con ' + (NPC_PERSONAS.find((p) => p.id === cmd.partner)?.name ?? cmd.partner) : ''}.`;
     case 'trip': return `Prendo ${NPC_TRIPS[cmd.vehicle].label} e faccio un giro, poi parcheggio e torno a piedi.`;
     case 'passenger': return `Salgo${who}, guidi tu. Dimmi "${npc} scendi" quando devo scendere.`;
     case 'getout': return 'Scendo, grazie del passaggio!';
@@ -226,7 +253,7 @@ export class NpcThinking {
     this.timer = this.expiry = null;
   }
 }
-export type MuseMode = 'wander' | 'follow' | 'goto' | 'stop' | 'emote' | 'hunt' | 'trip' | 'passenger' | 'manual';
+export type MuseMode = 'wander' | 'follow' | 'goto' | 'stop' | 'emote' | 'hunt' | 'trip' | 'passenger' | 'manual' | 'bar';
 export class MuseBrain {
   x: number; z: number; heading = 0; speed = 0; fly = false; alt = 0;
   mode: MuseMode = 'wander'; prey = ''; hp = 100; dead = false;
@@ -266,7 +293,14 @@ export class MuseBrain {
   private nextTripIn: number;
   /** players she has met (name -> times greeted): she remembers faces and says so */
   readonly met = new Map<string, number>();
-  private routineT = 25; private strafeDir = 1; private strafeT = 0;
+  private routineT = 25;
+  /** bar outing in a pair (NPC_BARS): walk to the fixed chair, sit, stand, stroll again */
+  bar: NpcBar | null = null; barSeat = 0; barPartner = '';
+  barPhase: 'go' | 'settle' | 'sit' | 'stand' | null = null; barSeq = 0; private barT = 0; private barSitFor = 55;
+  /** anti-stuck watchdog (coordinates): anchor + escalation stage; hop = jump height now */
+  hop = 0; private hopT = 0; stuckStage = 0;
+  private anchor = { x: 0, z: 0, t: 0 }; private detour: { x: number; z: number; t: number } | null = null;
+  private driveAnchor = { x: 0, z: 0, t: 0 }; private reverseT = 0; private strafeDir = 1; private strafeT = 0;
   meet(name: string): number { const n = (this.met.get(name) ?? 0) + 1; if (name) this.met.set(name, n); return n; }
   constructor(private route: [number, number][] = MUSE_WANDER, start = 0) {
     const at = route[start % route.length];
@@ -305,6 +339,7 @@ export class MuseBrain {
     this.emote = null; this.clearPath(); this.blocks = 0; this.blockedT = 0;
     this.mitra = false; this.pendingAggro = '';   // told to do something else: the mitra goes away
     if (cmd.k !== 'trip') this.endTrip(true);
+    if (cmd.k !== 'bar') { this.bar = null; this.barPhase = null; }
     if (cmd.k !== 'hunt') this.prey = '';
     switch (cmd.k) {
       case 'follow': this.mode = 'follow'; break;
@@ -324,10 +359,19 @@ export class MuseBrain {
       case 'place': case 'remove': this.mode = 'stop'; this.face(me.x, me.z); break;
       case 'hunt': this.mode = 'hunt'; this.prey = cmd.target; this.fly = false; break;
       case 'trip': this.startTrip(cmd.vehicle); break;
+      case 'bar': this.startBar(cmd.venue ?? NPC_BARS[0], 0, cmd.partner ?? ''); break;
     }
   }
   /** seated on/in the vehicle right now (the body is drawn on it, npc.ts) */
   get seated() { return this.tripPhase === 'mount' || this.tripPhase === 'ride' || this.tripPhase === 'dismount'; }
+  get sitting() { return this.barPhase === 'sit' || this.barPhase === 'settle'; }
+  /** go and sit at this venue's fixed table, on this fixed chair, with her partner opposite */
+  startBar(bar: NpcBar, seat: number, partner = '', sitFor = 55) {
+    this.endTrip(true); this.emote = null; this.fly = false; this.prey = '';
+    this.bar = bar; this.barSeat = seat; this.barPartner = partner;
+    this.barPhase = 'go'; this.barSitFor = sitFor; this.barSeq++; this.hop = 0; this.hopT = 0; this.mode = 'bar'; this.pause = 0; this.clearPath();
+    this.anchor = { x: this.x, z: this.z, t: 0 }; this.stuckStage = 0; this.detour = null;
+  }
   private startTrip(vehicle: NpcVehicle) {
     const trip = NPC_TRIPS[vehicle];
     this.vehicle = vehicle; this.tripPhase = 'board'; this.mode = 'trip'; this.fly = false;
@@ -461,6 +505,17 @@ export class MuseBrain {
       return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
     };
     const boat = this.vehicle === 'boat', scooter = this.vehicle === 'scooter', heli = this.vehicle === 'helicopter';
+    // driving stuck (coordinates not changing though she means to drive): reverse a
+    // little, straighten up, then drive on — no jumping cars
+    if (this.reverseT > 0 && !boat && !heli) {
+      this.reverseT -= dt; this.rideSpeed = 0; this.speed = 1.2; this.vehicleBrake = 0; this.vehicleDecel = 0;
+      this.vehicleX += Math.sin(this.vehicleHeading) * 1.2 * dt;
+      this.vehicleZ += Math.cos(this.vehicleHeading) * 1.2 * dt;
+      this.vehicleSteer = 0.3;
+      this.x = this.vehicleX; this.z = this.vehicleZ; this.heading = this.vehicleHeading;
+      this.driveAnchor = { x: this.vehicleX, z: this.vehicleZ, t: 0 };
+      return;
+    }
     const look = heli ? 28 : boat ? 11 : scooter ? Math.max(2, Math.min(3.8, 1.5 + this.rideSpeed * 0.35))
       : Math.max(2.3, Math.min(4.6, 1.8 + this.rideSpeed * 0.42));
     const tgt = pointAt(along + look);
@@ -522,6 +577,11 @@ export class MuseBrain {
       this.rideSpeed = 0; this.speed = 0; this.vehicleSteer = 0; this.vehicleBrake = 0; this.vehicleDecel = 0;
       return;
     }
+    if (!boat && !heli && !emergency && remaining > 3) {
+      if (Math.hypot(this.vehicleX - this.driveAnchor.x, this.vehicleZ - this.driveAnchor.z) > 1.5)
+        this.driveAnchor = { x: this.vehicleX, z: this.vehicleZ, t: 0 };
+      else { this.driveAnchor.t += dt; if (this.driveAnchor.t > 4) { this.reverseT = 1.4; this.driveAnchor.t = 0; } }
+    } else this.driveAnchor = { x: this.vehicleX, z: this.vehicleZ, t: 0 };
     if (heli) {
       const frac = total > 0 ? Math.min(1, along / total) : 1;
       this.vehicleAlt = Math.sin(Math.min(1, frac * 1.15) * Math.PI) * 42;   // climb, cruise, descend to the pad
@@ -589,6 +649,7 @@ export class MuseBrain {
       return;
     }
     this.sinceHurt += dt;
+    if (this.hopT > 0 && this.mode === 'bar' && this.barPhase !== 'go') { this.hopT = 0; this.hop = 0; }
     if (this.hp < 100 && this.sinceHurt > 5) this.hp = Math.min(100, this.hp + 4 * dt);   // regen, as players (combat.ts)
     this.alt += ((this.fly ? 12 : 0) - this.alt) * Math.min(1, dt * 1.5);
     if (this.emote) { this.emoteT -= dt; if (this.emoteT <= 0) { this.emote = null; this.mode = 'wander'; this.clearPath(); } }
@@ -641,6 +702,28 @@ export class MuseBrain {
       }
     }
     if (this.mode === 'manual') return;   // pos/heading/speed owned by the caller (flymission approach)
+    // bar outing: settle onto the fixed chair, sit facing her partner across the table,
+    // then stand back up to the approach point and stroll again
+    if (this.mode === 'bar' && this.bar && this.barPhase && this.barPhase !== 'go') {
+      const [cx, cz] = this.bar.chairs[this.barSeat], ap = barApproach(this.bar, this.barSeat);
+      this.speed = 0; this.emote = null;
+      this.face(this.bar.table[0], this.bar.table[1]);
+      if (this.barPhase === 'settle' || this.barPhase === 'stand') {
+        this.barT -= dt;
+        const u = Math.max(0, Math.min(1, 1 - this.barT / 0.9)), e = u * u * (3 - 2 * u);
+        const [fx, fz] = this.barPhase === 'settle' ? [ap.x, ap.z] : [cx, cz];
+        const [gx, gz] = this.barPhase === 'settle' ? [cx, cz] : [ap.x, ap.z];
+        this.x = fx + (gx - fx) * e; this.z = fz + (gz - fz) * e;
+        if (this.barT <= 0) {
+          if (this.barPhase === 'settle') { this.barPhase = 'sit'; this.barT = this.barSitFor ?? 55; }
+          else { this.bar = null; this.barPhase = null; this.mode = 'wander'; this.pause = 2; this.clearPath(); }
+        }
+      } else {   // sit: stay put, look across the table, a wave now and then
+        this.x = cx; this.z = cz; this.barT -= dt;
+        if (this.barT <= 0) { this.barPhase = 'stand'; this.barT = 0.9; }
+      }
+      return;
+    }
     let tx: number | null = null, tz = 0, pace = 2.2, keep = 0.6;
     let aimAt: { x: number; z: number } | null = null;   // retaliating in range: body and mitra on the shooter, even strafing
     if (this.mode === 'wander') {
@@ -661,11 +744,15 @@ export class MuseBrain {
       else if (d < 26) this.face(prey.x, prey.z);
     }
     else if (this.mode === 'trip' && this.vehicle) { tx = this.vehicleX; tz = this.vehicleZ; pace = 3.9; keep = 1.4; }
+    else if (this.mode === 'bar' && this.bar) { const ap = barApproach(this.bar, this.barSeat); tx = ap.x; tz = ap.z; pace = 3.4; keep = 0.3; }
+    if (this.detour) { this.detour.t -= dt; tx = this.detour.x; tz = this.detour.z; keep = 0.5; if (this.detour.t <= 0) this.detour = null; }
     if (tx === null) { this.speed = 0; return; }
     const dGoal = Math.hypot(tx - this.x, tz - this.z);
     if (dGoal <= keep) {
       this.speed = 0; this.clearPath(); this.blocks = 0;
+      if (this.detour) { this.detour = null; this.clearPath(); return; }
       if (this.mode === 'wander') { this.wp++; this.pause = 4; }
+      if (this.mode === 'bar') { this.barPhase = 'settle'; this.barT = 0.9; }
       if (this.mode === 'goto') this.mode = 'stop';
       if (this.mode === 'trip') { this.tripPhase = 'mount'; this.tripT = 1.5; this.x = this.vehicleX; this.z = this.vehicleZ; this.heading = this.vehicleHeading; }
       if (this.mode === 'hunt') this.face(aimAt?.x ?? tx, aimAt?.z ?? tz);
@@ -691,6 +778,7 @@ export class MuseBrain {
           if (this.mode === 'wander') { this.wp++; this.pause = 0.5; this.clearPath(); }
           else if (this.mode === 'goto') this.mode = 'stop';
           else if (this.mode === 'trip') this.endTrip();
+          else if (this.mode === 'bar') { this.bar = null; this.barPhase = null; this.mode = 'wander'; this.pause = 2; }
           return;
         }
       }
@@ -715,9 +803,33 @@ export class MuseBrain {
     const step = Math.min(md, this.speed * dt);
     const px = this.x, pz = this.z;
     let nx = this.x + (mx / md) * step, nz = this.z + (mz / md) * step;
-    if (collide && this.alt < 2) [nx, nz] = collide(nx, nz, px, pz);
+    if (this.hopT > 0) { this.hopT -= dt; this.hop = Math.sin(Math.max(0, Math.min(1, 1 - this.hopT / 0.55)) * Math.PI) * 0.55; if (this.hopT <= 0) this.hop = 0; }
+    else if (collide && this.alt < 2) [nx, nz] = collide(nx, nz, px, pz);
     const moved = Math.hypot(nx - px, nz - pz);
     this.x = nx; this.z = nz;
+    // coordinate watchdog: she means to move but her coordinates barely change
+    // (spartitraffico, kerb, planter, wall): first jump over it, then go around
+    // (sidestep/backtrack + replan), then give that goal up — never stuck for good
+    if (Math.hypot(this.x - this.anchor.x, this.z - this.anchor.z) > 1.1) {
+      this.anchor = { x: this.x, z: this.z, t: 0 }; this.stuckStage = 0;
+    } else if (!this.detour && this.hopT <= 0 && this.alt < 2) {
+      this.anchor.t += dt;
+      if (this.anchor.t > 1.1 && this.stuckStage === 0) {
+        this.stuckStage = 1; this.hopT = 0.55; this.anchor.t = 0;   // hop forwards over it
+      } else if (this.anchor.t > 1.6 && this.stuckStage === 1) {
+        this.stuckStage = 2; this.anchor.t = 0;
+        const side = (this.wp % 2 ? 1 : -1);
+        const fx = -Math.sin(this.heading), fz = -Math.cos(this.heading);
+        this.detour = { x: this.x + Math.cos(this.heading) * 3.2 * side - fx * 1.2,
+          z: this.z - Math.sin(this.heading) * 3.2 * side - fz * 1.2, t: 6 };
+        this.clearPath(); this.repathT = 0.3;                        // change direction, go around
+      } else if (this.anchor.t > 3 && this.stuckStage >= 2) {
+        this.stuckStage = 0; this.anchor = { x: this.x, z: this.z, t: 0 }; this.blocks = 3;
+        if (this.mode === 'wander') { this.wp++; this.pause = 1; this.clearPath(); }
+        else if (this.mode === 'goto' || this.mode === 'bar') { this.bar = null; this.barPhase = null; this.mode = 'wander'; this.pause = 1; this.clearPath(); }
+        else if (this.mode === 'trip') this.endTrip();
+      }
+    }
     // no progress towards the heading point (sliding along a wall, point inside an obstacle):
     // drop that point / replan instead of grinding against it
     if (md < this.progD - 0.3) { this.progD = md; this.progT = 0; }
@@ -727,12 +839,13 @@ export class MuseBrain {
         this.progT = 0; this.progD = Infinity; this.blocks++;
         if (this.path.length > 1) this.path.shift();
         else { this.clearPath(); this.repathT = 0.5; }
-        if (this.blocks >= 3) {
+        if (this.blocks >= 3 && this.stuckStage >= 2) {
           this.blocks = 0;
           if (this.mode === 'wander') { this.wp++; this.pause = 2; this.clearPath(); }
           else if (this.mode === 'goto') this.mode = 'stop';
           else if (this.mode === 'trip') this.endTrip();
           else if (this.mode === 'hunt') { this.strafeDir *= -1; this.clearPath(); this.repathT = 0; }
+          else if (this.mode === 'bar') { this.bar = null; this.barPhase = null; this.mode = 'wander'; this.pause = 2; }
         }
       }
     }
@@ -742,7 +855,7 @@ export class MuseBrain {
       if (this.blockedT > 0.5) {
         this.blockedT = 0; this.blocks++; this.speed = 0; this.clearPath(); this.repathT = 0.8;
         this.unstuck(collide);
-        if (this.blocks >= 3) {
+        if (this.blocks >= 3 && this.stuckStage >= 2) {
           this.blocks = 0;
           if (this.mode === 'wander') { this.wp++; this.pause = 2; }
           else if (this.mode === 'goto') this.mode = 'stop';

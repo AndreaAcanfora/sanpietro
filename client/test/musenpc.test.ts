@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { addressedToMuse, addressedToNpc, MuseBrain, museReply, NPC_GENTLE_DECEL, NPC_PERSONAS, NPC_THINKING_LINES, NPC_THINKING_MS, NPC_TRIPS, NpcThinking, npcSkidK, parseMuseCommand, type NpcVehicle } from '../src/musenpc';
+import { addressedToMuse, addressedToNpc, MuseBrain, museReply, barApproach, NPC_BARS, NPC_GENTLE_DECEL, NPC_PERSONAS, NPC_THINKING_LINES, NPC_THINKING_MS, NPC_TRIPS, NpcThinking, npcSkidK, parseMuseCommand, type NpcVehicle } from '../src/musenpc';
 import { SPAWNS } from '../src/combat';
 describe('Muse NPC commands', () => {
   it('recognises being addressed', () => {
@@ -331,5 +331,79 @@ describe('NPC thinking before an off-script answer', () => {
     vi.advanceTimersByTime(NPC_THINKING_MS);
     expect(said).toHaveLength(3);
     expect(said[2]).not.toBe(said[1]);
+  });
+});
+
+describe('NPC anti-stuck and bar pairs', () => {
+  it('bar registry: five venues, one fixed table, two fixed chairs opposite each other', () => {
+    expect(NPC_BARS.map((b) => b.id)).toEqual(['cipollina', 'napoleone', '1738', 'fontana', 'partenope']);
+    for (const bar of NPC_BARS) {
+      const [a, b] = bar.chairs;
+      // chairs on opposite sides of the table, a chair's distance from it
+      const da = Math.hypot(a[0] - bar.table[0], a[1] - bar.table[1]);
+      const db = Math.hypot(b[0] - bar.table[0], b[1] - bar.table[1]);
+      expect(da).toBeGreaterThan(0.45); expect(da).toBeLessThan(1.1);
+      expect(db).toBeGreaterThan(0.45); expect(db).toBeLessThan(1.1);
+      const dot = ((a[0] - bar.table[0]) * (b[0] - bar.table[0]) + (a[1] - bar.table[1]) * (b[1] - bar.table[1])) / (da * db);
+      expect(dot).toBeLessThan(-0.4);   // opposite, or 120 degrees at a three-chair table   // facing each other across the table
+      const ap = barApproach(bar, 0);
+      expect(Math.hypot(ap.x - bar.table[0], ap.z - bar.table[1])).toBeGreaterThan(da);   // approach behind the chair
+    }
+    expect(parseMuseCommand('vai al bar con Sara')).toMatchObject({ k: 'bar', partner: 'sara' });
+    expect(parseMuseCommand('vai alla Cipollina con Elena')).toMatchObject({ k: 'bar', partner: 'elena', venue: { id: 'cipollina' } });
+    expect(parseMuseCommand('sedetevi al 1738')).toMatchObject({ k: 'bar', venue: { id: '1738' } });
+    expect(parseMuseCommand('vai al faro')).toMatchObject({ k: 'goto', place: { id: 'faro' } });
+  });
+  it('walks to the fixed chair, sits facing the table, stands and strolls again', () => {
+    const bar = NPC_BARS[3];   // Fontana
+    const a = new MuseBrain([[3395, -610], [3404, -628]], 0);
+    const b = new MuseBrain([[3402, -610], [3404, -628]], 0);
+    a.startBar(bar, 0, 'sara', 20); b.startBar(bar, 1, 'lisanna', 20);
+    let satA = false, satB = false;
+    for (let i = 0; i < 3000; i++) {
+      a.step(0.1, null); b.step(0.1, null);
+      if (a.barPhase === 'sit') { satA = true; expect([a.x, a.z]).toEqual(bar.chairs[0]); }
+      if (b.barPhase === 'sit') { satB = true; expect([b.x, b.z]).toEqual(bar.chairs[1]); }
+      if (satA && satB && a.mode === 'wander' && b.mode === 'wander') break;
+    }
+    expect(satA && satB).toBe(true);
+    expect(a.mode).toBe('wander'); expect(b.mode).toBe('wander');   // stood up and left
+  });
+  it('coordinate watchdog: stuck against a median, she jumps over it and gets free', () => {
+    const b = new MuseBrain([[0, 0], [20, 0]], 0);
+    b.command({ k: 'goto', place: { id: 'x', name: 'x', x: 20, z: 0, aliases: [] } }, { x: 0, z: 0 });
+    // a low median strip at x in [4.8, 5.6]: she cannot walk through it, but can hop it
+    const collide = (x: number, z: number, px: number): [number, number] =>
+      x > 4.8 && x < 5.6 && Math.abs(z) < 6 ? [px < 5.2 ? 4.8 : 5.6, z] : [x, z];
+    let maxHop = 0, crossed = false;
+    for (let i = 0; i < 1200; i++) {
+      b.step(0.1, null, null, collide);
+      maxHop = Math.max(maxHop, b.hop);
+      if (b.x > 6) crossed = true;
+      if (b.mode === 'stop') break;
+    }
+    expect(maxHop).toBeGreaterThan(0.3);   // she visibly jumped
+    expect(crossed).toBe(true);            // and got over / around, not stuck for good
+  });
+  it('if the jump does not free her, she changes direction and goes around', () => {
+    const b = new MuseBrain([[0, 0], [20, 0]], 0);
+    b.command({ k: 'goto', place: { id: 'x', name: 'x', x: 20, z: 0, aliases: [] } }, { x: 0, z: 0 });
+    // a long wall at x=5 for z in [-6, 6]: hopping forwards lands back against it,
+    // so the watchdog must detour sideways and round its end
+    const collide = (x: number, z: number, px: number): [number, number] =>
+      x > 4.8 && x < 5.6 && Math.abs(z) < 6 ? [px < 5.2 ? 4.8 : 5.6, z] : [x, z];
+    // note: hop ignores colliders, so make the wall too thick to hop: x in [4.8, 8]
+    const thick = (x: number, z: number, px: number): [number, number] =>
+      x > 4.8 && x < 8 && Math.abs(z) < 6 ? [px < 6.4 ? 4.8 : 8, z] : [x, z];
+    void collide;
+    let stages = new Set<number>(), escaped = false;
+    for (let i = 0; i < 3000; i++) {
+      b.step(0.1, null, null, thick);
+      stages.add(b.stuckStage);
+      if (Math.abs(b.z) > 6.5 || b.x > 8.5 || b.mode === 'wander') escaped = true;
+      if (escaped && b.mode !== 'goto') break;
+    }
+    expect(Math.max(...stages)).toBeGreaterThanOrEqual(1);
+    expect(escaped).toBe(true);   // around the end, or the goal given up: never stuck
   });
 });
