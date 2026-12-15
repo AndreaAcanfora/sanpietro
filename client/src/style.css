@@ -7,6 +7,13 @@ html, body { margin: 0; height: 100%; height: 100dvh; height: var(--app-h, 100dv
 #view { display: block; position: fixed; inset: 0; }
 #hud { position: fixed; top: 8px; left: 8px; padding: 6px 8px; background: rgba(0,0,0,.45); border-radius: 6px; font: 12px/1.45 ui-monospace, monospace; white-space: pre; pointer-events: none; }
 #hud[hidden] { display: none; }
+/* the microphone level bar (main.ts, voice.ts): visible only while the microphone is on */
+#mic-level { position: fixed; left: 12px; bottom: 12px; z-index: 6; display: flex; align-items: center; gap: 7px;
+  padding: 5px 10px; border-radius: 999px; background: rgba(10,25,40,.55); font-size: 14px; pointer-events: none; }
+#mic-level[hidden] { display: none; }
+#mic-level .mic-track { width: 72px; height: 8px; border-radius: 4px; background: rgba(255,255,255,.22); overflow: hidden; }
+#mic-level .mic-fill { display: block; height: 100%; width: 0; border-radius: 4px; background: #7ee787; transition: width .08s linear; }
+body.touch #mic-level { bottom: 96px; }
 /* the FPS counter (fps.ts): a small pill under the place name, never in the way of prompts or buttons */
 #fps { position: fixed; top: 38px; left: 50%; transform: translateX(-50%); padding: 3px 9px; border-radius: 999px; background: rgba(10,25,40,.55); font: 600 12px ui-monospace, monospace; text-shadow: 0 1px 2px #000; pointer-events: none; z-index: 5; }
 #fps[hidden] { display: none; }

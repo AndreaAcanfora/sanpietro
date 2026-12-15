@@ -8,7 +8,8 @@ describe('the real sand beaches', () => {
     expect(byId.giunco.len).toBe(760);
     expect(byId.guidi.len).toBeGreaterThanOrEqual(120);
     expect(byId.caletta.len).toBeGreaterThanOrEqual(180);
-    expect(byId.forni.hw).toBeLessThan(12);          // a 3 m urban strip
+    expect(byId.forni.land).toBeLessThan(6);         // a 3 m urban strip
+    expect(byId.giunco.land).toBeLessThan(12);       // narrow strip, scrub behind
     // rocky coves are not sand
     for (const rocky of ['calafico', 'vinagra', 'nasca', 'conca', 'lapunta', 'colonne', 'sandalo'])
       expect(byId[rocky]).toBeUndefined();
@@ -27,6 +28,24 @@ describe('the real sand beaches', () => {
     expect(sandAt(g.x + g.ax * 370, g.z + g.az * 370, 0.6).w).toBeGreaterThan(0.5);
     expect(sandAt(g.x + g.ax * 460, g.z + g.az * 460, 0.6).w).toBe(0);
     expect(sandAt(g.x - 90, g.z, 0.6).w).toBe(0);    // inland, towards the salt pans
+    // the minimap strip is ~10 m wide: 25 m inland, by the houses and the
+    // fence of Andrea's photo, there is no sand any more
+    expect(sandAt(g.x - 25, g.z, 0.6).w).toBe(0);
+    expect(sandAt(g.x - 4, g.z, 0.6).w).toBeGreaterThan(0.5);   // on the strip
+  });
+
+  it('no beach reaches inland past its backshore edge', () => {
+    for (const b of BEACHES) {
+      const l = Math.hypot(b.ax, b.az), nx = -b.az / l, nz = b.ax / l;
+      const ix = -b.seaSign * nx, iz = -b.seaSign * nz;   // inland unit vector
+      const past = sandAt(b.x + ix * (b.land + 9), b.z + iz * (b.land + 9), 0.6).w;
+      expect(past, `${b.id} inland`).toBe(0);
+      const onStrip = sandAt(b.x + ix * b.land * 0.4, b.z + iz * b.land * 0.4, 0.6).w;
+      expect(onStrip, `${b.id} strip`).toBeGreaterThan(0.5);
+      // and the shallows in front are still sand under the water
+      const shallow = sandAt(b.x - ix * b.sea * 0.5, b.z - iz * b.sea * 0.5, -1).w;
+      expect(shallow, `${b.id} shallows`).toBeGreaterThan(0.3);
+    }
   });
 
   it('dry sand slows a run more than a walk, wet sand is almost firm', () => {
@@ -51,6 +70,7 @@ describe('the real sand beaches', () => {
     const glsl = sandGLSL();
     expect(glsl.match(/sandCapsule\(p,/g)).toHaveLength(13);
     expect(glsl).toContain('vec2(3500.0, 1960.0)');
-    expect(glsl).toContain('vec2(2595.0, 4320.0)');
+    expect(glsl).toContain('vec2(2591.0, 4316.0)');
+    expect(glsl).toContain('380.0, 8.0, 16.0, -1.0');   // Giunco: 8 m inland, 16 to sea
   });
 });

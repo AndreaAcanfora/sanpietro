@@ -1458,6 +1458,17 @@ async function main() {
     addEventListener('keydown', (e) => { if (e.code === 'KeyT' && !devMode && !(e.target instanceof HTMLInputElement)) voice.toggle().then(() => micBtn?.classList.toggle('active', voice.enabled)); });
   }
   let micBtn: HTMLButtonElement | undefined;
+  // the 🎤 level bar while the microphone is on: if it does not move while you speak, the
+  // microphone is not hearing you (wrong device, hardware mute) -- voice.ts also warns in chat
+  let micLevelEl: HTMLDivElement | undefined, micFill: HTMLElement | undefined;
+  if (voice) {
+    micLevelEl = document.createElement('div');
+    micLevelEl.id = 'mic-level';
+    micLevelEl.hidden = true;
+    micLevelEl.innerHTML = '🎤<span class="mic-track"><span class="mic-fill"></span></span>';
+    document.body.append(micLevelEl);
+    micFill = micLevelEl.querySelector('.mic-fill') as HTMLElement;
+  }
   (window as unknown as { sanpietro: unknown }).sanpietro = { voice, sync, daynight, editor };   // for the browser console and tests
   if (voice && touch) {
     micBtn = document.createElement('button'); micBtn.id = 't-mic';
@@ -2074,6 +2085,10 @@ async function main() {
     if (!hordeOn) flyMission.update(Math.min(rawDt, 0.5));   // real seconds: the 2 minutes are real even on a slow frame
     if (!hordeOn) mission2.update(Math.min(rawDt, 0.5));
     voice?.update(dt);
+    if (micLevelEl && voice) {
+      micLevelEl.hidden = !voice.enabled;
+      if (voice.enabled && micFill) micFill.style.width = `${Math.min(100, voice.micLevel() * 400)}%`;
+    }
     poseT += dt;
     if (sync && poseT > 0.05) {               // 20 times a second, only when something changed (server allows ~22)
       poseT = 0;
