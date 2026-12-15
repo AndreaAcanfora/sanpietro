@@ -442,6 +442,30 @@ racer.ws.close();
     watcher.msgs.filter((m) => m.t === 'hp').pop()?.hp < hpBefore
     && !v.msgs.some((m) => m.t === 'hp' && m.by === 'sara' && m.id !== watcher.msgs.filter((x) => x.t === 'hp').pop()?.id));
 }
+
+// NPC telemetry (npclog.ts): one reporter per island, cleaned samples, admin export
+{
+  const sample = (id, x) => ({ id, name: id, x, y: 2, z: -650, heading: 0, speed: 1.4, activity: 'stroll',
+    mode: 'wander', objective: 'wander:wp3', bar: null, barPhase: null, barSeat: 0, barPartner: null,
+    vehicle: null, tripPhase: null, emote: null, hp: 100, dead: false, alt: 0, target: null, wp: 3 });
+  const batch = [sample('lisanna', 3400), sample('valeria', 3402), sample('elena', 3404), sample('sara', 3406)];
+  watcher.ws.send(JSON.stringify({ t: 'npc-log', samples: batch }));
+  await sleep(400);
+  r = await fetch(`${BASE}/admin/npc-samples`);
+  check('npc samples need the admin token', r.status === 403, r.status);
+  let text = await (await fetch(`${BASE}/admin/npc-samples`, { headers: { Authorization: `Bearer ${TOKEN}` } })).text();
+  let rows = text.trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  check('npc samples stored and exported as JSONL', rows.length === 4 && rows[0].id === 'lisanna' && rows[0].activity === 'stroll', text.slice(0, 200));
+  // a second reporter in the same moment is dropped (one clean stream), and a
+  // forged label is recomputed, never stored as sent
+  v.ws.send(JSON.stringify({ t: 'npc-log', samples: [{ ...sample('lisanna', 9999), activity: 'forged' }] }));
+  await sleep(400);
+  text = await (await fetch(`${BASE}/admin/npc-samples`, { headers: { Authorization: `Bearer ${TOKEN}` } })).text();
+  rows = text.trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  check('second npc reporter dropped while the lease is held', rows.length === 4 && !text.includes('forged') && !text.includes('9999'), text.slice(0, 200));
+  const since = await (await fetch(`${BASE}/admin/npc-samples?since=${rows[0].batch}`, { headers: { Authorization: `Bearer ${TOKEN}` } })).text();
+  check('npc samples since filter', since.trim() === '', since.slice(0, 100));
+}
 // helicopter: a pilot who disconnects mid-flight sends it back to the helipad, not stuck in the sky;
 // landed somewhere else, it stays parked there with no pilot
 {
