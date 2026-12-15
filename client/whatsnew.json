@@ -1,5 +1,6 @@
 {
   "notes": [
+    "NPC: niente più coppie bloccate nelle aiuole delle palme andando al bar — passano dall'ingresso del locale in due corsie, e se si incastrano saltano fuori, fanno il giro o cambiano meta (controllo sulle coordinate)",
     "Elicottero: in virata il pilota (e chi è a bordo) resta seduto dentro la cabina e si inclina con l'elicottero — prima in virata a destra il personaggio usciva fuori dal fianco",
     "Schermata iniziale pulita: via il muro dei crediti dal gioco, le attribuzioni restano nel README",
     "Aggiornamenti: nel menu desktop la sezione con tutte le modifiche; online l'avviso mostra solo l'ultima, al login tutte le novità dall'ultima volta",
@@ -14,7 +15,6 @@
     "Orda zombie: ogni 5 ondate una missione di scorta — vai a prendere Giulia a San Carlo Borromeo e portala viva al traghetto mentre gli zombie continuano ad arrivare: tanti soldi e palizzate rimesse a nuovo",
     "Orda zombie: negozio (U o 🛒) — compra il mitra, poi gli alleati: l'agente che spara, gli adepti di Faris (pugni) e di Danilo (calci), e per tanti soldi Faris e Danilo in persona. Gli eroi non muoiono: tornano a Cagliari o in palestra, e li puoi richiamare",
     "Orda zombie: parla con l'Agente Sanna 👮 in Piazza Carlo Emanuele e difendi il porto fino a Piazza San Carlo — ondate sempre più forti, palizzate da riparare (tieni premuto E o 🔨), punti per ogni zombie",
-    "NPC: non si bloccano più (saltano l'ostacolo, poi cambiano direzione e fanno il giro)",
     "NPC: ogni tanto vanno in coppia al bar e si siedono allo stesso tavolo (Cipollina, Napoleone, 1738, Fontana, Partenope) — prova \"Lisanna vai al bar con Sara\"",
     "Se spari a Lisanna, Valeria, Elena o Sara, prende il mitra e ti uccide: raffiche a due mani, ti insegue e smette solo se muori, diventi pacifico o scappi lontano",
     "Investimenti: se una macchina ti prende, cadi a terra e voli via — danno in base alla velocità, a 50 km/h si muore (in pacifica sei protetto). Vale anche per Lisanna e le altre",

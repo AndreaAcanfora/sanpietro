@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { addressedToMuse, addressedToNpc, MuseBrain, museReply, barApproach, NPC_BARS, NPC_GENTLE_DECEL, NPC_PERSONAS, NPC_THINKING_LINES, NPC_THINKING_MS, NPC_TRIPS, NpcThinking, npcSkidK, NPC_MIN_GAP, parseMuseCommand, separationSteer, type NpcVehicle } from '../src/musenpc';
+import { addressedToMuse, addressedToNpc, MuseBrain, museReply, barApproach, barEntry, NPC_BARS, NPC_GENTLE_DECEL, NPC_PERSONAS, NPC_THINKING_LINES, NPC_THINKING_MS, NPC_TRIPS, NpcThinking, npcSkidK, NPC_MIN_GAP, parseMuseCommand, separationSteer, type NpcVehicle } from '../src/musenpc';
 import { SPAWNS } from '../src/combat';
 describe('Muse NPC commands', () => {
   it('recognises being addressed', () => {
@@ -491,5 +491,62 @@ describe('NPC anti-stuck and bar pairs', () => {
       if (b.barPhase === 'sit') { satB = true; expect([b.x, b.z]).toEqual(bar.chairs[1]); }
     }
     expect(satA && satB).toBe(true);
+  });
+  it('bar venues have an entry on open paving, one lane per seat, visited before the chairs', () => {
+    for (const bar of NPC_BARS.filter((b) => b.via.length)) {
+      const e0 = barEntry(bar, 0), e1 = barEntry(bar, 1);
+      expect(Math.hypot(e0.x - bar.table[0], e0.z - bar.table[1])).toBeGreaterThan(3);
+      expect(Math.hypot(e0.x - e1.x, e0.z - e1.z)).toBeGreaterThan(1.2);   // pair lanes, no convergence deadlock
+    }
+    const bar = NPC_BARS[1];   // Napoleone, Andrea's photo
+    const a = new MuseBrain([[3442, -690], [3404, -628]], 0);
+    a.startBar(bar, 0, 'sara', 20);
+    const entry = barEntry(bar, 0);
+    let nearEntry = Infinity;
+    for (let i = 0; i < 2000 && a.barPhase !== 'sit'; i++) {
+      a.step(0.1, null);
+      nearEntry = Math.min(nearEntry, Math.hypot(a.x - entry.x, a.z - entry.z));
+    }
+    expect(nearEntry).toBeLessThan(1.4);   // staged through the entry, not straight across the planters
+    expect(a.barPhase).toBe('sit');
+  });
+  it('watchdog: shuffling in a planter pocket without goal progress still escalates and escapes', () => {
+    const b = new MuseBrain([[0, 0], [30, 0]], 0);
+    b.command({ k: 'goto', place: { id: 'x', name: 'x', x: 30, z: 0, aliases: [] } }, { x: 0, z: 0 });
+    b.x = 4.2; b.z = 0;
+    // a U-shaped planter pocket opening west: east wall x=5 (z -3..3), side walls z=+-3 (x 3..5).
+    // She can shuffle about inside it (movement!), so a watchdog that resets on any
+    // movement never escalates: she must hop out, detour out, or give the goal up.
+    const collide = (x: number, z: number, px: number, pz: number): [number, number] => {
+      if (x > 4.8 && x < 5.8 && Math.abs(z) < 3.4) x = px < 5.3 ? 4.8 : 5.8;
+      if (x > 2.8 && x < 5.2 && Math.abs(Math.abs(z) - 3) < 0.4) z = pz > 0 ? 2.6 : -2.6;
+      return [x, z];
+    };
+    let escaped = false;
+    for (let i = 0; i < 900; i++) {   // 90 s: far longer than Andrea watched them stuck
+      b.step(0.1, null, null, collide, undefined, undefined,
+        [{ id: 'sara', x: 4.2, z: 0.9, heading: 0, speed: 0 }]);   // her companion in the pocket too
+      if (b.x < 2.6 || b.x > 6 || Math.abs(b.z) > 3.6 || b.mode !== 'goto') { escaped = true; break; }
+    }
+    expect(escaped).toBe(true);
+  });
+  it('bar route exhausted at the last foot point does not stall short of the table', () => {
+    const bar = NPC_BARS[1];
+    const a = new MuseBrain([[3420, -690], [3404, -628]], 0);
+    a.startBar(bar, 0, 'sara', 20);
+    a.x = 3420; a.z = -690;
+    // the foot graph only gets her to a point 1.2 m away; the line on to the chair is
+    // not clear (planter furniture), so she must still walk the last leg, not freeze
+    const wall = (x: number, z: number, px: number, pz: number): [number, number] =>
+      Math.hypot(x - 3423, z + 695) < 1.2 ? [px, pz] : [x, z];
+    const routeTo = () => [{ x: 3421.2, z: -690 }];
+    let moved = 0;
+    for (let i = 0; i < 600 && a.barPhase !== 'sit'; i++) {
+      const ox = a.x, oz = a.z;
+      a.step(0.1, null, null, wall, routeTo);
+      moved += Math.hypot(a.x - ox, a.z - oz);
+    }
+    expect(moved).toBeGreaterThan(3);
+    expect(a.barPhase).toBe('sit');
   });
 });

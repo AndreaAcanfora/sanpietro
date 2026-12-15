@@ -74,14 +74,38 @@ export const NPC_TRIPS: Record<NpcVehicle, NpcTrip> = {
  * Emanuele 28) from their models' editable dehors furniture, converted to world.
  * A future venue joins by adding one entry here with its table and two chairs.
  */
-export interface NpcBar { id: string; name: string; aliases: string[]; table: [number, number]; chairs: [[number, number], [number, number]] }
+export interface NpcBar { id: string; name: string; aliases: string[]; table: [number, number]; chairs: [[number, number], [number, number]];
+  /** staging corridor on open paving into the dehors (entry gap, then the clear aisle
+   * beside the tables): the pair walks it point by point, then the short last leg to
+   * the chairs, instead of cutting in a straight line across the raised palm planters
+   * and hedge beds (Andrea's photo of Lisanna and her companion stuck jumping inside
+   * the Napoleone planter). Napoleone and Partenope have a north and a south corridor
+   * (she takes the nearer gap, then the free aisle east of the tables); 1738 is entered
+   * from the south, between its planters; Cipollina and Fontana are open paving. */
+  via: [number, number][][] }
 export const NPC_BARS: NpcBar[] = [
-  { id: 'cipollina', name: 'il Bar Cipollina', aliases: ['cipollina'], table: [3341.87, -640.99], chairs: [[3342.09, -640.41], [3341.64, -641.57]] },
-  { id: 'napoleone', name: 'il Bar Napoleone', aliases: ['napoleone'], table: [3425.88, -698.78], chairs: [[3425.2, -699.02], [3426.56, -698.54]] },
-  { id: '1738', name: 'la Locanda 1738', aliases: ['1738', 'locanda'], table: [3410.13, -672.76], chairs: [[3409.43, -672.91], [3410.84, -672.62]] },
-  { id: 'fontana', name: 'il caffè della Fontana', aliases: ['fontana'], table: [3398.8, -617.3], chairs: [[3398.8, -617.92], [3398.8, -616.68]] },
-  { id: 'partenope', name: 'la Pizzeria Partenope', aliases: ['partenope'], table: [3432.67, -721.52], chairs: [[3431.79, -721.36], [3433.26, -720.83]] },
+  { id: 'cipollina', name: 'il Bar Cipollina', aliases: ['cipollina'], table: [3341.87, -640.99], chairs: [[3342.09, -640.41], [3341.64, -641.57]], via: [[[3347, -636], [3345, -641]]] },
+  { id: 'napoleone', name: 'il Bar Napoleone', aliases: ['napoleone'], table: [3425.88, -698.78], chairs: [[3425.2, -699.02], [3426.56, -698.54]], via: [[[3438, -684], [3427, -685], [3427, -694]], [[3438, -710], [3427, -708], [3427, -702]]] },
+  { id: '1738', name: 'la Locanda 1738', aliases: ['1738', 'locanda'], table: [3410.13, -672.76], chairs: [[3409.43, -672.91], [3410.84, -672.62]], via: [[[3410, -666], [3410.8, -670.5]]] },
+  { id: 'fontana', name: 'il caffè della Fontana', aliases: ['fontana'], table: [3398.8, -617.3], chairs: [[3398.8, -617.92], [3398.8, -616.68]], via: [] },
+  { id: 'partenope', name: 'la Pizzeria Partenope', aliases: ['partenope'], table: [3432.67, -721.52], chairs: [[3431.79, -721.36], [3433.26, -720.83]], via: [[[3439, -711], [3433.5, -713], [3433.5, -718], [3432.7, -719.3]], [[3439, -730], [3434, -729], [3433.5, -724], [3432.7, -723.8]]] },
 ];
+/** her staging point at the venue entry: offset to her seat's side of the entry->table
+ * axis, so the pair arrives in two lanes instead of converging on one point and
+ * shoving each other into the furniture */
+export function barEntry(bar: NpcBar, seat: number): { x: number; z: number } {
+  return bar.via.length ? barViaPoint(bar, seat, 0, 0) : barApproach(bar, seat);
+}
+/** the idx-th corridor point, in her own lane beside her partner's. The lane offset
+ * points from the table towards her own chair and stays fixed along the whole
+ * corridor: a per-leg perpendicular offset flips sides when the corridor turns,
+ * and the pair then cross each other's path and deadlock in the aisle (Partenope). */
+export function barViaPoint(bar: NpcBar, seat: number, corridor: number, idx: number): { x: number; z: number } {
+  const [ex, ez] = bar.via[corridor][idx];
+  const [cx, cz] = bar.chairs[seat];
+  const dx = cx - bar.table[0], dz = cz - bar.table[1], d = Math.hypot(dx, dz) || 1;
+  return { x: ex + dx / d * 0.8, z: ez + dz / d * 0.8 };
+}
 /** where she stands just before sitting / just after standing: behind her chair, clear of the table */
 export function barApproach(bar: NpcBar, seat: number): { x: number; z: number } {
   const [cx, cz] = bar.chairs[seat], dx = cx - bar.table[0], dz = cz - bar.table[1], d = Math.hypot(dx, dz) || 1;
@@ -343,9 +367,15 @@ export class MuseBrain {
   /** bar outing in a pair (NPC_BARS): walk to the fixed chair, sit, stand, stroll again */
   bar: NpcBar | null = null; barSeat = 0; barPartner = '';
   barPhase: 'go' | 'settle' | 'sit' | 'stand' | null = null; barSeq = 0; private barT = 0; private barSitFor = 55;
-  /** anti-stuck watchdog (coordinates): anchor + escalation stage; hop = jump height now */
+  /** still staging through the venue entry (barEntry) before the last leg to her chair */
+  private barViaIdx = -1; private barCorridor = 0; private yieldT = 0; private barRescues = 0;
+  /** anti-stuck watchdog (coordinates): a window anchor + the goal distance when it was
+   * set, and the escalation stage; hop = jump height now. The window only resets on
+   * real progress towards the goal, never on mere shuffling movement (that is how a
+   * pair oscillated inside a planter for ever, each shuffle resetting the old watchdog) */
   hop = 0; private hopT = 0; stuckStage = 0;
-  private anchor = { x: 0, z: 0, t: 0 }; private detour: { x: number; z: number; t: number } | null = null;
+  private anchor = { x: 0, z: 0, t: 0 }; private anchorGoal = Infinity;
+  private detour: { x: number; z: number; t: number } | null = null;
   private driveAnchor = { x: 0, z: 0, t: 0 }; private reverseT = 0; private strafeDir = 1; private strafeT = 0;
   /** her own offset lane (-1..1): companions sharing a route walk side by side in
    * different lanes instead of in single file on top of each other */
@@ -357,7 +387,10 @@ export class MuseBrain {
     this.nextTripIn = 40 + (start % 7) * 25; this.trips = start % 3;
     this.lane = ((start % 4) - 1.5) / 1.5;
   }
-  private clearPath() { this.path = []; this.pathGoal = ''; this.progD = Infinity; this.progT = 0; }
+  /** walking the last leg off the foot graph straight at the goal (bar chair, goto
+   * place): only set when the graph really got her close, never for unreachable goals */
+  private finalLeg = false;
+  private clearPath() { this.path = []; this.pathGoal = ''; this.progD = Infinity; this.progT = 0; this.finalLeg = false; }
   /** apply a command; `me` is the commanding player's place */
   /** shot by a player (combat.ts damage): health, death, respawn at her stroll start after 5 s */
   /** run over by a car at this relative velocity (runover.ts): thrown, hurt by the speed, dead
@@ -387,6 +420,7 @@ export class MuseBrain {
       this.emergencyStop = true; return;
     }
     this.emote = null; this.clearPath(); this.blocks = 0; this.blockedT = 0;
+    this.anchorGoal = Infinity; this.anchor.t = 0; this.stuckStage = 0; this.detour = null;
     this.mitra = false; this.pendingAggro = '';   // told to do something else: the mitra goes away
     if (cmd.k !== 'trip') this.endTrip(true);
     if (cmd.k !== 'bar') { this.bar = null; this.barPhase = null; }
@@ -420,7 +454,20 @@ export class MuseBrain {
     this.endTrip(true); this.emote = null; this.fly = false; this.prey = '';
     this.bar = bar; this.barSeat = seat; this.barPartner = partner;
     this.barPhase = 'go'; this.barSitFor = sitFor; this.barSeq++; this.hop = 0; this.hopT = 0; this.mode = 'bar'; this.pause = 0; this.clearPath();
-    this.anchor = { x: this.x, z: this.z, t: 0 }; this.stuckStage = 0; this.detour = null;
+    // stage through the entry unless she is already beside the table (then the entry
+    // would drag her back out across the dehors for nothing)
+    const ap = barApproach(bar, seat);
+    // the nearer corridor (north gap or south gap), unless she is already beside the table
+    this.barCorridor = 0;
+    let en = barEntry(bar, seat);
+    for (let c = 1; c < bar.via.length; c++) {
+      const cand = barViaPoint(bar, seat, c, 0);
+      if (Math.hypot(this.x - cand.x, this.z - cand.z) < Math.hypot(this.x - en.x, this.z - en.z)) { this.barCorridor = c; en = cand; }
+    }
+    this.barRescues = 0;
+    this.barViaIdx = (bar.via.length && Math.hypot(this.x - en.x, this.z - en.z) > 3
+      && !(Math.hypot(this.x - ap.x, this.z - ap.z) < 8 && Math.hypot(this.x - ap.x, this.z - ap.z) < Math.hypot(this.x - en.x, this.z - en.z))) ? 0 : -1;
+    this.anchor = { x: this.x, z: this.z, t: 0 }; this.anchorGoal = Infinity; this.stuckStage = 0; this.detour = null;
   }
   private startTrip(vehicle: NpcVehicle) {
     const trip = NPC_TRIPS[vehicle];
@@ -802,14 +849,21 @@ export class MuseBrain {
       else if (d < 26) this.face(prey.x, prey.z);
     }
     else if (this.mode === 'trip' && this.vehicle) { tx = this.vehicleX; tz = this.vehicleZ; pace = 3.9; keep = 1.4; }
-    else if (this.mode === 'bar' && this.bar) { const ap = barApproach(this.bar, this.barSeat); tx = ap.x; tz = ap.z; pace = 3.4; keep = 0.3; }
-    if (this.detour) { this.detour.t -= dt; tx = this.detour.x; tz = this.detour.z; keep = 0.5; if (this.detour.t <= 0) this.detour = null; }
+    else if (this.mode === 'bar' && this.bar) {
+      const ap = this.barViaIdx >= 0 ? barViaPoint(this.bar, this.barSeat, this.barCorridor, this.barViaIdx) : barApproach(this.bar, this.barSeat);
+      tx = ap.x; tz = ap.z; pace = 3.4; keep = this.barViaIdx >= 0 ? 1.3 : 0.6;   // corridor points guide, they are not exact spots to stand on
+    }
+    if (this.detour) { this.detour.t -= dt; tx = this.detour.x; tz = this.detour.z; keep = 0.5; if (this.detour.t <= 0) { this.detour = null; this.anchorGoal = Infinity; this.anchor.t = 0; } }
     if (tx === null) { this.speed = 0; return; }
     const dGoal = Math.hypot(tx - this.x, tz - this.z);
     if (dGoal <= keep) {
       this.speed = 0; this.clearPath(); this.blocks = 0;
-      if (this.detour) { this.detour = null; this.clearPath(); return; }
+      if (this.detour) { this.detour = null; this.anchorGoal = Infinity; this.anchor.t = 0; this.clearPath(); return; }
       if (this.mode === 'wander') { this.wp++; this.pause = 4; }
+      if (this.mode === 'bar' && this.bar && this.barViaIdx >= 0) {
+        this.barViaIdx = this.barViaIdx + 1 < this.bar.via[this.barCorridor].length ? this.barViaIdx + 1 : -1;
+        this.anchorGoal = Infinity; this.anchor.t = 0; this.clearPath(); return;
+      }
       if (this.mode === 'bar') { this.barPhase = 'settle'; this.barT = 0.9; }
       if (this.mode === 'goto') this.mode = 'stop';
       if (this.mode === 'trip') { this.tripPhase = 'mount'; this.tripT = 1.5; this.x = this.vehicleX; this.z = this.vehicleZ; this.heading = this.vehicleHeading; }
@@ -819,7 +873,15 @@ export class MuseBrain {
     // where to head this frame: the next path point, or straight at the goal when it is in
     // clear sight (open piazza) or there is no router
     let hx = tx, hz = tz;
-    const direct = !collide || this.alt >= 2 || dGoal < 30 && this.lineClear(tx, tz, collide);
+    // a long straight line is only for chasing/following: destinations (bar, goto,
+    // stroll, boarding) follow the foot graph until the last few metres, because a
+    // "clear" straight line across a piazza still cuts through raised planter beds
+    // and hedge rows that have no collider tall enough to fail lineClear
+    const directRange = this.mode === 'hunt' || this.mode === 'follow' || this.mode === 'passenger' ? 30 : this.mode === 'bar' ? 25 : 10;
+    // a bar leg within reach is walked directly, sliding round the furniture: the
+    // foot graph's idea of the last 20 m in a piazza is a tour round the block, and
+    // the corridor points above already keep her out of the planter beds
+    const direct = !collide || this.alt >= 2 || dGoal < directRange && (this.mode === 'bar' || this.lineClear(tx, tz, collide));
     if (routeTo && !direct) {
       const goalKey = `${this.mode}:${Math.round(tx / 6)},${Math.round(tz / 6)}`;
       this.repathT -= dt;
@@ -829,6 +891,13 @@ export class MuseBrain {
         if (planned === undefined) { this.speed = 0; this.repathT = 0.2; return; }   // graph loading: wait, retry soon
         this.pathGoal = goalKey;
         this.path = planned ? planned.filter((p) => Math.hypot(p.x - this.x, p.z - this.z) > 1) : [];
+        if (!this.path.length && planned && planned.length) {
+          // the graph got her as close as it can (every point within a metre): walk
+          // the last leg straight instead of cancelling the outing on the spot
+          this.path = [{ x: tx, z: tz }]; this.repathT = 3; this.finalLeg = true;
+        } else if (!this.path.length && this.finalLeg) {
+          this.path = [{ x: tx, z: tz }]; this.repathT = 3;   // already on the last leg: keep going
+        }
         if (!this.path.length) {
           // unreachable: wander picks the next reachable waypoint, goto gives up here,
           // follow/hunt wait and replan instead of bumping into the wall between us
@@ -840,26 +909,32 @@ export class MuseBrain {
           return;
         }
       }
-      if (!this.path.length) { this.speed = 0; return; }
       // drop points reached, and skip ahead where the line is clear (no zig-zag on the graph)
       while (this.path.length > 1 && Math.hypot(this.path[0].x - this.x, this.path[0].z - this.z) < 1.4) this.path.shift();
       if (collide) for (let i = Math.min(this.path.length - 1, 6); i > 0; i--)
-        if (Math.hypot(this.path[i].x - this.x, this.path[i].z - this.z) < 30 && this.lineClear(this.path[i].x, this.path[i].z, collide)) { this.path.splice(0, i); break; }
-      hx = this.path[0].x; hz = this.path[0].z;
-      // last point is the road nearest the goal: if the goal itself is walled off, arrive here
-      if (this.path.length === 1 && Math.hypot(hx - this.x, hz - this.z) < 1.4) {
-        this.speed = 0; this.clearPath();
-        if (this.mode === 'wander') { this.wp++; this.pause = 4; }
-        else if (this.mode === 'goto') this.mode = 'stop';
-        else if (this.mode === 'trip') { this.tripPhase = 'mount'; this.tripT = 1.5; }
-        return;
+        if (Math.hypot(this.path[i].x - this.x, this.path[i].z - this.z) < 12 && this.lineClear(this.path[i].x, this.path[i].z, collide)) { this.path.splice(0, i); break; }
+      if (this.path.length) { hx = this.path[0].x; hz = this.path[0].z; }
+      else if (!this.finalLeg) { this.speed = 0; return; }   // unreachable / waiting to replan: stand, don't push
+      // else between replans on the last leg: hx/hz stay on the goal, keep walking at it
+      // last point is the road nearest the goal: stroll/goto/trip arrive here, but a
+      // bar chair is a few metres off the graph — walk that last leg straight (the
+      // watchdog below still frees her if furniture blocks it) instead of freezing
+      // at the last graph point and replanning the same route for ever
+      if (this.path.length === 1 && Math.hypot(hx - this.x, hz - this.z) < 1.4 && Math.hypot(tx - hx, tz - hz) > 0.5) {
+        if (this.mode === 'bar' || this.mode === 'goto') { hx = tx; hz = tz; this.clearPath(); this.finalLeg = true; this.repathT = 3; }
+        else {
+          this.speed = 0; this.clearPath();
+          if (this.mode === 'wander') { this.wp++; this.pause = 4; }
+          else if (this.mode === 'trip') { this.tripPhase = 'mount'; this.tripT = 1.5; }
+          return;
+        }
       }
     }
     let mx = hx - this.x, mz = hz - this.z;
     // her own lane on a shared route: aim a little to her side of the path point
     // (fading out near the goal, so arrivals and fixed places stay exact), so the
     // four do not walk the same line in single file on top of each other
-    if ((this.mode === 'wander' || this.mode === 'goto') && !this.detour && this.alt < 2) {
+    if ((this.mode === 'wander' || this.mode === 'goto' || this.mode === 'bar') && !this.detour && this.alt < 2) {
       const d0 = Math.hypot(mx, mz) || 1, off = this.lane * 0.85 * Math.min(1, dGoal / 10);
       const ux = mx / d0, uz = mz / d0;
       mx += -uz * off; mz += ux * off;   // right of her heading, by her lane
@@ -869,15 +944,30 @@ export class MuseBrain {
     // Combat keeps its ring (hunt), a follower keeps her distance from the followed
     // player herself, and a bar pair only avoids a true overlap on the way to the
     // fixed chairs (the sitting itself is exact and untouched, above).
-    const near = (this.alt >= 2 || this.mode === 'hunt' || !peers.length) ? []
+    // mid-hop she is committed to the jump out: separation must not steer the hop
+    // sideways back into the planter she is escaping
+    const near = (this.alt >= 2 || this.mode === 'hunt' || !peers.length || this.hopT > 0) ? []
       : peers.filter((peer) => !(peer.player && peer.id === 'local-player'
           && (this.mode === 'follow' || this.mode === 'passenger')));
     const steer = near.length
       ? separationSteer(this.x, this.z, mx / md, mz / md, near, this.lane,
           this.mode === 'bar' ? 1.1 : NPC_PERSONAL_SPACE)
       : { dx: mx / md, dz: mz / md, speedK: 1 };
+    // a bar pair in a narrow gap: if her partner is right ahead and barely moving,
+    // wait behind her instead of shoving sideways into the planters (the deadlock
+    // in Andrea's photo, both jumping in the same bed)
+    let yielding = false;
+    if (this.mode === 'bar' && this.barPartner && this.barSeat === 1 && this.yieldT < 3) for (const peer of near) {
+      if (peer.id !== this.barPartner) continue;
+      const px2 = peer.x - this.x, pz2 = peer.z - this.z, pd = Math.hypot(px2, pz2);
+      if (pd < 1.9 && pd > 0.01 && (px2 * mx + pz2 * mz) / (pd * md) > 0.55 && (peer.speed ?? 0) < 0.7) {
+        steer.speedK = Math.min(steer.speedK, 0.12); yielding = true;
+      }
+    }
+    this.yieldT = yielding ? this.yieldT + dt : 0;
     this.face(aimAt?.x ?? this.x + steer.dx, aimAt?.z ?? this.z + steer.dz);
     this.speed = (this.fly ? 6 : Math.min(pace, Math.max(dGoal, md))) * steer.speedK;
+    if (this.hopT > 0) this.speed = Math.max(this.speed, 2.6);   // the hop travels, out of the bed
     const step = Math.min(md, this.speed * dt);
     const px = this.x, pz = this.z;
     let nx = this.x + steer.dx * step, nz = this.z + steer.dz * step;
@@ -896,29 +986,63 @@ export class MuseBrain {
     }
     const moved = Math.hypot(nx - px, nz - pz);
     this.x = nx; this.z = nz;
-    // coordinate watchdog: she means to move but her coordinates barely change
-    // (spartitraffico, kerb, planter, wall): first jump over it, then go around
-    // (sidestep/backtrack + replan), then give that goal up — never stuck for good
-    if (Math.hypot(this.x - this.anchor.x, this.z - this.anchor.z) > 1.1) {
-      this.anchor = { x: this.x, z: this.z, t: 0 }; this.stuckStage = 0;
-    } else if (!this.detour && this.hopT <= 0 && this.alt < 2) {
+    // coordinate watchdog, windowed: over each 2.5 s window she must either make
+    // real progress towards the goal or at least displace herself (walking round
+    // a corner). Shuffling/oscillating inside a planter does neither — net
+    // displacement and goal progress both stay small — so it escalates: first
+    // jump out over the obstacle, then detour around (a validated free point,
+    // not blindly into the next bed), then give that goal up. Never stuck for
+    // good, and mere movement no longer resets the escalation.
+    if (this.alt < 2 && !yielding && this.mode !== 'hunt') {
+      if (!isFinite(this.anchorGoal)) { this.anchor = { x: this.x, z: this.z, t: 0 }; this.anchorGoal = dGoal; }
       this.anchor.t += dt;
-      if (this.anchor.t > 1.1 && this.stuckStage === 0) {
-        this.stuckStage = 1; this.hopT = 0.55; this.anchor.t = 0;   // hop forwards over it
-      } else if (this.anchor.t > 1.6 && this.stuckStage === 1) {
-        this.stuckStage = 2; this.anchor.t = 0;
-        const side = (this.wp % 2 ? 1 : -1);
-        const fx = -Math.sin(this.heading), fz = -Math.cos(this.heading);
-        this.detour = { x: this.x + Math.cos(this.heading) * 3.2 * side - fx * 1.2,
-          z: this.z - Math.sin(this.heading) * 3.2 * side - fz * 1.2, t: 6 };
-        this.clearPath(); this.repathT = 0.3;                        // change direction, go around
-      } else if (this.anchor.t > 3 && this.stuckStage >= 2) {
-        this.stuckStage = 0; this.anchor = { x: this.x, z: this.z, t: 0 }; this.blocks = 3;
-        if (this.mode === 'wander') { this.wp++; this.pause = 1; this.clearPath(); }
-        else if (this.mode === 'goto' || this.mode === 'bar') { this.bar = null; this.barPhase = null; this.mode = 'wander'; this.pause = 1; this.clearPath(); }
-        else if (this.mode === 'trip') this.endTrip();
+      const goalGain = this.anchorGoal - dGoal;
+      if (goalGain > 1.2) {   // real progress: fresh window, escalation forgotten
+        this.anchor = { x: this.x, z: this.z, t: 0 }; this.anchorGoal = dGoal; this.stuckStage = 0;
+      } else if (this.anchor.t >= 2.5) {
+        const net = Math.hypot(this.x - this.anchor.x, this.z - this.anchor.z);
+        const stuck = net < 1.0 && goalGain < 1.0;
+        this.anchor = { x: this.x, z: this.z, t: 0 }; this.anchorGoal = dGoal;
+        if (!stuck) { if (goalGain >= 1.0) this.stuckStage = 0; }
+        else if (this.stuckStage === 0) {
+          this.stuckStage = 1; this.hopT = 0.55;                    // jump out over it
+        } else if (this.stuckStage === 1) {
+          this.stuckStage = 2;
+          // change direction and go around: try both sides, further first, and
+          // only accept a point that is free and reachable in a clear line
+          const fx = -Math.sin(this.heading), fz = -Math.cos(this.heading);
+          const rx = Math.cos(this.heading), rz = -Math.sin(this.heading);
+          const first = this.wp % 2 ? 1 : -1;
+          let chosen: { x: number; z: number } | null = null;
+          for (const side of [first, -first]) for (const dist of [4.5, 3.2]) {
+            const cx2 = this.x + rx * dist * side - fx * 1.2, cz2 = this.z + rz * dist * side - fz * 1.2;
+            if (collide) {
+              const [gx, gz] = collide(cx2, cz2, cx2, cz2);
+              if (Math.hypot(gx - cx2, gz - cz2) > 0.05) continue;   // inside something
+              if (!this.lineClear(cx2, cz2, collide)) continue;
+            }
+            chosen = { x: cx2, z: cz2 }; break;
+          }
+          if (!chosen) chosen = { x: this.x - fx * 4, z: this.z - fz * 4 };   // straight back out the way she came
+          this.detour = { ...chosen, t: 6 };
+          this.anchorGoal = Math.hypot(chosen.x - this.x, chosen.z - this.z);
+          this.clearPath(); this.repathT = 0.3;
+        } else if (this.mode === 'bar' && this.bar && this.barRescues < 3) {
+          // a commanded bar trip is not given up at the first planter: skip the
+          // corridor point she cannot reach (or, on the last leg, hop and try the
+          // chair again from where she stands) and keep going
+          this.barRescues++; this.stuckStage = 0; this.detour = null; this.hopT = 0.55;
+          if (this.barViaIdx >= 0)
+            this.barViaIdx = this.barViaIdx + 1 < this.bar.via[this.barCorridor].length ? this.barViaIdx + 1 : -1;
+          this.anchorGoal = Infinity; this.clearPath();
+        } else {
+          this.stuckStage = 0; this.blocks = 3; this.detour = null;
+          if (this.mode === 'wander') { this.wp++; this.pause = 1; this.clearPath(); }
+          else if (this.mode === 'goto' || this.mode === 'bar') { this.bar = null; this.barPhase = null; this.mode = 'wander'; this.pause = 1; this.clearPath(); }
+          else if (this.mode === 'trip') this.endTrip();
+        }
       }
-    }
+    } else { this.anchor.t = 0; this.anchorGoal = Infinity; }
     // no progress towards the heading point (sliding along a wall, point inside an obstacle):
     // drop that point / replan instead of grinding against it
     if (md < this.progD - 0.3) { this.progD = md; this.progT = 0; }

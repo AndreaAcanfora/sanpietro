@@ -429,8 +429,14 @@ export function updateBarOutings(companions: MuseNpc[], dt: number, active: bool
   const venue = NPC_BARS[barTurn++ % NPC_BARS.length];
   startBarPair(free[0], free[1], venue);
 }
-/** send these two to sit opposite each other at the venue's fixed table */
+/** send these two to sit opposite each other at the venue's fixed table. Who takes
+ * which chair follows where they are: whoever is already on chair 1's side of the
+ * table takes chair 1, so neither has to fight round the table and its planters
+ * to reach the far seat. */
 export function startBarPair(a: MuseNpc, b: MuseNpc, venue = NPC_BARS[0]) {
-  a.brain.startBar(venue, 0, b.persona.id);
-  b.brain.startBar(venue, 1, a.persona.id);
+  const ax = venue.chairs[1][0] - venue.chairs[0][0], az = venue.chairs[1][1] - venue.chairs[0][1];
+  const side = (c: MuseNpc) => (c.brain.x - venue.table[0]) * ax + (c.brain.z - venue.table[1]) * az;
+  const aSeat = side(a) > side(b) ? 1 : 0;
+  a.brain.startBar(venue, aSeat, b.persona.id);
+  b.brain.startBar(venue, 1 - aSeat, a.persona.id);
 }
