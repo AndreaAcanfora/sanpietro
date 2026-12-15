@@ -1146,7 +1146,16 @@ async function main() {
     heightAt: (x, z) => terrain.heightAt(x, z),
     wall: (x, z) => !!terrain.colliders.push(x, z, terrain.heightAt(x, z), 0.75),
     player,
-    gun: { get dead() { return gunplay.dead; }, get hp() { return gunplay.hp; }, bite: (dmg) => { gunplay.npcHit(dmg, 'uno zombie'); } },
+    gun: {
+      get dead() { return gunplay.dead; }, get hp() { return gunplay.hp; }, bite: (dmg) => { gunplay.npcHit(dmg, 'uno zombie'); },
+      lockSmg: (on) => gunplay.lockSmg(on), give: (w) => gunplay.give(w),
+    },
+    // the allied policeman's shots (zombies/allies.ts)
+    shot: (from, to) => {
+      shotFx.shot(from, to, 'world');
+      const rel = from.clone().sub(camera.position), right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+      gunAudio.bang(rel.length(), rel.normalize().dot(right), false);
+    },
     touch,
     lite: touch,
     canTalk: () => entered && pause.hidden && menu.hidden && !chat?.open && !editor.inventoryOpen,
