@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { barApproach, NPC_BARS, NPC_PERSONAS, type NpcPersona } from './musenpc';
-import { arrowDeg, frontSpot, pickCompanion, type CompanionState, type LocalNpc } from './flymission';
+import { arrowDeg, frontSpot, missionCandidates, type LocalNpc, type MissionNpc } from './flymission';
 
 /**
  * The second mission, "Il pacco di Piazza Pegli" (design: docs/missione-2-pacco-pegli.md).
@@ -8,10 +8,14 @@ import { arrowDeg, frontSpot, pickCompanion, type CompanionState, type LocalNpc 
  * under a bench in Piazza Pegli, possibly the marked money from a port robbery, has to
  * reach the Carabinieri (Via Salvo D'Acquisto 54, real coords 39.149422, 8.306373 ->
  * game 3313.9, -1087.4). The officer swaps it for a lighter copy and orders it thrown
- * into the sea by the helipad; it ends seated at Bar Napoleone. Personal and local like
- * the flight mission: a local companion copy, local package/officer, completion kept
- * per profile in localStorage. No hard failure: falls, crashes, wrong turns and death
- * resume from the current stage; driving quality only colours the ending.
+ * into the sea by the helipad; it ends seated at Bar Napoleone. Personal like the
+ * flight mission, but the companion is the real roaming one (#313): reserved through
+ * main.ts only if already within 50 m, she walks over from where she is, stays for
+ * the whole mission (the other players see her come and ride along), and is released
+ * at the end where she sits, resuming her routine — never a spawned copy, never
+ * vanishing. The package/officer stay local; completion is kept per profile in
+ * localStorage. No hard failure: falls, crashes, wrong turns and death resume from
+ * the current stage; driving quality only colours the ending.
  */
 
 export const M2 = {
@@ -210,7 +214,13 @@ export interface M2Deps {
     driving: boolean; seated?: boolean; kind: string; speed: number; carX: number; carZ: number; carYaw: number };
   free: () => boolean;
   firstDone: () => boolean;
-  companions: () => CompanionState[];
+  /** the four real companions, as they are in the world right now */
+  companions: () => MissionNpc[];
+  /** reserve her for this player (main.ts: server-arbitrated); false = somebody else has her */
+  reserve: (npc: MissionNpc, spot: { x: number; z: number }) => Promise<boolean>;
+  /** mission over/deferred: she stays where she is and resumes her routine */
+  release: (npc: MissionNpc) => void;
+  /** local copy, only for the Carabiniere officer (not a companion) */
   makeNpc: (persona: NpcPersona) => LocalNpc;
   profileName: () => string;
   say: (msg: string, npcName: string) => void;
@@ -331,12 +341,14 @@ export class Mission2 {
   private phase: M2Phase = 'idle';
   private waitT = 0;
   private cooldownUntil = 0;
-  private npc: LocalNpc | null = null;
+  private npc: MissionNpc | null = null;
+  private granted = false;
+  private candidates: NpcPersona[] = [];
+  private spotAnchor = { x: 0, z: 0 };
+  private renewT = 0;
   private officer: LocalNpc | null = null;
   private spot: { x: number; z: number } | null = null;
   private approachT = 0;
-  private leaveTarget: { x: number; z: number } | null = null;
-  private hideT = 0;
   private readonly panel: HTMLDivElement;
   private readonly hud: HTMLDivElement;
   private readonly pkg = makePackage(false);
@@ -395,7 +407,8 @@ export class Mission2 {
       done: mission2Done(this.d.profileName()), objective: OBJECTIVES[this.phase]?.label ?? null,
       pkgVisible: this.pkg.visible, copyVisible: this.pkgCopy.visible,
       npcPos: this.npc ? { x: this.npc.brain.x, z: this.npc.brain.z } : null,
-      npcSitting: !!this.npc?.brain.sitting, npcBarPhase: this.npc?.brain.barPhase ?? null,
+      npcSitting: !!this.npc?.brain.sitting, npcBarPhase: this.npc?.brain.barPhase ?? null, granted: this.granted,
+      npcDist: this.npc ? Math.round(Math.hypot(this.npc.brain.x - this.d.player().x, this.npc.brain.z - this.d.player().z)) : null,
       officerPos: this.officer ? { x: this.officer.brain.x, z: this.officer.brain.z } : null,
       playerSeatedAtBar: this.playerSeatedAtBar };
   }
@@ -409,18 +422,23 @@ export class Mission2 {
   }
   /** dev/screenshot hook: jump to a stage with everything in place */
   gotoStage(phase: M2Phase) {
-    this.ensureNpc(this.d.companions()[0] ? pickCompanion(this.d.companions(), this.d.player()) ?? NPC_PERSONAS[0] : NPC_PERSONAS[0]);
+    // dev/screenshot hook only: reserve the nearest real companion and stage her here
+    const p = this.d.player();
+    const persona = missionCandidates(this.companionStates(), p)[0] ?? NPC_PERSONAS[0];
+    this.npc = this.d.companions().find((c) => c.persona.id === persona.id) ?? null;
+    if (this.npc) void this.d.reserve(this.npc, { x: p.x + 2, z: p.z + 1 }).then((ok) => { this.granted = ok; });
     this.startedAt = performance.now() / 1000;
     if (phase === 'dialog') { this.propose(); }
     else this.setPhase(phase);
-    const p = this.d.player();
-    if (this.npc) { this.npc.brain.x = p.x + 2; this.npc.brain.z = p.z + 1; this.npc.root.visible = true; }
+    if (this.npc) { this.npc.brain.x = p.x + 2; this.npc.brain.z = p.z + 1; }
   }
-
-  private ensureNpc(persona: NpcPersona) {
-    this.npc ??= this.d.makeNpc(persona);
-    if (this.npc.persona.id !== persona.id) { this.d.scene.remove(this.npc.root); this.npc = this.d.makeNpc(persona); }
-    return this.npc;
+  private companionStates() {
+    return this.d.companions().map((c) => ({ id: c.persona.id, x: c.brain.x, z: c.brain.z,
+      dead: c.brain.dead, mode: c.brain.mode, vehicle: c.brain.vehicle, eligible: c.brain.missionEligible }));
+  }
+  private releaseNpc() {
+    if (this.npc && this.granted) this.d.release(this.npc);
+    this.granted = false;
   }
   private ensureOfficer() {
     if (this.officer) return this.officer;
@@ -465,15 +483,10 @@ export class Mission2 {
     this.cupA.visible = this.cupB.visible = false;
     if (this.cafeSet) this.cafeSet.visible = false;
     this.carrying = 'none'; this.mounted = false; this.seq = []; this.throwAnim = null;
-    if (this.npc) { this.npc.brain.mode = 'manual'; }
+    if (this.npc) this.npc.brain.scooterPassenger = false;
   }
-  private leave() {
-    if (!this.npc?.root.visible) return;
-    const p = this.d.player(), b = this.npc.brain;
-    const dx = b.x - p.x, dz = b.z - p.z, d = Math.hypot(dx, dz) || 1;
-    this.leaveTarget = this.d.safeSpot(b.x + dx / d * 14, b.z + dz / d * 14) ?? { x: b.x + dx / d * 14, z: b.z + dz / d * 14 };
-    this.hideT = 7;
-  }
+  /** deferred/cancelled: she stays where she is and resumes her routine (#313) */
+  private leave() { this.releaseNpc(); }
   private later() {
     this.closePanel();
     saveMission2NextAsk(this.d.profileName(), Date.now() + M2_LATER_MS);
@@ -556,6 +569,7 @@ export class Mission2 {
       `<p><b>Seconda missione completata</b> in circa ${mins} min · guida ${rating}. La prossima volta, magari, un fenicottero alle saline.</p>` +
       `<div class="row"><button data-m2="close">☕ Grazie!</button></div>`);
     this.say(`Seconda missione completata. ${end}`);
+    this.panel.querySelector('[data-m2="close"]')?.addEventListener('click', () => this.releaseNpc());
   }
 
   /** E near an objective: pick the package, throw it, sit at the bar */
@@ -626,20 +640,34 @@ export class Mission2 {
     b.x = nx; b.z = nz;
     return Math.hypot(target.x - b.x, target.z - b.z) < 0.4;
   }
+  /** #313: nearest eligible companion already within 50 m, reserved, walks over from
+   *  wherever she is. Nobody in range: nobody appears, the mission keeps waiting. */
   private approach(): boolean {
     const p = this.d.player();
-    const persona = pickCompanion(this.d.companions(), p) ?? NPC_PERSONAS[0];
+    this.candidates = missionCandidates(this.companionStates(), p);
+    if (!this.candidates.length) return false;   // nobody within 50 m: keep waiting, retry in a couple of seconds
     const spot = frontSpot(p, this.d.safeSpot);
-    if (!spot) { this.cooldownUntil = Date.now() + 60_000; return false; }
-    this.ensureNpc(persona);
-    const fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw), rx = Math.cos(p.yaw), rz = -Math.sin(p.yaw);
-    const from = this.d.safeSpot(spot.x + fx * 9 + rx * 4, spot.z + fz * 9 + rz * 4) ?? spot;
-    this.npc!.brain.x = from.x; this.npc!.brain.z = from.z;
-    this.npc!.root.visible = true;
-    this.spot = spot; this.leaveTarget = null; this.hideT = 0;
-    this.npc!.brain.mode = 'manual';
-    this.phase = 'approach'; this.approachT = 0;
+    if (!spot) { this.cooldownUntil = Date.now() + 15_000; return false; }
+    this.spot = spot; this.spotAnchor = { x: p.x, z: p.z };
+    this.phase = 'approach'; this.approachT = 0; this.renewT = 0;
+    this.tryCandidate();
     return true;
+  }
+  private tryCandidate() {
+    const persona = this.candidates.shift();
+    const npc = persona ? this.d.companions().find((c) => c.persona.id === persona.id) : undefined;
+    if (!persona || !npc || !this.spot) { this.failWaiting(20_000); return; }
+    this.npc = npc; this.granted = false;
+    void this.d.reserve(npc, this.spot).then((ok) => {
+      if (this.phase !== 'approach' || this.npc !== npc) { if (ok) this.d.release(npc); return; }
+      if (ok) { this.granted = true; this.approachT = 0; }
+      else this.tryCandidate();
+    });
+  }
+  private failWaiting(cooldownMs: number) {
+    this.releaseNpc();
+    this.phase = 'idle'; this.waitT = 0;
+    this.cooldownUntil = Date.now() + cooldownMs;
   }
 
   private reactions(dt: number) {
@@ -676,6 +704,17 @@ export class Mission2 {
     this.stageT += dt;
     for (const s of this.seq.filter((x) => this.stageT >= x.at)) { this.seq.splice(this.seq.indexOf(s), 1); s.fn(); }
     if (this.officer?.root.visible) this.officer.update(dt, p.x, p.z, true);
+    if (this.granted && this.npc && this.phase !== 'idle' && this.phase !== 'done') {
+      this.renewT += dt;
+      if (this.renewT > 25) { this.renewT = 0; void this.d.reserve(this.npc, this.spot ?? p); }
+      // she was taken from us mid-mission (shot at, died): back to waiting, no hard fail
+      if (!this.npc.brain.missionOwner || this.npc.brain.dead) {
+        this.closePanel(false); this.hud.hidden = true; this.resetProps();
+        this.granted = false; this.phase = 'idle'; this.waitT = 0;
+        this.cooldownUntil = Date.now() + 60_000;
+        return;
+      }
+    }
 
     // thrown package: parabola to the water, splash, sink
     if (this.throwAnim) {
@@ -717,31 +756,37 @@ export class Mission2 {
       if (!this.d.force && !armed && (now < this.cooldownUntil || now < mission2NextAsk(this.d.profileName()))) return;
       if (!this.d.free()) { this.waitT = 0; return; }
       this.waitT += dt;
-      if (this.waitT >= (this.d.force || armed ? 1.5 : 14)) { this.waitT = 0; if (this.approach()) this.replayArmed = false; }
+      if (this.waitT >= (this.d.force || armed ? 1.5 : 14)) { this.waitT = 0; if (this.approach()) this.replayArmed = false; else this.waitT = 11.5; }
       this.updateNpc(dt);
       return;
     }
     if (this.phase === 'approach') {
+      if (!this.granted || !this.npc) {
+        this.approachT += dt;
+        if (this.approachT > 8) this.failWaiting(15_000);
+        return;
+      }
       this.approachT += dt;
-      const b = this.npc!.brain;
-      if (this.spot) this.walkTo(this.spot, dt);
-      if (this.approachT > 14 && this.spot && Math.hypot(b.x - this.spot.x, b.z - this.spot.z) > 2) {
-        b.x = this.spot.x; b.z = this.spot.z;   // stuck on a wall: come round the corner
+      const b = this.npc.brain;
+      const far = Math.hypot(p.x - b.x, p.z - b.z);
+      if (b.missionFailed || p.dead || p.driving || p.fly || far > 70 || this.approachT > 60) {
+        this.failWaiting(15_000);
+      } else {
+        if (this.spot && Math.hypot(p.x - this.spotAnchor.x, p.z - this.spotAnchor.z) > 2.5) {
+          const spot = frontSpot(p, this.d.safeSpot);
+          if (spot) { this.spot = spot; this.spotAnchor = { x: p.x, z: p.z }; b.missionTo(spot.x, spot.z); }
+        }
+        // dialogue only once she has actually arrived in front of the player
+        if (this.spot && Math.hypot(b.x - this.spot.x, b.z - this.spot.z) < 1.1 && far < 7 && this.d.free()) {
+          b.emote = 'wave'; b.emoteSeq++;
+          this.propose();
+        }
       }
-      if (!this.d.free() || Math.hypot(p.x - b.x, p.z - b.z) > 36 || this.approachT > 32) {
-        this.phase = 'idle'; this.cooldownUntil = Date.now() + 3 * 60_000; this.leave();
-      } else if (this.spot && Math.hypot(b.x - this.spot.x, b.z - this.spot.z) < 0.9) {
-        b.mode = 'stop'; b.emote = 'wave'; b.emoteSeq++;
-        this.propose();
-      }
-      this.updateNpc(dt);
       return;
     }
     if (this.phase === 'dialog' || this.phase === 'done') {
-      if (this.npc) {
-        this.npc.brain.mode = this.phase === 'done' ? this.npc.brain.mode : 'stop';
+      if (this.npc && this.phase === 'dialog')
         this.npc.brain.heading = Math.atan2(-(p.x - this.npc.brain.x), -(p.z - this.npc.brain.z));
-      }
       this.updateNpc(dt);
       return;
     }
@@ -754,24 +799,23 @@ export class Mission2 {
   }
 
   private updateNpc(dt: number) {
+    // the real companion is stepped by the main loop (pathfinding, animation); here
+    // only the breakwater lift below, applied after her place() for this frame
+    void dt;
     const p = this.d.player();
-    if (!this.npc?.root.visible) return;
-    if (this.leaveTarget && this.phase === 'idle') this.walkTo(this.leaveTarget, dt);
-    this.npc.update(dt, p.x, p.z, true);
+    if (!this.npc || !this.granted) return;
     // on the breakwater deck her ground height is the seabed: lift her to the player's deck
     const b = this.npc.brain;
     if (!this.mounted && this.phase !== 'barSit' && Math.hypot(p.x - b.x, p.z - b.z) < 8) {
       const lift = Math.min(2.5, Math.max(0, (p.y - 1.7) - this.d.heightAt(b.x, b.z)));
       if (lift > 0.05) this.npc.root.position.y += lift;
     }
-    if (this.hideT > 0 && (this.hideT -= dt) <= 0) this.npc.root.visible = false;
   }
 
   /** she rides behind the player on the scooter, walks beside them on foot, remounts */
   private companionRide(dt: number) {
     if (!this.npc) return;
     const p = this.d.player(), b = this.npc.brain;
-    this.npc.root.visible = true; this.hideT = 0;
     if (this.phase === 'barSit') return;   // her bar brain seats her
     if (p.driving && (p.kind === 'scooter' || p.kind === 'moto')) {
       const near = Math.hypot(p.x - b.x, p.z - b.z) < 25;

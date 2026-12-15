@@ -550,3 +550,69 @@ describe('NPC anti-stuck and bar pairs', () => {
     expect(a.barPhase).toBe('sit');
   });
 });
+
+describe('mission reservation (#313): the real companion walks over, no spawn', () => {
+  it('eligible only in interruptible states, never while reserved', () => {
+    const b = new MuseBrain([[0, 0], [20, 0]], 0);
+    expect(b.missionEligible).toBe(true);                    // strolling
+    b.mode = 'hunt'; expect(b.missionEligible).toBe(false);
+    b.mode = 'follow'; expect(b.missionEligible).toBe(false);
+    b.mode = 'passenger'; expect(b.missionEligible).toBe(false);
+    b.mode = 'wander'; b.vehicle = 'car'; expect(b.missionEligible).toBe(false);
+    b.vehicle = null; b.dead = true; expect(b.missionEligible).toBe(false);
+    b.dead = false;
+    expect(b.reserveMission('alice', 10, 0)).toBe('');
+    expect(b.missionEligible).toBe(false);                   // already taken
+    expect(b.reserveMission('bob', 0, 0)).toBeNull();        // second mission refused
+    expect(b.reserveMission('alice', 12, 0)).toBe('');       // same owner: retarget
+    expect(b.missionTarget).toEqual({ x: 12, z: 0 });
+  });
+
+  it('walks from where she is to the player, updating the target as they move', () => {
+    const b = new MuseBrain([[0, 0], [60, 0]], 0);
+    b.reserveMission('alice', 30, 0);
+    const x0 = b.x;
+    b.step(0.1, null);
+    expect(b.x - x0).toBeLessThan(1);                        // walked, not teleported
+    expect(b.mode).toBe('mission');
+    for (let i = 0; i < 300 && Math.hypot(b.x - 30, b.z) > 1; i++) b.step(0.1, null);
+    expect(Math.hypot(b.x - 30, b.z)).toBeLessThan(1);       // arrived in front
+    // the player walks away: she follows the new spot
+    b.missionTo(45, 10);
+    for (let i = 0; i < 300 && Math.hypot(b.x - 45, b.z - 10) > 1; i++) b.step(0.1, null);
+    expect(Math.hypot(b.x - 45, b.z - 10)).toBeLessThan(1);
+    // released: stays where she is, resumes her routine, no vanishing
+    const at = { x: b.x, z: b.z };
+    expect(b.releaseMission('bob')).toBe(false);
+    expect(b.releaseMission('alice')).toBe(true);
+    expect(b.mode).toBe('wander');
+    expect({ x: b.x, z: b.z }).toEqual(at);
+  });
+
+  it('interrupts a bar pair: she stands, her partner is freed, then she walks over', () => {
+    const bar = NPC_BARS[3];   // Fontana, open paving
+    const a = new MuseBrain([[3395, -610], [3404, -628]], 0);
+    const b = new MuseBrain([[3402, -610], [3404, -628]], 0);
+    a.startBar(bar, 0, 'sara', 600); b.startBar(bar, 1, 'lisanna', 600);
+    for (let i = 0; i < 600 && !(a.barPhase === 'sit' && b.barPhase === 'sit'); i++) { a.step(0.1, null); b.step(0.1, null); }
+    expect(a.sitting && b.sitting).toBe(true);
+    const partner = a.reserveMission('alice', bar.table[0] + 20, bar.table[1]);
+    expect(partner).toBe('sara');
+    b.leaveBarPair();                                        // main.ts frees the partner
+    for (let i = 0; i < 600 && Math.hypot(a.x - (bar.table[0] + 20), a.z - bar.table[1]) > 1.2; i++) { a.step(0.1, null); b.step(0.1, null); }
+    expect(a.mode).toBe('mission');
+    expect(Math.hypot(a.x - (bar.table[0] + 20), a.z - bar.table[1])).toBeLessThan(1.2);
+    expect(b.sitting).toBe(false);                           // not left alone at the table
+    expect(b.mode).toBe('wander');
+  });
+
+  it('a reserved companion cannot be stolen by chat, and retaliation frees her', () => {
+    const b = new MuseBrain([[0, 0], [20, 0]], 0);
+    b.reserveMission('alice', 10, 0);
+    b.command({ k: 'follow' }, { x: 0, z: 0 });
+    expect(b.mode).toBe('mission');
+    expect(b.retaliate('self:bob', { x: 5, z: 0 })).toBe(true);
+    expect(b.missionOwner).toBe('');
+    expect(b.mode).toBe('hunt');
+  });
+});

@@ -63,7 +63,7 @@ export function npcActivityOf(s: NpcBrainFields): string {
   if (s.fly || s.alt > 2) return 'fly';
   if (s.mode === 'follow') return 'follow';
   if (s.mode === 'goto') return 'goto';
-  if (s.mode === 'manual') return 'mission';
+  if (s.mode === 'manual' || s.mode === 'mission') return 'mission';
   if (s.speed > 3.2) return 'run';
   if (s.speed > 0.25) return s.mode === 'wander' ? 'stroll' : 'walk';
   if (s.mode === 'stop') return 'talk/idle';

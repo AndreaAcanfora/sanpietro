@@ -58,6 +58,15 @@
  *                                connection), answers { a:'joined', ok, board, slot, shared }, broadcasts
  *                                { a:'crew'|'state', shared } and relays strokes/steering to the crew. A pose
  *                                carries `sup` { b, slot, pose, phase, side } while aboard.
+ *                                Mission companions (#313, client/src/missionnpc.ts): a mission never spawns a copy of
+ *                                Lisanna/Valeria/Elena/Sara — the real roaming companion is reserved for one player and
+ *                                walks over to them. Client { t:'mission-npc', npc, act:'reserve'|'release', mission };
+ *                                the server arbitrates (one owner per companion per room, one companion per player, a
+ *                                lease renewed by the owner), answers the asker { t:'mission-npc', npc, act:'granted'|
+ *                                'denied', mission, owner, room } and broadcasts grants/releases to everybody so all
+ *                                clients see her come and take part; on hello it sends the current reservations
+ *                                { t:'mission-npc', act:'list', list, room }. A reservation ends on release, expiry or
+ *                                disconnect.
  *                                Helicopter (client/src/helicopter.ts, helisave.ts): client { t:'heli', x, y, z, yaw, pitch,
  *                                roll, rotor, landed, pilot } while flying or parking it; server { t:'heli', … } to the
  *                                others and on connecting (kv 'heli'). The pilot named is the connection that sent it.
@@ -117,6 +126,7 @@ import { decodePose, encodePose, POSE, type WirePose } from '../../client/src/po
 import { cleanBoat, type LeftBoat } from '../../client/src/boatsave';
 import { cleanHeli, heliOrphaned, heliWhenPilotLeaves, type HeliShared } from '../../client/src/helisave';
 import { cleanBoard, cleanSupPose, cleanSupPoseKind, cleanSupState, SupBook } from '../../client/src/supsave';
+import { cleanMissionNpc, MissionNpcBook } from '../../client/src/missionnpc';
 import { STUN, TurnMinter } from '../../client/src/ice';
 import { BOARD_TOP, cleanLap, RallyBook, view, type Boards, type Rally } from '../../client/src/racenet';
 import { cleanProfile, GOOGLE_CERTS, googleKeys, newSession, sessionHash, verifyIdToken, type KeyLookup, type Profile } from './google';
@@ -254,6 +264,8 @@ export class Island extends DurableObject<Env> {
   private seats = new SeatBook();
   /** who is on which SUP board at Guidi (supsave.ts, in memory: a slot ends with the connection) */
   private sups = new SupBook();
+  /** who has reserved which companion for a mission (#313, in memory: a lease ends with the connection) */
+  private missionNpcs = new MissionNpcBook();
   /** group races (racenet.ts), kept in kv 'rallies': an idle object is put to sleep and loses its memory */
   private rallies = new RallyBook();
   private saveRallies() { this.ctx.storage.sql.exec(`INSERT OR REPLACE INTO kv (k, v) VALUES ('rallies', ?)`, this.rallies.save()); }
@@ -579,6 +591,8 @@ export class Island extends DurableObject<Env> {
       att.joined = true;
       ws.serializeAttachment(att);
       if (first) { att.f = newFighter(Date.now()); ws.serializeAttachment(att); this.broadcast({ t: 'join', id: att.id, name: att.name, peace: !!att.peace, hp: att.f.hp }, ws); }
+      ws.send(JSON.stringify({ t: 'mission-npc', act: 'list', room: att.room ?? null,
+        list: this.missionNpcs.list(att.room ?? null) }));
       return;
     }
     if (msg.t === 'pose') {
@@ -704,6 +718,19 @@ export class Island extends DurableObject<Env> {
       respawn(att.f, now); att.hpSent = Math.round(att.f.hp);
       ws.serializeAttachment(att);
       this.broadcast({ t: 'spawn', id: att.id, i });
+      return;
+    }
+    if (msg.t === 'mission-npc') {                  // reserve a companion for a mission (#313, missionnpc.ts)
+      const m = cleanMissionNpc(msg);
+      if (!att.joined || !m) return;
+      const room = att.room ?? null;
+      if (m.act === 'reserve') {
+        const ok = this.missionNpcs.reserve(room, m.npc, att.id, m.mission);
+        const out = { t: 'mission-npc', npc: m.npc, act: ok ? 'granted' : 'denied', mission: m.mission, owner: att.id, room };
+        if (ok) this.broadcast(out); else ws.send(JSON.stringify(out));
+      } else if (this.missionNpcs.release(room, m.npc, att.id)) {
+        this.broadcast({ t: 'mission-npc', npc: m.npc, act: 'released', mission: m.mission, owner: att.id, room });
+      }
       return;
     }
     if (msg.t === 'seat') {                         // a passenger seat in a car somebody drives (car/seats.ts)
@@ -1018,6 +1045,8 @@ export class Island extends DurableObject<Env> {
     if (att) { const leftBoard = this.sups.leave(att.id);
       if (leftBoard !== undefined) { const shared = this.sups.shared(leftBoard);
         this.broadcast({ t: 'sup', a: 'crew', shared: shared ?? { board: leftBoard, x: 0, z: 0, yaw: 0, speed: 0, slots: [null, null], poses: [0, 0] } }, ws); } }
+    if (att) for (const r of this.missionNpcs.leave(att.id))
+      this.broadcast({ t: 'mission-npc', npc: r.npc, act: 'released', mission: r.mission, owner: att.id, room: r.room }, ws);
     const was = att ? this.rallies.leave(att.id) : undefined;     // out of a group race
     if (was) {
       this.saveRallies();

@@ -13,12 +13,16 @@ import { NPC_PERSONAS, type MuseCommand, type NpcBar, type NpcPersona } from './
  * ring. Timeout, cancel, death, teleport or leaving never mark it done and never
  * punish: it is simply offered again later, without spam (a stored cooldown).
  *
- * It is personal: the rings, the timer and the approaching companion exist only on
- * this client. The companion is a local copy (made by main.ts), never the shared
- * one the other players see, so nobody else's Lisanna is taken away and nobody can
- * steal the rings. Completion is kept in localStorage under the profile name (the
- * account profile on the server holds only name+character, so local storage is the
- * fallback the issue allows).
+ * It is personal: the rings and the timer exist only on this client. The companion
+ * is NOT a spawned copy (#313): she is the real roaming companion everybody sees,
+ * reserved through main.ts (the server arbitrates, so two players cannot take the
+ * same one), and she only comes if she is already within 50 m — she interrupts what
+ * she was doing (a bar pair included, freeing her partner), walks over with normal
+ * pathfinding, and the dialogue starts when she has arrived in front of the player.
+ * Nobody within 50 m: nobody appears, the mission simply waits. Afterwards she does
+ * not vanish: she is released where she stands and resumes her routine. Completion
+ * is kept in localStorage under the profile name (the account profile on the server
+ * holds only name+character, so local storage is the fallback the issue allows).
  */
 
 export interface FlyRing { x: number; z: number; alt: number; name: string }
@@ -95,17 +99,24 @@ export function arrowDeg(yaw: number, from: { x: number; z: number }, to: { x: n
   return -wrap(targetYaw - yaw) * 180 / Math.PI;
 }
 
-/** the nearest companion who can come (any of the four, not necessarily Lisanna): alive,
- *  on foot, not busy, and not already standing by this player (the local copy must not
- *  double the shared one in view — that one is skipped for the next nearest) */
-export interface CompanionState { id: string; x: number; z: number; dead: boolean; mode: string; vehicle: string | null }
+/** a mission only starts with a companion already nearby (#313): within this range */
+export const MISSION_RANGE = 50;
+export interface CompanionState { id: string; x: number; z: number; dead: boolean; mode: string; vehicle: string | null; eligible: boolean }
+/** every companion who can come, nearest first: alive, on foot, interruptible, not
+ *  reserved by somebody else (musenpc.ts missionEligible) and within MISSION_RANGE.
+ *  Further than that nobody is fetched and nobody appears: the mission waits. */
+export function missionCandidates(states: CompanionState[], p: { x: number; z: number }): NpcPersona[] {
+  return states
+    .filter((st) => st.eligible && !st.dead && !st.vehicle)
+    .map((st) => ({ st, d: Math.hypot(st.x - p.x, st.z - p.z) }))
+    .filter(({ d }) => d <= MISSION_RANGE)
+    .sort((a, b) => a.d - b.d)
+    .map(({ st }) => NPC_PERSONAS.find((n) => n.id === st.id))
+    .filter((n): n is NpcPersona => !!n);
+}
+/** the nearest companion who can come (any of the four, not necessarily Lisanna) */
 export function pickCompanion(states: CompanionState[], p: { x: number; z: number }): NpcPersona | null {
-  const available = states
-    .filter((s) => !s.dead && !s.vehicle && ['wander', 'stop', 'emote'].includes(s.mode))
-    .map((s) => ({ s, d: Math.hypot(s.x - p.x, s.z - p.z) }))
-    .filter(({ d }) => d >= 28)
-    .sort((a, b) => a.d - b.d);
-  return available.length ? NPC_PERSONAS.find((n) => n.id === available[0].s.id) ?? null : null;
+  return missionCandidates(states, p)[0] ?? null;
 }
 /** a safe spot in front of the player, a little to the side so she never blocks the way;
  *  tries around the player when the front is a wall or the sea */
@@ -125,17 +136,20 @@ export interface LocalNpc {
   persona: NpcPersona;
   root: THREE.Object3D;
   brain: { x: number; z: number; heading: number; mode: string; emote: string | null; emoteSeq: number; speed: number;
-    scooterPassenger: boolean; readonly sitting: boolean; barPhase: string | null; startBar(bar: NpcBar, seat: number, partner?: string, sitFor?: number): void };
+    scooterPassenger: boolean; readonly sitting: boolean; barPhase: string | null; startBar(bar: NpcBar, seat: number, partner?: string, sitFor?: number): void;
+    dead: boolean; vehicle: string | null; readonly missionEligible: boolean;
+    missionOwner: string; missionFailed: boolean; missionTo(tx: number, tz: number): void;
+    reserveMission(owner: string, tx: number, tz: number): string | null; releaseMission(owner: string): boolean };
   command(cmd: MuseCommand, me: { x: number; z: number }): void;
   update(dt: number, px: number, pz: number, active: boolean): void;
 }
+/** the real roaming companion (npc.ts MuseNpc, structurally), never a local copy */
+export interface MissionNpc { persona: NpcPersona; brain: LocalNpc['brain']; root: THREE.Object3D }
 export interface FlyDeps {
   scene: THREE.Scene;
   heightAt: (x: number, z: number) => number;
   /** a place she can stand (not in a wall, not in the sea), or null */
   safeSpot: (x: number, z: number) => { x: number; z: number } | null;
-  /** slide a walking point around walls (terrain.collide), for her short approach walk */
-  collide?: (x: number, z: number, px: number, pz: number) => [number, number];
   player: () => { x: number; y: number; z: number; yaw: number; fly: boolean };
   /** free to be approached: entered, on foot, no race/mission/chat/menu/vehicle */
   free: () => boolean;
@@ -143,8 +157,13 @@ export interface FlyDeps {
   paused: () => boolean;
   /** dead or in a vehicle: the mission is interrupted, never completed */
   interrupted: () => boolean;
-  companions: () => CompanionState[];
-  makeNpc: (persona: NpcPersona) => LocalNpc;
+  /** the four real companions, as they are in the world right now */
+  companions: () => MissionNpc[];
+  /** reserve her for this player (main.ts: server-arbitrated, frees her bar partner);
+   *  resolves false when somebody else already has her — then the next nearest is tried */
+  reserve: (npc: MissionNpc, spot: { x: number; z: number }) => Promise<boolean>;
+  /** mission over/deferred/failed: she stays where she is and resumes her routine */
+  release: (npc: MissionNpc) => void;
   touch: boolean;
   padConnected: () => boolean;
   profileName: () => string;
@@ -162,12 +181,15 @@ export class FlyMission {
   private waitT = 0;
   private replayArmed = false;    // Andrea/admin asked to redo it to check it: bypasses done+cooldown once
   private cooldownUntil = 0;      // in-memory: a busy companion, an aborted approach…
-  private npc: LocalNpc | null = null;
+  private npc: MissionNpc | null = null;
+  private npcName = 'Lisanna';
+  private granted = false;        // the reservation is ours (server-arbitrated, main.ts)
+  private candidates: NpcPersona[] = [];
   private spot: { x: number; z: number } | null = null;
+  private spotAnchor = { x: 0, z: 0 };
   private approachT = 0;
-  private approachRetries = 0;
-  private leaveTarget: { x: number; z: number } | null = null;
-  private hideT = 0;
+  private renewT = 0;
+  private releaseT = 0;           // after Avvia she waves a few seconds, then resumes her routine
   private waveT = 0;
   private next = 0;
   private timeLeft = FLY_TIME;
@@ -215,7 +237,9 @@ export class FlyMission {
   get active() { return this.phase === 'flying' || this.phase === 'timeout'; }
   get dialogOpen() { return !this.panel.hidden; }
   get state() { return { phase: this.phase, next: this.next, rings: FLY_RINGS.length, timeLeft: Math.round(this.timeLeft),
-    npc: this.npc?.persona.name ?? null, done: flightDone(this.d.profileName()), replayArmed: this.replayArmed,
+    npc: this.npc?.persona.name ?? null, granted: this.granted,
+    npcDist: this.npc ? Math.round(Math.hypot(this.npc.brain.x - this.d.player().x, this.npc.brain.z - this.d.player().z)) : null,
+    done: flightDone(this.d.profileName()), replayArmed: this.replayArmed,
     timerStarted: this.next > 0, ring: this.phase === 'flying' ? this.ringAt(this.next) : null }; }
 
   private ringAt(i: number): Vec3 {
@@ -251,28 +275,45 @@ export class FlyMission {
     } catch { /* no sound: the colour and the HUD still say it */ }
   }
 
-  /** she walks in from in front-side, to the safe spot, and looks at the player */
+  private companionStates(): CompanionState[] {
+    return this.d.companions().map((c) => ({ id: c.persona.id, x: c.brain.x, z: c.brain.z,
+      dead: c.brain.dead, mode: c.brain.mode, vehicle: c.brain.vehicle, eligible: c.brain.missionEligible }));
+  }
+  /** #313: the nearest eligible companion already within 50 m is reserved and walks
+   *  over from wherever she is in the world. Nobody in range: nobody appears, the
+   *  mission keeps waiting (checked again shortly, and at once when one comes near). */
   private approach(): boolean {
     const p = this.d.player();
-    const persona = pickCompanion(this.d.companions(), p);
-    const spot = persona ? frontSpot(p, this.d.safeSpot) : null;
-    if (!persona || !spot) { this.cooldownUntil = Date.now() + 60_000; return false; }
-    this.npc ??= this.d.makeNpc(persona);
-    if (this.npc.persona.id !== persona.id) { this.d.scene.remove(this.npc.root); this.npc = this.d.makeNpc(persona); }
-    const fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw), rx = Math.cos(p.yaw), rz = -Math.sin(p.yaw);
-    const from = this.d.safeSpot(spot.x + fx * 9 + rx * 4, spot.z + fz * 9 + rz * 4)
-      ?? this.d.safeSpot(spot.x + fx * 7, spot.z + fz * 7) ?? spot;
-    this.npc.brain.x = from.x; this.npc.brain.z = from.z;
-    this.npc.root.visible = true;
-    this.spot = spot;
-    this.leaveTarget = null;
-    this.npc.brain.mode = 'manual';
-    this.npc.brain.heading = Math.atan2(-(spot.x - from.x), -(spot.z - from.z));
-    this.phase = 'approach';
-    this.approachT = 0;
-    this.approachRetries = 0;
-    this.hideT = 0;
+    this.candidates = missionCandidates(this.companionStates(), p);
+    if (!this.candidates.length) return false;   // nobody within 50 m: keep waiting, retry in a couple of seconds
+    const spot = frontSpot(p, this.d.safeSpot);
+    if (!spot) { this.cooldownUntil = Date.now() + 15_000; return false; }
+    this.spot = spot; this.spotAnchor = { x: p.x, z: p.z };
+    this.phase = 'approach'; this.approachT = 0; this.renewT = 0;
+    this.tryCandidate();
     return true;
+  }
+  private tryCandidate() {
+    const persona = this.candidates.shift();
+    const npc = persona ? this.d.companions().find((c) => c.persona.id === persona.id) : undefined;
+    if (!persona || !npc || !this.spot) { this.failWaiting(20_000); return; }
+    this.npc = npc; this.npcName = persona.name; this.granted = false;
+    void this.d.reserve(npc, this.spot).then((ok) => {
+      if (this.phase !== 'approach' || this.npc !== npc) { if (ok) this.d.release(npc); return; }
+      if (ok) { this.granted = true; this.approachT = 0; }
+      else this.tryCandidate();   // somebody else has her: the next nearest within 50 m
+    });
+  }
+  /** approach failed (she was taken, shot at, stuck, the player fled/took a vehicle):
+   *  release her where she is, back to waiting — never stuck, never vanishing */
+  private failWaiting(cooldownMs: number) {
+    this.releaseNpc();
+    this.phase = 'idle'; this.waitT = 0;
+    this.cooldownUntil = Date.now() + cooldownMs;
+  }
+  private releaseNpc() {
+    if (this.npc && this.granted) this.d.release(this.npc);
+    this.granted = false;
   }
 
   /** Andrea/admin only (main.ts checks): redo the mission to verify it, even though it is
@@ -284,9 +325,10 @@ export class FlyMission {
     this.closePanel(false);
     this.hideRing();
     this.hud.hidden = true;
+    this.releaseNpc();
     this.phase = 'idle';
     this.waitT = 0;
-    this.replayArmed = true;   // the nearest companion approaches as soon as the player is free
+    this.replayArmed = true;   // the nearest companion within 50 m approaches as soon as the player is free
     return true;
   }
 
@@ -332,8 +374,8 @@ export class FlyMission {
     this.showRing();
     this.hud.hidden = false;
     this.wave();
-    this.hideT = 6;   // she waves from where she stands, then slips away
-    const name = this.npc?.persona.name ?? 'Lisanna';
+    this.releaseT = 5;   // she waves from where she stands, then resumes her routine there
+    const name = this.npcName;
     this.d.say(`Via! Attiva il volo con ${flyCommand(this.d.touch, this.d.padConnected())} e segui la freccia verso il primo cerchio, sopra la statua: il timer parte quando lo attraversi.`, name);
     this.chime([660, 880]);
   }
@@ -344,7 +386,7 @@ export class FlyMission {
     saveFlightNextAsk(this.d.profileName(), Date.now() + LATER_MS);
     this.phase = 'idle';
     this.waitT = 0;
-    this.leave();
+    this.releaseNpc();
   }
 
   /** cancel from the pause menu (or the HUD ✕ on touch): no penalty, offered again later */
@@ -356,7 +398,7 @@ export class FlyMission {
     saveFlightNextAsk(this.d.profileName(), Date.now() + LATER_MS);
     this.phase = 'idle';
     this.waitT = 0;
-    this.leave();
+    this.releaseNpc();
   }
 
   /** death, teleport, a vehicle, leaving: interrupted, never completed, offered again later */
@@ -367,18 +409,8 @@ export class FlyMission {
     this.phase = 'idle';
     this.waitT = 0;
     this.cooldownUntil = Date.now() + 3 * 60_000;
-    this.leave();
-    if (why) this.d.say(why, this.npc?.persona.name ?? 'Lisanna');
-  }
-
-  private leave() {
-    if (!this.npc || !this.npc.root.visible) return;
-    const p = this.d.player(), b = this.npc.brain;
-    const dx = b.x - p.x, dz = b.z - p.z, d = Math.hypot(dx, dz) || 1;
-    const away = this.d.safeSpot(b.x + dx / d * 14, b.z + dz / d * 14) ?? { x: b.x + dx / d * 14, z: b.z + dz / d * 14 };
-    this.leaveTarget = away;
-    this.npc.brain.mode = 'manual';
-    this.hideT = 7;
+    this.releaseNpc();
+    if (why) this.d.say(why, this.npcName);
   }
 
   private wave() {
@@ -393,7 +425,7 @@ export class FlyMission {
     this.hideRing();
     this.hud.hidden = true;
     this.chime([440, 349]);
-    const name = this.npc?.persona.name ?? 'Lisanna';
+    const name = this.npcName;
     this.openPanel(
       `<h3>${name}</h3>` +
       `<p>«Tempo scaduto, ma <b>nessun problema</b>: era la prima volta! I cerchi restano lì ad aspettarti.»</p>` +
@@ -411,7 +443,7 @@ export class FlyMission {
     this.hideRing();
     this.hud.hidden = true;
     this.chime([660, 880, 1100, 1320]);
-    const name = this.npc?.persona.name ?? 'Lisanna';
+    const name = this.npcName;
     const mins = Math.floor(used / 60), secs = Math.round(used % 60);
     this.openPanel(
       `<h3>${name}</h3>` +
@@ -419,18 +451,8 @@ export class FlyMission {
       `statua, Piazza Pegli, scuole elementari, mura, lungomare e ritorno. Ora sai volare davvero!»</p>` +
       `<p>«Non te la ripropongo più. Buon volo su Carloforte!»</p>` +
       `<div class="row"><button data-fly="close">Grazie!</button></div>`);
-    this.panel.querySelector('[data-fly="close"]')?.addEventListener('click', () => { this.phase = 'idle'; this.leave(); });
+    this.panel.querySelector('[data-fly="close"]')?.addEventListener('click', () => { this.phase = 'idle'; this.releaseNpc(); });
     this.d.say('Complimenti! Prima missione completata: ora sai volare davvero! 🎉', name);
-    if (this.npc) {   // she is there to congratulate, in front of the player again if the spot is safe
-      const p = this.d.player();
-      const spot = frontSpot(p, this.d.safeSpot);
-      if (spot && !p.fly) {
-        this.npc.brain.x = spot.x; this.npc.brain.z = spot.z;
-        this.npc.root.visible = true;
-        this.hideT = 0;
-        this.wave();
-      }
-    }
   }
 
   private hudText() {
@@ -448,37 +470,22 @@ export class FlyMission {
     this.hud.classList.toggle('low', this.timeLeft < 20);
   }
 
-  /** her short approach/leave walk: straight, sliding round walls, at a brisk pace */
-  private walkTo(target: { x: number; z: number }, dt: number): boolean {
-    const b = this.npc!.brain;
-    const dx = target.x - b.x, dz = target.z - b.z, d = Math.hypot(dx, dz);
-    if (d < 0.35) { b.speed = 0; return true; }
-    b.mode = 'manual';
-    b.heading = Math.atan2(-dx, -dz);
-    b.speed = 3.4;
-    const step = Math.min(d, 3.4 * dt), px = b.x, pz = b.z;
-    let nx = b.x + dx / d * step, nz = b.z + dz / d * step;
-    if (this.d.collide) [nx, nz] = this.d.collide(nx, nz, px, pz);
-    b.x = nx; b.z = nz;
-    return Math.hypot(target.x - b.x, target.z - b.z) < 0.35;
-  }
-
   update(dt: number) {
     const p = this.d.player();
-    if (this.npc?.root.visible && this.phase === 'approach' && this.spot) this.walkTo(this.spot, dt);
-    else if (this.npc?.root.visible && this.leaveTarget && this.phase !== 'dialog') this.walkTo(this.leaveTarget, dt);
-    // the local companion: while she talks she stands and faces the player, never wandering off
-    if (this.npc?.root.visible) {
-      if (this.phase === 'dialog' || this.phase === 'timeout' || this.phase === 'done') {
-        this.npc.brain.mode = 'stop';
-        this.npc.brain.heading = Math.atan2(-(p.x - this.npc.brain.x), -(p.z - this.npc.brain.z));
-        this.waveT -= dt;
-        if (this.waveT <= 0) this.wave();
-      }
-      this.npc.update(dt, p.x, p.z, true);
-      if (this.hideT > 0 && (this.hideT -= dt) <= 0) this.npc.root.visible = false;
-    }
     if (this.flashT > 0 && (this.flashT -= dt) <= 0) this.flash.visible = false;
+    // reservation renewal (the server lease), while she is ours
+    if (this.granted && this.npc && this.phase !== 'idle') {
+      this.renewT += dt;
+      if (this.renewT > 25) { this.renewT = 0; const npc = this.npc; void this.d.reserve(npc, this.spot ?? p); }
+    }
+    if (this.releaseT > 0 && (this.releaseT -= dt) <= 0) this.releaseNpc();
+    // while she talks she stands in front of the player and faces them
+    if (this.phase === 'dialog' && this.npc) {
+      if (!this.granted || !this.npc.brain.missionOwner) { this.closePanel(false); this.failWaiting(20_000); return; }
+      this.npc.brain.heading = Math.atan2(-(p.x - this.npc.brain.x), -(p.z - this.npc.brain.z));
+      this.waveT -= dt;
+      if (this.waveT <= 0) this.wave();
+    }
 
     if (this.phase === 'idle') {
       const armed = this.replayArmed;   // admin replay: done flag and cooldown do not apply, once
@@ -489,34 +496,34 @@ export class FlyMission {
       this.waitT += dt;
       if (this.waitT >= (this.d.force || armed ? 1.5 : 12)) {
         this.waitT = 0;
-        if (this.approach()) this.replayArmed = false;   // no companion free yet: stay armed, retry shortly
+        if (this.approach()) this.replayArmed = false;   // nobody within 50 m yet: stay armed, retry in ~2 s
+        else this.waitT = 9.5;
       }
       return;
     }
 
     if (this.phase === 'approach') {
+      if (!this.granted || !this.npc) {   // waiting for the server's arbitration
+        this.approachT += dt;
+        if (this.approachT > 8) this.failWaiting(15_000);
+        return;
+      }
       this.approachT += dt;
-      const b = this.npc!.brain;
+      const b = this.npc.brain;
       const far = Math.hypot(p.x - b.x, p.z - b.z);
-      if (this.approachT > 12 && this.spot && Math.hypot(b.x - this.spot.x, b.z - this.spot.z) > 2) {
-        // stuck on the way (a wall, a crowd): she comes round the last corner instead of
-        // grinding there for ever; twice, then she is simply at the spot
-        this.approachRetries++;
-        this.approachT = 0;
-        const dx = this.spot.x - p.x, dz = this.spot.z - p.z, d = Math.hypot(dx, dz) || 1;
-        const near = this.approachRetries >= 2 ? this.spot
-          : this.d.safeSpot(this.spot.x + dx / d * 4, this.spot.z + dz / d * 4) ?? this.spot;
-        b.x = near.x; b.z = near.z; b.mode = 'manual';
-        return;
+      // she was taken from us (shot at, died, reservation lost) or the walk gave up:
+      // back to waiting, she resumes her routine where she is
+      if (!b.missionOwner || b.dead || b.missionFailed) { this.failWaiting(20_000); return; }
+      // the player fled, took a vehicle, started flying, or she has been coming too
+      // long: no insistence, the mission waits until somebody is within 50 m again
+      if (this.d.interrupted() || p.fly || far > 70 || this.approachT > 60) { this.failWaiting(15_000); return; }
+      // the player moved: her destination in front of them moves too
+      if (this.spot && Math.hypot(p.x - this.spotAnchor.x, p.z - this.spotAnchor.z) > 2.5) {
+        const spot = frontSpot(p, this.d.safeSpot);
+        if (spot) { this.spot = spot; this.spotAnchor = { x: p.x, z: p.z }; b.missionTo(spot.x, spot.z); }
       }
-      if (!this.d.free() || far > 34 || this.approachT > 30) {   // busy now, or walked away: no insistence
-        this.phase = 'idle';
-        this.cooldownUntil = Date.now() + 3 * 60_000;
-        this.leave();
-        return;
-      }
-      if (this.spot && Math.hypot(b.x - this.spot.x, b.z - this.spot.z) < 0.9) {
-        b.mode = 'stop';
+      // dialogue only once she has actually arrived in front of the player
+      if (this.spot && Math.hypot(b.x - this.spot.x, b.z - this.spot.z) < 1.1 && far < 7 && this.d.free()) {
         this.wave();
         this.propose();
       }

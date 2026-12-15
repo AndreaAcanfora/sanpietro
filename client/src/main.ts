@@ -34,7 +34,7 @@ import { loadRaceCar, RaceMission } from './mission';
 import { ZombieMode } from './zombies/mode';
 import { FLY_REFUSED, PEACE_REFUSED, ZombieRules } from './zombies/rules';
 import { grimTown } from './zombies/mood';
-import { FlyMission, flightDone } from './flymission';
+import { FlyMission, flightDone, type MissionNpc } from './flymission';
 import { Mission2, mission2HidesNavPanel } from './mission2';
 import { bugPanel } from './bugreport';
 import { Chat } from './chat';
@@ -826,6 +826,68 @@ async function main() {
   const muse = companions[0];
   for (const c of companions) scene.add(c.root);
   const npcById = (id: string) => companions.find((c) => c.persona.id === id) ?? muse;
+  // mission companions (#313): a mission reserves the real roaming companion (never a
+  // spawned copy) through the server, so two players cannot take the same one and
+  // everybody sees her come, take part, and afterwards resume her routine where she
+  // stands. Offline (or a server too old to answer) the reservation is local.
+  const missionOwnerId = () => sync?.id || 'local';
+  const applyMissionReserve = (npc: MissionNpc, owner: string, spot: { x: number; z: number }): boolean => {
+    const partner = npc.brain.reserveMission(owner, spot.x, spot.z);
+    if (partner === null) return false;
+    if (partner) companions.find((c) => c.persona.id === partner)?.brain.leaveBarPair();
+    return true;
+  };
+  const missionPending = new Map<string, { resolve: (ok: boolean) => void; timer: ReturnType<typeof setTimeout>; spot: { x: number; z: number } }>();
+  const reserveMissionNpc = (mission: string) => (npc: MissionNpc, spot: { x: number; z: number }): Promise<boolean> => {
+    const owner = missionOwnerId();
+    if (npc.brain.missionOwner === owner) {   // renewal: extend the lease, move the target
+      npc.brain.missionTo(spot.x, spot.z);
+      sync?.missionNpc(npc.persona.id, 'reserve', mission);
+      return Promise.resolve(true);
+    }
+    if (!sync?.connected) return Promise.resolve(applyMissionReserve(npc, owner, spot));
+    sync.missionNpc(npc.persona.id, 'reserve', mission);
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {   // a server without #313 yet: reserve locally so the mission still works
+        missionPending.delete(npc.persona.id);
+        resolve(applyMissionReserve(npc, owner, spot));
+      }, 2500);
+      missionPending.set(npc.persona.id, { resolve, timer, spot });
+    });
+  };
+  const releaseMissionNpc = (mission: string) => (npc: MissionNpc) => {
+    sync?.missionNpc(npc.persona.id, 'release', mission);
+    npc.brain.releaseMission(missionOwnerId());
+  };
+  if (sync) sync.onMissionNpc = (m) => {
+    if ((typeof m.room === 'string' ? m.room : null) !== sync.room) return;   // another island
+    const applyRemote = (npcId: string, owner: string) => {
+      const npc = companions.find((c) => c.persona.id === npcId);
+      if (!npc || owner === missionOwnerId()) return;
+      const at = sync.players.get(owner);
+      applyMissionReserve(npc, owner, at?.x !== undefined && at.z !== undefined ? { x: at.x, z: at.z } : { x: npc.brain.x, z: npc.brain.z });
+    };
+    if (m.act === 'list' && Array.isArray(m.list)) {
+      for (const r of m.list as { npc?: unknown; owner?: unknown }[])
+        if (typeof r.npc === 'string' && typeof r.owner === 'string') applyRemote(r.npc, r.owner);
+      return;
+    }
+    if (typeof m.npc !== 'string' || typeof m.owner !== 'string') return;
+    if (m.act === 'granted') {
+      if (m.owner === missionOwnerId()) {
+        const pending = missionPending.get(m.npc);
+        if (pending) {
+          missionPending.delete(m.npc); clearTimeout(pending.timer);
+          pending.resolve(applyMissionReserve(npcById(m.npc), m.owner, pending.spot));
+        }
+      } else applyRemote(m.npc, m.owner);
+    } else if (m.act === 'denied' && m.owner === missionOwnerId()) {
+      const pending = missionPending.get(m.npc);
+      if (pending) { missionPending.delete(m.npc); clearTimeout(pending.timer); pending.resolve(false); }
+    } else if (m.act === 'released') {
+      companions.find((c) => c.persona.id === m.npc)?.brain.releaseMission(m.owner);
+    }
+  };
   // off-script questions: silence, then a thinking line, then the inbox answer (musenpc.ts)
   const thinking = new Map(companions.map((c) => [c.persona.id,
     new NpcThinking(c.persona.id, (text) => chat?.add(text, c.persona.name))]));
@@ -858,6 +920,10 @@ async function main() {
   const museDo = (cmd: MuseCommand, me: { x: number; z: number }, name: string, mine: boolean, npcId = 'lisanna', commanderId = '') => {
     if (zombieRules.active) return;   // no NPCs in the zombie mission: no commands, no replies
     const npc = npcById(npcId), npcName = npc.persona.name;
+    if (npc.brain.missionOwner && cmd.k !== 'refly') {   // reserved by a mission (#313)
+      if (mine) chat?.add('Sono impegnata in una missione, un attimo!', npcName);
+      return;
+    }
     // every companion can do everything: combat, objects, free messages
     if (cmd.k === 'remove' && mine && sync && !sync.admin) { chat?.add('Le rimozioni le faccio solo per Andrea e i collaboratori.', npcName); return; }
     if (cmd.k === 'refly') {
@@ -887,8 +953,8 @@ async function main() {
     }
     huntMine.set(npcId, false);
     if (cmd.k === 'bar') {
-      const partner = companions.find((c) => c.persona.id === cmd.partner && c !== npc)
-        ?? companions.find((c) => c !== npc && !c.brain.dead && c.brain.mode !== 'hunt');
+      const partner = companions.find((c) => c.persona.id === cmd.partner && c !== npc && !c.brain.missionOwner)
+        ?? companions.find((c) => c !== npc && !c.brain.dead && !c.brain.missionOwner && c.brain.mode !== 'hunt');
       const venue = cmd.venue ?? NPC_BARS[Math.floor(Math.random() * NPC_BARS.length)];
       if (partner) startBarPair(npc, partner, venue);
       if (mine) chat?.add(`Andiamo a sederci a ${venue.name}${partner ? ' con ' + partner.persona.name : ''}.`, npcName);
@@ -1144,24 +1210,19 @@ async function main() {
       const [cx, cz] = terrain.collide(x, z, y, x, z, 0.45, (k) => k.startsWith('npc:'));
       return Math.hypot(cx - x, cz - z) < 0.35 ? { x, z } : null;
     },
-    collide: (x, z, px, pz) => terrain.collide(x, z, terrain.heightAt(px, pz), px, pz, 0.45, (k) => k.startsWith('npc:')),
     player: () => ({ x: player.pos.x, y: player.pos.y, z: player.pos.z, yaw: player.yaw, fly: player.fly }),
     free: () => entered && pause.hidden && menu.hidden && !chat?.open && !race.active && !race.dialogOpen
+      && !mission2Ref?.active && !mission2Ref?.dialogOpen
       && !editor.active && !editor.inventoryOpen && !driving.busy && !heli?.busy && !gunplay.dead
       && !player.fly && player.mode === 0 && !player.seated && !bigmap.isOpen && !interior.actionActive
       && !zombieRef?.active && !zombieRef?.dialogOpen,   // not in the middle of the zombie horde
     paused: () => !pause.hidden || !!chat?.open || bigmap.isOpen,
     interrupted: () => gunplay.dead || driving.busy || !!heli?.busy,
-    companions: () => companions.map((c) => ({ id: c.persona.id, x: c.brain.x, z: c.brain.z,
-      dead: c.brain.dead, mode: c.brain.mode, vehicle: c.brain.vehicle })),
-    // a local copy of her, only on this client: the shared companion stays where everybody sees her
-    makeNpc: (persona) => {
-      const npc = new MuseNpc((x, z) => terrain.heightAt(x, z), persona,
-        (x, z, px, pz) => terrain.collide(x, z, terrain.heightAt(px, pz), px, pz, 0.45, (k) => k.startsWith('npc:')));
-      npc.root.visible = false;
-      scene.add(npc.root);
-      return npc;
-    },
+    // the real companions (#313): the nearest eligible one within 50 m is reserved
+    // and walks over; nobody in range, nobody appears
+    companions: () => companions,
+    reserve: reserveMissionNpc('volo'),
+    release: releaseMissionNpc('volo'),
     touch,
     padConnected: () => [...(navigator.getGamepads?.() ?? [])].some((g) => !!g?.connected),
     profileName: () => startScreen.profile?.name ?? '',
@@ -1198,9 +1259,10 @@ async function main() {
       && !player.fly && player.mode === 0 && !player.seated && !bigmap.isOpen && !interior.actionActive
       && !zombieRef?.active && !zombieRef?.dialogOpen,
     firstDone: () => flightDone(startScreen.profile?.name ?? ''),
-    companions: () => companions.map((c) => ({ id: c.persona.id, x: c.brain.x, z: c.brain.z,
-      dead: c.brain.dead, mode: c.brain.mode, vehicle: c.brain.vehicle })),
-    makeNpc: (persona) => {
+    companions: () => companions,
+    reserve: reserveMissionNpc('pacco'),
+    release: releaseMissionNpc('pacco'),
+    makeNpc: (persona) => {   // only the Carabiniere officer is a local copy
       const npc = new MuseNpc((x, z) => terrain.heightAt(x, z), persona,
         (x, z, px, pz) => terrain.collide(x, z, terrain.heightAt(px, pz), px, pz, 0.45, (k) => k.startsWith('npc:')));
       npc.root.visible = false;
@@ -2036,6 +2098,11 @@ async function main() {
     zombieRef?.update(dt);
     updateBarOutings(companions, dt, entered && !hordeOn);
     for (const c of hordeOn ? [] : companions) {
+      // reserved by another player's mission (#313): on this client she walks to them
+      if (c.brain.missionOwner && c.brain.missionOwner !== missionOwnerId() && c.brain.mode === 'mission') {
+        const at = sync?.players.get(c.brain.missionOwner);
+        if (at?.x !== undefined && at.z !== undefined) c.brain.missionTo(at.x, at.z);
+      }
       const prey = c.brain.mode === 'hunt' ? preyOf(c) : null;
       // personal space: the other companions on foot, the local player and the other
       // players online, so nobody walks through / on top of anybody (musenpc.ts)

@@ -279,7 +279,7 @@ export class NpcThinking {
     this.timer = this.expiry = null;
   }
 }
-export type MuseMode = 'wander' | 'follow' | 'goto' | 'stop' | 'emote' | 'hunt' | 'trip' | 'passenger' | 'manual' | 'bar';
+export type MuseMode = 'wander' | 'follow' | 'goto' | 'stop' | 'emote' | 'hunt' | 'trip' | 'passenger' | 'manual' | 'bar' | 'mission';
 /** somebody else on foot near her (another companion, or a player): she keeps her
  * personal space from them instead of walking through / on top of them */
 export interface NpcPeer { id?: string; x: number; z: number; heading?: number; speed?: number; player?: boolean }
@@ -373,6 +373,12 @@ export class MuseBrain {
   barPhase: 'go' | 'settle' | 'sit' | 'stand' | null = null; barSeq = 0; private barT = 0; private barSitFor = 55;
   /** still staging through the venue entry (barEntry) before the last leg to her chair */
   private barViaIdx = -1; private barCorridor = 0; private yieldT = 0; private barRescues = 0;
+  /** reserved by a mission (#313): the owning player id ('local' offline), where she is
+   * walking to (in front of that player, updated as they move), and whether the walk
+   * gave up (unreachable / watchdog) so the mission can fall back to waiting. While
+   * reserved she is the same roaming companion everybody sees — never a spawned copy —
+   * and nobody else (another mission, a chat command, a bar outing) can take her. */
+  missionOwner = ''; missionTarget: { x: number; z: number } | null = null; missionFailed = false;
   /** anti-stuck watchdog (coordinates): a window anchor + the goal distance when it was
    * set, and the escalation stage; hop = jump height now. The window only resets on
    * real progress towards the goal, never on mere shuffling movement (that is how a
@@ -411,13 +417,14 @@ export class MuseBrain {
     if (this.hp <= 0) {
       this.dead = true; this.deadT = 5; this.speed = 0; this.prey = ''; this.emote = null;
       this.mitra = false; this.pendingAggro = '';   // the dead do not retaliate
+      this.missionOwner = ''; this.missionTarget = null;   // nor keep a mission reservation (#313)
       this.endTrip(true); this.mode = 'stop';
       return true;
     }
     return false;
   }
   command(cmd: MuseCommand, me: { x: number; z: number }) {
-    if (this.dead) return;
+    if (this.dead || this.missionOwner) return;   // reserved by a mission (#313): not stealable
     // "fermati" while riding a car/scooter: slam the brakes and stop where she is
     // (skid marks and all), not vanish off the vehicle mid-road
     if (cmd.k === 'stop' && this.tripPhase === 'ride' && (this.vehicle === 'car' || this.vehicle === 'scooter') && this.rideSpeed > 1) {
@@ -465,6 +472,60 @@ export class MuseBrain {
     };
   }
   get sitting() { return this.barPhase === 'sit' || this.barPhase === 'settle'; }
+  /** can a mission take her now (#313)? Alive, on foot, and only in an interruptible
+   * activity: strolling, standing, emoting, or a bar outing (she stands and leaves her
+   * partner free). Not hunting, following, riding, a passenger, flying, knocked down,
+   * or already reserved by another player/mission. */
+  get missionEligible(): boolean {
+    return !this.dead && !this.vehicle && !this.seated && !this.scooterPassenger && !this.heliSeat
+      && !this.fly && this.alt < 2 && !this.knock.active && !this.missionOwner
+      && (this.mode === 'wander' || this.mode === 'stop' || this.mode === 'emote' || this.mode === 'bar');
+  }
+  /**
+   * Reserve her for a mission (#313): interrupt what she is doing and walk (normal
+   * pathfinding, from wherever she already is in the world) to the target. Returns the
+   * bar partner she left behind (to be freed too), '' when there is none, or null when
+   * she is not eligible. Reserving again as the same owner just moves the target.
+   */
+  reserveMission(owner: string, tx: number, tz: number): string | null {
+    if (this.missionOwner === owner && owner) { this.missionTarget = { x: tx, z: tz }; return ''; }
+    if (!owner || !this.missionEligible) return null;
+    const partner = this.mode === 'bar' ? this.barPartner : '';
+    this.missionOwner = owner; this.missionTarget = { x: tx, z: tz }; this.missionFailed = false;
+    this.emote = null; this.prey = ''; this.pause = 0; this.detour = null;
+    this.blocks = 0; this.blockedT = 0; this.anchorGoal = Infinity; this.anchor.t = 0; this.stuckStage = 0;
+    this.clearPath();
+    if (this.mode === 'bar' && this.bar && (this.sitting || this.barPhase === 'stand')) {
+      // seated at the fixed table: stand up properly first (the stand leg in step()
+      // then hands her to the mission), the chair and her partner are freed
+      this.barPartner = '';
+      if (this.barPhase !== 'stand') { this.barPhase = 'stand'; this.barT = 0.9; }
+    } else {
+      this.bar = null; this.barPhase = null; this.barPartner = '';
+      this.mode = 'mission';
+    }
+    return partner;
+  }
+  /** the mission player moved: she updates where she is walking to */
+  missionTo(tx: number, tz: number) { if (this.missionOwner) this.missionTarget = { x: tx, z: tz }; }
+  /** mission over/deferred/failed: she stays where she is and resumes her routine */
+  releaseMission(owner: string): boolean {
+    if (!owner || this.missionOwner !== owner) return false;
+    this.missionOwner = ''; this.missionTarget = null; this.missionFailed = false;
+    this.scooterPassenger = false;
+    if (this.mode === 'mission' || this.mode === 'manual') { this.mode = 'wander'; this.pause = 1; this.clearPath(); }
+    // seated at the mission's bar table (mission 2 finale): stand, then stroll
+    else if (this.mode === 'bar' && this.bar && this.sitting) { this.barPartner = ''; this.barPhase = 'stand'; this.barT = 0.9; }
+    return true;
+  }
+  /** her bar partner was taken by a mission: the outing is over for her too — stand if
+   * seated, otherwise just stroll again; never left sitting alone at the fixed table */
+  leaveBarPair() {
+    this.barPartner = '';
+    if (this.mode !== 'bar') return;
+    if (this.bar && this.sitting) { this.barPhase = 'stand'; this.barT = 0.9; }
+    else if (this.barPhase !== 'stand') { this.bar = null; this.barPhase = null; this.mode = 'wander'; this.pause = 1; this.clearPath(); }
+  }
   /** go and sit at this venue's fixed table, on this fixed chair, with her partner opposite */
   startBar(bar: NpcBar, seat: number, partner = '', sitFor = 55) {
     this.endTrip(true); this.emote = null; this.fly = false; this.prey = '';
@@ -515,6 +576,7 @@ export class MuseBrain {
    */
   retaliate(target: string, at?: { x: number; z: number }): boolean {
     if (this.dead || !target) return false;
+    this.missionOwner = ''; this.missionTarget = null;   // shot at: the mission lets her go (#313)
     this.emote = null; this.fly = false; this.clearPath(); this.blocks = 0; this.blockedT = 0; this.pause = 0;
     if (this.tripPhase === 'ride' && (this.vehicle === 'car' || this.vehicle === 'scooter') && this.rideSpeed > 1) {
       this.pendingAggro = target; this.emergencyStop = true;   // endTrip starts the hunt once she is off
@@ -749,7 +811,7 @@ export class MuseBrain {
         this.x = at.x; this.z = at.z; this.heading = at.yaw;
         this.hp = 100; this.dead = false; this.sinceHurt = Infinity; this.knock.clear();
         this.mode = 'wander'; this.prey = ''; this.emote = null; this.fly = false; this.alt = 0;
-        this.mitra = false; this.pendingAggro = '';
+        this.mitra = false; this.pendingAggro = ''; this.missionOwner = ''; this.missionTarget = null;
         this.vehicle = null; this.tripPhase = null; this.rideSpeed = 0; this.vehicleSteer = 0; this.nextTripIn = 60;
         this.clearPath(); this.pause = 2;
       }
@@ -773,7 +835,7 @@ export class MuseBrain {
     if (this.hopT > 0 && this.mode === 'bar' && this.barPhase !== 'go') { this.hopT = 0; this.hop = 0; }
     if (this.hp < 100 && this.sinceHurt > 5) this.hp = Math.min(100, this.hp + 4 * dt);   // regen, as players (combat.ts)
     this.alt += ((this.fly ? 12 : 0) - this.alt) * Math.min(1, dt * 1.5);
-    if (this.emote) { this.emoteT -= dt; if (this.emoteT <= 0) { this.emote = null; this.mode = 'wander'; this.clearPath(); } }
+    if (this.emote) { this.emoteT -= dt; if (this.emoteT <= 0) { this.emote = null; if (!this.missionOwner) { this.mode = 'wander'; this.clearPath(); } } }
     // never stay inside a building: checked a few times a second, and after teleports
     if (collide && this.alt < 2 && !this.seated) { this.freeT -= dt; if (this.freeT <= 0) { this.freeT = 0.4; this.unstuck(collide); } }
     // transport: now and then a stroll turns into a ride (scooter/car round the lungomare,
@@ -837,7 +899,7 @@ export class MuseBrain {
         this.x = fx + (gx - fx) * e; this.z = fz + (gz - fz) * e;
         if (this.barT <= 0) {
           if (this.barPhase === 'settle') { this.barPhase = 'sit'; this.barT = this.barSitFor ?? 55; }
-          else { this.bar = null; this.barPhase = null; this.mode = 'wander'; this.pause = 2; this.clearPath(); }
+          else { this.bar = null; this.barPhase = null; this.mode = this.missionOwner ? 'mission' : 'wander'; this.pause = 2; this.clearPath(); }
         }
       } else {   // sit: stay put, look across the table, a wave now and then
         this.x = cx; this.z = cz; this.barT -= dt;
@@ -853,6 +915,8 @@ export class MuseBrain {
     } else if (this.mode === 'follow' && me) { tx = me.x; tz = me.z; pace = 3.9; keep = 2.2; }
     else if (this.mode === 'passenger' && me) { tx = me.x; tz = me.z; keep = 1.1; pace = Math.min(14, 3.9 + Math.hypot(me.x - this.x, me.z - this.z)); }
     else if (this.mode === 'goto' && this.target) { tx = this.target.x; tz = this.target.z; pace = 3.9; }
+    else if (this.mode === 'mission' && this.missionTarget) { tx = this.missionTarget.x; tz = this.missionTarget.z;
+      pace = Math.min(8, 3.6 + Math.hypot(tx - this.x, tz - this.z) * 0.12); keep = 0.5; }   // hurries from afar, walks in close
     else if (this.mode === 'hunt' && prey) {
       // smarter fight: hold 9-14 m, strafe sideways changing direction, never stand still in the open
       this.strafeT -= dt; if (this.strafeT <= 0) { this.strafeT = 1.6; this.strafeDir *= -1; }
@@ -893,7 +957,7 @@ export class MuseBrain {
     // stroll, boarding) follow the foot graph until the last few metres, because a
     // "clear" straight line across a piazza still cuts through raised planter beds
     // and hedge rows that have no collider tall enough to fail lineClear
-    const directRange = this.mode === 'hunt' || this.mode === 'follow' || this.mode === 'passenger' ? 30 : this.mode === 'bar' ? 25 : 10;
+    const directRange = this.mode === 'hunt' || this.mode === 'follow' || this.mode === 'passenger' ? 30 : this.mode === 'bar' || this.mode === 'mission' ? 25 : 10;
     // a bar leg within reach is walked directly, sliding round the furniture: the
     // foot graph's idea of the last 20 m in a piazza is a tour round the block, and
     // the corridor points above already keep her out of the planter beds
@@ -922,6 +986,7 @@ export class MuseBrain {
           else if (this.mode === 'goto') this.mode = 'stop';
           else if (this.mode === 'trip') this.endTrip();
           else if (this.mode === 'bar') { this.bar = null; this.barPhase = null; this.mode = 'wander'; this.pause = 2; }
+          else if (this.mode === 'mission') this.missionFailed = true;
           return;
         }
       }
@@ -937,7 +1002,7 @@ export class MuseBrain {
       // watchdog below still frees her if furniture blocks it) instead of freezing
       // at the last graph point and replanning the same route for ever
       if (this.path.length === 1 && Math.hypot(hx - this.x, hz - this.z) < 1.4 && Math.hypot(tx - hx, tz - hz) > 0.5) {
-        if (this.mode === 'bar' || this.mode === 'goto') { hx = tx; hz = tz; this.clearPath(); this.finalLeg = true; this.repathT = 3; }
+        if (this.mode === 'bar' || this.mode === 'goto' || this.mode === 'mission') { hx = tx; hz = tz; this.clearPath(); this.finalLeg = true; this.repathT = 3; }
         else {
           this.speed = 0; this.clearPath();
           if (this.mode === 'wander') { this.wp++; this.pause = 4; }
@@ -950,7 +1015,7 @@ export class MuseBrain {
     // her own lane on a shared route: aim a little to her side of the path point
     // (fading out near the goal, so arrivals and fixed places stay exact), so the
     // four do not walk the same line in single file on top of each other
-    if ((this.mode === 'wander' || this.mode === 'goto' || this.mode === 'bar') && !this.detour && this.alt < 2) {
+    if ((this.mode === 'wander' || this.mode === 'goto' || this.mode === 'bar' || this.mode === 'mission') && !this.detour && this.alt < 2) {
       const d0 = Math.hypot(mx, mz) || 1, off = this.lane * 0.85 * Math.min(1, dGoal / 10);
       const ux = mx / d0, uz = mz / d0;
       mx += -uz * off; mz += ux * off;   // right of her heading, by her lane
@@ -1058,6 +1123,7 @@ export class MuseBrain {
           this.stuckStage = 0; this.blocks = 3; this.detour = null;
           if (this.mode === 'wander') { this.wp++; this.pause = 1; this.clearPath(); }
           else if (this.mode === 'goto' || this.mode === 'bar') { this.bar = null; this.barPhase = null; this.mode = 'wander'; this.pause = 1; this.clearPath(); }
+          else if (this.mode === 'mission') { this.missionFailed = true; this.clearPath(); }
           else if (this.mode === 'trip') this.endTrip();
         }
       }
@@ -1078,6 +1144,7 @@ export class MuseBrain {
           else if (this.mode === 'trip') this.endTrip();
           else if (this.mode === 'hunt') { this.strafeDir *= -1; this.clearPath(); this.repathT = 0; }
           else if (this.mode === 'bar') { this.bar = null; this.barPhase = null; this.mode = 'wander'; this.pause = 2; }
+          else if (this.mode === 'mission') this.missionFailed = true;
         }
       }
     }

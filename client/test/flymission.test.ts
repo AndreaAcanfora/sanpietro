@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   arrowDeg, flightDone, flightNextAsk, FLY_RINGS, FLY_TIME, flyCommand, frontSpot,
-  pickCompanion, RING_RADIUS, saveFlightDone, saveFlightNextAsk, segmentHitsRing,
+  missionCandidates, MISSION_RANGE, pickCompanion, RING_RADIUS, saveFlightDone, saveFlightNextAsk, segmentHitsRing,
 } from '../src/flymission';
 
 const store = () => {
@@ -71,19 +71,23 @@ describe('first flight mission (#270)', () => {
     expect(flightNextAsk('Andrea', s)).toBe(0);
   });
 
-  it('picks a free companion who is not already by the player', () => {
+  it('#313: only a companion already within 50 m can come, nearest eligible first', () => {
     const p = { x: 3400, z: -630 };
-    const busy = { id: 'lisanna', x: 3000, z: 0, dead: false, mode: 'hunt', vehicle: null };
-    const near = { id: 'elena', x: 3410, z: -630, dead: false, mode: 'wander', vehicle: null };
-    expect(pickCompanion([busy, near], p)).toBeNull();            // postpone, never steal/double
-    const free = { ...near, x: 3200, z: -400 };
-    expect(pickCompanion([busy, free], p)?.name).toBe('Elena');
-    // the nearest available one proposes, whoever she is — not necessarily Lisanna
-    const saraNear = { id: 'sara', x: 3360, z: -660, dead: false, mode: 'wander', vehicle: null };
-    const lisannaFar = { ...busy, mode: 'wander' };
-    expect(pickCompanion([lisannaFar, free, saraNear], p)?.name).toBe('Sara');
-    expect(pickCompanion([lisannaFar, free], p)?.name).toBe('Elena');   // Elena nearer than Lisanna
-    expect(pickCompanion([{ ...saraNear, vehicle: 'car' }, free], p)?.name).toBe('Elena');
+    const st = (id: string, x: number, z: number, extra = {}) =>
+      ({ id, x, z, dead: false, mode: 'wander', vehicle: null, eligible: true, ...extra });
+    expect(MISSION_RANGE).toBe(50);
+    // 49 m: she comes; 51 m: nobody appears, the mission waits
+    expect(pickCompanion([st('elena', p.x + 49, p.z)], p)?.name).toBe('Elena');
+    expect(pickCompanion([st('elena', p.x + 51, p.z)], p)).toBeNull();
+    expect(pickCompanion([st('elena', p.x + 400, p.z)], p)).toBeNull();
+    // nearest ineligible (hunting / riding / reserved / dead): the next within 50 m
+    const sara = st('sara', p.x + 30, p.z);
+    expect(pickCompanion([st('lisanna', p.x + 5, p.z, { eligible: false, mode: 'hunt' }), sara], p)?.name).toBe('Sara');
+    expect(pickCompanion([st('lisanna', p.x + 5, p.z, { eligible: false, vehicle: 'car' }), sara], p)?.name).toBe('Sara');
+    expect(pickCompanion([st('lisanna', p.x + 5, p.z, { eligible: false }), sara], p)?.name).toBe('Sara');
+    // candidates are nearest-first, so a denied reservation falls to the next one
+    const list = missionCandidates([sara, st('valeria', p.x + 12, p.z), st('elena', p.x + 49, p.z)], p);
+    expect(list.map((n) => n.name)).toEqual(['Valeria', 'Sara', 'Elena']);
   });
 
   it('stands in front, offset to the side, and tries around a wall', () => {

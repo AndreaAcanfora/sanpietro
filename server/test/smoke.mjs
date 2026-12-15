@@ -279,6 +279,31 @@ for (const r of riders) r.ws.close();
 await sleep(300);
 check('disconnect frees the seats', watcher.msgs.filter((m) => m.t === 'seats').pop()?.list?.length === 0);
 
+// mission companions (#313): the server arbitrates one owner per companion
+const ma = await open('mission-a'); await sleep(200);
+const mb = await open('mission-b'); await sleep(200);
+ma.ws.send(JSON.stringify({ t: 'mission-npc', npc: 'lisanna', act: 'reserve', mission: 'volo' }));
+await sleep(250);
+mb.ws.send(JSON.stringify({ t: 'mission-npc', npc: 'lisanna', act: 'reserve', mission: 'pacco' }));
+await sleep(250);
+const mGrant = ma.msgs.filter((m) => m.t === 'mission-npc' && m.act === 'granted').pop();
+const mDeny = mb.msgs.filter((m) => m.t === 'mission-npc' && m.act === 'denied').pop();
+check('mission companion granted to the first, denied to the second', !!mGrant && !!mDeny,
+  JSON.stringify([mGrant, mDeny]));
+check('the grant is broadcast so everybody sees her come',
+  watcher.msgs.some((m) => m.t === 'mission-npc' && m.act === 'granted' && m.npc === 'lisanna'));
+mb.ws.send(JSON.stringify({ t: 'mission-npc', npc: 'sara', act: 'reserve', mission: 'pacco' }));
+await sleep(250);
+check('another companion can be reserved meanwhile',
+  mb.msgs.some((m) => m.t === 'mission-npc' && m.act === 'granted' && m.npc === 'sara'));
+ma.ws.send(JSON.stringify({ t: 'mission-npc', npc: 'lisanna', act: 'release', mission: 'volo' }));
+await sleep(250);
+check('release is broadcast', watcher.msgs.some((m) => m.t === 'mission-npc' && m.act === 'released' && m.npc === 'lisanna'));
+mb.ws.close(); await sleep(300);
+check('disconnect frees the mission companion',
+  watcher.msgs.some((m) => m.t === 'mission-npc' && m.act === 'released' && m.npc === 'sara'));
+ma.ws.close(); await sleep(200);
+
 // private servers: their own island, anybody sets the time, emotes and peaceful travel in the pose
 const roomCode = 'ABCD2345';
 const ra = await open('room-a', undefined, roomCode);

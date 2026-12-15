@@ -114,6 +114,8 @@ export class Sync {
   onChat?: (name: string, text: string, id: string) => void;
   /** an action for the Muse NPC from the server (an admin reply, musenpc.ts) */
   onMuse?: (m: Record<string, unknown>) => void;
+  /** a companion reserved/released for a mission (#313, missionnpc.ts): the server's word */
+  onMissionNpc?: (m: Record<string, unknown>) => void;
   onTime?: (mode: 'real' | 'fixed', hours?: number) => void;
   onAdmin?: () => void;
   onRtc?: (from: string, data: unknown) => void;
@@ -278,6 +280,7 @@ export class Sync {
         case 'boat': { const b = cleanBoat(m); if (b) { this.boats.set(b.id, b); this.onBoats?.([b]); } break; }
         case 'heli': { const h=cleanHeli(m); if(h){this.heliState=h; this.onHeli?.(h);} break; }
         case 'sup': this.onSup?.(m); break;
+        case 'mission-npc': this.onMissionNpc?.(m); break;
         case 'ice': { const list = cleanIce(m.iceServers); for (const f of this.icePending.splice(0)) f(list); break; }
         case 'boards': this.onBoards?.(cleanBoards(m.boards)); break;
         case 'record': if (typeof m.race === 'string' && typeof m.name === 'string' && typeof m.time === 'number') this.onRecord?.(m.race, m.name, m.time); break;
@@ -371,6 +374,10 @@ export class Sync {
   /** we left a boat here (the server keeps it there for everybody) */
   leftBoat(b: LeftBoat) { if (this.connected) this.ws!.send(JSON.stringify({ t: 'boat', ...b })); }
   heli(h: HeliShared) { this.heliState=h; if (this.connected) this.ws!.send(JSON.stringify({ t: 'heli', ...h })); }
+  /** reserve/release a companion for a mission (#313): the server arbitrates and tells everybody */
+  missionNpc(npc: string, act: 'reserve' | 'release', mission: string) {
+    if (this.connected) this.ws!.send(JSON.stringify({ t: 'mission-npc', npc, act, mission }));
+  }
   /** a SUP board message (join/leave/state/stroke/turn/pose, supsave.ts) */
   sup(m: Record<string, unknown>) { if (this.connected) this.ws!.send(JSON.stringify(m)); }
   /** ask the server for a passenger seat in that car (it decides: car/seats.ts), or give ours up (null) */
