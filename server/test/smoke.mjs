@@ -186,6 +186,30 @@ v.ws.send(JSON.stringify({ t: 'boom', id: 'gar1', x: 3300.5, y: 2, z: -690.25 })
 await sleep(400);
 check('boom not repeated for the same car', watcher.msgs.filter((m) => m.t === 'boom').length === 1);
 
+// run over: the driver's car hits the watcher at 30 km/h, thrown and hurt; peaceful is protected
+{
+  const watcherId = watcher.msgs.find((m) => m.t === 'welcome')?.id;
+  v.ws.send(JSON.stringify({ t: 'pose', x: 3303, y: 3.8, z: -690.25, h: 1.57, s: 0, car: { ...inCar, x: 3303, z: -690.25 } }));
+  await sleep(300);
+  const hpBefore = watcher.msgs.filter((m) => m.t === 'hp').length;
+  v.ws.send(JSON.stringify({ t: 'runover', hit: watcherId, vx: 5.5, vz: 0 }));
+  await sleep(400);
+  const ros = watcher.msgs.filter((m) => m.t === 'runover');
+  const roHp = watcher.msgs.filter((m) => m.t === 'hp' && m.part === 'car');
+  check('runover relayed and hurts by speed', ros.length === 1 && roHp.length === 1 && roHp[0].hp > 0 && roHp[0].hp < 33, JSON.stringify({ ros, roHp }));
+  v.ws.send(JSON.stringify({ t: 'runover', hit: watcherId, vx: 5.5, vz: 0 }));
+  await sleep(400);
+  check('runover repeat throttled', watcher.msgs.filter((m) => m.t === 'runover').length === 1);
+  watcher.ws.send(JSON.stringify({ t: 'peace', on: true }));
+  await sleep(700);
+  v.ws.send(JSON.stringify({ t: 'runover', hit: watcherId, vx: 14, vz: 0 }));
+  await sleep(400);
+  check('runover peaceful protected', watcher.msgs.filter((m) => m.t === 'runover').length === 1
+    && watcher.msgs.filter((m) => m.t === 'hp' && m.part === 'car').length === 1);
+  watcher.ws.send(JSON.stringify({ t: 'peace', on: false }));
+  await sleep(200);
+}
+
 // boats: a boat left is kept for everybody, at most one every 1.5 s per connection
 v.ws.send(JSON.stringify({ t: 'boat', id: 'gozzo-3', x: 3520.25, z: -760.5, yaw: -1.9, extra: 1 }));
 v.ws.send(JSON.stringify({ t: 'boat', id: 'vela-11', x: 3500, z: -700, yaw: 1 }));

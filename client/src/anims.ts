@@ -219,6 +219,24 @@ export function extraClips(model: THREE.Object3D): THREE.AnimationClip[] {
     { t: 0, pose: {} }, { t: 0.12, pose: jolt, hips: [0, 0, -0.05] }, { t: 0.45, pose: knees, hips: [0, -0.42, 0.05] },
     { t: 0.75, pose: tip, hips: [0, -0.62, 0.25] }, { t: 1.0, pose: down, hips: [0, -0.84, 0.3] }, { t: 1.4, pose: down, hips: [0, -0.84, 0.3] },
   ], 1.4));
+  // run over (runover.ts): scrubbed by the fall, not played — 0 standing, 1 flat. The bumper takes
+  // the legs, the body folds over it with the arms thrown up, then it sprawls on its back, one knee
+  // bent, head turned aside. Getting up is the same clip rewound.
+  const fold: Pose = {
+    Hips: [['x', -38]], ...arms(-150, -130, 30, 40), LeftForeArm: [['x', -35]], RightForeArm: [['x', -20]],
+    LeftUpLeg: [['x', 30]], RightUpLeg: [['x', 18]], LeftLeg: [['x', 45]], RightLeg: [['x', 60]],
+    LeftFoot: [['x', 30]], RightFoot: [['x', 25]], Spine02: [['x', -16]], Spine01: [['x', -8]], Head: [['x', -22]],
+  };
+  const sprawl: Pose = {
+    Hips: [['x', -86]], ...arms(-95, -55, 55, 70), LeftForeArm: [['x', -30]], RightForeArm: [['x', -65]],
+    LeftUpLeg: [['x', -18], ['z', 10]], RightUpLeg: [['x', -48], ['z', -14]], LeftLeg: [['x', 14]], RightLeg: [['x', 72]],
+    LeftFoot: [['x', 45]], RightFoot: [['x', 20]], Spine02: [['x', 5]], neck: [['x', 14]], Head: [['x', 10], ['y', -55]],
+  };
+  clips.push(buildClip(rest, 'knock', [
+    { t: 0, pose: {} }, { t: 0.18, pose: jolt, hips: [0, 0.02, -0.08] },
+    { t: 0.45, pose: fold, hips: [0, -0.18, 0.12] }, { t: 0.75, pose: sprawl, hips: [0, -0.72, 0.28] },
+    { t: 1.0, pose: sprawl, hips: [0, -0.84, 0.3] },
+  ], 1.0));
   // emotes (the Animator's setEmote): the left arm does the talking, so the right one is free of the pistol layer
   // wave: the left arm up beside the head, the forearm and hand swinging, then back to rest
   const waveUp = (swing: number): Pose => ({
@@ -777,6 +795,8 @@ export class Animator {
   /** in or at a car: the car clip and its time (s) instead of the clips of walking; the hands put on the steering wheel,
    * the handle or the door (reach), the fingers closed round it (grip 0..1 each hand) */
   car: { clip: string; t: number } | null = null;
+  /** run over (runover.ts): how far into the fall the body is, 0 standing .. 1 flat; scrubbed */
+  knock = 0;
   hands: CarHands | null = null;
   /** the emote being struck, if any (read by the game, e.g. to hide the pistol while it lasts) */
   emote: { id: EmoteId; seq: number } | null = null;
@@ -911,6 +931,11 @@ export class Animator {
       a.time = THREE.MathUtils.clamp(car.t, 0, a.getClip().duration - 1e-3);
     } else if (c.dead) {
       target.die = 1;
+    } else if (this.knock > 0 && this.acts.has('knock')) {
+      target.knock = 1;
+      const a = this.acts.get('knock')!;
+      a.timeScale = 0;
+      a.time = Math.min(this.knock, 1) * (a.getClip().duration - 1e-3);
     } else if (emoting) {
       target[emoting] = 1;                     // over idle and the landing crouch, under the car and death
     } else if (mode === Mode.Ground) {
@@ -937,7 +962,7 @@ export class Animator {
     target.idle = (target.idle ?? 0) + missing;
     const k = Math.min(1, dt * (car || emoting ? 14 : 9));
     for (const [name, a] of this.acts) {
-      const cur = this.w.get(name)! + ((target[name] ?? 0) - this.w.get(name)!) * (name === 'land' || name === 'die' ? 1 : k);
+      const cur = this.w.get(name)! + ((target[name] ?? 0) - this.w.get(name)!) * (name === 'land' || name === 'die' || name === 'knock' ? 1 : k);
       this.w.set(name, cur);
       a.setEffectiveWeight(cur);
     }

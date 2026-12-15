@@ -282,9 +282,9 @@ export class MuseNpc {
   }
   private place(dt = 0) {
     const s = this.spot, b = this.brain;
-    this.root.position.set(s.x, s.y, s.z);
+    this.root.position.set(s.x, s.y + (b.knock.active ? b.knock.h : 0), s.z);
     if (this.model) {
-      this.model.rotation.y = b.heading + Math.PI;
+      this.model.rotation.set(0, b.heading + Math.PI, b.knock.active && !b.dead ? b.knock.roll : 0, 'YXZ');
       // seated: on the scooter saddle / car seat / at the gozzo helm, not standing through it
       const seat: [number, number, number] = !b.seated ? [0, 0, 0]
         : b.vehicle === 'boat' ? [0.75, 0.35, 0.55]
@@ -359,6 +359,7 @@ export class MuseNpc {
       this.recoilT = Math.max(0, this.recoilT - dt);
       this.gun.visible = this.armed;
       Object.assign(this.anim.combat, { gun: this.armed, aim: this.armed ? 1 : 0, pitch: this.recoilT > 0 ? 0.12 : 0, dead: this.brain.dead });
+      this.anim.knock = this.brain.dead ? 0 : this.brain.knock.pose;
       this.anim.car = (this.brain.mode === 'passenger' && this.brain.speed < 0.5) ? { clip: 'car_sit', t: 0.15 } : this.brain.seated && this.brain.vehicle !== 'boat'
         ? { clip: this.brain.vehicle === 'scooter' ? 'scooter_ride' : 'car_sit', t: this.brain.speed > 0.5 ? 1 : 0.15 } : null;
       // hands on the steering wheel / handlebar grips, as the players' (players.ts)

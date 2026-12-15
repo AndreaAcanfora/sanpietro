@@ -8,6 +8,7 @@ import { cleanWeapon, type WeaponId } from './combat';
 import { cleanBoards, type Boards } from './racenet';
 import { cleanHeli, type HeliShared } from './helisave';
 import { cleanSupPose, type SupPoseInfo } from './supsave';
+import { cleanRunOver } from './runover';
 
 /** what a player shows to the others: feet position, heading, speed (animation), flying, carried object, voice on,
  * character picked (c), what they are doing (m: 0 ground, 1 air, 2 swimming, 3 under water), the pistol aimed
@@ -123,6 +124,9 @@ export class Sync {
   onReload?: (id: string, weapon: WeaponId) => void;
   /** a car exploded there (the server's word, once per car) */
   onBoom?: (id: string, at: { x: number; y: number; z: number }) => void;
+  /** somebody was run over (runover.ts): the victim (a player id, or npc:<persona>) and the
+   * relative velocity that threw them; the server has already applied the damage */
+  onRunOver?: (id: string, by: string, vx: number, vz: number) => void;
   /** cars left by the players where they are now: all of them on connecting, then one at a time */
   onCars?: (list: LeftCar[], full?: boolean) => void;
   /** boats left by the players where they are now (boatsave.ts): all of them on connecting, then one at a time */
@@ -247,6 +251,11 @@ export class Sync {
             this.onBoom?.(m.id, { x: m.x as number, y: m.y as number, z: m.z as number });
           break;
         }
+        case 'runover': {
+          const r = cleanRunOver({ hit: m.id, vx: m.vx, vz: m.vz });
+          if (r) this.onRunOver?.(r.hit, (m.by as string) ?? '', r.vx, r.vz);
+          break;
+        }
         case 'kill': {
           const p = this.players.get(m.id as string);
           if (p) { p.dead = true; p.hp = 0; }
@@ -342,6 +351,11 @@ export class Sync {
   /** we left a car here (the server keeps it there for everybody) */
   leftCar(c: LeftCar) { if (this.connected) this.ws!.send(JSON.stringify({ t: 'car', ...c })); }
   /** a car exploded here: the server hurts whoever is in/near it, once per car */
+  /** we ran somebody over (runover.ts): the victim and the relative velocity; the server checks
+   * and applies the damage. An NPC victim is relayed so everybody sees her fall. */
+  runOver(hit: string, vx: number, vz: number) {
+    if (this.connected) this.ws!.send(JSON.stringify({ t: 'runover', hit, vx: +vx.toFixed(2), vz: +vz.toFixed(2) }));
+  }
   boom(id: string, at: { x: number; y: number; z: number }) {
     if (this.connected) this.ws!.send(JSON.stringify({ t: 'boom', id, x: +at.x.toFixed(2), y: +at.y.toFixed(2), z: +at.z.toFixed(2) }));
   }
