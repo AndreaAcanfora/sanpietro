@@ -245,6 +245,17 @@ describe('NPC personalities, memory, passenger, smarter fight', () => {
     expect(b.mode).toBe('passenger');
     b.command({ k: 'getout' }, { x: b.x, z: b.z }); expect(b.mode).toBe('wander');
   });
+  it('passenger in the player helicopter stays glued to her seat through a turn', () => {
+    const b = new MuseBrain(); b.command({ k: 'passenger' }, { x: b.x, z: b.z });
+    // the game hands her the seat's world place every frame as the helicopter turns right and banks
+    for (let i = 0; i < 50; i++) {
+      const yaw = -i * 0.03;
+      b.heliSeat = { x: 3796 + Math.sin(yaw) * 1.4, z: -835 + Math.cos(yaw) * 1.4, heading: yaw, pitch: -0.08, roll: 0.3, alt: 24 };
+      b.step(0.1, { x: 3796, z: -835 });
+      expect(b.x).toBe(b.heliSeat.x); expect(b.z).toBe(b.heliSeat.z);
+      expect(b.heading).toBe(yaw); expect(b.alt).toBe(24); expect(b.speed).toBe(0);
+    }
+  });
   it('hunting holds a firing band and strafes instead of standing still', () => {
     const b = new MuseBrain(); b.x = 0; b.z = 0;
     b.command({ k: 'hunt', target: 'roy' }, { x: 0, z: 0 });
