@@ -16,7 +16,7 @@ import { BIKE_STEP_TIME, rider, STEP, stepsIn, stepsOut, stepTime, type CarPose,
 import { RACE_CARS } from '../races';
 import { carShot, PANE_BIT, type CarShot } from './glass';
 import { crashDamage, mergeDamage, cleanDamage, powerFactor, shotDamage, zoneAt } from './damage';
-import { BOARD_DIST, capacity, exitPoint, passengerClip, passengerEye, passengerRoot, type BoardRefusal, type RidePose, type Seat } from './seats';
+import { BOARD_DIST, capacity, exitPoint, passengerClip, passengerEye, passengerRoot, twoUp, type BoardRefusal, type RidePose, type Seat } from './seats';
 
 export interface DriveDeps {
   player: Player; character: Character; camera: THREE.PerspectiveCamera; scene: THREE.Scene;
@@ -104,6 +104,9 @@ const KEY_TURN = 0.42;
 /** a parked two-wheeler's name in the prompts */
 const BIKE_NAME: Record<string, string> = { scooter: 'lo scooter', moto: 'la moto' };
 const bikeName = (kind: string) => BIKE_NAME[kind] ?? 'la moto';
+/** "Auto piena (4/4)", "Scooter pieno (2/2)": no room for another passenger */
+const fullText = (kind: string, occ: number, cap: number) =>
+  `${kind === 'scooter' ? 'Scooter pieno' : kind === 'moto' ? 'Moto piena' : 'Auto piena'} (${occ}/${cap})`;
 
 /**
  * Stealing a car and driving it (F, 🚗 on phones, by either front door of a parked car):
@@ -129,7 +132,9 @@ const bikeName = (kind: string) => BIKE_NAME[kind] ?? 'la moto';
  *
  * A scooter or a motorcycle (spec.bike) is taken the same way and driven with the same controls, by its left only
  * (steal.ts): off its side stand, the leg over the seat, the key turned, the starter; getting off, the key, the leg
- * back over, the stand down. Nobody rides on the back (seats.ts).
+ * back over, the stand down. A passenger rides two-up on the back of the saddle (seats.ts seat 1, two people
+ * in all): boarding and getting off as in a car, beside the stopped bike, and the body leans with it in turns
+ * (the pose's roll is the bike's lean).
  */
 export class Driving {
   car?: Car;
@@ -293,7 +298,7 @@ export class Driving {
    * anything else; false on foot away from a car.
    */
   interact(): boolean {
-    if (this.step === STEP.drive || (this.step === 0 && !this.approach && this.candidate)) {
+    if (this.step === STEP.drive || this.ride || (this.step === 0 && !this.approach && (this.candidate || this.rideCandidate))) {
       this.audio.resume(); this.action(); return true;
     }
     return this.busy;
@@ -353,7 +358,7 @@ export class Driving {
   /** F beside a stopped car somebody drives: ask the server for a seat (it assigns, seats.ts) */
   private board() {
     const c = this.rideCandidate!;
-    if (c.occ >= c.cap) { this.flash(`Auto piena (${c.occ}/${c.cap}): non c’è posto`); return; }
+    if (c.occ >= c.cap) { this.flash(`${fullText(c.car.k, c.occ, c.cap)}: non c’è posto`); return; }
     if (!this.d.seat) return;
     this.pendingSeat = { car: c.car.id, kind: c.car.k, t: 0 };
     this.d.seat(c.car.id);
@@ -363,10 +368,13 @@ export class Driving {
     const pending = this.pendingSeat;
     this.pendingSeat = undefined;
     if (!ok || seat === undefined) {
+      const kind = pending?.kind ?? '', bike = twoUp(kind);
       const text: Record<BoardRefusal, string> = {
-        full: 'Auto piena: non c’è posto', moving: 'L’auto è in movimento: aspetta che si fermi',
-        far: 'Troppo lontano dall’auto', 'no-driver': 'Il guidatore non è più in auto',
-        already: 'Sei già passeggero in un’altra auto', driving: 'Stai guidando tu', dead: 'Sei morto',
+        full: `${fullText(kind, capacity(kind), capacity(kind))}: non c’è posto`,
+        moving: bike ? 'È in movimento: aspetta che si fermi' : 'L’auto è in movimento: aspetta che si fermi',
+        far: bike ? `Troppo lontano da ${bikeName(kind)}` : 'Troppo lontano dall’auto',
+        'no-driver': bike ? 'Il guidatore non è più in sella' : 'Il guidatore non è più in auto',
+        already: 'Sei già passeggero da un’altra parte', driving: 'Stai guidando tu', dead: 'Sei morto',
       };
       this.flash(text[why ?? 'full']);
       return;
@@ -379,11 +387,11 @@ export class Driving {
     this.lastYaw = this.d.player.yaw; this.lastPitch = this.d.player.pitch;
     if (this.ui.car) this.ui.car.hidden = true;
     document.body.classList.add('riding');
-    this.flash(`Sei salito come passeggero · posti ${this.occupants(car, true)}/${capacity(this.ride.kind)}`);
+    this.flash(`${twoUp(this.ride.kind) ? 'Sei salito dietro' : 'Sei salito come passeggero'} · posti ${this.occupants(car, true)}/${capacity(this.ride.kind)}`);
   }
   /** F as a passenger: out once the car has stopped (the driver decides when that is) */
   private exitRide() {
-    if (this.rideCur && Math.abs(this.rideCur.v) > STOPPED) { this.flash('Aspetta che l’auto si fermi per scendere'); return; }
+    if (this.rideCur && Math.abs(this.rideCur.v) > STOPPED) { this.flash(twoUp(this.ride!.kind) ? 'Aspetta che si fermi per scendere' : 'Aspetta che l’auto si fermi per scendere'); return; }
     this.leaveRide(true);
   }
   /** out of the passenger seat at once (got out, shot dead): the seat goes back to the server */
@@ -434,7 +442,7 @@ export class Driving {
     const seatM = new THREE.Matrix4().compose(new THREE.Vector3(...passengerRoot(spec, this.hips(), ride.seat)),
       new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI), new THREE.Vector3(1, 1, 1));
     const inside = !character.thirdPerson;
-    character.ride = { matrix: seatM.premultiply(rootM), clip: passengerClip(ride.seat), t: 0, head: !inside };
+    character.ride = { matrix: seatM.premultiply(rootM), clip: passengerClip(ride.seat, spec), t: 0, head: !inside };
     player.pos.set(cur.x, cur.y + 1.7, cur.z);
     // the camera, as for the driver: the mouse looks round, then it comes back behind the car
     const dy = player.yaw - this.lastYaw, dp = player.pitch - this.lastPitch;
@@ -468,7 +476,7 @@ export class Driving {
       this.d.camera.lookAt(this.camLook);
     }
     if (this.sayT <= 0)
-      this.hud.say(`Passeggero · posti ${this.occupants(ride.car, true)}/${capacity(ride.kind)} · ${this.d.touch ? '🚪 scendi' : '<kbd>F</kbd> scendi'}`);
+      this.hud.say(`${twoUp(ride.kind) ? 'Dietro' : 'Passeggero'} · posti ${this.occupants(ride.car, true)}/${capacity(ride.kind)} · ${this.d.touch ? '🚪 scendi' : '<kbd>F</kbd> scendi'}`);
   }
 
   /** the pedals, the steering and the handbrake from the keys or the joystick */
@@ -800,14 +808,13 @@ export class Driving {
     }) : undefined;
     // a car parked in the way of our feet: smaller radius, so a passer-by is not offered every car
     if (this.candidate && Math.abs(player.pos.y - 1.7 - this.candidate.at.y) > 1.2) this.candidate = undefined;
-    // a stopped car somebody drives, beside us: we may board as passengers (seats.ts, at most four in all)
+    // a stopped car (or two-wheeler, two-up) somebody drives, beside us: we may board as passengers (seats.ts)
     this.rideCandidate = undefined;
     if (ok && this.d.seat && !this.pendingSeat) {
       let bd = BOARD_DIST;
       for (const o of this.d.others?.() ?? []) {
         const c = o.car;
-        if (!c || c.st < 5 || c.st > 7 || Math.abs(c.v) > STOPPED) continue;   // driver settled at the wheel (seats.ts)
-      if (capacity(c.k) <= 1) continue;                                      // a two-wheeler: the rider alone
+        if (!c || c.st < 5 || c.st > 7 || Math.abs(c.v) > STOPPED) continue;   // driver settled in (seats.ts)
         const d = Math.hypot(c.x - player.pos.x, c.z - player.pos.z);
         if (d < bd && Math.abs(player.pos.y - 1.7 - c.y) <= 1.2) {
           bd = d;
@@ -821,15 +828,19 @@ export class Driving {
       Math.hypot(this.rideCandidate.car.x - player.pos.x, this.rideCandidate.car.z - player.pos.z) <
       Math.hypot(this.candidate.at.x - player.pos.x, this.candidate.at.z - player.pos.z));
     const c = this.candidate, rc = this.rideCandidate;
-    if (this.ui.car) { this.ui.car.hidden = !c && !rc; this.ui.car.textContent = '🚗'; }
+    if (this.ui.car) {
+      this.ui.car.hidden = !c && !rc;
+      const bikeOffer = rc && this.rideFirst ? twoUp(rc.car.k) : !!c && !!fleet.classOf(c.car.kind)?.spec.bike;
+      this.ui.car.textContent = bikeOffer ? '🛵' : '🚗';
+    }
     if (this.sayT > 0) return;
     if (rc && this.rideFirst)
-      this.hud.say(rc.occ >= rc.cap ? `Auto piena (${rc.occ}/${rc.cap})`
-        : `${this.padPrompt ? '<kbd>X</kbd>' : this.d.touch ? '🚗' : '<kbd>F</kbd>'} Sali come passeggero (${rc.occ}/${rc.cap})`);
+      this.hud.say(rc.occ >= rc.cap ? fullText(rc.car.k, rc.occ, rc.cap)
+        : `${this.padPrompt ? '<kbd>X</kbd>' : this.d.touch ? (twoUp(rc.car.k) ? '🛵' : '🚗') : '<kbd>F</kbd>'} ${twoUp(rc.car.k) ? 'Sali dietro' : 'Sali come passeggero'} (${rc.occ}/${rc.cap})`);
     else if (c) {
       const bike = fleet.classOf(c.car.kind)?.spec.bike;
       const what = bike ? `Prendi ${bikeName(c.car.kind)}` : c.at.broken ? 'Sali in auto' : 'Ruba l’auto';
-      this.hud.say(`${this.padPrompt ? '<kbd>X</kbd>' : this.d.touch ? '🚗' : '<kbd>F</kbd>'} ${what}`);
+      this.hud.say(`${this.padPrompt ? '<kbd>X</kbd>' : this.d.touch ? (bike ? '🛵' : '🚗') : '<kbd>F</kbd>'} ${what}`);
     }
     else this.hud.say(null);
   }

@@ -37,7 +37,8 @@
  *                                protected, the victim on foot and near the car, at most one report a moment.
  *                                Boats (client/src/boatsave.ts): the same for a boat moved and left: client { t:'boat', id, x, z,
  *                                yaw }, server { t:'boat', … } to the others and { t:'boats', list } on connecting (kv 'boats').
- *                                Passengers (client/src/car/seats.ts): at most four people in a car. Client { t:'seat', car }
+ *                                Passengers (client/src/car/seats.ts): at most four people in a car, two on a scooter or motorcycle
+                                (the passenger on the back of the saddle). Client { t:'seat', car }
  *                                asks for a passenger seat in a car somebody drives (stopped, beside it), { t:'seat', car:null }
  *                                gives it up; server { t:'seat', ok, car, seat?, why? } answers and { t:'seats', car, list }
  *                                tells everybody who the passengers are. A passenger's pose carries `ride` { id, seat }, put
@@ -733,7 +734,7 @@ export class Island extends DurableObject<Env> {
       }
       return;
     }
-    if (msg.t === 'seat') {                         // a passenger seat in a car somebody drives (car/seats.ts)
+    if (msg.t === 'seat') {                         // a passenger seat in a car (or on a two-wheeler) somebody drives (car/seats.ts)
       const car = (msg as { car?: unknown }).car;
       if (car === null) { this.freeSeat(ws, att); ws.send(JSON.stringify({ t: 'seat', ok: true, car: '' })); return; }
       if (!att.joined || typeof car !== 'string' || !/^[0-9a-z_]{1,16}$/.test(car)) return;

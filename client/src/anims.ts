@@ -392,7 +392,8 @@ export function extraClips(model: THREE.Object3D): THREE.AnimationClip[] {
 export const CAR_CLIPS = { car_smash: 1.1, car_open: 0.9, car_enter: 1.3, car_sit: 1, car_close: 0.7, car_hotwire: 2.4, car_slide: 1.5,
   car_smash_r: 1.1, car_open_r: 0.9, car_enter_r: 1.3, car_sit_r: 1, car_close_r: 0.7,
   // two-wheelers (car/steal.ts): off the stand, on, the key, riding; a scooter's and a motorcycle's
-  bike_unstand: 1.3, scooter_mount: 1.3, scooter_key: 0.9, scooter_ride: 1, moto_mount: 1.3, moto_key: 0.9, moto_ride: 1,
+  bike_unstand: 1.3, scooter_mount: 1.3, scooter_key: 0.9, scooter_ride: 1, scooter_passenger: 1,
+  moto_mount: 1.3, moto_key: 0.9, moto_ride: 1, moto_passenger: 1,
   // stand-up paddleboard at Spiaggia Guidi (sup.ts sets the time from the stroke phase;
   // seated paddling and lying on the deck, no paddling, are the same phase clock)
   sup_stand: 1, sup_sit: 1, sup_lie: 1 } as const;
@@ -509,7 +510,9 @@ export function carClips(rest: Map<string, Rest>, A: number): THREE.AnimationCli
  * - <style>_mount: bent over the bars, the right leg swung back and high over the seat, down on the other side and
  *   seated, the left foot on the ground (backwards to get off);
  * - <style>_key: seated, the right hand off the grip down to the key, turning it, back to the grip;
- * - <style>_ride: seated, from the left foot on the ground (t 0, stopped) to both feet up (t 1, riding).
+ * - <style>_ride: seated, from the left foot on the ground (t 0, stopped) to both feet up (t 1, riding);
+ * - <style>_passenger: on the back of the saddle (car/seats.ts seat 1), knees out round the rider, feet on
+ *   the rear pegs, arms forward and down holding on at the rider's waist.
  * The styles: 'scooter' upright, the thighs level and the feet forward on the floorboard; 'moto' leaning to the
  * bars, the knees bent hard to the pegs under the seat and in against the tank.
  */
@@ -551,6 +554,18 @@ export function bikeClips(rest: Map<string, Rest>, A: number): THREE.AnimationCl
     // stopped: the left foot down beside the bike
     const stop: Pose = { ...ride, LeftUpLeg: [['x', -12], ['z', 15]], LeftLeg: [['x', 12]], LeftFoot: [['x', 2]] };
     add(`${style}_ride`, [{ t: 0, pose: stop }, { t: 1, pose: ride }]);
+    // two-up (car/seats.ts): behind the rider, the thighs sloping down to knees out round them, the shins
+    // back to the rear pegs, the arms forward and down to hold on at the rider's waist
+    const pillion: Pose = {
+      Hips: [['x', -4]], Spine01: [['x', moto ? 10 : 6]], Spine02: [['x', moto ? 10 : 6]],
+      neck: [['x', moto ? -8 : -2]], Head: [['x', moto ? -4 : 0]],
+      LeftUpLeg: [['x', moto ? -60 : -54], ['z', 13]], RightUpLeg: [['x', moto ? -60 : -54], ['z', -13]],
+      LeftLeg: [['x', moto ? 104 : 96]], RightLeg: [['x', moto ? 104 : 96]],
+      LeftFoot: [['x', -12]], RightFoot: [['x', -12]],
+      LeftArm: [['z', -A + 16], ['x', -40]], RightArm: [['z', A - 16], ['x', -40]],
+      LeftForeArm: [['x', -20]], RightForeArm: [['x', -20]],
+    };
+    add(`${style}_passenger`, [{ t: 0, pose: pillion }, { t: 1, pose: pillion }]);
     // getting on: over the bars, the right leg back and up over the seat, down the other side, seated
     const lean: Pose = { ...beside, Spine02: [['x', 30], ['y', -8], ['z', 4]], Spine01: [['x', 14], ['y', -4]],
       LeftUpLeg: [['x', -10], ['z', 4]], LeftLeg: [['x', 16]], RightUpLeg: [['x', 26], ['z', -30]], RightLeg: [['x', 64]], RightFoot: [['x', 20]] };

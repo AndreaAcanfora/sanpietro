@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import {
   boardRefusal, capacity, cleanRide, exitPoint, MAX_OCCUPANTS, passengerClip, passengerEye, passengerRoot, passengerSeats,
-  SeatBook, seatPoint,
+  SeatBook, seatPoint, twoUp,
 } from '../src/car/seats';
 import type { CarSpec } from '../src/car/physics';
 
@@ -12,14 +12,36 @@ const HIPS: [number, number, number] = [0, 0.95, 0.01];
 const beside = { driverStep: 7, speed: 0, dist: 2, passengers: 0, kind: 'utilitaria', seated: false, driving: false, dead: false };
 
 describe('passenger seats (at most four people in a car)', () => {
-  it('four people in all, two in the two-seater', () => {
+  it('four people in all, two in the two-seater and two-up on a scooter or motorcycle', () => {
     expect(MAX_OCCUPANTS).toBe(4);
-    for (const kind of Object.keys(specs)) expect(capacity(kind)).toBe(kind === 'micro' ? 2 : specs[kind].bike ? 1 : 4);
-    // a scooter or a motorcycle: the rider alone
-    expect(passengerSeats('scooter')).toEqual([]);
-    expect(passengerSeats('moto')).toEqual([]);
+    for (const kind of Object.keys(specs)) expect(capacity(kind)).toBe(kind === 'micro' || specs[kind].bike ? 2 : 4);
+    // a scooter or a motorcycle: the rider and one passenger behind
+    expect(twoUp('scooter')).toBe(true);
+    expect(twoUp('moto')).toBe(true);
+    expect(twoUp('utilitaria')).toBe(false);
+    expect(passengerSeats('scooter')).toEqual([1]);
+    expect(passengerSeats('moto')).toEqual([1]);
     expect(passengerSeats('utilitaria')).toEqual([1, 2, 3]);
     expect(passengerSeats('micro')).toEqual([1]);
+  });
+
+  it('two-up: the passenger sits centred behind the rider on the saddle, and gets off on the left', () => {
+    for (const kind of ['scooter', 'moto']) {
+      const s = specs[kind], p = seatPoint(s, 1);
+      expect(p[0]).toBe(0);                                   // centred, not mirrored beside the rider
+      expect(p[2]).toBeCloseTo(s.seat[2] + 0.38, 6);          // behind the rider's hips
+      expect(p[1]).toBeCloseTo(s.seat[1] + 0.02, 6);          // the saddle rises to the rear
+      expect(Math.abs(p[2])).toBeLessThan(s.L / 2);           // on the bike, not off its tail
+      expect(passengerRoot(s, HIPS, 1)).toEqual([HIPS[0], p[1] - HIPS[1], p[2] + HIPS[2]]);
+      expect(passengerEye(s, 1)[2]).toBeGreaterThan(s.eye[2]); // the eye behind the rider's
+      const [ex, ez] = exitPoint(s, 1);
+      expect(ex).toBeLessThan(-s.W / 2);                      // off on the left, clear of the bodywork
+      expect(ez).toBe(p[2]);
+      expect(passengerClip(1, s)).toBe(`${kind}_passenger`);
+    }
+    // the scooter's passenger hips are on the saddle's wide part (assets/src/bikes.py: z 0.08..0.70)
+    expect(seatPoint(specs.scooter, 1)[2]).toBeGreaterThan(0.45);
+    expect(seatPoint(specs.scooter, 1)[2]).toBeLessThan(0.65);
   });
 
   it('the seats are distinct places in the car: front beside the driver, rear left and right behind', () => {
@@ -48,6 +70,14 @@ describe('passenger seats (at most four people in a car)', () => {
     expect(boardRefusal({ ...beside, passengers: 2 })).toBeNull();          // the fourth person gets in
     expect(boardRefusal({ ...beside, passengers: 3 })).toBe('full');        // the fifth does not
     expect(boardRefusal({ ...beside, kind: 'micro', passengers: 1 })).toBe('full');
+    // two-up: beside a stopped scooter with its rider in, the passenger boards; the third person does not
+    expect(boardRefusal({ ...beside, kind: 'scooter' })).toBeNull();
+    expect(boardRefusal({ ...beside, kind: 'scooter', passengers: 1 })).toBe('full');
+    expect(boardRefusal({ ...beside, kind: 'moto', passengers: 1 })).toBe('full');
+    expect(boardRefusal({ ...beside, kind: 'scooter', speed: 3 })).toBe('moving');
+    expect(boardRefusal({ ...beside, kind: 'scooter', dist: 9 })).toBe('far');
+    expect(boardRefusal({ ...beside, kind: 'scooter', driverStep: 3 })).toBe('no-driver');   // still mounting
+    expect(boardRefusal({ ...beside, kind: 'scooter', driverStep: 5 })).toBeNull();          // seated, key turned
     expect(boardRefusal({ ...beside, driverStep: undefined })).toBe('no-driver');
     expect(boardRefusal({ ...beside, driverStep: 3 })).toBe('no-driver');   // still getting in
     expect(boardRefusal({ ...beside, driverStep: 4 })).toBe('no-driver');   // closing the passenger door, in seat 1 (#116)
@@ -81,6 +111,13 @@ describe('passenger seats (at most four people in a car)', () => {
     // the two-seater takes one passenger
     expect(book.take('e', 'car2', 'micro')).toBe(1);
     expect(book.take('f', 'car2', 'micro')).toBeUndefined();
+    // two-up: one passenger behind the rider, the third person refused, and no second claim on the saddle
+    expect(book.take('g', 'scoot1', 'scooter')).toBe(1);
+    expect(book.take('h', 'scoot1', 'scooter')).toBeUndefined();
+    expect(book.take('g', 'scoot2', 'moto')).toBeUndefined();              // one seat per player
+    expect(book.release('g')).toEqual({ car: 'scoot1', seat: 1 });         // got off / died / disconnected
+    expect(book.take('h', 'scoot1', 'scooter')).toBe(1);                   // the saddle is free again
+    book.release('h');
     // everybody out: the car is forgotten
     for (const p of ['a', 'c', 'd']) book.release(p);
     expect(book.occupied()).toEqual(['car2']);
