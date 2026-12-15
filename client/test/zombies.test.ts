@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { crosses, flowField, Horde, INF, makeGrid, MAX_PLANKS, runnerShare, waveHp, waveSize, wayFrom, Z, type Barricade, type HordeWorld } from '../src/zombies/sim';
+import { speedFor, crosses, flowField, Horde, INF, makeGrid, MAX_PLANKS, runnerShare, waveHp, waveSize, wayFrom, Z, type Barricade, type HordeWorld } from '../src/zombies/sim';
 
 // a 40 x 20 m yard with a wall down the middle at x = 20, open only between z = 14 and 17
 const wall = (x: number, z: number) => x > 19.5 && x < 21 && !(z > 14 && z < 17);
@@ -33,6 +33,19 @@ describe('the waves', () => {
     expect(waveHp(10)).toBeGreaterThan(waveHp(5) * 1.5);
     expect(runnerShare(2)).toBe(0);
     expect(runnerShare(12)).toBeGreaterThan(0.5);
+  });
+
+  it('mix slow and fast zombies, faster as the waves go on', () => {
+    const speeds = (n: number) => Array.from({ length: 1000 }, (_, k) => speedFor(n, (k + 0.5) / 1000));
+    const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
+    const w1 = speeds(1), w6 = speeds(6), w15 = speeds(15);
+    expect(Math.max(...w1)).toBeLessThan(1.5);                  // nobody runs in the first wave
+    expect(w1.filter((v) => v < 0.8).length).toBeGreaterThan(250);   // a third drag their feet
+    expect(w6.some((v) => v > 3)).toBe(true);                   // sprinters from wave 5
+    expect(w15.filter((v) => v > 1.6).length).toBeGreaterThan(550);
+    expect(w15.some((v) => v < 0.8)).toBe(true);                // and still a few slow ones
+    expect(mean(w15)).toBeGreaterThan(mean(w6));
+    expect(mean(w6)).toBeGreaterThan(mean(w1));
   });
 });
 
