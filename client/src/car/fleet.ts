@@ -73,7 +73,7 @@ export class Fleet {
     for (const c of this.cars) this.collide(c.id, c);
     this.ready = true; this.dirty = true;
     this.placeLeft(this.pending.splice(0));
-    // the classes parked only a handful of times (the rally hatch, the mid-engined car) after the town's others, so
+    // the classes parked only a handful of times (the rally hatch, the mid-engined car, the coupé) after the town's others, so
     // they do not hold those up: their cars appear when they come
     for (const k of rare) {
       load(k).then(() => {
@@ -86,7 +86,7 @@ export class Fleet {
 
   get(id: string): Parked | undefined { return this.byId.get(id); }
 
-  /** a class that is not parked in the streets (Paolino's race coupé), loaded in the background */
+  /** a class loaded in the background (Paolino's race car picked last, lent at a race's start) */
   preload(kind: string) {
     if (this.cls.has(kind) || this.loading.has(kind)) return;
     this.loading.add(kind);

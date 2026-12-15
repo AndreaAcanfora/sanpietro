@@ -24,7 +24,7 @@ Classes (sizes of the commonest models in Italy, but generic shapes):
 | tre_porte | three-door small hatch (Ka, 107 class) | 3.62 x 1.66 x 1.46 m |
 | micro | two-seater (ForTwo class) | 2.69 x 1.56 x 1.55 m |
 | crossover | small SUV (500X, Captur, Duster class) | 4.25 x 1.80 x 1.60 m |
-| sportiva | two-seater coupé, the races' car (not parked in the streets) | 4.30 x 1.84 x 1.27 m |
+| sportiva | two-seater coupé, Paolino's race car (rare; parked in town too) | 4.30 x 1.84 x 1.27 m |
 | classica | the square city car of the eighties, raised on its four-wheel drive (Panda 4x4 class) | 3.38 x 1.49 x 1.50 m |
 | fuoristrada | three-door off-roader: upright glass, round lamps, flared arches, spare wheel on the back | 4.05 x 1.80 x 1.82 m |
 | supercar | mid-engined two-seater: low wedge, long tail, side intakes, rear wing (rare; a race car) | 4.50 x 1.95 x 1.14 m |
@@ -109,7 +109,7 @@ SHAPES = {
                        round_f=2.8, round_r=3.2, end_f=0.45, end_r=0.32, tumble=0.18, lean_f=0.14, lean_r=0.05,
                        cladding=True, rails=True, tyre_w=0.21, rim=0.21),
     # Paolino's race car: a low two-seater coupé with a long bonnet and a fastback (front-engined, rear-wheel drive;
-    # generic, no make), driven in the races and never parked in the streets
+    # generic, no make), driven in the races and parked in town, a few each
     "sportiva": Shape(4.30, 1.84, 1.27, 0.33, 2.55, 0.88, 0.11, 0.60, 0.82, 1.62, 2.30, 3.10, 0.98, 0.86, 0.92,
                       round_f=2.3, round_r=2.6, end_f=0.55, end_r=0.38, tumble=0.27, lean_f=0.3, lean_r=0.16,
                       doors=3, lamps="sweep", tyre_w=0.235, rim=0.23),

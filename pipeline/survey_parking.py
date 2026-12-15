@@ -38,9 +38,9 @@ assets/src/napoleone.py), turned and moved like the model.
 The classes the photos did not show (RARE, `--rare` without the raw layers): a few places of the classes they stand in
 for are given over to them, picked by the car's id (the same ones every time, and running it again changes nothing):
 the eighties' city car in about one place in seven of the small city cars', the three-door off-roader in about one in
-four of the crossovers', and only RARE_RALLY rally hatches (white, in the superminis' places) and RARE_SUPER
-mid-engined cars (red, yellow or black, in the crossovers') along the streets: those two are Paolino's race cars as
-well (client/src/races.ts), rare in town. A car of another size keeps its side 25 cm from the kerb (its nose 30 cm
+four of the crossovers', and only RARE_RALLY rally hatches (white, in the superminis' places), RARE_SUPER
+mid-engined cars (red, yellow or black, in the crossovers') and RARE_COUPE red coupés (in the crossovers') along
+the streets: those three are Paolino's race cars as well (client/src/races.ts), rare in town. A car of another size keeps its side 25 cm from the kerb (its nose 30 cm
 from the promenade's on the Lungomare), and a larger one only takes a place where it fits between its neighbours.
 
 These are generic cars where cars usually park, not a record of any real car. The game lets the player steal and
@@ -70,7 +70,7 @@ from overrides import HEROES, MODELS, PARKING, ROADS, model_outlines
 # car sizes (length, width) of assets/src/cars.py
 SIZES = {"tonda": (3.57, 1.63), "squadrata": (3.65, 1.64), "utilitaria": (4.02, 1.72), "tre_porte": (3.62, 1.66),
          "micro": (2.69, 1.56), "crossover": (4.25, 1.80), "classica": (3.38, 1.49), "fuoristrada": (4.05, 1.80),
-         "supercar": (4.50, 1.95), "rally": (3.90, 1.70)}
+         "supercar": (4.50, 1.95), "rally": (3.90, 1.70), "sportiva": (4.30, 1.84)}
 # shares of the classes and colours (what the photos of Via Garibaldi, Via Porcile and Piazza Pegli show, and the
 # usual mix of a small Italian town: many city cars, mostly white, grey and silver)
 CLASSES = [("tonda", 4), ("squadrata", 5), ("utilitaria", 5), ("tre_porte", 3), ("micro", 1), ("crossover", 3)]
@@ -89,11 +89,12 @@ BIKE_COLOURS = {"scooter": [("#eceeee", 3), ("#b3261e", 3), ("#1f2124", 2), ("#9
                          ("#b8bcbf", 1)]}
 # the classes not seen in the photos (rare): (class, the classes whose places it may take, the sources of those
 # places, a share of them or how many, its colours (None: the car's own))
-RARE_RALLY, RARE_SUPER = 6, 4
+RARE_RALLY, RARE_SUPER, RARE_COUPE = 6, 4, 4
 RARE = [("classica", ("tonda", "squadrata", "tre_porte"), ("dbgt", "ortho"), 1 / 7, None),
         ("fuoristrada", ("crossover",), ("dbgt", "ortho"), 1 / 4, None),
         ("rally", ("utilitaria",), ("dbgt",), RARE_RALLY, ["#f4f4f0"]),
-        ("supercar", ("crossover",), ("dbgt",), RARE_SUPER, ["#c1121f", "#f2c200", "#151515"])]
+        ("supercar", ("crossover",), ("dbgt",), RARE_SUPER, ["#c1121f", "#f2c200", "#151515"]),
+        ("sportiva", ("crossover",), ("dbgt",), RARE_COUPE, ["#c1121f"])]
 BIKE_EVERY = 35          # one car's place in this many (along the streets) holds two-wheelers instead
 BIKE_GAP = 1.15          # between two side by side (m)
 BIKE_BANK = 0.2          # nor where the ground climbs more steeply than this under one, or ahead of its nose

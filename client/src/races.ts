@@ -23,7 +23,7 @@ export const RACE_ROUTE: Checkpoint[] = [...RACE_CHECKPOINTS, RACE_FINISH];
 
 /** the cars Paolino lends for his races (assets/src/cars.py, drivable.py): the class, its name and sign in his panel,
  * its colour, and a letter for the lent car's id (car/drive.ts raceStart). The first is the one lent when none was
- * picked. The rally hatch and the mid-engined car are also parked in town, a handful each (survey_parking.py rare) */
+ * picked. All three are also parked in town, a handful each (survey_parking.py rare) */
 export interface RaceCar { kind: string; name: string; icon: string; colour: string; code: string }
 export const RACE_CARS: RaceCar[] = [
   { kind: 'sportiva', name: 'Coupé', icon: '🏎️', colour: '#c1121f', code: 's' },

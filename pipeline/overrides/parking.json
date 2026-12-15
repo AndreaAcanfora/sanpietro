@@ -946,10 +946,10 @@
    "id": "e2d0c345"
   },
   {
-   "kind": "crossover",
-   "colour": "#5b6066",
-   "x": 2789.73,
-   "z": -379.17,
+   "kind": "sportiva",
+   "colour": "#c1121f",
+   "x": 2789.74,
+   "z": -379.19,
    "yaw": -2.1887,
    "street": "Via La Valee'",
    "source": "dbgt",
@@ -2956,10 +2956,10 @@
    "id": "6f00ac16"
   },
   {
-   "kind": "crossover",
-   "colour": "#d8d3c4",
-   "x": 2887.04,
-   "z": -441.09,
+   "kind": "sportiva",
+   "colour": "#c1121f",
+   "x": 2887.03,
+   "z": -441.11,
    "yaw": -0.9855,
    "street": "Via Corvetto",
    "source": "dbgt",
@@ -6566,10 +6566,10 @@
    "id": "ab9e829a"
   },
   {
-   "kind": "crossover",
-   "colour": "#5b6066",
-   "x": 3041.01,
-   "z": -351.99,
+   "kind": "sportiva",
+   "colour": "#c1121f",
+   "x": 3041.0,
+   "z": -351.97,
    "yaw": 0.9525,
    "street": "Strada Senza Nome Es_Amm_2784",
    "source": "dbgt",
@@ -10286,10 +10286,10 @@
    "id": "84a22ea1"
   },
   {
-   "kind": "crossover",
-   "colour": "#5b6066",
-   "x": 3113.1,
-   "z": -541.77,
+   "kind": "sportiva",
+   "colour": "#c1121f",
+   "x": 3113.11,
+   "z": -541.79,
    "yaw": -2.1842,
    "street": "Via Roma",
    "source": "dbgt",

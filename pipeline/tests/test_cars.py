@@ -299,18 +299,20 @@ def test_the_models_have_both_front_doors():
 
 def test_the_rare_classes_have_a_few_places():
     """the classes the photos did not show (sp.RARE): the city car of the eighties and the off-roader in a share of
-    the small cars' and the crossovers' places, only a handful of rally hatches and mid-engined cars, in their colours,
+    the small cars' and the crossovers' places, only a handful of rally hatches, mid-engined cars and red coupés,
+    in their colours,
     the same ones every time, each kept off the kerb as the car it replaced"""
     d = json.loads(ov.PARKING.read_text())
     cars = d["cars"]
-    n = {k: sum(c["kind"] == k for c in cars) for k in ("classica", "fuoristrada", "rally", "supercar")}
+    n = {k: sum(c["kind"] == k for c in cars) for k in ("classica", "fuoristrada", "rally", "supercar", "sportiva")}
     small = sum(c["kind"] in ("tonda", "squadrata", "tre_porte", "classica") for c in cars)
     assert 0.08 < n["classica"] / small < 0.2
-    assert 0.15 < n["fuoristrada"] / sum(c["kind"] in ("crossover", "fuoristrada", "supercar") for c in cars) < 0.35
-    assert n["rally"] == sp.RARE_RALLY and n["supercar"] == sp.RARE_SUPER
+    assert 0.15 < n["fuoristrada"] / sum(c["kind"] in ("crossover", "fuoristrada", "supercar", "sportiva") for c in cars) < 0.35
+    assert n["rally"] == sp.RARE_RALLY and n["supercar"] == sp.RARE_SUPER and n["sportiva"] == sp.RARE_COUPE
     assert all(c["colour"] == "#f4f4f0" for c in cars if c["kind"] == "rally")
+    assert all(c["colour"] == "#c1121f" for c in cars if c["kind"] == "sportiva")
     assert len({c["colour"] for c in cars if c["kind"] == "supercar"}) >= 2
-    assert all(c["source"] == "dbgt" for c in cars if c["kind"] in ("rally", "supercar"))
+    assert all(c["source"] == "dbgt" for c in cars if c["kind"] in ("rally", "supercar", "sportiva"))
     assert not any(c["source"] == "photo" and c["kind"] in n for c in cars)       # the photographed ones as seen
     # running it again changes nothing
     assert sp.rare(cars) == cars
@@ -325,4 +327,5 @@ def test_the_rare_classes_have_a_few_places():
     def ahead(gap):
         return [c, {**c, "id": "00000007", "kind": "tonda", "x": 10.0 - gap * math.sin(0.7), "z": 20.0 - gap * math.cos(0.7)}]
     assert sp.rare(ahead(10.0))[0]["kind"] == "supercar"
-    assert sp.rare(ahead(4.0))[0]["kind"] == "crossover"
+    assert sp.rare(ahead(4.0))[0]["kind"] == "sportiva"      # the mid-engined car does not fit there, the coupé does
+    assert sp.rare(ahead(3.8))[0]["kind"] == "crossover"
