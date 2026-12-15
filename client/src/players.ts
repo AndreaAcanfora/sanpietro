@@ -257,7 +257,7 @@ export class RemotePlayers {
   }
 
   /**
-   * They ride as a passenger in somebody else's car (car/seats.ts): the body on their seat of that car,
+   * They ride as a passenger in somebody else's car (or two-up on a two-wheeler, car/seats.ts): the body on their seat,
    * following it. The car is the driver's to draw; with no driver in it (they got out, the passengers stay
    * seated) it is the parked one where it was left. False while the car's class is not known here.
    */
@@ -295,7 +295,7 @@ export class RemotePlayers {
     r.anim.combat.gun = false;
     r.gun.visible = false;
     r.smg.group.visible = false;
-    r.anim.car = { clip: passengerClip(ride.seat), t: 0 };
+    r.anim.car = { clip: passengerClip(ride.seat, spec), t: 0 };
     r.anim.hands = null;
     r.anim.grip = { l: 0, r: 0 };
     r.anim.update(0, 0, Mode.Ground, 0);
