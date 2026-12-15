@@ -15,7 +15,7 @@ import { bubbleLines, bubbleSeconds } from './chat';
 import { carShot, type CarShot } from './car/glass';
 import { cleanDamage, mergeDamage, shotDamage, zoneAt } from './car/damage';
 import { Knockdown } from './runover';
-import { heliSeatRoot } from './helicopter';
+import { heliBodyQuat, heliSeatRoot, heliToWorld } from './helicopter';
 
 /** another player's car while they steal it, drive it or get out: its model, where their poses put it (interp.ts) */
 interface RemoteCar {
@@ -65,6 +65,9 @@ interface Remote {
  * shots (targets()). */
 export class RemotePlayers {
   group = new THREE.Group();
+  /** the shared helicopter as drawn here (main.ts, every frame): a remote pilot is seated in it
+   * through its full attitude, so he banks with the cabin instead of staying upright beside it */
+  heliPose: { x: number; y: number; z: number; yaw: number; pitch: number; roll: number } | null = null;
   private list = new Map<string, Remote>();
   /** the parked cars (one taken by a player is hidden there, given back where they leave it) and the night */
   private fleet?: Fleet;
@@ -415,13 +418,18 @@ export class RemotePlayers {
       // a passenger in somebody else's car: seated in it, following it (car/seats.ts)
       if (p.ride && this.fleet) { if (this.ride(r, p.ride)) continue; }
       if (p.heli) { // pilot seated in the shared helicopter (helicopter.ts), visible to everybody:
-        // the pose is the helicopter's centre with the eye height added (helicopter.ts player.pos),
-        // so the body root goes on the pilot seat's root point, turned with the heading — before,
-        // it sat a whole eye height too high and the head poked out of the roof in a turn
-        const fx=-Math.sin(r.cur.h), fz=-Math.cos(r.cur.h), rx=Math.cos(r.cur.h), rz=-Math.sin(r.cur.h);
-        const root = heliSeatRoot(0, r.t?.hips ?? [0, 0.95, 0.03]);
-        r.root.position.set(r.cur.x + rx*root[0] - fx*root[2], r.cur.y - 1.7 + root[1], r.cur.z + rz*root[0] - fz*root[2]);
-        if (r.model) { r.model.position.set(0, 0, 0); r.model.rotation.set(0, r.cur.h + Math.PI, 0, 'YXZ'); }
+        // seated through the helicopter's yaw/pitch/roll as drawn here, so in a turn he stays
+        // inside the cabin and banks with it (before: heading only, upright beside the fuselage)
+        const hp = this.heliPose;
+        if (hp && Math.hypot(hp.x - r.cur.x, hp.z - r.cur.z) < 30) {
+          r.root.position.copy(heliToWorld(hp, heliSeatRoot(0, r.t?.hips ?? [0, 0.95, 0.03])));
+          if (r.model) { r.model.position.set(0, 0, 0); r.model.quaternion.copy(heliBodyQuat(hp)); }
+        } else {
+          const fx=-Math.sin(r.cur.h), fz=-Math.cos(r.cur.h), rx=Math.cos(r.cur.h), rz=-Math.sin(r.cur.h);
+          const root = heliSeatRoot(0, r.t?.hips ?? [0, 0.95, 0.03]);
+          r.root.position.set(r.cur.x + rx*root[0] - fx*root[2], r.cur.y - 1.7 + root[1], r.cur.z + rz*root[0] - fz*root[2]);
+          if (r.model) { r.model.position.set(0, 0, 0); r.model.rotation.set(0, r.cur.h + Math.PI, 0, 'YXZ'); }
+        }
         r.label.position.y=2.05; r.bar.position.y=1.83; r.bar.visible=!r.dead && !p.peace;
         if (r.anim) { r.anim.setEmote(null); r.anim.combat.gun=false; r.anim.car={clip:'car_sit',t:0.15}; r.anim.hands=null; r.anim.update(dt,0,Mode.Ground,0); }
         r.gun.visible=false; r.smg.group.visible=false; continue;

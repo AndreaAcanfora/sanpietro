@@ -106,7 +106,7 @@ import { carClass, makeModel, STILL, type VehicleModel } from './car/model';
 import { seatRoot } from './car/steal';
 import type { CarSpec } from './car/physics';
 import { Gozzo } from './boat';
-import { heliSeatRoot, loadTourHelicopter } from './helicopter';
+import { heliBodyQuat, heliSeatRoot, loadTourHelicopter } from './helicopter';
 import { MUZZLE, pistol, Smg, SMG_MUZZLE } from './weapon';
 import { NavGraph, type NavData } from './nav';
 import { loadJSON } from './world';
@@ -298,8 +298,12 @@ export class MuseNpc {
       // in the player's helicopter the root is already her seat's hip point (main.ts): the body
       // hangs from it by her hips and banks/pitches with the helicopter, not just its heading
       if (b.heliSeat && b.mode === 'passenger') {
-        this.model.rotation.set(b.heliSeat.pitch, b.heading + Math.PI, b.heliSeat.roll, 'YXZ');
-        this.model.position.set(0, -this.hips[1], 0);
+        // root is her seat's hip point: the body root hangs from it along the helicopter's own
+        // down (not the world's), turned with its full attitude (helicopter.ts heliBodyQuat)
+        const att = { yaw: b.heading, pitch: b.heliSeat.pitch, roll: b.heliSeat.roll };
+        this.model.quaternion.copy(heliBodyQuat(att));
+        this.model.position.copy(new THREE.Vector3(this.hips[0], -this.hips[1], this.hips[2])
+          .applyEuler(new THREE.Euler(att.pitch, att.yaw, att.roll, 'YXZ')));
       } else {
       this.model.rotation.set(0, b.heading + Math.PI, b.knock.active && !b.dead ? b.knock.roll : 0, 'YXZ');
       // seated: on the scooter saddle / car seat / at the gozzo helm, not standing through it;

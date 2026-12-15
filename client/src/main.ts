@@ -1825,6 +1825,7 @@ async function main() {
     editor.update();
     lampLights.update(dt, editor, player.pos.x, player.pos.z, community.lights);
     { const v = (topCam ?? camera).position; islandLamps.update(v.x, v.y, v.z); }   // by distance (daynight.ts pickLamps)
+    if (heli) others.heliPose = heli.state;
     others.update(dt, player.pos.x, player.pos.z);
     // during the zombie horde the town is empty: Lisanna, Sara and the others, and the people standing about, are
     // gone (hidden and still, their colliders and map markers too) until the game is over

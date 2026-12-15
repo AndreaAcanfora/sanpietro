@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canExitHeli, cleanHeli, DAM_PAVED_WIDTH, HELI_CYCLIC, HELI_EYE, HELI_SEATS, HELIPAD, HeliGuns, heliExitSpot, heliSeatRoot, heliStart, heliToWorld, makeCockpit, makeHelicopter, makeHelipad, stepHeli } from './helicopter';
+import { canExitHeli, heliBodyQuat, cleanHeli, DAM_PAVED_WIDTH, HELI_CYCLIC, HELI_EYE, HELI_SEATS, HELIPAD, HeliGuns, heliExitSpot, heliSeatRoot, heliStart, heliToWorld, makeCockpit, makeHelicopter, makeHelipad, stepHeli } from './helicopter';
 
 describe('helicopter on the dam', () => {
   it('starts landed on the H pad and lifts only with the rotor up', () => {
@@ -80,6 +80,29 @@ describe('helicopter on the dam', () => {
     // turning right (nose from north towards east) swings the pilot seat east with the nose
     const p = heliToWorld(right, HELI_SEATS[0]);
     expect(p.x).toBeGreaterThan(straight.x);
+  });
+  it('a seated body banks and pitches WITH the cabin, never against it', async () => {
+    const THREE = await import('three');
+    // right bank (roll +), left bank, nose down/up, combined: the body's up is the cabin's up
+    // and its facing (+z model) is the nose (-z of the helicopter frame)
+    for (const att of [
+      { yaw: -0.72, pitch: 0, roll: 0.28 }, { yaw: -0.72, pitch: 0, roll: -0.28 },
+      { yaw: 1.9, pitch: -0.32, roll: 0 }, { yaw: 1.9, pitch: 0.3, roll: -0.25 },
+      { yaw: 0, pitch: -0.2, roll: 0.3 },
+    ]) {
+      const q = heliBodyQuat(att);
+      const heli = new THREE.Euler(att.pitch, att.yaw, att.roll, 'YXZ');
+      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(q);
+      const cabinUp = new THREE.Vector3(0, 1, 0).applyEuler(heli);
+      expect(up.distanceTo(cabinUp)).toBeCloseTo(0, 6);
+      const facing = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
+      const nose = new THREE.Vector3(0, 0, -1).applyEuler(heli);
+      expect(facing.distanceTo(nose)).toBeCloseTo(0, 6);
+      // the head (0.6 m above the hips) stays over the seat, inside the cabin width
+      const head = new THREE.Vector3(0, 0.6, 0).applyQuaternion(q);
+      const seatHead = new THREE.Vector3(0, 0.6, 0).applyEuler(heli);
+      expect(head.distanceTo(seatHead)).toBeCloseTo(0, 6);
+    }
   });
   it('getting out: landed or just touching works, in the air it does not', () => {
     const ground = HELIPAD.y;

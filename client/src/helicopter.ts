@@ -57,6 +57,17 @@ export function heliToWorld(s: Pick<HeliState, 'x' | 'y' | 'z' | 'yaw' | 'pitch'
 }
 
 /**
+ * The orientation of a body seated in the helicopter: the helicopter's own yaw/pitch/roll, then
+ * the half-turn that faces the glTF model (it faces +z) towards the nose (-z). The half-turn must
+ * come last: Euler(pitch, yaw + PI, roll) instead flips the pitch and the roll, so in a right
+ * bank the body leaned left, out of the door, while the cabin banked right around it.
+ */
+export function heliBodyQuat(s: Pick<HeliState, 'yaw' | 'pitch' | 'roll'>): THREE.Quaternion {
+  return new THREE.Quaternion().setFromEuler(new THREE.Euler(s.pitch, s.yaw, s.roll, 'YXZ'))
+    .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI));
+}
+
+/**
  * Can the pilot get out now? Landed, or effectively on the ground (a hand's breadth above the
  * surface and barely moving) even if the landed flag has not caught up: pressing F then must
  * work, never silently do nothing. In the air it is false and the HUD says to land first.
@@ -666,7 +677,7 @@ export class Helicopter {
       // cyclic between the legs and left on the collective, as in the R44 photos
       const hips = this.d.character.template?.hips ?? [0, 0.95, 0.03] as [number, number, number];
       const root = heliToWorld(s, heliSeatRoot(0, hips));
-      const m = new THREE.Matrix4().compose(root, new THREE.Quaternion().setFromEuler(new THREE.Euler(s.pitch, s.yaw + Math.PI, s.roll, 'YXZ')), new THREE.Vector3(1, 1, 1));
+      const m = new THREE.Matrix4().compose(root, heliBodyQuat(s), new THREE.Vector3(1, 1, 1));
       const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(s.pitch, s.yaw, s.roll, 'YXZ'));
       const dir = (v: [number, number, number]) => new THREE.Vector3(...v).applyQuaternion(q);
       this.d.character.ride = { matrix: m, clip: 'car_sit', t: 0.15, head: !this.cockpitView,
