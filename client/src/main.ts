@@ -1,4 +1,4 @@
-import { propInstances } from './instances';
+import { propCull, propInstances } from './instances';
 import { pumpUploads } from './texload';
 import { DESKTOP_BUDGET, PHONE_BUDGET, Warmup } from './warmup';
 import { see } from './drawhook';
@@ -239,6 +239,7 @@ async function main() {
   };
   useCascades(tierSpec(tier, coarse).cascades);
   relief.value = tierSpec(tier, coarse).relief ? 1 : 0;
+  propCull.value = tierSpec(tier, coarse).detail;   // fewer far props on phones (instances.ts, hero.ts)
   if (params.has('speed')) { daynight.cycle = false; daynight.speed = Number(params.get('speed')); }
 
   await fingerprints;                      // the published files' fingerprints and the worker that keeps them (version.ts)
@@ -1689,6 +1690,7 @@ async function main() {
     useSkyLight(spec.ibl);
     useCascades(spec.cascades);
     relief.value = spec.relief ? 1 : 0;
+    propCull.value = spec.detail;
     fit(true);
     renderPause();
   };

@@ -20,6 +20,10 @@ export interface InstancedTemplate { hi: InstancedPart[]; lo: InstancedPart[]; b
 
 const CELL = 64;
 const LOD_FAR = 35;
+/** a share of every object's cullR, set by the graphics tier (quality.ts detail): fewer far props on phones */
+export const propCull = { value: 1 };
+/** however low the tier, things at least this far are drawn (m): the street around the player stays furnished */
+const CULL_MIN = 45;
 const boxMaterial = new THREE.MeshBasicMaterial({ visible: false });
 
 /** the parts of a prepared scene: every mesh with its matrix relative to the scene's root */
@@ -77,8 +81,8 @@ class Cell {
       const size = this.t.box.getSize(new THREE.Vector3());
       if (size.y > 2.2 && size.x < 3.5 && size.z < 3.5 && napoleoneScooterBay(p[12], p[14])) continue;
       const d = Math.hypot(p[12] - eye.x, p[14] - eye.z);
-      if (d > s.cullR) continue;
-      s.lod = d < LOD_FAR ? 0 : 1;
+      if (d > Math.max(CULL_MIN, s.cullR * propCull.value)) continue;
+      s.lod = d < Math.max(10, LOD_FAR * propCull.value) ? 0 : 1;   // phones: the light copy from closer by
       s.index = counts[s.lod]++;
       this.write(s);
     }

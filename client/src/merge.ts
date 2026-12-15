@@ -139,3 +139,49 @@ export function mergeByMaterial(root: THREE.Object3D, o: MergeOptions = {}): num
   }
   return removed;
 }
+
+/**
+ * A model as one mesh for far away: every visible mesh in the root's coordinates, its material's colour baked into
+ * the vertices (textures dropped: at that distance a hull is its colour), merged into a single geometry with one
+ * plain material. A boat of 21 materials costs one draw call beyond the distance its LOD switches at (boat.ts).
+ * Null when the root has nothing to merge.
+ */
+export function farCopy(root: THREE.Object3D, material?: THREE.Material): THREE.Mesh | null {
+  root.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const parts: THREE.BufferGeometry[] = [];
+  let shadow = false;
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || !m.visible || (m as THREE.InstancedMesh).isInstancedMesh || (m as THREE.SkinnedMesh).isSkinnedMesh) return;
+    const pos = m.geometry.getAttribute('position');
+    if (!pos) return;
+    const mats = Array.isArray(m.material) ? m.material : [m.material];
+    const mat = mats[0] as THREE.MeshStandardMaterial;
+    if (!mat || mat.visible === false || (mat.transparent && mat.opacity < 0.3)) return;   // glass and decals: gone
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', pos.clone());
+    const n = m.geometry.getAttribute('normal');
+    if (n) g.setAttribute('normal', n.clone());
+    if (m.geometry.index) g.setIndex(m.geometry.index.clone());
+    g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld));
+    const c = (mat.color ?? new THREE.Color(0.8, 0.8, 0.8)).clone();
+    if (mat.map) c.multiplyScalar(0.85);                   // a textured part reads a little darker than its tint
+    const col = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    parts.push(g);
+    shadow ||= m.castShadow;
+  });
+  if (!parts.length) return null;
+  // all indexed or none, for mergeGeometries
+  const indexed = parts.every((p) => p.index);
+  const same = indexed ? parts : parts.map((p) => (p.index ? p.toNonIndexed() : p));
+  if (!same.every((p) => p.getAttribute('normal'))) for (const p of same) if (!p.getAttribute('normal')) p.computeVertexNormals();
+  const geo = mergeGeometries(same, false);
+  if (!geo) return null;
+  const mesh = new THREE.Mesh(geo, material ?? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0.05 }));
+  mesh.castShadow = shadow; mesh.receiveShadow = true;
+  mesh.name = 'far';
+  return mesh;
+}
