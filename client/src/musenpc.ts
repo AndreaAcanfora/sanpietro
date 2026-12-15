@@ -254,6 +254,48 @@ export class NpcThinking {
   }
 }
 export type MuseMode = 'wander' | 'follow' | 'goto' | 'stop' | 'emote' | 'hunt' | 'trip' | 'passenger' | 'manual' | 'bar';
+/** somebody else on foot near her (another companion, or a player): she keeps her
+ * personal space from them instead of walking through / on top of them */
+export interface NpcPeer { id?: string; x: number; z: number; heading?: number; speed?: number; player?: boolean }
+/** personal space on foot: steer away inside this radius, never closer than the floor */
+export const NPC_PERSONAL_SPACE = 2.6;
+export const NPC_MIN_GAP = 0.8;
+/**
+ * Separation steering for one step towards (dx, dz) (unit): blend in a push away from
+ * every peer inside her personal space, a sidestep round whoever is ahead of her
+ * (overtaking a slower walker, yielding to one coming at her), and a speed factor
+ * that slows her while she gives way. Pure, so the crowd behaviour is unit-tested.
+ * `lane` (-1..1, her own offset lane) breaks ties deterministically when two walkers
+ * meet exactly head-on, so they pass on opposite sides instead of mirroring forever.
+ */
+export function separationSteer(x: number, z: number, dx: number, dz: number,
+  peers: readonly NpcPeer[], lane: number, radius = NPC_PERSONAL_SPACE):
+  { dx: number; dz: number; speedK: number } {
+  let ax = dx, az = dz, speedK = 1;
+  const rx = -dz, rz = dx;   // right of her heading
+  for (const peer of peers) {
+    const px = peer.x - x, pz = peer.z - z, d = Math.hypot(px, pz);
+    if (d > radius) continue;
+    const ux = d > 0.01 ? px / d : rx * (lane >= 0 ? -1 : 1), uz = d > 0.01 ? pz / d : rz * (lane >= 0 ? -1 : 1);
+    const near = 1 - d / radius;                       // 0 at the edge, 1 on top of her
+    ax -= ux * near * 1.6; az -= uz * near * 1.6;      // plain personal space
+    const ahead = ux * dx + uz * dz;                   // 1 = straight in front of her
+    if (ahead > 0.25) {
+      // somebody in her path: step round them, on the side away from them (her own
+      // lane side when they are dead centre), stronger the closer they are
+      const lateral = ux * rx + uz * rz;
+      const side = Math.abs(lateral) > 0.2 ? -Math.sign(lateral) : (lane >= 0 ? 1 : -1);
+      const k = near * (0.8 + ahead);
+      ax += rx * side * k; az += rz * side * k;
+      const peerFwd = peer.heading === undefined ? 0
+        : -Math.sin(peer.heading) * dx - Math.cos(peer.heading) * dz;   // <0: coming at her
+      if (d < 1.6 && peerFwd < -0.3) speedK = Math.min(speedK, 0.35 + d * 0.3);   // yield head-on
+      else if (d < 1.2 && (peer.speed ?? 0) < 0.4) speedK = Math.min(speedK, 0.55); // don't shove a stander
+    }
+  }
+  const m = Math.hypot(ax, az) || 1;
+  return { dx: ax / m, dz: az / m, speedK };
+}
 export class MuseBrain {
   x: number; z: number; heading = 0; speed = 0; fly = false; alt = 0;
   mode: MuseMode = 'wander'; prey = ''; hp = 100; dead = false;
@@ -301,11 +343,15 @@ export class MuseBrain {
   hop = 0; private hopT = 0; stuckStage = 0;
   private anchor = { x: 0, z: 0, t: 0 }; private detour: { x: number; z: number; t: number } | null = null;
   private driveAnchor = { x: 0, z: 0, t: 0 }; private reverseT = 0; private strafeDir = 1; private strafeT = 0;
+  /** her own offset lane (-1..1): companions sharing a route walk side by side in
+   * different lanes instead of in single file on top of each other */
+  readonly lane: number;
   meet(name: string): number { const n = (this.met.get(name) ?? 0) + 1; if (name) this.met.set(name, n); return n; }
   constructor(private route: [number, number][] = MUSE_WANDER, start = 0) {
     const at = route[start % route.length];
     this.x = at[0]; this.z = at[1]; this.wp = start + 1;
     this.nextTripIn = 40 + (start % 7) * 25; this.trips = start % 3;
+    this.lane = ((start % 4) - 1.5) / 1.5;
   }
   private clearPath() { this.path = []; this.pathGoal = ''; this.progD = Infinity; this.progT = 0; }
   /** apply a command; `me` is the commanding player's place */
@@ -624,7 +670,8 @@ export class MuseBrain {
   step(dt: number, me: { x: number; z: number } | null, prey: { x: number; z: number } | null = null,
     collide?: (x: number, z: number, px: number, pz: number) => [number, number],
     routeTo?: (x: number, z: number, tx: number, tz: number) => { x: number; z: number }[] | null | undefined,
-    routeCar?: (x: number, z: number, tx: number, tz: number) => { x: number; z: number }[] | null | undefined) {
+    routeCar?: (x: number, z: number, tx: number, tz: number) => { x: number; z: number }[] | null | undefined,
+    peers: readonly NpcPeer[] = []) {
     if (this.dead) {
       this.speed = 0; this.deadT -= dt;
       if (this.knock.active) { this.knock.step(dt); this.x = this.knock.x; this.z = this.knock.z; }
@@ -797,14 +844,45 @@ export class MuseBrain {
         return;
       }
     }
-    const mx = hx - this.x, mz = hz - this.z, md = Math.hypot(mx, mz) || 1;
-    this.face(aimAt?.x ?? hx, aimAt?.z ?? hz);
-    this.speed = this.fly ? 6 : Math.min(pace, Math.max(dGoal, md));
+    let mx = hx - this.x, mz = hz - this.z;
+    // her own lane on a shared route: aim a little to her side of the path point
+    // (fading out near the goal, so arrivals and fixed places stay exact), so the
+    // four do not walk the same line in single file on top of each other
+    if ((this.mode === 'wander' || this.mode === 'goto') && !this.detour && this.alt < 2) {
+      const d0 = Math.hypot(mx, mz) || 1, off = this.lane * 0.85 * Math.min(1, dGoal / 10);
+      const ux = mx / d0, uz = mz / d0;
+      mx += -uz * off; mz += ux * off;   // right of her heading, by her lane
+    }
+    const md = Math.hypot(mx, mz) || 1;
+    // separation: never walk through / on top of another companion or a player.
+    // Combat keeps its ring (hunt), a follower keeps her distance from the followed
+    // player herself, and a bar pair only avoids a true overlap on the way to the
+    // fixed chairs (the sitting itself is exact and untouched, above).
+    const near = (this.alt >= 2 || this.mode === 'hunt' || !peers.length) ? []
+      : peers.filter((peer) => !(peer.player && peer.id === 'local-player'
+          && (this.mode === 'follow' || this.mode === 'passenger')));
+    const steer = near.length
+      ? separationSteer(this.x, this.z, mx / md, mz / md, near, this.lane,
+          this.mode === 'bar' ? 1.1 : NPC_PERSONAL_SPACE)
+      : { dx: mx / md, dz: mz / md, speedK: 1 };
+    this.face(aimAt?.x ?? this.x + steer.dx, aimAt?.z ?? this.z + steer.dz);
+    this.speed = (this.fly ? 6 : Math.min(pace, Math.max(dGoal, md))) * steer.speedK;
     const step = Math.min(md, this.speed * dt);
     const px = this.x, pz = this.z;
-    let nx = this.x + (mx / md) * step, nz = this.z + (mz / md) * step;
+    let nx = this.x + steer.dx * step, nz = this.z + steer.dz * step;
     if (this.hopT > 0) { this.hopT -= dt; this.hop = Math.sin(Math.max(0, Math.min(1, 1 - this.hopT / 0.55)) * Math.PI) * 0.55; if (this.hopT <= 0) this.hop = 0; }
     else if (collide && this.alt < 2) [nx, nz] = collide(nx, nz, px, pz);
+    // hard floor under the personal space: however she arrived (spawn, teleport, a
+    // shove), she steps out to a body's width instead of standing inside somebody
+    if (near.length && this.alt < 2) for (const peer of near) {
+      const gx = nx - peer.x, gz = nz - peer.z, gd = Math.hypot(gx, gz);
+      if (gd >= NPC_MIN_GAP) continue;
+      const ux = gd > 0.01 ? gx / gd : (this.lane >= 0 ? 1 : -1), uz = gd > 0.01 ? gz / gd : 0;
+      let ox = peer.x + ux * NPC_MIN_GAP, oz = peer.z + uz * NPC_MIN_GAP;
+      if (collide) [ox, oz] = collide(ox, oz, px, pz);
+      // a wall may refuse the full step-out: take what it allows, never through it
+      if (Math.hypot(ox - peer.x, oz - peer.z) > gd) { nx = ox; nz = oz; }
+    }
     const moved = Math.hypot(nx - px, nz - pz);
     this.x = nx; this.z = nz;
     // coordinate watchdog: she means to move but her coordinates barely change

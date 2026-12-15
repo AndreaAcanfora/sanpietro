@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { addressedToMuse, addressedToNpc, MuseBrain, museReply, barApproach, NPC_BARS, NPC_GENTLE_DECEL, NPC_PERSONAS, NPC_THINKING_LINES, NPC_THINKING_MS, NPC_TRIPS, NpcThinking, npcSkidK, parseMuseCommand, type NpcVehicle } from '../src/musenpc';
+import { addressedToMuse, addressedToNpc, MuseBrain, museReply, barApproach, NPC_BARS, NPC_GENTLE_DECEL, NPC_PERSONAS, NPC_THINKING_LINES, NPC_THINKING_MS, NPC_TRIPS, NpcThinking, npcSkidK, NPC_MIN_GAP, parseMuseCommand, separationSteer, type NpcVehicle } from '../src/musenpc';
 import { SPAWNS } from '../src/combat';
 describe('Muse NPC commands', () => {
   it('recognises being addressed', () => {
@@ -405,5 +405,80 @@ describe('NPC anti-stuck and bar pairs', () => {
     }
     expect(Math.max(...stages)).toBeGreaterThanOrEqual(1);
     expect(escaped).toBe(true);   // around the end, or the goal given up: never stuck
+  });
+
+  it('separation: sidesteps whoever is ahead and yields head-on', () => {
+    // walking east (+x), somebody dead ahead coming west: veer to her lane side, slow down
+    const head = separationSteer(0, 0, 1, 0, [{ x: 1.2, z: 0, heading: Math.PI / 2, speed: 2.2 }], 1);
+    expect(Math.abs(head.dz)).toBeGreaterThan(0.3);
+    expect(head.speedK).toBeLessThan(0.8);
+    // nobody near: straight on at full pace
+    expect(separationSteer(0, 0, 1, 0, [{ x: 9, z: 0 }], 1)).toEqual({ dx: 1, dz: 0, speedK: 1 });
+    // somebody beside her inside her space: pushed away from them
+    const side = separationSteer(0, 0, 1, 0, [{ x: 0, z: 1 }], 1);
+    expect(side.dz).toBeLessThan(0);
+  });
+  it('two companions meeting head-on pass each other, never overlapping', () => {
+    const a = new MuseBrain([[0, 0], [60, 0]], 0);
+    const b = new MuseBrain([[60, 0], [0, 0]], 2);
+    let minD = Infinity;
+    for (let i = 0; i < 600; i++) {
+      a.step(0.05, null, null, undefined, undefined, undefined,
+        [{ id: 'b', x: b.x, z: b.z, heading: b.heading, speed: b.speed }]);
+      b.step(0.05, null, null, undefined, undefined, undefined,
+        [{ id: 'a', x: a.x, z: a.z, heading: a.heading, speed: a.speed }]);
+      minD = Math.min(minD, Math.hypot(a.x - b.x, a.z - b.z));
+    }
+    expect(minD).toBeGreaterThanOrEqual(NPC_MIN_GAP - 0.05);   // a body's width, always
+    expect(a.x).toBeGreaterThan(30); expect(b.x).toBeLessThan(30);   // they got past each other
+  });
+  it('companions on the same route walk in their own lanes, not on top of each other', () => {
+    const route: [number, number][] = [[0, 0], [120, 0], [240, 0]];
+    const four = [0, 1, 2, 3].map((start) => new MuseBrain(route, start));
+    for (const b of four) { b.x = 0; b.z = 0; }   // all starting in the same spot, the photo's case
+    let minD = Infinity;
+    for (let i = 0; i < 800; i++) {
+      for (const b of four) b.step(0.05, null, null, undefined, undefined, undefined,
+        four.filter((o) => o !== b).map((o) => ({ x: o.x, z: o.z, heading: o.heading, speed: o.speed })));
+      for (let i2 = 0; i2 < 4; i2++) for (let j = i2 + 1; j < 4; j++)
+        if (i > 40) minD = Math.min(minD, Math.hypot(four[i2].x - four[j].x, four[i2].z - four[j].z));
+    }
+    expect(minD).toBeGreaterThanOrEqual(NPC_MIN_GAP - 0.05);
+    expect(Math.max(...four.map((b) => b.x))).toBeGreaterThan(40);   // and they actually stroll on
+    const lanes = four.map((b) => b.z);
+    expect(Math.max(...lanes) - Math.min(...lanes)).toBeGreaterThan(0.8);   // spread across lanes
+  });
+  it('walks round a standing player instead of through them; following still works', () => {
+    const b = new MuseBrain([[0, 0], [60, 0]], 0);
+    let minD = Infinity;
+    for (let i = 0; i < 600; i++) {
+      b.step(0.05, { x: 30, z: 0 }, null, undefined, undefined, undefined,
+        [{ id: 'local-player', player: true, x: 30, z: 0, speed: 0 }]);
+      minD = Math.min(minD, Math.hypot(b.x - 30, b.z));
+    }
+    expect(minD).toBeGreaterThanOrEqual(NPC_MIN_GAP - 0.05);
+    expect(b.x).toBeGreaterThan(35);
+    // following that same player: separation must not fight the follow distance
+    const f = new MuseBrain([[0, 0], [60, 0]], 0);
+    f.command({ k: 'follow' }, { x: 10, z: 0 });
+    for (let i = 0; i < 400; i++) f.step(0.05, { x: 10, z: 0 }, null, undefined, undefined, undefined,
+      [{ id: 'local-player', player: true, x: 10, z: 0, speed: 0 }]);
+    const d = Math.hypot(f.x - 10, f.z);
+    expect(d).toBeGreaterThan(1.6); expect(d).toBeLessThan(3.2);
+  });
+
+  it('a bar pair still reaches the fixed chairs with separation on', () => {
+    const bar = NPC_BARS[3];
+    const a = new MuseBrain([[3395, -610], [3404, -628]], 0);
+    const b = new MuseBrain([[3402, -610], [3404, -628]], 2);
+    a.startBar(bar, 0, 'sara', 20); b.startBar(bar, 1, 'lisanna', 20);
+    let satA = false, satB = false;
+    for (let i = 0; i < 3000 && !(satA && satB); i++) {
+      a.step(0.1, null, null, undefined, undefined, undefined, [{ id: 'sara', x: b.x, z: b.z, heading: b.heading, speed: b.speed }]);
+      b.step(0.1, null, null, undefined, undefined, undefined, [{ id: 'lisanna', x: a.x, z: a.z, heading: a.heading, speed: a.speed }]);
+      if (a.barPhase === 'sit') { satA = true; expect([a.x, a.z]).toEqual(bar.chairs[0]); }
+      if (b.barPhase === 'sit') { satB = true; expect([b.x, b.z]).toEqual(bar.chairs[1]); }
+    }
+    expect(satA && satB).toBe(true);
   });
 });
