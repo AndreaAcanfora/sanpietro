@@ -29,6 +29,7 @@ import { peerPose, storeAdminKey, Sync } from './sync';
 import { RemotePlayers } from './players';
 import { MuseNpc, Npcs, startBarPair, updateBarOutings } from './npc';
 import { addressedToNpc, MUSE_PLACES, museReply, norm, NPC_BARS, NPC_PERSONAS, NpcThinking, parseMuseCommand, type MuseCommand } from './musenpc';
+import { npcSample, type NpcLogId } from './npclog';
 import { loadRaceCar, RaceMission } from './mission';
 import { ZombieMode } from './zombies/mode';
 import { grimTown } from './zombies/mood';
@@ -1637,7 +1638,7 @@ async function main() {
     },
   });
   mountPadSettings($('pad-settings'), gamepads);
-  let poseT = 0, lastPose = '';
+  let poseT = 0, lastPose = '', npcLogT = 0;
   const minimap = params.has('top') || params.has('nomap') ? undefined : new Minimap(orthoTiles, touch, openMap);
   if (minimap && zombieRef) minimap.enemies = zombieRef.eachZombie;   // the horde's red dots
   addEventListener('keydown', (e) => {
@@ -1955,6 +1956,14 @@ async function main() {
     bigmap.update(player.pos.x, player.pos.z, heading(), onMap);
     playersT += dt;
     if (bigmap.isOpen && playersT > 1) { playersT = 0; renderPlayers(); }
+    // NPC route/activity telemetry (npclog.ts): a sample of the four companions
+    // every 2 s while playing, so their paths can be analysed from real sessions;
+    // the server keeps one reporter's stream and drops the rest
+    npcLogT += dt;
+    if (sync?.connected && entered && npcLogT >= 2) {
+      npcLogT = 0;
+      sync.npcLog(companions.map((c) => npcSample(c.persona.id as NpcLogId, c.spot.y, c.brain.monitorFields())));
+    }
     streamT += dt;
     if (streamT > 0.25) {
       streamT = 0;

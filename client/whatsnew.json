@@ -1,5 +1,6 @@
 {
   "notes": [
+    "NPC: ora registriamo i percorsi e le attività di Lisanna, Valeria, Elena e Sara (solo loro, nessun dato dei giocatori) per capire dove si bloccano e migliorarle",
     "Diga e banchine percorribili davvero: a piedi e in auto si sta sul piano disegnato senza sprofondare, con la rampa di accesso dalla banchina e l'eliporto raggiungibile sulla diga (di Danilo)",
     "NPC: niente più coppie bloccate nelle aiuole delle palme andando al bar — passano dall'ingresso del locale in due corsie, e se si incastrano saltano fuori, fanno il giro o cambiano meta (controllo sulle coordinate)",
     "Elicottero: in virata il pilota (e chi è a bordo) resta seduto dentro la cabina e si inclina con l'elicottero — prima in virata a destra il personaggio usciva fuori dal fianco",
