@@ -31,12 +31,30 @@ export class OrthoTiles {
   }
 }
 
-/** Another player as the maps need them: a pose may not have arrived yet, and the dead are not shown. */
-export interface MapPlayer { id: string; name: string; x?: number; z?: number; h?: number; dead?: boolean; peace?: boolean }
+/** Another player as the maps need them: a pose may not have arrived yet, and the dead are not shown.
+ * `npc` marks a companion (Lisanna and the others): they live in the 3D world, never on player surfaces. */
+export interface MapPlayer { id: string; name: string; x?: number; z?: number; h?: number; dead?: boolean; peace?: boolean; npc?: boolean }
 
-/** Every other player the maps can show: alive, with a pose that has arrived. No cap: everyone online is on the maps. */
+/** An NPC companion, by kind not by name: the `npc` flag, or the `npc:<persona>` id the game gives them.
+ * NPCs must not look like active players (#312): no map markers, no online list, no online count. */
+export function isNpcEntry(p: { id: string; npc?: boolean }): boolean {
+  return p.npc === true || p.id.startsWith('npc:');
+}
+
+/** The real players among `players`, NPC companions dropped: the one source for the online list and count. */
+export function onlinePlayers<T extends { id: string; npc?: boolean }>(players: readonly T[]): T[] {
+  return players.filter((p) => !isNpcEntry(p));
+}
+
+/** How many real players are online, ourselves included when connected: NPCs never count. */
+export function onlinePlayerCount(players: readonly { id: string; npc?: boolean }[], selfConnected: boolean): number {
+  return onlinePlayers(players).length + (selfConnected ? 1 : 0);
+}
+
+/** Every other real player the maps can show: alive, with a pose that has arrived, and not an NPC.
+ * No cap: every real player online is on the maps. */
 export function visibleMapPlayers(players: readonly MapPlayer[]): MapPlayer[] {
-  return players.filter((p) => !p.dead && Number.isFinite(p.x) && Number.isFinite(p.z));
+  return onlinePlayers(players).filter((p) => !p.dead && Number.isFinite(p.x) && Number.isFinite(p.z));
 }
 
 /** The name written next to a player's marker on the big map: the whole name (the server keeps it to 20 characters). */
