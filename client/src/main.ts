@@ -1809,10 +1809,12 @@ async function main() {
     sup?.update(dt);
     if (heli) companions.forEach((c, i) => {
       if (c.brain.mode === 'passenger' && heli.busy) {
+        // glued to her seat, turning with the helicopter (musenpc.ts heliSeat, npc.ts place)
         const seat = heli.seatWorld(i + 1);
-        c.brain.x = seat.x; c.brain.z = seat.z; c.brain.heading = heli.state.yaw;
-        c.brain.alt = Math.max(0, seat.y - terrain.heightAt(seat.x, seat.z));
-      }
+        c.brain.heliSeat = { x: seat.x, z: seat.z, heading: heli.state.yaw,
+          pitch: heli.state.pitch, roll: heli.state.roll,
+          alt: Math.max(0, seat.y - terrain.heightAt(seat.x, seat.z)) };
+      } else if (c.brain.heliSeat) c.brain.heliSeat = null;
     });
     driving.update(dt);
     checkRunOvers(dt);

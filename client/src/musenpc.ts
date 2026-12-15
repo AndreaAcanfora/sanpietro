@@ -274,6 +274,10 @@ export class MuseBrain {
   /** transport (NPC_TRIPS): the vehicle out now, where it stands, and the trip phase.
    * 'board' walks to it, 'mount'/'dismount' are the pauses getting on/off, 'ride' drives the loop */
   vehicle: NpcVehicle | null = null; vehicleX = 0; vehicleZ = 0; vehicleHeading = 0; vehicleAlt = 0; rotor = 0;
+  /** seated in the player's helicopter (main.ts sets it every frame from the seat's world place):
+   * while it is set she is glued to that seat and turns with the helicopter, instead of the
+   * passenger follow below chasing the player and her altitude decaying until she falls out */
+  heliSeat: { x: number; z: number; heading: number; pitch: number; roll: number; alt: number } | null = null;
   /** front-wheel / handlebar angle now (rad, + left), for the model (npc.ts) */
   vehicleSteer = 0;
   /** brake pedal now, 0..1, and the deceleration it is making (m/s²): brake lights and
@@ -649,6 +653,13 @@ export class MuseBrain {
       return;
     }
     this.sinceHurt += dt;
+    if (this.mode === 'passenger' && this.heliSeat) {
+      // in the player's helicopter: the seat owns her place and heading (main.ts, helicopter.ts)
+      const s = this.heliSeat;
+      this.x = s.x; this.z = s.z; this.heading = s.heading; this.alt = s.alt;
+      this.speed = 0; this.emote = null; this.hop = 0; this.hopT = 0;
+      return;
+    }
     if (this.hopT > 0 && this.mode === 'bar' && this.barPhase !== 'go') { this.hopT = 0; this.hop = 0; }
     if (this.hp < 100 && this.sinceHurt > 5) this.hp = Math.min(100, this.hp + 4 * dt);   // regen, as players (combat.ts)
     this.alt += ((this.fly ? 12 : 0) - this.alt) * Math.min(1, dt * 1.5);

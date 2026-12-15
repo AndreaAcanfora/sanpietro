@@ -106,7 +106,7 @@ import { carClass, makeModel, STILL, type VehicleModel } from './car/model';
 import { seatRoot } from './car/steal';
 import type { CarSpec } from './car/physics';
 import { Gozzo } from './boat';
-import { loadTourHelicopter } from './helicopter';
+import { heliSeatRoot, loadTourHelicopter } from './helicopter';
 import { MUZZLE, pistol, Smg, SMG_MUZZLE } from './weapon';
 import { NavGraph, type NavData } from './nav';
 import { loadJSON } from './world';
@@ -295,14 +295,23 @@ export class MuseNpc {
     const s = this.spot, b = this.brain;
     this.root.position.set(s.x, s.y + (b.knock.active ? b.knock.h : 0), s.z);
     if (this.model) {
+      // in the player's helicopter the root is already her seat's hip point (main.ts): the body
+      // hangs from it by her hips and banks/pitches with the helicopter, not just its heading
+      if (b.heliSeat && b.mode === 'passenger') {
+        this.model.rotation.set(b.heliSeat.pitch, b.heading + Math.PI, b.heliSeat.roll, 'YXZ');
+        this.model.position.set(0, -this.hips[1], 0);
+      } else {
       this.model.rotation.set(0, b.heading + Math.PI, b.knock.active && !b.dead ? b.knock.roll : 0, 'YXZ');
-      // seated: on the scooter saddle / car seat / at the gozzo helm, not standing through it
+      // seated: on the scooter saddle / car seat / at the gozzo helm, not standing through it;
+      // in her own helicopter the root is the vehicle's centre, so the seat root point of
+      // helicopter.ts (hips on the seat, not a hips-height above it)
       const seat: [number, number, number] = !b.seated ? [0, 0, 0]
         : b.vehicle === 'boat' ? [0.75, 0.35, 0.55]
-        : b.vehicle === 'helicopter' ? [-0.5, 0.75, -1.15]
+        : b.vehicle === 'helicopter' ? heliSeatRoot(0, this.hips)
         : npcSeatRoot(b.vehicle as 'car' | 'scooter', this.rides.get(b.vehicle!)?.model?.spec, this.hips);
       const fx = -Math.sin(b.heading), fz = -Math.cos(b.heading), rx = Math.cos(b.heading), rz = -Math.sin(b.heading);
       this.model.position.set(rx * seat[0] - fx * seat[2], seat[1], rz * seat[0] - fz * seat[2]);
+      }
     }
     for (const [kind, r] of this.rides) r.root.visible = b.vehicle === kind;
     if (b.vehicle) {
@@ -376,7 +385,7 @@ export class MuseNpc {
       this.smg.update(dt);
       Object.assign(this.anim.combat, { gun: this.armed, aim: this.armed ? 1 : 0, pitch: this.recoilT > 0 ? (mitra ? 0.06 : 0.12) : 0, dead: this.brain.dead });
       this.anim.knock = this.brain.dead ? 0 : this.brain.knock.pose;
-      this.anim.car = (this.brain.mode === 'passenger' && this.brain.speed < 0.5) ? { clip: 'car_sit', t: 0.15 } : this.brain.seated && this.brain.vehicle !== 'boat'
+      this.anim.car = (this.brain.mode === 'passenger' && (this.brain.heliSeat || this.brain.speed < 0.5)) ? { clip: 'car_sit', t: 0.15 } : this.brain.seated && this.brain.vehicle !== 'boat'
         ? { clip: this.brain.vehicle === 'scooter' ? 'scooter_ride' : 'car_sit', t: this.brain.speed > 0.5 ? 1 : 0.15 } : null;
       // hands on the steering wheel / handlebar grips, as the players' (players.ts)
       const rideModel = this.brain.seated && this.brain.vehicle !== 'boat' && this.brain.vehicle !== 'helicopter' ? this.rides.get(this.brain.vehicle!)?.model : undefined;
