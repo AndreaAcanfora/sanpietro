@@ -17,11 +17,11 @@ export const PLACES = [
   { id: 'fontana', name: 'Caffè della Fontana', x: 3398.8, z: -617.3 },
 ];
 export const BARS = [
-  { id: 'cipollina', name: 'il Bar Cipollina', table: [3341.87, -640.99], chairs: [[3342.09, -640.41], [3341.64, -641.57]] },
-  { id: 'napoleone', name: 'il Bar Napoleone', table: [3425.88, -698.78], chairs: [[3425.2, -699.02], [3426.56, -698.54]] },
-  { id: '1738', name: 'la Locanda 1738', table: [3410.13, -672.76], chairs: [[3409.43, -672.91], [3410.84, -672.62]] },
-  { id: 'fontana', name: 'il caffè della Fontana', table: [3398.8, -617.3], chairs: [[3398.8, -617.92], [3398.8, -616.68]] },
-  { id: 'partenope', name: 'la Pizzeria Partenope', table: [3432.67, -721.52], chairs: [[3431.79, -721.36], [3433.26, -720.83]] },
+  { id: 'cipollina', name: 'il Bar Cipollina', table: [3341.87, -640.99], chairs: [[3342.09, -640.41], [3341.64, -641.57]], via: [[[3347, -636], [3345, -641]]] },
+  { id: 'napoleone', name: 'il Bar Napoleone', table: [3425.88, -698.78], chairs: [[3425.2, -699.02], [3426.56, -698.54]], via: [[[3438, -684], [3427, -685], [3427, -694]], [[3438, -710], [3427, -708], [3427, -702]]] },
+  { id: '1738', name: 'la Locanda 1738', table: [3410.13, -672.76], chairs: [[3409.43, -672.91], [3410.84, -672.62]], via: [[[3410, -666], [3410.8, -670.5]]] },
+  { id: 'fontana', name: 'il caffè della Fontana', table: [3398.8, -617.3], chairs: [[3398.8, -617.92], [3398.8, -616.68]], via: [] },
+  { id: 'partenope', name: 'la Pizzeria Partenope', table: [3432.67, -721.52], chairs: [[3431.79, -721.36], [3433.26, -720.83]], via: [[[3439, -711], [3433.5, -713], [3433.5, -718], [3432.7, -719.3]], [[3439, -730], [3434, -729], [3433.5, -724], [3432.7, -723.8]]] },
 ];
 export function barApproach(bar, seat) {
   const [cx, cz] = bar.chairs[seat], dx = cx - bar.table[0], dz = cz - bar.table[1], d = Math.hypot(dx, dz) || 1;
@@ -75,6 +75,14 @@ export function toCsv(samples) {
 
 const dist = (a, b) => Math.hypot(b.x - a.x, b.z - a.z);
 
+/** A gap longer than this between two samples of the same NPC is a session
+ * break (nobody playing, reporter gone, another client reporting), not time
+ * the NPC spent doing whatever the last sample said. The online export is
+ * many short sessions stitched together: counting the holes as activity
+ * invented stuck episodes and wall-clock percentages. */
+export const SESSION_GAP_S = 30;
+export const isSessionGap = (prevT, t) => t - prevT > SESSION_GAP_S;
+
 /**
  * Analyse samples (one object per NPC per tick, `t` in seconds from start).
  * Returns per-NPC stats plus bar-outing reconstruction and anomalies.
@@ -89,14 +97,21 @@ export function analyze(samples, { intervalS = 2 } = {}) {
   const anomalies = [];
   for (const [id, rows] of byId) {
     rows.sort((a, b) => a.t - b.t);
-    const span = rows.length > 1 ? rows[rows.length - 1].t - rows[0].t : 0;
+    // active span: sampled time only, session gaps excluded
+    let span = 0, sessions = rows.length ? 1 : 0;
+    for (let i = 0; i < rows.length; i++) {
+      if (!i) { span += intervalS; continue; }
+      if (isSessionGap(rows[i - 1].t, rows[i].t)) sessions++;
+      else span += Math.min(intervalS * 2, rows[i].t - rows[i - 1].t);
+    }
     let distance = 0, idleS = 0, objectiveChanges = 0, backtracks = 0, sharpTurns = 0;
     const activityS = {}, zones = {}, places = {};
     let prevDir = null, prevCell = null, cellVisits = {}, loops = 0;
     const stuck = [];
     let stuckStart = null;
     for (let i = 0; i < rows.length; i++) {
-      const s = rows[i], dt = i ? Math.min(30, s.t - rows[i - 1].t) : intervalS;
+      const s = rows[i], gap = i > 0 && isSessionGap(rows[i - 1].t, s.t);
+      const dt = !i || gap ? intervalS : Math.min(intervalS * 2, s.t - rows[i - 1].t);
       activityS[s.activity] = (activityS[s.activity] ?? 0) + dt;
       if (['pause', 'talk/idle', 'bar-sit'].includes(s.activity)) idleS += dt;
       const cell = `${Math.round(s.x / 50)},${Math.round(s.z / 50)}`;
@@ -111,6 +126,17 @@ export function analyze(samples, { intervalS = 2 } = {}) {
       if (best) places[best] = (places[best] ?? 0) + dt;
       if (!i) continue;
       const p = rows[i - 1], d = dist(p, s), stepDt = s.t - p.t;
+      if (gap) {
+        // a new session: nothing carries across the hole — no distance, no
+        // teleport, no objective change, and any stuck run ends at the gap
+        if (stuckStart) {
+          const dur = p.t - stuckStart.t;
+          if (dur >= 8) stuck.push({ ...stuckStart, durS: +dur.toFixed(1), endT: p.t });
+          stuckStart = null;
+        }
+        prevDir = null; prevCell = cell;
+        continue;
+      }
       distance += d;
       if (s.objective !== p.objective) objectiveChanges++;
       if (stepDt > 0 && d / stepDt > 25 && !s.vehicle && !p.vehicle)
@@ -145,7 +171,7 @@ export function analyze(samples, { intervalS = 2 } = {}) {
     const pct = (o) => Object.fromEntries(Object.entries(o).sort((a, b) => b[1] - a[1])
       .map(([k, v]) => [k, { s: +v.toFixed(1), pct: span ? +(100 * v / span).toFixed(1) : 0 }]));
     npcs[id] = {
-      name: rows[0]?.name ?? id, samples: rows.length, spanS: +span.toFixed(1),
+      name: rows[0]?.name ?? id, samples: rows.length, spanS: +span.toFixed(1), sessions,
       distanceM: +distance.toFixed(0), idleS: +idleS.toFixed(0),
       activity: pct(activityS), places: pct(places),
       topZones: Object.entries(zones).sort((a, b) => b[1] - a[1]).slice(0, 6)
@@ -177,7 +203,12 @@ export function analyzeBar(samples) {
       cur.complete = cur.phases.includes('sit');
       outings.push(cur); cur = null;
     };
+    let prevRow = null;
     for (const s of rows) {
+      const gap = prevRow && isSessionGap(prevRow.t, s.t);
+      if (gap && cur) finish(prevRow, 'session-gap');
+      const rowDt = !prevRow || gap ? 2 : Math.min(4, s.t - prevRow.t);
+      prevRow = s;
       if (s.mode === 'bar') {
         if (!cur || cur.venue !== s.bar) {
           finish(s, 'switched-venue');
@@ -189,8 +220,8 @@ export function analyzeBar(samples) {
         cur.lastT = s.t;
         const phase = s.barPhase ?? 'go';
         if (!cur.phases.includes(phase)) cur.phases.push(phase);
-        cur.phaseS[phase] = +(((cur.phaseS[phase] ?? 0) + 2)).toFixed(1);
-        if (phase === 'sit') cur.sitS += 2;
+        cur.phaseS[phase] = +(((cur.phaseS[phase] ?? 0) + rowDt)).toFixed(1);
+        if (phase === 'sit') cur.sitS += rowDt;
         const venue = BARS.find((b) => b.id === s.bar);
         if (venue) {
           const seat = s.barSeat ?? 0;
@@ -244,8 +275,17 @@ export function pathMapSvg(samples, { width = 1200, height = 900 } = {}) {
   let ly = 56;
   for (const [id, rows] of byId) {
     rows.sort((a, b) => a.t - b.t);
-    const line = rows.map((s) => `${X(s.x)},${Y(s.z)}`).join(' ');
-    out += `<polyline points="${line}" fill="none" stroke="${colors[id] ?? '#fff'}" stroke-width="2" opacity="0.85"/>`;
+    let seg = [];
+    const flushSeg = () => {
+      if (seg.length > 1)
+        out += `<polyline points="${seg.map((s) => `${X(s.x)},${Y(s.z)}`).join(' ')}" fill="none" stroke="${colors[id] ?? '#fff'}" stroke-width="2" opacity="0.85"/>`;
+      seg = [];
+    };
+    for (const s of rows) {
+      if (seg.length && isSessionGap(seg[seg.length - 1].t, s.t)) flushSeg();
+      seg.push(s);
+    }
+    flushSeg();
     for (const s of rows.filter((r) => r.mode === 'bar'))
       out += `<circle cx="${X(s.x)}" cy="${Y(s.z)}" r="3.5" fill="${s.barPhase === 'sit' ? '#fff' : colors[id]}" stroke="#000" stroke-width="0.5"/>`;
     const a = rows[0], z = rows[rows.length - 1];
