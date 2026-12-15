@@ -11,8 +11,8 @@ corrections, and 30–60 landmarks get hand-made models.
 | 2 | Terrain pipeline: LiDAR mosaic, 250 m tiles, 2 LODs + far terrain, orthophoto | done |
 | 3 | Generated buildings: LiDAR heights, roof type, palette, shader windows | done, first pass |
 | 4 | Roads, dry-stone walls, vegetation, port and boats | done, first pass |
-| 5 | Faithful historic-centre buildings from the PPCS survey, in batches (issue #261) | pilot audit + whole-centre UMI volumes local, unpublished |
-| 6 | Landmarks: Torre San Vittorio, Ex Mercato, tonnara, baracca… (San Carlo and Capo Sandalo done) | to do |
+| 5 | Photo-based touch-ups of the ~500–800 buildings in Carloforte (Blender MCP + overrides) | to do |
+| 6 | Landmarks: San Carlo, Torre San Vittorio, tonnara, Capo Sandalo lighthouse… | to do |
 | 7 | Gameplay (collisions, scooter, boat), day/night, profiling, publishing | day/night done; the rest to do |
 
 ## Decisions taken in phases 0–3
@@ -187,72 +187,6 @@ tiers of galleries on cast-iron columns, the proscenium with its painted frieze,
 restaurant. Walkable with `deck` shapes (galleries, stair landings and flights) and walls with a `bottom` (the
 galleries' parapets): `client/test/cavallera.test.ts` walks from the doors to each gallery and onto the stage.
 The south front (no open photo) is drawn like the north one; the shops of the north wing are closed.
-
-## PPCS historic-centre survey (issue #261)
-
-The Comune's Piano Particolareggiato del Centro Storico is a public urban survey of the
-historic centre: 110 block sheets (plan 1:500, axonometrics 1:200, photo survey), floor
-counts, typology/front/detail catalogues, a colour plan, and All. B1 with the surveyed
-surface, volume and height of every UMI (Unita Minima di Intervento). Phase 5 uses it in
-batches instead of touching up 500-800 buildings by hand: audit first, then colours and
-real floor counts, UMI splits and pocket terraces, then the missing landmarks.
-
-- `pipeline/fetch_ppcs.py` downloads the documents into `data/raw/ppcs` and writes a
-  manifest with URL, status, size and sha256. Verified 2026-12-14: Comune page, Elenco
-  Elaborati, block sheet 11 and the All. A report download fine; the elaborati/documenti
-  ZIPs and the typology catalogue PDF answer 403; All. B1 does not download directly
-  (empty reply, https and http), so the pilot UMI table in
-  `pipeline/ppcs_isolato11_umi.csv` is transcribed from its indexed copy and marked
-  `verified=false` until rechecked on the original PDF. Facts and measurements are used
-  with citation (`ppcs:` sources); the drawings are not copied as textures.
-- `pipeline/audit_ppcs.py` joins the pilot block's 31 UMI (isolato 11, Via Venezia /
-  Via Bruno Danero) to the 10 generated footprints by ordered area partition and compares
-  surveyed heights with the generated eave/top read back from the published world.
-  First run: 23 secure joins, 8 ambiguous, 0 unmatched; generated eave sits a median
-  2.66 m below the surveyed height while the generated top sits 1.41 m above it, i.e.
-  merged footprints get too-low eaves (5th-percentile LiDAR) and too-steep pitched roofs.
-  The 14.5 m tower UMI 11_10 tops out at 10.9 m generated. Proposed flag threshold for
-  later overrides: |delta| > 0.75 m. No generation change in PR 1.
-- Pilot volumes (local, not yet published): `pipeline/ppcs_isolato11.json` is the block
-  spec (which UMI, in street order, each generated footprint holds, with the footprint
-  outlines); the generator (`apply_ppcs_blocks`) and the publish-time step
-  (`pipeline/build_ppcs.py`, run by `build_models.py` before the facades) split the
-  fused footprints into per-UMI volumes by surveyed area share, eave at the surveyed
-  height, ridge rise contained (20-degree slope over the half-depth, capped at 1.5 m,
-  flat below 0.35 m: the tav. 11.11 roofs are mostly flat terraces or low pitches).
-  Colours stay the fused building's until the colour plan lands. A PPCS wall carries
-  alpha code 247/213/179 (front/commercial/back minus 8, kept by `build_facades.py`)
-  and the client shader divides its surveyed eave into whole storeys, so no window
-  row is clipped under the cornice. Re-audit (`audit_ppcs.py --umi-volumes`) after
-  applying locally: delta eave median 0.0 m, 0 of 31 UMI beyond the 0.75 m threshold
-  (before: median -2.66 m, 25 of 31 beyond); delta top median +1.22 m, the contained
-  ridge rise.
-- Whole centre (local, not yet published): the 2024 variant documents on the Comune's
-  Municipium server made the full survey downloadable — All. B1 complete (1357 UMI,
-  108 isolati; heights verified against the original PDF, isolato 11 identical to the
-  pilot transcription), Tav. 8 (numero dei piani), whose filled vector polygons are the
-  UMI outlines on a UTM grid (calibration fitted on isolato 11; polygon area / S_UMI
-  median 1.001), and the Piano del colore (official F1-F15 facade palette).
-  `pipeline/ppcs_extract.py` regenerates `pipeline/ppcs_umi.csv` and
-  `pipeline/ppcs_blocks.json` from them: 1309 of 1357 UMI applied across 107 of 108
-  isolati, each volume at its surveyed eave with contained ridge, whole-storey windows,
-  per-UMI collision outline and a colour-plan colour (assignment deterministic,
-  neighbours differ; the plan assigns families, not single houses, so the assignment is
-  estimated). 48 UMI stay generated, with reasons recorded: hand models/overrides
-  (San Carlo, Cavallera, Hotel Riviera, Istituto Nautico, Repubblica add_*), no Tav. 8
-  polygon, H_G_UMI = 0, or polygon area disagreeing with S_UMI. Hero facade skins over
-  replaced volumes are dropped at publish. Audit after applying locally: delta eave
-  median 0.0 m (before -1.28 m on the 860 UMI measurable in the fused world), 6% beyond
-  the 0.75 m threshold (before 73%). Colours render weathered, not as fresh swatches:
-  the official palette is desaturated 25% toward luminance and mixed 25% toward warm
-  off-white, sampled roofs desaturated 35% and mixed 18% toward warm grey
-  (`ppcs.weathered_wall`/`weathered_roof`; the official RGB stay in
-  `ppcs_blocks.json`). Geometry: roofs are split by the ridge line and earcut per
-  slope (each slope is a plane, so exact), party walls start at the neighbour's eave
-  where covered, Tav. 8 polygons simplify at 0.3 m — centre chunks 82,233 -> 50,284
-  triangles, chunk 3_0 GLB 8.2 -> 3.4 MB, surveyed eaves unchanged. Still missing: 96 of 110 block sheets, catalogues
-  and Tav. 3 plano-altimetrico (403 / not uploaded), pocket terraces, per-UMI surveyed
-  colours. Publishing waits on Andrea's go-ahead on the screenshots.
 
 ## Open questions
 

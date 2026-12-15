@@ -21,7 +21,6 @@ import hashlib
 import json
 import math
 from collections import defaultdict
-from pathlib import Path
 
 import mapbox_earcut as earcut
 import numpy as np
@@ -39,8 +38,6 @@ from shapely.ops import linemerge, polygonize, split, unary_union
 from common import CRS, ORIGIN, OUT, RAW, TILE, WORK, tile_key, write_json
 from glb import write_glb
 from overrides import load_building_overrides, override_for, replaced_buildings
-from ppcs import (ROOF_FLAT_BELOW_M, block_specs, load_blocks, party_segments,
-                  roof_rise, umi_volumes, weathered_roof)
 
 CHUNK = 1000.0
 NODATA = -9999.0
@@ -283,29 +280,17 @@ def to3(x, y, z, base):
     return [x - base[0], z, -(y - base[1])]
 
 
-def roof_height_fn(poly, eave, ridge, axis=None):
+def roof_height_fn(poly, eave, ridge):
     if ridge is None:
         return (lambda x, y: np.full(np.shape(x), eave)), None
     rect = poly.minimum_rotated_rectangle
     c = np.array(rect.exterior.coords[:4])
-    if axis is not None:
-        # a PPCS UMI volume is deeper than wide, so its long axis points at the
-        # street; the ridge runs along the block axis (parallel to the street,
-        # as in the PPCS profiles), not front-to-back over each house
-        u = np.asarray(axis, float)
-        u = u / np.linalg.norm(u)
-        w = np.array([-u[1], u[0]])
-        proj = np.asarray(poly.exterior.coords) @ w
-        half = (proj.max() - proj.min()) / 2
-        center = np.array([poly.centroid.x, poly.centroid.y])
-        center = center + w * ((proj.max() + proj.min()) / 2 - center @ w)
-    else:
-        e1, e2 = c[1] - c[0], c[2] - c[1]
-        long_, short = (e1, e2) if np.linalg.norm(e1) >= np.linalg.norm(e2) else (e2, e1)
-        u = long_ / np.linalg.norm(long_)
-        w = np.array([-u[1], u[0]])
-        half = np.linalg.norm(short) / 2
-        center = c.mean(0)
+    e1, e2 = c[1] - c[0], c[2] - c[1]
+    long_, short = (e1, e2) if np.linalg.norm(e1) >= np.linalg.norm(e2) else (e2, e1)
+    u = long_ / np.linalg.norm(long_)
+    w = np.array([-u[1], u[0]])
+    half = np.linalg.norm(short) / 2
+    center = c.mean(0)
 
     def fn(x, y):
         d = np.abs((np.asarray(x) - center[0]) * w[0] + (np.asarray(y) - center[1]) * w[1])
@@ -332,45 +317,14 @@ def ring_with_ridge(coords, ridge):
     return out
 
 
-def _party_cover(party, ax, ay, bx, by):
-    """Cover height (m above ground) of the party segment over this edge.
-
-    ``party`` segments are (ax, ay, bx, by, cover_h) in the same UTM
-    frame as the edge. A segment covers the edge when it is collinear
-    (within 0.25 m) and overlaps more than half its length; the tallest
-    covering neighbour wins. None when the edge is a street front.
-    """
-    L = math.hypot(bx - ax, by - ay)
-    if L < 0.05:
-        return None
-    ux, uy = (bx - ax) / L, (by - ay) / L
-    best = None
-    for px, py, qx, qy, cover_h in party:
-        # perpendicular distance of both segment ends from the edge line
-        if abs((px - ax) * uy - (py - ay) * ux) > 0.25:
-            continue
-        if abs((qx - ax) * uy - (qy - ay) * ux) > 0.25:
-            continue
-        t0 = (px - ax) * ux + (py - ay) * uy
-        t1 = (qx - ax) * ux + (qy - ay) * uy
-        overlap = min(L, max(t0, t1)) - max(0.0, min(t0, t1))
-        if overlap > 0.5 * L and (best is None or cover_h > best):
-            best = cover_h
-    return best
-
-
 def build_one(mesh: Mesh, poly, ground, eave, ridge, kind, wall_rgb, roof_rgb, base, R: Rasters, windows: bool = True,
-              ashlar: bool = False, ppcs: bool = False, roof_axis=None, party=None):
-    # PPCS polygons are Tav. 8 vector outlines: 0.3 m simplification drops
-    # digitising jitter without moving a visible corner (issue #261)
-    poly = orient(poly.simplify(0.3 if ppcs else 0.15), 1.0)
+              ashlar: bool = False):
+    poly = orient(poly.simplify(0.15), 1.0)
     if poly.is_empty or not isinstance(poly, Polygon) or poly.area < 2:
         return
-    fn, rdg = roof_height_fn(poly, eave, ridge, roof_axis)
-    # wall code in the colour alpha: 255 plaster + windows, 230 ashlar + windows, 128 plain, 0 roof;
-    # 247 is a PPCS surveyed wall (build_facades keeps the -8 offset per side): the client shader
-    # divides its eave into whole storeys, so window rows fill the surveyed height exactly
-    win = (230 if ashlar else 247 if ppcs else 255) if windows and kind in ("flat", "pitched") and eave >= 2.3 else 128
+    fn, rdg = roof_height_fn(poly, eave, ridge)
+    # wall code in the colour alpha: 255 plaster + windows, 230 ashlar + windows, 128 plain, 0 roof
+    win = (230 if ashlar else 255) if windows and kind in ("flat", "pitched") and eave >= 2.3 else 128
     wall_col = list(wall_rgb.astype(np.uint8)) + [win]
     rings = [list(poly.exterior.coords)] + [list(r.coords) for r in poly.interiors]
     for ring in rings:
@@ -385,33 +339,14 @@ def build_one(mesh: Mesh, poly, ground, eave, ridge, kind, wall_rgb, roof_rgb, b
             L = math.hypot(bx - ax, by - ay)
             if L < 0.05:
                 continue
-            zb_a, zb_b = zbot[i], zbot[i + 1]
-            if party:
-                # a party wall below the neighbour's eave is inside the
-                # neighbour's volume: start the quad at the cover height
-                # (0.3 m safety for ground differences), or skip it when
-                # the neighbour covers the whole edge. UVs keep the
-                # ground-relative v, so window rows stay aligned.
-                cover = _party_cover(party, ax, ay, bx, by)
-                if cover is not None:
-                    zb_a = max(zb_a, ground + cover - 0.3)
-                    zb_b = max(zb_b, ground + cover - 0.3)
-                    if zb_a >= ztop[i] and zb_b >= ztop[i + 1]:
-                        continue
             nx, ny = (by - ay) / L, -(bx - ax) / L
-            P = [to3(ax, ay, zb_a, base), to3(bx, by, zb_b, base),
+            P = [to3(ax, ay, zbot[i], base), to3(bx, by, zbot[i + 1], base),
                  to3(bx, by, ztop[i + 1], base), to3(ax, ay, ztop[i], base)]
             uv = [(0, zbot[i] - ground), (L, zbot[i + 1] - ground), (L, ztop[i + 1] - ground), (0, ztop[i] - ground)]
             mesh.add(P, [nx, 0, -ny], wall_col, uv, [L, eave], [[0, 1, 2], [0, 2, 3]])
     if kind == "ruin":
         return
     roof_col = list(roof_rgb.astype(np.uint8)) + [0]
-    # The roof is split by the ridge line and earcut per piece: each
-    # slope of roof_height_fn is a plane, so the split triangulation is
-    # exact with shared vertices. (A Delaunay over boundary+ridge points
-    # subdivided every 2 m cost ~28 triangles per PPCS house for the
-    # same surface; earcut over the unsplit boundary would fold a slope
-    # along a party-wall diagonal, which the split prevents.)
     pieces = [poly]
     if rdg is not None:
         try:
@@ -459,79 +394,7 @@ def all_footprints(island, overrides, carve="models"):
     if carve == "models":
         from overrides import carved_area
         carve = carved_area()
-    fps = apply_carves(apply_splits(merged_footprints(island) + added_footprints(overrides), overrides), carve)
-    return apply_ppcs_blocks(fps)
-
-
-_PPCS_SPECS = None
-
-
-def apply_ppcs_blocks(fps):
-    """Split the generated footprints of a PPCS block spec into its UMI volumes.
-
-    Each part keeps the footprint's attributes plus ``ppcs`` (the UMI code and
-    surveyed height, read by describe) and ``ppcs_seed`` (the footprint id, so
-    the wall colour stays the one the fused block had: the PPCS step changes
-    heights and roofs, not colours, until the colour plan lands). Parts are
-    '<id>#<k>' in street order, like split_x parts. A footprint the spec names
-    but the data no longer has is left alone; audit_ppcs.py reports it.
-    """
-    global _PPCS_SPECS
-    if _PPCS_SPECS is None:
-        _PPCS_SPECS = block_specs(Path(__file__).parent)
-    entries = load_blocks(Path(__file__).parent)
-    if entries:
-        # whole centre: generated footprints mostly inside the applied UMI
-        # polygons are replaced by the UMI volumes themselves (local x/z
-        # polygons flipped to UTM); excluded UMI keep their building
-        from shapely.ops import unary_union
-        union_local = unary_union([e["polygon"] for e in entries])
-        kept = []
-        for oid, poly, attrs in fps:
-            local = Polygon([(x - ORIGIN[0], -(y - ORIGIN[1]))
-                             for x, y in poly.exterior.coords])
-            if (local.is_valid and local.area > 0
-                    and local.intersection(union_local).area > 0.5 * local.area):
-                continue
-            kept.append((oid, poly, attrs))
-        party = party_segments(entries)
-        for e in entries:
-            poly_utm = Polygon([(ORIGIN[0] + x, ORIGIN[1] - z)
-                                for x, z in e["polygon"].exterior.coords])
-            # party segments local x/z -> UTM, cover = neighbour eave
-            segs = [(ORIGIN[0] + s["a"][0], ORIGIN[1] - s["a"][1],
-                     ORIGIN[0] + s["b"][0], ORIGIN[1] - s["b"][1],
-                     s["cover_h"]) for s in party.get(e["code"], [])]
-            kept.append((f"ppcs{e['code']}", poly_utm,
-                         {"ppcs": {"code": e["code"], "height": e["height"],
-                                   "verified": True, "depth_m": e["depth_m"],
-                                   "axis": [e["axis"][0], -e["axis"][1]],
-                                   "rgb": e["rgb"], "party": segs}}))
-        return kept
-    if not _PPCS_SPECS:
-        return fps
-    by_id = {}
-    for spec in _PPCS_SPECS:
-        # spec axis is local x/z; footprints here are UTM (y north), so flip it
-        utm_spec = {**spec, "axis_local": [spec["axis_local"][0], -spec["axis_local"][1]]}
-        present = {oid: poly for oid, poly, _ in fps if oid in spec["footprints"]}
-        for v in umi_volumes(utm_spec, present):
-            by_id.setdefault(v["footprint"], []).append(v)
-    if not by_id:
-        return fps
-    out = []
-    for oid, poly, attrs in fps:
-        volumes = by_id.get(oid)
-        if not volumes:
-            out.append((oid, poly, attrs))
-            continue
-        for k, v in enumerate(volumes, 1):
-            part_attrs = {**attrs, "ppcs_seed": oid,
-                          "ppcs": {"code": v["code"], "height": v["umi"].height_m,
-                                   "verified": v["umi"].verified, "depth_m": v["depth_m"],
-                                   "axis": v["axis"]}}
-            out.append((f"{oid}#{k}", v["poly"], part_attrs))
-    return out
+    return apply_carves(apply_splits(merged_footprints(island) + added_footprints(overrides), overrides), carve)
 
 
 def apply_carves(fps, carve):
@@ -593,7 +456,7 @@ def describe(oid, poly, attrs, R: Rasters, town, override: dict | None = None):
     """Everything the generator decides about one building, with community overrides applied."""
     ground, eave, ridge, kind = analyse(poly, attrs, R)
     o = override or {}
-    rnd = seed(attrs.get("ppcs_seed", oid))
+    rnd = seed(oid)
     if kind == "ruin":
         wall = hexrgb(RUIN)
     else:
@@ -601,19 +464,6 @@ def describe(oid, poly, attrs, R: Rasters, town, override: dict | None = None):
         wall = hexrgb(pal[rnd % len(pal)]) * (0.94 + 0.06 * ((rnd >> 8) % 100) / 100)
     px = R.footprint_pixels(poly)
     roof = np.median(R.ortho_rgb(px[2], px[3]), 0) if px is not None and len(px[2]) else hexrgb("#b5553a")
-    ppcs = attrs.get("ppcs")
-    if ppcs:
-        # surveyed height as the eave, contained roof rise (ppcs.roof_rise):
-        # the LiDAR pair on the fused block is what the audit found wrong
-        eave = float(ppcs["height"])
-        if ppcs.get("rgb"):
-            wall = np.array(ppcs["rgb"], float)
-        rise = roof_rise(ppcs["depth_m"])
-        if rise < ROOF_FLAT_BELOW_M:
-            ridge, kind = None, "flat"
-        else:
-            ridge, kind = eave + rise, "pitched"
-        roof = np.array(weathered_roof(roof), float)
     if "eave" in o:
         eave = float(o["eave"])
     if o.get("roof") == "flat":
@@ -631,8 +481,7 @@ def describe(oid, poly, attrs, R: Rasters, town, override: dict | None = None):
         roof = hexrgb(o["roof_color"])
     windows = o.get("windows", True)
     return {"ground": ground, "eave": eave, "ridge": ridge, "kind": kind, "wall": wall, "roof": roof, "windows": windows,
-            "ashlar": o.get("wall_finish") == "ashlar", "style": o, "ppcs": bool(ppcs), "roof_axis": (ppcs or {}).get("axis"),
-            "party": (ppcs or {}).get("party")}
+            "ashlar": o.get("wall_finish") == "ashlar", "style": o}
 
 
 def to_hex(rgb) -> str:
@@ -665,8 +514,7 @@ def main(only_chunks: set[tuple[int, int]] | None = None):
         stats[d["kind"]] += 1
         base = (ORIGIN[0] + ck[0] * CHUNK, ORIGIN[1] + ck[1] * CHUNK)
         build_one(chunks[ck], poly, d["ground"], d["eave"], d["ridge"], d["kind"], d["wall"], d["roof"], base, R,
-                  windows=d["windows"], ashlar=d["ashlar"], ppcs=d["ppcs"], roof_axis=d["roof_axis"],
-                  party=d.get("party"))
+                  windows=d["windows"], ashlar=d["ashlar"])
         c = poly.centroid
         dg = attrs.get("dbgt") or {}
         name = dg.get("nome") or (attrs.get("osm") or {}).get("name")
@@ -682,7 +530,7 @@ def main(only_chunks: set[tuple[int, int]] | None = None):
                         "osm": {k: v for k, v in (attrs.get("osm") or {}).items() if not k.startswith("addr:")} or None,
                         "address": " ".join(filter(None, [(attrs.get("osm") or {}).get("addr:street"),
                                                           (attrs.get("osm") or {}).get("addr:housenumber")])) or None,
-                        "override": oid.split("#")[0] in overrides, "ppcs": (attrs.get("ppcs") or {}).get("code")})
+                        "override": oid.split("#")[0] in overrides})
         if n % 1000 == 0:
             print(f"  {n}/{len(fps)}")
     print(dict(stats))

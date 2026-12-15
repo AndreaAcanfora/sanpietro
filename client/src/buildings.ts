@@ -13,9 +13,7 @@ import { releaseGeometry } from './release';
  *     255/255 street front (full windows, one ground-floor door), 221/255 commercial front
  *     (shopfront and sign band below, windows above), 187/255 back or courtyard (sparse smaller
  *     windows, no door), 128/255 blind or plain wall (no openings), 0 roof. Ashlar stone is
- *     the same code minus 25/255 (230 was already ashlar with windows). A PPCS surveyed wall
- *     (pipeline/ppcs.py, issue #261) is the front/commercial/back code minus 8/255: its eave
- *     is a surveyed height, divided below into whole storeys so no window row is clipped.
+ *     the same code minus 25/255 (230 was already ashlar with windows).
  *   uv  = (metres along this wall edge, metres above ground)
  *   uv1 = (wall edge length, eave height above ground)
  */
@@ -61,8 +59,7 @@ float wallRough = 0.0;
 float kindCode = vKind * 255.0;
 bool ashlar = abs(kindCode - 230.0) < 3.0 || abs(kindCode - 196.0) < 3.0
   || abs(kindCode - 162.0) < 3.0 || abs(kindCode - 103.0) < 3.0;
-bool ppcs = abs(kindCode - 247.0) < 3.0 || abs(kindCode - 213.0) < 3.0 || abs(kindCode - 179.0) < 3.0;
-float baseCode = ashlar ? kindCode + 25.0 : ppcs ? kindCode + 8.0 : kindCode;
+float baseCode = ashlar ? kindCode + 25.0 : kindCode;
 bool commercial = abs(baseCode - 221.0) < 3.0;
 bool backSide = abs(baseCode - 187.0) < 3.0;
 bool frontSide = baseCode > 240.0 || commercial;
@@ -94,10 +91,7 @@ if (vKind > 0.25) {
 }
 if (frontSide || backSide) {
   float L = vEdge.x, eave = vEdge.y;
-  float cellW = 3.1;
-  // a PPCS wall's surveyed eave holds whole storeys (8.3 m = three of 2.77 m);
-  // every other wall keeps the generator's fixed 3.0 m floor
-  float floorH = ppcs ? eave / max(1.0, floor(eave / 3.0 + 0.5)) : 3.0;
+  float cellW = 3.1, floorH = 3.0;
   float n = floor(L / cellW);
   if (n >= 1.0) {
     float off = (L - n * cellW) * 0.5;
