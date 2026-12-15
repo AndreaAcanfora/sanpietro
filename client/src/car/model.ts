@@ -10,6 +10,9 @@ import { PANE_BIT, type Pane } from './glass';
 import { applyDamage, cleanDamage, deformVertex, encodeDamage, freshDamage, isDamaged, smokeLevel,
   tickDamage, type CarDamage, type Zone } from './damage';
 
+/** seconds between two bendings of a body (hurt): a crash's many hits bend it a few times a second, not every frame */
+const BEND_GAP = 0.15;
+
 /**
  * The drivable cars' models (assets/src/drivable.py, published by pipeline/build_cars.py to world/cars/): one GLB
  * per class with the parts that move as nodes (the two front doors with their windows, the steering wheel, the four
@@ -93,6 +96,9 @@ export class CarModel {
   damage: CarDamage = freshDamage();
   private bent: { mesh: THREE.Mesh; orig: Float32Array; toCar: THREE.Matrix4; fromCar: THREE.Matrix4 }[] = [];
   private seenDamage = false;
+  /** when the body was last bent, and whether a hit since waits for it (hurt) */
+  private bentAt = -Infinity;
+  private bendDue = false;
   private fx?: CarFireFx;
   readonly spec: CarSpec;
 
@@ -127,7 +133,10 @@ export class CarModel {
   hurt(zone: Zone, amount: number): 'fire' | 'none' {
     const ev = applyDamage(this.damage, zone, amount);
     this.seenDamage = true;
-    this.refreshDamage();
+    // a crash lands many hits in a few frames (every contact, every bullet of a burst): the body is bent again at
+    // most every BEND_GAP seconds, the rest catches up in tickDamage, so a grinding crash does not bend every frame
+    if (ev === 'fire' || performance.now() - this.bentAt > BEND_GAP * 1000) this.refreshDamage();
+    else this.bendDue = true;
     return ev;
   }
   /**
@@ -151,6 +160,7 @@ export class CarModel {
   tickDamage(dt: number): 'explode' | 'none' {
     const ev = tickDamage(this.damage, dt);
     if (ev === 'explode') { this.refreshDamage(); this.fireFx().burst(this.spec); }
+    else if (this.bendDue && performance.now() - this.bentAt > BEND_GAP * 1000) this.refreshDamage();
     if (smokeLevel(this.damage) > 0 || this.damage.stage === 1 || this.fx?.busy) this.fireFx().update(dt, this.spec, this.damage);
     return ev;
   }
@@ -163,6 +173,8 @@ export class CarModel {
    * original place, so repeated hits never accumulate error. A burnt car is blackened.
    */
   private refreshDamage() {
+    this.bendDue = false;
+    this.bentAt = performance.now();
     const d = this.damage, burnt = d.stage === 2;
     if (this.paint) {
       const bent = Math.max(0, ...Object.values(d.zones));
@@ -332,13 +344,13 @@ const BENDS = new Set(['car_paint', 'car_trim_black', 'car_plastic', 'car_panel_
  */
 class CarFireFx {
   private pool: { s: THREE.Sprite; v: THREE.Vector3; life: number; span: number; grow: number; alpha: number }[] = [];
-  private light = new THREE.PointLight(0xff7722, 0, 26, 1.6);
+  // No light of its own: a light added to the scene (or one turned on that was not drawn before) makes every
+  // material in view compile its shaders again, a hitch of a second or more on a phone at the moment of the crash.
+  // The flash is a large additive puff that fades instead, and the flames' own additive glow lights the scene.
+  private flash = 0;
   private spawn = 0;
   busy = false;
-  constructor(private root: THREE.Object3D) {
-    this.light.position.set(0, 1.2, 0);
-    root.add(this.light);
-  }
+  constructor(private root: THREE.Object3D) {}
   private sprite(colour: number, opacity: number, additive: boolean): THREE.Sprite {
     const m = new THREE.SpriteMaterial({ map: puffTexture(), color: colour, transparent: true, opacity,
       depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending });
@@ -364,7 +376,8 @@ class CarFireFx {
   }
   /** the explosion: a fireball, sparks of flame and a flash of light */
   burst(spec: CarSpec) {
-    this.light.intensity = 260;
+    this.flash = 0.35;
+    this.add(new THREE.Vector3(0, 1.2, 0), new THREE.Vector3(0, 0.5, 0), 7, 0.35, 0xfff0c0, 0.9, true, 1.5);
     for (let i = 0; i < 46; i++) {
       const a = Math.random() * Math.PI * 2, up = Math.random() * 5.5 + 1.5, out = Math.random() * 4.5;
       this.add(new THREE.Vector3((Math.random() - 0.5) * spec.W, 0.7 + Math.random() * 0.6, (Math.random() - 0.5) * spec.L * 0.7),
@@ -385,13 +398,12 @@ class CarFireFx {
             -spec.L * 0.34 + Math.random() * spec.L * 0.55),
             new THREE.Vector3((Math.random() - 0.5) * 0.4, 2.2 + Math.random() * 1.6, (Math.random() - 0.5) * 0.4),
             1.05 + Math.random() * 0.9, 0.5 + Math.random() * 0.35, [0xffcc55, 0xff8822, 0xff4400][i % 3], 0.95, true, 1.4);
-        this.light.intensity = 55 + Math.random() * 35;
       }
       this.add(hood, new THREE.Vector3((Math.random() - 0.5) * 0.3, 1.1 + smoke * 1.3, 0.25),
         0.55 + smoke * 0.65, 1.8 + smoke, burning ? 0x101010 : 0x444444, 0.48 + smoke * 0.32, false, 1.15);
     }
-    if (!burning && this.light.intensity > 0) this.light.intensity = Math.max(0, this.light.intensity - dt * 420);
-    this.busy = this.light.intensity > 0;
+    this.flash = Math.max(0, this.flash - dt);
+    this.busy = this.flash > 0;
     for (const p of this.pool) {
       if (p.life <= 0) { p.s.visible = false; continue; }
       p.life -= dt;
@@ -405,7 +417,6 @@ class CarFireFx {
   }
   dispose() {
     for (const p of this.pool) { (p.s.material as THREE.SpriteMaterial).dispose(); p.s.removeFromParent(); }
-    this.light.removeFromParent();
   }
 }
 
