@@ -299,6 +299,9 @@ body.touch.driving #t-reload, body.touch.driving #t-car { display: none; }
 /* controller and racing wheel (gamepad.ts): connection toast and pause-card settings */
 #pad-toast { position: fixed; top: 72px; left: 50%; transform: translateX(-50%); padding: 7px 14px; border-radius: 16px; background: rgba(10,25,40,.82); color: #fff; font: 600 14px system-ui; text-shadow: 0 1px 2px #000; pointer-events: none; z-index: 25; max-width: 94vw; text-align: center; }
 #pad-toast[hidden] { display: none; }
+/* zombie house-rules refusal (main.ts ruleSay) */
+#zm-rules-toast { position: fixed; top: 72px; left: 50%; transform: translateX(-50%); padding: 7px 14px; border-radius: 16px; background: rgba(40,10,10,.85); color: #fff; font: 600 14px system-ui; text-shadow: 0 1px 2px #000; pointer-events: none; z-index: 26; max-width: 94vw; text-align: center; }
+#zm-rules-toast[hidden] { display: none; }
 #pause .card { max-height: calc(var(--app-h, 100vh) * .92); overflow: auto; }
 #pad-settings { margin-top: 14px; padding-top: 10px; border-top: 1px solid #fff2; display: grid; gap: 7px; cursor: default; }
 #pad-settings h2 { margin: 0; font-size: 15px; font-weight: 600; }

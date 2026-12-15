@@ -1,11 +1,12 @@
-import { ALLIES, ALLY, ALLY_ORDER, type AllyKind } from './roster';
+import { ALLIES, ALLY, type AllyKind } from './roster';
 
 /**
  * What the horde's points buy (mode.ts): first the submachine gun, then the allies. Kept apart from the panel so the
  * rules (prices, one hero of a kind at a time, a few allies at most) can be tested without a page.
  */
 export type Item = 'smg' | AllyKind;
-export const ITEMS: Item[] = ['smg', ...ALLY_ORDER];
+/** no NPCs in the mission (Andrea): the shop sells the submachine gun only, no allies */
+export const ITEMS: Item[] = ['smg'];
 export const SMG_PRICE = 1500;
 /** a hero who went home comes back for less than the first call */
 export const RECALL = 5000;

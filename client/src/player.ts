@@ -40,6 +40,9 @@ export class Player {
   yaw = 0;    // radians, 0 = looking north (-z)
   pitch = 0;
   fly = false;
+  /** set by main.ts: free-fly cannot be switched on now (the zombie mission); switching off always works */
+  flyLocked?: () => boolean;
+  onFlyRefused?: () => void;
   mode: Mode = Mode.Ground as Mode;
   /** height of the sea surface at (x, z) (water.ts); without it the sea is flat at 0 */
   seaAt?: (x: number, z: number) => number;
@@ -93,6 +96,7 @@ export class Player {
   }
 
   toggleFly() {
+    if (!this.fly && this.flyLocked?.()) { this.onFlyRefused?.(); return; }
     this.fly = !this.fly;
     this.vy = 0;
     this.mode = Mode.Ground;

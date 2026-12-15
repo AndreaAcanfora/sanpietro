@@ -32,6 +32,7 @@ import { addressedToNpc, MUSE_PLACES, museReply, norm, NPC_BARS, NPC_PERSONAS, N
 import { npcSample, type NpcLogId } from './npclog';
 import { loadRaceCar, RaceMission } from './mission';
 import { ZombieMode } from './zombies/mode';
+import { FLY_REFUSED, PEACE_REFUSED, ZombieRules } from './zombies/rules';
 import { grimTown } from './zombies/mood';
 import { FlyMission } from './flymission';
 import { bugPanel } from './bugreport';
@@ -410,6 +411,19 @@ async function main() {
   syncCreated = !!sync;
   let peaceful = false;
   try { peaceful = localStorage.getItem('sanpietro-peaceful') === '1'; } catch { /* private mode */ }
+  // the zombie house rules (zombies/rules.ts): no NPCs, no free-fly, no peaceful while the horde lasts
+  const zombieRules = new ZombieRules();
+  const ruleToast = document.createElement('div');
+  ruleToast.id = 'zm-rules-toast'; ruleToast.hidden = true;
+  document.body.appendChild(ruleToast);
+  let ruleToastT = 0, ruleSaidAt = -1e9;
+  const ruleSay = (msg: string) => {
+    if (performance.now() - ruleSaidAt < 3000) return;   // no spam from a held/repeated key
+    ruleSaidAt = performance.now();
+    ruleToast.textContent = msg; ruleToast.hidden = false;
+    clearTimeout(ruleToastT); ruleToastT = window.setTimeout(() => { ruleToast.hidden = true; }, 2600);
+    chat?.add(msg);
+  };
   if (sync) {
     sync.peaceful = peaceful;
     sync.onWelcome = (room) => {
@@ -439,6 +453,8 @@ async function main() {
     camera.updateProjectionMatrix();
   }
   const player = new Player(camera, terrain, canvas);
+  player.flyLocked = () => !zombieRules.canFly();
+  player.onFlyRefused = () => ruleSay(FLY_REFUSED);
   player.seaAt = (x, z) => water.heightAt(x, z);       // swimmers ride the swell
   // start: one of the five spawn points in Carloforte (combat.ts), at random among those with nobody near (or
   // ?x=&z=&yaw= for tests)
@@ -626,7 +642,7 @@ async function main() {
   // the players online, in the map's side panel: who, how far, Raggiungi (teleport just behind them)
   const renderPlayers = () => {
     const list = sync ? [...sync.players.values()] : [];
-    const npcRows = companions.map((c) => ({ id: `npc:${c.persona.id}`, name: c.persona.name,
+    const npcRows = (zombieRules.active ? [] : companions).map((c) => ({ id: `npc:${c.persona.id}`, name: c.persona.name,
       x: c.brain.x, z: c.brain.z, h: c.brain.heading, hp: c.brain.hp, dead: c.brain.dead, npc: true }));
     const dist = (p: (typeof list)[number]) => p.x === undefined || p.z === undefined ? Infinity
       : Math.hypot(p.x - player.pos.x, p.z - player.pos.z);
@@ -822,7 +838,7 @@ async function main() {
   // damage is applied only on the target's own client (the firing loop below).
   const aggro = new Map<string, { fire: MitraFire; aggroT: number; farT: number; noLosT: number }>();
   const triggerAggro = (c: MuseNpc, shooterId: string, at: { x: number; z: number }, shooterName = '') => {
-    if (!shooterId || c.brain.dead || companions.some((x) => x.persona.id === shooterId)) return;
+    if (zombieRules.active || !shooterId || c.brain.dead || companions.some((x) => x.persona.id === shooterId)) return;
     if (c.brain.mitra && c.brain.prey === `self:${shooterId}`) return;   // already on them
     if (!c.brain.retaliate(`self:${shooterId}`, at)) return;
     huntMine.set(c.persona.id, false);
@@ -830,6 +846,7 @@ async function main() {
     chat?.add(`${shooterName ? `${shooterName}, mi` : 'Mi'} hai sparato?! Prendo il mitra: ora ti faccio vedere io!`, c.persona.name);
   };
   const museDo = (cmd: MuseCommand, me: { x: number; z: number }, name: string, mine: boolean, npcId = 'lisanna', commanderId = '') => {
+    if (zombieRules.active) return;   // no NPCs in the zombie mission: no commands, no replies
     const npc = npcById(npcId), npcName = npc.persona.name;
     // every companion can do everything: combat, objects, free messages
     if (cmd.k === 'remove' && mine && sync && !sync.admin) { chat?.add('Le rimozioni le faccio solo per Andrea e i collaboratori.', npcName); return; }
@@ -1093,7 +1110,7 @@ async function main() {
     // closing back into the game (Chiudi, Escape, a race picked) locks the pointer again,
     // with the pause card waiting for a click if the browser refuses (too soon after Escape)
     touch,
-    canTalk: () => entered && pause.hidden && menu.hidden && !chat?.open && !editor.inventoryOpen,
+    canTalk: () => entered && pause.hidden && menu.hidden && !chat?.open && !editor.inventoryOpen && !zombieRules.active,
     onPanelChange: (open, backToGame = true) => {
       if (open) { pause.hidden = true; if (editor.active) editor.toggle(false); return; }
       if (backToGame && entered && !touch)
@@ -1145,6 +1162,8 @@ async function main() {
   flyRef = flyMission;
   // here E talks to Paolino; the editor keeps E everywhere else
   editor.canToggle = () => !race.dialogOpen && !race.nearPaolino && !flyMission.dialogOpen && !zombieRef?.dialogOpen && !zombieRef?.ownsE;
+  // setPeaceful is defined with the pause menu below; the horde needs it from its first click
+  let applyPeaceful: (on: boolean, save: boolean) => void = () => {};
   // the zombie horde: Agente Sanna by Piazza Carlo Emanuele starts it (zombies/mode.ts)
   const zombies = new ZombieMode({
     scene,
@@ -1166,6 +1185,32 @@ async function main() {
     touch,
     lite: touch,
     canTalk: () => entered && pause.hidden && menu.hidden && !chat?.open && !editor.inventoryOpen,
+    // the house rules: the town empties of NPCs, free-fly lands, peaceful is forced off
+    // (the saved preference is untouched and comes back at the end, rules.ts)
+    onActiveChange: (active) => {
+      if (active) {
+        const enteredRules = zombieRules.enter(peaceful);
+        if (!enteredRules) return;
+        raceRef?.cancel(); flyRef?.cancel();   // no Paolino race, no companion flight mission inside the horde
+        if (player.fly) {
+          player.fly = false; player.vy = 0; player.mode = Mode.Ground;
+          const top = terrain.topAt(player.pos.x, player.pos.z);
+          if (player.pos.y > top + 1.7) player.pos.y = top + 1.7;   // put down on the ground, not dropped
+        }
+        applyPeaceful(enteredRules.peaceful, false);
+        for (const c of companions) c.root.visible = false;
+        npcs.group.visible = false;
+        for (const s of npcs.spots()) terrain.colliders.set(`npc:${s.x},${s.z}`, []);
+      } else {
+        const left = zombieRules.exit();
+        if (!left) return;
+        applyPeaceful(left.peaceful, false);
+        for (const c of companions) c.root.visible = true;
+        npcs.group.visible = true;
+        for (const s of npcs.spots()) terrain.colliders.set(`npc:${s.x},${s.z}`, [{ x: s.x, z: s.z, r: 0.35, top: s.y + 1.8 }]);
+      }
+      renderPause();
+    },
     onPanelChange: (open, backToGame = true) => {
       if (open) { pause.hidden = true; if (editor.active) editor.toggle(false); return; }
       if (backToGame && entered && !touch)
@@ -1448,13 +1493,17 @@ async function main() {
     return c.toDataURL('image/jpeg', 0.72);
   }, () => ({ x: player.pos.x, z: player.pos.z, yaw: player.yaw, hours: daynight.clock.hours, name: startScreen.profile?.name ?? '' }),
   (m) => chat?.add(m));
-  const setPeaceful = (on: boolean) => {
+  applyPeaceful = (on, save) => {
     peaceful = on;
     gunplay.peaceful = on;
     sync?.setPeaceful(on);
-    try { localStorage.setItem('sanpietro-peaceful', on ? '1' : '0'); } catch { /* private mode */ }
-    chat?.add(on ? '🕊 Modalità pacifica: non spari e nessuno può spararti' : 'Modalità pacifica spenta');
+    if (save) try { localStorage.setItem('sanpietro-peaceful', on ? '1' : '0'); } catch { /* private mode */ }
     renderPause();
+  };
+  const setPeaceful = (on: boolean) => {
+    if (!zombieRules.canPeaceful(on)) { ruleSay(PEACE_REFUSED); renderPause(); return; }
+    applyPeaceful(on, true);
+    chat?.add(on ? '🕊 Modalità pacifica: non spari e nessuno può spararti' : 'Modalità pacifica spenta');
   };
   const emoteMenu = document.createElement('div');
   emoteMenu.id = 'emote-menu';
@@ -1463,7 +1512,11 @@ async function main() {
     ['photo', '📷 Foto'], ['peace', '🕊 Pacifico'], ['bug', '🐞 Segnala']]
     .map(([k, label]) => `<button type="button" data-emote="${k}">${label}</button>`).join('');
   document.body.appendChild(emoteMenu);
-  const toggleEmoteMenu = (show?: boolean) => { emoteMenu.hidden = show === undefined ? !emoteMenu.hidden : !show; };
+  const toggleEmoteMenu = (show?: boolean) => {
+    emoteMenu.hidden = show === undefined ? !emoteMenu.hidden : !show;
+    const b = emoteMenu.querySelector<HTMLButtonElement>('[data-emote="peace"]');
+    if (b) { b.disabled = zombieRules.active; b.textContent = zombieRules.active ? '🕊 Pacifico (zombie: no)' : '🕊 Pacifico'; }
+  };
   emoteMenu.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest('button');
     if (!b) return;
@@ -1534,8 +1587,12 @@ async function main() {
       <button type="button" data-srv="join">Join</button>
       ${roomChoice ? '<button type="button" data-srv="copy">Copia invito</button><button type="button" data-srv="global">Globale</button>' : ''}</div>${timeBtns}`;
     const peaceBtn = document.getElementById('p-peace');
-    if (peaceBtn) { peaceBtn.textContent = peaceful ? '🕊 Modalità pacifica: sì' : '🕊 Modalità pacifica: no'; peaceBtn.classList.toggle('active', peaceful); }
-    soc.innerHTML = `<div class="prow2"><button type="button" data-soc="peace" class="${peaceful ? 'active' : ''}">${peaceful ? '🕊 Pacifico: sì' : '🕊 Pacifico: no'}</button>
+    if (peaceBtn) {
+      peaceBtn.textContent = zombieRules.active ? '🕊 Modalità pacifica: no (zombie)' : peaceful ? '🕊 Modalità pacifica: sì' : '🕊 Modalità pacifica: no';
+      peaceBtn.classList.toggle('active', peaceful);
+      (peaceBtn as HTMLButtonElement).disabled = zombieRules.active;
+    }
+    soc.innerHTML = `<div class="prow2"><button type="button" data-soc="peace" ${zombieRules.active ? 'disabled' : ''} class="${peaceful ? 'active' : ''}">${zombieRules.active ? '🕊 Pacifico: no (zombie)' : peaceful ? '🕊 Pacifico: sì' : '🕊 Pacifico: no'}</button>
       <button type="button" data-soc="photo">📷 Foto</button>
       <button type="button" data-soc="time">${inPrivate() ? `${clockIconEl.textContent} Ora per tutti` : `${TIME_MODES[timePref].icon} Ora per te: ${TIME_MODES[timePref].label}`}</button>
       <span class="hint2">B: emote (1 saluta, 2 indica, 3 siediti, 4 balla) · M: amici sulla mappa</span></div>`;
@@ -1835,10 +1892,11 @@ async function main() {
     // gone (hidden and still, their colliders and map markers too) until the game is over
     const hordeOn = !!zombieRef?.active;
     npcs.group.visible = !hordeOn;
+    for (const c of companions) c.root.visible = !hordeOn;   // Lisanna & co. are gone too, not standing frozen
     if (!hordeOn) npcs.update(dt, player.pos.x, player.pos.z);
     zombieRef?.update(dt);
     updateBarOutings(companions, dt, entered && !hordeOn);
-    for (const c of companions) {
+    for (const c of hordeOn ? [] : companions) {
       const prey = c.brain.mode === 'hunt' ? preyOf(c) : null;
       // personal space: the other companions on foot, the local player and the other
       // players online, so nobody walks through / on top of anybody (musenpc.ts)
@@ -1933,8 +1991,8 @@ async function main() {
       }
     }
     for (const c of companions) { if (zombieRef?.active) { terrain.colliders.set(`npc:${c.persona.id}`, []); continue; } const s = c.spot; terrain.colliders.set(`npc:${c.persona.id}`, [{ x: c.brain.vehicle ? c.brain.vehicleX : s.x, z: c.brain.vehicle ? c.brain.vehicleZ : s.z, r: c.brain.vehicle === 'boat' ? 2.2 : c.brain.vehicle === 'car' ? 1.6 : c.brain.vehicle ? 0.8 : 0.35, top: s.y + 1.8 }]); }
-    race.update(dt);
-    flyMission.update(Math.min(rawDt, 0.5));   // real seconds: the 2 minutes are real even on a slow frame
+    if (!hordeOn) race.update(dt);   // Paolino is not there during the horde
+    if (!hordeOn) flyMission.update(Math.min(rawDt, 0.5));   // real seconds: the 2 minutes are real even on a slow frame
     voice?.update(dt);
     poseT += dt;
     if (sync && poseT > 0.05) {               // 20 times a second, only when something changed (server allows ~22)
@@ -1960,7 +2018,7 @@ async function main() {
     // every 2 s while playing, so their paths can be analysed from real sessions;
     // the server keeps one reporter's stream and drops the rest
     npcLogT += dt;
-    if (sync?.connected && entered && npcLogT >= 2) {
+    if (sync?.connected && entered && !hordeOn && npcLogT >= 2) {   // no NPC telemetry from an empty town
       npcLogT = 0;
       sync.npcLog(companions.map((c) => npcSample(c.persona.id as NpcLogId, c.spot.y, c.brain.monitorFields())));
     }
@@ -2087,7 +2145,7 @@ async function main() {
     readyToEnter();
   }
   frame();
-  (window as unknown as { __game: unknown }).__game = { zombies: () => zombieRef, post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, warmup, fleet, drive: driving, boatDrive, gozzo, editor, drivable, gamepads, navigator: nav, bigmap, npcs, muse, companions, museCommand: (t: string) => { const a = addressedToNpc(t); museDo(parseMuseCommand(a?.rest ?? t), { x: player.pos.x, z: player.pos.z }, 'Andrea', true, a?.id ?? 'lisanna', sync?.id ?? 'local'); }, race, heli, flyMission, sup, chat: () => chat, thinking, knockMe, myKnock };
+  (window as unknown as { __game: unknown }).__game = { zombies: () => zombieRef, post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, warmup, fleet, drive: driving, boatDrive, gozzo, editor, drivable, gamepads, navigator: nav, bigmap, npcs, muse, companions, museCommand: (t: string) => { const a = addressedToNpc(t); museDo(parseMuseCommand(a?.rest ?? t), { x: player.pos.x, z: player.pos.z }, 'Andrea', true, a?.id ?? 'lisanna', sync?.id ?? 'local'); }, race, heli, flyMission, sup, zombieRules, chat: () => chat, thinking, knockMe, myKnock };
 }
 
 main().catch((e) => {
