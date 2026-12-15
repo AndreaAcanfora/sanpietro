@@ -26,7 +26,8 @@ import { EMOTE_DURATIONS, EMOTES, type EmoteId } from './anims';
 import { BigMap } from './bigmap';
 import { Editor, LampLights } from './editor';
 import { peerPose, storeAdminKey, Sync } from './sync';
-import { RemotePlayers } from './players';
+import { bubbleSprite, fitBubble, RemotePlayers } from './players';
+import { bubbleSeconds } from './chat';
 import { MuseNpc, Npcs, npcNavReady, startBarPair, updateBarOutings } from './npc';
 import { addressedToNpc, MUSE_PLACES, museReply, norm, NPC_BARS, NPC_PERSONAS, NpcThinking, parseMuseCommand, type MuseCommand } from './musenpc';
 import { npcSample, type NpcLogId } from './npclog';
@@ -74,7 +75,7 @@ import { Fleet } from './car/fleet';
 import { Driving } from './car/drive';
 import { blastDamage } from './car/damage';
 import { Helicopter, HELIPAD } from './helicopter';
-import { damRamps } from './dam';
+import { damRamps, onDamRoad } from './dam';
 import { SupGuidi } from './sup';
 import { SandFx } from './sandfx';
 import { Navigator } from './navigator';
@@ -309,7 +310,9 @@ async function main() {
   terrain.decks.set('quay-pier', pier);
   // the quays' edges over the sea, open under the passerellas lying on them (GozzoDrive: openings)
   const quayEdges = (open: Parameters<typeof cutEdges>[1]) =>
-    terrain.colliders.set('quay-edges', cutEdges(QUAY_EDGES, open).map(([x0, z0, x1, z1]) => ({ x0, z0, x1, z1, top: 2.45 })));   // still a wall from the quays (1.3-1.8 m), no barrier across the dam top (2.4 m)
+    terrain.colliders.set('quay-edges', cutEdges(QUAY_EDGES, open)
+      .filter(([x0, z0, x1, z1]) => !onDamRoad((x0 + x1) / 2, (z0 + z1) / 2))   // never across the dam road
+      .map(([x0, z0, x1, z1]) => ({ x0, z0, x1, z1, top: 2.45 })));   // still a wall from the quays (1.3-1.8 m), no barrier across the dam top (2.4 m)
   quayEdges([]);
   const boats = new Boats([]);
   // trawler, sailboat and speedboat by vinish.dev (CC BY 4.0), centre-console CC0: url, length, beam, deck, waterline
@@ -460,7 +463,7 @@ async function main() {
     camera.updateProjectionMatrix();
   }
   const player = new Player(camera, terrain, canvas);
-  player.flyLocked = () => !zombieRules.canFly();
+  player.flyLocked = () => !zombieRules.canFly() || !!mission2Ref?.active;   // no free flight during mission 2
   player.onFlyRefused = () => ruleSay(FLY_REFUSED);
   player.seaAt = (x, z) => water.heightAt(x, z);       // swimmers ride the swell
   // start: one of the five spawn points in Carloforte (combat.ts), at random among those with nobody near (or
@@ -1249,9 +1252,14 @@ async function main() {
     collide: (x, z, px, pz) => terrain.collide(x, z, terrain.heightAt(px, pz), px, pz, 0.45, (k) => k.startsWith('npc:')),
     player: () => {
       const car = driving.car, centre = car ? car.centre() : [player.pos.x, player.pos.z] as [number, number];
+      const v = car?.view(), bike = driving.model?.spec.bike;
       return { x: player.pos.x, y: player.pos.y, z: player.pos.z, yaw: driving.driving && car ? car.yaw : player.yaw,
         fly: player.fly, dead: gunplay.dead, driving: driving.driving, seated: player.seated, kind: driving.parked?.kind ?? '',
-        speed: car?.speed ?? 0, carX: centre[0], carZ: centre[1], carYaw: car?.yaw ?? player.yaw };
+        speed: car?.speed ?? 0, carX: centre[0], carY: v?.y ?? player.pos.y - 1.7, carZ: centre[1], carYaw: car?.yaw ?? player.yaw,
+        // the vehicle's full attitude as drawn (car/drive.ts place): she leans with it
+        carPitch: v ? v.slopePitch + v.leanPitch : 0,
+        carRoll: v ? (bike ? v.lean : -(v.slopeRoll + v.leanRoll)) : 0,
+        carSeat: driving.model?.spec.seat ?? null };
     },
     free: () => entered && pause.hidden && menu.hidden && !chat?.open && !race.active && !race.dialogOpen
       && !flyMission.active && !flyMission.dialogOpen
@@ -1273,6 +1281,7 @@ async function main() {
     say: (msg, name) => chat?.add(msg, name),
     navigate: (x, z, name) => { void nav?.setDestination(x, z, name); },
     clearNav: () => nav?.cancel(),
+    carveGate: (x, z, r) => terrain.colliders.carve(x, z, r),
     sitAt: (x, z, heading) => {
       // feet on the ground at the chair's centre, like the bench emote and the companions
       // at their bar chairs: the sit clip itself drops the hips onto the seat (anims.ts).
@@ -1299,7 +1308,7 @@ async function main() {
   });
   mission2Ref = mission2;
   // here E talks to Paolino; the editor keeps E everywhere else
-  editor.canToggle = () => !race.dialogOpen && !race.nearPaolino && !flyMission.dialogOpen && !mission2.dialogOpen && !zombieRef?.dialogOpen && !zombieRef?.ownsE;
+  editor.canToggle = () => !race.dialogOpen && !race.nearPaolino && !flyMission.dialogOpen && !mission2.active && !zombieRef?.dialogOpen && !zombieRef?.ownsE;   // editor off for the whole mission: E is the mission's
   // setPeaceful is defined with the pause menu below; the horde needs it from its first click
   let applyPeaceful: (on: boolean, save: boolean) => void = () => {};
   // the zombie horde: Agente Sanna by Piazza Carlo Emanuele starts it (zombies/mode.ts)
@@ -1406,6 +1415,21 @@ async function main() {
   });
   gunplay.onBorn = (where) => { terrain.update(player.pos.x, player.pos.z); walls.update(player.pos.x, player.pos.z); chat?.add(`Sei rinato: ${where}`); };
   chat = sync ? new Chat(touch) : undefined;
+  // a speech bubble over every speaker: NPC lines bubble over that NPC (mission lines
+  // bubble in mission2.ts over its local copies, seen only by the mission player),
+  // our own written messages bubble over our own head too
+  let ownBubble: { sprite: THREE.Sprite; until: number } | undefined;
+  const ownSay = (text: string) => {
+    if (ownBubble) { scene.remove(ownBubble.sprite); ownBubble.sprite.material.map?.dispose(); ownBubble.sprite.material.dispose(); }
+    const sprite = bubbleSprite(text);
+    scene.add(sprite);
+    ownBubble = { sprite, until: performance.now() + bubbleSeconds(text) * 1000 };
+  };
+  if (chat) chat.onLine = (text, who) => {
+    if (!who) return;
+    const npc = companions.find((c) => c.persona.name === who);
+    if (npc && !mission2Ref?.active) npc.say(text);
+  };
   if (sync && chat) {
     let greeted = false;
     sync.onPlayers = (list) => {
@@ -1422,7 +1446,8 @@ async function main() {
     sync.onPose = (id, p) => { others.pose(id, p); editor.remoteCarry(id, p.carry); };
     sync.onChat = (name, text, id) => {
       chat.add(text, name);
-      if (id !== sync.id) others.say(id, text);   // the bubble over their head, never over our own
+      if (id !== sync.id) others.say(id, text);   // the bubble over their head
+      else ownSay(text);   // and over our own
       const addressed = addressedToNpc(text);
       if (!addressed) return;
       const mine = id === sync.id;
@@ -1702,7 +1727,10 @@ async function main() {
     else if (e.code === 'Digit2') startEmote('point');
     else if (e.code === 'Digit3') startEmote('sit');
     else if (e.code === 'Digit4') startEmote('dance');
-    else if (emote && ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'KeyC', 'KeyF', 'KeyE'].includes(e.code)) cancelEmote(true);
+    // E during mission 2 is the mission's interact (sit at the bar): the same keydown that
+    // seats the player must not cancel the sit emote it just started
+    else if (emote && ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'KeyC', 'KeyF', 'KeyE'].includes(e.code)
+      && !(e.code === 'KeyE' && mission2.active)) cancelEmote(true);
   });
 
   // The pause menu's live controls, one tab each: the game tab's peaceful/photo/time-of-day, the
@@ -2201,7 +2229,17 @@ async function main() {
     for (const c of companions) { if (zombieRef?.active) { terrain.colliders.set(`npc:${c.persona.id}`, []); continue; } const s = c.spot; terrain.colliders.set(`npc:${c.persona.id}`, [{ x: c.brain.vehicle ? c.brain.vehicleX : s.x, z: c.brain.vehicle ? c.brain.vehicleZ : s.z, r: c.brain.vehicle === 'boat' ? 2.2 : c.brain.vehicle === 'car' ? 1.6 : c.brain.vehicle ? 0.8 : 0.35, top: s.y + 1.8 }]); }
     if (!hordeOn) race.update(dt);   // Paolino is not there during the horde
     if (!hordeOn) flyMission.update(Math.min(rawDt, 0.5));   // real seconds: the 2 minutes are real even on a slow frame
+    if (mission2.active && player.fly) { player.fly = false; player.vy = 0; player.mode = Mode.Ground; }
+    if (mission2.active && editor.active) editor.toggle(false);
     if (!hordeOn) mission2.update(Math.min(rawDt, 0.5));
+    if (ownBubble) {
+      const left = ownBubble.until - performance.now();
+      if (left <= 0) { scene.remove(ownBubble.sprite); ownBubble.sprite.material.map?.dispose(); ownBubble.sprite.material.dispose(); ownBubble = undefined; }
+      else {
+        ownBubble.sprite.position.set(player.pos.x, player.pos.y + 0.75 + fitBubble(ownBubble.sprite, 4.5) / 2, player.pos.z);
+        ownBubble.sprite.material.opacity = Math.min(1, left / 600);
+      }
+    }
     voice?.update(dt);
     if (micLevelEl && voice) {
       micLevelEl.hidden = !voice.enabled;
