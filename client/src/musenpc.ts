@@ -346,6 +346,8 @@ export class MuseBrain {
    * while it is set she is glued to that seat and turns with the helicopter, instead of the
    * passenger follow below chasing the player and her altitude decaying until she falls out */
   heliSeat: { x: number; z: number; heading: number; pitch: number; roll: number; alt: number } | null = null;
+  /** mission 2: seated behind the player on their scooter (mission2.ts glues her there) */
+  scooterPassenger = false;
   /** front-wheel / handlebar angle now (rad, + left), for the model (npc.ts) */
   vehicleSteer = 0;
   /** brake pedal now, 0..1, and the deceleration it is making (m/s²): brake lights and

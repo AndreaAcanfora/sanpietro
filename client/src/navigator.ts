@@ -29,6 +29,8 @@ export interface NavigatorDeps {
   /** walk automatically towards this yaw (null: stop); main.ts feeds it to the player */
   walk(yaw: number | null): void;
   say(msg: string): void;
+  /** hide only the panel card (route, pin and minimap stay): mission 2 while driving */
+  panelHidden?(): boolean;
 }
 
 /**
@@ -284,7 +286,7 @@ export class Navigator {
   }
 
   private refreshHud(ctx: NavContext) {
-    if (!this.dest || this.autopilotBlocked) { this.hud.show(null); return; }
+    if (!this.dest || this.autopilotBlocked || this.d.panelHidden?.()) { this.hud.show(null); return; }
     if (!this.route) {
       this.hud.show({
         dest: this.dest.name, instruction: '🧭 Nessun percorso', summary: '',

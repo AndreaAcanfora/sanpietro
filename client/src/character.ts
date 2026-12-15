@@ -159,7 +159,7 @@ export class Character {
     this.gun.visible = (armed || this.dead) && this.weapon === 'pistol';
     this.smg.group.visible = (armed || this.dead) && this.weapon === 'smg';
     this.smg.update(dt);
-    if (show) a.update(dt, this.speed, p.mode, p.vy);   // hidden model: no mixer, no finger IK
+    if (show) a.update(dt, emoting ? 0 : this.speed, p.mode, p.vy);   // hidden model: no mixer, no finger IK; an emote pose is not blended with the run cycle
 
     const feet = p.pos.y - EYE;
     this.root.position.set(p.pos.x, feet + a.lift, p.pos.z);
