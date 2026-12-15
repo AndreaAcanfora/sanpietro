@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   BOARD_LENGTH, BOARD_WIDTH, DECK_Y, GUIDI, SEA_DIR, SUP_HUD, SUP_YAW,
-  canPaddle, makeSupBoard, paddlePose, slotZ, stepSup, strokeSup, supStart,
+  canPaddle, findLaunchSpot, findShoreSpot, makeSupBoard, paddlePose, restPose,
+  slotZ, stepSup, strokeBoard, strokeSup, supStart,
 } from './sup';
 import { SupBook, cleanSupPose } from './supsave';
 import { decodePose, encodePose } from './posewire';
@@ -42,6 +43,49 @@ describe('SUP at Spiaggia Guidi', () => {
     expect(strokeSup(t)).toBe(true);
     expect(t.side).toBe(1);                          // sides keep alternating
     expect(t.strokes).toBe(2);
+  });
+
+  it('a rider stroke from rest actually moves the board (phase gate not pre-zeroed)', () => {
+    const s = supStart(GUIDI.x, GUIDI.z);
+    expect(strokeBoard(s, 'stand')).toBe(true);
+    expect(s.strokes).toBe(1);
+    expect(s.speed).toBeGreaterThan(0.9);
+    expect(strokeBoard(s, 'stand')).toBe(false);      // mid-stroke press refused
+    s.phase = 1;
+    expect(strokeBoard(s, 'sit')).toBe(true);         // seated stroke pushes too
+    expect(s.strokes).toBe(2);
+    s.phase = 1;
+    expect(strokeBoard(s, 'lie')).toBe(false);        // lying cannot paddle
+    expect(s.strokes).toBe(2);
+  });
+
+  it('resting boards follow the beach slope instead of burying the uphill half', () => {
+    // Guidi-like shore: sand falls towards the sea, tilts a little sideways
+    const seaU = { x: SEA_DIR.x / Math.hypot(SEA_DIR.x, SEA_DIR.z), z: SEA_DIR.z / Math.hypot(SEA_DIR.x, SEA_DIR.z) };
+    const rightU = { x: Math.cos(SUP_YAW), z: -Math.sin(SUP_YAW) };
+    const beach = (x: number, z: number) =>
+      1.2 - 0.28 * (x * seaU.x + z * seaU.z) + 0.1 * (x * rightU.x + z * rightU.z);
+    const pose = restPose(beach, 0, 0);
+    expect(pose.pitch).toBeCloseTo(Math.atan(-0.28), 2);   // nose down towards the sea
+    expect(pose.roll).toBeCloseTo(Math.atan(0.1), 2);
+    // hull bottom (group y - 0.025, pitched/rolled) clears the sand at both ends
+    for (const u of [-1.45, 1.45]) {
+      const bottom = pose.y - 0.025 + Math.tan(pose.pitch) * u;
+      expect(bottom).toBeGreaterThan(beach(seaU.x * u, seaU.z * u) - 0.02);
+      expect(bottom).toBeLessThan(beach(seaU.x * u, seaU.z * u) + 0.06);
+    }
+  });
+
+  it('resting spot is dry under the whole board, launch floats the tail too', () => {
+    const seaU = { x: SEA_DIR.x / Math.hypot(SEA_DIR.x, SEA_DIR.z), z: SEA_DIR.z / Math.hypot(SEA_DIR.x, SEA_DIR.z) };
+    // waterline at the base point: centre barely dry, nose in the sea
+    const beach = (x: number, z: number) => 0.2 - 0.28 * ((x - GUIDI.x) * seaU.x + (z - GUIDI.z) * seaU.z);
+    const home = findShoreSpot(beach, GUIDI.x, GUIDI.z);
+    expect(restPose(beach, home.x, home.z).minH).toBeGreaterThan(0.04);
+    const launch = findLaunchSpot(home, beach, flatSea);
+    const tailDepth = -beach(launch.x - seaU.x * 1.45, launch.z - seaU.z * 1.45);
+    expect(tailDepth).toBeGreaterThanOrEqual(0.22);
+    expect(launch.x).toBeGreaterThan(home.x);              // seaward of the rack
   });
 
   it('turns left and right with the turn control', () => {

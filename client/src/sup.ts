@@ -88,6 +88,84 @@ export function strokeSup(s: SupState, impulse = 1.05): boolean {
   return true;
 }
 
+/** a rider's stroke applied to the board: standing pulls harder than seated,
+ * lying cannot paddle. Callers must not zero s.phase first — strokeSup's gate
+ * would refuse every stroke and the board would never leave the shore. */
+export function strokeBoard(s: SupState, pose: SupPose): boolean {
+  if (!canPaddle(pose)) return false;
+  return strokeSup(s, pose === 'sit' ? 0.8 : 1.05);
+}
+
+const SEA_U = (() => { const l = Math.hypot(SEA_DIR.x, SEA_DIR.z); return { x: SEA_DIR.x / l, z: SEA_DIR.z / l }; })();
+/** board's right-hand side on the sand (local +x after the resting yaw) */
+const RIGHT_U = { x: Math.cos(SUP_YAW), z: -Math.sin(SUP_YAW) };
+
+/** terrain heights under the resting board's footprint (nose towards the sea) */
+function footprint(heightAt: (x: number, z: number) => number, cx: number, cz: number) {
+  const pts: { u: number; v: number; h: number }[] = [];
+  for (const u of [-1.45, -0.72, 0, 0.72, 1.45]) {
+    for (const v of [-0.34, 0, 0.34]) {
+      pts.push({ u, v, h: heightAt(cx + SEA_U.x * u + RIGHT_U.x * v, cz + SEA_U.z * u + RIGHT_U.z * v) });
+    }
+  }
+  return pts;
+}
+
+/**
+ * How a board rests on the sand at (x, z): pitched and rolled with the beach
+ * slope fitted under its footprint, hull bottom just on the surface. Flat on
+ * Guidi's steep shore the uphill half of the board was buried in the sand and
+ * the nose hung over the water.
+ */
+export function restPose(heightAt: (x: number, z: number) => number, x: number, z: number):
+  { y: number; pitch: number; roll: number; minH: number } {
+  const pts = footprint(heightAt, x, z);
+  const mean = (f: (p: typeof pts[number]) => boolean) => {
+    const sel = pts.filter(f);
+    return sel.reduce((s, p) => s + p.h, 0) / sel.length;
+  };
+  const c = mean(() => true);
+  const a = (mean((p) => p.u === 1.45) - mean((p) => p.u === -1.45)) / 2.9;   // slope towards the sea
+  const b = (mean((p) => p.v === 0.34) - mean((p) => p.v === -0.34)) / 0.68; // slope to the right
+  const maxResidual = Math.max(...pts.map((p) => p.h - (c + a * p.u + b * p.v)));
+  const lift = Math.max(0, Math.min(0.1, maxResidual - 0.015));
+  return {
+    // hull bottom sits ~0.025 under the group origin; a centimetre of sand
+    // contact, plus lift so a bump under one corner does not bury it
+    y: c + 0.035 + lift,
+    pitch: Math.atan(a),
+    roll: Math.atan(b),
+    minH: Math.min(...pts.map((p) => p.h)),
+  };
+}
+
+/** a dry resting spot near (x, z): walk inland until the whole board footprint
+ * is on dry sand (nose included), not just its centre above the waterline */
+export function findShoreSpot(heightAt: (x: number, z: number) => number, x: number, z: number):
+  { x: number; z: number } {
+  for (let d = -8; d <= 40; d += 0.5) {
+    const px = x - SEA_U.x * d, pz = z - SEA_U.z * d;
+    const pose = restPose(heightAt, px, pz);
+    if (pose.minH > 0.04 && heightAt(px, pz) < 2.8 && Math.abs(pose.pitch) < 0.38) return { x: px, z: pz };
+  }
+  return { x, z };
+}
+
+/** where the board floats when launched: seaward until the whole board —
+ * tail and fin included — is in water deep enough to paddle away */
+export function findLaunchSpot(home: { x: number; z: number },
+  heightAt: (x: number, z: number) => number, seaAt: (x: number, z: number) => number):
+  { x: number; z: number } {
+  const depth = (x: number, z: number) => seaAt(x, z) - heightAt(x, z);
+  for (let d = 0; d <= 64; d += 1) {
+    const px = home.x + SEA_U.x * d, pz = home.z + SEA_U.z * d;
+    if (depth(px, pz) >= 0.42
+      && depth(px - SEA_U.x * 1.45, pz - SEA_U.z * 1.45) >= 0.22
+      && depth(px + SEA_U.x * 1.45, pz + SEA_U.z * 1.45) >= 0.22) return { x: px, z: pz };
+  }
+  return { x: home.x + SEA_U.x * 18, z: home.z + SEA_U.z * 18 };
+}
+
 /**
  * Physics step. turn: -1 right, +1 left (yaw grows to the left, as elsewhere).
  * groundAt/seaAt give the sea floor and surface; the board stops where the
@@ -381,23 +459,12 @@ export class SupGuidi {
     this.lieBtn.style.background = this.pose === 'lie' ? 'rgba(14,110,140,.9)' : 'rgba(8,42,56,.68)';
   }
 
-  /** a dry resting spot near (x, z): walk inland until the sand is above the waterline */
   private shoreSpot(x: number, z: number): { x: number; z: number } {
-    for (let d = -6; d <= 34; d += 1) {
-      const px = x - SEA_DIR.x * d, pz = z - SEA_DIR.z * d;
-      const h = this.d.heightAt(px, pz);
-      if (h > 0.22 && h < 3.2) return { x: px, z: pz };
-    }
-    return { x, z };
+    return findShoreSpot((px, pz) => this.d.heightAt(px, pz), x, z);
   }
 
-  /** where the board floats when launched: seaward until the water is deep enough */
   private launchSpot(b: Board): { x: number; z: number } {
-    for (let d = 0; d <= 48; d += 1) {
-      const px = b.home.x + SEA_DIR.x * d, pz = b.home.z + SEA_DIR.z * d;
-      if (this.d.seaAt(px, pz) - this.d.heightAt(px, pz) >= 0.38) return { x: px, z: pz };
-    }
-    return { x: b.home.x + SEA_DIR.x * 14, z: b.home.z + SEA_DIR.z * 14 };
+    return findLaunchSpot(b.home, (px, pz) => this.d.heightAt(px, pz), (px, pz) => this.d.seaAt(px, pz));
   }
 
   /** the nearest board to take or join (occupied boards are where they float) */
@@ -413,11 +480,12 @@ export class SupGuidi {
     return best;
   }
 
-  /** board resting on the sand, both paddles lying beside it */
+  /** board resting on the sand, pitched/rolled with the beach slope under it,
+   * both paddles lying beside it */
   private restBoard(b: Board) {
-    const y = Math.max(0.02, this.d.heightAt(b.home.x, b.home.z));
-    b.group.position.set(b.home.x, y + 0.03, b.home.z);
-    b.group.rotation.set(0, SUP_YAW, 0);
+    const pose = restPose((px, pz) => this.d.heightAt(px, pz), b.home.x, b.home.z);
+    b.group.position.set(b.home.x, pose.y, b.home.z);
+    b.group.rotation.set(pose.pitch, SUP_YAW, pose.roll, 'YXZ');
     b.paddles[0].position.set(0.62, DECK_Y + 0.05, 0.25);
     b.paddles[0].rotation.set(Math.PI / 2, 0, 0.12);
     b.paddles[1].position.set(-0.62, DECK_Y + 0.05, 0.25);
@@ -479,8 +547,7 @@ export class SupGuidi {
     me.phase = 0;
     me.side = (me.side === 1 ? -1 : 1) as 1 | -1;
     if (this.owner) {
-      b.state.phase = 0;                    // strokeSup's own gate, already checked per rider
-      strokeSup(b.state, this.pose === 'sit' ? 0.8 : 1.05);
+      strokeBoard(b.state, this.pose);
       this.sendState();
     } else {
       // the simulating rider applies the impulse when the stroke reaches them
@@ -533,8 +600,7 @@ export class SupGuidi {
       rider.phase = 0;
       rider.side = (rider.side === 1 ? -1 : 1) as 1 | -1;
       if (this.active === b && this.owner && canPaddle(rider.pose)) {
-        b.state.phase = 0;
-        strokeSup(b.state, rider.pose === 'sit' ? 0.8 : 1.05);
+        strokeBoard(b.state, rider.pose);
         this.sendState();
       }
       return;
