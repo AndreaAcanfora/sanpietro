@@ -390,7 +390,7 @@ export class MuseNpc {
       this.smg.update(dt);
       Object.assign(this.anim.combat, { gun: this.armed, aim: this.armed ? 1 : 0, pitch: this.recoilT > 0 ? (mitra ? 0.06 : 0.12) : 0, dead: this.brain.dead });
       this.anim.knock = this.brain.dead ? 0 : this.brain.knock.pose;
-      this.anim.car = this.brain.scooterPassenger ? { clip: 'scooter_ride', t: this.brain.speed > 0.5 ? 1 : 0.15 } : (this.brain.mode === 'passenger' && (this.brain.heliSeat || this.brain.speed < 0.5)) ? { clip: 'car_sit', t: 0.15 } : this.brain.seated && this.brain.vehicle !== 'boat'
+      this.anim.car = this.brain.scooterPassenger ? { clip: 'scooter_passenger', t: 0 } : (this.brain.mode === 'passenger' && (this.brain.heliSeat || this.brain.speed < 0.5)) ? { clip: 'car_sit', t: 0.15 } : this.brain.seated && this.brain.vehicle !== 'boat'
         ? { clip: this.brain.vehicle === 'scooter' ? 'scooter_ride' : 'car_sit', t: this.brain.speed > 0.5 ? 1 : 0.15 } : null;
       // hands on the steering wheel / handlebar grips, as the players' (players.ts)
       const rideModel = this.brain.seated && this.brain.vehicle !== 'boat' && this.brain.vehicle !== 'helicopter' ? this.rides.get(this.brain.vehicle!)?.model : undefined;

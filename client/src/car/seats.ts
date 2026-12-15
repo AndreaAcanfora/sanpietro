@@ -4,7 +4,7 @@ import type { CarSpec } from './physics';
  * Passengers: at most four people in a car, the driver and up to three passengers. Seat 0 is the driver's
  * (steal.ts); the passenger seats are 1 (front, beside the driver), 2 (rear left) and 3 (rear right). The
  * two-seater (`micro`, no rear bench in the model) takes only the front passenger: two people in all. A scooter or a
- * motorcycle carries its rider alone.
+ * motorcycle goes two-up: seat 1 is the back of the saddle, behind the rider, and that is all (two people).
  *
  * Pure (no three.js): the game works out where a passenger sits and whether they may board, the server
  * (server/src/index.ts) keeps the seats and is the one that assigns them, so two people cannot take the
@@ -16,10 +16,12 @@ export const MAX_OCCUPANTS = 4;
 /** a passenger seat: 1 front, 2 rear left, 3 rear right (0 is the driver's) */
 export type Seat = 1 | 2 | 3;
 export const PASSENGER_SEATS: Seat[] = [1, 2, 3];
-/** the two-wheelers (assets/src/bikes.py): no passengers */
-const ALONE = new Set(['scooter', 'moto']);
+/** the two-wheelers (assets/src/bikes.py): the rider and one passenger on the back of the saddle */
+const TWO_UP = new Set(['scooter', 'moto']);
+/** is this kind a two-wheeler (it goes two-up, seat 1 behind the rider)? */
+export const twoUp = (kind: string) => TWO_UP.has(kind);
 /** how many people a car of this kind carries, driver included */
-export const capacity = (kind: string) => (ALONE.has(kind) ? 1 : kind === 'micro' ? 2 : MAX_OCCUPANTS);
+export const capacity = (kind: string) => (TWO_UP.has(kind) || kind === 'micro' ? 2 : MAX_OCCUPANTS);
 /** the passenger seats a car of this kind has */
 export const passengerSeats = (kind: string): Seat[] => PASSENGER_SEATS.filter((s) => s < capacity(kind));
 /** slow enough to get in or out as a passenger (m/s, as for the driver in drive.ts) */
@@ -41,9 +43,13 @@ export function cleanRide(r: unknown): RidePose | undefined {
  * The hip point of a passenger seat in the car's frame, from the driver's (`spec.seat`): the front passenger
  * mirrored across the middle, the rear bench 69 cm behind the front hips and 9 cm lower (the bench in
  * assets/src/drivable.py: its cushion centre is 69 cm behind the driver's hip, its top 9 cm below it).
+ * On a two-wheeler seat 1 is the back of the saddle: centred, 38 cm behind the rider's hips and 2 cm higher
+ * (the scooter's saddle, assets/src/bikes.py, runs z 0.08..0.70 with its top rising to the rear; the rider
+ * sits at z 0.20, so the passenger's hips at z 0.58 are on the wide part, clear of the grab rail at z 0.62+).
  */
 export function seatPoint(spec: CarSpec, seat: Seat): [number, number, number] {
   const [x, y, z] = spec.seat;
+  if (spec.bike) return [0, y + 0.02, z + 0.38];
   if (seat === 1) return [-x, y, z];
   return [seat === 2 ? x : -x, y - 0.09, z + 0.69];
 }
@@ -60,12 +66,15 @@ export function passengerEye(spec: CarSpec, seat: Seat): [number, number, number
 /** where a passenger stands on getting out, in the car's frame: beside their seat, clear of the bodywork */
 export function exitPoint(spec: CarSpec, seat: Seat): [number, number] {
   const p = seatPoint(spec, seat);
-  return [Math.sign(p[0]) * (spec.W / 2 + 0.55), p[2]];
+  // a two-wheeler's passenger gets off on its left, like the rider (the stand side, steal.ts)
+  return [(spec.bike ? -1 : Math.sign(p[0])) * (spec.W / 2 + 0.55), p[2]];
 }
 
 /** the sitting clip for a passenger seat (anims.ts): the right-hand seats use the passenger side's mirror
- * image from #116 (car_sit_r), the rear-left the driver's */
-export const passengerClip = (seat: Seat) => (seat === 2 ? 'car_sit' : 'car_sit_r');
+ * image from #116 (car_sit_r), the rear-left the driver's; on a two-wheeler the pillion clip of its style
+ * (scooter_passenger / moto_passenger: feet on the rear pegs, hands holding on) */
+export const passengerClip = (seat: Seat, spec?: CarSpec) =>
+  spec?.bike ? `${spec.ride === 'moto' ? 'moto' : 'scooter'}_passenger` : seat === 2 ? 'car_sit' : 'car_sit_r';
 
 /** why boarding was refused (the game says it in Italian, the server sends the word) */
 export type BoardRefusal = 'full' | 'moving' | 'far' | 'no-driver' | 'already' | 'driving' | 'dead';
@@ -74,7 +83,7 @@ export type BoardRefusal = 'full' | 'moving' | 'far' | 'no-driver' | 'already' |
  * May this player board that car as a passenger? The driver must be settled in the driver's seat (steal.ts
  * steps 5..7: hotwire, crank, drive) and
  * stopped, the player beside it and not already in a car, and a seat free: driver + passengers < capacity,
- * so the fifth person (the second, in the two-seater) is refused `full`.
+ * so the fifth person (the third, in the two-seater and on a two-wheeler) is refused `full`.
  */
 export function boardRefusal(o: {
   /** the driver's step in the car (steal.ts), undefined if nobody drives it */
@@ -116,7 +125,8 @@ export class SeatBook {
 
   /**
    * Give the player the first free passenger seat of the car (front first). False when they already hold a
-   * seat (anywhere) or the car has none free: the fifth person, and a second claim on a taken seat.
+   * seat (anywhere) or the car has none free: the fifth person (the third on a two-wheeler), and a second
+   * claim on a taken seat.
    */
   take(player: string, car: string, kind: string): Seat | undefined {
     if (this.of.has(player)) return undefined;

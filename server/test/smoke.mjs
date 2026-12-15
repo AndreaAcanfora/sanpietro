@@ -279,6 +279,29 @@ for (const r of riders) r.ws.close();
 await sleep(300);
 check('disconnect frees the seats', watcher.msgs.filter((m) => m.t === 'seats').pop()?.list?.length === 0);
 
+// two-up on a scooter: one passenger behind the rider (seat 1), the third person refused full
+v.ws.send(JSON.stringify({ t: 'pose', x: 3329, y: 3.8, z: -682.9, h: 0, s: 0, car: { ...inCar, id: 'scoot1', k: 'scooter', v: 0 } }));
+await sleep(200);
+const pillion = [];
+for (let i = 0; i < 2; i++) {
+  const r = await open(`pillion${i}`); pillion.push(r); await sleep(150);
+  r.ws.send(JSON.stringify({ t: 'pose', x: 3330, y: 2.1, z: -682.9, h: 0, s: 0 }));
+  await sleep(100);
+  r.ws.send(JSON.stringify({ t: 'seat', car: 'scoot1' }));
+  await sleep(200);
+}
+const packs = pillion.map((r) => r.msgs.filter((m) => m.t === 'seat').pop());
+check('scooter two-up: one passenger seated, the third person refused full',
+  packs[0]?.ok && packs[0].seat === 1 && packs[1]?.ok === false && packs[1]?.why === 'full', JSON.stringify(packs));
+check('scooter passenger told to everybody',
+  watcher.msgs.filter((m) => m.t === 'seats' && m.car === 'scoot1').pop()?.list?.length === 1);
+pillion[0].ws.close();
+await sleep(300);
+check('scooter passenger disconnect frees the saddle',
+  watcher.msgs.filter((m) => m.t === 'seats' && m.car === 'scoot1').pop()?.list?.length === 0);
+pillion[1].ws.close();
+await sleep(200);
+
 // private servers: their own island, anybody sets the time, emotes and peaceful travel in the pose
 const roomCode = 'ABCD2345';
 const ra = await open('room-a', undefined, roomCode);
