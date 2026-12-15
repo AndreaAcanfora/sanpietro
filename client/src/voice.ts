@@ -1,6 +1,6 @@
 import type { PoseMsg, Sync } from './sync';
 import { decodePose, encodePose } from './posewire';
-import { STUN as ICE_STUN } from './ice';
+import { STUN as ICE_STUN, hasRelay } from './ice';
 
 const VOLUME = 1;        // full volume by default, at any distance: the voice is global
 const STUN = ICE_STUN as RTCIceServer[];   // the public STUN pair (ice.ts), until the server's list arrives
@@ -25,6 +25,8 @@ interface Peer {
   /** signalling for this peer runs one message at a time, in arrival order */
   queue: Promise<void>;
   retries: number; told: boolean;
+  /** 'disconnected' is often a passing hiccup: wait before restarting ICE */
+  discTimer?: ReturnType<typeof setTimeout>;
 }
 
 /**
@@ -55,19 +57,59 @@ export class Voice {
   private peers = new Map<string, Peer>();
   private ice: RTCIceServer[] = STUN;
   private t = 0;
+  /** a toggle already waiting for the microphone prompt: a second press must not open a second stream */
+  private toggling?: Promise<void>;
+  /** our own microphone level, for the 🎤 bar and the "nobody can hear you" warning */
+  private analyser?: AnalyserNode;
+  private micSrc?: MediaStreamAudioSourceNode;
+  private level = 0;
+  private levelBuf?: Float32Array<ArrayBuffer>;
+  private levelBuf8?: Uint8Array<ArrayBuffer>;
+  private levelPeak = 0;
+  private enabledAt = 0;
+  private silenceWarned = false;
+  /** links that gave up: do not redial (and re-warn) in a loop */
+  private retryAfter = new Map<string, number>();
+  private iceTriedAt = 0;
 
   constructor(private sync: Sync) {
     sync.onRtc = (from, data) => { this.signal(from, data as Record<string, unknown>); };
     // listening is on by default: the AudioContext can only start inside a user gesture,
-    // so create/resume it on the first tap or key (entering the game is one)
-    const wake = () => { this.ctx ??= new AudioContext(); void this.ctx.resume().catch(() => { /* retried in update */ }); };
+    // so create/resume it on the first tap or key (entering the game is one), and retry any
+    // remote voice element the browser refused to autoplay (iOS)
+    const wake = () => {
+      this.ctx ??= new AudioContext();
+      void this.ctx.resume().catch(() => { /* retried in update */ });
+      for (const p of this.peers.values()) if (p.audio && !p.audio.muted) void p.audio.play().catch(() => { /* next tap */ });
+    };
     addEventListener('pointerdown', wake);
     addEventListener('keydown', wake);
     // STUN, plus the TURN relay when the server has one configured (sync.iceServers)
-    void this.sync.iceServers().then((ice) => { this.ice = ice; }).catch(() => { /* STUN only */ });
+    void this.refreshIce();
   }
 
-  async toggle() {
+  /**
+   * Ask the server for the ICE list again. A rate-limited answer is plain STUN (the server hands
+   * the relay out at most every 10 s per connection): never let that overwrite a relay list we
+   * already hold, or toggling the microphone right after joining would throw TURN away.
+   */
+  private async refreshIce() {
+    this.iceTriedAt = Date.now();
+    const ice = await this.sync.iceServers().catch(() => STUN);
+    if (!hasRelay(ice) && hasRelay(this.ice)) return;
+    this.ice = ice;
+    // links opened before the relay list arrived get it too (it applies to the next ICE restart)
+    for (const p of this.peers.values()) { try { p.pc.setConfiguration({ iceServers: ice }); } catch { /* closing */ } }
+  }
+
+  toggle(): Promise<void> {
+    // a second press while the permission prompt is up used to open a second stream and leak
+    // the first one (microphone left live after switching off)
+    this.toggling ??= this.toggleOnce().finally(() => { this.toggling = undefined; });
+    return this.toggling;
+  }
+
+  private async toggleOnce() {
     if (this.enabled) { this.stop(); this.onMessage?.('Microfono spento'); return; }
     if (!navigator.mediaDevices?.getUserMedia) { this.onMessage?.('Il microfono funziona solo sulla pagina https del gioco'); return; }
     // create and resume the AudioContext inside the tap itself, before any await: on iOS a
@@ -77,15 +119,42 @@ export class Voice {
     void this.ctx.resume().catch(() => { /* retried below and on every track */ });
     try {
       this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-    } catch {
-      this.onMessage?.('Microfono non consentito: abilitalo nelle impostazioni del browser'); return;
+    } catch (e) {
+      const name = (e as { name?: string })?.name;
+      this.onMessage?.(name === 'NotFoundError' || name === 'OverconstrainedError'
+        ? '🎤 Nessun microfono trovato su questo dispositivo'
+        : '🎤 Microfono non consentito: abilitalo nelle impostazioni del browser');
+      return;
     }
     await this.ctx.resume().catch(() => { /* update() keeps trying while enabled */ });
     // STUN, plus the TURN relay when the server has one configured (sync.iceServers)
-    this.ice = await this.sync.iceServers().catch(() => STUN);
+    await this.refreshIce();
     this.enabled = true;
-    // links already open for listening start carrying our voice too, no renegotiation
+    this.enabledAt = Date.now();
+    this.levelPeak = 0;
+    this.silenceWarned = false;
+    this.retryAfter.clear();   // speaking again is a fresh start for links that had given up
     const track = this.stream.getAudioTracks()[0];
+    if (track) {
+      // a device unplugged or blocked by the system must not leave us "speaking" to nobody
+      track.onended = () => {
+        if (!this.enabled) return;
+        this.stop();
+        this.onMessage?.('🎤 Microfono scollegato o bloccato: premi T per riprovare');
+      };
+      track.onmute = () => { if (this.enabled) this.onMessage?.('🎤 Il microfono risulta silenziato dal sistema o dal dispositivo'); };
+    }
+    // our own level, so the player can see the microphone hears them (the 🎤 bar in main.ts)
+    try {
+      this.micSrc = this.ctx.createMediaStreamSource(this.stream);
+      this.analyser = this.ctx.createAnalyser();
+      this.analyser.fftSize = 2048;
+      this.micSrc.connect(this.analyser);
+    } catch { this.analyser = undefined; }
+    // links already open for listening start carrying our voice too, no renegotiation:
+    // every transceiver is negotiated sendrecv from the start (see peer()), so this works
+    // even for whoever enabled the microphone second -- the one-way-audio bug was a sender
+    // stuck on a recvonly transceiver, where replaceTrack silently sends nothing
     for (const peer of this.peers.values()) void peer.sender?.replaceTrack(track).catch(() => { /* closing */ });
     this.onMessage?.('Microfono acceso: ti sentono tutti i giocatori online');
     // the audio goes player to player when it can (the other player's browser sees our network
@@ -93,12 +162,38 @@ export class Voice {
     this.onMessage?.('La voce passa direttamente tra i giocatori quando la rete lo permette: chi ti sente può vedere il tuo indirizzo IP');
   }
 
+  /** how loud our microphone is right now (0..1), for the 🎤 bar; 0 when off */
+  micLevel(): number {
+    if (!this.enabled || !this.analyser) { this.level = 0; return 0; }
+    const a = this.analyser;
+    let sum = 0;
+    if (typeof a.getFloatTimeDomainData === 'function') {
+      const buf = this.levelBuf ??= new Float32Array(a.fftSize);
+      a.getFloatTimeDomainData(buf);
+      for (const v of buf) sum += v * v;
+      this.level = Math.sqrt(sum / buf.length);
+    } else {
+      const buf = this.levelBuf8 ??= new Uint8Array(a.fftSize);
+      a.getByteTimeDomainData(buf);
+      for (const v of buf) { const x = (v - 128) / 128; sum += x * x; }
+      this.level = Math.sqrt(sum / buf.length);
+    }
+    this.levelPeak = Math.max(this.levelPeak, this.level);
+    return this.level;
+  }
+
   /** links and their state (debugging, tests) */
   stats() {
-    return [...this.peers].map(([id, p]) => ({
-      id, state: p.pc.connectionState, ice: p.pc.iceConnectionState,
-      audio: !!p.src || !!p.audio, poses: p.dc?.readyState ?? 'none', ctx: this.ctx?.state,
-    }));
+    return [...this.peers].map(([id, p]) => {
+      const tr = p.pc.getTransceivers().find((t) => t.receiver.track.kind === 'audio');
+      return {
+        id, state: p.pc.connectionState, ice: p.pc.iceConnectionState,
+        audio: !!p.src || !!p.audio, poses: p.dc?.readyState ?? 'none', ctx: this.ctx?.state,
+        direction: tr?.direction, currentDirection: tr?.currentDirection,
+        senderTrack: !!p.sender?.track, mic: this.enabled, micLevel: +this.level.toFixed(3),
+        relay: hasRelay(this.ice),
+      };
+    });
   }
 
   /** our pose to the players we talk with, straight (also sent to the server as usual) */
@@ -122,8 +217,11 @@ export class Voice {
   private stop() {
     // microphone off: we stop speaking, but keep listening to everybody
     this.enabled = false;
+    this.level = 0;
+    this.micSrc?.disconnect(); this.analyser?.disconnect();
+    this.micSrc = undefined; this.analyser = undefined;
     for (const peer of this.peers.values()) void peer.sender?.replaceTrack(null).catch(() => { /* closing */ });
-    this.stream?.getTracks().forEach((t) => t.stop());
+    this.stream?.getTracks().forEach((t) => { t.onended = null; t.onmute = null; t.stop(); });
     this.stream = undefined;
   }
 
@@ -135,10 +233,23 @@ export class Voice {
     this.t -= dt;
     if (this.t > 0) return;
     this.t = 0.5;
+    // the relay list may not have arrived yet (the first ask can precede the connection):
+    // ask again now and then while we only hold STUN, well inside the server's rate limits
+    if (!hasRelay(this.ice) && this.sync.connected && Date.now() - this.iceTriedAt > 20000) void this.refreshIce();
+    // speaking into a dead microphone (wrong device, hardware mute) looks exactly like the
+    // other side not hearing: say so once, with the bar as the thing to watch
+    if (this.enabled && !this.silenceWarned) {
+      this.micLevel();
+      if (Date.now() - this.enabledAt > 8000 && this.levelPeak < 0.008) {
+        this.silenceWarned = true;
+        this.onMessage?.('🎤 Non sento il tuo microfono: se stai parlando e la barra 🎤 non si muove, controlla il microfono selezionato e il tasto mute del dispositivo');
+      }
+    }
+    if (!this.sync.id) return;
     for (const p of this.sync.players.values()) {
       const peer = this.peers.get(p.id);
       const want = !!p.v || this.enabled;
-      if (want && !peer && this.sync.id < p.id) void this.call(p.id);
+      if (want && !peer && this.sync.id < p.id && Date.now() > (this.retryAfter.get(p.id) ?? 0)) void this.call(p.id);
       else if (peer && !want) this.close(p.id, true);
     }
     for (const id of [...this.peers.keys()]) if (!this.sync.players.has(id)) this.close(id, false);
@@ -150,22 +261,33 @@ export class Voice {
     const pc = new RTCPeerConnection({ iceServers: this.ice });
     const peer: Peer = { pc, pendingIce: [], queue: Promise.resolve(), retries: 0, told: false };
     this.peers.set(id, peer);
-    // one audio transceiver either way: our microphone track when speaking, receive-only
-    // when just listening (the sender is kept, so toggling the mic is a replaceTrack)
+    // One audio transceiver, negotiated sendrecv from the start even while just listening.
+    // It used to be recvonly until the microphone went on, and replaceTrack on a recvonly
+    // transceiver sends nothing: whoever enabled the microphone second was never heard
+    // (Andrea heard his friend, his friend did not hear him). With sendrecv negotiated up
+    // front, toggling the microphone is a plain replaceTrack in both orders.
     const track = this.stream?.getAudioTracks()[0];
     // answering an offer: the transceiver comes from the offer itself (set in signal()),
     // adding one here first would leave an extra m-line in the answer
     if (!answering) peer.sender = track ? pc.addTrack(track, this.stream!)
-      : pc.addTransceiver('audio', { direction: 'recvonly' }).sender;
+      : pc.addTransceiver('audio', { direction: 'sendrecv' }).sender;
     pc.onicecandidate = (e) => { if (e.candidate) this.sync.rtc(id, { ice: e.candidate.toJSON() }); };
     pc.ontrack = (e) => this.listen(peer, e.streams[0] ?? new MediaStream([e.track]));
     pc.ondatachannel = (e) => { if (e.channel.label === 'pose') this.poses(id, peer, e.channel); };
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'connected') {
         peer.retries = 0;
+        if (peer.discTimer) { clearTimeout(peer.discTimer); peer.discTimer = undefined; }
         if (!peer.told) { peer.told = true; this.onMessage?.(`🎤 Voce collegata con ${this.name(id)}`); }
-      } else if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') {
+      } else if (pc.connectionState === 'failed') {
         this.retry(id, peer);
+      } else if (pc.connectionState === 'disconnected' && !peer.discTimer) {
+        // a passing hiccup (Wi-Fi roam, tab busy) usually heals itself: restarting ICE at
+        // once turned a one-second gap into a dropped link
+        peer.discTimer = setTimeout(() => {
+          peer.discTimer = undefined;
+          if (pc.connectionState === 'disconnected' || pc.connectionState === 'failed') this.retry(id, peer);
+        }, 5000);
       }
     };
     return peer;
@@ -178,6 +300,7 @@ export class Voice {
     if (this.sync.id > id) return;                    // the other side is the caller: it retries
     if (peer.retries >= 2) {
       this.onMessage?.(`🎤 Collegamento voce con ${this.name(id)} non riuscito: le due reti bloccano il collegamento diretto`);
+      this.retryAfter.set(id, Date.now() + 30000);   // update() would redial at once, in a loop
       this.close(id, true);
       return;
     }
@@ -194,9 +317,14 @@ export class Voice {
 
   private async call(id: string) {
     const peer = this.peer(id), pc = peer.pc;
-    this.poses(id, peer, pc.createDataChannel('pose', { ordered: false, maxRetransmits: 0 }));
-    await pc.setLocalDescription(await pc.createOffer());
-    this.sync.rtc(id, { sdp: pc.localDescription!.toJSON() });
+    try {
+      this.poses(id, peer, pc.createDataChannel('pose', { ordered: false, maxRetransmits: 0 }));
+      await pc.setLocalDescription(await pc.createOffer());
+      this.sync.rtc(id, { sdp: pc.localDescription!.toJSON() });
+    } catch (e) {
+      console.warn('voice', e);
+      this.close(id, false);
+    }
   }
 
   private signal(from: string, d: Record<string, unknown>) {
@@ -224,13 +352,14 @@ export class Voice {
       if (sdp) {
         await peer.pc.setRemoteDescription(sdp);
         if (sdp.type === 'offer') {
-          // speak on the offered transceiver when our microphone is on, listen-only when off
+          // Always answer sendrecv, microphone on or off: answering recvonly while listening
+          // negotiated a one-way link, and enabling the microphone later could not send on it
+          // (replaceTrack does not renegotiate). The sender carries the track only while we speak.
           const tr = peer.pc.getTransceivers().find((t) => t.receiver.track.kind === 'audio');
           if (tr) {
             peer.sender = tr.sender;
-            const track = this.stream?.getAudioTracks()[0];
-            tr.direction = track ? 'sendrecv' : 'recvonly';
-            if (track) await tr.sender.replaceTrack(track).catch(() => { /* closing */ });
+            tr.direction = 'sendrecv';
+            await tr.sender.replaceTrack(this.stream?.getAudioTracks()[0] ?? null).catch(() => { /* closing */ });
           }
         }
         for (const ice of peer.pendingIce.splice(0)) await peer.pc.addIceCandidate(ice).catch(() => { /* stale */ });
@@ -247,7 +376,14 @@ export class Voice {
 
   /** play a remote voice at full volume, wherever they are on the island */
   private listen(p: Peer, stream: MediaStream) {
-    if (p.src || p.audio) return;
+    if (p.src || p.audio) {
+      // a renegotiated link can hand us a fresh stream: point the element at it (iOS path)
+      if (p.audio && !p.src && p.audio.srcObject !== stream) {
+        p.audio.srcObject = stream;
+        void p.audio.play().catch(() => { /* next tap retries, see wake */ });
+      }
+      return;
+    }
     this.ctx ??= new AudioContext();
     void this.ctx.resume().catch(() => { /* update() keeps trying */ });
     p.audio = new Audio();
@@ -272,6 +408,7 @@ export class Voice {
     const p = this.peers.get(id);
     if (!p) return;
     if (tell) this.sync.rtc(id, { bye: 1 });
+    if (p.discTimer) clearTimeout(p.discTimer);
     p.src?.disconnect(); p.gain?.disconnect();
     if (p.audio) { p.audio.pause(); p.audio.srcObject = null; }
     if (p.dc) p.dc.onmessage = null;
