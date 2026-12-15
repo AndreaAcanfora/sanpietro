@@ -9,10 +9,10 @@ describe('the fleet loads the rare classes last', () => {
     expect(byRarity([], 20)).toEqual([[], []]);
   });
 
-  it('in the parking file: the rally hatch and the mid-engined car are rare, the town\'s cars are not', () => {
+  it('in the parking file: the rally hatch, the mid-engined car and the coupé are rare, the town\'s cars are not', () => {
     const doc = JSON.parse(readFileSync(new URL('../../pipeline/overrides/parking.json', import.meta.url), 'utf8')) as { cars: { kind: string }[] };
     const [common, rare] = byRarity(doc.cars, Fleet.RARE);
-    expect(rare.sort()).toEqual(['rally', 'supercar']);
+    expect(rare.sort()).toEqual(['rally', 'sportiva', 'supercar']);
     for (const k of ['tonda', 'squadrata', 'utilitaria', 'classica', 'fuoristrada', 'crossover', 'scooter']) expect(common).toContain(k);
   });
 });
