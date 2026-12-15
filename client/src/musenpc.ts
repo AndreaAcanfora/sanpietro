@@ -1,5 +1,6 @@
 import { pickSpawn, SPAWNS } from './combat';
 import { Knockdown, runOverDamage } from './runover';
+import type { NpcBrainFields } from './npclog';
 
 /**
  * Muse NPC brain (free, no API): Italian chat commands + autonomous wandering.
@@ -448,6 +449,18 @@ export class MuseBrain {
   }
   /** seated on/in the vehicle right now (the body is drawn on it, npc.ts) */
   get seated() { return this.tripPhase === 'mount' || this.tripPhase === 'ride' || this.tripPhase === 'dismount'; }
+  /** what the route/activity monitor records of her (npclog.ts): her own state
+   * only, never who she is hunting or following */
+  monitorFields(): NpcBrainFields {
+    return {
+      x: this.x, z: this.z, heading: this.heading, speed: this.speed, mode: this.mode,
+      emote: this.emote, hp: this.hp, dead: this.dead, knock: this.knock.active,
+      fly: this.fly, alt: this.alt, vehicle: this.vehicle, tripPhase: this.tripPhase,
+      bar: this.bar?.id ?? null, barPhase: this.barPhase, barSeat: this.barSeat,
+      barPartner: this.barPartner || null,
+      target: this.target ? { ...this.target } : null, wp: this.wp,
+    };
+  }
   get sitting() { return this.barPhase === 'sit' || this.barPhase === 'settle'; }
   /** go and sit at this venue's fixed table, on this fixed chair, with her partner opposite */
   startBar(bar: NpcBar, seat: number, partner = '', sitFor = 55) {

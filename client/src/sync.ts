@@ -9,6 +9,7 @@ import { cleanBoards, type Boards } from './racenet';
 import { cleanHeli, type HeliShared } from './helisave';
 import { cleanSupPose, type SupPoseInfo } from './supsave';
 import { cleanRunOver } from './runover';
+import type { NpcSample } from './npclog';
 
 /** what a player shows to the others: feet position, heading, speed (animation), flying, carried object, voice on,
  * character picked (c), what they are doing (m: 0 ground, 1 air, 2 swimming, 3 under water), the pistol aimed
@@ -346,6 +347,12 @@ export class Sync {
    * relays the shot with its weapon so the others hear the mitra, not a pistol */
   npcShot(o: V3, e: V3, npc = 'lisanna', weapon: WeaponId = 'pistol') {
     if (this.connected) this.ws!.send(JSON.stringify({ t: 'npc-shot', npc, o, e, part: 'body', w: weapon }));
+  }
+  /** a route/activity sample of the four companions (npclog.ts), every 2 s: the
+   * server keeps one reporter's stream per island, so most of these are dropped
+   * there; nothing about the player is in them */
+  npcLog(samples: NpcSample[]) {
+    if (this.connected) this.ws!.send(JSON.stringify({ t: 'npc-log', samples }));
   }
   /** dead long enough: be born again (the server picks where) */
   respawn() { if (this.connected) this.ws!.send(JSON.stringify({ t: 'respawn' })); }

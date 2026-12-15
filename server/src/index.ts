@@ -80,6 +80,14 @@
  *                                POST /admin/muse-reply { id?, text, cmd?, place?, npc? } answers in
  *                                game chat; POST /admin/muse-command { cmd?, place?, text?, npc? }
  *                                commands Lisanna/Valeria/Elena/Sara directly (admin token, MCP).
+ *                                NPC telemetry (client/src/npclog.ts): client { t:'npc-log', samples } every 2 s, a
+ *                                route/activity sample of the four companions only (no player data). Every client
+ *                                simulates them locally, so one reporter per island holds a lease (renewed by
+ *                                reporting, lost after NPC_LOG_LEASE_MS silent) and the others' samples are dropped:
+ *                                one clean stream, not N diverging copies. Kept in table npc_samples, one row per
+ *                                batch, capped at NPC_LOG_KEEP batches (the oldest go). GET /admin/npc-samples
+ *                                ?since=<batch id>&limit= exports them as JSONL, one sample per line, for
+ *                                scripts/npc_monitor.mjs fetch/analyze (admin token).
  * POST /bug-report               { text, x, z, yaw, hours, name, ua, screen, shot } (roadmap 13): stored in
  *                                table bug_reports; GET /admin/bug-reports lists them (admin token), and
  *                                scripts/fetch_bug_reports.mjs downloads them into a bug-reports/ folder.
@@ -103,6 +111,7 @@ import { applyHit, canRespawn, canShoot, cleanWeapon, newFighter, pickSpawn, reg
 import { cleanCar, cleanLeft, type CarPose, type LeftCar } from '../../client/src/car/steal';
 import { blastDamage, cleanDamage, encodeDamage, mergeDamage } from '../../client/src/car/damage';
 import { applyRunOver, cleanRunOver } from '../../client/src/runover';
+import { cleanNpcSamples } from '../../client/src/npclog';
 import { boardRefusal, SeatBook, type RidePose } from '../../client/src/car/seats';
 import { decodePose, encodePose, POSE, type WirePose } from '../../client/src/posewire';
 import { cleanBoat, type LeftBoat } from '../../client/src/boatsave';
@@ -144,6 +153,9 @@ const SESSIONS = 20;      // devices signed in at once per account (the oldest s
 const LAP_MS = 15_000;    // a race time at most this often per connection
 const BOARDS_MS = 3000;   // the leaderboards asked at most this often per connection
 const RALLY_MS = 400;     // group race messages at most this often per connection
+const NPC_LOG_MS = 1500;  // an NPC telemetry batch at most this often per connection (the game sends every 2 s)
+const NPC_LOG_LEASE_MS = 10_000; // the island's one NPC reporter keeps the lease by reporting; silent this long, another takes it
+const NPC_LOG_KEEP = 150_000;    // batches kept (one row = the four companions): ~3.5 days of one stream, then the oldest go
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET,POST,PUT,OPTIONS',
   'Access-Control-Allow-Headers': 'Authorization, Content-Type' };
 const reply = (body: unknown, status = 200) => Response.json(body, { status, headers: cors });
@@ -175,7 +187,7 @@ interface Att {
   /** hash of the network address (never stored in clear) */
   ip: string; poseAt?: number; carAt?: number; glassAt?: number; boatAt?: number; heliAt?: number; supAt?: number; iceAt?: number; lapAt?: number; boardsAt?: number; rallyAt?: number;
   /** the health last told to everybody (regeneration is told when its whole number changes) */
-  hpSent?: number; npcShotAt?: number; boomAt?: number; runOverAt?: number;
+  hpSent?: number; npcShotAt?: number; boomAt?: number; runOverAt?: number; npcLogAt?: number;
   /** the game reads poses in binary (client/src/posewire.ts); older games only JSON */
   bin?: boolean;
   /** the shoot-out: health, deaths, birth (client/src/combat.ts) */
@@ -257,6 +269,8 @@ export class Island extends DurableObject<Env> {
   /** the voice chat's TURN credentials, minted from the key and shared while they last (client/src/ice.ts) */
   private turn?: TurnMinter;
   private keys?: KeyLookup;
+  /** the connection whose NPC telemetry is kept (npclog.ts), and when it last reported */
+  private npcReporter?: { id: string; at: number };
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -270,6 +284,8 @@ export class Island extends DurableObject<Env> {
       ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS bug_reports (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, ip TEXT, report TEXT)`);
       ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS muse_inbox (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, ip TEXT, name TEXT, text TEXT, x REAL, z REAL, replied INTEGER DEFAULT 0)`);
       // each player's best time of each race (who: the device, or the connection for a game without one)
+      // NPC route/activity telemetry (npclog.ts): one row per 2 s batch of the four companions, nothing about players
+      ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS npc_samples (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, room TEXT, samples TEXT)`);
       ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS race_times (race TEXT, who TEXT, name TEXT, time REAL, ts INTEGER, PRIMARY KEY (race, who))`);
       const cols = [...ctx.storage.sql.exec<{ name: string }>(`PRAGMA table_info(ops)`)].map((c) => c.name);
       if (!cols.includes('ip')) ctx.storage.sql.exec(`ALTER TABLE ops ADD COLUMN ip TEXT`);
@@ -459,6 +475,22 @@ export class Island extends DurableObject<Env> {
           place: typeof r?.place === 'string' ? clip(r.place, 40) : undefined });
         return reply({ ok: true, npc, online: this.ctx.getWebSockets().filter((w) => w.readyState === WebSocket.OPEN).length });
       }
+      if (url.pathname === '/admin/npc-samples') {
+        // the NPC telemetry as JSONL, one sample per line in the monitor script's shape:
+        // t in seconds from the first batch exported, iso its wall time, batch its row id
+        const limit = Math.min(Math.max(Number(url.searchParams.get('limit') ?? 5000) || 5000, 1), 20000);
+        const since = Math.max(Number(url.searchParams.get('since') ?? 0) || 0, 0);
+        const rows = [...this.ctx.storage.sql.exec<{ id: number; ts: number; room: string | null; samples: string }>(
+          'SELECT id, ts, room, samples FROM npc_samples WHERE id > ? ORDER BY id ASC LIMIT ?', since, limit)];
+        const t0 = rows[0]?.ts ?? 0;
+        const lines: string[] = [];
+        for (const r of rows)
+          for (const sample of JSON.parse(r.samples) as Record<string, unknown>[])
+            lines.push(JSON.stringify({ t: +((r.ts - t0) / 1000).toFixed(1), iso: new Date(r.ts).toISOString(),
+              batch: r.id, room: r.room ?? undefined, ...sample }));
+        return new Response(lines.length ? lines.join('\n') + '\n' : '',
+          { headers: { ...cors, 'Content-Type': 'application/x-ndjson' } });
+      }
       if (url.pathname === '/admin/log') {
         const limit = Math.min(Number(url.searchParams.get('limit') ?? 200), 5000);
         const rows = [...this.ctx.storage.sql.exec('SELECT id, ts, name, ip, op FROM ops ORDER BY id DESC LIMIT ?', limit)];
@@ -645,6 +677,22 @@ export class Island extends DurableObject<Env> {
       this.broadcast({ t: 'shot', id: npcId, o: m.o, e: m.e, hit: true, w: cleanWeapon(m.w) }, ws);
       this.broadcast({ t: 'hp', id: att.id, hp: att.f.hp, by: npcId, part: m.part ?? 'body' });
       if (r.killed) { this.freeSeat(ws, att); this.broadcast({ t: 'kill', id: att.id, by: npcId, part: m.part ?? 'body' }); }
+      return;
+    }
+    if (msg.t === 'npc-log') {                    // NPC route/activity telemetry (npclog.ts): the four
+      // companions only, cleaned field by field; one reporter per island (see the header)
+      const now = Date.now();
+      if (!att.joined || now - (att.npcLogAt ?? 0) < NPC_LOG_MS) return;
+      att.npcLogAt = now; ws.serializeAttachment(att);
+      if (this.npcReporter && this.npcReporter.id !== att.id && now - this.npcReporter.at < NPC_LOG_LEASE_MS) return;
+      const samples = cleanNpcSamples((msg as { samples?: unknown }).samples);
+      if (!samples) return;
+      this.npcReporter = { id: att.id, at: now };
+      const sql = this.ctx.storage.sql;
+      sql.exec('INSERT INTO npc_samples (ts, room, samples) VALUES (?, ?, ?)', now, att.room ?? null, JSON.stringify(samples));
+      // retention: prune in chunks now and then, not on every batch
+      if (Math.random() < 0.01)
+        sql.exec('DELETE FROM npc_samples WHERE id <= (SELECT MAX(id) FROM npc_samples) - ?', NPC_LOG_KEEP);
       return;
     }
     if (msg.t === 'respawn') {                      // dead long enough: born again where nobody is waiting
