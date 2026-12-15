@@ -4,18 +4,16 @@ import { Animator } from '../anims';
 import { characterById, characterUrl, loadTemplate } from '../characters';
 import { Mode } from '../player';
 import { nameSprite } from '../players';
-import { Allies, ALLY, type AllyKind } from './allies';
 import { bake, type Baked } from './body';
 import { Scenery } from './scenery';
 import { HordeAudio } from './sound';
-import { escortAfter, escortHorde, escortReward, Girl, openNear } from './escort';
 import { HordeView } from './render';
 import {
   cellOf, flowField, Horde, INF, makeGrid, MAX_ALIVE, MAX_PLANKS, POINTS, REPAIR_REACH, REPAIR_TIME, RUN,
   spawnGap, speedFor, WALK, waveHp, waveSize, Z, type Barricade, type Grid,
 } from './sim';
 import { ITEMS, itemName, priceOf, refusal, type Item, type ShopState } from './shop';
-import { barricades, bounds, CHURCH, FERRY, inside, MARGIN, POLICE, PORT_SHARE, PORT_X, spawns, ZONE } from './zone';
+import { barricades, bounds, inside, MARGIN, POLICE, PORT_SHARE, PORT_X, spawns, ZONE } from './zone';
 
 /**
  * The zombie horde (a game mode for one player, after Call of Duty's zombies but not a copy): Agente Sanna, the
@@ -23,9 +21,9 @@ import { barricades, bounds, CHURCH, FERRY, inside, MARGIN, POLICE, PORT_SHARE, 
  * 4 alberi are closed by barricades (zone.ts); wave after wave the dead come up the streets, more of them, tougher,
  * then running, tear the planks off and come for you. You shoot them for points (sim.ts POINTS), and hold E (or 🔨)
  * at a barricade to put its planks back. Die, or leave the zone, and it is over: the wave you reached is kept as
- * your record. The points are the money of the shop (U, or 🛒): first the submachine gun, then the allies who fight
- * beside you (allies.ts), up to Faris and Danilo themselves. Every fifth wave is an escort instead (escort.ts): a girl
- * waits at San Carlo and has to reach the ferry alive, with the dead coming all the way.
+ * your record. The points are the money of the shop (U, or 🛒), which sells the submachine gun. No NPCs in the
+ * mission (Andrea): no allies to buy, no escort, and Sanna himself is gone once the horde starts; main.ts also
+ * empties the town of its people and locks free-fly and peaceful mode while it lasts (rules.ts).
  *
  * Built to keep the frame rate with 150 zombies (sim.ts, body.ts, render.ts): one draw call per kind of body,
  * the way to the player worked out once for the whole horde, the far ones thinking every third frame.
@@ -47,12 +45,13 @@ export interface ZombieDeps {
   /** main.ts: the pause card stays away while the panel is open; closing back into the game locks the pointer */
   onPanelChange?: (open: boolean, backToGame?: boolean) => void;
   canTalk?: () => boolean;
+  /** main.ts: the mission started (true) or is over (false): empty the town, lock fly/peaceful (rules.ts) */
+  onActiveChange?: (active: boolean) => void;
   /** phones: lighter bodies */
   lite: boolean;
 }
 
-const at = (g: Girl) => ({ x: g.x, z: g.z });
-type Phase = 'off' | 'loading' | 'break' | 'wave' | 'escort' | 'over';
+type Phase = 'off' | 'loading' | 'break' | 'wave' | 'over';
 const RECORD_KEY = 'sanpietro-zombie-record';
 const BREAK = 9;           // seconds between two waves
 const LEAVE = 6;           // seconds outside the zone before it counts as running away
@@ -88,18 +87,7 @@ export class ZombieMode {
   private ui: Record<string, HTMLElement> = {};
   private panelOpen = false;
   private shopOpen = false;
-  private allies?: Allies;
   private smg = false;
-  private called: AllyKind[] = [];
-  private girl?: Girl;
-  private girlBody = new THREE.Group();
-  private girlAnim?: Animator;
-  private girlLabel?: THREE.Sprite;
-  private girlHp = -1;
-  private beacon?: THREE.Mesh;
-  private escorts = 0;
-  /** the horde's prey besides the player: the allies, then the girl (sim.ts HordeWorld.others), one array kept */
-  private prey: { x: number; z: number; alive: boolean }[] = [];
   readonly sound = new HordeAudio();
   private scenery?: Scenery;
   /** 0 .. 1: how far the town has turned grim (main.ts darkens the light, the fog and the sky by it) */
@@ -114,7 +102,7 @@ export class ZombieMode {
     this.makeUi();
     addEventListener('keydown', (e) => {
       if (e.code === 'KeyE' && !e.repeat) {
-        if (this.phase === 'wave' || this.phase === 'break' || this.phase === 'escort') { if (this.repairable()) { this.repairHeld = true; e.stopImmediatePropagation(); } }
+        if (this.phase === 'wave' || this.phase === 'break') { if (this.repairable()) { this.repairHeld = true; e.stopImmediatePropagation(); } }
         else if (this.nearCop && !this.panelOpen && this.d.canTalk?.() !== false) { e.stopImmediatePropagation(); this.talk(); }
       }
       if (e.code === 'KeyU' && !e.repeat && this.active && this.phase !== 'loading' && this.d.canTalk?.() !== false || e.code === 'KeyU' && this.shopOpen) {
@@ -129,7 +117,7 @@ export class ZombieMode {
 
   get dialogOpen(): boolean { return this.panelOpen || this.shopOpen; }
   /** E is the policeman's (or the barricade's) here, not the editor's */
-  get ownsE(): boolean { return this.nearCop || this.phase === 'wave' || this.phase === 'break' || this.phase === 'escort'; }
+  get ownsE(): boolean { return this.nearCop || this.phase === 'wave' || this.phase === 'break'; }
   get active(): boolean { return this.phase !== 'off' && this.phase !== 'over'; }
 
   // ---------------------------------------------------------------------------------------------- the policeman
@@ -158,6 +146,7 @@ export class ZombieMode {
   private async start() {
     if (this.phase !== 'off' && this.phase !== 'over') return;
     this.phase = 'loading';
+    this.d.onActiveChange?.(true);   // from the click: no NPCs, no fly, no peaceful (rules.ts)
     this.sound.resume();                                // on the click that starts it: browsers allow audio then
     this.loading('Carloforte, il giorno dopo…', 0);
     try {
@@ -177,13 +166,12 @@ export class ZombieMode {
       console.warn('zombies', e);
       this.loading('', 1);
       this.phase = 'off';
+      this.d.onActiveChange?.(false);
       this.say('Non riesco a preparare l\'orda: riprova');
       return;
     }
     this.wave = 0; this.points = 500; this.kills = 0;
-    this.smg = false; this.called = []; this.escorts = 0;
-    this.dropGirl();
-    this.allies!.clear();
+    this.smg = false;
     this.d.gun.lockSmg(true);
     this.sound.ambience(true);
     for (const b of this.bars) b.planks = MAX_PLANKS;
@@ -227,18 +215,6 @@ export class ZombieMode {
       this.view = new HordeView(this.bodies!, this.horde.cap);
       this.group.add(this.view.group);
       this.makePlanks();
-      this.allies = new Allies({
-        horde: this.horde,
-        heightAt: (x, z) => this.d.heightAt(x, z),
-        // they stay inside the barricades, and walk around the walls
-        blocked: (x, z) => { const c = cellOf(g, x, z); return c < 0 || g.blocked[c] === 1 || !inside(ZONE, x, z); },
-        player: this.d.player.pos,
-        felled: () => { this.kills++; this.points += POINTS.kill; },
-        blow: (x, z, heavy) => { const [d, pan] = this.where(x, z); this.sound.blow(d, pan, heavy); },
-        shot: (a, b) => this.d.shot?.(a, b),
-        gone: (text) => this.say(text, 4, true),
-      });
-      this.group.add(this.allies.group);
     }
     const h = this.horde!;
     for (let i = 0; i < h.cap; i++) h.state[i] = Z.Free;
@@ -250,12 +226,11 @@ export class ZombieMode {
     this.phase = 'break';
     this.breakT = this.wave === 1 ? 4 : BREAK;
     this.say(`Ondata ${this.wave}`, 3);
-    // a breath between two waves: the allies get a quarter of their health back
-    for (const a of this.allies?.list ?? []) if (a.alive) a.hp = Math.min(a.spec.hp, a.hp + a.spec.hp * 0.25);
   }
 
   private end(why: string) {
     this.phase = 'over';
+    this.d.onActiveChange?.(false);   // the town, free-fly and the peaceful preference come back
     let rec = 0;
     try { rec = Number(localStorage.getItem(RECORD_KEY)) || 0; if (this.wave > rec) localStorage.setItem(RECORD_KEY, String(this.wave)); } catch { /* private */ }
     const best = this.wave > rec ? ' · 🏆 nuovo record!' : rec ? ` · record: ondata ${rec}` : '';
@@ -270,8 +245,6 @@ export class ZombieMode {
     this.ui.fix.hidden = true;
     this.ui.shopBtn.hidden = true;
     if (this.shopOpen) this.closeShop(false);
-    this.allies?.clear();
-    this.dropGirl();
     this.scenery?.show(false);
     this.sound.ambience(false);
     this.d.gun.lockSmg(false);
@@ -314,7 +287,7 @@ export class ZombieMode {
     if (this.d.camera) this.scenery?.update(dt, this.d.camera);
     // the policeman: idle, and E near him
     const dc = Math.hypot(p.x - POLICE.x, p.z - POLICE.z);
-    this.cop.visible = dc < 300;
+    this.cop.visible = dc < 300 && !this.active;   // Sanna starts it, then he is gone like every NPC
     if (this.cop.visible && dc < 120) this.copAnim?.update(dt, 0, Mode.Ground, 0);
     this.nearCop = dc < 3.2 && !this.active;
     this.ui.prompt.hidden = !this.nearCop || this.panelOpen;
@@ -346,11 +319,10 @@ export class ZombieMode {
         const sp = speedFor(this.wave, Math.random());
         if (h.spawn(s[0], s[1], waveHp(this.wave), sp, Math.random() < 0.5 ? 0 : 1, Math.random()) >= 0) this.left--;
       }
-      if (this.left === 0 && h.alive === 0) { this.sound.toll(); if (escortAfter(this.wave)) this.startEscort(); else this.nextWave(); }
-    } else if (this.phase === 'escort') this.escortStep(dt, h);
+      if (this.left === 0 && h.alive === 0) { this.sound.toll(); this.nextWave(); }
+    }
     h.update(dt, this.world());
     this.view!.update(h);
-    this.allies!.update(dt);
     this.sound.update(dt, h.alive, () => this.someZombie());
     if (this.shopOpen) this.drawShop();
     // the player: dead, or gone
@@ -376,8 +348,8 @@ export class ZombieMode {
       ground: (x: number, z: number) => this.d.heightAt(x, z),
       bite: (dmg: number) => this.d.gun.bite(dmg),
       torn: (b: Barricade) => { this.drawPlanks(); const [d, pan] = this.where((b.ax + b.bx) / 2, (b.az + b.bz) / 2); this.sound.tear(d, pan); },
-      others: this.preyList(),
-      biteOther: (k: number, dmg: number) => { const n = this.allies?.list.length ?? 0; if (k < n) this.allies?.bite(k, dmg); else this.girl?.bite(dmg); },
+      others: [],   // no NPCs in the mission: the horde comes for the player only
+      biteOther: () => {},
     };
   }
 
@@ -545,13 +517,6 @@ export class ZombieMode {
     const h = this.horde!;
     const left = this.left + h.alive;
     const next = this.phase === 'break' ? ` · prossima tra ${Math.ceil(this.breakT)} s` : ` · 🧟 ${left}`;
-    const g = this.girl;
-    if (this.phase === 'escort' && g) {
-      const what = g.state === 'wait' ? `vai a prenderla a <b>${CHURCH.name}</b>` : `🚢 traghetto a <b>${Math.round(g.toGo)} m</b>`;
-      this.ui.hud.innerHTML = `🚨 Scorta · ${what} · ❤️ ${Math.ceil(g.hp)} · 💰 <b>${this.points}</b>` + (out ? ' · <span class="warn">torna nella zona!</span>' : '');
-      this.ui.hud.hidden = false; this.ui.shopBtn.hidden = false;
-      return;
-    }
     this.ui.hud.innerHTML = `Ondata <b>${this.wave}</b>${next} · 💰 <b>${this.points}</b>` + (out ? ' · <span class="warn">torna nella zona!</span>' : '');
     this.ui.hud.hidden = false;
     this.ui.shopBtn.hidden = false;
@@ -577,102 +542,9 @@ export class ZombieMode {
     this.d.onPanelChange?.(false, back);
   }
 
-  // ---------------------------------------------------------------------------------------------- the escort
-  private startEscort() {
-    const g = this.grid!;
-    const at = openNear(g, CHURCH.x, CHURCH.z) ?? [CHURCH.x, CHURCH.z];
-    this.escorts++;
-    this.girl = new Girl(at[0], at[1], FERRY);
-    this.left = escortHorde(this.escorts);
-    this.spawnT = 6;                                    // a moment to start running
-    this.phase = 'escort';
-    this.girlHp = -1;
-    this.showGirl();
-    this.say('🚨 Salva la ragazza a San Carlo!', 3.5, true);
-  }
-  private escortStep(dt: number, h: Horde) {
-    const girl = this.girl!, p = this.d.player.pos;
-    const was = girl.state;
-    girl.update(dt, this.grid!, p.x, p.z);
-    if (was === 'wait' && girl.state === 'follow') this.say('«Portami al traghetto!»', 2.5, true);
-    // the dead keep coming while she walks, a little slower than in a wave
-    this.spawnT -= dt;
-    if (this.left > 0 && this.spawnT <= 0 && h.alive < MAX_ALIVE && this.spawnAt.length) {
-      this.spawnT = spawnGap(this.wave) * 1.4;
-      const s = this.pickSpawn(girl.x, girl.z);
-      if (h.spawn(s[0], s[1], waveHp(this.wave), speedFor(this.wave, Math.random()), Math.random() < 0.5 ? 0 : 1, Math.random()) >= 0) this.left--;
-    }
-    // her body
-    this.girlBody.position.set(girl.x, this.d.heightAt(girl.x, girl.z), girl.z);
-    this.girlBody.rotation.y = girl.yaw;
-    this.girlAnim?.update(dt, girl.speed, Mode.Ground, 0);
-    const hp = Math.ceil(girl.hp);
-    if (this.girlLabel && hp !== this.girlHp) {
-      this.girlHp = hp;
-      const s = nameSprite(`👧 Giulia · ❤️ ${hp}`);
-      (this.girlLabel.material as THREE.SpriteMaterial).map?.dispose();
-      this.girlLabel.material = s.material;
-    }
-    if (this.beacon) {
-      const to = girl.state === 'wait' ? at(girl) : FERRY;
-      this.beacon.position.set(to.x, this.d.heightAt(to.x, to.z) + 15, to.z);
-      (this.beacon.material as THREE.MeshBasicMaterial).opacity = 0.28 + 0.12 * Math.sin(performance.now() / 300);
-    }
-    if (girl.state === 'saved') {
-      const r = escortReward(this.escorts);
-      this.points += r;
-      for (const b of this.bars) b.planks = MAX_PLANKS;   // the town thanks you: the barricades are put back
-      this.drawPlanks();
-      this.dropGirl();
-      this.nextWave();
-      this.say(`🚢 Salvata! +${r} 💰`, 4, true);
-      this.sound.sting(true);       // over the next wave's number: the HUD shows that
-    } else if (girl.state === 'lost') {
-      this.dropGirl();
-      this.nextWave();
-      this.say('💀 Hanno preso Giulia', 4, true);
-      this.sound.sting(false);
-    }
-  }
-  private showGirl() {
-    const g = this.girl!;
-    if (!this.girlLabel) {
-      this.girlLabel = nameSprite('👧 Giulia');
-      this.girlLabel.position.y = 2.0;
-      this.girlBody.add(this.girlLabel);
-      const c = characterById('manager');
-      loadTemplate(characterUrl(c.lite)).then((t) => {
-        const model = cloneSkinned(t.scene);
-        model.rotation.y = Math.PI;
-        this.girlBody.add(model);
-        this.girlAnim = new Animator(new THREE.AnimationMixer(model), t);
-      }).catch((e) => console.warn('girl', e));
-      // a column of light over where to go: the church, then the ferry
-      this.beacon = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 30, 16, 1, true),
-        new THREE.MeshBasicMaterial({ color: 0x6fd3ff, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide }));
-      this.beacon.frustumCulled = false;
-    }
-    this.girlBody.position.set(g.x, this.d.heightAt(g.x, g.z), g.z);
-    this.group.add(this.girlBody);
-    this.group.add(this.beacon!);
-  }
-  private dropGirl() {
-    this.girl = undefined;
-    this.group.remove(this.girlBody);
-    if (this.beacon) this.group.remove(this.beacon);
-  }
-  private preyList() {
-    this.prey.length = 0;
-    for (const a of this.allies?.list ?? []) this.prey.push(a);
-    if (this.girl) this.prey.push(this.girl);
-    return this.prey;
-  }
-  /** for tests: skip to the escort */
-  debugEscort() { if (this.active && this.grid) this.startEscort(); }
-
   // ---------------------------------------------------------------------------------------------- the shop
   private shopState(): ShopState {
-    return { points: this.points, smg: this.smg, allies: (this.allies?.list ?? []).filter((a) => a.alive).map((a) => a.kind), called: this.called };
+    return { points: this.points, smg: this.smg, allies: [], called: [] };
   }
   private openShop() {
     if (!this.active || this.phase === 'loading') return;
@@ -696,11 +568,9 @@ export class ZombieMode {
     const key = this.points + '|' + rows.map((r) => r.name + r.no).join('|');
     if (key === this.shopKey) return;
     this.shopKey = key;
-    const what = (it: Item) => it === 'smg' ? 'raffiche da 30 colpi' + (this.d.touch ? '' : ' (rotella)')
-      : ALLY[it].move === 'shoot' ? 'spara agli zombie vicini' : ALLY[it].move === 'punch' ? 'pugni' + (ALLY[it].cleave > 1 ? ' che ne abbattono tre' : '')
-        : 'calci' + (ALLY[it].cleave > 1 ? ' che ne abbattono tre' : '');
+    const what = () => 'raffiche da 30 colpi' + (this.d.touch ? '' : ' (rotella)');
     this.ui.shop.innerHTML = `<h3>🛒 Negozio · 💰 ${this.points}</h3>` +
-      rows.map((r) => `<button data-item="${r.it}"${r.no ? ' disabled' : ''}><span>${r.name}<small>${what(r.it)}</small></span>` +
+      rows.map((r) => `<button data-item="${r.it}"${r.no ? ' disabled' : ''}><span>${r.name}<small>${what()}</small></span>` +
         `<b>${r.no ?? r.price + ' 💰'}</b></button>`).join('') +
       `<button class="close">Chiudi</button>`;
   }
@@ -713,11 +583,6 @@ export class ZombieMode {
       this.d.gun.lockSmg(false);
       this.d.gun.give('smg');
       this.say('🔫 Mitra!', 2, true);
-    } else {
-      if (ALLY[it].unique && !this.called.includes(it)) this.called.push(it);
-      const p = this.d.player.pos, a = Math.random() * Math.PI * 2;
-      void this.allies!.add(it, p.x + Math.cos(a) * 1.5, p.z + Math.sin(a) * 1.5);
-      this.say(it === 'faris' ? '💪 Arriva Faris!' : it === 'danilo' ? '🦵 Arriva Danilo!' : `${ALLY[it].label} è con te`, 2.5, true);
     }
     this.drawShop();
   }
