@@ -36,6 +36,32 @@ export function waveHp(n: number): number { return Math.round(45 + 28 * (n - 1) 
 export function runnerShare(n: number): number { return n < 4 ? 0 : Math.min(0.66, 0.08 * (n - 3)); }
 /** walking and running speed (m/s), a little different for each */
 export const WALK = 1.05, RUN = 2.9;
+
+/**
+ * The kinds of gait in a wave, slowest first: [m/s from, m/s to, share in wave n]. Early waves are mostly shamblers and
+ * draggers; later the joggers and then the sprinters take over (the draggers almost vanish), so a wave is a mix that
+ * comes in strung out rather than in a block.
+ */
+const GAITS: [number, number, (n: number) => number][] = [
+  [0.5, 0.75, (n) => Math.max(0.06, 0.35 - 0.025 * (n - 1))],            // draggers
+  [0.9, 1.3, () => 1],                                                     // shamblers: what the others leave
+  [1.7, 2.3, (n) => (n < 3 ? 0 : Math.min(0.3, 0.06 * (n - 2)))],          // joggers
+  [3.0, 3.9, (n) => (n < 5 ? 0 : Math.min(0.38, 0.05 * (n - 4)))],         // sprinters
+];
+/** the speed of a zombie of wave n, from a random r in [0, 1): its gait by r, its pace within the gait by what is left */
+export function speedFor(n: number, r: number): number {
+  const drag = GAITS[0][2](n), jog = GAITS[2][2](n), sprint = GAITS[3][2](n);
+  const shares = [drag, Math.max(0, 1 - drag - jog - sprint), jog, sprint];
+  let at = 0;
+  for (let k = 0; k < GAITS.length; k++) {
+    if (r < at + shares[k] || k === GAITS.length - 1) {
+      const f = shares[k] > 0 ? Math.min(1, Math.max(0, (r - at) / shares[k])) : 0.5;
+      return GAITS[k][0] + (GAITS[k][1] - GAITS[k][0]) * f;
+    }
+    at += shares[k];
+  }
+  return WALK;
+}
 /** seconds between two zombies leaving the spawn points: quicker in later waves */
 export function spawnGap(n: number): number { return Math.max(0.25, 1.6 - 0.12 * n); }
 
@@ -227,9 +253,15 @@ export class Horde {
     const i = this.slot();
     if (i < 0) return -1;
     this.x[i] = x; this.z[i] = z; this.hp[i] = hp; this.speed[i] = speed; this.variant[i] = variant; this.tint[i] = tint;
-    this.state[i] = Z.Walk; this.t[i] = Math.random() * 3; this.bar[i] = -1; this.hitT[i] = 0; this.yaw[i] = 0;
+    this.state[i] = Z.Walk; this.t[i] = Math.random() * 3; this.bar[i] = -1; this.prey[i] = -1; this.hitT[i] = 0; this.yaw[i] = 0;
     this.think[i] = i % 3;
     return i;
+  }
+
+  /** knocked back (an ally's blow): moved by (dx, dz) only onto open ground, never into a wall or the sea */
+  push(i: number, dx: number, dz: number) {
+    const nx = this.x[i] + dx, nz = this.z[i] + dz, c = cellOf(this.grid, nx, nz);
+    if (c >= 0 && !this.grid.blocked[c]) { this.x[i] = nx; this.z[i] = nz; }
   }
 
   /** a shot on zombie i: true when it falls */

@@ -50,7 +50,7 @@ export class HordeView {
       const M = this.meshes[k], b = M.baked;
       let row: number, sink = 0;
       if (s === Z.Walk) {
-        const run = h.speed[i] > (WALK + RUN) / 2;
+        const run = h.speed[i] > 1.55;                    // joggers and sprinters run, the others shamble
         row = this.row(b, run ? 'run' : 'shamble', h.t[i] * (run ? h.speed[i] / RUN : h.speed[i] / WALK));
       } else if (s === Z.Tear) row = this.row(b, 'tear', h.t[i]);
       else if (s === Z.Bite) row = this.row(b, 'bite', h.t[i]);
