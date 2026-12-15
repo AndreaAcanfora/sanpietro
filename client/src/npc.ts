@@ -100,7 +100,7 @@ export class Npcs {
 }
 
 import { EMOTES } from './anims';
-import { MuseBrain, NPC_BARS, NPC_PERSONAS, npcSkidK, type MuseCommand, type NpcPersona, type NpcVehicle } from './musenpc';
+import { MuseBrain, NPC_BARS, NPC_PERSONAS, npcSkidK, type MuseCommand, type NpcPeer, type NpcPersona, type NpcVehicle } from './musenpc';
 import { CarFx } from './car/effects';
 import { carClass, makeModel, STILL, type VehicleModel } from './car/model';
 import { seatRoot } from './car/steal';
@@ -362,10 +362,10 @@ export class MuseNpc {
         this.fx.puff(new THREE.Vector3(x, y + 0.2, z), new THREE.Vector3(0, 0.4, 0), 0.55, 2.4, 0xdedede, 0.22 * k);
     });
   }
-  update(dt: number, px: number, pz: number, active: boolean, prey: { x: number; z: number } | null = null) {
+  update(dt: number, px: number, pz: number, active: boolean, prey: { x: number; z: number } | null = null, peers: readonly NpcPeer[] = []) {
     this.root.visible = active;
     if (!active) return;
-    this.brain.step(Math.min(dt, 0.1), { x: px, z: pz }, prey, this.collide, routeFoot, routeCar);
+    this.brain.step(Math.min(dt, 0.1), { x: px, z: pz }, prey, this.collide, routeFoot, routeCar, peers);
     const carModel = this.rides.get('car')?.model;
     if (carModel && carModel.tickDamage(dt) === 'explode')
       this.onExplode?.({ x: this.brain.vehicleX, y: this.groundAt(this.brain.vehicleX, this.brain.vehicleZ), z: this.brain.vehicleZ },

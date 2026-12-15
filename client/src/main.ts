@@ -1836,7 +1836,16 @@ async function main() {
     updateBarOutings(companions, dt, entered && !hordeOn);
     for (const c of companions) {
       const prey = c.brain.mode === 'hunt' ? preyOf(c) : null;
-      c.update(dt, player.pos.x, player.pos.z, entered && !hordeOn, prey && prey.x !== undefined && prey.z !== undefined ? { x: prey.x, z: prey.z } : null);
+      // personal space: the other companions on foot, the local player and the other
+      // players online, so nobody walks through / on top of anybody (musenpc.ts)
+      const peers = [
+        ...companions.filter((x) => x !== c && !x.brain.dead && !x.brain.seated && x.brain.alt < 2)
+          .map((x) => ({ id: x.persona.id, x: x.brain.x, z: x.brain.z, heading: x.brain.heading, speed: x.brain.speed })),
+        { id: 'local-player', player: true, x: player.pos.x, z: player.pos.z, heading: player.yaw, speed: character.moveSpeed },
+        ...(sync ? [...sync.players.values()].flatMap((p) => !p.dead && p.x !== undefined && p.z !== undefined && !p.fly
+          ? [{ id: p.id, player: true, x: p.x, z: p.z, heading: p.h, speed: p.s }] : []) : []),
+      ];
+      c.update(dt, player.pos.x, player.pos.z, entered && !hordeOn, prey && prey.x !== undefined && prey.z !== undefined ? { x: prey.x, z: prey.z } : null, peers);
       shotT.set(c.persona.id, (shotT.get(c.persona.id) ?? 0) - dt);
       if (c.brain.mode === 'hunt' && (!prey || prey.dead || prey.peace)) {
         // the shooter dead, peaceful or gone: she stops and never spawn-camps; a
