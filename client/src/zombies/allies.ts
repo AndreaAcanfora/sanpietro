@@ -36,8 +36,9 @@ function muscles(root: THREE.Object3D, chest: number, legs: number): [THREE.Obje
   for (const s of ['Left', 'Right']) {
     bone(`${s}Shoulder`, 1 / chest, 1 / cy, 1 / cz);
     bone(`${s}Arm`, 1 + (chest - 1) * 1.1, 1, 1 + (chest - 1) * 1.1);
-    bone(`${s}UpLeg`, legs, 1 + (legs - 1) * 0.12, legs);
-    bone(`${s}Leg`, 1 + (legs - 1) * 0.7, 1, 1 + (legs - 1) * 0.7);
+    // thicker, not longer: longer bones would sink the feet into the ground
+    bone(`${s}UpLeg`, legs, 1, legs);
+    bone(`${s}Leg`, 1 + (legs - 1) * 0.85, 1, 1 + (legs - 1) * 0.85);
   }
   return out;
 }
