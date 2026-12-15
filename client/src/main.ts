@@ -34,7 +34,8 @@ import { loadRaceCar, RaceMission } from './mission';
 import { ZombieMode } from './zombies/mode';
 import { FLY_REFUSED, PEACE_REFUSED, ZombieRules } from './zombies/rules';
 import { grimTown } from './zombies/mood';
-import { FlyMission } from './flymission';
+import { FlyMission, flightDone } from './flymission';
+import { Mission2, mission2HidesNavPanel } from './mission2';
 import { bugPanel } from './bugreport';
 import { Chat } from './chat';
 import { Gunplay, worldHit } from './gunplay';
@@ -116,6 +117,7 @@ async function main() {
   let raceRef: RaceMission | undefined;
   let zombieRef: ZombieMode | undefined;
   let flyRef: FlyMission | undefined;
+  let mission2Ref: Mission2 | undefined;
   const serverSay = (msg: string) => { startScreen.status(msg); chat?.add(msg); };
   const chooseRoom = (room: string | null) => {
     if (room === roomChoice) return;
@@ -594,7 +596,7 @@ async function main() {
     if (document.pointerLockElement && editorRef?.inventoryOpen) editorRef.closeInventory(false);
     // the chat releases the pointer to let the player type, and Paolino's panel to click a
     // race: neither is a pause, and the pause card would cover the field / the races
-    pause.hidden = !entered || !!document.pointerLockElement || !menu.hidden || !!chat?.open || !!raceRef?.dialogOpen || !!flyRef?.dialogOpen || !!zombieRef?.dialogOpen || !!editorRef?.inventoryOpen;
+    pause.hidden = !entered || !!document.pointerLockElement || !menu.hidden || !!chat?.open || !!raceRef?.dialogOpen || !!flyRef?.dialogOpen || !!mission2Ref?.dialogOpen || !!zombieRef?.dialogOpen || !!editorRef?.inventoryOpen;
     // Escape in a race lands on the Gara tab: its actions used to be HUD icons the locked
     // pointer could never click, and this card hid them anyway
     if (!pause.hidden) { if (raceRef?.active || flyRef?.active) pauseMenu.show('race'); renderPause(); }
@@ -1164,8 +1166,69 @@ async function main() {
     },
   });
   flyRef = flyMission;
+  // the second mission (mission2.ts): the sealed package of Piazza Pegli, personal like the first
+  const mission2 = new Mission2({
+    scene,
+    heightAt: (x, z) => terrain.heightAt(x, z),
+    safeSpot: (x, z) => {
+      const y = terrain.heightAt(x, z);
+      if (y < 0.4) return null;
+      const [cx, cz] = terrain.collide(x, z, y, x, z, 0.45, (k) => k.startsWith('npc:'));
+      return Math.hypot(cx - x, cz - z) < 0.35 ? { x, z } : null;
+    },
+    collide: (x, z, px, pz) => terrain.collide(x, z, terrain.heightAt(px, pz), px, pz, 0.45, (k) => k.startsWith('npc:')),
+    player: () => {
+      const car = driving.car, centre = car ? car.centre() : [player.pos.x, player.pos.z] as [number, number];
+      return { x: player.pos.x, y: player.pos.y, z: player.pos.z, yaw: driving.driving && car ? car.yaw : player.yaw,
+        fly: player.fly, dead: gunplay.dead, driving: driving.driving, seated: player.seated, kind: driving.parked?.kind ?? '',
+        speed: car?.speed ?? 0, carX: centre[0], carZ: centre[1], carYaw: car?.yaw ?? player.yaw };
+    },
+    free: () => entered && pause.hidden && menu.hidden && !chat?.open && !race.active && !race.dialogOpen
+      && !flyMission.active && !flyMission.dialogOpen
+      && !editor.active && !editor.inventoryOpen && !driving.busy && !heli?.busy && !gunplay.dead
+      && !player.fly && player.mode === 0 && !player.seated && !bigmap.isOpen && !interior.actionActive
+      && !zombieRef?.active && !zombieRef?.dialogOpen,
+    firstDone: () => flightDone(startScreen.profile?.name ?? ''),
+    companions: () => companions.map((c) => ({ id: c.persona.id, x: c.brain.x, z: c.brain.z,
+      dead: c.brain.dead, mode: c.brain.mode, vehicle: c.brain.vehicle })),
+    makeNpc: (persona) => {
+      const npc = new MuseNpc((x, z) => terrain.heightAt(x, z), persona,
+        (x, z, px, pz) => terrain.collide(x, z, terrain.heightAt(px, pz), px, pz, 0.45, (k) => k.startsWith('npc:')));
+      npc.root.visible = false;
+      scene.add(npc.root);
+      return npc;
+    },
+    profileName: () => startScreen.profile?.name ?? '',
+    say: (msg, name) => chat?.add(msg, name),
+    navigate: (x, z, name) => { void nav?.setDestination(x, z, name); },
+    clearNav: () => nav?.cancel(),
+    sitAt: (x, z, heading) => {
+      // feet on the ground at the chair's centre, like the bench emote and the companions
+      // at their bar chairs: the sit clip itself drops the hips onto the seat (anims.ts).
+      // Lifting the root by the seat height instead left the player floating above it.
+      player.pos.set(x, terrain.heightAt(x, z) + 1.7, z);
+      player.yaw = heading;
+      player.seated = true;
+      character.heading = heading;
+      emoteSeq = (emoteSeq + 1) % 1_000_000;
+      // stand back up behind the chair, away from the table
+      emote = { id: EMOTES.sit, seq: emoteSeq, until: Infinity,
+        seat: { exitX: x + Math.sin(heading) * 0.9, exitZ: z + Math.cos(heading) * 0.9, heading } };
+      character.animator?.setEmote(EMOTES.sit, emoteSeq, 0);
+      gunplay.emoteActive = true;
+    },
+    touch,
+    force: params.has('missione2'),
+    onDialogChange: (open, backToGame = true) => {
+      if (open) { pause.hidden = true; if (editor.active) editor.toggle(false);
+        if (document.pointerLockElement) document.exitPointerLock(); return; }
+      if (backToGame && entered && !touch)
+        void lock().then((ok) => { if (!ok && !chat?.open && menu.hidden && !raceRef?.dialogOpen && !flyRef?.dialogOpen) pause.hidden = false; });
+    },
+  });
+  mission2Ref = mission2;
   // here E talks to Paolino; the editor keeps E everywhere else
-  editor.canToggle = () => !race.dialogOpen && !race.nearPaolino && !flyMission.dialogOpen && !zombieRef?.dialogOpen && !zombieRef?.ownsE;
+  editor.canToggle = () => !race.dialogOpen && !race.nearPaolino && !flyMission.dialogOpen && !mission2.dialogOpen && !zombieRef?.dialogOpen && !zombieRef?.ownsE;
   // setPeaceful is defined with the pause menu below; the horde needs it from its first click
   let applyPeaceful: (on: boolean, save: boolean) => void = () => {};
   // the zombie horde: Agente Sanna by Piazza Carlo Emanuele starts it (zombies/mode.ts)
@@ -1266,6 +1329,8 @@ async function main() {
     },
     walk: (yaw) => { player.navYaw = yaw; },
     say: (msg) => chat?.add(msg),
+    // only in mission 2, only at the wheel: the card covers half the screen (Andrea)
+    panelHidden: () => mission2HidesNavPanel(mission2.active, driving.driving),
   });
   gunplay.onBorn = (where) => { terrain.update(player.pos.x, player.pos.z); walls.update(player.pos.x, player.pos.z); chat?.add(`Sei rinato: ${where}`); };
   chat = sync ? new Chat(touch) : undefined;
@@ -1468,7 +1533,7 @@ async function main() {
   const updateEmote = () => {
     if (!emote) return;
     if (performance.now() / 1000 >= emote.until || gunplay.dead || driving.busy || editor.active || editor.carryInfo()
-      || player.fly || player.mode !== Mode.Ground || character.moveSpeed > 0.8
+      || player.fly || player.mode !== Mode.Ground || (character.moveSpeed > 0.8 && !player.seated)
       || Math.hypot(player.stick.x, player.stick.y) > 0.35 || Math.hypot(player.padStick.x, player.padStick.y) > 0.35) {
       cancelEmote(true);
       return;
@@ -1663,6 +1728,7 @@ async function main() {
   const padAction = (a: PadAction) => {
     gunAudio.resume(); driving.audio.resume();
     if (a === 'interact') {
+      if (mission2Ref?.interact()) return;
       if (heli?.interact()) return;
       if (sup?.interact()) return;
       void interior.interact().then((took) => {
@@ -2006,6 +2072,7 @@ async function main() {
     for (const c of companions) { if (zombieRef?.active) { terrain.colliders.set(`npc:${c.persona.id}`, []); continue; } const s = c.spot; terrain.colliders.set(`npc:${c.persona.id}`, [{ x: c.brain.vehicle ? c.brain.vehicleX : s.x, z: c.brain.vehicle ? c.brain.vehicleZ : s.z, r: c.brain.vehicle === 'boat' ? 2.2 : c.brain.vehicle === 'car' ? 1.6 : c.brain.vehicle ? 0.8 : 0.35, top: s.y + 1.8 }]); }
     if (!hordeOn) race.update(dt);   // Paolino is not there during the horde
     if (!hordeOn) flyMission.update(Math.min(rawDt, 0.5));   // real seconds: the 2 minutes are real even on a slow frame
+    if (!hordeOn) mission2.update(Math.min(rawDt, 0.5));
     voice?.update(dt);
     poseT += dt;
     if (sync && poseT > 0.05) {               // 20 times a second, only when something changed (server allows ~22)
@@ -2158,7 +2225,7 @@ async function main() {
     readyToEnter();
   }
   frame();
-  (window as unknown as { __game: unknown }).__game = { zombies: () => zombieRef, post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, warmup, fleet, drive: driving, boatDrive, gozzo, editor, drivable, gamepads, navigator: nav, bigmap, npcs, muse, companions, museCommand: (t: string) => { const a = addressedToNpc(t); museDo(parseMuseCommand(a?.rest ?? t), { x: player.pos.x, z: player.pos.z }, 'Andrea', true, a?.id ?? 'lisanna', sync?.id ?? 'local'); }, race, heli, flyMission, sup, sandFx, zombieRules, chat: () => chat, thinking, knockMe, myKnock };
+  (window as unknown as { __game: unknown }).__game = { zombies: () => zombieRef, post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, warmup, fleet, drive: driving, boatDrive, gozzo, editor, drivable, gamepads, navigator: nav, bigmap, npcs, muse, companions, museCommand: (t: string) => { const a = addressedToNpc(t); museDo(parseMuseCommand(a?.rest ?? t), { x: player.pos.x, z: player.pos.z }, 'Andrea', true, a?.id ?? 'lisanna', sync?.id ?? 'local'); }, race, heli, flyMission, mission2, sup, sandFx, zombieRules, chat: () => chat, thinking, knockMe, myKnock };
 }
 
 main().catch((e) => {

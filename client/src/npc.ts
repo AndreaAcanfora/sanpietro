@@ -309,7 +309,8 @@ export class MuseNpc {
       // seated: on the scooter saddle / car seat / at the gozzo helm, not standing through it;
       // in her own helicopter the root is the vehicle's centre, so the seat root point of
       // helicopter.ts (hips on the seat, not a hips-height above it)
-      const seat: [number, number, number] = !b.seated ? [0, 0, 0]
+      const seat: [number, number, number] = b.scooterPassenger ? [0, npcSeatRoot('scooter', undefined, this.hips)[1], 0]
+        : !b.seated ? [0, 0, 0]
         : b.vehicle === 'boat' ? [0.75, 0.35, 0.55]
         : b.vehicle === 'helicopter' ? heliSeatRoot(0, this.hips)
         : npcSeatRoot(b.vehicle as 'car' | 'scooter', this.rides.get(b.vehicle!)?.model?.spec, this.hips);
@@ -389,7 +390,7 @@ export class MuseNpc {
       this.smg.update(dt);
       Object.assign(this.anim.combat, { gun: this.armed, aim: this.armed ? 1 : 0, pitch: this.recoilT > 0 ? (mitra ? 0.06 : 0.12) : 0, dead: this.brain.dead });
       this.anim.knock = this.brain.dead ? 0 : this.brain.knock.pose;
-      this.anim.car = (this.brain.mode === 'passenger' && (this.brain.heliSeat || this.brain.speed < 0.5)) ? { clip: 'car_sit', t: 0.15 } : this.brain.seated && this.brain.vehicle !== 'boat'
+      this.anim.car = this.brain.scooterPassenger ? { clip: 'scooter_ride', t: this.brain.speed > 0.5 ? 1 : 0.15 } : (this.brain.mode === 'passenger' && (this.brain.heliSeat || this.brain.speed < 0.5)) ? { clip: 'car_sit', t: 0.15 } : this.brain.seated && this.brain.vehicle !== 'boat'
         ? { clip: this.brain.vehicle === 'scooter' ? 'scooter_ride' : 'car_sit', t: this.brain.speed > 0.5 ? 1 : 0.15 } : null;
       // hands on the steering wheel / handlebar grips, as the players' (players.ts)
       const rideModel = this.brain.seated && this.brain.vehicle !== 'boat' && this.brain.vehicle !== 'helicopter' ? this.rides.get(this.brain.vehicle!)?.model : undefined;
@@ -409,7 +410,7 @@ export class MuseNpc {
         this.anim.hands = { left: { wrist: at, bar: { at, palm, thumb, radius: 0.028 }, pole: new THREE.Vector3(0, -1, 0) }, wl: 1, wr: 0 };
         this.anim.grip = { l: 1, r: 0 };
       } else { this.anim.hands = null; this.anim.grip = { l: 0, r: 0 }; }
-      this.anim.update(dt, this.brain.seated || this.brain.sitting ? 0 : this.brain.speed, this.brain.alt > 0.5 || this.brain.hop > 0.05 ? Mode.Air : Mode.Ground, this.brain.fly ? 1 : 0);
+      this.anim.update(dt, this.brain.seated || this.brain.sitting || this.brain.scooterPassenger ? 0 : this.brain.speed, this.brain.alt > 0.5 || this.brain.hop > 0.05 ? Mode.Air : Mode.Ground, this.brain.fly ? 1 : 0);
     }
   }
 }

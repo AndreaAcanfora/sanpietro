@@ -7,6 +7,11 @@ import type { Route } from './nav';
  * merged geometry, rebuilt only when the route changes (or when the player has moved far enough
  * that the terrain heights under it have streamed in at a better detail).
  */
+/** the destination pin shrinks as you arrive, so at the goal it stops hiding the place itself */
+export function pinScale(dist: number): number {
+  return Math.max(0.16, Math.min(1, (dist - 2) / 14));
+}
+
 export class NavView {
   readonly group = new THREE.Group();
   private ribbon?: THREE.Mesh;
@@ -71,10 +76,15 @@ export class NavView {
   update(t: number, x: number, z: number) {
     if (!this.route) return;
     this.tex.offset.y = -(t * 0.55 % 1);
-    this.pin.children[0].position.y = 3.4 + Math.sin(t * 2.6) * 0.35;
-    this.pin.children[1].position.y = 1.7 + Math.sin(t * 2.6) * 0.35;
+    const dist = Math.hypot(x - this.pin.position.x, z - this.pin.position.z);
+    const k = pinScale(dist);
+    const head = this.pin.children[0], tip = this.pin.children[1], beam = this.pin.children[3];
+    head.scale.setScalar(k); tip.scale.setScalar(k);
+    head.position.y = (3.4 + Math.sin(t * 2.6) * 0.35) * k;
+    tip.position.y = (1.7 + Math.sin(t * 2.6) * 0.35) * k;
+    beam.visible = dist > 16;   // the light column is for finding it from afar, not for standing in it
     const ring = this.pin.children[2];
-    const s = 1 + Math.sin(t * 3.2) * 0.12;
+    const s = (1 + Math.sin(t * 3.2) * 0.12) * Math.max(0.45, k);
     ring.scale.set(s, s, 1);
     if (Math.hypot(x - this.builtAt.x, z - this.builtAt.z) > 180) this.build(x, z);
   }

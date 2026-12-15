@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest';
+import { M2, VOICES, driveRating, mission2Done, mission2HidesNavPanel, mission2NextAsk, saveMission2Done, saveMission2NextAsk, voiceOf } from '../src/mission2';
+
+const store = () => {
+  const m = new Map<string, string>();
+  return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v); } };
+};
+
+describe('mission 2 places', () => {
+  it('Carabinieri at Via Salvo D’Acquisto 54 in game coords', () => {
+    // real 39.149422, 8.306373 -> UTM32 -> local metres
+    expect(M2.carabinieri.x).toBeCloseTo(3313.9, 0);
+    expect(M2.carabinieri.z).toBeCloseTo(-1087.4, 0);
+    expect(M2.pegli.x).toBeGreaterThan(3200);
+    expect(M2.sea.x).toBeGreaterThan(3700); // dam / helipad side
+  });
+});
+
+describe('mission 2 voices', () => {
+  it('all four companions have a full script', () => {
+    for (const id of ['lisanna', 'valeria', 'elena', 'sara']) {
+      const v = VOICES[id];
+      expect(v.intro.length).toBe(3);
+      expect(v.messages.length).toBe(3);
+      expect(v.open.length).toBe(2);
+      expect(v.bar.length).toBe(2);
+      for (const line of [v.toScooter, v.mounted, v.picked, v.swap, v.thrown, v.fast, v.crash, v.fall, v.wrong])
+        expect(line.length).toBeGreaterThan(15);
+    }
+    expect(voiceOf('unknown').intro).toEqual(VOICES.lisanna.intro);
+  });
+  it('scripts never name a real person as the culprit', () => {
+    const all = JSON.stringify(VOICES);
+    expect(all).not.toMatch(/Andrea|Danilo/);
+  });
+});
+
+describe('mission 2 persistence', () => {
+  it('completion and postpone are per profile', () => {
+    const s = store();
+    expect(mission2Done('Andrea', s)).toBe(false);
+    saveMission2Done('Andrea', 'prudente', s);
+    expect(mission2Done('andrea', s)).toBe(true);
+    expect(mission2Done('Ospite', s)).toBe(false);
+    saveMission2NextAsk('Andrea', 123456, s);
+    expect(mission2NextAsk('Andrea', s)).toBe(123456);
+    expect(mission2NextAsk('Ospite', s)).toBe(0);
+  });
+});
+
+describe('mission 2 driving rating', () => {
+  const base = { fast: 0, crashes: 0, falls: 0, wrong: 0, opened: 0 };
+  it('clean driving is prudente, chaos is incubo, opening never counts', () => {
+    expect(driveRating(base)).toBe('prudente');
+    expect(driveRating({ ...base, opened: 5 })).toBe('prudente');
+    expect(driveRating({ ...base, crashes: 1 })).toBe('spericolata');
+    expect(driveRating({ ...base, crashes: 2, falls: 1 })).toBe('incubo');
+  });
+});
+
+describe('mission 2 navigator panel', () => {
+  it('hidden only while driving during the mission', () => {
+    expect(mission2HidesNavPanel(true, true)).toBe(true);    // mission, at the wheel: card gone
+    expect(mission2HidesNavPanel(true, false)).toBe(false);  // mission, on foot: card returns
+    expect(mission2HidesNavPanel(false, true)).toBe(false);  // outside the mission: unchanged
+    expect(mission2HidesNavPanel(false, false)).toBe(false);
+  });
+});

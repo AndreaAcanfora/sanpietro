@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { NPC_PERSONAS, type MuseCommand, type NpcPersona } from './musenpc';
+import { NPC_PERSONAS, type MuseCommand, type NpcBar, type NpcPersona } from './musenpc';
 
 /**
  * The first onboarding mission (#270): a guided first flight.
@@ -124,7 +124,8 @@ export function frontSpot(p: { x: number; z: number; yaw: number },
 export interface LocalNpc {
   persona: NpcPersona;
   root: THREE.Object3D;
-  brain: { x: number; z: number; heading: number; mode: string; emote: string | null; emoteSeq: number; speed: number };
+  brain: { x: number; z: number; heading: number; mode: string; emote: string | null; emoteSeq: number; speed: number;
+    scooterPassenger: boolean; readonly sitting: boolean; barPhase: string | null; startBar(bar: NpcBar, seat: number, partner?: string, sitFor?: number): void };
   command(cmd: MuseCommand, me: { x: number; z: number }): void;
   update(dt: number, px: number, pz: number, active: boolean): void;
 }
