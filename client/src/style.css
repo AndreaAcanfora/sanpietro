@@ -13,7 +13,6 @@ html, body { margin: 0; height: 100%; height: 100dvh; height: var(--app-h, 100dv
 body.touch #fps { top: 70px; font-size: 11px; }
 #t-fps { font: 700 13px ui-monospace, monospace; }
 #place { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); font-size: 15px; text-shadow: 0 1px 3px #000a; pointer-events: none; }
-#credits { margin: 12px 0 0; font-size: 10px; line-height: 1.4; opacity: .7; max-width: 520px; }
 #pause { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(10,25,40,.35); cursor: pointer; }
 #pause[hidden], #start[hidden] { display: none; }
 .card { background: rgba(10,20,30,.78); padding: 20px 26px; border-radius: 10px; min-width: 300px; }
@@ -61,7 +60,6 @@ body.touch #clock { right: calc(236px + env(safe-area-inset-right)); }
 body.touch #clock { right: calc(300px + env(safe-area-inset-right)); }
 #minimap { position: fixed; left: calc(18px + env(safe-area-inset-left)); bottom: 18px; border-radius: 50%; pointer-events: none; box-shadow: 0 2px 10px #0008; }
 body.touch #minimap { left: calc(12px + env(safe-area-inset-left)); bottom: 10px; }
-#places .cred { margin: 10px 8px 2px; font-size: 10px; line-height: 1.4; opacity: .6; }
 #pause, #places { z-index: 20; }
 #editor[hidden] { display: none; }
 #editor { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); padding: 8px 12px; border-radius: 10px; background: rgba(10,25,40,.8); color: #fff; font: 13px/1.5 system-ui; text-align: center; z-index: 6; max-width: 92vw; }
@@ -267,7 +265,6 @@ body:not(.touch) #chat-hint { bottom: 38px; }
 #bigmap .legend small { opacity: .7; font-size: 11px; }
 #bigmap .scale { position: absolute; left: 50%; top: 18px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 3px 10px; border-radius: 8px; background: rgba(10,20,30,.7); font: 600 12px system-ui; pointer-events: none; }
 #bigmap .scale i { display: block; height: 6px; border: 2px solid #fff; border-top: 0; }
-#bigmap .attr { order: 1; margin: 0; padding: 8px 12px; border-top: 1px solid #fff2; color: #fff9; font: 10px/1.35 system-ui; }
 #bigmap .side { width: 300px; display: flex; flex-direction: column; background: rgba(10,20,30,.95); }
 #bigmap #places, body.touch #bigmap #places { position: static; transform: none; max-height: none; min-width: 0; width: auto; flex: 1; min-height: 0; overflow: auto; border-radius: 0; background: none; }
 body.touch #bigmap .side { width: min(230px, 32vw); }
@@ -486,7 +483,7 @@ body.touch #fly-panel { bottom: 150px; }
 #bug-panel button { flex: 1; border: 0; border-radius: 10px; padding: 11px; font: 600 15px system-ui; cursor: pointer; }
 #bug-send { background: #ffd23f; }
 /* the new-version banner (version.ts): shown during play when a newer deploy is live */
-#new-version { position: fixed; z-index: 45; top: 64px; left: 50%; transform: translateX(-50%); padding: 10px 16px; border: 1px solid rgba(240,194,122,.7); border-radius: 18px; text-align: left; max-width: min(92vw, 420px); background: rgba(10,25,40,.88); color: #fff; font: 600 14px system-ui; cursor: pointer; box-shadow: 0 2px 12px rgba(0,0,0,.45); }
+#new-version { position: fixed; z-index: 120; top: 64px; left: 50%; transform: translateX(-50%); padding: 10px 16px; border: 1px solid rgba(240,194,122,.7); border-radius: 18px; text-align: left; max-width: min(92vw, 420px); background: rgba(10,25,40,.88); color: #fff; font: 600 14px system-ui; cursor: pointer; box-shadow: 0 2px 12px rgba(0,0,0,.45); }
 #new-version:hover, #new-version:focus-visible { background: rgba(40,60,80,.92); outline: none; }
 
 /* ---- the pause menu (pause-menu.ts): a centred panel, about 80% of the screen, one tab per topic.
@@ -521,7 +518,8 @@ body.pause-open #race-hud, body.pause-open #emote-menu { display: none !importan
 .p-tabs button:hover { background: rgba(255,255,255,.14); color: #fff; }
 .p-tabs button.on { background: #f0c27a; border-color: #f0c27a; color: #1a1207; }
 .p-tabs button:focus-visible { outline: 2px solid #fff; outline-offset: -3px; }
-.p-tabs button[hidden] { display: none; }   /* Gara, only while a race is on */
+.p-tabs button[hidden] { display: none; }   /* Gara, only while a race is on; Aggiornamenti, desktop only */
+body.touch .p-desktop-only { display: none; }   /* the Aggiornamenti shortcut card, desktop only */
 /* Gara: the race on and its three actions, labelled (the HUD icons are touch-only) */
 .p-race-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 13px; margin-top: 16px; }
 #p-race .p-race-actions button { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; text-align: left;
@@ -690,8 +688,18 @@ body.touch #nav-hud { top: 8px; left: 50%; right: auto; transform: translateX(-5
 body.touch #zm-fix { left: auto; right: calc(150px + env(safe-area-inset-right)); bottom: calc(150px + env(safe-area-inset-bottom)); transform: none; width: 62px; height: 62px; border-radius: 50%; font-size: 22px; padding: 0; }
 #zm-over { position: fixed; left: 50%; top: 40%; transform: translate(-50%,-50%); z-index: 29; width: min(380px, calc(100vw - 32px)); padding: 16px 18px; border-radius: 16px; background: rgba(30,12,12,.95); color: #fff; font: 15px/1.45 system-ui; text-align: center; }
 #zm-over button { padding: 8px 22px; border: 0; border-radius: 10px; background: #d8452f; color: #fff; font: 700 15px system-ui; }
-#whats-new { position: fixed; z-index: 46; top: 64px; left: 50%; transform: translateX(-50%); padding: 12px 16px; border: 1px solid rgba(240,194,122,.7); border-radius: 18px; background: rgba(10,25,40,.92); color: #fff; font: 600 14px system-ui; max-width: min(92vw,420px); box-shadow: 0 2px 12px rgba(0,0,0,.45); }
-#whats-new button { margin-top: 8px; padding: 6px 18px; border-radius: 999px; border: 0; background: #f0c27a; font: 700 14px system-ui; cursor: pointer; }
+#whats-new { position: fixed; z-index: 120; top: 64px; left: 50%; transform: translateX(-50%); padding: 12px 16px; border: 1px solid rgba(240,194,122,.7); border-radius: 18px; background: rgba(10,25,40,.97); color: #fff; font: 600 14px system-ui; width: min(92vw,460px); box-sizing: border-box; box-shadow: 0 2px 12px rgba(0,0,0,.45); }
+#whats-new .wn-list { max-height: min(52vh, 480px); overflow-y: auto; margin-top: 6px; padding-right: 6px; scrollbar-color: rgba(240,194,122,.55) transparent; font-weight: 500; line-height: 1.45; }
+#whats-new .wn-day { margin: 10px 0 3px; font: 800 11px system-ui; letter-spacing: .14em; text-transform: uppercase; color: #f0c27a; }
+#whats-new .wn-day:first-child { margin-top: 0; }
+#whats-new button { margin-top: 10px; padding: 6px 18px; border-radius: 999px; border: 0; background: #f0c27a; font: 700 14px system-ui; cursor: pointer; }
+/* Aggiornamenti (desktop pause tab): the whole update history, grouped by day; the
+   panel body already scrolls, so the list just has to stay readable and never overflow */
+#p-updates { max-width: 920px; }
+.upd-count { margin: 0 0 20px; color: rgba(255,255,255,.76); line-height: 1.55; }
+.upd-day { margin: 0 0 18px; padding: 15px 19px; border-radius: 15px; border: 1px solid rgba(255,255,255,.1); background: rgba(255,255,255,.045); }
+.upd-day h3 { margin: 0 0 10px; font-size: 13px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: #f0c27a; }
+.upd-day ul { margin: 0; padding-left: 20px; display: grid; gap: 8px; color: rgba(255,255,255,.92); line-height: 1.55; overflow-wrap: anywhere; }
 #zm-big.small { font-size: clamp(24px, 6vw, 44px); }
 #zm-shopbtn { position: fixed; left: 50%; top: 114px; transform: translateX(-50%); z-index: 26; padding: 7px 12px; border: 0; border-radius: 999px; background: rgba(216,69,47,.92); color: #fff; font: 700 14px system-ui; cursor: pointer; }
 body.touch #zm-shopbtn { left: auto; transform: none; right: calc(150px + env(safe-area-inset-right)); top: auto; bottom: calc(222px + env(safe-area-inset-bottom)); width: 54px; height: 54px; border-radius: 50%; font-size: 22px; padding: 0; }

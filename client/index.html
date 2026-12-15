@@ -81,7 +81,6 @@
         <p id="s-msg" hidden></p>
         <div id="s-account" hidden><p id="s-who"></p><div id="s-google"></div></div>
         <details id="s-keys"><summary>Comandi</summary></details>
-        <p id="credits"></p>
       </div>
     </div>
     <!-- in the game (Esc): the pause menu, one tab per topic (pause-menu.ts); name and character are shown, not changed -->
@@ -99,6 +98,7 @@
           <button type="button" role="tab" id="p-tab-pad" data-pause-tab="pad" aria-controls="p-panel-pad" aria-selected="false" tabindex="-1">Controller e volante</button>
           <button type="button" role="tab" id="p-tab-graphics" data-pause-tab="graphics" aria-controls="p-panel-graphics" aria-selected="false" tabindex="-1">Grafica</button>
           <button type="button" role="tab" id="p-tab-server" data-pause-tab="server" aria-controls="p-panel-server" aria-selected="false" tabindex="-1">Server e amici</button>
+          <button type="button" role="tab" id="p-tab-updates" data-pause-tab="updates" aria-controls="p-panel-updates" aria-selected="false" tabindex="-1">Aggiornamenti</button>
         </nav>
         <div class="p-body">
           <section class="p-panel" data-pause-panel="game" id="p-panel-game" role="tabpanel" aria-labelledby="p-tab-game">
@@ -116,6 +116,7 @@
               <button type="button" data-pause-goto="pad"><b>Controller e volante</b><span>Tasti, sensibilità, zone morte e calibrazione dei pedali.</span><i>Apri ›</i></button>
               <button type="button" data-pause-goto="graphics"><b>Grafica</b><span>Qualità automatica o a mano, e il contatore FPS.</span><i>Apri ›</i></button>
               <button type="button" data-pause-goto="server"><b>Server e amici</b><span>Server globale o privato, codice amico e link di invito.</span><i>Apri ›</i></button>
+              <button type="button" class="p-desktop-only" data-pause-goto="updates"><b>Aggiornamenti</b><span>Tutte le modifiche di ogni aggiornamento, dalla più recente alla più vecchia.</span><i>Apri ›</i></button>
             </div>
             <p class="home">Nome e personaggio si cambiano dalla schermata iniziale. <button id="p-home" type="button" class="link">Esci dalla partita</button></p>
           </section>
@@ -135,6 +136,10 @@
           <section class="p-panel" data-pause-panel="server" id="p-panel-server" role="tabpanel" aria-labelledby="p-tab-server" hidden>
             <div id="p-server"></div>
             <div id="p-server-note"></div>
+          </section>
+          <!-- desktop only (main.ts hides the tab on touch): the whole update history, updates.ts -->
+          <section class="p-panel" data-pause-panel="updates" id="p-panel-updates" role="tabpanel" aria-labelledby="p-tab-updates" hidden>
+            <div id="p-updates"></div>
           </section>
         </div>
         <footer class="p-foot"><span><kbd>Esc</kbd> pausa</span><span>Clicca fuori dal pannello per continuare</span></footer>

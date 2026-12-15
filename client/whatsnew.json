@@ -1,5 +1,7 @@
 {
   "notes": [
+    "Schermata iniziale pulita: via il muro dei crediti dal gioco, le attribuzioni restano nel README",
+    "Aggiornamenti: nel menu desktop la sezione con tutte le modifiche; online l'avviso mostra solo l'ultima, al login tutte le novità dall'ultima volta",
     "Elicottero: scendere con F ora funziona sempre da atterrato (prima il tasto accendeva anche il volo libero e restavi in aria a piedi); se premi F in volo ti dice di atterrare prima, e da atterrato compare «F — Scendi dall'elicottero»",
     "Elicottero: chi è dentro sta sul sedile e gira con lui (niente più omino che esce dalla porta in virata); in prima persona con V cabina a bolla tipo Robinson: pannello centrale con quadranti, ciclico tra le gambe, gambe e passeggero visibili, vista larga anche in basso",
     "NPC: Lisanna, Valeria, Elena e Sara non camminano più una sopra l'altra — ognuna ha la sua corsia e il suo spazio, si scansano e si danno la precedenza, anche con te",
@@ -19,7 +21,6 @@
     "Prima missione di volo: ora hai 40 secondi dal primo cerchio (prima erano 2 minuti) — vai veloce!",
     "Prima missione di volo: Andrea/admin può rifarla per controllo (chat «Lisanna rifai missione volo» oppure Esc → Rifai la missione di volo); ai giocatori normali non viene riproposta",
     "Elicottero: se il pilota si disconnette in volo, torna da solo all'eliporto invece di restare bloccato nel cielo",
-    "Auto: spari e urti forti le piegano davvero, fumano, prendono fuoco ed esplodono (dentro si muore, vicino si prende danno)",
-    "Prima missione: percorso più lungo, cerchi nel cielo dalla statua a Piazza Pegli, scuole elementari, mura, lungomare e ritorno alla statua"
+    "Auto: spari e urti forti le piegano davvero, fumano, prendono fuoco ed esplodono (dentro si muore, vicino si prende danno)"
   ]
 }

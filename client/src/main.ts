@@ -54,6 +54,7 @@ import { ShadowReach } from './shadowreach';
 import { relief } from './relief';
 import { FpsCounter } from './fps';
 import { setupPauseMenu } from './pause-menu';
+import { renderUpdates } from './updates';
 import { blendHours, loadTimePreference, nextTimePreference, preferenceHours, storeTimePreference, TIME_MODES, type TimePreference } from './time-mode';
 import { cycleAt, sunMarks } from './cycle';
 import { Terrain } from './terrain';
@@ -247,7 +248,6 @@ async function main() {
   const world = await loadJSON<World>('world.json');
   const places = await loadJSON<Place[]>('places.json');
   const bindex = await loadJSON<BuildingIndex>('buildings.json');
-  $('credits').textContent = world.attribution.join(' · ');
 
   loading.step('Terreno, ortofoto e mare');
   const terrain = new Terrain(world, renderer);
@@ -379,9 +379,6 @@ async function main() {
     if (raises.length) terrain.addRaises(raises);
     if (decks.length) terrain.decks.set(`model:${m.slug}`, decks);
   }
-  if (community.models.length) {
-    $('credits').textContent += ' · Models: ' + community.models.map((m) => `${m.name} (${m.author}, ${m.license})`).join(', ');
-  }
   const islandLamps = await loadLamps(daynight.lamps, [...heroes.exclusions, ...community.lampExclusions, ...NAPOLEONE_LAMP_EXCLUSIONS]);
   scene.add(islandLamps.group);
   // the parked cars (world/cars): loaded in the background, they appear when ready
@@ -481,7 +478,6 @@ async function main() {
     void w.then(() => { if (w === wearing) { worn = true; readyToEnter(); } });
   };
   wear();
-  $('credits').textContent += ' · Characters: Grab3D (CC0)';
   // what is visible from the start point first; the rest streams in while playing (frame loop)
   loading.step('Edifici, piazze e personaggi intorno a te');
   const groundAt = () => player.pos.y - terrain.heightAt(player.pos.x, player.pos.z);
@@ -551,6 +547,9 @@ async function main() {
     }
   }
   const pauseMenu = setupPauseMenu(pause);
+  // Aggiornamenti: the whole update history, desktop only; on touch the tab does not exist
+  if (touch) pauseMenu.setVisible('updates', false);
+  else renderUpdates($('p-updates'));
   // Only an explicit way back into the game resumes it (Continua, ✕, a click outside the panel):
   // clicks inside the panel belong to its tabs and controls, never to the pointer lock.
   pause.addEventListener('click', (e) => { const el = e.target as HTMLElement;
@@ -579,8 +578,7 @@ async function main() {
   });
   const esc = (t: string) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
   menu.innerHTML = '<h2>Luoghi</h2><p class="nav-help">🧭 Tocca un punto sulla mappa, o 📍 accanto a un luogo, per impostare la destinazione del navigatore. Il nome teletrasporta, come sempre.</p><button type="button" class="nav-cancel-map" data-nav-cancel="1" hidden></button><input id="q" placeholder="Cerca…" autocomplete="off">' +
-    places.map((p, i) => `<div class="place-row"><button data-i="${i}">${esc(p.name)} <small>${esc(p.kind ?? '')}</small></button><button data-nav="${i}" class="place-nav" title="Imposta come destinazione" aria-label="Imposta ${esc(p.name)} come destinazione">📍</button></div>`).join('') +
-    `<p class="cred">${esc($('credits').textContent ?? '')}</p>`;
+    places.map((p, i) => `<div class="place-row"><button data-i="${i}">${esc(p.name)} <small>${esc(p.kind ?? '')}</small></button><button data-nav="${i}" class="place-nav" title="Imposta come destinazione" aria-label="Imposta ${esc(p.name)} come destinazione">📍</button></div>`).join('');
   const q = menu.querySelector<HTMLInputElement>('#q')!;
   q.addEventListener('input', () => {
     const term = q.value.toLowerCase();

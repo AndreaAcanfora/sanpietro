@@ -6,6 +6,8 @@
 // different id means a newer deploy is live: before entering the game the page reloads itself
 // onto it, during play a banner offers the reload instead of throwing the player out mid-race.
 
+import { allEntries, groupUpdates, latestNote, loginNews, markAllSeen, noteKey } from './updates';
+
 /** The id of the build this page is running ('dev' outside a production build). */
 export const BUILD_ID: string = import.meta.env.VITE_BUILD_ID ?? 'dev';
 
@@ -98,46 +100,105 @@ function reloadOnto(build: string) {
   location.replace(reloadUrl(location.href, build));
 }
 
-/** Clean update notes from the network: strings only, trimmed, capped. */
+/** Clean update notes from the network: strings only, trimmed, capped for display. */
 export function cleanNotes(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
   return raw.filter((n): n is string => typeof n === 'string').map((n) => n.trim().slice(0, 120)).filter(Boolean).slice(0, 5);
 }
-/** Banner lines for a new build. */
+/** The notes of a published build at full length: their identity for the seen marker
+ *  (updates.ts), where the banner's truncated copy would not match the history. */
+export function fullNotes(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((n): n is string => typeof n === 'string').map((n) => n.trim()).filter(Boolean).slice(0, 50);
+}
+/** Banner lines for a new build: only the latest change, the rest waits for the login. */
 export function bannerLines(notes: string[]): string[] {
-  return ['✨ Nuovo aggiornamento', ...notes.map((n) => `• ${n}`), 'Tocca per aggiornare'];
+  const latest = latestNote(cleanNotes(notes));
+  return ['✨ Nuovo aggiornamento', ...(latest ? [`• ${latest}`] : []), 'Tocca per aggiornare'];
 }
+
+/**
+ * Which update notes this player has already seen, kept on the device: at login they
+ * are shown every note that appeared since, and the online banner marks its one note
+ * seen too, so it is not shown again as new at the next login. The old panel's marker
+ * (SEEN_NOTES) only says the player is not new here; it cannot say which notes they
+ * saw, so it counts as "seen everything so far" instead of flooding them (updates.ts).
+ */
+const SEEN_MARKER = 'sanpietro-seen-update-notes';
 const SEEN_NOTES = 'sanpietro-seen-notes';
-function showBanner(build: string, notes: string[] = []) {
-  if (document.getElementById('new-version')) return;
-  const banner = document.createElement('button');
-  banner.id = 'new-version'; banner.type = 'button';
-  for (const line of bannerLines(notes)) { const d = document.createElement('div'); d.textContent = line; banner.appendChild(d); }
-  banner.addEventListener('click', () => reloadOnto(build));
-  document.body.appendChild(banner);
+function readSeen(): { seen: string[] | null; legacy: boolean } {
+  try {
+    const raw = localStorage.getItem(SEEN_MARKER);
+    if (raw) {
+      const list = JSON.parse(raw) as unknown;
+      if (Array.isArray(list)) return { seen: list.filter((k): k is string => typeof k === 'string'), legacy: false };
+    }
+    return { seen: null, legacy: localStorage.getItem(SEEN_NOTES) !== null };
+  } catch { return { seen: null, legacy: false }; }
 }
-/** After reloading onto a build with new notes, show them once. */
-export function showWhatsNew(notes: string[]) {
-  const clean = cleanNotes(notes); if (!clean.length || document.getElementById('whats-new')) return;
-  const key = clean.join('|');
-  try { if (localStorage.getItem(SEEN_NOTES) === key) return; localStorage.setItem(SEEN_NOTES, key); } catch { /* private mode */ }
+function writeSeen(keys: string[]) {
+  try { localStorage.setItem(SEEN_MARKER, JSON.stringify(keys)); } catch { /* private mode */ }
+}
+/** Mark one note seen (the online banner's), leaving the rest for the next login. */
+export function markNoteSeen(note: string) {
+  const { seen } = readSeen();
+  writeSeen([...new Set([noteKey(note), ...(seen ?? [])])].slice(0, 1000));
+}
+
+function showBanner(build: string, notes: string[] = []) {
+  const latest = latestNote(notes);
+  if (latest) markNoteSeen(latest);
+  let banner = document.getElementById('new-version') as HTMLButtonElement | null;
+  if (!banner) {
+    banner = document.createElement('button');
+    banner.id = 'new-version'; banner.type = 'button';
+    document.body.appendChild(banner);
+  }
+  // a second deploy while the banner is up replaces it with its own latest change
+  banner.replaceChildren();
+  for (const line of bannerLines(notes)) { const d = document.createElement('div'); d.textContent = line; banner.appendChild(d); }
+  banner.onclick = () => reloadOnto(build);
+}
+
+/**
+ * At login (the running build is the published one): show every note that appeared
+ * since this player last logged in, grouped by day, scrollable, then mark them seen.
+ * A first login ever shows only the latest note. Returns how many were shown.
+ */
+export function showWhatsNew(notes: string[]): number {
+  if (document.getElementById('whats-new')) return 0;
+  const entries = allEntries(fullNotes(notes).length ? fullNotes(notes) : undefined);
+  const { seen, legacy } = readSeen();
+  const { show, first } = loginNews(entries, seen, legacy);
+  writeSeen(markAllSeen(entries, seen ?? []));
+  if (!show.length) return 0;
   const panel = document.createElement('div'); panel.id = 'whats-new';
-  const h = document.createElement('strong'); h.textContent = '✨ Novità'; panel.appendChild(h);
-  for (const n of clean) { const d = document.createElement('div'); d.textContent = `• ${n}`; panel.appendChild(d); }
+  const h = document.createElement('strong');
+  h.textContent = first ? '✨ Ultimo aggiornamento' : '✨ Novità dall’ultima volta';
+  panel.appendChild(h);
+  const list = document.createElement('div'); list.className = 'wn-list';
+  for (const g of groupUpdates(show)) {
+    const day = document.createElement('div'); day.className = 'wn-day'; day.textContent = g.label;
+    list.appendChild(day);
+    for (const n of g.notes) { const d = document.createElement('div'); d.textContent = `• ${n}`; list.appendChild(d); }
+  }
+  panel.appendChild(list);
   const ok = document.createElement('button'); ok.type = 'button'; ok.textContent = 'Ok';
   ok.addEventListener('click', () => panel.remove()); panel.appendChild(ok);
   document.body.appendChild(panel);
-  setTimeout(() => panel.remove(), 20000);
+  return show.length;
 }
 
 /**
  * Watch for a newer published build. `inGame` says whether the player has already entered:
  * before that the page reloads itself onto the new build (once per build, never in a loop),
- * after that only the banner is shown.
+ * after that only the banner is shown, with the latest change alone. On the published
+ * build, the first check is the login: every note since the last login, once.
  */
 export function watchForNewVersion(inGame: () => boolean) {
   if (!import.meta.env.PROD || BUILD_ID === 'dev') return;
   let checking = false;
+  let loginShown = false;
   const check = async () => {
     if (checking || document.hidden) return;
     checking = true;
@@ -145,8 +206,11 @@ export function watchForNewVersion(inGame: () => boolean) {
       const r = await fetch(`${import.meta.env.BASE_URL}version.json`, { cache: 'no-store' });
       if (!r.ok) return;
       const data = await r.json() as { build?: unknown; notes?: unknown };
-      const { build } = data; const notes = cleanNotes(data.notes);
-      if (!isNewerBuild(BUILD_ID, build)) { showWhatsNew(notes); return; }
+      const { build } = data; const notes = fullNotes(data.notes);
+      if (!isNewerBuild(BUILD_ID, build)) {
+        if (!loginShown) { loginShown = true; showWhatsNew(notes); }
+        return;
+      }
       let alreadyTried = false;
       try { alreadyTried = sessionStorage.getItem(RELOADED_FOR) === build; } catch { /* private mode */ }
       if (!inGame() && !alreadyTried) reloadOnto(build as string);
