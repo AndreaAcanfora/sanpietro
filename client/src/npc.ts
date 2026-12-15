@@ -107,7 +107,7 @@ import { seatRoot } from './car/steal';
 import type { CarSpec } from './car/physics';
 import { Gozzo } from './boat';
 import { loadTourHelicopter } from './helicopter';
-import { MUZZLE, pistol } from './weapon';
+import { MUZZLE, pistol, Smg, SMG_MUZZLE } from './weapon';
 import { NavGraph, type NavData } from './nav';
 import { loadJSON } from './world';
 import { carShot, type CarShot } from './car/glass';
@@ -189,6 +189,9 @@ export class MuseNpc {
   /** her hips in the model standing (characters.ts), for seating her in/on a vehicle */
   private hips: [number, number, number] = [0, 0.95, 0];
   private gun = pistol();
+  /** her mitra (aggro.ts): the submachine gun, out only while retaliating on a shooter */
+  private smg = new Smg();
+  private wasMitra = false;
   private recoilT = 0;
   constructor(private groundAt: (x: number, z: number) => number, readonly persona: NpcPersona = NPC_PERSONAS[0],
     private collide?: (x: number, z: number, px: number, pz: number) => [number, number]) {
@@ -216,8 +219,12 @@ export class MuseNpc {
       this.anim = new Animator(new THREE.AnimationMixer(this.model), t);
       // her pistol, in the right hand like the other players' (players.ts): out only while hunting
       const hand = this.model.getObjectByName('RightHand');
-      if (hand && t.grip) { this.gun.matrixAutoUpdate = false; this.gun.matrix.copy(t.grip); hand.add(this.gun); }
+      if (hand && t.grip) {
+        this.gun.matrixAutoUpdate = false; this.gun.matrix.copy(t.grip); hand.add(this.gun);
+        this.smg.group.matrixAutoUpdate = false; this.smg.group.matrix.copy(t.grip); hand.add(this.smg.group);
+      }
       this.gun.visible = false;
+      this.smg.group.visible = false;
     }).catch((e) => console.warn('npc', persona.id, e));
     this.place();
   }
@@ -253,11 +260,15 @@ export class MuseNpc {
       else m.hurt(zoneAt(local, m.spec), shotDamage(zoneAt(local, m.spec), weapon));
     } };
   }
-  /** she fires: recoil, and where the muzzle is (the flash/tracer start there, main.ts) */
+  /** she fires: recoil, and where the muzzle is (the flash/tracer start there, main.ts);
+   * with the mitra out, its muzzle, and the arms kick as the Animator's do */
   muzzle(): THREE.Vector3 {
-    this.recoilT = 0.18;
+    this.recoilT = this.brain.mitra ? 0.1 : 0.18;
+    this.anim?.fire();
     this.root.updateMatrixWorld(true);
-    return MUZZLE.clone().applyMatrix4(this.gun.matrixWorld);
+    return this.brain.mitra
+      ? SMG_MUZZLE.clone().applyMatrix4(this.smg.group.matrixWorld)
+      : MUZZLE.clone().applyMatrix4(this.gun.matrixWorld);
   }
   get armed() { return this.brain.mode === 'hunt' && !this.brain.dead; }
   private ride(kind: NpcVehicle) {
@@ -357,8 +368,13 @@ export class MuseNpc {
     if (d < 220 && this.anim) {
       this.anim.setEmote(this.brain.emote ? EMOTES[this.brain.emote === 'sit' ? 'sitGround' : this.brain.emote] : null, this.brain.emoteSeq);
       this.recoilT = Math.max(0, this.recoilT - dt);
-      this.gun.visible = this.armed;
-      Object.assign(this.anim.combat, { gun: this.armed, aim: this.armed ? 1 : 0, pitch: this.recoilT > 0 ? 0.12 : 0, dead: this.brain.dead });
+      const mitra = this.armed && this.brain.mitra;
+      if (mitra && !this.wasMitra) this.smg.equip();   // drawn: the stock slides out
+      this.wasMitra = mitra;
+      this.gun.visible = this.armed && !mitra;
+      this.smg.group.visible = mitra;
+      this.smg.update(dt);
+      Object.assign(this.anim.combat, { gun: this.armed, aim: this.armed ? 1 : 0, pitch: this.recoilT > 0 ? (mitra ? 0.06 : 0.12) : 0, dead: this.brain.dead });
       this.anim.knock = this.brain.dead ? 0 : this.brain.knock.pose;
       this.anim.car = (this.brain.mode === 'passenger' && this.brain.speed < 0.5) ? { clip: 'car_sit', t: 0.15 } : this.brain.seated && this.brain.vehicle !== 'boat'
         ? { clip: this.brain.vehicle === 'scooter' ? 'scooter_ride' : 'car_sit', t: this.brain.speed > 0.5 ? 1 : 0.15 } : null;
@@ -369,6 +385,16 @@ export class MuseNpc {
         const wheel = this.brain.vehicleSteer * 2.4;
         this.anim.hands = { left: rideModel.hold('wheel', 'l', wheel), right: rideModel.hold('wheel', 'r', wheel), wl: 1, wr: 1 };
         this.anim.grip = { l: 1, r: 1 };
+      } else if (mitra) {
+        // two hands on the mitra: the right on the grip (the aim pose), the left under
+        // the fore-end, palm up to it, thumb along the barrel (the reach in anims.ts)
+        this.root.updateMatrixWorld(true);
+        const m = this.smg.group.matrixWorld;
+        const at = new THREE.Vector3(0, -0.015, 0.235).applyMatrix4(m);
+        const palm = new THREE.Vector3(0, 1, 0).transformDirection(m);
+        const thumb = new THREE.Vector3(0, 0, 1).transformDirection(m);
+        this.anim.hands = { left: { wrist: at, bar: { at, palm, thumb, radius: 0.028 }, pole: new THREE.Vector3(0, -1, 0) }, wl: 1, wr: 0 };
+        this.anim.grip = { l: 1, r: 0 };
       } else { this.anim.hands = null; this.anim.grip = { l: 0, r: 0 }; }
       this.anim.update(dt, this.brain.seated ? 0 : this.brain.speed, this.brain.alt > 0.5 ? Mode.Air : Mode.Ground, this.brain.fly ? 1 : 0);
     }

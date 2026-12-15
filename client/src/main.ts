@@ -35,8 +35,9 @@ import { bugPanel } from './bugreport';
 import { Chat } from './chat';
 import { Gunplay, worldHit } from './gunplay';
 import { GunAudio, ShotFx } from './weapon';
-import { pickSpawn, SPAWNS } from './combat';
+import { damageFor, hitPlayer, pickSpawn, SPAWNS } from './combat';
 import { carHitsPerson, Knockdown, runOverDamage } from './runover';
+import { aggroExpired, AGGRO_ESCAPE_M, mitraHitChance, MITRA_DAMAGE, MITRA_RANGE, MitraFire, shotThreatensNpc } from './aggro';
 import { Voice } from './voice';
 import { loadingScreen } from './loading';
 import { previewAsset } from './preview';
@@ -809,6 +810,19 @@ async function main() {
       if (norm(p.name) === want || norm(p.name).startsWith(want)) return p;
     return null;
   };
+  // retaliation (aggro.ts): a companion shot at takes out her mitra and hunts the shooter.
+  // Every client checks the same shot segment — the shooter's game as it fires, the others
+  // from the server's relay — so she is on the same target on every screen, while the
+  // damage is applied only on the target's own client (the firing loop below).
+  const aggro = new Map<string, { fire: MitraFire; aggroT: number; farT: number; noLosT: number }>();
+  const triggerAggro = (c: MuseNpc, shooterId: string, at: { x: number; z: number }, shooterName = '') => {
+    if (!shooterId || c.brain.dead || companions.some((x) => x.persona.id === shooterId)) return;
+    if (c.brain.mitra && c.brain.prey === `self:${shooterId}`) return;   // already on them
+    if (!c.brain.retaliate(`self:${shooterId}`, at)) return;
+    huntMine.set(c.persona.id, false);
+    aggro.set(c.persona.id, { fire: new MitraFire(), aggroT: 0, farT: 0, noLosT: 0 });
+    chat?.add(`${shooterName ? `${shooterName}, mi` : 'Mi'} hai sparato?! Prendo il mitra: ora ti faccio vedere io!`, c.persona.name);
+  };
   const museDo = (cmd: MuseCommand, me: { x: number; z: number }, name: string, mine: boolean, npcId = 'lisanna', commanderId = '') => {
     const npc = npcById(npcId), npcName = npc.persona.name;
     // every companion can do everything: combat, objects, free messages
@@ -883,6 +897,11 @@ async function main() {
     cars: { shoot: (o, d, maxT) => [fleet.shoot(o, d, maxT), others.shootCar(o, d, maxT),
       ...companions.map((c) => c.shootCar(o, d, maxT))].filter(Boolean).sort((a, b) => a!.t - b!.t)[0] ?? null },
     onGlass: (at, dir) => drive?.glassFx(at, dir),
+    onShot: (o, e, npcHitId) => {
+      for (const c of companions)
+        if (npcHitId === c.persona.id || shotThreatensNpc(o, e, c.targetPos()))
+          triggerAggro(c, sync?.id ?? 'local', player.pos, startScreen.profile?.name ?? '');
+    },
     busy: () => editor.active || !menu.hidden || !!editor.carryInfo() || !!drive?.busy || !!caprera?.actionActive || !!heli?.busy || !!sup?.busy,
     onUse: () => cancelEmote(true),
     onAction: () => caprera?.action() ?? false,
@@ -1211,6 +1230,24 @@ async function main() {
             shotFx.puff(at, 0xcfe8ff, 0.55);
             driving.glassFx(at, dir);
           }
+        }
+      }
+      // a companion shot at retaliates on the shooter, on this client too (aggro.ts);
+      // her health is kept here as on the shooter's client, from the same segment, so
+      // she falls (and stops) for everybody, not only for who shot her. A shot whose
+      // muzzle is nowhere near the shooter is a companion's own (a commanded hunt is
+      // relayed under the commander's id) and never turns her on the commander.
+      const shooter = sync.players.get(id);
+      if (shooter && shooter.x !== undefined && shooter.y !== undefined && shooter.z !== undefined
+        && Math.hypot(o[0] - shooter.x, o[1] - (shooter.y + 1.4), o[2] - shooter.z) < 4) {
+        const dl = Math.hypot(e[0] - o[0], e[1] - o[1], e[2] - o[2]);
+        for (const c of companions) {
+          if (c.brain.dead) continue;
+          const tp = c.targetPos();
+          const h = dl > 0.1 ? hitPlayer(o, [(e[0] - o[0]) / dl, (e[1] - o[1]) / dl, (e[2] - o[2]) / dl], dl, tp) : null;
+          if (h && c.brain.hurt(damageFor(h.part, h.t, weapon))) chat?.add('A terra… rinasco tra poco.', c.persona.name);
+          if (!c.brain.dead && shotThreatensNpc(o, e, tp))
+            triggerAggro(c, id, { x: shooter.x, z: shooter.z }, shooter.name);
         }
       }
       shotFx.shot(from, to, hit ? 'player' : 'world');
@@ -1747,8 +1784,70 @@ async function main() {
       c.update(dt, player.pos.x, player.pos.z, entered, prey && prey.x !== undefined && prey.z !== undefined ? { x: prey.x, z: prey.z } : null);
       shotT.set(c.persona.id, (shotT.get(c.persona.id) ?? 0) - dt);
       if (c.brain.mode === 'hunt' && (!prey || prey.dead || prey.peace)) {
-        c.command({ k: 'stop' }, { x: player.pos.x, z: player.pos.z }); huntMine.set(c.persona.id, false);
+        // the shooter dead, peaceful or gone: she stops and never spawn-camps; a
+        // retaliation ends back on her stroll, a commanded hunt where she stands
+        if (c.brain.mitra) { c.brain.calm(); aggro.delete(c.persona.id); }
+        else c.command({ k: 'stop' }, { x: player.pos.x, z: player.pos.z });
+        huntMine.set(c.persona.id, false);
         if (prey) chat?.add(prey.peace ? `${prey.name} è pacifico: mi fermo.` : `${prey.name} è a terra. Fatto.`, c.persona.name);
+      } else if (c.brain.mitra && prey && prey.x !== undefined && prey.y !== undefined && prey.z !== undefined) {
+        // retaliation fire (aggro.ts): bursts everybody sees and hears, aimed at the
+        // shooter; cover and car bodywork stop the rounds, a window breaks and the
+        // rounds go through to the occupant, as a player's shot does (car/glass.ts).
+        // The damage tick is applied only on the shooter's own client, so a burst
+        // never hurts anybody twice however many clients are simulating her.
+        const st = aggro.get(c.persona.id) ?? { fire: new MitraFire(), aggroT: 0, farT: 0, noLosT: 0 };
+        aggro.set(c.persona.id, st);
+        st.aggroT += dt;
+        const eye = new THREE.Vector3(c.brain.x, c.spot.y + 1.45, c.brain.z);
+        const chest = new THREE.Vector3(prey.x, prey.y + 1.15, prey.z);
+        const to = chest.clone().sub(eye), dist = to.length(), dir = to.clone().normalize();
+        const los = dist <= MITRA_RANGE && worldHit(terrain, eye, dir, dist).t >= dist - 0.5;
+        const car = los ? [fleet.shoot([eye.x, eye.y, eye.z], [dir.x, dir.y, dir.z], dist),
+          others.shootCar([eye.x, eye.y, eye.z], [dir.x, dir.y, dir.z], dist),
+          driving.shootCar([eye.x, eye.y, eye.z], [dir.x, dir.y, dir.z], dist),
+          ...companions.map((x) => x.shootCar([eye.x, eye.y, eye.z], [dir.x, dir.y, dir.z], dist))]
+          .filter(Boolean).sort((a, b) => a!.t - b!.t)[0] ?? null : null;
+        const bodyBlocked = !!car && !car.pane && car.t < dist - 0.4;
+        const throughGlass = !!car?.pane && car.t < dist;
+        const far = Math.hypot(prey.x - c.brain.x, prey.z - c.brain.z);
+        st.farT = far > AGGRO_ESCAPE_M ? st.farT + dt : 0;
+        st.noLosT = los && !bodyBlocked ? 0 : st.noLosT + dt;
+        c.brain.closeIn = !los || bodyBlocked;   // cover: she comes round it, not strafes behind it
+        if (aggroExpired({ dist: far, farT: st.farT, noLosT: st.noLosT, aggroT: st.aggroT })) {
+          c.brain.calm(); aggro.delete(c.persona.id);
+          chat?.add('Ti è andata bene per stavolta. Ma non spararmi più.', c.persona.name);
+        } else {
+          const { rounds, tick } = st.fire.update(dt, los);
+          let muzzleAt = eye;
+          for (let i = 0; i < rounds; i++) {
+            const o = c.muzzle();   // flash and tracer from her mitra, recoil in the arms
+            muzzleAt = o;
+            const spread = dist * 0.022;
+            const end = bodyBlocked
+              ? eye.clone().addScaledVector(dir, car!.t)
+              : chest.clone().add(new THREE.Vector3((Math.random() - 0.5) * spread, (Math.random() - 0.5) * spread, (Math.random() - 0.5) * spread));
+            if (throughGlass && car) {
+              car.breakIt();
+              const at = eye.clone().addScaledVector(dir, car.t);
+              shotFx.puff(at, 0xcfe8ff, 0.55);
+              driving.glassFx(at, dir);
+            }
+            shotFx.shot(o, end, bodyBlocked ? 'world' : 'player', true);
+            const rel = o.clone().sub(camera.position);
+            const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+            gunAudio.bang(rel.length(), rel.normalize().dot(right), true);   // automatic fire
+          }
+          const mine = !sync || prey.id === sync.id || prey.id === 'local';
+          if (tick && los && !bodyBlocked && mine && !peaceful && !gunplay.dead) {
+            const speed = driving.driving && driving.car ? Math.abs(driving.car.speed) : character.moveSpeed;
+            if (Math.random() < mitraHitChance(dist, speed, throughGlass)) {
+              const r3 = (v: THREE.Vector3): [number, number, number] => [+v.x.toFixed(2), +v.y.toFixed(2), +v.z.toFixed(2)];
+              if (sync?.connected) sync.npcShot(r3(muzzleAt), r3(chest), c.persona.id, 'smg');
+              gunplay.npcHit(MITRA_DAMAGE, c.persona.name);   // at once on this client, deploy or not
+            }
+          }
+        }
       } else if (huntMine.get(c.persona.id) && prey && prey.x !== undefined && prey.y !== undefined && prey.z !== undefined && !peaceful && (shotT.get(c.persona.id) ?? 0) <= 0) {
         const o = c.muzzle();   // the flash and tracer start at her pistol, which she aims at the prey
         const e = new THREE.Vector3(prey.x, prey.y + 1.15, prey.z);

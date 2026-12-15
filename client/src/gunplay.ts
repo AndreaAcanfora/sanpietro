@@ -66,6 +66,9 @@ export interface GunplayDeps {
   cars?: { shoot(o: readonly number[], d: readonly number[], maxT: number): (CarShot & { breakIt(remote?: boolean, weapon?: string): void }) | null };
   /** a pane just shattered at this point, the shot along dir: shards and the glass sound */
   onGlass?: (at: THREE.Vector3, dir: THREE.Vector3) => void;
+  /** our shot, muzzle to where it stopped, and the companion it hit if any: a companion
+   * shot at (hit, or missed by a whisker) retaliates with her mitra (aggro.ts, main.ts) */
+  onShot?: (o: [number, number, number], e: [number, number, number], npcHitId?: string) => void;
   /** the server, when there is one */
   net?: {
     id: string;
@@ -309,6 +312,7 @@ export class Gunplay {
     if (w.what === 'water' && !hit) fx.puff(end, 0xe8f4ff, 0.6);
     const r3 = (v: THREE.Vector3): [number, number, number] => [+v.x.toFixed(2), +v.y.toFixed(2), +v.z.toFixed(2)];
     this.d.net?.shot(r3(muzzle), r3(end), hit, this.gun.weapon);
+    this.d.onShot?.(r3(muzzle), r3(end), npcHit?.id);
     if (hit) { this.hitT = 0.25; this.ui.hit.classList.toggle('head', hit.part === 'head'); audio.click('hit', Math.min(0.2, t / 343)); }
     if (npcHit && this.d.npcs) {
       this.hitT = 0.25; this.ui.hit.classList.toggle('head', npcHit.part === 'head'); audio.click('hit', Math.min(0.2, t / 343));

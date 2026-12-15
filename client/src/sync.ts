@@ -341,9 +341,11 @@ export class Sync {
   shot(o: V3, e: V3, hit: { id: string; part: string } | undefined, weapon: WeaponId) {
     if (this.connected) this.ws!.send(JSON.stringify({ t: 'shot', o, e, w: weapon, ...(hit ? { hit: hit.id, part: hit.part } : {}) }));
   }
-  /** Lisanna shoots the commander who asked her to (server applies the hit to us) */
-  npcShot(o: V3, e: V3, npc = 'lisanna') {
-    if (this.connected) this.ws!.send(JSON.stringify({ t: 'npc-shot', npc, o, e, part: 'body' }));
+  /** a companion shoots us: the commander who asked her to, or the shooter she is
+   * retaliating on with her mitra (aggro.ts); the server applies the hit to us, and
+   * relays the shot with its weapon so the others hear the mitra, not a pistol */
+  npcShot(o: V3, e: V3, npc = 'lisanna', weapon: WeaponId = 'pistol') {
+    if (this.connected) this.ws!.send(JSON.stringify({ t: 'npc-shot', npc, o, e, part: 'body', w: weapon }));
   }
   /** dead long enough: be born again (the server picks where) */
   respawn() { if (this.connected) this.ws!.send(JSON.stringify({ t: 'respawn' })); }

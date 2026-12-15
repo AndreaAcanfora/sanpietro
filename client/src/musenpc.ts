@@ -231,7 +231,14 @@ export class MuseBrain {
   x: number; z: number; heading = 0; speed = 0; fly = false; alt = 0;
   mode: MuseMode = 'wander'; prey = ''; hp = 100; dead = false;
   /** run over (runover.ts): the fall, while it lasts she does nothing else */
-  knock = new Knockdown(); private deadT = 0; private sinceHurt = Infinity; emote: 'wave' | 'dance' | 'sit' | null = null; emoteSeq = 0;
+  knock = new Knockdown();
+  /** retaliation (aggro.ts): shot at, she hunts the shooter with the mitra out, not the
+   * pistol of a commanded hunt; pendingAggro is the shooter she will go for as soon as
+   * she has stopped and got off the vehicle she was riding when the shot came */
+  mitra = false; private pendingAggro = '';
+  /** set by the game while the shooter is behind cover: she closes right in on them
+   * instead of holding her strafing ring, so a statue or a corner is not safety */
+  closeIn = false; private deadT = 0; private sinceHurt = Infinity; emote: 'wave' | 'dance' | 'sit' | null = null; emoteSeq = 0;
   private wp: number; private pause = 0; private target: { x: number; z: number } | null = null; private emoteT = 0;
   /** the foot path being followed (nav graph points), and what it was planned for */
   private path: { x: number; z: number }[] = [];
@@ -282,6 +289,7 @@ export class MuseBrain {
     this.hp = Math.max(0, this.hp - dmg); this.sinceHurt = 0;
     if (this.hp <= 0) {
       this.dead = true; this.deadT = 5; this.speed = 0; this.prey = ''; this.emote = null;
+      this.mitra = false; this.pendingAggro = '';   // the dead do not retaliate
       this.endTrip(true); this.mode = 'stop';
       return true;
     }
@@ -295,6 +303,7 @@ export class MuseBrain {
       this.emergencyStop = true; return;
     }
     this.emote = null; this.clearPath(); this.blocks = 0; this.blockedT = 0;
+    this.mitra = false; this.pendingAggro = '';   // told to do something else: the mitra goes away
     if (cmd.k !== 'trip') this.endTrip(true);
     if (cmd.k !== 'hunt') this.prey = '';
     switch (cmd.k) {
@@ -333,6 +342,45 @@ export class MuseBrain {
     this.vehicle = null; this.tripPhase = null; this.rideSpeed = 0; this.ridePath = null; this.rideCum = []; this.rideAlong = 0; this.vehicleSteer = 0; this.vehicleBrake = 0; this.vehicleDecel = 0; this.emergencyStop = false; this.obstacleHold = false; this.vehicleAlt = 0; this.alt = 0; this.rotor = 0;
     this.nextTripIn = 90 + (this.trips++ % 4) * 30;
     if (this.mode === 'trip') this.mode = 'wander';
+    // shot at while riding: the vehicle is stopped and she is off it, now the mitra
+    if (this.pendingAggro && !this.dead) {
+      this.mode = 'hunt'; this.prey = this.pendingAggro; this.mitra = true; this.pendingAggro = '';
+      this.pause = 0; this.clearPath();
+    }
+  }
+  /**
+   * Shot at by `target` (aggro.ts; 'self:<player id>', as a commanded hunt stores it):
+   * whatever she was doing stops — strolling, sitting, following, a routine — and she
+   * goes for the shooter with the mitra. Riding a moving car/scooter she first slams
+   * the brakes and gets off (never firing from the saddle); on the boat/helicopter she
+   * is put back at its mooring/pad, as a command interrupting the trip does. False
+   * while dead: she does not retaliate from the ground.
+   */
+  retaliate(target: string, at?: { x: number; z: number }): boolean {
+    if (this.dead || !target) return false;
+    this.emote = null; this.fly = false; this.clearPath(); this.blocks = 0; this.blockedT = 0; this.pause = 0;
+    if (this.tripPhase === 'ride' && (this.vehicle === 'car' || this.vehicle === 'scooter') && this.rideSpeed > 1) {
+      this.pendingAggro = target; this.emergencyStop = true;   // endTrip starts the hunt once she is off
+      return true;
+    }
+    if (this.vehicle) {
+      if (this.seated && this.vehicle === 'helicopter') { this.x = NPC_TRIPS.helicopter.board[0]; this.z = NPC_TRIPS.helicopter.board[1]; }
+      else if (this.seated && (this.vehicle === 'car' || this.vehicle === 'scooter')) {
+        // step off beside it, not standing in the seat
+        this.x = this.vehicleX + Math.cos(this.vehicleHeading) * 1.7;
+        this.z = this.vehicleZ - Math.sin(this.vehicleHeading) * 1.7;
+      }
+      this.endTrip(true);   // a boat puts her back at its boarding point (endTrip)
+    }
+    this.mode = 'hunt'; this.prey = target; this.mitra = true; this.pendingAggro = '';
+    if (at) this.face(at.x, at.z);
+    return true;
+  }
+  /** the shooter is dead, peaceful, gone or escaped: mitra away, back to her stroll */
+  calm() {
+    this.mitra = false; this.pendingAggro = ''; this.prey = ''; this.emote = null;
+    if (!this.dead && this.mode === 'hunt') this.mode = 'wander';
+    this.clearPath(); this.pause = 1;
   }
 
   /**
@@ -527,6 +575,7 @@ export class MuseBrain {
         this.x = at.x; this.z = at.z; this.heading = at.yaw;
         this.hp = 100; this.dead = false; this.sinceHurt = Infinity; this.knock.clear();
         this.mode = 'wander'; this.prey = ''; this.emote = null; this.fly = false; this.alt = 0;
+        this.mitra = false; this.pendingAggro = '';
         this.vehicle = null; this.tripPhase = null; this.rideSpeed = 0; this.vehicleSteer = 0; this.nextTripIn = 60;
         this.clearPath(); this.pause = 2;
       }
@@ -593,6 +642,7 @@ export class MuseBrain {
     }
     if (this.mode === 'manual') return;   // pos/heading/speed owned by the caller (flymission approach)
     let tx: number | null = null, tz = 0, pace = 2.2, keep = 0.6;
+    let aimAt: { x: number; z: number } | null = null;   // retaliating in range: body and mitra on the shooter, even strafing
     if (this.mode === 'wander') {
       if (this.pause > 0) { this.pause -= dt; this.speed = 0; return; }
       [tx, tz] = this.route[this.wp % this.route.length];
@@ -603,9 +653,12 @@ export class MuseBrain {
       // smarter fight: hold 9-14 m, strafe sideways changing direction, never stand still in the open
       this.strafeT -= dt; if (this.strafeT <= 0) { this.strafeT = 1.6; this.strafeDir *= -1; }
       const dx = this.x - prey.x, dz = this.z - prey.z, d = Math.hypot(dx, dz) || 1;
-      const want = 11, rx = dx / d, rz = dz / d;
-      tx = prey.x + rx * want + (-rz) * this.strafeDir * 4; tz = prey.z + rz * want + rx * this.strafeDir * 4;
-      pace = 5.5; keep = 0.8; if (d < 26) this.face(prey.x, prey.z);
+      const want = this.mitra && this.closeIn ? 3.5 : 11, rx = dx / d, rz = dz / d;
+      const side = this.mitra && this.closeIn ? 0 : this.strafeDir * 4;
+      tx = prey.x + rx * want + (-rz) * side; tz = prey.z + rz * want + rx * side;
+      pace = this.mitra ? 7.6 : 5.5; keep = 0.8;   // retaliating, she runs the shooter down
+      if (this.mitra && d < 46) aimAt = prey;
+      else if (d < 26) this.face(prey.x, prey.z);
     }
     else if (this.mode === 'trip' && this.vehicle) { tx = this.vehicleX; tz = this.vehicleZ; pace = 3.9; keep = 1.4; }
     if (tx === null) { this.speed = 0; return; }
@@ -615,7 +668,7 @@ export class MuseBrain {
       if (this.mode === 'wander') { this.wp++; this.pause = 4; }
       if (this.mode === 'goto') this.mode = 'stop';
       if (this.mode === 'trip') { this.tripPhase = 'mount'; this.tripT = 1.5; this.x = this.vehicleX; this.z = this.vehicleZ; this.heading = this.vehicleHeading; }
-      if (this.mode === 'hunt') this.face(tx, tz);
+      if (this.mode === 'hunt') this.face(aimAt?.x ?? tx, aimAt?.z ?? tz);
       return;
     }
     // where to head this frame: the next path point, or straight at the goal when it is in
@@ -657,7 +710,7 @@ export class MuseBrain {
       }
     }
     const mx = hx - this.x, mz = hz - this.z, md = Math.hypot(mx, mz) || 1;
-    this.face(hx, hz);
+    this.face(aimAt?.x ?? hx, aimAt?.z ?? hz);
     this.speed = this.fly ? 6 : Math.min(pace, Math.max(dGoal, md));
     const step = Math.min(md, this.speed * dt);
     const px = this.x, pz = this.z;
@@ -679,6 +732,7 @@ export class MuseBrain {
           if (this.mode === 'wander') { this.wp++; this.pause = 2; this.clearPath(); }
           else if (this.mode === 'goto') this.mode = 'stop';
           else if (this.mode === 'trip') this.endTrip();
+          else if (this.mode === 'hunt') { this.strafeDir *= -1; this.clearPath(); this.repathT = 0; }
         }
       }
     }
@@ -693,6 +747,7 @@ export class MuseBrain {
           if (this.mode === 'wander') { this.wp++; this.pause = 2; }
           else if (this.mode === 'goto') this.mode = 'stop';
           else if (this.mode === 'trip') this.endTrip();
+          else if (this.mode === 'hunt') { this.strafeDir *= -1; this.clearPath(); this.repathT = 0; }
         }
       }
     } else this.blockedT = Math.max(0, this.blockedT - dt * 2);

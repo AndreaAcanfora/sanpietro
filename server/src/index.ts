@@ -17,6 +17,9 @@
  *                                server { t:'shot', id, o, e, hit, w }, { t:'hp', id, hp, by, part }, { t:'kill', id, by, part },
  *                                { t:'spawn', id, i } (born again at SPAWNS[i]), { t:'reload', id, w }. The server keeps
  *                                everybody's health and checks each shot against its gun's rate and damage.
+ *                                A companion shooting the sender (a commanded hunt, or her mitra
+ *                                retaliation, client/src/aggro.ts): client { t:'npc-shot', npc, o, e, w? },
+ *                                applied to the sender only, one burst tick twice a second at most.
  *                                Cars (client/src/car/steal.ts): a pose carries `car` while its player steals, drives or leaves one;
  *                                client { t:'car', id, x, y, z, yaw, g?, s?, dm? } (a car left there, g the glass panes broken
  *                                (glass.ts PANE_BIT), s: 1 only shot at where it stands, dm its damage
@@ -624,9 +627,12 @@ export class Island extends DurableObject<Env> {
       if (r.killed) { this.freeSeat(target, ta); this.broadcast({ t: 'kill', id: ta.id, by: att.id, part: m.part }); }
       return;
     }
-    if (msg.t === 'npc-shot') {                    // Lisanna shoots the player who told her "uccidimi":
-      // only ever at the sender themselves, so nobody can use her against others this way
-      const m = msg as { o?: unknown; e?: unknown; part?: unknown; npc?: unknown };
+    if (msg.t === 'npc-shot') {                    // a companion shoots the sender: the commander who told
+      // her "uccidimi", or the shooter she retaliates on with her mitra (client/src/aggro.ts).
+      // Only ever at the sender themselves, so nobody can use her against others this way.
+      // The damage is one burst tick (the pistol's body damage, twice a second at most,
+      // whatever the weapon): the mitra's rounds are the client's to show and hear.
+      const m = msg as { o?: unknown; e?: unknown; part?: unknown; npc?: unknown; w?: unknown };
       const npcId = ['lisanna','valeria','elena','sara'].includes(m.npc as string) ? m.npc as string : 'lisanna';
       const now = Date.now();
       if (!att.joined || att.peace || !isV3(m.o) || !isV3(m.e) || now - (att.npcShotAt ?? 0) < 500) return;
@@ -636,7 +642,7 @@ export class Island extends DurableObject<Env> {
       const r = applyHit(shooter, att.f, m.part ?? 'body', now, 'pistol');
       if ('refused' in r) { ws.serializeAttachment(att); return; }
       att.hpSent = Math.round(att.f.hp); ws.serializeAttachment(att);
-      this.broadcast({ t: 'shot', id: npcId, o: m.o, e: m.e, hit: true, w: 'pistol' }, ws);
+      this.broadcast({ t: 'shot', id: npcId, o: m.o, e: m.e, hit: true, w: cleanWeapon(m.w) }, ws);
       this.broadcast({ t: 'hp', id: att.id, hp: att.f.hp, by: npcId, part: m.part ?? 'body' });
       if (r.killed) { this.freeSeat(ws, att); this.broadcast({ t: 'kill', id: att.id, by: npcId, part: m.part ?? 'body' }); }
       return;

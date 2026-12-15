@@ -430,6 +430,17 @@ racer.ws.close();
   watcher.ws.send(JSON.stringify({ t: 'npc-shot', npc: 'lisanna', o: [3410, 2.4, -620], e: [3400, 2.1, -620], part: 'body' }));
   await sleep(400);
   check('lisanna npc-shot hurts the commander', watcher.msgs.some((m) => m.t === 'hp' && m.by === 'lisanna' && m.hp < 100), JSON.stringify(watcher.msgs.filter((m) => m.t === 'hp').pop()));
+  // her mitra retaliation (aggro.ts): the burst tick is relayed as a submachine-gun
+  // shot from her, so the others hear automatic fire, and it still only hurts the sender
+  await sleep(600);
+  const hpBefore = watcher.msgs.filter((m) => m.t === 'hp').pop()?.hp;
+  watcher.ws.send(JSON.stringify({ t: 'npc-shot', npc: 'sara', o: [3410, 2.4, -620], e: [3400, 2.1, -620], part: 'body', w: 'smg' }));
+  await sleep(400);
+  check('mitra npc-shot relayed as smg from the companion', v.msgs.some((m) => m.t === 'shot' && m.id === 'sara' && m.w === 'smg'),
+    JSON.stringify(v.msgs.filter((m) => m.t === 'shot').pop()));
+  check('mitra npc-shot hurts only the shooter she retaliates on',
+    watcher.msgs.filter((m) => m.t === 'hp').pop()?.hp < hpBefore
+    && !v.msgs.some((m) => m.t === 'hp' && m.by === 'sara' && m.id !== watcher.msgs.filter((x) => x.t === 'hp').pop()?.id));
 }
 // helicopter: a pilot who disconnects mid-flight sends it back to the helipad, not stuck in the sky;
 // landed somewhere else, it stays parked there with no pilot
