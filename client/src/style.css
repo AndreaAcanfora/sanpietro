@@ -702,3 +702,10 @@ body.touch #zm-shopbtn { left: auto; transform: none; right: calc(150px + env(sa
 #zm-shop button b { white-space: nowrap; font-size: 14px; }
 #zm-shop button:disabled { background: rgba(255,255,255,.1); color: rgba(255,255,255,.6); cursor: default; }
 #zm-shop button.close { justify-content: center; background: rgba(255,255,255,.16); margin: 4px 0 0; }
+#zm-loading { position: fixed; inset: 0; z-index: 45; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: radial-gradient(ellipse at center, rgba(40,12,10,.88), rgba(8,4,4,.97)); color: #f2e6dc; font: 600 16px system-ui; text-align: center; }
+#zm-loading[hidden] { display: none; }
+#zm-loading b { font: 900 30px system-ui; color: #e0402a; text-shadow: 0 3px 18px rgba(0,0,0,.8); }
+#zm-loading p { margin: 0; opacity: .85; }
+#zm-loading .bar { width: min(320px, 70vw); height: 8px; border-radius: 4px; background: rgba(255,255,255,.12); overflow: hidden; }
+#zm-loading .bar i { display: block; height: 100%; background: #d8452f; transition: width .3s; }
+#zm-vignette { position: fixed; inset: 0; z-index: 5; pointer-events: none; background: radial-gradient(ellipse at center, rgba(0,0,0,0) 45%, rgba(25,8,4,.55) 85%, rgba(10,2,0,.8) 100%); }

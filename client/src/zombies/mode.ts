@@ -6,14 +6,16 @@ import { Mode } from '../player';
 import { nameSprite } from '../players';
 import { Allies, ALLY, type AllyKind } from './allies';
 import { bake, type Baked } from './body';
+import { Scenery } from './scenery';
+import { HordeAudio } from './sound';
 import { escortAfter, escortHorde, escortReward, Girl, openNear } from './escort';
 import { HordeView } from './render';
 import {
-  cellOf, flowField, Horde, INF, makeGrid, MAX_ALIVE, MAX_PLANKS, POINTS, REPAIR_REACH, REPAIR_TIME, RUN, runnerShare,
-  spawnGap, WALK, waveHp, waveSize, Z, type Barricade, type Grid,
+  cellOf, flowField, Horde, INF, makeGrid, MAX_ALIVE, MAX_PLANKS, POINTS, REPAIR_REACH, REPAIR_TIME, RUN,
+  spawnGap, speedFor, WALK, waveHp, waveSize, Z, type Barricade, type Grid,
 } from './sim';
 import { ITEMS, itemName, priceOf, refusal, type Item, type ShopState } from './shop';
-import { barricades, bounds, CHURCH, FERRY, inside, MARGIN, POLICE, spawns, ZONE } from './zone';
+import { barricades, bounds, CHURCH, FERRY, inside, MARGIN, POLICE, PORT_SHARE, PORT_X, spawns, ZONE } from './zone';
 
 /**
  * The zombie horde (a game mode for one player, after Call of Duty's zombies but not a copy): Agente Sanna, the
@@ -33,8 +35,12 @@ export interface ZombieDeps {
   heightAt(x: number, z: number): number;
   /** a wall there (the buildings' colliders), for the grid */
   wall(x: number, z: number): boolean;
-  player: { pos: THREE.Vector3; mode: Mode; fly: boolean };
+  player: { pos: THREE.Vector3; mode: Mode; fly: boolean; yaw: number };
   gun: { dead: boolean; hp: number; bite(dmg: number): void; lockSmg(on: boolean): void; give(weapon: 'smg' | 'pistol'): void };
+  /** the camera, for the flames and the smoke turned to it (scenery.ts) */
+  camera?: THREE.Camera;
+  /** a solid for the player to walk into (the burnt cars), or r 0 to take it away (main.ts: the colliders) */
+  solid?(key: string, x: number, z: number, r: number, top: number): void;
   /** an ally's shot: the tracer and the bang (main.ts shotFx) */
   shot?(from: THREE.Vector3, to: THREE.Vector3): void;
   touch: boolean;
@@ -94,6 +100,10 @@ export class ZombieMode {
   private escorts = 0;
   /** the horde's prey besides the player: the allies, then the girl (sim.ts HordeWorld.others), one array kept */
   private prey: { x: number; z: number; alive: boolean }[] = [];
+  readonly sound = new HordeAudio();
+  private scenery?: Scenery;
+  /** 0 .. 1: how far the town has turned grim (main.ts darkens the light, the fog and the sky by it) */
+  mood = 0;
   /** how long the bodies took to load and bake (ms), for the probes */
   timing = { load: 0, bake: 0 };
 
@@ -148,19 +158,24 @@ export class ZombieMode {
   private async start() {
     if (this.phase !== 'off' && this.phase !== 'over') return;
     this.phase = 'loading';
-    this.say('Arrivano… preparati');
+    this.sound.resume();                                // on the click that starts it: browsers allow audio then
+    this.loading('Carloforte, il giorno dopo…', 0);
     try {
       if (!this.bodies) {
         const tris = this.d.lite ? 1800 : 3600;
         const t0 = performance.now();
+        this.loading('I morti si alzano', 0.1);
         const [a, b] = await Promise.all(['ragazzo', 'pescatore'].map((id) => loadTemplate(characterUrl(characterById(id).lite))));
         const t1 = performance.now();
         this.bodies = [await bake(a, tris), await bake(b, tris)];
         this.timing = { load: Math.round(t1 - t0), bake: Math.round(performance.now() - t1) };
       }
-      this.build();
+      await this.build();
+      this.scenery!.show(true);
+      this.loading('', 1);
     } catch (e) {
       console.warn('zombies', e);
+      this.loading('', 1);
       this.phase = 'off';
       this.say('Non riesco a preparare l\'orda: riprova');
       return;
@@ -170,13 +185,14 @@ export class ZombieMode {
     this.dropGirl();
     this.allies!.clear();
     this.d.gun.lockSmg(true);
+    this.sound.ambience(true);
     for (const b of this.bars) b.planks = MAX_PLANKS;
     this.drawPlanks();
     this.nextWave();
   }
 
-  /** the grid, the barricades and the spawn points of the zone, and the horde (once) */
-  private build() {
+  /** the grid, the barricades, the spawn points and the ruined town of the zone, and the horde (once) */
+  private async build() {
     if (!this.grid) {
       const [x0, z0, x1, z1] = bounds(ZONE, MARGIN);
       this.grid = makeGrid(x0, z0, x1, z1, (x, z) => this.d.wall(x, z) || this.d.heightAt(x, z) < 0.15);
@@ -189,7 +205,15 @@ export class ZombieMode {
         const a = cellOf(g, mx + nx * 2, mz + nz * 2), c = cellOf(g, mx - nx * 2, mz - nz * 2);
         return a >= 0 && c >= 0 && g.dist[a] < INF && g.dist[c] < INF;
       });
-      this.spawnAt = spawns(g, ZONE, this.bars);
+      // only spawn points the horde can walk from (the field from the square is still in g.dist)
+      this.spawnAt = spawns(g, ZONE, this.bars).filter(([x, z]) => { const c = cellOf(g, x, z); return c >= 0 && g.dist[c] < INF; });
+      // the town after the end of the world: before the worker gets the grid, since the wrecks block their cells
+      this.loading('Le strade', 0.35);
+      this.scenery = new Scenery({ grid: g, zone: ZONE, bars: this.bars, heightAt: (x, z) => this.d.heightAt(x, z), lite: this.d.lite, solid: this.d.solid });
+      this.group.add(this.scenery.group);
+      const steps = ['Strade devastate', 'Fuochi', 'Oggetti abbandonati', 'Auto bruciate'];
+      await this.scenery.build((what) => this.loading(what, 0.4 + 0.12 * steps.indexOf(what)));
+      this.loading('Le palizzate', 0.9);
       this.horde = new Horde(g, this.bars);
       try {
         this.worker = new Worker(new URL('./field.worker.ts', import.meta.url), { type: 'module' });
@@ -210,6 +234,7 @@ export class ZombieMode {
         blocked: (x, z) => { const c = cellOf(g, x, z); return c < 0 || g.blocked[c] === 1 || !inside(ZONE, x, z); },
         player: this.d.player.pos,
         felled: () => { this.kills++; this.points += POINTS.kill; },
+        blow: (x, z, heavy) => { const [d, pan] = this.where(x, z); this.sound.blow(d, pan, heavy); },
         shot: (a, b) => this.d.shot?.(a, b),
         gone: (text) => this.say(text, 4, true),
       });
@@ -247,6 +272,8 @@ export class ZombieMode {
     if (this.shopOpen) this.closeShop(false);
     this.allies?.clear();
     this.dropGirl();
+    this.scenery?.show(false);
+    this.sound.ambience(false);
     this.d.gun.lockSmg(false);
     if (this.d.touch) this.d.gun.give('pistol');
   }
@@ -278,6 +305,13 @@ export class ZombieMode {
   // ---------------------------------------------------------------------------------------------- every frame
   update(dt: number): void {
     const p = this.d.player.pos;
+    // the town turns grim over a few seconds when the horde starts, and comes back when it is over
+    const want = this.phase === 'off' || this.phase === 'over' ? 0 : this.phase === 'loading' ? 0.6 : 1;
+    this.mood += Math.max(-dt / 4, Math.min(dt / 3, want - this.mood));
+    const vig = this.ui.vignette;
+    if (this.mood > 0.01) { vig.hidden = false; const o = (this.mood * 0.9).toFixed(2); if (vig.style.opacity !== o) vig.style.opacity = o; }
+    else if (!vig.hidden) vig.hidden = true;
+    if (this.d.camera) this.scenery?.update(dt, this.d.camera);
     // the policeman: idle, and E near him
     const dc = Math.hypot(p.x - POLICE.x, p.z - POLICE.z);
     this.cop.visible = dc < 300;
@@ -302,22 +336,22 @@ export class ZombieMode {
     // the waves
     if (this.phase === 'break') {
       this.breakT -= dt;
-      if (this.breakT <= 0) { this.phase = 'wave'; this.spawnT = 0; }
+      if (this.breakT <= 0) { this.phase = 'wave'; this.spawnT = 0; this.sound.siren(); }
     } else if (this.phase === 'wave') {
       this.spawnT -= dt;
       if (this.left > 0 && this.spawnT <= 0 && h.alive < MAX_ALIVE && this.spawnAt.length) {
         this.spawnT = spawnGap(this.wave);
         // from the spawn points nearer the player more often (they come where the fight is)
         const s = this.pickSpawn(p.x, p.z);
-        const run = Math.random() < runnerShare(this.wave);
-        const sp = (run ? RUN : WALK) * (0.85 + Math.random() * 0.3);
-        if (h.spawn(s[0] + (Math.random() - 0.5) * 2, s[1] + (Math.random() - 0.5) * 2, waveHp(this.wave), sp, Math.random() < 0.5 ? 0 : 1, Math.random()) >= 0) this.left--;
+        const sp = speedFor(this.wave, Math.random());
+        if (h.spawn(s[0], s[1], waveHp(this.wave), sp, Math.random() < 0.5 ? 0 : 1, Math.random()) >= 0) this.left--;
       }
-      if (this.left === 0 && h.alive === 0) { if (escortAfter(this.wave)) this.startEscort(); else this.nextWave(); }
+      if (this.left === 0 && h.alive === 0) { this.sound.toll(); if (escortAfter(this.wave)) this.startEscort(); else this.nextWave(); }
     } else if (this.phase === 'escort') this.escortStep(dt, h);
     h.update(dt, this.world());
     this.view!.update(h);
     this.allies!.update(dt);
+    this.sound.update(dt, h.alive, () => this.someZombie());
     if (this.shopOpen) this.drawShop();
     // the player: dead, or gone
     if (this.d.gun.dead) { this.end('Ti hanno preso'); return; }
@@ -330,7 +364,7 @@ export class ZombieMode {
     if (b && this.d.touch) this.ui.fix.textContent = `🔨 ${b.planks}/${MAX_PLANKS}`;
     if (b && this.repairHeld) {
       this.repairT += dt;
-      if (this.repairT >= REPAIR_TIME) { this.repairT = 0; b.planks++; this.points += POINTS.plank; this.drawPlanks(); }
+      if (this.repairT >= REPAIR_TIME) { this.repairT = 0; b.planks++; this.points += POINTS.plank; this.drawPlanks(); this.sound.hammer(); }
     } else this.repairT = 0;
     this.hud(out);
   }
@@ -341,17 +375,30 @@ export class ZombieMode {
       player: { x: p.x, z: p.z, alive: !this.d.gun.dead && this.phase !== 'over' },
       ground: (x: number, z: number) => this.d.heightAt(x, z),
       bite: (dmg: number) => this.d.gun.bite(dmg),
-      torn: () => this.drawPlanks(),
+      torn: (b: Barricade) => { this.drawPlanks(); const [d, pan] = this.where((b.ax + b.bx) / 2, (b.az + b.bz) / 2); this.sound.tear(d, pan); },
       others: this.preyList(),
       biteOther: (k: number, dmg: number) => { const n = this.allies?.list.length ?? 0; if (k < n) this.allies?.bite(k, dmg); else this.girl?.bite(dmg); },
     };
   }
 
+  /**
+   * Where the next one comes out: most from the port (the quay along the water, PORT_SHARE of them), the rest from
+   * the town's streets; among those, the points nearer the player more often (they come where the fight is). A little
+   * scatter around the point, but only onto open ground the horde can walk from: never inside a wall.
+   */
   private pickSpawn(px: number, pz: number): [number, number] {
-    const w = this.spawnAt.map(([x, z]) => 1 / (10 + Math.hypot(x - px, z - pz)));
-    let r = Math.random() * w.reduce((a, b) => a + b, 0);
-    for (let i = 0; i < w.length; i++) { r -= w[i]; if (r <= 0) return this.spawnAt[i]; }
-    return this.spawnAt[0];
+    const port = Math.random() < PORT_SHARE;
+    let pool = this.spawnAt.filter(([x]) => (x > PORT_X) === port);
+    if (!pool.length) pool = this.spawnAt;
+    const w = pool.map(([x, z]) => 1 / (10 + Math.hypot(x - px, z - pz)));
+    let r = Math.random() * w.reduce((a, b) => a + b, 0), s = pool[0];
+    for (let i = 0; i < w.length; i++) { r -= w[i]; if (r <= 0) { s = pool[i]; break; } }
+    const g = this.grid!;
+    for (let k = 0; k < 4; k++) {
+      const x = s[0] + (Math.random() - 0.5) * 2.4, z = s[1] + (Math.random() - 0.5) * 2.4, c = cellOf(g, x, z);
+      if (c >= 0 && !g.blocked[c] && g.dist[c] < INF) return [x, z];
+    }
+    return s;
   }
 
   /** the damaged barricade within reach, if any */
@@ -369,37 +416,73 @@ export class ZombieMode {
   }
 
   // ---------------------------------------------------------------------------------------------- the planks
+  /**
+   * The barricades: two squared posts set in the street, a beam along the foot, and the planks nailed across from
+   * post to post, each its own width, shade and tilt, the last one a brace corner to corner. Torn off, the planks go
+   * from the top down; put back, they come back in the same places. Two instanced meshes for all of them, the wood a
+   * texture drawn once (grain and knots).
+   */
+  private postMesh?: THREE.InstancedMesh;
   private makePlanks() {
-    const n = this.bars.length * (MAX_PLANKS + 2);
-    const geo = new THREE.BoxGeometry(1, 0.16, 0.06);
-    const mat = new THREE.MeshStandardMaterial({ color: 0x8a6a45, roughness: 0.9 });
-    this.plankMesh = new THREE.InstancedMesh(geo, mat, Math.max(1, n));
-    this.plankMesh.castShadow = true; this.plankMesh.receiveShadow = true;
-    this.plankMesh.frustumCulled = false;
-    this.group.add(this.plankMesh);
+    const n = Math.max(1, this.bars.length);
+    const wood = woodTexture();
+    const mat = new THREE.MeshStandardMaterial({ map: wood, color: 0xffffff, roughness: 0.92 });
+    const postMat = new THREE.MeshStandardMaterial({ map: wood, color: 0x8a8074, roughness: 0.95 });
+    this.plankMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat, n * (MAX_PLANKS + 1));
+    this.postMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), postMat, n * 2);
+    for (const M of [this.plankMesh, this.postMesh]) {
+      M.castShadow = true; M.receiveShadow = true; M.frustumCulled = false;
+      this.group.add(M);
+    }
+    // the posts stand for good: placed once
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3();
+    let k = 0;
+    for (const [bi, b] of this.bars.entries()) {
+      const yaw = Math.atan2(-(b.bz - b.az), b.bx - b.ax);
+      for (const t of [0, 1]) {
+        const x = t ? b.bx : b.ax, z = t ? b.bz : b.az, lean = Math.sin(bi * 5.3 + t * 2.1) * 0.04;
+        m.compose(v.set(x, this.d.heightAt(x, z) + 1.05, z), q.setFromEuler(e.set(lean, yaw, lean * 0.5)), sc.set(0.16, 2.1, 0.16));
+        this.postMesh.setMatrixAt(k++, m);
+      }
+    }
+    this.postMesh.count = k;
+    this.postMesh.instanceMatrix.needsUpdate = true;
   }
-  /** each barricade: two posts and as many planks as it has left, a little askew */
+  /** each barricade's beam and as many planks as it has left */
   private drawPlanks() {
     const M = this.plankMesh;
     if (!M) return;
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), s = new THREE.Vector3();
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3();
+    const col = new THREE.Color();
     let k = 0;
     for (const [bi, b] of this.bars.entries()) {
       const len = Math.hypot(b.bx - b.ax, b.bz - b.az), yaw = Math.atan2(-(b.bz - b.az), b.bx - b.ax);
       const mx = (b.ax + b.bx) / 2, mz = (b.az + b.bz) / 2, y = this.d.heightAt(mx, mz);
-      for (const t of [0, 1]) {                                  // the posts
-        const x = t ? b.bx : b.ax, z = t ? b.bz : b.az;
-        m.compose(v.set(x, this.d.heightAt(x, z) + 1.0, z), q.setFromEuler(e.set(0, yaw, Math.PI / 2)), s.set(2.0, 1.2, 2.0));
-        M.setMatrixAt(k++, m);
-      }
+      // the beam along the foot: always there (they tear the planks, not the frame)
+      m.compose(v.set(mx, y + 0.12, mz), q.setFromEuler(e.set(0, yaw, 0)), sc.set(len + 0.2, 0.22, 0.2));
+      M.setMatrixAt(k, m); M.setColorAt(k++, col.setRGB(0.55, 0.5, 0.45));
       for (let i = 0; i < b.planks; i++) {
-        const tilt = Math.sin(bi * 7.1 + i * 3.3) * 0.12;
-        m.compose(v.set(mx, y + 0.35 + i * 0.33, mz), q.setFromEuler(e.set(0, yaw, tilt)), s.set(len + 0.3, 1, 1));
-        M.setMatrixAt(k++, m);
+        const r = Math.sin(bi * 12.9898 + i * 78.233) * 43758.5453, f = r - Math.floor(r);   // a steady random per plank
+        const shade = 0.62 + f * 0.38;
+        col.setRGB(shade, shade * (0.9 + f * 0.06), shade * 0.82);
+        if (i === MAX_PLANKS - 1) {
+          // the brace: corner to corner across the others, a little in front of them
+          const h = 1.6, d = Math.hypot(len, h), tilt = Math.atan2(h, len) * (bi % 2 ? 1 : -1);
+          m.compose(v.set(mx, y + 0.35 + h / 2, mz), q.setFromEuler(e.set(0, yaw, tilt)), sc.set(d + 0.1, 0.17, 0.05));
+          // pushed out of the planks' plane, towards the outside of the zone
+          const nx = Math.sin(yaw), nz = Math.cos(yaw);
+          const out = inside(ZONE, mx + nx, mz + nz) ? -0.06 : 0.06;
+          m.elements[12] += nx * out; m.elements[14] += nz * out;
+        } else {
+          const tilt = (f - 0.5) * 0.16, width = 0.2 + f * 0.1, over = 0.15 + f * 0.25;
+          m.compose(v.set(mx, y + 0.45 + i * 0.4, mz), q.setFromEuler(e.set(0, yaw, tilt)), sc.set(len + over, width, 0.035 + f * 0.02));
+        }
+        M.setMatrixAt(k, m); M.setColorAt(k++, col);
       }
     }
     M.count = k;
     M.instanceMatrix.needsUpdate = true;
+    if (M.instanceColor) M.instanceColor.needsUpdate = true;
   }
 
   // ---------------------------------------------------------------------------------------------- the panel and the hud
@@ -416,6 +499,8 @@ export class ZombieMode {
     this.ui.hud = el('zm-hud');
     this.ui.big = el('zm-big');
     this.ui.over = el('zm-over');
+    this.ui.loading = el('zm-loading');
+    this.ui.vignette = el('zm-vignette');
     const fix = document.createElement('button');
     fix.id = 'zm-fix';
     fix.hidden = true;
@@ -440,6 +525,13 @@ export class ZombieMode {
       if (b.dataset.item) this.buy(b.dataset.item as Item);
       else this.closeShop(true);
     });
+  }
+  /** the loading card while the horde and its town are made: what it is on, and how far (1: gone) */
+  private loading(what: string, done: number) {
+    const el = this.ui.loading;
+    if (done >= 1) { el.hidden = true; return; }
+    el.innerHTML = `<b>🧟 Arriva l'orda</b><p>${what}</p><div class="bar"><i style="width:${Math.round(done * 100)}%"></i></div>`;
+    el.hidden = false;
   }
   private bigT?: ReturnType<typeof setTimeout>;
   private say(text: string, seconds = 2.5, small = false) {
@@ -508,8 +600,7 @@ export class ZombieMode {
     if (this.left > 0 && this.spawnT <= 0 && h.alive < MAX_ALIVE && this.spawnAt.length) {
       this.spawnT = spawnGap(this.wave) * 1.4;
       const s = this.pickSpawn(girl.x, girl.z);
-      const run = Math.random() < runnerShare(this.wave);
-      if (h.spawn(s[0] + (Math.random() - 0.5) * 2, s[1] + (Math.random() - 0.5) * 2, waveHp(this.wave), (run ? RUN : WALK) * (0.85 + Math.random() * 0.3), Math.random() < 0.5 ? 0 : 1, Math.random()) >= 0) this.left--;
+      if (h.spawn(s[0], s[1], waveHp(this.wave), speedFor(this.wave, Math.random()), Math.random() < 0.5 ? 0 : 1, Math.random()) >= 0) this.left--;
     }
     // her body
     this.girlBody.position.set(girl.x, this.d.heightAt(girl.x, girl.z), girl.z);
@@ -534,11 +625,13 @@ export class ZombieMode {
       this.drawPlanks();
       this.dropGirl();
       this.nextWave();
-      this.say(`🚢 Salvata! +${r} 💰`, 4, true);       // over the next wave's number: the HUD shows that
+      this.say(`🚢 Salvata! +${r} 💰`, 4, true);
+      this.sound.sting(true);       // over the next wave's number: the HUD shows that
     } else if (girl.state === 'lost') {
       this.dropGirl();
       this.nextWave();
       this.say('💀 Hanno preso Giulia', 4, true);
+      this.sound.sting(false);
     }
   }
   private showGirl() {
@@ -629,9 +722,63 @@ export class ZombieMode {
     this.drawShop();
   }
 
+  /** distance (m) and stereo pan (-1 left .. 1 right) of a point, from the player's view */
+  private where(x: number, z: number): [number, number] {
+    const p = this.d.player.pos, dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz) || 1;
+    const yaw = this.d.player.yaw;
+    return [d, (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / d];
+  }
+  /** a random zombie on its feet within 40 m, for a groan (a few tries, no list made) */
+  private someZombie(): { d: number; pan: number } | null {
+    const h = this.horde!;
+    for (let k = 0; k < 12; k++) {
+      const i = (Math.random() * h.cap) | 0, s = h.state[i];
+      if (s < Z.Walk || s > Z.Bite) continue;
+      const [d, pan] = this.where(h.x[i], h.z[i]);
+      if (d < 40) return { d, pan };
+    }
+    return null;
+  }
+
+  /** every zombie on its feet, for the minimap's red dots (main.ts) */
+  eachZombie = (each: (x: number, z: number) => void) => {
+    const h = this.horde;
+    if (!h || this.phase === 'off') return;
+    for (let i = 0; i < h.cap; i++) { const s = h.state[i]; if (s >= Z.Walk && s <= Z.Bite) each(h.x[i], h.z[i]); }
+  };
+
   /** for tests and screenshots: how many are drawn, and how many triangles */
   stats() { return { ...this.timing, alive: this.horde?.alive ?? 0, triangles: this.view?.triangles ?? 0, barricades: this.bars.length, spawns: this.spawnAt.length }; }
   /** for tests: a wave of n at once */
   debugWave(n: number) { if (!this.horde) return; for (let k = 0; k < n; k++) { const s = this.spawnAt[k % this.spawnAt.length]; this.horde.spawn(s[0] + Math.random() * 3, s[1] + Math.random() * 3, 1e6, Math.random() < 0.5 ? WALK : RUN, k % 2, Math.random()); } }
   get dbgStart() { return () => this.start(); }
+}
+
+/** weathered planks: a pale grey-brown grain with darker streaks and a knot or two, drawn once on a canvas */
+let woodTex: THREE.Texture | undefined;
+function woodTexture(): THREE.Texture {
+  if (woodTex) return woodTex;
+  if (typeof document === 'undefined') return woodTex = new THREE.Texture();
+  const W = 256, H = 64, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d')!;
+  g.fillStyle = '#9a7f62'; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 70; i++) {                         // the grain along the plank
+    const y = Math.random() * H, a = 0.05 + Math.random() * 0.12;
+    g.strokeStyle = Math.random() < 0.5 ? `rgba(60,40,25,${a})` : `rgba(200,180,150,${a})`;
+    g.lineWidth = 0.5 + Math.random() * 1.6;
+    g.beginPath(); g.moveTo(0, y);
+    for (let x = 0; x <= W; x += 16) g.lineTo(x, y + Math.sin(x * 0.03 + i) * 1.5);
+    g.stroke();
+  }
+  for (let i = 0; i < 3; i++) {                          // knots
+    const x = 30 + Math.random() * (W - 60), y = 12 + Math.random() * (H - 24);
+    const r = g.createRadialGradient(x, y, 0, x, y, 7);
+    r.addColorStop(0, 'rgba(50,30,18,.9)'); r.addColorStop(1, 'rgba(50,30,18,0)');
+    g.fillStyle = r; g.beginPath(); g.ellipse(x, y, 9, 5, 0, 0, Math.PI * 2); g.fill();
+  }
+  g.fillStyle = 'rgba(30,20,12,.35)'; g.fillRect(0, 0, W, 3); g.fillRect(0, H - 3, W, 3);   // worn edges
+  woodTex = new THREE.CanvasTexture(cv);
+  woodTex.colorSpace = THREE.SRGBColorSpace;
+  woodTex.anisotropy = 4;
+  return woodTex;
 }
