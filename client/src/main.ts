@@ -1112,7 +1112,8 @@ async function main() {
     player: () => ({ x: player.pos.x, y: player.pos.y, z: player.pos.z, yaw: player.yaw, fly: player.fly }),
     free: () => entered && pause.hidden && menu.hidden && !chat?.open && !race.active && !race.dialogOpen
       && !editor.active && !editor.inventoryOpen && !driving.busy && !heli?.busy && !gunplay.dead
-      && !player.fly && player.mode === 0 && !player.seated && !bigmap.isOpen && !interior.actionActive,
+      && !player.fly && player.mode === 0 && !player.seated && !bigmap.isOpen && !interior.actionActive
+      && !zombieRef?.active && !zombieRef?.dialogOpen,   // not in the middle of the zombie horde
     paused: () => !pause.hidden || !!chat?.open || bigmap.isOpen,
     interrupted: () => gunplay.dead || driving.busy || !!heli?.busy,
     companions: () => companions.map((c) => ({ id: c.persona.id, x: c.brain.x, z: c.brain.z,
