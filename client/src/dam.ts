@@ -50,3 +50,15 @@ export function damRamps(): Surface[] {
   const access = DAM_AXIS.slice(0, 5);              // town end to x≈3702, then the flat top takes over
   return [...rampStrip(access, 18, 1.3, DAM_TOP), ...rampStrip(DAM_SPUR, 14, DAM_TOP, DAM_TOP)];
 }
+
+/** Is (x, z) on the dam access road / spur corridor? The quay-edge walls (top 2.45 m)
+ * must not cross it: on the access ramp the feet are at ~1.5 m, so the edge line was
+ * an invisible wall across the road that only a jump cleared (Andrea, 15 Dec 2026). */
+export function onDamRoad(x: number, z: number, halfWidth = 7): boolean {
+  const near = (line: Pt[]) => line.slice(1).some((p, i) => {
+    const [ax, az] = line[i], dx = p[0] - ax, dz = p[1] - az;
+    const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1e-9)));
+    return Math.hypot(x - (ax + dx * t), z - (az + dz * t)) < halfWidth;
+  });
+  return near(DAM_AXIS) || near(DAM_SPUR);
+}

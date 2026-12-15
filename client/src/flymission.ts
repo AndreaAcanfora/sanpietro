@@ -136,15 +136,18 @@ export interface LocalNpc {
   persona: NpcPersona;
   root: THREE.Object3D;
   brain: { x: number; z: number; heading: number; mode: string; emote: string | null; emoteSeq: number; speed: number;
-    scooterPassenger: boolean; readonly sitting: boolean; barPhase: string | null; startBar(bar: NpcBar, seat: number, partner?: string, sitFor?: number): void;
+    scooterPassenger: boolean;
+    rideSeat: { x: number; y: number; z: number; heading: number; pitch: number; roll: number; clip: string } | null;
+    readonly sitting: boolean; barPhase: string | null; startBar(bar: NpcBar, seat: number, partner?: string, sitFor?: number): void;
     dead: boolean; vehicle: string | null; readonly missionEligible: boolean;
     missionOwner: string; missionFailed: boolean; missionTo(tx: number, tz: number): void;
     reserveMission(owner: string, tx: number, tz: number): string | null; releaseMission(owner: string): boolean };
   command(cmd: MuseCommand, me: { x: number; z: number }): void;
+  say(text: string): void;
   update(dt: number, px: number, pz: number, active: boolean): void;
 }
 /** the real roaming companion (npc.ts MuseNpc, structurally), never a local copy */
-export interface MissionNpc { persona: NpcPersona; brain: LocalNpc['brain']; root: THREE.Object3D }
+export interface MissionNpc { persona: NpcPersona; brain: LocalNpc['brain']; root: THREE.Object3D; say(text: string): void }
 export interface FlyDeps {
   scene: THREE.Scene;
   heightAt: (x: number, z: number) => number;

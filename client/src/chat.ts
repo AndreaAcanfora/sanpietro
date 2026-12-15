@@ -6,8 +6,14 @@
 export const HISTORY_MAX = 50;
 
 /** how long a speech bubble stays over a head: longer messages take longer to read */
+/** apparent-size cap for a bubble: world-sized sprites loom huge and overlap the name
+ *  label when the speaker is close, so shrink them up close and reach full size by 7 m */
+export function bubbleScale(dist: number): number {
+  return Math.max(0.8, Math.min(1, 0.8 + (dist - 3) / 25));
+}
+
 export function bubbleSeconds(text: string): number {
-  return Math.min(9, Math.max(4, 3.5 + text.length * 0.06));
+  return Math.min(11, Math.max(6, 4.5 + text.length * 0.07));
 }
 
 /** a message wrapped for the speech bubble: at most `maxLines` lines fitting `width` by
@@ -45,6 +51,8 @@ export class Chat {
   private empty = document.createElement('div');
   private input = document.createElement('input');
   onSend?: (text: string) => void;
+  /** every line shown (main.ts puts a speech bubble over the speaker's head) */
+  onLine?: (text: string, who?: string) => void;
   /** main.ts: the pause card stays away while the chat is open, the pointer locks again on close */
   onOpenChange?: (open: boolean) => void;
   /** main.ts: no chat while the pause card or the map owns the keyboard, or before entering */
@@ -183,6 +191,7 @@ export class Chat {
   /** a line; `who` bold, or a grey system line when absent. It fades from the corner after a
    *  while, and stays in the history the chat opens with. */
   add(text: string, who?: string) {
+    this.onLine?.(text, who);
     const make = () => {
       const line = document.createElement('div');
       if (who) { const b = document.createElement('b'); b.textContent = `${who}: `; line.append(b); }

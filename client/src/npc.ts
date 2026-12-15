@@ -5,7 +5,8 @@ import { characterById, characterUrl, loadTemplate } from './characters';
 import { QUAY_TOP, type Ferry } from './ferry';
 import { HL, RAMP } from './ferry/ship';
 import { Mode } from './player';
-import { drawHealthBar, healthBarSprite, nameSprite } from './players';
+import { bubbleSprite, drawHealthBar, fitBubble, healthBarSprite, nameSprite } from './players';
+import { bubbleScale, bubbleSeconds } from './chat';
 
 /**
  * Non-player characters: people who stand in the world for everybody, the same on every client (no server
@@ -182,6 +183,7 @@ export class MuseNpc {
   private anim?: Animator;
   private model?: THREE.Object3D;
   private bar: THREE.Sprite;
+  private label: THREE.Sprite;
   private barDrawn = -1;
   /** her ride (musenpc.ts trips): a real scooter/car model or a gozzo, loaded on first use */
   private rides = new Map<NpcVehicle, { root: THREE.Object3D; model?: VehicleModel; boat?: Gozzo; rotor?: THREE.Group }>();
@@ -201,10 +203,10 @@ export class MuseNpc {
     this.brain = new MuseBrain(persona.route, persona.start);
     this.root.name = `npc:${persona.id}`;
     for (const o of [...this.root.children]) if (o.name === 'npc-label') this.root.remove(o);
-    const label = nameSprite(persona.name);
-    label.name = 'npc-label';
-    label.position.y = 2.05;
-    this.root.add(label);
+    this.label = nameSprite(persona.name);
+    this.label.name = 'npc-label';
+    this.label.position.y = 2.05;
+    this.root.add(this.label);
     this.bar = healthBarSprite();
     this.root.add(this.bar);
     const c = characterById(persona.character);
@@ -230,6 +232,17 @@ export class MuseNpc {
       this.smg.group.visible = false;
     }).catch((e) => console.warn('npc', persona.id, e));
     this.place();
+  }
+  private bubble?: { sprite: THREE.Sprite; until: number };
+  /** she wrote/said something: a speech bubble over her head, facing whoever looks
+   * (a sprite, like the name and the players' bubbles in players.ts) */
+  say(text: string) {
+    if (!text.trim()) return;
+    if (this.bubble) { this.root.remove(this.bubble.sprite); this.bubble.sprite.material.map?.dispose(); this.bubble.sprite.material.dispose(); }
+    const sprite = bubbleSprite(text);
+    sprite.position.y = 2.05 + 0.30 + fitBubble(sprite, 4) / 2;   // refit every frame in update()
+    this.root.add(sprite);
+    this.bubble = { sprite, until: performance.now() + bubbleSeconds(text) * 1000 };
   }
   get spot() {
     const y = this.brain.seated && this.brain.vehicle === 'boat' ? 1.02
@@ -296,11 +309,20 @@ export class MuseNpc {
   }
   private place(dt = 0) {
     const s = this.spot, b = this.brain;
-    this.root.position.set(s.x, s.y + (b.knock.active ? b.knock.h : 0), s.z);
+    // mission 2 passenger: the root is the seat's hip point in the world (mission2.ts)
+    if (b.rideSeat) this.root.position.set(b.rideSeat.x, b.rideSeat.y, b.rideSeat.z);
+    else this.root.position.set(s.x, s.y + (b.knock.active ? b.knock.h : 0), s.z);
     if (this.model) {
       // in the player's helicopter the root is already her seat's hip point (main.ts): the body
       // hangs from it by her hips and banks/pitches with the helicopter, not just its heading
-      if (b.heliSeat && b.mode === 'passenger') {
+      if (b.rideSeat) {
+        // glued to the player's vehicle seat: full attitude, so she leans into scooter
+        // turns with it (Andrea's photo: she stayed upright beside the leaning scooter)
+        const att = new THREE.Euler(b.rideSeat.pitch, b.rideSeat.heading, b.rideSeat.roll, 'YXZ');
+        this.model.quaternion.setFromEuler(att)
+          .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI));
+        this.model.position.copy(new THREE.Vector3(this.hips[0], -this.hips[1], this.hips[2]).applyEuler(att));
+      } else if (b.heliSeat && b.mode === 'passenger') {
         // root is her seat's hip point: the body root hangs from it along the helicopter's own
         // down (not the world's), turned with its full attitude (helicopter.ts heliBodyQuat)
         const att = { yaw: b.heading, pitch: b.heliSeat.pitch, roll: b.heliSeat.roll };
@@ -312,8 +334,7 @@ export class MuseNpc {
       // seated: on the scooter saddle / car seat / at the gozzo helm, not standing through it;
       // in her own helicopter the root is the vehicle's centre, so the seat root point of
       // helicopter.ts (hips on the seat, not a hips-height above it)
-      const seat: [number, number, number] = b.scooterPassenger ? [0, npcSeatRoot('scooter', undefined, this.hips)[1], 0]
-        : !b.seated ? [0, 0, 0]
+      const seat: [number, number, number] = !b.seated ? [0, 0, 0]
         : b.vehicle === 'boat' ? [0.75, 0.35, 0.55]
         : b.vehicle === 'helicopter' ? heliSeatRoot(0, this.hips)
         : npcSeatRoot(b.vehicle as 'car' | 'scooter', this.rides.get(b.vehicle!)?.model?.spec, this.hips);
@@ -374,6 +395,21 @@ export class MuseNpc {
     this.root.visible = active;
     if (!active) return;
     this.brain.step(Math.min(dt, 0.1), { x: px, z: pz }, prey, this.collide, routeFoot, routeCar, peers);
+    // mounted beside/behind the player her name and health bar loom over the chase camera
+    // and cover the objective pill: she is right there, they say nothing (bubble stays)
+    const mounted = !!this.brain.rideSeat;
+    this.label.visible = !mounted; this.bar.visible = !mounted;
+    const lk = bubbleScale(Math.hypot(this.brain.x - px, this.brain.z - pz));
+    this.label.scale.set(1.05 * lk, 0.26 * lk, 1);
+    this.bar.scale.set(0.55 * lk, 0.055 * lk, 1);
+    if (this.bubble) {
+      const left = this.bubble.until - performance.now();
+      if (left <= 0) { this.root.remove(this.bubble.sprite); this.bubble.sprite.material.map?.dispose(); this.bubble.sprite.material.dispose(); this.bubble = undefined; }
+      else { const bd = Math.hypot(this.brain.x - px, this.brain.z - pz);
+        this.bubble.sprite.visible = bd < 60;
+        this.bubble.sprite.position.y = 2.05 + 0.30 + fitBubble(this.bubble.sprite, bd) / 2;
+        this.bubble.sprite.material.opacity = Math.min(1, left / 600); }
+    }
     const carModel = this.rides.get('car')?.model;
     if (carModel && carModel.tickDamage(dt) === 'explode')
       this.onExplode?.({ x: this.brain.vehicleX, y: this.groundAt(this.brain.vehicleX, this.brain.vehicleZ), z: this.brain.vehicleZ },
@@ -393,7 +429,7 @@ export class MuseNpc {
       this.smg.update(dt);
       Object.assign(this.anim.combat, { gun: this.armed, aim: this.armed ? 1 : 0, pitch: this.recoilT > 0 ? (mitra ? 0.06 : 0.12) : 0, dead: this.brain.dead });
       this.anim.knock = this.brain.dead ? 0 : this.brain.knock.pose;
-      this.anim.car = this.brain.scooterPassenger ? { clip: 'scooter_passenger', t: 0 } : (this.brain.mode === 'passenger' && (this.brain.heliSeat || this.brain.speed < 0.5)) ? { clip: 'car_sit', t: 0.15 } : this.brain.seated && this.brain.vehicle !== 'boat'
+      this.anim.car = this.brain.rideSeat ? { clip: this.brain.rideSeat.clip, t: this.brain.speed > 0.5 ? 1 : 0.15 } : this.brain.scooterPassenger ? { clip: 'scooter_passenger', t: 0 } : (this.brain.mode === 'passenger' && (this.brain.heliSeat || this.brain.speed < 0.5)) ? { clip: 'car_sit', t: 0.15 } : this.brain.seated && this.brain.vehicle !== 'boat'
         ? { clip: this.brain.vehicle === 'scooter' ? 'scooter_ride' : 'car_sit', t: this.brain.speed > 0.5 ? 1 : 0.15 } : null;
       // hands on the steering wheel / handlebar grips, as the players' (players.ts)
       const rideModel = this.brain.seated && this.brain.vehicle !== 'boat' && this.brain.vehicle !== 'helicopter' ? this.rides.get(this.brain.vehicle!)?.model : undefined;
@@ -413,7 +449,7 @@ export class MuseNpc {
         this.anim.hands = { left: { wrist: at, bar: { at, palm, thumb, radius: 0.028 }, pole: new THREE.Vector3(0, -1, 0) }, wl: 1, wr: 0 };
         this.anim.grip = { l: 1, r: 0 };
       } else { this.anim.hands = null; this.anim.grip = { l: 0, r: 0 }; }
-      this.anim.update(dt, this.brain.seated || this.brain.sitting || this.brain.scooterPassenger ? 0 : this.brain.speed, this.brain.alt > 0.5 || this.brain.hop > 0.05 ? Mode.Air : Mode.Ground, this.brain.fly ? 1 : 0);
+      this.anim.update(dt, this.brain.seated || this.brain.sitting || this.brain.rideSeat ? 0 : this.brain.speed, this.brain.alt > 0.5 || this.brain.hop > 0.05 ? Mode.Air : Mode.Ground, this.brain.fly ? 1 : 0);
     }
   }
 }
