@@ -3,6 +3,7 @@ import type { Player } from './player';
 import type { Character } from './character';
 import type { CarHands, HandTarget } from './anims';
 import { cleanSupShared, type SupPoseInfo, type SupPoseKind, type SupShared } from './supsave';
+import { KeyHint, controlsMode } from './keyhint';
 
 /**
  * SUP activity at Spiaggia Guidi (Danilo, 14 Dec 2026).
@@ -64,6 +65,17 @@ export const SUP_HUD = {
   lie: { side: 'right', size: 52 },
   exit: { side: 'right', size: 52 },
 } as const;
+
+/** Which controls the SUP shows: touch buttons only on a coarse pointer
+ * (phone/tablet, touch.ts isTouch), key hints on desktop. A touchscreen
+ * laptop has a fine primary pointer, so it gets the keys, not the buttons. */
+export const supHudMode = controlsMode;
+
+/** Every desktop key that works on the board, as shown in the HUD. Kept next
+ * to the key handler below so the two cannot drift apart unnoticed. */
+export const SUP_DESKTOP_KEYS =
+  '<kbd>Spazio</kbd>/<kbd>X</kbd>/<kbd>W</kbd> remata · <kbd>A</kbd><kbd>D</kbd> gira (anche Q/E, ←/→) · ' +
+  '<kbd>C</kbd> siediti/alzati · <kbd>B</kbd> sdraiati/alzati · <kbd>F</kbd> scendi';
 
 export interface SupState {
   x: number; z: number; yaw: number; speed: number;
@@ -338,6 +350,7 @@ export class SupGuidi {
   private sitBtn: HTMLButtonElement;
   private lieBtn: HTMLButtonElement;
   private info: HTMLDivElement;
+  private keysHint: KeyHint;
   private camPos = new THREE.Vector3();
   private time = 0;
   private refreshT = 0;
@@ -372,7 +385,10 @@ export class SupGuidi {
     d.scene.add(this.sign);
 
     this.prompt = document.createElement('button');
-    this.prompt.style.cssText = 'position:fixed;left:50%;bottom:18%;transform:translateX(-50%);background:rgba(8,42,56,.85);color:#fff;border:2px solid rgba(255,255,255,.55);padding:11px 18px;border-radius:999px;font:600 15px system-ui;z-index:40;display:none;touch-action:none';
+    this.prompt.id = 'sup-prompt';
+    // on desktop this is a key prompt, not a button: it must not take the
+    // mouse (or the focus, which would eat the Space strokes)
+    this.prompt.style.cssText = `position:fixed;left:50%;bottom:18%;transform:translateX(-50%);background:rgba(8,42,56,.85);color:#fff;border:2px solid rgba(255,255,255,.55);padding:11px 18px;border-radius:999px;font:600 15px system-ui;z-index:40;display:none;touch-action:none;pointer-events:${d.touch ? 'auto' : 'none'}`;
     this.prompt.onclick = () => this.interact();
     document.body.appendChild(this.prompt);
 
@@ -385,7 +401,7 @@ export class SupGuidi {
       parent.appendChild(b); return b;
     };
     // right: the big stroke button, sit/lie a little smaller under it, exit, info
-    this.hudRight = document.createElement('div');
+    this.hudRight = document.createElement('div'); this.hudRight.id = 'sup-hud-right';
     this.hudRight.style.cssText = 'position:fixed;right:14px;top:50%;transform:translateY(-50%);display:none;flex-direction:column;gap:10px;z-index:41;align-items:center';
     this.paddleBtn = mkBtn(this.hudRight, '🏄', 'Remata (Spazio)', SUP_HUD.paddle.size, () => this.stroke());
     const poseRow = document.createElement('div');
@@ -395,11 +411,17 @@ export class SupGuidi {
     this.lieBtn = mkBtn(poseRow, '🛌', 'Sdraiati / alzati (B) — da sdraiato non si rema', SUP_HUD.lie.size, () => this.setPose(this.pose === 'lie' ? 'stand' : 'lie'));
     mkBtn(this.hudRight, '🚪', 'Scendi dal SUP (F)', SUP_HUD.exit.size, () => this.interact());
     this.info = document.createElement('div');
+    this.info.id = 'sup-info';
     this.info.style.cssText = 'color:#fff;background:rgba(8,42,56,.68);border-radius:10px;padding:5px 9px;font:600 13px system-ui;text-align:center;white-space:pre-line';
-    this.hudRight.appendChild(this.info);
+    if (d.touch) this.hudRight.appendChild(this.info);
+    else {
+      this.info.style.cssText += ';position:fixed;right:14px;top:50%;transform:translateY(-50%);z-index:41;display:none;pointer-events:none';
+      document.body.appendChild(this.info);
+    }
+    this.keysHint = new KeyHint('sup-keys');
     document.body.appendChild(this.hudRight);
     // left: the turn arrows
-    this.hudLeft = document.createElement('div');
+    this.hudLeft = document.createElement('div'); this.hudLeft.id = 'sup-hud-left';
     this.hudLeft.style.cssText = 'position:fixed;left:14px;top:50%;transform:translateY(-50%);display:none;flex-direction:row;gap:10px;z-index:41;align-items:center';
     const turnBtn = (label: string, title: string, side: 'left' | 'right') =>
       mkBtn(this.hudLeft, label, title, SUP_HUD.turn.size,
@@ -416,10 +438,11 @@ export class SupGuidi {
         return;
       }
       if (!this.active) return;
-      if (['Space', 'KeyX', 'KeyA', 'KeyD', 'KeyQ', 'KeyE', 'ArrowLeft', 'ArrowRight', 'KeyC', 'KeyB'].includes(e.code)) {
+      if (['Space', 'KeyX', 'KeyW', 'KeyA', 'KeyD', 'KeyQ', 'KeyE', 'ArrowLeft', 'ArrowRight', 'KeyC', 'KeyB'].includes(e.code)) {
+        e.preventDefault();
         e.stopImmediatePropagation();
         this.keys.add(e.code);
-        if (!e.repeat && (e.code === 'Space' || e.code === 'KeyX')) this.stroke();
+        if (!e.repeat && (e.code === 'Space' || e.code === 'KeyX' || e.code === 'KeyW')) this.stroke();  // W too: desktop hands expect it to go forward
         if (!e.repeat && e.code === 'KeyC') this.setPose(this.pose === 'sit' ? 'stand' : 'sit');
         if (!e.repeat && e.code === 'KeyB') this.setPose(this.pose === 'lie' ? 'stand' : 'lie');
       }
@@ -517,6 +540,7 @@ export class SupGuidi {
     this.d.player.yaw = b.state.yaw;
     this.d.player.pitch = -0.18;
     this.d.net?.send({ t: 'sup', a: 'join', board: b.idx });
+    if (supHudMode(this.d.touch) === 'keys') this.keysHint.show(SUP_DESKTOP_KEYS);
     this.refreshHud();
     this.syncBoard(b, 0);
     if (this.owner) this.sendState();
@@ -532,6 +556,7 @@ export class SupGuidi {
     this.d.net?.send({ t: 'sup', a: 'leave', board: b.idx });
     b.slots[this.slot] = null;
     this.active = null;
+    this.keysHint.hide();
     this.d.character.ride = null;
     this.d.player.riding = false;
     this.d.player.place(px, pz, s.yaw);
@@ -747,9 +772,11 @@ export class SupGuidi {
         : crew === 1 ? (this.d.touch ? '🏄 Tocca per salire in due (1/2)' : 'F — Sali sul SUP in due (1/2)')
         : (this.d.touch ? '🏄 Tocca per prendere il SUP (0/2)' : 'F — Prendi il SUP · Spiaggia Guidi (0/2)');
     }
-    const show = this.active ? 'flex' : 'none';
+    const show = this.active && supHudMode(this.d.touch) === 'touch' ? 'flex' : 'none';
     this.hudRight.style.display = show;
     this.hudLeft.style.display = show;
+    if (!this.d.touch) this.info.style.display = this.active ? 'block' : 'none';
+    this.keysHint.update(dt);
     this.poseBlend = Math.min(1, this.poseBlend + dt / 0.45);
 
     // idle boards settle on the detailed terrain once its tile has streamed in

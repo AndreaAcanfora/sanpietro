@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BOARD_LENGTH, BOARD_WIDTH, DECK_Y, GUIDI, SEA_DIR, SUP_HUD, SUP_YAW,
+  BOARD_LENGTH, BOARD_WIDTH, DECK_Y, GUIDI, SEA_DIR, SUP_DESKTOP_KEYS, SUP_HUD, SUP_YAW, supHudMode,
   canPaddle, findLaunchSpot, findShoreSpot, makeSupBoard, paddlePose, restPose,
   slotZ, stepSup, strokeBoard, strokeSup, supStart,
 } from './sup';
@@ -137,6 +137,16 @@ describe('SUP at Spiaggia Guidi', () => {
     expect(SUP_HUD.lie.side).toBe('right');
     expect(SUP_HUD.sit.size).toBeLessThan(SUP_HUD.paddle.size);
     expect(SUP_HUD.lie.size).toBeLessThan(SUP_HUD.paddle.size);
+  });
+
+  it('desktop gets key hints, never the mobile buttons; touch keeps its buttons', () => {
+    expect(supHudMode(false)).toBe('keys');       // desktop / fine pointer
+    expect(supHudMode(true)).toBe('touch');       // phone / coarse pointer
+    for (const key of ['Spazio', 'X', 'W', 'A', 'D', 'C', 'B', 'F'])
+      expect(SUP_DESKTOP_KEYS).toContain(`<kbd>${key}</kbd>`);
+    expect(SUP_DESKTOP_KEYS).toContain('Q/E');
+    expect(SUP_DESKTOP_KEYS).toContain('remata');
+    expect(SUP_DESKTOP_KEYS).toContain('scendi');
   });
 
   it('seated paddling works lower; lying cannot paddle', () => {

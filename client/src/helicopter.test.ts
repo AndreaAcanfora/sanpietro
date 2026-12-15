@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { canExitHeli, heliBodyQuat, cleanHeli, DAM_PAVED_WIDTH, HELI_CYCLIC, HELI_EYE, HELI_SEATS, HELIPAD, HeliGuns, heliExitSpot, heliSeatRoot, heliStart, heliToWorld, makeCockpit, makeHelicopter, makeHelipad, stepHeli } from './helicopter';
+import { controlsMode } from './keyhint';
+import { canExitHeli, heliBodyQuat, cleanHeli, DAM_PAVED_WIDTH, HELI_CYCLIC, HELI_DESKTOP_KEYS, HELI_EYE, HELI_SEATS, HELIPAD, HeliGuns, heliExitSpot, heliSeatRoot, heliStart, heliToWorld, makeCockpit, makeHelicopter, makeHelipad, stepHeli } from './helicopter';
 
 describe('helicopter on the dam', () => {
+  it('desktop gets key hints, never the mobile buttons; touch keeps its buttons', () => {
+    expect(controlsMode(false)).toBe('keys');
+    expect(controlsMode(true)).toBe('touch');
+    for (const key of ['W', 'S', 'A', 'D', 'Spazio', 'C', 'Shift', 'V', 'F'])
+      expect(HELI_DESKTOP_KEYS).toContain(`<kbd>${key}</kbd>`);
+  });
+
   it('starts landed on the H pad and lifts only with the rotor up', () => {
     let s = heliStart();
     expect(s.landed).toBe(true);

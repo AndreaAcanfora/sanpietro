@@ -276,9 +276,9 @@ body.touch #bigmap .legend canvas { width: 28px; height: 28px; }
 /* ---- cars (car/*.ts): the speedometer, the hints, the buttons on phones ---- */
 #car-hud { position: fixed; right: calc(18px + env(safe-area-inset-right)); bottom: 16px; z-index: 4; pointer-events: none; filter: drop-shadow(0 4px 10px #0008); }
 body.touch #car-hud { right: auto; left: 50%; transform: translateX(-50%); bottom: 6px; }
-#car-hint { position: fixed; left: 50%; bottom: 74px; transform: translateX(-50%); z-index: 4; pointer-events: none; padding: 7px 14px; border-radius: 10px;
+#car-hint, .key-hint { position: fixed; left: 50%; bottom: 74px; transform: translateX(-50%); z-index: 4; pointer-events: none; padding: 7px 14px; border-radius: 10px;
   background: rgba(10,25,40,.72); color: #fff; font: 14px/1.6 system-ui, sans-serif; text-align: center; max-width: min(860px, 92vw); text-shadow: 0 1px 2px #000; }
-#car-hint kbd { display: inline-block; min-width: 1.4em; padding: 0 5px; margin: 0 2px; border-radius: 5px; border: 1px solid #fff8; background: #ffffff1c; font: 600 12px/1.5 system-ui; }
+#car-hint kbd, .key-hint kbd { display: inline-block; min-width: 1.4em; padding: 0 5px; margin: 0 2px; border-radius: 5px; border: 1px solid #fff8; background: #ffffff1c; font: 600 12px/1.5 system-ui; }
 body.driving #car-hint { bottom: 240px; }
 body.touch.driving #car-hint { bottom: 170px; font-size: 12px; }
 body.driving #vitals, body.driving #cross, body.driving #hitmark { display: none; }
@@ -495,7 +495,7 @@ body.touch #fly-panel { bottom: 150px; }
 #pause { z-index: 35; background: radial-gradient(ellipse at center, rgba(6,14,24,.28), rgba(6,14,24,.62)); cursor: default; }
 body.pause-open #minimap, body.pause-open #clock, body.pause-open #place, body.pause-open #fps,
 body.pause-open #hud, body.pause-open #chat, body.pause-open #chat-hint, body.pause-open #chat-panel,
-body.pause-open #nav-hud, body.pause-open #car-hud, body.pause-open #car-hint, body.pause-open #gun-hud,
+body.pause-open #nav-hud, body.pause-open #car-hud, body.pause-open #car-hint, body.pause-open .key-hint, body.pause-open #gun-hud,
 body.pause-open #editor, body.pause-open #npc-prompt, body.pause-open #interior-prompt, body.pause-open #exercise-hud,
 body.pause-open #race-hud, body.pause-open #emote-menu { display: none !important; }
 #pause .p-card { width: min(80vw, 1560px); height: min(calc(var(--app-h, 100vh) * .84), 980px); max-height: none;

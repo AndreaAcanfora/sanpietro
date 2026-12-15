@@ -27,7 +27,14 @@ export interface HeliInput { pitch: number; yaw: number; lift: number }   // eac
 export type { HeliShared } from './helisave';
 export { cleanHeli } from './helisave';
 import type { HeliShared } from './helisave';
+import { KeyHint, controlsMode } from './keyhint';
 export const heliStart = (): HeliState => ({ x: HELIPAD.x, y: HELIPAD.y + 0.55, z: HELIPAD.z, yaw: HELIPAD.yaw, vx: 0, vy: 0, vz: 0, pitch: 0, roll: 0, rotor: 0, landed: true });
+
+/** Every desktop key that works in flight, shown like the car's hints when
+ * the pilot gets in (keyhint.ts). Kept next to input() so they cannot drift. */
+export const HELI_DESKTOP_KEYS =
+  '<kbd>W</kbd><kbd>S</kbd> avanti/indietro · <kbd>A</kbd><kbd>D</kbd> gira · <kbd>Spazio</kbd> sali · ' +
+  '<kbd>C</kbd>/<kbd>Shift</kbd> scendi · <kbd>V</kbd> visuale cabina · <kbd>F</kbd> scendi (da atterrato)';
 
 /**
  * Occupants in the helicopter's own frame (origin on the skids under the mast, nose -z, metres),
@@ -474,6 +481,7 @@ export class Helicopter {
   private cockpit = makeCockpit();
   private lookYaw = 0; private lookPitch = 0;
   private warnT = 0;   // seconds left showing the land-first warning after F in the air
+  private keysHint: KeyHint;
 
   constructor(private d: HeliDeps) {
     d.scene.add(makeHelipad());
@@ -491,7 +499,7 @@ export class Helicopter {
     this.prompt = document.createElement('div');
     this.prompt.style.cssText = 'position:fixed;left:50%;bottom:18%;transform:translateX(-50%);background:rgba(10,14,20,.78);color:#fff;padding:10px 16px;border-radius:999px;font:600 15px system-ui;z-index:40;display:none;pointer-events:none';
     document.body.appendChild(this.prompt);
-    this.hud = document.createElement('div');
+    this.hud = document.createElement('div'); this.hud.id = 'heli-hud';
     this.hud.style.cssText = 'position:fixed;right:14px;top:50%;transform:translateY(-50%);display:none;flex-direction:column;gap:10px;z-index:41;align-items:center';
     const btn = (label: string, title: string, down: () => void, up?: () => void) => {
       const b = document.createElement('button'); b.textContent = label; b.title = title;
@@ -500,14 +508,19 @@ export class Helicopter {
       if (up) { b.addEventListener('pointerup', up); b.addEventListener('pointerleave', up); }
       this.hud.appendChild(b); return b;
     };
-    btn('⬆', 'Sali', () => { this.touchFlags.up = true; }, () => { this.touchFlags.up = false; });
-    btn('⬇', 'Scendi', () => { this.touchFlags.down = true; }, () => { this.touchFlags.down = false; });
-    btn('🎥', 'Visuale cabina/dietro (V)', () => this.toggleView());
-    btn('🚪', 'Scendi (F, da atterrato)', () => this.interact());
+    // the round buttons are the phone controls: on desktop the keys are told
+    // instead (keysHint below) and no mobile button is ever created
+    if (controlsMode(d.touch) === 'touch') {
+      btn('⬆', 'Sali', () => { this.touchFlags.up = true; }, () => { this.touchFlags.up = false; });
+      btn('⬇', 'Scendi', () => { this.touchFlags.down = true; }, () => { this.touchFlags.down = false; });
+      btn('🎥', 'Visuale cabina/dietro (V)', () => this.toggleView());
+      btn('🚪', 'Scendi (F, da atterrato)', () => this.interact());
+    }
     const info = document.createElement('div');
     info.id = 'heli-info'; info.style.cssText = 'color:#fff;background:rgba(10,14,20,.62);border-radius:10px;padding:5px 9px;font:600 13px system-ui;text-align:center';
     this.hud.appendChild(info);
     document.body.appendChild(this.hud);
+    this.keysHint = new KeyHint('heli-keys');
     // F is the helicopter's while the pilot is in it (or standing by it ready to get in): capture
     // it before player.ts hears it as the free-fly toggle, which used to flip fly mode on every
     // enter/exit press and leave the pilot in free-fly instead of on foot after getting out
@@ -547,6 +560,7 @@ export class Helicopter {
     if (!this.flying) {
       if (!this.nearPad() || !this.state.landed) return false;
       this.boarding = 'in-anim'; this.boardT = 0;
+      if (controlsMode(this.d.touch) === 'keys') this.keysHint.show(HELI_DESKTOP_KEYS);
       this.boardFrom.copy(this.d.player.pos);
       this.d.player.riding = true; this.d.player.fly = false; this.shareNow();
       return true;
@@ -556,6 +570,7 @@ export class Helicopter {
       return true;
     }
     this.state.landed = true; this.state.vy = 0;
+    this.keysHint.hide();
     this.boarding = 'out-anim'; this.boardT = 0;
     this.boardFrom.copy(this.seatWorld(0)).y += 1.0;
     this.d.character.ride = null; this.d.character.root.visible = true;
@@ -652,7 +667,7 @@ export class Helicopter {
       const s=this.state;
       if (Math.hypot(r.x-s.x,r.z-s.z)>80) Object.assign(s,{x:r.x,y:r.y,z:r.z,yaw:r.yaw,pitch:r.pitch,roll:r.roll,rotor:r.rotor,landed:r.landed,vx:0,vy:0,vz:0});
       else { s.x+=(r.x-s.x)*k; s.y+=(r.y-s.y)*k; s.z+=(r.z-s.z)*k; s.yaw=ang(s.yaw,r.yaw); s.pitch+=(r.pitch-s.pitch)*k; s.roll+=(r.roll-s.roll)*k; s.rotor+=(r.rotor-s.rotor)*k; s.landed=r.landed; }
-      this.syncModel(dt); this.promptStep(dt);
+      this.syncModel(dt); this.promptStep(dt); this.keysHint.update(dt);
       return;
     }
     const input = this.input();
@@ -661,13 +676,13 @@ export class Helicopter {
     const s = this.state;
     // ditched in the sea away from the pad: back to the helipad, pilot beside it
     if (this.flying && s.y < this.d.seaAt(s.x, s.z) + 0.8 && Math.hypot(s.x - HELIPAD.x, s.z - HELIPAD.z) > HELIPAD.r && s.vy < -2) {
-      this.state = heliStart(); this.flying = false; this.boarding = 'out'; this.d.player.riding = false; this.d.character.ride = null; this.d.character.root.visible = true;
+      this.state = heliStart(); this.flying = false; this.keysHint.hide(); this.boarding = 'out'; this.d.player.riding = false; this.d.character.ride = null; this.d.character.root.visible = true;
       this.d.player.pos.set(HELIPAD.x + 4, HELIPAD.y + 1.7, HELIPAD.z);
     }
     this.syncModel(dt);
     this.boardStep(dt);
     this.shareT += dt; if ((this.flying || this.boarding !== 'out') && this.shareT > 0.1) { this.shareT = 0; this.shareNow(); }
-    this.promptStep(dt);
+    this.promptStep(dt); this.keysHint.update(dt);
     this.hud.style.display = this.flying && this.boarding === 'in' ? 'flex' : 'none';
     if (!this.flying) return;
     const info = this.hud.querySelector('#heli-info');
