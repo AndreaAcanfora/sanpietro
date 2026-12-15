@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'fs';
 import { POIS, POI_COLOR, drawPoi } from '../src/poi';
-import { PLAYER_COLORS, drawPlayerMarker, formatDistance, initials, onMinimap, playerColor, playerLabel, visibleMapPlayers } from '../src/minimap';
+import { isNpcEntry, onlinePlayerCount, onlinePlayers, PLAYER_COLORS, drawPlayerMarker, formatDistance, initials, onMinimap, playerColor, playerLabel, visibleMapPlayers } from '../src/minimap';
 import { placePlayerLabels, zoomAround } from '../src/bigmap';
 
 const json = (f: string) => JSON.parse(readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8'));
@@ -104,6 +104,35 @@ describe('player markers', () => {
     expect(fighting.texts).toEqual(['MR']);
     expect(peaceful.texts).toEqual(['MR']);
     expect(peaceful.strokes).toBe(fighting.strokes + 1);
+  });
+});
+
+describe('NPCs are not active players (#312)', () => {
+  const npc = { id: 'npc:lisanna', name: 'Lisanna', x: 3400, z: -640, npc: true };
+  const futureNpc = { id: 'npc:rossana', name: 'Rossana', x: 3410, z: -630 };
+  const flaggedNpc = { id: 'companion-7', name: 'Carla', x: 3420, z: -620, npc: true };
+  const real = { id: 'player-1', name: 'Mario Rossi', x: 3430, z: -610 };
+
+  it('recognises NPCs by kind, not by name, including future companions', () => {
+    expect(isNpcEntry(npc)).toBe(true);
+    expect(isNpcEntry(futureNpc)).toBe(true);
+    expect(isNpcEntry(flaggedNpc)).toBe(true);
+    expect(isNpcEntry(real)).toBe(false);
+  });
+
+  it('no NPC markers on minimap or big map, real players still shown', () => {
+    expect(visibleMapPlayers([npc, futureNpc, flaggedNpc, real])).toEqual([real]);
+    expect(visibleMapPlayers([npc, futureNpc])).toEqual([]);
+    expect(visibleMapPlayers([{ ...real, dead: true }, npc])).toEqual([]);
+  });
+
+  it('online list and count hold real players only', () => {
+    expect(onlinePlayers([npc, real, futureNpc])).toEqual([real]);
+    expect(onlinePlayers([npc, futureNpc, flaggedNpc])).toEqual([]);
+    expect(onlinePlayerCount([npc, futureNpc], true)).toBe(1);
+    expect(onlinePlayerCount([npc, real], true)).toBe(2);
+    expect(onlinePlayerCount([npc, real], false)).toBe(1);
+    expect(onlinePlayerCount([], false)).toBe(0);
   });
 });
 
