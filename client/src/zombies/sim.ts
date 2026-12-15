@@ -186,6 +186,9 @@ export interface HordeWorld {
   bite(dmg: number): void;
   /** a plank was torn off a barricade */
   torn?(b: Barricade): void;
+  /** the player's allies (allies.ts): bitten too when they are the nearest */
+  others?: { x: number; z: number; alive: boolean }[];
+  biteOther?(k: number, dmg: number): void;
 }
 
 export class Horde {
@@ -196,6 +199,7 @@ export class Horde {
   readonly variant: Uint8Array;                                   // which body (render.ts)
   readonly tint: Float32Array;
   private bar: Int16Array;                                         // the barricade being torn
+  private prey: Int16Array;                                        // who it bites: -1 the player, k an ally
   private hitT: Float32Array;
   private think: Uint8Array;
   private frame = 0;
@@ -210,6 +214,7 @@ export class Horde {
     this.x = f(); this.z = f(); this.y = f(); this.yaw = f(); this.hp = f(); this.speed = f(); this.t = f(); this.tint = f(); this.hitT = f();
     this.state = new Uint8Array(cap); this.variant = new Uint8Array(cap); this.think = new Uint8Array(cap);
     this.bar = new Int16Array(cap).fill(-1);
+    this.prey = new Int16Array(cap).fill(-1);
     this.next = new Int32Array(cap);
   }
 
@@ -250,13 +255,29 @@ export class Horde {
       t[i] += dt;
       if (s === Z.Dying) { if (t[i] > Horde.BODY) state[i] = Z.Free; continue; }
       const dxp = P.x - x[i], dzp = P.z - z[i], dp = Math.hypot(dxp, dzp);
+      // an ally within reach is bitten first (the player is who they walk to)
+      if (w.others && s === Z.Walk) {
+        for (let k = 0; k < w.others.length; k++) {
+          const o = w.others[k];
+          if (o.alive && Math.hypot(o.x - x[i], o.z - z[i]) < REACH) { state[i] = Z.Bite; t[i] = 0; this.hitT[i] = 0.45; this.prey[i] = k; break; }
+        }
+        if (state[i] === Z.Bite) continue;
+      }
+      if (s === Z.Bite && this.prey[i] >= 0) {
+        const o = w.others?.[this.prey[i]];
+        if (!o || !o.alive || Math.hypot(o.x - x[i], o.z - z[i]) > REACH * 1.35) { state[i] = Z.Walk; this.prey[i] = -1; continue; }
+        yaw[i] = Math.atan2(-(o.x - x[i]), -(o.z - z[i]));
+        this.hitT[i] -= dt;
+        if (this.hitT[i] <= 0) { this.hitT[i] = HIT_GAP; w.biteOther?.(this.prey[i], HIT_DMG); }
+        continue;
+      }
       // far away: think every third frame, with three frames' time
       const far = dp > 45;
       if (far && (this.frame + this.think[i]) % 3) continue;
       const h = far ? dt * 3 : dt;
       if (s === Z.Bite || (P.alive && dp < REACH && s === Z.Walk)) {
         if (!P.alive || dp > REACH * 1.35) { state[i] = Z.Walk; continue; }
-        if (s !== Z.Bite) { state[i] = Z.Bite; t[i] = 0; this.hitT[i] = 0.45; }
+        if (s !== Z.Bite) { state[i] = Z.Bite; t[i] = 0; this.hitT[i] = 0.45; this.prey[i] = -1; }
         yaw[i] = Math.atan2(-dxp, -dzp);
         this.hitT[i] -= h;
         if (this.hitT[i] <= 0) { this.hitT[i] = HIT_GAP; w.bite(HIT_DMG); }

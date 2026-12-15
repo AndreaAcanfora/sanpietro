@@ -4,12 +4,14 @@ import { Animator } from '../anims';
 import { characterById, characterUrl, loadTemplate } from '../characters';
 import { Mode } from '../player';
 import { nameSprite } from '../players';
+import { Allies, ALLY, type AllyKind } from './allies';
 import { bake, type Baked } from './body';
 import { HordeView } from './render';
 import {
   cellOf, flowField, Horde, INF, makeGrid, MAX_ALIVE, MAX_PLANKS, POINTS, REPAIR_REACH, REPAIR_TIME, RUN, runnerShare,
   spawnGap, WALK, waveHp, waveSize, Z, type Barricade, type Grid,
 } from './sim';
+import { ITEMS, itemName, priceOf, refusal, type Item, type ShopState } from './shop';
 import { barricades, bounds, inside, MARGIN, POLICE, spawns, ZONE } from './zone';
 
 /**
@@ -18,7 +20,8 @@ import { barricades, bounds, inside, MARGIN, POLICE, spawns, ZONE } from './zone
  * 4 alberi are closed by barricades (zone.ts); wave after wave the dead come up the streets, more of them, tougher,
  * then running, tear the planks off and come for you. You shoot them for points (sim.ts POINTS), and hold E (or 🔨)
  * at a barricade to put its planks back. Die, or leave the zone, and it is over: the wave you reached is kept as
- * your record. The points are the money of the shop (next: the submachine gun, then allies).
+ * your record. The points are the money of the shop (U, or 🛒): first the submachine gun, then the allies who fight
+ * beside you (allies.ts), up to Faris and Danilo themselves.
  *
  * Built to keep the frame rate with 150 zombies (sim.ts, body.ts, render.ts): one draw call per kind of body,
  * the way to the player worked out once for the whole horde, the far ones thinking every third frame.
@@ -29,7 +32,9 @@ export interface ZombieDeps {
   /** a wall there (the buildings' colliders), for the grid */
   wall(x: number, z: number): boolean;
   player: { pos: THREE.Vector3; mode: Mode; fly: boolean };
-  gun: { dead: boolean; hp: number; bite(dmg: number): void; give?(weapon: 'smg'): void };
+  gun: { dead: boolean; hp: number; bite(dmg: number): void; lockSmg(on: boolean): void; give(weapon: 'smg' | 'pistol'): void };
+  /** an ally's shot: the tracer and the bang (main.ts shotFx) */
+  shot?(from: THREE.Vector3, to: THREE.Vector3): void;
   touch: boolean;
   /** main.ts: the pause card stays away while the panel is open; closing back into the game locks the pointer */
   onPanelChange?: (open: boolean, backToGame?: boolean) => void;
@@ -73,6 +78,10 @@ export class ZombieMode {
   private nearCop = false;
   private ui: Record<string, HTMLElement> = {};
   private panelOpen = false;
+  private shopOpen = false;
+  private allies?: Allies;
+  private smg = false;
+  private called: AllyKind[] = [];
   /** how long the bodies took to load and bake (ms), for the probes */
   timing = { load: 0, bake: 0 };
 
@@ -86,12 +95,17 @@ export class ZombieMode {
         if (this.phase === 'wave' || this.phase === 'break') { if (this.repairable()) { this.repairHeld = true; e.stopImmediatePropagation(); } }
         else if (this.nearCop && !this.panelOpen && this.d.canTalk?.() !== false) { e.stopImmediatePropagation(); this.talk(); }
       }
+      if (e.code === 'KeyU' && !e.repeat && this.active && this.phase !== 'loading' && this.d.canTalk?.() !== false || e.code === 'KeyU' && this.shopOpen) {
+        e.stopImmediatePropagation();
+        if (this.shopOpen) this.closeShop(true); else this.openShop();
+      }
       if (e.code === 'Escape' && this.panelOpen) this.close(true);
+      if (e.code === 'Escape' && this.shopOpen) this.closeShop(true);
     }, true);
     addEventListener('keyup', (e) => { if (e.code === 'KeyE') this.repairHeld = false; });
   }
 
-  get dialogOpen(): boolean { return this.panelOpen; }
+  get dialogOpen(): boolean { return this.panelOpen || this.shopOpen; }
   /** E is the policeman's (or the barricade's) here, not the editor's */
   get ownsE(): boolean { return this.nearCop || this.phase === 'wave' || this.phase === 'break'; }
   get active(): boolean { return this.phase !== 'off' && this.phase !== 'over'; }
@@ -140,6 +154,9 @@ export class ZombieMode {
       return;
     }
     this.wave = 0; this.points = 500; this.kills = 0;
+    this.smg = false; this.called = [];
+    this.allies!.clear();
+    this.d.gun.lockSmg(true);
     for (const b of this.bars) b.planks = MAX_PLANKS;
     this.drawPlanks();
     this.nextWave();
@@ -173,6 +190,17 @@ export class ZombieMode {
       this.view = new HordeView(this.bodies!, this.horde.cap);
       this.group.add(this.view.group);
       this.makePlanks();
+      this.allies = new Allies({
+        horde: this.horde,
+        heightAt: (x, z) => this.d.heightAt(x, z),
+        // they stay inside the barricades, and walk around the walls
+        blocked: (x, z) => { const c = cellOf(g, x, z); return c < 0 || g.blocked[c] === 1 || !inside(ZONE, x, z); },
+        player: this.d.player.pos,
+        felled: () => { this.kills++; this.points += POINTS.kill; },
+        shot: (a, b) => this.d.shot?.(a, b),
+        gone: (text) => this.say(text, 4, true),
+      });
+      this.group.add(this.allies.group);
     }
     const h = this.horde!;
     for (let i = 0; i < h.cap; i++) h.state[i] = Z.Free;
@@ -184,6 +212,8 @@ export class ZombieMode {
     this.phase = 'break';
     this.breakT = this.wave === 1 ? 4 : BREAK;
     this.say(`Ondata ${this.wave}`, 3);
+    // a breath between two waves: the allies get a quarter of their health back
+    for (const a of this.allies?.list ?? []) if (a.alive) a.hp = Math.min(a.spec.hp, a.hp + a.spec.hp * 0.25);
   }
 
   private end(why: string) {
@@ -200,6 +230,11 @@ export class ZombieMode {
     if (h) for (let i = 0; i < h.cap; i++) if (h.state[i] !== Z.Free && h.state[i] !== Z.Dying) { h.state[i] = Z.Dying; h.t[i] = 0; }
     this.ui.hud.hidden = true;
     this.ui.fix.hidden = true;
+    this.ui.shopBtn.hidden = true;
+    if (this.shopOpen) this.closeShop(false);
+    this.allies?.clear();
+    this.d.gun.lockSmg(false);
+    if (this.d.touch) this.d.gun.give('pistol');
   }
 
   // ---------------------------------------------------------------------------------------------- shots
@@ -268,6 +303,8 @@ export class ZombieMode {
     }
     h.update(dt, this.world());
     this.view!.update(h);
+    this.allies!.update(dt);
+    if (this.shopOpen) this.drawShop();
     // the player: dead, or gone
     if (this.d.gun.dead) { this.end('Ti hanno preso'); return; }
     const out = !inside(ZONE, p.x, p.z) && !this.d.player.fly;
@@ -291,6 +328,8 @@ export class ZombieMode {
       ground: (x: number, z: number) => this.d.heightAt(x, z),
       bite: (dmg: number) => this.d.gun.bite(dmg),
       torn: () => this.drawPlanks(),
+      others: this.allies?.list,
+      biteOther: (k: number, dmg: number) => this.allies?.bite(k, dmg),
     };
   }
 
@@ -373,10 +412,25 @@ export class ZombieMode {
     }
     document.body.appendChild(fix);
     this.ui.fix = fix;
+    this.ui.shop = el('zm-shop');
+    const shopBtn = document.createElement('button');
+    shopBtn.id = 'zm-shopbtn';
+    shopBtn.hidden = true;
+    shopBtn.textContent = this.d.touch ? '🛒' : '🛒 U';
+    shopBtn.addEventListener('click', () => (this.shopOpen ? this.closeShop(true) : this.openShop()));
+    document.body.appendChild(shopBtn);
+    this.ui.shopBtn = shopBtn;
+    this.ui.shop.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest('button');
+      if (!b) return;
+      if (b.dataset.item) this.buy(b.dataset.item as Item);
+      else this.closeShop(true);
+    });
   }
   private bigT?: ReturnType<typeof setTimeout>;
-  private say(text: string, seconds = 2.5) {
+  private say(text: string, seconds = 2.5, small = false) {
     this.ui.big.textContent = text;
+    this.ui.big.classList.toggle('small', small);
     this.ui.big.hidden = false;
     clearTimeout(this.bigT);
     this.bigT = setTimeout(() => { this.ui.big.hidden = true; }, seconds * 1000);
@@ -387,6 +441,7 @@ export class ZombieMode {
     const next = this.phase === 'break' ? ` · prossima tra ${Math.ceil(this.breakT)} s` : ` · 🧟 ${left}`;
     this.ui.hud.innerHTML = `Ondata <b>${this.wave}</b>${next} · 💰 <b>${this.points}</b>` + (out ? ' · <span class="warn">torna nella zona!</span>' : '');
     this.ui.hud.hidden = false;
+    this.ui.shopBtn.hidden = false;
   }
   private talk() {
     this.d.onPanelChange?.(true);
@@ -407,6 +462,58 @@ export class ZombieMode {
     this.ui.panel.hidden = true;
     this.panelOpen = false;
     this.d.onPanelChange?.(false, back);
+  }
+
+  // ---------------------------------------------------------------------------------------------- the shop
+  private shopState(): ShopState {
+    return { points: this.points, smg: this.smg, allies: (this.allies?.list ?? []).filter((a) => a.alive).map((a) => a.kind), called: this.called };
+  }
+  private openShop() {
+    if (!this.active || this.phase === 'loading') return;
+    this.shopOpen = true;
+    this.d.onPanelChange?.(true);
+    if (document.pointerLockElement) document.exitPointerLock();
+    this.ui.shop.hidden = false;
+    this.shopKey = '';
+    this.drawShop();
+  }
+  private closeShop(back: boolean) {
+    this.shopOpen = false;
+    this.ui.shop.hidden = true;
+    this.d.onPanelChange?.(false, back);
+  }
+  private shopKey = '';
+  /** the list, again only when something it shows changed (the points go up while it is open: the horde keeps coming) */
+  private drawShop() {
+    const s = this.shopState();
+    const rows = ITEMS.map((it) => ({ it, name: itemName(it, s), price: priceOf(it, s), no: refusal(it, s) }));
+    const key = this.points + '|' + rows.map((r) => r.name + r.no).join('|');
+    if (key === this.shopKey) return;
+    this.shopKey = key;
+    const what = (it: Item) => it === 'smg' ? 'raffiche da 30 colpi' + (this.d.touch ? '' : ' (rotella)')
+      : ALLY[it].move === 'shoot' ? 'spara agli zombie vicini' : ALLY[it].move === 'punch' ? 'pugni' + (ALLY[it].cleave > 1 ? ' che ne abbattono tre' : '')
+        : 'calci' + (ALLY[it].cleave > 1 ? ' che ne abbattono tre' : '');
+    this.ui.shop.innerHTML = `<h3>🛒 Negozio · 💰 ${this.points}</h3>` +
+      rows.map((r) => `<button data-item="${r.it}"${r.no ? ' disabled' : ''}><span>${r.name}<small>${what(r.it)}</small></span>` +
+        `<b>${r.no ?? r.price + ' 💰'}</b></button>`).join('') +
+      `<button class="close">Chiudi</button>`;
+  }
+  private buy(it: Item) {
+    const s = this.shopState();
+    if (refusal(it, s)) return;
+    this.points -= priceOf(it, s);
+    if (it === 'smg') {
+      this.smg = true;
+      this.d.gun.lockSmg(false);
+      this.d.gun.give('smg');
+      this.say('🔫 Mitra!', 2, true);
+    } else {
+      if (ALLY[it].unique && !this.called.includes(it)) this.called.push(it);
+      const p = this.d.player.pos, a = Math.random() * Math.PI * 2;
+      void this.allies!.add(it, p.x + Math.cos(a) * 1.5, p.z + Math.sin(a) * 1.5);
+      this.say(it === 'faris' ? '💪 Arriva Faris!' : it === 'danilo' ? '🦵 Arriva Danilo!' : `${ALLY[it].label} è con te`, 2.5, true);
+    }
+    this.drawShop();
   }
 
   /** for tests and screenshots: how many are drawn, and how many triangles */

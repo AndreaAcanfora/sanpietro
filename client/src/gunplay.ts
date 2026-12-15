@@ -204,7 +204,23 @@ export class Gunplay {
 
   /** the wheel: pistol <-> submachine gun, a desktop only (combat.ts nextWeapon); the stock slides out */
   swap() {
+    if (this.smgLocked && this.gun.weapon === 'pistol') return;
     if (!this.armed || !this.gun.swap(!this.d.touch)) return;
+    this.d.character.weapon = this.gun.weapon;
+    if (this.gun.weapon === 'smg') { this.d.character.smg.equip(); this.vmSmg.equip(); }
+    this.d.audio.click('slide');
+  }
+
+  /** the zombie horde (zombies/mode.ts): the submachine gun is bought there, so until then the wheel keeps the pistol */
+  smgLocked = false;
+  lockSmg(on: boolean) {
+    this.smgLocked = on;
+    if (on && this.gun.weapon === 'smg') this.give('pistol');
+  }
+  /** put this gun in the hand (a phone has no wheel: the horde's shop hands the submachine gun over this way) */
+  give(w: WeaponId) {
+    if (this.gun.weapon === w) return;
+    this.gun.swap(true);
     this.d.character.weapon = this.gun.weapon;
     if (this.gun.weapon === 'smg') { this.d.character.smg.equip(); this.vmSmg.equip(); }
     this.d.audio.click('slide');
