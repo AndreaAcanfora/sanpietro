@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { NOISE_RANGE_M, behindGain, noiseGain } from './positional';
 import { Geom } from './ferry/geom';
 import { gltfLoader } from './gltf';
 
@@ -337,21 +338,24 @@ export class GunAudio {
     if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
   }
 
-  /** a shot dist metres away (0: ours), pan -1 (left) .. 1 (right); the submachine gun's is shorter and harder,
-   * so a burst reads as one gun firing fast, not as overlapping pistol shots */
-  bang(dist = 0, pan = 0, smg = false) {
+  /** a shot dist metres away (0: ours, full volume), pan -1 (left) .. 1 (right); somebody else's shot
+   * follows the shared 50 m curve (positional.ts, issue #314) and is silent beyond it, strictly —
+   * a gunshot across town is not heard. The submachine gun's is shorter and harder, so a burst
+   * reads as one gun firing fast, not as overlapping pistol shots */
+  bang(dist = 0, pan = 0, smg = false, behind = 0) {
     const c = this.ctx;
-    if (!c || !this.noise || dist > 400) return;
+    if (!c || !this.noise || dist >= NOISE_RANGE_M) return;
     const t = c.currentTime + dist / 343;                       // the sound comes late from far away
-    const vol = (smg ? 0.62 : 0.9) / (1 + dist / 12);
+    const vol = (smg ? 0.62 : 0.9) * noiseGain(dist) * behindGain(behind);
     const out = c.createStereoPanner(); out.pan.value = THREE.MathUtils.clamp(pan, -1, 1); out.connect(c.destination);
     const src = c.createBufferSource(); src.buffer = this.noise;
     const f = c.createBiquadFilter(); f.type = 'lowpass';
-    f.frequency.setValueAtTime(dist < 30 ? (smg ? 7500 : 6000) : 2500 / (1 + dist / 80), t);
+    f.frequency.setValueAtTime((dist < 30 ? (smg ? 7500 : 6000) : 2500 / (1 + dist / 80)) * (1 - 0.45 * behind), t);
     f.frequency.exponentialRampToValueAtTime(500, t + 0.25);
     const g = c.createGain();
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.002); g.gain.exponentialRampToValueAtTime(0.001, t + (smg ? 0.16 : 0.35) + dist / 400);
     src.connect(f); f.connect(g); g.connect(out);
+    src.onended = () => out.disconnect();
     src.start(t); src.stop(t + 0.6);
     // the thump
     const o = c.createOscillator(); o.type = 'sine';
@@ -371,5 +375,51 @@ export class GunAudio {
     const g = c.createGain(); g.gain.setValueAtTime(spec[1], t); g.gain.exponentialRampToValueAtTime(0.001, t + spec[2]);
     src.connect(f); f.connect(g); g.connect(c.destination);
     src.start(t); src.stop(t + spec[2] + 0.02);
+  }
+
+  /** somebody else's reload clicks, dist metres away and panned: the same 50 m curve, so a magazine
+   * changed across the piazza is heard faintly and one across town not at all (issue #314) */
+  reloadAt(dist: number, pan: number, behind = 0) {
+    const c = this.ctx;
+    if (!c || !this.noise || dist >= NOISE_RANGE_M) return;
+    const vol = noiseGain(dist) * behindGain(behind);
+    if (vol < 0.02) return;
+    const t0 = c.currentTime + dist / 343;
+    for (const [kind, at] of [['out', 0], ['in', 0.45], ['slide', 0.75]] as const) {
+      const spec = { out: [1400, 0.3, 0.05], in: [1800, 0.4, 0.04], slide: [2400, 0.45, 0.09] }[kind];
+      const t = t0 + at;
+      const out = c.createStereoPanner(); out.pan.value = THREE.MathUtils.clamp(pan, -1, 1); out.connect(c.destination);
+      const src = c.createBufferSource(); src.buffer = this.noise;
+      const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = spec[0]; f.Q.value = 6;
+      const g = c.createGain(); g.gain.setValueAtTime(spec[1] * vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + spec[2]);
+      src.connect(f); f.connect(g); g.connect(out);
+      src.onended = () => out.disconnect();
+      src.start(t); src.stop(t + spec[2] + 0.02);
+    }
+  }
+
+  /** a car exploding dist metres away (0: the one we are in), panned. It had no sound at all before
+   * issue #314; it follows the same strict 50 m curve as every other user noise — no exception for
+   * explosions, by decision: beyond 50 m the fireball is seen, not heard. */
+  boom(dist: number, pan: number, behind = 0) {
+    const c = this.ctx;
+    if (!c || !this.noise || dist >= NOISE_RANGE_M) return;
+    const vol = noiseGain(dist, 1.2) * behindGain(behind);
+    if (vol < 0.005) return;
+    const t = c.currentTime + dist / 343;
+    const out = c.createStereoPanner(); out.pan.value = THREE.MathUtils.clamp(pan, -1, 1); out.connect(c.destination);
+    const src = c.createBufferSource(); src.buffer = this.noise; src.loop = true;
+    const f = c.createBiquadFilter(); f.type = 'lowpass';
+    f.frequency.setValueAtTime(900, t); f.frequency.exponentialRampToValueAtTime(90, t + 0.9);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.95 * vol, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 1.1);
+    src.connect(f); f.connect(g); g.connect(out);
+    src.onended = () => out.disconnect();
+    src.start(t); src.stop(t + 1.2);
+    const o = c.createOscillator(); o.type = 'sine';
+    o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(32, t + 0.7);
+    const og = c.createGain(); og.gain.setValueAtTime(0.9 * vol, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.8);
+    o.connect(og); og.connect(out); o.start(t); o.stop(t + 0.9);
   }
 }

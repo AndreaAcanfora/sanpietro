@@ -3,6 +3,7 @@ import { SMASH_AT, type CarHands } from '../anims';
 import type { Character } from '../character';
 import type { Player } from '../player';
 import { CarAudio } from './audio';
+import { behindGain, noiseBehind, noiseGain, noisePan } from '../positional';
 import { ChaseCam } from './chase';
 import { CarFx, dustColour, dustRate } from './effects';
 import { carToWorld, type Fleet, type Moved, type Parked } from './fleet';
@@ -147,6 +148,8 @@ export class Driving {
   lights = false;
   horn = false;
   audio = new CarAudio();
+  /** where the car whose alarm is sounding stands, so it fades/pans as we walk away (issue #314) */
+  private alarmAt?: { x: number; z: number };
   hud: CarHud;
   fx = new CarFx();
   private queue: Step[] = [];
@@ -662,7 +665,7 @@ export class Driving {
           const into = m.toWorld([sg, 0, 0]).sub(m.toWorld([0, 0, 0])).normalize();
           this.fx.glass(p, into, car.y + 0.3, car.y);
           this.audio.glass();
-          if (Math.random() < 0.45) { this.audio.alarm(9); this.hazardT = 9; }
+          if (Math.random() < 0.45) { this.audio.alarm(9); this.hazardT = 9; const [ax, az] = car.centre(); this.alarmAt = { x: ax, z: az }; }
         }
         break;
       case STEP.open: if (cross(s.bike ? 0.96 : 0.3)) this.audio.latch(s.bike ? 0.6 : 1); break;    // a bike's: the stand up
@@ -763,6 +766,14 @@ export class Driving {
   // ---------------------------------------------------------------------------------------------- on foot
   private onFoot(dt: number) {
     const { player, character, fleet } = this.d;
+    // a car alarm left sounding behind us fades and pans as we walk away (issue #314), whatever
+    // else the prompt below is doing
+    if (this.audio.alarming && this.alarmAt) {
+      const dx = this.alarmAt.x - player.pos.x, dz = this.alarmAt.z - player.pos.z;
+      this.audio.update(dt, { rpm: 0, throttle: 0, running: false, cranking: false, speed: 0, slide: 0, horn: false,
+        dist: Math.hypot(dx, dz), inside: false, pan: noisePan(player.yaw, dx, dz),
+        behind: noiseBehind(player.yaw, dx, dz) });
+    }
     if (this.approach) {
       const a = this.approach;
       a.t += dt;
@@ -821,7 +832,6 @@ export class Driving {
       this.hud.say(`${this.padPrompt ? '<kbd>X</kbd>' : this.d.touch ? '🚗' : '<kbd>F</kbd>'} ${what}`);
     }
     else this.hud.say(null);
-    if (this.audio.alarming) this.audio.update(dt, { rpm: 0, throttle: 0, running: false, cranking: false, speed: 0, slide: 0, horn: false, dist: 6, inside: false });
   }
 
   // ---------------------------------------------------------------------------------------------- camera
@@ -1016,8 +1026,12 @@ export class Driving {
     const ground = this.d.heightAt(p.x, p.z);
     this.fx.glass(p, dir, ground + 0.3, ground);
     const dist = p.distanceTo(this.d.camera.position);
+    const dx = p.x - this.d.camera.position.x, dz = p.z - this.d.camera.position.z;
     this.audio.resume();
-    this.audio.glass(Math.max(0.12, Math.min(1, 14 / Math.max(4, dist))));
+    // the shared 50 m curve (issue #314): no floor keeping a far pane audible across town,
+    // panned to the pane and duller behind the listener
+    this.audio.glass(noiseGain(dist) * behindGain(noiseBehind(this.d.player.yaw, dx, dz)),
+      noisePan(this.d.player.yaw, dx, dz));
   }
   /** somebody else's shot at the car we are in (main.ts, from their tracer): its glass breaks
    * here too and the mask rides in our pose (br) and the left car, so everybody agrees */

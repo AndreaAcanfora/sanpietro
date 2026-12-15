@@ -5,8 +5,10 @@
  *
  * One AudioContext of its own, made on the click that starts the horde (browsers start audio only on a gesture).
  * Every sound is a few nodes that stop by themselves; the groans are capped so a hundred and fifty zombies make a
- * crowd, not a wall of noise.
+ * crowd, not a wall of noise. Positional ones follow the shared 50 m rule (positional.ts, issue #314):
+ * their own distance curve, closed to silence at 50 m by noiseFade.
  */
+import { behindGain, noiseFade } from '../positional';
 export class HordeAudio {
   private ctx?: AudioContext;
   private out?: GainNode;
@@ -74,20 +76,20 @@ export class HordeAudio {
    * Every frame: now and then one of the nearest zombies groans. `nearest` gives the distance (m) and pan of a random
    * one within reach, or null.
    */
-  update(dt: number, alive: number, nearest: () => { d: number; pan: number } | null) {
+  update(dt: number, alive: number, nearest: () => { d: number; pan: number; behind?: number } | null) {
     if (!this.ready || alive === 0) return;
     this.groanT -= dt;
     if (this.groanT > 0) return;
     // more of them, more often: one every 2.5 s for a few, every 0.35 s for a crowd
     this.groanT = Math.max(0.35, 2.5 / Math.sqrt(alive)) * (0.6 + Math.random() * 0.8);
     const z = nearest();
-    if (z) this.groan(z.d, z.pan);
+    if (z) this.groan(z.d, z.pan, z.behind);
   }
 
-  groan(dist: number, pan: number) {
+  groan(dist: number, pan: number, behind = 0) {
     if (!this.ready) return;
     const c = this.ctx!, t = c.currentTime, dur = 0.9 + Math.random() * 1.1;
-    const vol = 0.32 / (1 + dist * dist / 60);
+    const vol = (0.32 / (1 + dist * dist / 60)) * noiseFade(dist) * behindGain(behind);
     if (vol < 0.01) return;
     const { g } = this.chain(t, pan);
     // a throat: a low buzz (sawtooth, wobbling) through two vowel-like bands, with breath noise
@@ -140,9 +142,9 @@ export class HordeAudio {
   }
 
   /** a plank torn off: a crack and splinters */
-  tear(dist: number, pan: number) {
+  tear(dist: number, pan: number, behind = 0) {
     if (!this.ready) return;
-    const c = this.ctx!, t = c.currentTime, vol = 0.5 / (1 + dist * dist / 80);
+    const c = this.ctx!, t = c.currentTime, vol = (0.5 / (1 + dist * dist / 80)) * noiseFade(dist) * behindGain(behind);
     if (vol < 0.01) return;
     const { g } = this.chain(t, pan);
     const n = this.noiseSrc(t, 0.35), hp = c.createBiquadFilter(); hp.type = 'bandpass'; hp.frequency.value = 1800; hp.Q.value = 0.8;
@@ -173,9 +175,9 @@ export class HordeAudio {
   }
 
   /** a punch or a kick landing (heavier for the heroes) */
-  blow(dist: number, pan: number, heavy: boolean) {
+  blow(dist: number, pan: number, heavy: boolean, behind = 0) {
     if (!this.ready) return;
-    const c = this.ctx!, t = c.currentTime, vol = (heavy ? 0.55 : 0.35) / (1 + dist * dist / 60);
+    const c = this.ctx!, t = c.currentTime, vol = ((heavy ? 0.55 : 0.35) / (1 + dist * dist / 60)) * noiseFade(dist) * behindGain(behind);
     if (vol < 0.01) return;
     const { g } = this.chain(t, pan);
     const o = c.createOscillator(); o.type = 'sine';

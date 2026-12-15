@@ -16,6 +16,7 @@ import { carShot, type CarShot } from './car/glass';
 import { cleanDamage, mergeDamage, shotDamage, zoneAt } from './car/damage';
 import { Knockdown } from './runover';
 import { heliBodyQuat, heliSeatRoot, heliToWorld } from './helicopter';
+import { RemoteEngines, type EngineSource } from './positional';
 
 /** another player's car while they steal it, drive it or get out: its model, where their poses put it (interp.ts) */
 interface RemoteCar {
@@ -58,6 +59,8 @@ interface Remote {
   /** run over (runover.ts): the fall, while it lasts; their poses carry where the body lands */
   knock: Knockdown;
   shotGlass: number;
+  /** their vehicle as a positional sound source, reused every frame (positional.ts) */
+  engineSource: EngineSource;
 }
 
 /** The other players: the character each one picked (the light model), name and health above the head, the
@@ -75,6 +78,9 @@ export class RemotePlayers {
   onExplode?: (id: string, at: { x: number; y: number; z: number }) => void;
   private lamps = { value: 0 };
   useCars(fleet: Fleet, lamps: { value: number }) { this.fleet = fleet; this.lamps = lamps; }
+  /** the engines of the cars other people drive, positional within 50 m (issue #314) */
+  readonly engines = new RemoteEngines();
+  private engineSources: EngineSource[] = [];
 
   get count() { return this.list.size; }
   /** world position of a player's head (voice chat) */
@@ -117,7 +123,8 @@ export class RemotePlayers {
     const pi = p as PlayerInfo & { hp?: number; dead?: boolean };
     const r: Remote = { id: p.id, name: p.name, root, label, cur: { x: 0, y: 0, z: 0, h: 0, s: 0 }, vy: 0, gun, smg, weapon: 'pistol',
       track: new Track(), err: { x: 0, y: 0, z: 0 }, carErr: { x: 0, y: 0, z: 0 },
-      hp: pi.hp ?? MAX_HP, dead: !!pi.dead, bar, barDrawn: -1, shotGlass: 0, knock: new Knockdown() };
+      hp: pi.hp ?? MAX_HP, dead: !!pi.dead, bar, barDrawn: -1, shotGlass: 0, knock: new Knockdown(),
+      engineSource: { id: `player:${p.id}`, x: 0, z: 0, rpm: 0, v: 0 } };
     this.list.set(p.id, r);
     this.group.add(root);
     this.dress(r, p.c);
@@ -196,6 +203,15 @@ export class RemotePlayers {
     if (c.last !== cp) { c.last = cp; c.t = cp.t; } else c.t += dt;
     c.cur = { x: at.x + r.carErr.x, y: at.y + r.carErr.y, z: at.z + r.carErr.z, yaw: at.yaw };
     fleet.obstacle(`rcar:${r.id}`, c.cur, c.kind);
+    // their engine, heard positionally within 50 m (issue #314): the pose carries rpm and speed,
+    // the hazard bit says a stolen car's alarm is sounding, the crank step the starter turning
+    if (cp.rpm > 350 || (cp.l & 8) || cp.st === STEP.crank) {
+      const src = r.engineSource;
+      src.x = c.cur.x; src.y = c.cur.y; src.z = c.cur.z; src.rpm = cp.rpm; src.v = cp.v;
+      src.kind = fleet.classOf(cp.k)?.spec.bike ? 'scooter' : 'car';
+      src.alarm = !!(cp.l & 8); src.cranking = cp.st === STEP.crank;
+      this.engineSources.push(src);
+    }
     const m = c.model;
     if (!m) return false;
     const s = m.spec;
@@ -383,8 +399,9 @@ export class RemotePlayers {
 
   private animT = 0;
   /** dt, and where the local player is: far players animate at 10 Hz, near ones every frame */
-  update(dt: number, px = 0, pz = 0) {
+  update(dt: number, px = 0, pz = 0, pyaw = 0, extraEngines: readonly EngineSource[] = [], py = 0) {
     this.animT += dt;
+    this.engineSources.length = 0;
     const k = 1 - Math.exp(-dt * 14);   // frame-rate independent smoothing of the speed (animation)
     const fade = Math.exp(-dt * 10);    // a late pose's correction, gone in a few tenths of a second
     const now = performance.now();
@@ -493,6 +510,10 @@ export class RemotePlayers {
       if (r.model) r.model.rotation.set(r.anim?.pitch ?? 0, r.cur.h + Math.PI, r.knock.active && !r.dead ? r.knock.roll : 0, 'YXZ');
     }
     if (this.animT > 0.1) this.animT = 0;
+    // engines of vehicles others drive (players above, companion NPCs and the helicopter from
+    // main.ts), 50 m positional
+    for (const src of extraEngines) this.engineSources.push(src);
+    this.engines.update(dt, this.engineSources, px, pz, pyaw, py);
   }
 }
 

@@ -7,6 +7,7 @@ import { nameSprite } from '../players';
 import { bake, type Baked } from './body';
 import { Scenery } from './scenery';
 import { HordeAudio } from './sound';
+import { noiseBehind, noisePan } from '../positional';
 import { HordeView } from './render';
 import {
   cellOf, flowField, Horde, INF, makeGrid, MAX_ALIVE, MAX_PLANKS, POINTS, REPAIR_REACH, REPAIR_TIME, RUN,
@@ -347,7 +348,7 @@ export class ZombieMode {
       player: { x: p.x, z: p.z, alive: !this.d.gun.dead && this.phase !== 'over' },
       ground: (x: number, z: number) => this.d.heightAt(x, z),
       bite: (dmg: number) => this.d.gun.bite(dmg),
-      torn: (b: Barricade) => { this.drawPlanks(); const [d, pan] = this.where((b.ax + b.bx) / 2, (b.az + b.bz) / 2); this.sound.tear(d, pan); },
+      torn: (b: Barricade) => { this.drawPlanks(); const [d, pan, behind] = this.where((b.ax + b.bx) / 2, (b.az + b.bz) / 2); this.sound.tear(d, pan, behind); },
       others: [],   // no NPCs in the mission: the horde comes for the player only
       biteOther: () => {},
     };
@@ -587,20 +588,20 @@ export class ZombieMode {
     this.drawShop();
   }
 
-  /** distance (m) and stereo pan (-1 left .. 1 right) of a point, from the player's view */
-  private where(x: number, z: number): [number, number] {
+  /** distance (m), stereo pan (-1 left .. 1 right) and behind (0..1) of a point, from the player's view */
+  private where(x: number, z: number): [number, number, number] {
     const p = this.d.player.pos, dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz) || 1;
     const yaw = this.d.player.yaw;
-    return [d, (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / d];
+    return [d, noisePan(yaw, dx, dz), noiseBehind(yaw, dx, dz)];
   }
   /** a random zombie on its feet within 40 m, for a groan (a few tries, no list made) */
-  private someZombie(): { d: number; pan: number } | null {
+  private someZombie(): { d: number; pan: number; behind: number } | null {
     const h = this.horde!;
     for (let k = 0; k < 12; k++) {
       const i = (Math.random() * h.cap) | 0, s = h.state[i];
       if (s < Z.Walk || s > Z.Bite) continue;
-      const [d, pan] = this.where(h.x[i], h.z[i]);
-      if (d < 40) return { d, pan };
+      const [d, pan, behind] = this.where(h.x[i], h.z[i]);
+      if (d < 40) return { d, pan, behind };
     }
     return null;
   }

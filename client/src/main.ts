@@ -40,6 +40,7 @@ import { bugPanel } from './bugreport';
 import { Chat } from './chat';
 import { Gunplay, worldHit } from './gunplay';
 import { GunAudio, ShotFx } from './weapon';
+import { noiseBehind, noiseGain, noisePan, type EngineSource } from './positional';
 import { damageFor, hitPlayer, pickSpawn, SPAWNS } from './combat';
 import { carHitsPerson, Knockdown, runOverDamage } from './runover';
 import { aggroExpired, AGGRO_ESCAPE_M, mitraHitChance, MITRA_DAMAGE, MITRA_RANGE, MitraFire, shotThreatensNpc } from './aggro';
@@ -811,6 +812,9 @@ async function main() {
   // multiplayer: the other players, what they carry, the chat
   const others = new RemotePlayers();
   others.useCars(fleet, daynight.lamps);
+  // remote engines start on the first gesture, like every other sound (issue #314)
+  addEventListener('pointerdown', () => others.engines.resume());
+  addEventListener('keydown', () => others.engines.resume());
   scene.add(others.group);
   // the NPCs (npc.ts): Paolino in front of the ferry, the same for everybody; solid, like a person standing there
   const npcs = new Npcs(ferry, (x, z) => terrain.heightAt(x, z));
@@ -982,6 +986,11 @@ async function main() {
     if (id && explodedCars.has(id)) return;
     if (id) explodedCars.add(id);
     const seatedHere = inside || (driving.parked?.id === id && driving.seated);
+    // the explosion itself, positional and strict 50 m like every user noise (issue #314)
+    gunAudio.resume();
+    gunAudio.boom(Math.hypot(player.pos.x - at.x, player.pos.y - at.y, player.pos.z - at.z),
+      noisePan(player.yaw, at.x - player.pos.x, at.z - player.pos.z),
+      noiseBehind(player.yaw, at.x - player.pos.x, at.z - player.pos.z));
     const dmg = blastDamage(Math.hypot(player.pos.x - at.x, player.pos.z - at.z), seatedHere, peaceful);
     if (dmg > 0) gunplay.npcHit(dmg, "l'esplosione");
     for (const c of companions) {
@@ -1247,7 +1256,8 @@ async function main() {
     shot: (from, to) => {
       shotFx.shot(from, to, 'world');
       const rel = from.clone().sub(camera.position), right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
-      gunAudio.bang(rel.length(), rel.normalize().dot(right), false);
+      gunAudio.bang(rel.length(), rel.clone().normalize().dot(right), false,
+        noiseBehind(player.yaw, rel.x, rel.z));
     },
     touch,
     lite: touch,
@@ -1413,12 +1423,22 @@ async function main() {
       }
       shotFx.shot(from, to, hit ? 'player' : 'world');
       const rel = from.clone().sub(camera.position), right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
-      gunAudio.bang(rel.length(), rel.normalize().dot(right), weapon === 'smg');
+      gunAudio.bang(rel.length(), rel.clone().normalize().dot(right), weapon === 'smg',
+        noiseBehind(player.yaw, rel.x, rel.z));
     };
     sync.onHp = (id, hp, by) => { others.setHp(id, hp); gunplay.onHp(id, hp, by); };
     sync.onKill = (id, by, part) => { others.setDead(id, true); gunplay.onKill(id, by, part); };
     sync.onSpawn = (id, i) => { others.setDead(id, false); gunplay.onSpawn(id, i); };
-    sync.onReload = (id, weapon) => others.reloading(id, weapon);
+    sync.onReload = (id, weapon) => {
+      others.reloading(id, weapon);
+      // their magazine clicks, positional within 50 m (issue #314)
+      const head = others.head(id);
+      if (head) {
+        const dx = head.x - camera.position.x, dz = head.z - camera.position.z;
+        gunAudio.reloadAt(Math.hypot(dx, head.y - camera.position.y, dz), noisePan(player.yaw, dx, dz),
+          noiseBehind(player.yaw, dx, dz));
+      }
+    };
     sync.onBoom = (id, at) => { fleet.burstVisual(id); carExploded(id, at, false, false); };
     sync.onRunOver = (id, by, vx, vz) => {
       if (id === sync.id) knockMe(vx, vz, others.name(by) ?? 'qualcuno');
@@ -1737,7 +1757,7 @@ async function main() {
     clearTimeout(padToastT); padToastT = window.setTimeout(() => { padToast.hidden = true; }, 3800);
   };
   const padAction = (a: PadAction) => {
-    gunAudio.resume(); driving.audio.resume();
+    gunAudio.resume(); driving.audio.resume(); others.engines.resume();
     if (a === 'interact') {
       if (mission2Ref?.interact()) return;
       if (heli?.interact()) return;
@@ -1909,6 +1929,10 @@ async function main() {
   warmup.watch(scene, () => topCam ?? camera, { offscreen: () => !!post, see, alternates: () => lampLights.all });
   warmup.watch(gunplay.vmScene, () => gunplay.vmCam);
 
+  // positional sound sources reused every frame (issue #314): one per companion, one helicopter
+  const npcEngines: EngineSource[] = [];
+  const npcEnginePool: EngineSource[] = companions.map((c) => ({ id: `npc:${c.persona.id}`, x: 0, z: 0, rpm: 0, v: 0 }));
+  const heliEngine: EngineSource = { id: 'helicopter', x: 0, z: 0, rpm: 0, v: 0, kind: 'helicopter' };
   let lastPending = -1;
   const underwater = document.createElement('div');
   underwater.id = 'underwater'; underwater.hidden = true;
@@ -1977,7 +2001,32 @@ async function main() {
     lampLights.update(dt, editor, player.pos.x, player.pos.z, community.lights);
     { const v = (topCam ?? camera).position; islandLamps.update(v.x, v.y, v.z); }   // by distance (daynight.ts pickLamps)
     if (heli) others.heliPose = heli.state;
-    others.update(dt, player.pos.x, player.pos.z);
+    // companion NPCs on a trip: their vehicle too, positional within 50 m like other players
+    // (issue #314) — car, scooter, boat and helicopter alike; and the shared helicopter's rotor,
+    // whoever is flying it (its height counts: 60 m overhead is beyond the range)
+    npcEngines.length = 0;
+    for (let i = 0; i < companions.length; i++) {
+      const b = companions[i].brain;
+      if (b.dead || !b.vehicle || b.tripPhase !== 'ride') continue;
+      const src = npcEnginePool[i], speed = Math.abs(b.speed);
+      src.x = b.vehicleX; src.z = b.vehicleZ; src.v = b.speed; src.kind = b.vehicle;
+      src.alarm = false; src.cranking = false;
+      src.y = b.vehicle === 'helicopter' ? terrain.heightAt(b.vehicleX, b.vehicleZ) + b.vehicleAlt
+        : b.vehicle === 'boat' ? 1 : undefined;
+      src.rpm = b.vehicle === 'helicopter' ? 600 + b.rotor * 3600
+        : b.vehicle === 'boat' ? 1500 + speed * 260
+        : b.vehicle === 'scooter' ? 1100 + Math.min(5200, speed * 420)
+        : 900 + Math.min(4200, speed * 320);
+      npcEngines.push(src);
+    }
+    if (heli && heli.state.rotor > 0.03) {
+      const h = heli.state;
+      heliEngine.x = h.x; heliEngine.y = h.y; heliEngine.z = h.z;
+      heliEngine.rpm = 600 + h.rotor * 3600;
+      heliEngine.v = Math.hypot(h.vx, h.vz);
+      npcEngines.push(heliEngine);
+    }
+    others.update(dt, player.pos.x, player.pos.z, player.yaw, npcEngines, player.pos.y);
     // during the zombie horde the town is empty: Lisanna, Sara and the others, and the people standing about, are
     // gone (hidden and still, their colliders and map markers too) until the game is over
     const hordeOn = !!zombieRef?.active;
@@ -2052,7 +2101,8 @@ async function main() {
             shotFx.shot(o, end, bodyBlocked ? 'world' : 'player', true);
             const rel = o.clone().sub(camera.position);
             const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
-            gunAudio.bang(rel.length(), rel.normalize().dot(right), true);   // automatic fire
+            gunAudio.bang(rel.length(), rel.clone().normalize().dot(right), true,
+              noiseBehind(player.yaw, rel.x, rel.z));   // automatic fire
           }
           const mine = !sync || prey.id === sync.id || prey.id === 'local';
           if (tick && los && !bodyBlocked && mine && !peaceful && !gunplay.dead) {
@@ -2071,7 +2121,8 @@ async function main() {
         if (dist < 24 && worldHit(terrain, o, d.clone().normalize(), dist).t >= dist - 0.5) {
           shotT.set(c.persona.id, 0.55);
           shotFx.shot(o, e, 'player', true);
-          gunAudio.bang(o.distanceTo(camera.position), 0, false);
+          gunAudio.bang(o.distanceTo(camera.position), noisePan(player.yaw, o.x - camera.position.x, o.z - camera.position.z), false,
+            noiseBehind(player.yaw, o.x - camera.position.x, o.z - camera.position.z));
           const r3 = (v: THREE.Vector3): [number, number, number] => [+v.x.toFixed(2), +v.y.toFixed(2), +v.z.toFixed(2)];
           if (!sync || prey.id === sync.id || prey.id === 'local') {
             if (sync?.connected) sync.npcShot(r3(o), r3(e), c.persona.id);
@@ -2231,7 +2282,7 @@ async function main() {
       autoEnter = () => {};
       startScreen.onEnter?.();
       if (touch) {
-        addEventListener('pointerup', () => { gunAudio.resume(); enterLandscape(); }, { once: true });
+        addEventListener('pointerup', () => { gunAudio.resume(); others.engines.resume(); enterLandscape(); }, { once: true });
       } else if (!document.pointerLockElement) {
         pauseTitle.textContent = 'Bentornato';
         pause.hidden = !menu.hidden;
@@ -2240,7 +2291,7 @@ async function main() {
     readyToEnter();
   }
   frame();
-  (window as unknown as { __game: unknown }).__game = { zombies: () => zombieRef, post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, warmup, fleet, drive: driving, boatDrive, gozzo, editor, drivable, gamepads, navigator: nav, bigmap, npcs, muse, companions, museCommand: (t: string) => { const a = addressedToNpc(t); museDo(parseMuseCommand(a?.rest ?? t), { x: player.pos.x, z: player.pos.z }, 'Andrea', true, a?.id ?? 'lisanna', sync?.id ?? 'local'); }, race, heli, flyMission, mission2, sup, sandFx, zombieRules, chat: () => chat, thinking, knockMe, myKnock };
+  (window as unknown as { __game: unknown }).__game = { zombies: () => zombieRef, post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, warmup, fleet, drive: driving, boatDrive, gozzo, editor, drivable, gamepads, navigator: nav, bigmap, npcs, muse, companions, museCommand: (t: string) => { const a = addressedToNpc(t); museDo(parseMuseCommand(a?.rest ?? t), { x: player.pos.x, z: player.pos.z }, 'Andrea', true, a?.id ?? 'lisanna', sync?.id ?? 'local'); }, race, heli, flyMission, mission2, sup, sandFx, zombieRules, chat: () => chat, thinking, knockMe, myKnock, noiseGain, noiseBehind, gunAudio };
 }
 
 main().catch((e) => {

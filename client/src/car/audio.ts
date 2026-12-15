@@ -1,3 +1,4 @@
+import { behindGain, noiseGain } from '../positional';
 import { ASPHALT, type Surface } from './surface';
 
 /**
@@ -67,6 +68,7 @@ export class CarAudio {
   private ctx?: AudioContext;
   private noise?: AudioBuffer;
   private out?: GainNode;
+  private panNode?: StereoPannerNode;
   private engine?: EngineVoice;
   private loops?: { tyre: GainNode; tyreF: BiquadFilterNode; wind: GainNode; road: GainNode; horn: GainNode; starter: GainNode; alarm: GainNode;
     gravel: GainNode; swish: GainNode; rumble: GainNode; rumbleLfo: OscillatorNode };
@@ -86,8 +88,9 @@ export class CarAudio {
       this.noise = b;
       this.out = this.ctx.createGain();
       this.out.gain.value = 0.8;
+      this.panNode = this.ctx.createStereoPanner();
       const comp = this.ctx.createDynamicsCompressor();
-      this.out.connect(comp); comp.connect(this.ctx.destination);
+      this.out.connect(this.panNode); this.panNode.connect(comp); comp.connect(this.ctx.destination);
     }
     if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
   }
@@ -174,11 +177,18 @@ export class CarAudio {
    */
   update(dt: number, s: { rpm: number; throttle: number; running: boolean; cranking: boolean; speed: number; slide: number; horn: boolean; dist: number; inside: boolean;
     /** what the front and rear wheels roll on (asphalt when not given), the gear, the rev limiter cutting in */
-    front?: Surface; rear?: Surface; gear?: number; limiter?: boolean; airborne?: boolean }) {
+    front?: Surface; rear?: Surface; gear?: number; limiter?: boolean; airborne?: boolean;
+    /** stereo pan -1..1 of the car from the listener (positional.ts); 0 for our own car */
+    pan?: number;
+    /** how far behind the listener the car is, 0..1 (positional.ts); 0 for our own car */
+    behind?: number }) {
     if (!this.ctx || this.ctx.state !== 'running') return;
     if (!this.engine) this.start();
     const c = this.ctx, t = c.currentTime, L = this.loops!;
-    const far = 1 / (1 + Math.max(0, s.dist - 2) / 6);
+    // the shared 50 m curve (issue #314): our own car is at 0-1 m and stays full volume, a car
+    // heard from across the street fades with distance and is silent beyond 50 m
+    const far = noiseGain(s.dist, 1.2) * behindGain(s.behind ?? 0);
+    this.panNode?.pan.setTargetAtTime(Math.max(-1, Math.min(1, s.pan ?? 0)), t, 0.07);
     // the rev limiter: the engine bounces, cutting in and out about 14 times a second
     const bounce = s.limiter && Math.floor(t * 14) % 2 === 0;
     this.engine!.set(t, s.rpm, bounce ? 0 : s.throttle, s.running ? far * (s.inside ? 0.85 : 1) * (bounce ? 0.55 : 1) : 0, s.inside, this.cylinders, bounce ? 0.012 : 0.04);
@@ -237,32 +247,45 @@ export class CarAudio {
   get alarming() { return this.alarmT > 0; }
 
   // ---------------------------------------------------------------------------------------------- one-off sounds
-  private burst(at: number, dur: number, vol: number, type: BiquadFilterType, f0: number, f1: number, q = 1) {
+  private burst(at: number, dur: number, vol: number, type: BiquadFilterType, f0: number, f1: number, q = 1, pan?: number) {
     const c = this.ctx!, src = this.noiseSrc(false);
     const f = c.createBiquadFilter(); f.type = type; f.Q.value = q;
     f.frequency.setValueAtTime(f0, at); f.frequency.exponentialRampToValueAtTime(Math.max(20, f1), at + dur);
     const g = c.createGain();
     g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(vol, at + 0.004); g.gain.exponentialRampToValueAtTime(0.0005, at + dur);
-    src.connect(f); f.connect(g); g.connect(this.out!);
+    src.connect(f); f.connect(g);
+    if (pan === undefined) g.connect(this.out!);
+    else {
+      const p = c.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan));
+      g.connect(p); p.connect(this.out!);
+      src.onended = () => p.disconnect();
+    }
     src.start(at, Math.random()); src.stop(at + dur + 0.05);
   }
-  private tone(at: number, f0: number, f1: number, dur: number, vol: number, type: OscillatorType = 'sine') {
+  private tone(at: number, f0: number, f1: number, dur: number, vol: number, type: OscillatorType = 'sine', pan?: number) {
     const c = this.ctx!, o = c.createOscillator(); o.type = type;
     o.frequency.setValueAtTime(f0, at); o.frequency.exponentialRampToValueAtTime(Math.max(10, f1), at + dur);
     const g = c.createGain(); g.gain.setValueAtTime(vol, at); g.gain.exponentialRampToValueAtTime(0.0005, at + dur);
-    o.connect(g); g.connect(this.out!); o.start(at); o.stop(at + dur + 0.02);
+    o.connect(g);
+    if (pan === undefined) g.connect(this.out!);
+    else {
+      const p = c.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan));
+      g.connect(p); p.connect(this.out!);
+      o.onended = () => p.disconnect();
+    }
+    o.start(at); o.stop(at + dur + 0.02);
   }
 
   /** the side window smashed: the crack, the burst, the pieces tinkling down */
-  glass(vol = 1) {
-    if (!this.ready) return;
+  glass(vol = 1, pan?: number) {
+    if (!this.ready || vol <= 0) return;
     const t = this.ctx!.currentTime;
-    this.tone(t, 180, 60, 0.08, 0.5 * vol);
-    this.burst(t, 0.09, 0.9 * vol, 'highpass', 2500, 1800);
-    this.burst(t + 0.01, 0.5, 0.45 * vol, 'bandpass', 5200, 3000, 2);
+    this.tone(t, 180, 60, 0.08, 0.5 * vol, 'sine', pan);
+    this.burst(t, 0.09, 0.9 * vol, 'highpass', 2500, 1800, 1, pan);
+    this.burst(t + 0.01, 0.5, 0.45 * vol, 'bandpass', 5200, 3000, 2, pan);
     for (let i = 0; i < 22; i++) {
       const at = t + 0.05 + Math.random() * 0.9 * Math.random() + i * 0.012;
-      this.tone(at, 2600 + Math.random() * 4200, 2400 + Math.random() * 3000, 0.04 + Math.random() * 0.08, (0.05 + Math.random() * 0.08) * vol);
+      this.tone(at, 2600 + Math.random() * 4200, 2400 + Math.random() * 3000, 0.04 + Math.random() * 0.08, (0.05 + Math.random() * 0.08) * vol, 'sine', pan);
     }
   }
   /** the door's latch clicking open */
