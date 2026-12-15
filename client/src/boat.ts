@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { mergeByMaterial } from './merge';
+import { propCull } from './instances';
+import { farCopy, mergeByMaterial } from './merge';
 import type { Circle, Segment } from './colliders';
 import type { Pt, Surface } from './decks';
 import { gltfLoader } from './gltf';
@@ -271,6 +272,17 @@ export class Gozzo implements DrivableBoat {
  *  centre-console fishing boat CC0 via 3dassets.dev. Deck/colliders/gangway are ours, like the gozzo. */
 /** a boat model from its .glb.b64, scaled to its length, centred, at its waterline and merged: loaded once per kind */
 const boatModels = new Map<string, Promise<THREE.Object3D>>();
+/** where a boat turns into its one-mesh copy (m), at the full detail of the graphics tier (quality.ts) */
+const FAR_BOAT = 90;
+/** the far level's distance follows the tier's detail: about 40 m on a phone's low tier, 90 m on a computer */
+function adaptLod(lod: THREE.LOD): THREE.LOD {
+  const update = lod.update.bind(lod);
+  lod.update = (camera: THREE.Camera) => {
+    if (lod.levels[1]) lod.levels[1].distance = Math.max(30, FAR_BOAT * Math.min(1, 0.25 + propCull.value));
+    update(camera);
+  };
+  return lod;
+}
 function boatModel(url:string, len:number, waterline:number): Promise<THREE.Object3D> {
   const key=`${url}|${len}|${waterline}`;
   let p=boatModels.get(key);
@@ -285,7 +297,14 @@ function boatModel(url:string, len:number, waterline:number): Promise<THREE.Obje
       inner.position.set(-c.x,-waterline,-c.z); inner.rotation.y=Math.PI; // bow (+z in the file) to -z
       inner.traverse((o)=>{ if(o instanceof THREE.Mesh){o.castShadow=true;o.receiveShadow=true;} });
       mergeByMaterial(inner, { dedupe: true });             // a draw call per material, not per part (merge.ts)
-      return inner;
+      // beyond a few dozen metres one mesh of the boat's colours (merge.ts farCopy): the moored boats of the port
+      // were 280 of a phone's 600 draw calls there, each sailboat 21 of them
+      const lod = new THREE.LOD();
+      lod.addLevel(inner, 0);
+      const holder = new THREE.Group(); holder.add(inner.clone());
+      const far = farCopy(holder);
+      if (far) lod.addLevel(far, FAR_BOAT);
+      return lod;
     });
     p.catch(()=>boatModels.delete(key));                    // a failed load is tried again by the next boat
     boatModels.set(key,p);
@@ -304,7 +323,7 @@ export class ExternalBoat implements DrivableBoat {
     this.passerella=new Passerella(this.group,deckY+0.03,len/2-0.3,quay);
     // the boats of a kind share one model: its geometry and pictures once in memory and on the card, however many lie
     // at the quays (two sailboats, two speedboats, two trawlers: each used to load and decode its own copy)
-    boatModel(url,len,waterline).then((model)=>{ this.group.add(model.clone()); })
+    boatModel(url,len,waterline).then((model)=>{ this.group.add(adaptLod(model.clone() as THREE.LOD)); })
       .catch(()=>{ /* offline: deck/colliders still work */ });
     this.refresh();
   }

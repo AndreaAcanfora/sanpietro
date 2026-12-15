@@ -25,13 +25,20 @@ export interface TierSpec {
   cascades: boolean;
   /** the relief of pavements and walls (relief.ts) */
   relief: boolean;
+  /**
+   * How far the small things of the detailed areas are drawn, as a share of their usual distance (instances.ts
+   * cullR: benches, lamps, bins, tables, signs; hero.ts: the detailed trees and beds get half of the cut). On a phone
+   * the squares by the port drew 700 instanced draws of props a few pixels wide; the screen could not keep up and the
+   * dynamic resolution fell to 55%, the town looked blurred. Fewer far props keep the resolution up.
+   */
+  detail: number;
 }
 
 export function tierSpec(t: Tier, coarse: boolean): TierSpec {
   switch (t) {
-    case 'low': return { shadowMap: 1024, pixelCap: 1.25, post: false, ibl: false, cascades: false, relief: false };
-    case 'medium': return { shadowMap: coarse ? 1024 : 1536, pixelCap: coarse ? 1.5 : 1.75, post: false, ibl: false, cascades: false, relief: true };
-    case 'high': return { shadowMap: coarse ? 1536 : 2048, pixelCap: coarse ? 1.5 : 1.75, post: true, ibl: true, cascades: !coarse, relief: true };
+    case 'low': return { shadowMap: 1024, pixelCap: 1.25, post: false, ibl: false, cascades: false, relief: false, detail: coarse ? 0.3 : 0.5 };
+    case 'medium': return { shadowMap: coarse ? 1024 : 1536, pixelCap: coarse ? 1.5 : 1.75, post: false, ibl: false, cascades: false, relief: true, detail: coarse ? 0.45 : 1 };
+    case 'high': return { shadowMap: coarse ? 1536 : 2048, pixelCap: coarse ? 1.5 : 1.75, post: true, ibl: true, cascades: !coarse, relief: true, detail: coarse ? 0.6 : 1 };
   }
 }
 

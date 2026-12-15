@@ -1,3 +1,4 @@
+import { propCull } from './instances';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { gltfLoader } from './gltf';
@@ -644,7 +645,8 @@ export class Heroes {
         const dx = child.position.x - x, dz = child.position.z - z;
         // never resurrect an object the editor hid (removed, or a lamp pole
         // stood in the Napoleone scooter bay): culling only hides far things
-        child.visible = !child.userData.editorHidden && dx * dx + dz * dz < r * r;
+        const rr = Math.max(60, r * (0.5 + 0.5 * propCull.value));   // the trees and beds: half the tier's cut
+        child.visible = !child.userData.editorHidden && dx * dx + dz * dz < rr * rr;
         if (child.visible && camera && (child as THREE.LOD).isLOD) (child as THREE.LOD).update(camera);
       }
     }

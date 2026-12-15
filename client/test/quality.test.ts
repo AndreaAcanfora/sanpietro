@@ -23,11 +23,17 @@ describe('detectTier', () => {
 
 describe('tierSpec', () => {
   it('medium is the game as it was, with the relief of pavements and walls', () => {
-    expect(tierSpec('medium', false)).toEqual({ shadowMap: 1536, pixelCap: 1.75, post: false, ibl: false, cascades: false, relief: true });
-    expect(tierSpec('medium', true)).toEqual({ shadowMap: 1024, pixelCap: 1.5, post: false, ibl: false, cascades: false, relief: true });
+    expect(tierSpec('medium', false)).toEqual({ shadowMap: 1536, pixelCap: 1.75, post: false, ibl: false, cascades: false, relief: true, detail: 1 });
+    expect(tierSpec('medium', true)).toEqual({ shadowMap: 1024, pixelCap: 1.5, post: false, ibl: false, cascades: false, relief: true, detail: 0.45 });
     expect(tierSpec('low', false).relief).toBe(false);
     expect(tierSpec('high', false)).toMatchObject({ post: true, ibl: true, cascades: true });
     expect(tierSpec('high', true).cascades).toBe(false);
+  });
+  it('draws fewer far props on phones, and fewest on the low tier', () => {
+    expect(tierSpec('high', false).detail).toBe(1);
+    expect(tierSpec('low', true).detail).toBeLessThan(tierSpec('medium', true).detail);
+    expect(tierSpec('medium', true).detail).toBeLessThan(tierSpec('high', true).detail);
+    expect(tierSpec('high', true).detail).toBeLessThan(1);
   });
 });
 
