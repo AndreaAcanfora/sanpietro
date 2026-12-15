@@ -15,8 +15,10 @@ export const ZONE: [number, number][] = [
 export const MARGIN = 55;
 /** the policeman who starts it all, on the corner of Piazza Carlo Emanuele, looking at the square */
 export const POLICE = { x: 3410.5, z: -646.5, heading: 2.3 };
-/** the church the girl is fetched from, and the ferry she leaves on (the escort quest) */
-export const CHURCH = { x: 3287.5, z: -595.3, name: 'Chiesa Madonna dello Schiavo' };
+/** the church the girl is fetched from (San Carlo Borromeo, on its square at the zone's west end), and the ferry she
+ * leaves on (the escort quest, escort.ts); the church's point is its building's middle: she waits at the nearest open
+ * ground */
+export const CHURCH = { x: 3243.1, z: -665.4, name: 'San Carlo Borromeo' };
 export const FERRY = { x: 3429.2, z: -606, name: 'Traghetto' };
 
 export function inside(poly: [number, number][], x: number, z: number): boolean {
