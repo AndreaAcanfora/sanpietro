@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanHeli, DAM_PAVED_WIDTH, HELIPAD, HeliGuns, heliStart, makeCockpit, makeHelicopter, makeHelipad, stepHeli } from './helicopter';
+import { cleanHeli, DAM_PAVED_WIDTH, HELI_CYCLIC, HELI_EYE, HELI_SEATS, HELIPAD, HeliGuns, heliSeatRoot, heliStart, heliToWorld, makeCockpit, makeHelicopter, makeHelipad, stepHeli } from './helicopter';
 
 describe('helicopter on the dam', () => {
   it('starts landed on the H pad and lifts only with the rotor up', () => {
@@ -48,6 +48,38 @@ describe('helicopter on the dam', () => {
     const names: string[] = []; makeCockpit().traverse((o) => names.push(o.name));
     expect(names).toContain('dashboard'); expect(names).toContain('windshield-glass');
     expect(names).toContain('side-glass'); expect(names).toContain('pillar'); expect(names).toContain('cyclic');
+    expect(names).toContain('compass'); expect(names).toContain('centre-pillar');
+    expect(names.filter((n) => n === 'gauge')).toHaveLength(6);
+    expect(names.filter((n) => n === 'seat')).toHaveLength(4);
+    expect(names.filter((n) => n === 'pedal')).toHaveLength(4);
+  });
+
+  it('occupants sit on their seat and turn with the helicopter, eye at the pilot head', () => {
+    const hips: [number, number, number] = [0, 0.95, 0.03];
+    // the body root is a hips-height below the seat's hip point, not on it (head in the roof before)
+    const root = heliSeatRoot(0, hips);
+    expect(root[1]).toBeCloseTo(HELI_SEATS[0][1] - 0.95, 5);
+    expect(root[1]).toBeLessThan(0.3);
+    // the eye is just above and ahead of the pilot's hips, the cyclic between his legs ahead of them
+    expect(HELI_EYE[0]).toBe(HELI_SEATS[0][0]);
+    expect(HELI_EYE[1] - HELI_SEATS[0][1]).toBeGreaterThan(0.45);
+    expect(HELI_EYE[1] - HELI_SEATS[0][1]).toBeLessThan(0.65);
+    expect(HELI_CYCLIC[2]).toBeLessThan(HELI_SEATS[0][2]);
+    expect(HELI_CYCLIC[1]).toBeLessThan(HELI_SEATS[0][1]);
+    // in a right turn (yaw down, banked) every seat stays at the same place in the heli frame:
+    // world places move, the local seat does not drift out of the door
+    const straight = { x: 100, y: 30, z: 200, yaw: 0, pitch: 0, roll: 0 };
+    const right = { ...straight, yaw: -1.15, pitch: -0.08, roll: 0.3 };
+    for (let seat = 0; seat < 4; seat++) {
+      const a = heliToWorld(straight, HELI_SEATS[seat]);
+      const b = heliToWorld(right, HELI_SEATS[seat]);
+      expect(a.distanceTo(b)).toBeGreaterThan(0.2);              // it really moved with the turn
+      const back = heliToWorld({ ...right, yaw: 0, pitch: 0, roll: 0 }, HELI_SEATS[seat]);
+      expect(back.distanceTo(a)).toBeCloseTo(0, 5);
+    }
+    // turning right (nose from north towards east) swings the pilot seat east with the nose
+    const p = heliToWorld(right, HELI_SEATS[0]);
+    expect(p.x).toBeGreaterThan(straight.x);
   });
   it('model is yellow with cockpit, guns underneath and an H pad', () => {
     const { group, guns, cockpit } = makeHelicopter();

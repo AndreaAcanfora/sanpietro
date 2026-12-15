@@ -29,6 +29,33 @@ export { cleanHeli } from './helisave';
 import type { HeliShared } from './helisave';
 export const heliStart = (): HeliState => ({ x: HELIPAD.x, y: HELIPAD.y + 0.55, z: HELIPAD.z, yaw: HELIPAD.yaw, vx: 0, vy: 0, vz: 0, pitch: 0, roll: 0, rotor: 0, landed: true });
 
+/**
+ * Occupants in the helicopter's own frame (origin on the skids under the mast, nose -z, metres),
+ * matched to the tour model's cabin (about 2.1 m wide, nose at z=-3.5, cabin z=-3..0.3): the hip
+ * point of each seat, the pilot's eye above his hips, and where his hands hold the controls.
+ * Every occupant is placed from these points through the helicopter's yaw/pitch/roll, so a body
+ * turns with the helicopter instead of staying behind and poking out of the door in a turn.
+ * The pilot sits on the left, as the game has always had him.
+ */
+export const HELI_SEATS: [number, number, number][] = [
+  [-0.48, 1.08, -1.35], [0.48, 1.08, -1.35], [-0.48, 1.08, -0.15], [0.48, 1.08, -0.15],
+];
+export const HELI_EYE: [number, number, number] = [-0.48, 1.67, -1.36];
+export const HELI_CYCLIC: [number, number, number] = [-0.48, 0.98, -1.82];       // the grip, between the pilot's legs
+export const HELI_COLLECTIVE: [number, number, number] = [-0.86, 0.98, -1.28];   // the grip, at his left hand
+/** where a seated body's root goes so its hips land on the seat's hip point (car/steal.ts seatRoot) */
+export function heliSeatRoot(seat: number, hips: readonly [number, number, number]): [number, number, number] {
+  const p = HELI_SEATS[seat % HELI_SEATS.length];
+  return [p[0] + hips[0], p[1] - hips[1], p[2] + hips[2]];
+}
+/** a point of the helicopter's frame in the world, through its yaw/pitch/roll */
+export function heliToWorld(s: Pick<HeliState, 'x' | 'y' | 'z' | 'yaw' | 'pitch' | 'roll'>,
+  p: readonly [number, number, number]): THREE.Vector3 {
+  return new THREE.Vector3(p[0], p[1], p[2])
+    .applyEuler(new THREE.Euler(s.pitch, s.yaw, s.roll, 'YXZ'))
+    .add(new THREE.Vector3(s.x, s.y - 0.55, s.z));
+}
+
 /** one physics step; groundY is the surface under the skids (terrain, pad deck or sea) */
 export function stepHeli(s: HeliState, input: HeliInput, dt: number, groundY: number, flying: boolean): HeliState {
   const o = { ...s };
@@ -272,34 +299,124 @@ export function makeHelipad(): THREE.Group {
 }
 
 
-/** first-person cockpit overlay: dashboard, screens, cyclic, pillars and tinted glass,
- *  so from the pilot seat you see the panorama through the windshield, dashboard below */
+/** a round instrument dial drawn on canvas: ticks, numbers and a needle, readable in first person */
+function dialTexture(label: string, needle: number, sky = false): THREE.Texture | undefined {
+  if (typeof document === 'undefined') return undefined;
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+  const c = cv.getContext('2d'); if (!c) return undefined;
+  c.fillStyle = '#101216'; c.beginPath(); c.arc(64, 64, 62, 0, 7); c.fill();
+  if (sky) {  // attitude indicator: sky over ground, the little wings level
+    c.save(); c.beginPath(); c.arc(64, 64, 54, 0, 7); c.clip();
+    c.fillStyle = '#3d7ab8'; c.fillRect(0, 0, 128, 64);
+    c.fillStyle = '#7a5a34'; c.fillRect(0, 64, 128, 64);
+    c.strokeStyle = '#fff'; c.lineWidth = 3;
+    c.beginPath(); c.moveTo(24, 64); c.lineTo(52, 64); c.moveTo(76, 64); c.lineTo(104, 64); c.stroke();
+    c.restore();
+  } else {
+    c.strokeStyle = '#e8e8e8'; c.fillStyle = '#e8e8e8'; c.font = 'bold 17px system-ui'; c.textAlign = 'center';
+    for (let i = 0; i <= 10; i++) {
+      const a = Math.PI * 0.75 + i / 10 * Math.PI * 1.5;
+      c.lineWidth = i % 5 === 0 ? 4 : 2;
+      c.beginPath();
+      c.moveTo(64 + Math.cos(a) * 44, 64 + Math.sin(a) * 44);
+      c.lineTo(64 + Math.cos(a) * 54, 64 + Math.sin(a) * 54); c.stroke();
+      if (i % 2 === 0) c.fillText(String(i), 64 + Math.cos(a) * 33, 70 + Math.sin(a) * 33);
+    }
+    const a = Math.PI * 0.75 + needle * Math.PI * 1.5;
+    c.strokeStyle = '#ffb020'; c.lineWidth = 5; c.beginPath();
+    c.moveTo(64, 64); c.lineTo(64 + Math.cos(a) * 46, 64 + Math.sin(a) * 46); c.stroke();
+  }
+  c.fillStyle = '#cfd4da'; c.font = 'bold 13px system-ui'; c.textAlign = 'center';
+  c.fillText(label, 64, 104);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+/**
+ * First-person cockpit in the spirit of Andrea's Robinson R44 photos: a wide bubble with thin
+ * black pillars and a compass on the centre post, a compact central instrument panel with round
+ * dials, a low console, a cyclic between each front seat's legs and the collective at the outer
+ * hand, pedals ahead of the feet. Built in the helicopter's frame around HELI_SEATS/HELI_EYE, so
+ * from the pilot's eye the panel sits low in the middle, his legs and the passenger are in shot
+ * below, and the view out is wide and downwards too. Shown only in cockpit view (V); the exterior
+ * model is hidden then, so nothing clips through the bubble.
+ */
 export function makeCockpit(): THREE.Group {
   const g = new THREE.Group(); g.name = 'heli-cockpit';
-  const dark = mat(0x1d2127, 0.85), black = mat(0x11141a, 0.9);
-  const glass = new THREE.MeshStandardMaterial({ color: 0x9fd4e8, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false });
-  const dash = box(g, 1.7, 0.62, 0.34, 0, 1.18, -1.62, dark); dash.rotation.x = -0.18; dash.name='dashboard';
-  box(g, 1.78, 0.1, 0.62, 0, 1.52, -1.52, black).name='glareshield';
-  for (let i=0;i<4;i++){ const scr=box(g,0.36,0.32,0.04,-0.6+i*0.4,1.3,-1.8,mat(i%2?0x1d7a9e:0x2e7d46,0.25)); scr.name='cockpit-screen'; scr.rotation.x=-0.18; }
-  for (let i=0;i<6;i++){ const gauge=new THREE.Mesh(new THREE.CircleGeometry(0.075,18),mat(i%2?0x7fd4ff:0xffd34d,0.3)); gauge.position.set(-0.55+(i%3)*0.55,0.98,-1.79); g.add(gauge); }
-  box(g,0.44,0.36,1.15,0,0.92,-0.95,dark).name='centre-console';
-  for (const sx of [-0.5,0.5]) {
-    box(g,0.58,0.16,0.58,sx,0.78,-0.45,mat(0x3d4a55,0.95)).name='seat';
-    const back=box(g,0.58,1.0,0.15,sx,1.28,-0.12,mat(0x3d4a55,0.95)); back.rotation.x=0.1;
-    cyl(g,0.035,0.05,0.68,sx,1.0,-1.05,black,0.22).name='cyclic';
-    box(g,0.1,0.17,0.1,sx,1.36,-1.13,black);
-    for (const px of [-0.14,0.14]) box(g,0.17,0.05,0.26,sx+px,0.58,-1.42,dark).name='pedal';
+  const dark = mat(0x1d2127, 0.85), black = mat(0x11141a, 0.9), trim = mat(0x2a2e35, 0.95);
+  const seatMat = mat(0x4a4238, 0.98), floorMat = mat(0x23262b, 0.98);
+  const glass = new THREE.MeshStandardMaterial({ color: 0xbfe0ee, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.045, side: THREE.DoubleSide, depthWrite: false });
+  const tube = (a: [number, number, number], b: [number, number, number], r: number, m: THREE.Material, name = '') => {
+    const va = new THREE.Vector3(...a), vb = new THREE.Vector3(...b);
+    const len = va.distanceTo(vb);
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 10), m);
+    mesh.position.copy(va).add(vb).multiplyScalar(0.5);
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), vb.sub(va).normalize());
+    mesh.castShadow = true; if (name) mesh.name = name; g.add(mesh); return mesh;
+  };
+  // floor and lower bubble frame: the view down past the pedals stays open
+  box(g, 1.86, 0.07, 2.5, 0, 0.50, -1.25, floorMat).name = 'cabin-floor';
+  box(g, 1.86, 0.30, 0.10, 0, 0.66, -2.42, trim).name = 'lower-bubble-frame';
+  for (const sx of [-0.93, 0.93]) box(g, 0.08, 0.34, 2.3, sx, 0.68, -1.25, trim).name = 'door-sill';
+  // seats: cushion under the hip point, back and headrest behind it
+  for (const [sx, , sz] of HELI_SEATS) {
+    box(g, 0.56, 0.15, 0.56, sx, 0.99, sz + 0.03, seatMat).name = 'seat';
+    const back = box(g, 0.56, 0.92, 0.14, sx, 1.42, sz + 0.34, seatMat); back.rotation.x = 0.12; back.name = 'seat-back';
+    box(g, 0.32, 0.20, 0.11, sx, 1.96, sz + 0.40, seatMat).name = 'headrest';
   }
-  cyl(g,0.03,0.03,0.6,-0.92,0.95,-0.6,black,0,0.5).name='collective';
-  // windshield glass + pillars + side windows: panorama front and around
-  for (const sx of [-0.46,0.46]) {
-    const pane=box(g,0.88,1.05,0.03,sx,1.95,-1.78,glass); pane.name='windshield-glass'; pane.rotation.x=-0.38; pane.rotation.y=sx>0?-0.2:0.2; pane.castShadow=false;
-    const side=box(g,0.03,0.85,1.25,sx*2.05,1.82,-0.75,glass); side.name='side-glass'; side.castShadow=false;
-    const pillar=box(g,0.09,1.35,0.09,sx*1.95,1.9,-1.62,black); pillar.rotation.x=-0.32; pillar.name='pillar';
+  // central instrument panel, low and compact, round dials facing the seats
+  const panel = box(g, 0.94, 0.52, 0.15, 0, 1.06, -2.28, dark); panel.rotation.x = -0.16; panel.name = 'dashboard';
+  const cowl = box(g, 1.00, 0.06, 0.30, 0, 1.36, -2.24, black); cowl.rotation.x = -0.16; cowl.name = 'glareshield';
+  const dials: [string, number, boolean?][] = [
+    ['IAS', 0.35], ['ATT', 0, true], ['ALT', 0.55], ['RPM', 0.8], ['MAP', 0.62], ['HDG', 0.25],
+  ];
+  dials.forEach(([label, needle, sky], i) => {
+    const x = -0.31 + (i % 3) * 0.31, y = i < 3 ? 1.20 : 0.94;
+    const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.092, 0.092, 0.03, 24), black);
+    ring.rotation.x = Math.PI / 2 - 0.16; ring.position.set(x, y, -2.205); ring.name = 'gauge'; g.add(ring);
+    const face = new THREE.Mesh(new THREE.CircleGeometry(0.083, 24),
+      new THREE.MeshStandardMaterial({ map: dialTexture(label, needle, sky), roughness: 0.4 }));
+    face.position.set(x, y + 0.003, -2.188); face.rotation.x = -0.16; face.name = 'gauge-face'; g.add(face);
+  });
+  // low centre console from the panel back between the front seats, switches on top
+  const console_ = box(g, 0.32, 0.28, 1.30, 0, 0.70, -1.68, dark); console_.name = 'centre-console';
+  for (let i = 0; i < 8; i++) box(g, 0.05, 0.03, 0.05, -0.09 + (i % 4) * 0.06, 0.89, -1.92 + Math.floor(i / 4) * 0.22, mat(i % 3 ? 0xd8d8d8 : 0xff4444, 0.4));
+  box(g, 0.20, 0.13, 0.03, 0, 0.86, -2.14, mat(0x14384a, 0.3)).name = 'console-screen';
+  // cyclic between the legs of each front seat, collective at the outer hand, pedals at the feet
+  for (const sx of [-0.48, 0.48]) {
+    tube([sx, 0.54, -1.94], [sx, 0.96, -1.83], 0.026, black, 'cyclic');
+    const grip = tube([sx - 0.09, 0.98, -1.82], [sx + 0.09, 0.98, -1.82], 0.024, black, 'cyclic-grip');
+    grip.rotation.z = 0; // the T grip the right hand holds (HELI_CYCLIC on the pilot's side)
+    const boot = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.11, 0.22, 12), trim);
+    boot.position.set(sx, 0.62, -1.92); g.add(boot);
+    const outer = sx + Math.sign(sx) * 0.38;
+    tube([outer, 0.62, -1.02], [outer, 0.96, -1.26], 0.026, black, 'collective');
+    tube([outer, 0.96, -1.26], [outer, 1.00, -1.44], 0.030, black, 'collective-grip');
+    for (const px of [-0.16, 0.16]) {
+      const pedal = box(g, 0.15, 0.20, 0.04, sx + px, 0.66, -2.08, dark);
+      pedal.rotation.x = -0.5; pedal.name = 'pedal';
+      tube([sx + px, 0.54, -1.96], [sx + px, 0.62, -2.06], 0.016, black);
+    }
   }
-  box(g,0.08,1.15,0.08,0,1.95,-1.86,black).rotation.x=-0.38;
-  box(g,1.95,0.1,0.12,0,2.52,-1.48,black).name='roof-frame';
-  box(g,1.9,0.08,1.7,0,2.58,-0.65,mat(0xd8cfb8,0.9)).name='cabin-roof';
+  // bubble frame: thin side pillars, centre post with the compass, roof frame, light glass
+  for (const sx of [-0.94, 0.94]) {
+    tube([sx, 0.82, -1.72], [sx * 0.92, 2.30, -2.08], 0.018, black, 'pillar');
+    tube([sx * 0.92, 2.30, -2.08], [sx * 0.92, 2.34, -0.55], 0.032, black, 'roof-rail');
+    tube([sx, 0.82, -0.42], [sx * 0.92, 2.34, -0.55], 0.032, black, 'rear-pillar');
+    const side = box(g, 0.02, 1.35, 1.55, sx, 1.58, -1.28, glass);
+    side.name = 'side-glass'; side.castShadow = false;
+    const pane = box(g, 0.88, 1.42, 0.02, sx * 0.49, 1.62, -2.24, glass);
+    pane.rotation.x = -0.30; pane.rotation.y = sx > 0 ? -0.18 : 0.18;
+    pane.name = 'windshield-glass'; pane.castShadow = false;
+  }
+  tube([0, 1.40, -2.38], [0, 2.36, -2.14], 0.021, black, 'centre-pillar');
+  tube([-0.86, 2.32, -2.08], [0.86, 2.32, -2.08], 0.034, black, 'roof-frame');
+  box(g, 1.78, 0.06, 1.15, 0, 2.38, -1.05, mat(0xd8cfb8, 0.95)).name = 'cabin-roof';
+  // compass hanging on the centre post, as in the photos
+  const compass = new THREE.Mesh(new THREE.CylinderGeometry(0.070, 0.070, 0.06, 20), black);
+  compass.rotation.x = Math.PI / 2 - 0.25; compass.position.set(0, 1.98, -2.26); compass.name = 'compass'; g.add(compass);
+  const cface = new THREE.Mesh(new THREE.CircleGeometry(0.059, 20),
+    new THREE.MeshStandardMaterial({ map: dialTexture('N', 0.12), roughness: 0.4 }));
+  cface.position.set(0, 1.99, -2.22); cface.rotation.x = -0.25; g.add(cface);
   return g;
 }
 
@@ -367,28 +484,28 @@ export class Helicopter {
     addEventListener('keydown', (e) => {
       this.keys.add(e.code);
       if (e.code === 'KeyF') this.interact();
-      if (this.flying && e.code === 'KeyV') this.toggleView();
+      // V here is the cockpit camera; character.ts also hears it as first/third person, so undo
+      // that flip: the on-foot preference must be the same when the pilot gets out
+      if (this.flying && e.code === 'KeyV') { this.toggleView(); this.d.character.thirdPerson = !this.d.character.thirdPerson; }
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('mousemove', (e) => { if (this.flying && this.cockpitView && document.pointerLockElement) {
-      this.lookYaw = Math.max(-2.4, Math.min(2.4, this.lookYaw - e.movementX * 0.0022));
-      this.lookPitch = Math.max(-0.9, Math.min(0.9, this.lookPitch - e.movementY * 0.0022));
+      this.lookYaw = Math.max(-1.9, Math.min(1.9, this.lookYaw - e.movementX * 0.0022));
+      this.lookPitch = Math.max(-0.95, Math.min(0.65, this.lookPitch - e.movementY * 0.0022));
     } });
   }
 
   get busy() { return this.flying || this.boarding !== 'out'; }
-  toggleView() { if (this.flying) { this.cockpitView = !this.cockpitView; this.lookYaw = 0; this.lookPitch = 0; } }
+  toggleView() { if (this.flying) { this.cockpitView = !this.cockpitView; this.lookYaw = 0; this.lookPitch = -0.16; } }
 
   /** shared state from server/other pilot: apply unless we are flying it ourselves */
   setRemote(h: HeliShared) { if (this.flying || this.boarding !== 'out') return; this.remote = h; }
   private shareNow() { const s=this.state; this.d.share?.({x:+s.x.toFixed(2),y:+s.y.toFixed(2),z:+s.z.toFixed(2),yaw:+s.yaw.toFixed(3),pitch:+s.pitch.toFixed(3),roll:+s.roll.toFixed(3),rotor:+s.rotor.toFixed(2),landed:s.landed,pilot:this.flying?'me':null}); }
   private nearPad() { return Math.hypot(this.d.player.pos.x - this.state.x, this.d.player.pos.z - this.state.z) < 6.5; }
 
-  /** a seat in world space: 0 pilot (left), 1 front passenger, 2/3 rear passengers */
+  /** a seat's hip point in world space: 0 pilot (left), 1 front passenger, 2/3 rear passengers */
   seatWorld(i: number): THREE.Vector3 {
-    const seats: [number, number, number][] = [[-0.5, 0.75, -1.15], [0.5, 0.75, -1.15], [-0.5, 0.75, 0.15], [0.5, 0.75, 0.15]];
-    const [lx, ly, lz] = seats[i % seats.length], s = this.state;
-    return new THREE.Vector3(lx, ly, lz).applyEuler(new THREE.Euler(s.pitch, s.yaw, s.roll, 'YXZ')).add(new THREE.Vector3(s.x, s.y - 0.55, s.z));
+    return heliToWorld(this.state, HELI_SEATS[i % HELI_SEATS.length]);
   }
   interact(): boolean {
     if (this.d.blocked() || this.boarding === 'in-anim' || this.boarding === 'out-anim') return false;
@@ -410,7 +527,7 @@ export class Helicopter {
     this.boardT += dt / 1.4;
     const t = Math.min(1, this.boardT), ease = t * t * (3 - 2 * t), s = this.state;
     const door = new THREE.Vector3(s.x + Math.cos(s.yaw) * 2.6, s.y + 1.15, s.z - Math.sin(s.yaw) * 2.6);
-    const seat = this.seatWorld(0); seat.y += 1.0;
+    const seat = heliToWorld(s, HELI_EYE);   // the eyes settle where the cockpit camera sits
     const [a, b] = this.boarding === 'in-anim' ? [this.boardFrom, seat] : [this.boardFrom, door];
     this.d.player.pos.lerpVectors(a, b, ease);
     this.d.player.pos.y += Math.sin(ease * Math.PI) * 0.25;   // the climb up into the cabin
@@ -461,6 +578,9 @@ export class Helicopter {
     this.model.tailRotor.rotation.x += dt * (4 + s.rotor * 80);
     this.cockpit.position.copy(g.position); this.cockpit.rotation.copy(g.rotation);
     this.cockpit.visible = this.flying && this.cockpitView;
+    // from the pilot's eye the bubble interior replaces the exterior model, so nothing of the
+    // fuselage clips through the glass or the body; third person keeps the whole helicopter
+    g.visible = !(this.flying && this.cockpitView);
   }
 
   update(dt: number) {
@@ -495,17 +615,30 @@ export class Helicopter {
     if (info) info.textContent = `${Math.round(Math.hypot(s.vx, s.vz) * 3.6)} km/h · ${Math.max(0, Math.round(s.y - ground))} m\nrotore ${Math.round(s.rotor * 100)}%`;
     this.d.player.pos.set(s.x, s.y + 1.15, s.z);
     this.d.player.yaw = s.yaw;
-    { const seat = this.seatWorld(0);
-      const m = new THREE.Matrix4().compose(seat, new THREE.Quaternion().setFromEuler(new THREE.Euler(s.pitch, s.yaw + Math.PI, s.roll, 'YXZ')), new THREE.Vector3(1, 1, 1));
-      this.d.character.ride = { matrix: m, clip: 'car_sit', t: 0.15, head: !this.cockpitView }; }
+    { // the body on its seat, turned with the helicopter (yaw, pitch and roll), right hand on the
+      // cyclic between the legs and left on the collective, as in the R44 photos
+      const hips = this.d.character.template?.hips ?? [0, 0.95, 0.03] as [number, number, number];
+      const root = heliToWorld(s, heliSeatRoot(0, hips));
+      const m = new THREE.Matrix4().compose(root, new THREE.Quaternion().setFromEuler(new THREE.Euler(s.pitch, s.yaw + Math.PI, s.roll, 'YXZ')), new THREE.Vector3(1, 1, 1));
+      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(s.pitch, s.yaw, s.roll, 'YXZ'));
+      const dir = (v: [number, number, number]) => new THREE.Vector3(...v).applyQuaternion(q);
+      this.d.character.ride = { matrix: m, clip: 'car_sit', t: 0.15, head: !this.cockpitView,
+        hands: {
+          right: { wrist: heliToWorld(s, HELI_CYCLIC), bar: { at: heliToWorld(s, HELI_CYCLIC), palm: dir([0, -1, 0.35]).normalize(), thumb: dir([-1, 0, 0]), radius: 0.026 }, pole: dir([0.7, -1, 0.4]).normalize() },
+          left: { wrist: heliToWorld(s, HELI_COLLECTIVE), bar: { at: heliToWorld(s, HELI_COLLECTIVE), palm: dir([0.4, -1, 0]).normalize(), thumb: dir([0, 0, -1]), radius: 0.03 }, pole: dir([-0.8, -1, 0.3]).normalize() },
+          wl: 1, wr: 1,
+        },
+        grip: { l: 1, r: 1 } }; }
     const cam = this.d.camera;
     if (this.cockpitView) {
-      if (cam.fov !== 78) { cam.fov = 78; cam.updateProjectionMatrix(); }
+      if (cam.fov !== 88) { cam.fov = 88; cam.updateProjectionMatrix(); }
       cam.near = 0.05;
-      const eye = new THREE.Vector3(-0.5, 1.72, -0.62).applyEuler(new THREE.Euler(s.pitch, s.yaw, s.roll, 'YXZ')).add(new THREE.Vector3(s.x, s.y - 0.55, s.z));
+      const eye = heliToWorld(s, HELI_EYE);
       cam.position.copy(eye);
-      const dir = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(this.lookPitch + s.pitch * 0.7, s.yaw + this.lookYaw, s.roll * 0.6, 'YXZ'));
-      cam.lookAt(eye.clone().add(dir));
+      // the eyes turn with the helicopter (full pitch and roll, so the horizon banks in a turn),
+      // the mouse only looks around inside that frame
+      cam.quaternion.setFromEuler(new THREE.Euler(s.pitch, s.yaw, s.roll, 'YXZ'))
+        .multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(this.lookPitch, this.lookYaw, 0, 'YXZ')));
     } else {
       if (cam.fov !== 62) { cam.fov = 62; cam.updateProjectionMatrix(); }
       cam.near = 0.3;
