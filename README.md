@@ -12,9 +12,9 @@ around the start point; the rest of the island streams in while you move.
 
 ![Carloforte from above](docs/img/centro-alto.svg)
 
-| Piazza Pegli | Salt pans and their canal |
+| **Missions — a zombie on the lungomare** | **Salt pans and their canal** |
 | --- | --- |
-| ![lungomare](docs/img/piazza-pegli.svg) | ![salt pans](docs/img/saline-canale.svg) |
+| ![zombie mission](docs/img/zombie-lungomare.svg) | ![salt pans](docs/img/saline-canale.svg) |
 | **Helicopter cockpit, first person** | **Lisanna, one of the NPC companions** |
 | ![cockpit](docs/img/cabina-elicottero.svg) | ![NPC](docs/img/npc-lisanna.svg) |
 | **Object editor (Minecraft-style inventory)** | **Pause menu** |
