@@ -80,6 +80,8 @@ export interface AllyWorld {
   /** a blow or a shot fell zombie i: points for the player */
   felled(i: number): void;
   shot?(from: THREE.Vector3, to: THREE.Vector3): void;
+  /** a punch or a kick landed there (the sound) */
+  blow?(x: number, z: number, heavy: boolean): void;
   gone(text: string): void;
 }
 
@@ -203,9 +205,10 @@ export class Allies {
       hits.push([d, i]);
     }
     hits.sort((p, q) => p[0] - q[0]);
+    if (hits.length) this.w.blow?.(a.x, a.z, !!a.spec.unique);
     for (const [, i] of hits.slice(0, a.spec.cleave)) {
       if (h.hurt(i, a.spec.dmg)) this.w.felled(i);
-      else { h.x[i] += fx * 0.5; h.z[i] += fz * 0.5; }   // knocked back
+      else h.push(i, fx * 0.5, fz * 0.5);                // knocked back
     }
   }
 

@@ -20,6 +20,9 @@ export const POLICE = { x: 3410.5, z: -646.5, heading: 2.3 };
  * ground */
 export const CHURCH = { x: 3243.1, z: -665.4, name: 'San Carlo Borromeo' };
 export const FERRY = { x: 3429.2, z: -606, name: 'Traghetto' };
+/** the port side: the spawn points east of this (the quay, along the water) send most of the horde (mode.ts) */
+export const PORT_X = 3425;
+export const PORT_SHARE = 0.7;
 
 export function inside(poly: [number, number][], x: number, z: number): boolean {
   let c = false;

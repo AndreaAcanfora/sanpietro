@@ -99,6 +99,8 @@ export class Minimap {
   readonly el = document.createElement('canvas');
   private ctx: CanvasRenderingContext2D;
   private size: number;
+  /** enemies to show as red dots (the zombie horde, zombies/mode.ts): calls `each` for every one, no array made */
+  enemies: ((each: (x: number, z: number) => void) => void) | null = null;
 
   constructor(private tiles: OrthoTiles, touch: boolean, onOpen?: () => void) {
     this.size = touch ? 100 : 176;
@@ -148,6 +150,18 @@ export class Minimap {
       const d = route[route.length - 1];
       c.beginPath(); c.arc((d.x - x) * k, (d.z - z) * k, 5, 0, Math.PI * 2);
       c.fillStyle = '#ff4b3e'; c.fill(); c.lineWidth = 1.5; c.strokeStyle = '#fff'; c.stroke();
+    }
+    // the enemies: one path of small dots, filled once (a hundred and fifty of them cost one fill)
+    if (this.enemies) {
+      const lim = R + 4, r = S < 140 ? 2 : 2.6;
+      c.beginPath();
+      this.enemies((ex, ez) => {
+        const px = (ex - x) * k, py = (ez - z) * k;
+        if (px * px + py * py > lim * lim) return;
+        c.moveTo(px + r, py); c.arc(px, py, r, 0, Math.PI * 2);
+      });
+      c.fillStyle = '#ff2a1f'; c.fill();
+      c.lineWidth = 0.8; c.strokeStyle = 'rgba(40,0,0,.8)'; c.stroke();
     }
     c.restore();
     // points of interest: where they are, or on the rim towards them; the icons stay upright

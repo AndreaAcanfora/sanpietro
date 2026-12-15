@@ -31,6 +31,7 @@ import { MuseNpc, Npcs, startBarPair, updateBarOutings } from './npc';
 import { addressedToNpc, MUSE_PLACES, museReply, norm, NPC_BARS, NPC_PERSONAS, NpcThinking, parseMuseCommand, type MuseCommand } from './musenpc';
 import { loadRaceCar, RaceMission } from './mission';
 import { ZombieMode } from './zombies/mode';
+import { grimTown } from './zombies/mood';
 import { FlyMission } from './flymission';
 import { bugPanel } from './bugreport';
 import { Chat } from './chat';
@@ -902,7 +903,7 @@ async function main() {
   const gunplay = new Gunplay({
     player, character, camera, world: terrain, fx: shotFx, audio: gunAudio, others, touch,
     npcs: {
-      targets: () => [...companions.filter((c) => !c.brain.dead).map((c) => ({ id: c.persona.id, name: c.persona.name, ...c.targetPos() })),
+      targets: () => [...companions.filter((c) => !c.brain.dead && !zombieRef?.active).map((c) => ({ id: c.persona.id, name: c.persona.name, ...c.targetPos() })),
         ...(zombieRef?.targets() ?? [])],
       hit: (id, dmg, part) => {
         if (id.startsWith('z:')) return zombieRef?.hit(id, dmg, part) ?? false;     // the horde (zombies/mode.ts)
@@ -1152,6 +1153,8 @@ async function main() {
       get dead() { return gunplay.dead; }, get hp() { return gunplay.hp; }, bite: (dmg) => { gunplay.npcHit(dmg, 'uno zombie'); },
       lockSmg: (on) => gunplay.lockSmg(on), give: (w) => gunplay.give(w),
     },
+    camera,
+    solid: (key, x, z, r, top) => terrain.colliders.set(key, r > 0 ? [{ x, z, r, top }] : []),
     // the allied policeman's shots (zombies/allies.ts)
     shot: (from, to) => {
       shotFx.shot(from, to, 'world');
@@ -1634,6 +1637,7 @@ async function main() {
   mountPadSettings($('pad-settings'), gamepads);
   let poseT = 0, lastPose = '';
   const minimap = params.has('top') || params.has('nomap') ? undefined : new Minimap(orthoTiles, touch, openMap);
+  if (minimap && zombieRef) minimap.enemies = zombieRef.eachZombie;   // the horde's red dots
   addEventListener('keydown', (e) => {
     if (e.code === 'KeyH') hud.hidden = !hud.hidden;
     if (e.code === 'KeyP' && !e.repeat && !(e.target instanceof HTMLInputElement)) toggleFps();
@@ -1821,12 +1825,16 @@ async function main() {
     lampLights.update(dt, editor, player.pos.x, player.pos.z, community.lights);
     { const v = (topCam ?? camera).position; islandLamps.update(v.x, v.y, v.z); }   // by distance (daynight.ts pickLamps)
     others.update(dt, player.pos.x, player.pos.z);
-    npcs.update(dt, player.pos.x, player.pos.z);
+    // during the zombie horde the town is empty: Lisanna, Sara and the others, and the people standing about, are
+    // gone (hidden and still, their colliders and map markers too) until the game is over
+    const hordeOn = !!zombieRef?.active;
+    npcs.group.visible = !hordeOn;
+    if (!hordeOn) npcs.update(dt, player.pos.x, player.pos.z);
     zombieRef?.update(dt);
-    updateBarOutings(companions, dt, entered);
+    updateBarOutings(companions, dt, entered && !hordeOn);
     for (const c of companions) {
       const prey = c.brain.mode === 'hunt' ? preyOf(c) : null;
-      c.update(dt, player.pos.x, player.pos.z, entered, prey && prey.x !== undefined && prey.z !== undefined ? { x: prey.x, z: prey.z } : null);
+      c.update(dt, player.pos.x, player.pos.z, entered && !hordeOn, prey && prey.x !== undefined && prey.z !== undefined ? { x: prey.x, z: prey.z } : null);
       shotT.set(c.persona.id, (shotT.get(c.persona.id) ?? 0) - dt);
       if (c.brain.mode === 'hunt' && (!prey || prey.dead || prey.peace)) {
         // the shooter dead, peaceful or gone: she stops and never spawn-camps; a
@@ -1909,7 +1917,7 @@ async function main() {
         }
       }
     }
-    for (const c of companions) { const s = c.spot; terrain.colliders.set(`npc:${c.persona.id}`, [{ x: c.brain.vehicle ? c.brain.vehicleX : s.x, z: c.brain.vehicle ? c.brain.vehicleZ : s.z, r: c.brain.vehicle === 'boat' ? 2.2 : c.brain.vehicle === 'car' ? 1.6 : c.brain.vehicle ? 0.8 : 0.35, top: s.y + 1.8 }]); }
+    for (const c of companions) { if (zombieRef?.active) { terrain.colliders.set(`npc:${c.persona.id}`, []); continue; } const s = c.spot; terrain.colliders.set(`npc:${c.persona.id}`, [{ x: c.brain.vehicle ? c.brain.vehicleX : s.x, z: c.brain.vehicle ? c.brain.vehicleZ : s.z, r: c.brain.vehicle === 'boat' ? 2.2 : c.brain.vehicle === 'car' ? 1.6 : c.brain.vehicle ? 0.8 : 0.35, top: s.y + 1.8 }]); }
     race.update(dt);
     flyMission.update(Math.min(rawDt, 0.5));   // real seconds: the 2 minutes are real even on a slow frame
     voice?.update(dt);
@@ -1927,7 +1935,7 @@ async function main() {
       if (k !== lastPose) { lastPose = k; const wire = { ...p, ts: Math.round(performance.now()) }; sync.pose(wire); voice?.sendPose(wire); }
     }
     mapT += dt;
-    const onMap = [...(sync ? [...sync.players.values()] : []), ...companions.map((c) => ({ id: `npc:${c.persona.id}`, name: c.persona.name, x: c.brain.x, z: c.brain.z, h: c.brain.heading, dead: c.brain.dead }))];
+    const onMap = [...(sync ? [...sync.players.values()] : []), ...(zombieRef?.active ? [] : companions).map((c) => ({ id: `npc:${c.persona.id}`, name: c.persona.name, x: c.brain.x, z: c.brain.z, h: c.brain.heading, dead: c.brain.dead }))];
     if (mapT > 0.05) { mapT = 0; minimap?.draw(player.pos.x, player.pos.z, player.yaw, heading(), player.pos.y - terrain.heightAt(player.pos.x, player.pos.z), onMap, nav?.routePoints); }
     bigmap.setRoute(nav?.routePoints ?? null, nav?.destination ?? null);
     bigmap.update(player.pos.x, player.pos.z, heading(), onMap);
@@ -1967,6 +1975,7 @@ async function main() {
       if ((timePref === 'auto' || inPrivate()) && delta < 0.02) { timeBlend = false; applyShared(); }
     }
     daynight.update(dt, t, camera);
+    if (zombieRef && zombieRef.mood > 0) grimTown(zombieRef.mood, { fog, sun, hemi, sky });   // the horde's town
     // high above the island the shadow box around the player shows nothing: no shadows (their strength, see
     // DayNight: the sun always casts them as far as the shaders know, so they never have to be compiled again)
     if (player.pos.y - fy >= 400) sun.shadow.intensity = 0;
@@ -1983,6 +1992,8 @@ async function main() {
       scene.background = fog.color;
     } else scene.background = null;
     sky.visible = below <= 0;
+    // the horde's overcast: no blue sky, the haze all round (zombies/mood.ts)
+    if (below <= 0 && zombieRef && zombieRef.mood > 0.5) { sky.visible = false; scene.background = fog.color; }
     underwater.hidden = below <= 0;
     sky.position.copy(camera.position);
     shotFx.update(dt);
