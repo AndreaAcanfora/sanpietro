@@ -27,7 +27,7 @@ import { BigMap } from './bigmap';
 import { Editor, LampLights } from './editor';
 import { peerPose, storeAdminKey, Sync } from './sync';
 import { RemotePlayers } from './players';
-import { MuseNpc, Npcs, startBarPair, updateBarOutings } from './npc';
+import { MuseNpc, Npcs, npcNavReady, startBarPair, updateBarOutings } from './npc';
 import { addressedToNpc, MUSE_PLACES, museReply, norm, NPC_BARS, NPC_PERSONAS, NpcThinking, parseMuseCommand, type MuseCommand } from './musenpc';
 import { npcSample, type NpcLogId } from './npclog';
 import { loadRaceCar, RaceMission } from './mission';
@@ -2240,7 +2240,7 @@ async function main() {
     readyToEnter();
   }
   frame();
-  (window as unknown as { __game: unknown }).__game = { zombies: () => zombieRef, post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, warmup, fleet, drive: driving, boatDrive, gozzo, editor, drivable, gamepads, navigator: nav, bigmap, npcs, muse, companions, museCommand: (t: string) => { const a = addressedToNpc(t); museDo(parseMuseCommand(a?.rest ?? t), { x: player.pos.x, z: player.pos.z }, 'Andrea', true, a?.id ?? 'lisanna', sync?.id ?? 'local'); }, race, heli, flyMission, mission2, sup, sandFx, zombieRules, chat: () => chat, thinking, knockMe, myKnock };
+  (window as unknown as { __game: unknown }).__game = { zombies: () => zombieRef, post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, warmup, fleet, drive: driving, boatDrive, gozzo, editor, drivable, gamepads, navigator: nav, bigmap, npcs, muse, companions, updateBarOutings, npcNavReady, museCommand: (t: string) => { const a = addressedToNpc(t); museDo(parseMuseCommand(a?.rest ?? t), { x: player.pos.x, z: player.pos.z }, 'Andrea', true, a?.id ?? 'lisanna', sync?.id ?? 'local'); }, race, heli, flyMission, mission2, sup, sandFx, zombieRules, chat: () => chat, thinking, knockMe, myKnock };
 }
 
 main().catch((e) => {

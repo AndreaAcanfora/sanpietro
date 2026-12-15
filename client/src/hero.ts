@@ -616,8 +616,22 @@ export class Heroes {
       // hero double-bell lamp duplicates (dehors / Via Garibaldi mouth) go
       // too: the palazzo model's lamps stand on the sidewalk corners.
       // Covers world releases built before the hero source dropped them.
+      // owner 2026-12-15: no posts-and-chain barriers around the Stazione
+      // Marittima -- neither the bollard_quay row in front of its doors
+      // (piazza_carlo_emanuele, x=3449.5, z -637..-616.2) nor the one on
+      // the south side towards the ferry apron (lungomare, x 3439-3448,
+      // z -652.6..-648.7); chain and posts both go, colliders alike.
+      // Covers world releases built before the hero sources dropped them.
+      if (h.id === 'piazza_carlo_emanuele' || h.id === 'lungomare') {
+        h.props = (h.props ?? []).filter((p) => p.asset !== 'bollard_quay');
+      }
       if (h.id === 'piazza_carlo_emanuele') {
         h.props = (h.props ?? []).filter((p) => {
+          // owner 2026-12-15: the chain-and-bollard ring at the moorers' island
+          // end in front of the Stazione Marittima (x ~3502-3510) is removed
+          // whole, posts included; geometry, chain and colliders alike.
+          // Covers world releases built before the hero source dropped it.
+          if (p.asset === 'bollard_chain_grey' && p.x > 3495) return false;
           // owner 2026-12-13: the white swan-neck at z=-661 by the scooter
           // parking read as a pole in the road; gone with the model lamps
           if (p.asset === 'lamp_lungomare_swan' && p.z === -661) return false;

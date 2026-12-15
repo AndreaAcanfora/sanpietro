@@ -2419,46 +2419,6 @@
    "dy": 0.04
   },
   {
-   "asset": "bollard_quay",
-   "x": 3439.452,
-   "z": -652.588,
-   "yaw": 0.0,
-   "chain_to_next": true,
-   "dy": 0.015
-  },
-  {
-   "asset": "bollard_quay",
-   "x": 3441.643,
-   "z": -651.608,
-   "yaw": 0.0,
-   "chain_to_next": true,
-   "dy": 0.01
-  },
-  {
-   "asset": "bollard_quay",
-   "x": 3443.833,
-   "z": -650.628,
-   "yaw": 0.0,
-   "chain_to_next": true,
-   "dy": 0.093
-  },
-  {
-   "asset": "bollard_quay",
-   "x": 3446.024,
-   "z": -649.648,
-   "yaw": 0.0,
-   "chain_to_next": true,
-   "dy": 0.13
-  },
-  {
-   "asset": "bollard_quay",
-   "x": 3448.215,
-   "z": -648.668,
-   "yaw": 0.0,
-   "chain_to_next": false,
-   "dy": 0.071
-  },
-  {
    "kind": "wall",
    "x": 3457.8191670964075,
    "z": -644.1911333384318,

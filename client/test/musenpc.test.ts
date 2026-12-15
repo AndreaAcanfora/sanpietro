@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { addressedToMuse, addressedToNpc, MuseBrain, museReply, barApproach, barEntry, NPC_BARS, NPC_GENTLE_DECEL, NPC_PERSONAS, NPC_THINKING_LINES, NPC_THINKING_MS, NPC_TRIPS, NpcThinking, npcSkidK, NPC_MIN_GAP, parseMuseCommand, separationSteer, type NpcVehicle } from '../src/musenpc';
+import { addressedToMuse, addressedToNpc, MuseBrain, museReply, barApproach, barEntry, barPairForTurn, barTurnSeed, barVenueForTurn, boardTimeoutS, BAR_GO_TIMEOUT_S, MUSE_WANDER, NPC_BARS, NPC_GENTLE_DECEL, NPC_PERSONAS, NPC_THINKING_LINES, NPC_THINKING_MS, NPC_TRIPS, NpcThinking, npcSkidK, NPC_MIN_GAP, parseMuseCommand, separationSteer, type NpcVehicle } from '../src/musenpc';
 import { SPAWNS } from '../src/combat';
 describe('Muse NPC commands', () => {
   it('recognises being addressed', () => {
@@ -548,5 +548,86 @@ describe('NPC anti-stuck and bar pairs', () => {
     }
     expect(moved).toBeGreaterThan(3);
     expect(a.barPhase).toBe('sit');
+  });
+});
+
+describe('NPC fixes from the online tracks (bar rota, boarding, territory)', () => {
+  it('bar rota: venue and pair rotate with the turn, seeded by the clock', () => {
+    const venues = new Set<string>(), pairs = new Set<string>();
+    const all = ['lisanna', 'valeria', 'elena', 'sara'];
+    for (let turn = 0; turn < 30; turn++) {
+      venues.add(barVenueForTurn(turn).id);
+      pairs.add(barPairForTurn(turn, all)!.join('+'));
+    }
+    expect(venues.size).toBe(5);          // every venue comes round
+    expect(pairs.size).toBe(6);           // every pair comes round
+    // sessions starting at different times start at different turns
+    expect(barTurnSeed(0)).not.toBe(barTurnSeed(3600_000));
+    expect(barVenueForTurn(barTurnSeed(0)).id).not.toBe(barVenueForTurn(barTurnSeed(170_000)).id);
+    // a busy companion does not freeze the rota on the same pair
+    const pair = barPairForTurn(0, ['elena', 'sara', 'lisanna']);
+    expect(pair).toEqual(['elena', 'sara']);
+    expect(barPairForTurn(0, ['elena'])).toBeNull();
+  });
+
+  it('a bar outing that never arrives times out and frees the rota', () => {
+    const b = new MuseBrain();
+    b.startBar(NPC_BARS[1], 0, 'sara');
+    // wedged: a collider that refuses every step
+    const graphLoading = () => undefined;   // never arrives: the go phase just waits
+    for (let t = 0; t < BAR_GO_TIMEOUT_S + 5 && b.mode === 'bar'; t += 0.5) b.step(0.5, null, null, undefined, graphLoading);
+    expect(b.mode).toBe('wander');
+    expect(b.bar).toBeNull(); expect(b.barPhase).toBeNull();
+  });
+
+  it('boarding wedged at the Cipollina exit detours to a clear point, then gives up cleanly', () => {
+    // Elena's online spot: board-car from 3340,-644, standing still 14-16 s
+    const route: [number, number][] = [[3340, -644], [3362, -646], [3404, -628]];
+    const b = new MuseBrain(route, 0);
+    b.command({ k: 'trip', vehicle: 'car' }, { x: 3404, z: -628 });
+    const graphLoading = () => undefined;   // wedged in place, as at the dehors exit
+    let sawDetourWalk = false;
+    for (let t = 0; t < 40 && b.vehicle; t += 0.25) {
+      b.step(0.25, null, null, (x, z) => [x, z], graphLoading);
+      if (b.tripPhase === 'board' && t > 8) sawDetourWalk = true;
+    }
+    expect(sawDetourWalk).toBe(true);        // first still window: retry, not instant give-up
+    expect(b.vehicle).toBeNull();            // second still window: trip given up, back to stroll
+    expect(b.mode).toBe('wander');
+    expect(Math.hypot(b.x - 3340, b.z + 644)).toBeLessThan(3);   // never teleported to the car
+  });
+
+  it('boarding total cap scales with the walk, and mounting only happens within reach', () => {
+    expect(boardTimeoutS(10)).toBe(25);
+    expect(boardTimeoutS(115)).toBeGreaterThan(50);   // Cipollina -> boat board, honest walk
+    expect(boardTimeoutS(400)).toBeCloseTo(194.6, 1);             // helicopter pad cap
+    // foot graph runs out 100 m from the boat: she walks the last leg, no 117 m jump
+    const b = new MuseBrain([[3346, -643], [3404, -628]], 0);
+    b.command({ k: 'trip', vehicle: 'boat' }, { x: 3404, z: -628 });
+    const graphEndsHere = (x: number, z: number) => [{ x, z }];
+    let maxJump = 0, px = b.x, pz = b.z, mountedAt = Infinity;
+    for (let i = 0; i < 3000 && b.tripPhase !== 'ride'; i++) {
+      b.step(0.1, null, null, undefined, graphEndsHere);
+      maxJump = Math.max(maxJump, Math.hypot(b.x - px, b.z - pz)); px = b.x; pz = b.z;
+      if (b.tripPhase === 'mount') mountedAt = Math.min(mountedAt, Math.hypot(b.x - NPC_TRIPS.boat.board[0], b.z - NPC_TRIPS.boat.board[1]));
+    }
+    expect(maxJump).toBeLessThan(1);                    // no teleport step
+    expect(mountedAt).toBeLessThan(3);                  // got on beside the boat
+    expect(b.tripPhase).toBe('ride');
+  });
+
+  it('stroll territory reaches about 100 m further: north, west and south', () => {
+    const all = [MUSE_WANDER, ...NPC_PERSONAS.map((p) => p.route)].flat();
+    const statua = { x: 3404, z: -631 };
+    const far = Math.max(...all.map(([x, z]) => Math.hypot(x - statua.x, z - statua.z)));
+    expect(far).toBeGreaterThan(180);                   // was ~110 m (Partenope)
+    expect(Math.min(...all.map(([, z]) => z))).toBeLessThanOrEqual(-810);   // north lungomare
+    expect(Math.min(...all.map(([x]) => x))).toBeLessThanOrEqual(3210);    // west, Municipio
+    expect(Math.max(...all.map(([, z]) => z))).toBeGreaterThanOrEqual(-535); // south, ferry side
+    // spawns stay in the middle of town, not at the new far ends
+    for (const p of NPC_PERSONAS) {
+      const b = new MuseBrain(p.route, p.start);
+      expect(Math.hypot(b.x - statua.x, b.z - statua.z)).toBeLessThan(80);
+    }
   });
 });

@@ -100,7 +100,7 @@ export class Npcs {
 }
 
 import { EMOTES } from './anims';
-import { MuseBrain, NPC_BARS, NPC_PERSONAS, npcSkidK, type MuseCommand, type NpcPeer, type NpcPersona, type NpcVehicle } from './musenpc';
+import { BAR_OUTING_EVERY_S, MuseBrain, NPC_BARS, NPC_PERSONAS, barPairForTurn, barTurnSeed, barVenueForTurn, npcSkidK, type MuseCommand, type NpcPeer, type NpcPersona, type NpcVehicle } from './musenpc';
 import { CarFx } from './car/effects';
 import { carClass, makeModel, STILL, type VehicleModel } from './car/model';
 import { seatRoot } from './car/steal';
@@ -124,6 +124,9 @@ function routeFoot(x: number, z: number, tx: number, tz: number) {
   return r ? r.points : null;
 }
 /** scooter/car rides: only car roads (one-ways included), never pavement or water */
+/** for the NPC monitor: fast-forwarding before the foot graph arrives would
+ * record minutes of companions waiting for it, not their behaviour */
+export function npcNavReady(): boolean { return navGraph !== null; }
 function routeCar(x: number, z: number, tx: number, tz: number) {
   if (!navGraph) { routeFoot(x, z, tx, tz); return undefined; }
   const r = navGraph.route(x, z, tx, tz, 'car');
@@ -417,18 +420,36 @@ export class MuseNpc {
 
 /** bar outings in pairs: now and then two companions who are just strolling go and
  * sit at one venue's fixed table (NPC_BARS), then stroll again. One outing at a
- * time, venues in turn, so the fixed chairs are never double-booked. */
-let barTimer = 75, barTurn = 0;
+ * time, venues and pairs in turn, so the fixed chairs are never double-booked.
+ * The turn is seeded from the wall clock and persisted (musenpc.ts
+ * barTurnSeed): a fresh session no longer always starts at Cipollina with the
+ * same pair, as the online tracks showed it doing. */
+const BAR_TURN_KEY = 'sanpietro-bar-turn';
+function initialBarTurn(): number {
+  const seed = barTurnSeed(Date.now());
+  try {
+    const saved = JSON.parse(localStorage.getItem(BAR_TURN_KEY) ?? 'null') as { turn?: number; at?: number } | null;
+    // a recent saved turn wins over the clock seed, so a reload minutes later
+    // continues the rota instead of repeating the outing just seen
+    if (saved && typeof saved.turn === 'number' && typeof saved.at === 'number'
+      && Date.now() - saved.at < 6 * 3600_000) return Math.max(seed, saved.turn);
+  } catch { /* private mode: the clock seed alone still varies the rota */ }
+  return seed;
+}
+let barTimer = 75, barTurn = initialBarTurn();
 export function updateBarOutings(companions: MuseNpc[], dt: number, active: boolean) {
   if (!active) return;
   if (companions.some((c) => c.brain.mode === 'bar')) return;
   barTimer -= dt;
   if (barTimer > 0) return;
-  barTimer = 170;
+  barTimer = BAR_OUTING_EVERY_S;
   const free = companions.filter((c) => !c.brain.dead && c.brain.mode === 'wander' && !c.brain.vehicle);
-  if (free.length < 2) return;
-  const venue = NPC_BARS[barTurn++ % NPC_BARS.length];
-  startBarPair(free[0], free[1], venue);
+  const pair = barPairForTurn(barTurn, free.map((c) => c.persona.id));
+  if (!pair) return;
+  const venue = barVenueForTurn(barTurn);
+  barTurn++;
+  try { localStorage.setItem(BAR_TURN_KEY, JSON.stringify({ turn: barTurn, at: Date.now() })); } catch { /* private mode */ }
+  startBarPair(free.find((c) => c.persona.id === pair[0])!, free.find((c) => c.persona.id === pair[1])!, venue);
 }
 /** send these two to sit opposite each other at the venue's fixed table. Who takes
  * which chair follows where they are: whoever is already on chair 1's side of the

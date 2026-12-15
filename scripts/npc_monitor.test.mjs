@@ -64,3 +64,25 @@ test('csv + svg map render', () => {
   const svg = pathMapSvg(rows);
   assert.match(svg, /<svg/); assert.match(svg, /BAR cipollina/); assert.match(svg, /elena/);
 });
+
+test('analyze: session gaps are not stuck, teleport, distance or wall-clock share', () => {
+  const rows = [];
+  // session 1: 20 s stroll east; then a 1 h hole (nobody playing); session 2
+  // resumes 300 m away (respawn in a new session), standing in pause
+  for (let i = 0; i <= 10; i++) rows.push(row(i * 2, 'elena', 3400 + i * 4, -640, { speed: 2 }));
+  for (let i = 0; i <= 5; i++) rows.push(row(3620 + i * 2, 'elena', 3100, -640, { speed: 0 }));
+  // a bar outing cut by the gap: go, hole, sit in the next session
+  rows.push(row(0, 'sara', 3350, -641, { mode: 'bar', bar: 'cipollina', barPhase: 'go', barSeat: 0, speed: 3 }));
+  rows.push(row(3600, 'sara', 3342.09, -640.41, { mode: 'bar', bar: 'cipollina', barPhase: 'sit', barSeat: 0, speed: 0 }));
+  const r = analyze(rows);
+  assert.equal(r.npcs.elena.sessions, 2);
+  assert.ok(r.npcs.elena.spanS < 60, `active span ${r.npcs.elena.spanS}s, not the hour hole`);
+  assert.ok(r.npcs.elena.distanceM <= 45, `distance ${r.npcs.elena.distanceM} m excludes the 300 m session jump`);
+  assert.equal(r.anomalies.filter((a) => a.id === 'elena').length, 0);
+  const cut = r.bar.outings.find((o) => o.id === 'sara' && o.endedBy === 'session-gap');
+  assert.ok(cut, 'outing cut by the gap is closed as session-gap');
+  assert.equal(cut.complete, false);
+  // map: the hole is not drawn as a straight line across town
+  const svg = pathMapSvg(rows);
+  assert.ok((svg.match(/<polyline/g) ?? []).length >= 2);
+});
