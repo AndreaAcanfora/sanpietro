@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { sandSink, sandSpeedFactor } from './sand';
 
 export interface Ground {
   heightAt(x: number, z: number): number;
@@ -121,7 +122,8 @@ export class Player {
 
   /** on the ground (or in water shallow enough to stand): gravity, jumps */
   private walk(g: number, jump: boolean, dt: number) {
-    const floor = g + EYE;
+    // on dry beach sand the feet sink a few centimetres (sand.ts)
+    const floor = g + EYE - sandSink(this.pos.x, this.pos.z, g);
     if (jump && this.onGround) { this.vy = 4.2; this.onGround = false; }
     else if (this.onGround && this.pos.y > floor && this.pos.y - floor <= STEP_DOWN) {
       // down a stair or a slope: stay on it
@@ -220,7 +222,10 @@ export class Player {
     else if (run && stickOnly && amount > 0.85 && !sprint)
       land = WALK_SPEED + (RUN_SPEED - WALK_SPEED) * Math.min(1, (amount - 0.85) / 0.15);
     else if (run) land = RUN_SPEED;
-    const speed = (this.fly ? (run ? 180 : 40) : inWater ? (run ? 2.4 : 1.4) : wading ? (run ? 3 : 1.8) : land * this.aimSlow) * scale;
+    // dry sand is slow going, the wet strip at the waterline almost firm (sand.ts)
+    const sandK = !this.fly && !inWater && !wading
+      ? sandSpeedFactor(this.pos.x, this.pos.z, this.floor(this.pos.x, this.pos.z), run) : 1;
+    const speed = (this.fly ? (run ? 180 : 40) : inWater ? (run ? 2.4 : 1.4) : wading ? (run ? 3 : 1.8) : land * this.aimSlow * sandK) * scale;
     const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
     // forward = (-sin(yaw), -cos(yaw)) in x/z, right = (cos(yaw), -sin(yaw))
     let mx = -sy * fwd + cy * side;

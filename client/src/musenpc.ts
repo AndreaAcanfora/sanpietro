@@ -1,6 +1,7 @@
 import { pickSpawn, SPAWNS } from './combat';
 import { Knockdown, runOverDamage } from './runover';
 import type { NpcBrainFields } from './npclog';
+import { sandSpeedFactor } from './sand';
 
 /**
  * Muse NPC brain (free, no API): Italian chat commands + autonomous wandering.
@@ -979,7 +980,10 @@ export class MuseBrain {
     }
     this.yieldT = yielding ? this.yieldT + dt : 0;
     this.face(aimAt?.x ?? this.x + steer.dx, aimAt?.z ?? this.z + steer.dz);
-    this.speed = (this.fly ? 6 : Math.min(pace, Math.max(dGoal, md))) * steer.speedK;
+    // dry beach sand slows her like a real player (sand.ts); the brain has no
+    // terrain height, so a beach capsule at beach height is the test
+    const sandK = this.alt < 2 && !this.vehicle ? sandSpeedFactor(this.x, this.z, 0.8, pace > 5) : 1;
+    this.speed = (this.fly ? 6 : Math.min(pace, Math.max(dGoal, md))) * steer.speedK * sandK;
     if (this.hopT > 0) this.speed = Math.max(this.speed, 2.6);   // the hop travels, out of the bed
     const step = Math.min(md, this.speed * dt);
     const px = this.x, pz = this.z;

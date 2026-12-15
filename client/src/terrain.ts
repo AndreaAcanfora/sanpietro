@@ -9,6 +9,7 @@ import { ASPHALT as SMOOTH, patches, sampleSurface, surfaceGrid, type Surface } 
 import { loadKtx2 } from './gltf';
 import { releaseGeometry } from './release';
 import { RoadMarks } from './roadmarks';
+import { BEACHES, sandGLSL, type Beach } from './sand';
 
 const SKIRT = 6;
 
@@ -190,12 +191,16 @@ vec3 seabed(vec2 p, float y, vec3 photo, float detail) {
  * Under the sea there is no photo at all: the floor is seabed() and the water over it is water.ts.
  */
 export function detailTerrainMaterial(map: THREE.Texture, mask: THREE.Texture, lights: THREE.Texture, night: { value: number },
-  crossings: Crossing[] = []): THREE.MeshStandardMaterial {
+  crossings: Crossing[] = [], beaches: Beach[] = BEACHES): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ map, roughness: 1, metalness: 0 });
   const xs = crossings.slice(0, MAX_CROSSINGS);
   const uXA = Array.from({ length: MAX_CROSSINGS }, (_, i) => xs[i] ? new THREE.Vector4(xs[i].x, xs[i].z, xs[i].ux, xs[i].uz) : new THREE.Vector4());
   const uXB = Array.from({ length: MAX_CROSSINGS }, (_, i) => xs[i] ? new THREE.Vector4(xs[i].a, xs[i].d, xs[i].sk, 0) : new THREE.Vector4());
+  let shader: { uniforms: Record<string, { value: number }> } | undefined;
+  mat.onBeforeRender = () => { if (shader) shader.uniforms.uSandT.value = performance.now() / 1000; };
   mat.onBeforeCompile = (sh) => {
+    shader = sh as never;
+    sh.uniforms.uSandT = { value: 0 };
     sh.uniforms.uXN = { value: xs.length };
     sh.uniforms.uXA = { value: uXA };
     sh.uniforms.uXB = { value: uXB };
@@ -204,18 +209,20 @@ export function detailTerrainMaterial(map: THREE.Texture, mask: THREE.Texture, l
     sh.uniforms.uNight = night;
     Object.assign(sh.uniforms, pavingCuts);   // model paving cuts (cuts.ts): terrain under a model's slab/road is not drawn
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vTW;')
-      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvTW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTW; varying vec3 vTN;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvTW = (modelMatrix * vec4(transformed, 1.0)).xyz; vTN = normalize(mat3(modelMatrix) * objectNormal);');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-varying vec3 vTW; uniform sampler2D uMask; uniform sampler2D uLights; uniform float uNight;
+varying vec3 vTW; varying vec3 vTN; uniform sampler2D uMask; uniform sampler2D uLights; uniform float uNight; uniform float uSandT;
 uniform int uXN; uniform vec4 uXA[${MAX_CROSSINGS}]; uniform vec4 uXB[${MAX_CROSSINGS}];
 ${NOISE}
 ${ASPHALT}
 ${SEABED}
-${PAV_CUT_GLSL}`)
+${PAV_CUT_GLSL}
+${sandGLSL(beaches)}`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\nif (uPavCutN > 0 && inPavCuts(vTW.xz)) discard;`)
       .replace('#include <map_fragment>', `#include <map_fragment>
+float sandWetF = 0.0; float sandWF = 0.0; vec3 sandColF = vec3(0.0);
 {
   vec3 m = texture2D(uMask, vMapUv).rgb;
   float dist = length(vTW - cameraPosition);
@@ -238,6 +245,34 @@ ${PAV_CUT_GLSL}`)
     c *= 1.0 + k * (0.18 * (n3 - 0.5) - 0.25 * step(0.92, th(floor(p * 9.0))));
   } else {                   // bare rock and urban ground
     c *= 1.0 + k * (0.16 * (n2 - 0.5) + 0.1 * (n3 - 0.5));
+  }
+  // the real sand beaches (sand.ts): procedural sand, no texture to download.
+  // Wet/dry by height over the waterline with an animated swash edge, large
+  // colour variation, wind ripples (~18 cm), grain speckle and sun glints
+  // close up, sparse shells; the asphalt and paving below still win over it,
+  // so a beach road or a quay inside a capsule is never painted sand.
+  if (${beaches.length} > 0) {
+    vec3 scol; float sw = sandZone(p, scol);
+    sw *= smoothstep(-4.5, -2.0, vTW.y) * (1.0 - smoothstep(1.7, 3.4, vTW.y));
+    sw *= smoothstep(0.5, 0.85, vTN.y);            // not on cliffs and steep banks
+    if (sw > 0.001) {
+      float wet = 1.0 - smoothstep(0.12, 0.85, vTW.y);
+      float swash = 0.5 + 0.5 * sin(uSandT * 0.55 + tn(p * 0.08) * 6.2831);
+      wet = max(wet, (1.0 - smoothstep(0.02, 0.5, vTW.y)) * (0.5 + 0.5 * swash));
+      float nearK = 1.0 - smoothstep(8.0, 45.0, dist);
+      vec3 sc = scol * (0.90 + 0.20 * tn(p * 0.11) + 0.08 * (tn(p * 0.9) - 0.5));
+      if (nearK > 0.01) {   // grain detail only where it can be seen
+        float rip = sin(dot(p, vec2(0.83, 0.55)) * 34.0 + tn(p * 0.7) * 7.0);
+        sc *= 1.0 + nearK * (1.0 - wet * 0.7) * (0.055 * rip + 0.11 * (tn(p * 23.0) - 0.5) + 0.07 * (tn(p * 61.0) - 0.5));
+        float g = th(floor(p * 90.0));
+        sc *= 1.0 + nearK * (step(0.93, g) * 0.35 - step(g, 0.07) * 0.25);
+        sc += nearK * (1.0 - wet) * step(0.997, th(floor(p * 140.0))) * 0.30;   // glinting grains
+        sc = mix(sc, vec3(0.72, 0.69, 0.64), step(0.997, th(floor(p * 16.0) + 31.0)) * nearK * 0.4);  // shells
+      }
+      sc *= mix(1.0, 0.56, wet) * mix(vec3(1.0), vec3(0.92, 0.96, 1.03), wet);
+      c = mix(c, sc, sw);
+      sandWetF = sw * wet; sandWF = sw; sandColF = scol;
+    }
   }
   // asphalt: its own texture, not the photo (the orthophoto's shadows and parked cars would show as stains)
   c = mix(c, asphalt(p, dist), smoothstep(0.25, 0.75, m.r));
@@ -272,11 +307,17 @@ ${PAV_CUT_GLSL}`)
   // wet strip above it blends into the beach and the foot of the quays.
   float sea = 1.0 - smoothstep(-0.12, 0.18, vTW.y);
   if (sea > 0.0) c = mix(c, seabed(p, vTW.y, texture2D(map, vMapUv, 4.0).rgb, k), sea);
+  if (sea > 0.0 && sandWF > 0.001) {
+    float depth = max(-vTW.y, 0.0);
+    vec3 under = sandColF * 0.62 * exp(-depth * vec3(0.30, 0.11, 0.055));
+    c = mix(c, under, sandWF * sea * 0.8);
+  }
   diffuseColor.rgb = c;
   // street lamps: warm pools of light at night
   float pool = texture2D(uLights, vMapUv).r;
   totalEmissiveRadiance += (c * 0.7 + 0.015) * vec3(1.0, 0.58, 0.26) * pool * pool * 1.6 * uNight;
-}`);
+}`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.38, sandWetF);');
   };
   return mat;
 }
@@ -352,7 +393,8 @@ varying vec3 vWPos;
 uniform sampler2D uMask; uniform vec2 uMaskOrigin; uniform vec2 uMaskSize;
 uniform sampler2D uFarLights; uniform float uNight;
 ${NOISE}
-${SEABED}`)
+${SEABED}
+${sandGLSL()}`)
         .replace('#include <map_fragment>', `#include <map_fragment>
 {
   // as on the detailed tiles: no orthophoto under the sea (the far mesh sits 0.4 m low, hence +0.4)
@@ -360,6 +402,12 @@ ${SEABED}`)
   float sea = 1.0 - smoothstep(-0.12, 0.18, floorY);
   if (sea > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb,
     seabed(vWPos.xz, floorY, texture2D(map, vMapUv, 2.0).rgb, 0.0), sea);
+  vec3 scol; float sw = sandZone(vWPos.xz, scol);
+  sw *= smoothstep(-4.5, -2.0, floorY) * (1.0 - smoothstep(1.7, 3.4, floorY));
+  if (sw > 0.001) {
+    float wet = 1.0 - smoothstep(0.12, 0.85, floorY);
+    diffuseColor.rgb = mix(diffuseColor.rgb, scol * mix(1.0, 0.56, wet) * (0.92 + 0.16 * tn(vWPos.xz * 0.11)), sw * 0.92);
+  }
 }
 totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv).r, 1.5) * 0.3 * uNight;`)
         .replace('void main() {', `void main() {
@@ -388,6 +436,16 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
       try { return await loadKtx2(BASE + 'far.ktx2'); } catch { /* not published: the JPEG */ }
     }
     return this.texLoader.loadAsync(worldUrl(BASE + 'far.jpg'));
+  }
+
+  /** beaches whose capsule reaches into tile t: the sand shader only carries those
+   * (most tiles have none and pay nothing for the beaches) */
+  private beachesIn(t: TileInfo): Beach[] {
+    const T = this.world.tile, x0 = t.x * T, z0 = -(t.y + 1) * T;
+    return BEACHES.filter((b) => {
+      const r = b.len / 2 + b.hw + 12;
+      return b.x > x0 - r && b.x < x0 + T + r && b.z > z0 - r && b.z < z0 + T + r;
+    });
   }
 
   /** crossings that reach into tile t (bounding circle against the tile's square) */
@@ -663,7 +721,7 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
       entry.tex = tex;
       await uploaded(lights === this.black ? [tex, mask] : [tex, mask, lights]);
       if (this.tiles.get(key) !== entry) { tex.dispose(); mask.dispose(); entry.lights?.dispose(); return; }
-      const mat = detailTerrainMaterial(tex, mask, lights, this.night, this.crossingsIn(info));
+      const mat = detailTerrainMaterial(tex, mask, lights, this.night, this.crossingsIn(info), this.beachesIn(info));
       entry.mesh = new THREE.Mesh(gridGeometry(h, this.world.n, this.world.n, this.world.tile / (this.world.n - 1), stride), mat);
       releaseGeometry(entry.mesh);   // the heights are its own data (heightAt): the copy goes once on the card
       entry.mesh.position.set(info.x * this.world.tile, 0, -(info.y + 1) * this.world.tile);

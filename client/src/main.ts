@@ -74,6 +74,7 @@ import { blastDamage } from './car/damage';
 import { Helicopter, HELIPAD } from './helicopter';
 import { damRamps } from './dam';
 import { SupGuidi } from './sup';
+import { SandFx } from './sandfx';
 import { Navigator } from './navigator';
 import { mapNavCancelLabel } from './nav-hud';
 import { shipMesh } from './ferry/model';
@@ -257,6 +258,9 @@ async function main() {
   terrain.night = daynight.night;
   await terrain.init();
   scene.add(terrain.group);
+  // footprints and kicked grains on the sand beaches (sand.ts, sandfx.ts)
+  const sandFx = new SandFx((x, z) => terrain.heightAt(x, z), lite);
+  scene.add(sandFx.group);
 
   const water = createWater(daynight.sunDir, daynight.horizon, (x, z) => terrain.heightAt(x, z));
   scene.add(water.mesh);
@@ -1881,6 +1885,15 @@ async function main() {
     stepMyKnock(dt);
     nav?.update(dt, t);
     character.update(dt);
+    // everybody leaves footprints on the beach: the player and the companions
+    sandFx.update(dt, [
+      ...(player.fly || player.seated || player.riding || sup?.busy ? [] :
+        [{ id: 'player', x: player.pos.x, z: player.pos.z, heading: character.heading,
+           speed: character.moveSpeed, grounded: player.mode === Mode.Ground }]),
+      ...companions.filter((c) => !c.brain.dead && !c.brain.vehicle && !c.brain.seated && c.brain.alt < 0.5)
+        .map((c) => ({ id: c.persona.id, x: c.brain.x, z: c.brain.z, heading: c.brain.heading,
+          speed: c.brain.speed, grounded: c.brain.alt < 0.1 })),
+    ]);
     boatDrive?.update(dt);
     fleet.update(dt, camera.position.x, camera.position.z, camera.position.y);
     editor.update();
@@ -2145,7 +2158,7 @@ async function main() {
     readyToEnter();
   }
   frame();
-  (window as unknown as { __game: unknown }).__game = { zombies: () => zombieRef, post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, warmup, fleet, drive: driving, boatDrive, gozzo, editor, drivable, gamepads, navigator: nav, bigmap, npcs, muse, companions, museCommand: (t: string) => { const a = addressedToNpc(t); museDo(parseMuseCommand(a?.rest ?? t), { x: player.pos.x, z: player.pos.z }, 'Andrea', true, a?.id ?? 'lisanna', sync?.id ?? 'local'); }, race, heli, flyMission, sup, zombieRules, chat: () => chat, thinking, knockMe, myKnock };
+  (window as unknown as { __game: unknown }).__game = { zombies: () => zombieRef, post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, warmup, fleet, drive: driving, boatDrive, gozzo, editor, drivable, gamepads, navigator: nav, bigmap, npcs, muse, companions, museCommand: (t: string) => { const a = addressedToNpc(t); museDo(parseMuseCommand(a?.rest ?? t), { x: player.pos.x, z: player.pos.z }, 'Andrea', true, a?.id ?? 'lisanna', sync?.id ?? 'local'); }, race, heli, flyMission, sup, sandFx, zombieRules, chat: () => chat, thinking, knockMe, myKnock };
 }
 
 main().catch((e) => {
