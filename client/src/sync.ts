@@ -121,6 +121,8 @@ export class Sync {
   onKill?: (id: string, by: string, part: string) => void;
   onSpawn?: (id: string, spawn: number) => void;
   onReload?: (id: string, weapon: WeaponId) => void;
+  /** a car exploded there (the server's word, once per car) */
+  onBoom?: (id: string, at: { x: number; y: number; z: number }) => void;
   /** cars left by the players where they are now: all of them on connecting, then one at a time */
   onCars?: (list: LeftCar[], full?: boolean) => void;
   /** boats left by the players where they are now (boatsave.ts): all of them on connecting, then one at a time */
@@ -240,6 +242,11 @@ export class Sync {
           if (p) p.hp = m.hp as number;
           this.onHp?.(m.id as string, m.hp as number, (m.by as string) ?? '', (m.part as string) ?? ''); break;
         }
+        case 'boom': {
+          if (typeof m.id === 'string' && [m.x, m.y, m.z].every((v) => typeof v === 'number' && Number.isFinite(v)))
+            this.onBoom?.(m.id, { x: m.x as number, y: m.y as number, z: m.z as number });
+          break;
+        }
         case 'kill': {
           const p = this.players.get(m.id as string);
           if (p) { p.dead = true; p.hp = 0; }
@@ -334,6 +341,10 @@ export class Sync {
   reload(weapon: WeaponId) { if (this.connected) this.ws!.send(JSON.stringify({ t: 'reload', w: weapon })); }
   /** we left a car here (the server keeps it there for everybody) */
   leftCar(c: LeftCar) { if (this.connected) this.ws!.send(JSON.stringify({ t: 'car', ...c })); }
+  /** a car exploded here: the server hurts whoever is in/near it, once per car */
+  boom(id: string, at: { x: number; y: number; z: number }) {
+    if (this.connected) this.ws!.send(JSON.stringify({ t: 'boom', id, x: +at.x.toFixed(2), y: +at.y.toFixed(2), z: +at.z.toFixed(2) }));
+  }
   /** we left a boat here (the server keeps it there for everybody) */
   leftBoat(b: LeftBoat) { if (this.connected) this.ws!.send(JSON.stringify({ t: 'boat', ...b })); }
   heli(h: HeliShared) { this.heliState=h; if (this.connected) this.ws!.send(JSON.stringify({ t: 'heli', ...h })); }

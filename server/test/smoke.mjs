@@ -173,6 +173,19 @@ check('cars left sent on connect', carsMsg?.list?.some((c) => c.id === 'gar1' &&
 late.ws.close();
 await sleep(200);
 
+// car explosion: relayed once, the blast hurts who is near, a repeat does not blast again
+watcher.ws.send(JSON.stringify({ t: 'pose', x: 3305, y: 2, z: -690.25, h: 0, s: 0 }));
+await sleep(200);
+v.ws.send(JSON.stringify({ t: 'boom', id: 'gar1', x: 3300.5, y: 2, z: -690.25 }));
+await sleep(400);
+const booms = watcher.msgs.filter((m) => m.t === 'boom');
+const blastHp = watcher.msgs.filter((m) => m.t === 'hp' && m.by === 'boom');
+check('boom relayed and blast hurts near player', booms.length === 1 && blastHp.length === 1 && blastHp[0].hp < 60, JSON.stringify({ booms, blastHp }));
+await sleep(1100);
+v.ws.send(JSON.stringify({ t: 'boom', id: 'gar1', x: 3300.5, y: 2, z: -690.25 }));
+await sleep(400);
+check('boom not repeated for the same car', watcher.msgs.filter((m) => m.t === 'boom').length === 1);
+
 // boats: a boat left is kept for everybody, at most one every 1.5 s per connection
 v.ws.send(JSON.stringify({ t: 'boat', id: 'gozzo-3', x: 3520.25, z: -760.5, yaw: -1.9, extra: 1 }));
 v.ws.send(JSON.stringify({ t: 'boat', id: 'vela-11', x: 3500, z: -700, yaw: 1 }));
@@ -393,6 +406,32 @@ racer.ws.close();
   watcher.ws.send(JSON.stringify({ t: 'npc-shot', npc: 'lisanna', o: [3410, 2.4, -620], e: [3400, 2.1, -620], part: 'body' }));
   await sleep(400);
   check('lisanna npc-shot hurts the commander', watcher.msgs.some((m) => m.t === 'hp' && m.by === 'lisanna' && m.hp < 100), JSON.stringify(watcher.msgs.filter((m) => m.t === 'hp').pop()));
+}
+// helicopter: a pilot who disconnects mid-flight sends it back to the helipad, not stuck in the sky;
+// landed somewhere else, it stays parked there with no pilot
+{
+  const lastHeli = () => watcher.msgs.filter((m) => m.t === 'heli').pop();
+  const pilot = await open('pilot');
+  await sleep(200);
+  pilot.ws.send(JSON.stringify({ t: 'heli', x: 3263.44, y: 39.32, z: -266.74, yaw: 4.899, pitch: 0, roll: 0, rotor: 1, landed: false, pilot: 'me' }));
+  await sleep(400);
+  check('helicopter airborne state relayed', lastHeli()?.landed === false && !!lastHeli()?.pilot, JSON.stringify(lastHeli()));
+  pilot.ws.close();
+  await sleep(600);
+  const home = lastHeli();
+  check('pilot gone mid-flight: helicopter back at the helipad',
+    home?.x === 3796 && home?.y === 2.95 && home?.z === -835 && home?.landed === true && home?.rotor === 0 && home?.pilot === null,
+    JSON.stringify(home));
+  const late = await open('late');
+  await sleep(400);
+  const served = late.msgs.filter((m) => m.t === 'heli').pop();
+  check('new connection is served the helicopter at the helipad', served?.x === 3796 && served?.landed === true && served?.pilot === null, JSON.stringify(served));
+  late.ws.send(JSON.stringify({ t: 'heli', x: 100, y: 5.55, z: 200, yaw: 1.2, pitch: 0, roll: 0, rotor: 0, landed: true, pilot: 'me' }));
+  await sleep(400);
+  late.ws.close();
+  await sleep(600);
+  const parked = lastHeli();
+  check('pilot gone landed: helicopter stays where it was parked', parked?.x === 100 && parked?.z === 200 && parked?.landed === true && parked?.pilot === null, JSON.stringify(parked));
 }
 for (const c of [adm, v, v2, watcher]) c.ws.close();
 console.log(results.join('\n'));

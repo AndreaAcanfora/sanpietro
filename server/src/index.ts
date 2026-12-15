@@ -18,10 +18,15 @@
  *                                { t:'spawn', id, i } (born again at SPAWNS[i]), { t:'reload', id, w }. The server keeps
  *                                everybody's health and checks each shot against its gun's rate and damage.
  *                                Cars (client/src/car/steal.ts): a pose carries `car` while its player steals, drives or leaves one;
- *                                client { t:'car', id, x, y, z, yaw, g?, s? } (a car left there, g the glass panes broken
- *                                (glass.ts PANE_BIT), s: 1 only shot at where it stands), server { t:'car', ... } and on
+ *                                client { t:'car', id, x, y, z, yaw, g?, s?, dm? } (a car left there, g the glass panes broken
+ *                                (glass.ts PANE_BIT), s: 1 only shot at where it stands, dm its damage
+ *                                (car/damage.ts encodeDamage)), server { t:'car', ... } and on
  *                                connecting { t:'cars', list }. The server keeps where the cars were left (kv 'cars'),
- *                                merging the broken panes of every report of the same car.
+ *                                merging the broken panes and the damage of every report of the same car.
+ *                                A driven car's pose carries dm too. Client { t:'boom', id, x, y, z }: that car
+ *                                exploded there; server { t:'boom', id, x, y, z } to the others, and the blast
+ *                                hurts everybody in it (kills) or near it by distance, peaceful protected,
+ *                                once per car (a burnt wreck left in kv 'cars' never blasts again).
  *                                Boats (client/src/boatsave.ts): the same for a boat moved and left: client { t:'boat', id, x, z,
  *                                yaw }, server { t:'boat', … } to the others and { t:'boats', list } on connecting (kv 'boats').
  *                                Passengers (client/src/car/seats.ts): at most four people in a car. Client { t:'seat', car }
@@ -45,6 +50,12 @@
  *                                connection), answers { a:'joined', ok, board, slot, shared }, broadcasts
  *                                { a:'crew'|'state', shared } and relays strokes/steering to the crew. A pose
  *                                carries `sup` { b, slot, pose, phase, side } while aboard.
+ *                                Helicopter (client/src/helicopter.ts, helisave.ts): client { t:'heli', x, y, z, yaw, pitch,
+ *                                roll, rotor, landed, pilot } while flying or parking it; server { t:'heli', … } to the
+ *                                others and on connecting (kv 'heli'). The pilot named is the connection that sent it.
+ *                                If the pilot disconnects mid-flight the helicopter goes back to the dam helipad
+ *                                (landed, it stays where it was parked); an orphaned airborne state found on a new
+ *                                connection is reset the same way, so it never hangs in the sky without a pilot.
  *                                Presence (players, poses with the character picked `c`, carried objects) and chat are relayed, not stored.
  * GET  /state                    current edits (JSON)
  * GET  /ice                      the public STUN servers of the voice chat (voice.ts). The TURN relay (two phones on
@@ -82,10 +93,11 @@ import { DurableObject } from 'cloudflare:workers';
 import { applyOp, emptyEdits, invalid, type Edits, type Op } from '../../client/src/edits';
 import { applyHit, canRespawn, canShoot, cleanWeapon, newFighter, pickSpawn, regen, respawn, type Fighter } from '../../client/src/combat';
 import { cleanCar, cleanLeft, type CarPose, type LeftCar } from '../../client/src/car/steal';
+import { blastDamage, cleanDamage, encodeDamage, mergeDamage } from '../../client/src/car/damage';
 import { boardRefusal, SeatBook, type RidePose } from '../../client/src/car/seats';
 import { decodePose, encodePose, POSE, type WirePose } from '../../client/src/posewire';
 import { cleanBoat, type LeftBoat } from '../../client/src/boatsave';
-import { cleanHeli, type HeliShared } from '../../client/src/helisave';
+import { cleanHeli, heliOrphaned, heliWhenPilotLeaves, type HeliShared } from '../../client/src/helisave';
 import { cleanBoard, cleanSupPose, cleanSupPoseKind, cleanSupState, SupBook } from '../../client/src/supsave';
 import { STUN, TurnMinter } from '../../client/src/ice';
 import { BOARD_TOP, cleanLap, RallyBook, view, type Boards, type Rally } from '../../client/src/racenet';
@@ -152,9 +164,9 @@ interface Att {
   /** the private server's code (absent on the global island); peace: cannot shoot or be shot */
   room?: string; peace?: boolean;
   /** hash of the network address (never stored in clear) */
-  ip: string; poseAt?: number; carAt?: number; glassAt?: number; boatAt?: number; heliAt?: number; iceAt?: number; lapAt?: number; boardsAt?: number; rallyAt?: number;
+  ip: string; poseAt?: number; carAt?: number; glassAt?: number; boatAt?: number; heliAt?: number; supAt?: number; iceAt?: number; lapAt?: number; boardsAt?: number; rallyAt?: number;
   /** the health last told to everybody (regeneration is told when its whole number changes) */
-  hpSent?: number; npcShotAt?: number;
+  hpSent?: number; npcShotAt?: number; boomAt?: number;
   /** the game reads poses in binary (client/src/posewire.ts); older games only JSON */
   bin?: boolean;
   /** the shoot-out: health, deaths, birth (client/src/combat.ts) */
@@ -213,6 +225,8 @@ export class Island extends DurableObject<Env> {
   private time: TimeState = { mode: 'real' };
   /** cars left by the players, by id, oldest first */
   private cars = new Map<string, LeftCar>();
+  /** cars already exploded here: the blast is told once per car, never replayed */
+  private exploded = new Set<string>();
   private boats = new Map<string, LeftBoat>();
   private heli?: HeliShared;
   /** who the passengers of each car are (in memory only: a seat ends with the connection) */
@@ -275,6 +289,12 @@ export class Island extends DurableObject<Env> {
     const s = JSON.stringify(msg);
     for (const ws of this.ctx.getWebSockets()) if (ws !== except) { try { ws.send(s); } catch { /* closed */ } }
   }
+  /** keep the helicopter state (kv 'heli') and tell everybody else where it is */
+  private saveHeli(except?: WebSocket) {
+    if (!this.heli) return;
+    this.ctx.storage.sql.exec(`INSERT OR REPLACE INTO kv (k, v) VALUES ('heli', ?)`, JSON.stringify(this.heli));
+    this.broadcast({ t: 'heli', ...this.heli }, except);
+  }
   /** who reads poses in binary, remembered in memory (asked to the connection once after waking up) */
   private bins = new WeakMap<WebSocket, boolean>();
   private wantsBin(ws: WebSocket) {
@@ -327,6 +347,12 @@ export class Island extends DurableObject<Env> {
       const ip = await ipHash(req, this.env.IP_SALT ?? 'sanpietro');
       const same = this.ctx.getWebSockets().filter((w) => (w.deserializeAttachment() as Att | null)?.ip === ip).length;
       if (same >= IP_CONNS) return new Response('too many connections', { status: 429 });
+      // an orphaned helicopter (airborne, pilot no longer connected — hibernated sockets still count
+      // as connected) goes back to the helipad instead of hanging in the sky for everybody
+      const joinedIds = new Set(this.ctx.getWebSockets()
+        .map((w) => w.deserializeAttachment() as Att | null).filter((a) => a?.joined).map((a) => a!.id));
+      const orphan = heliOrphaned(this.heli, joinedIds);
+      if (orphan) { this.heli = orphan; this.saveHeli(); }
       const [client, server] = Object.values(new WebSocketPair());
       this.ctx.acceptWebSocket(server);
       const id = crypto.randomUUID().slice(0, 8);
@@ -651,6 +677,35 @@ export class Island extends DurableObject<Env> {
       this.leaveCar(c, ws);
       return;
     }
+    if (msg.t === 'boom') {                         // a car exploded there (car/damage.ts): the blast, once per car
+      const m = msg as { id?: unknown; x?: unknown; y?: unknown; z?: unknown };
+      const now = Date.now();
+      if (!att.joined || typeof m.id !== 'string' || !/^[0-9a-z_]{1,16}$/.test(m.id)
+        || ![m.x, m.y, m.z].every((v) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 30000)) return;
+      if (this.exploded.has(m.id) || cleanDamage(this.cars.get(m.id)?.dm)?.stage === 2) return;   // already went up
+      if (att.boomAt && now - att.boomAt < 1000) return;
+      att.boomAt = now; ws.serializeAttachment(att);
+      this.exploded.add(m.id);
+      const at = { x: m.x as number, y: m.y as number, z: m.z as number };
+      this.broadcast({ t: 'boom', id: m.id, ...at }, ws);
+      for (const w of this.ctx.getWebSockets()) {
+        const a = w.deserializeAttachment() as Att | null;
+        if (!a?.joined || !a.f || a.f.deadAt || a.peace || !a.pose) continue;   // peaceful protected, as from bullets
+        const inside = a.pose.car?.id === m.id || this.seats.seatOf(a.id)?.car === m.id;
+        const dmg = blastDamage(Math.hypot(a.pose.x - at.x, a.pose.z - at.z), inside, false);
+        if (!dmg) continue;
+        regen(a.f, now);
+        a.f.hp = Math.max(0, a.f.hp - dmg);
+        a.f.hurtAt = now; a.f.regenAt = now;
+        a.hpSent = Math.round(a.f.hp);
+        const killed = a.f.hp <= 0;
+        if (killed) { a.f.deadAt = now; a.f.deaths++; }
+        w.serializeAttachment(a);
+        this.broadcast({ t: 'hp', id: a.id, hp: a.f.hp, by: 'boom', part: 'body' });
+        if (killed) { this.freeSeat(w, a); this.broadcast({ t: 'kill', id: a.id, by: 'boom', part: 'body' }); }
+      }
+      return;
+    }
     if (msg.t === 'ice') {                          // the voice chat's ICE servers, the TURN relay only for players here
       const now = Date.now();
       const ok = att.joined && !(att.iceAt && now - att.iceAt < ICE_MS) && take(this.ipIce, att.ip, 3600_000, ICE_IP_HOUR, now);
@@ -676,8 +731,7 @@ export class Island extends DurableObject<Env> {
       if (!att.joined || !h || (att.heliAt && now - att.heliAt < 80)) return;
       att.heliAt = now; ws.serializeAttachment(att);
       this.heli = { ...h, pilot: h.pilot ? att.id : null };
-      this.ctx.storage.sql.exec(`INSERT OR REPLACE INTO kv (k, v) VALUES ('heli', ?)`, JSON.stringify(this.heli));
-      this.broadcast({ t: 'heli', ...this.heli }, ws);
+      this.saveHeli(ws);
       return;
     }
     if (msg.t === 'sup') { // SUP boards at Guidi: two slots a board, strokes/steering relayed (supsave.ts)
@@ -886,9 +940,12 @@ export class Island extends DurableObject<Env> {
       this.rallyList();
     }                // a passenger who leaves frees the seat; the driver leaving leaves the passengers seated
     if (att?.joined) this.broadcast({ t: 'leave', id: att.id, name: att.name }, ws);
+    // gone at the helicopter's controls: airborne it goes back to the helipad (clients apply the
+    // shared state with no gravity, so it would hang in the sky forever), landed it stays parked there
+    if (att) { const h = heliWhenPilotLeaves(this.heli, att.id); if (h) { this.heli = h; this.saveHeli(ws); } }
     // gone in a car: it stays where it was
     const c = att?.pose?.car;
-    if (att?.joined && c) this.leaveCar({ id: c.id, x: c.x, y: c.y, z: c.z, yaw: c.yaw, ...(c.br ? { g: c.br } : {}) }, ws);
+    if (att?.joined && c) this.leaveCar({ id: c.id, x: c.x, y: c.y, z: c.z, yaw: c.yaw, ...(c.br ? { g: c.br } : {}), ...(c.dm ? { dm: c.dm } : {}) }, ws);
   }
   /** remember where a car was left (the oldest forgotten past MAX_CARS) and tell the others.
    * Broken panes only ever accumulate: a shot report (s) never moves a car somebody left, nor
@@ -897,8 +954,10 @@ export class Island extends DurableObject<Env> {
     const old = this.cars.get(c.id);
     if (old) {
       const g = (old.g ?? 0) | (c.g ?? 0);
+      const dm = mergeDamage(cleanDamage(old.dm), cleanDamage(c.dm));   // damage only accumulates, a wreck stays burnt
       c = c.s && !old.s ? { ...old, ...(g ? { g } : {}) } : { ...c, ...(g ? { g } : {}) };
       if (!g) delete c.g;
+      if (dm) c.dm = encodeDamage(dm); else delete c.dm;
     }
     this.cars.delete(c.id);
     this.cars.set(c.id, c);

@@ -35,7 +35,7 @@ export type MuseCommand =
   | { k: 'place'; asset: string; label: string } | { k: 'remove' } | { k: 'hunt'; target: string }
   | { k: 'trip'; vehicle: NpcVehicle } | { k: 'passenger' } | { k: 'getout' }
   | { k: 'talk'; topic: 'how' | 'who' | 'where' | 'doing' | 'thanks' | 'joke' | 'bye' }
-  | { k: 'greet' } | { k: 'help' } | { k: 'unknown'; text: string };
+  | { k: 'greet' } | { k: 'help' } | { k: 'refly' } | { k: 'unknown'; text: string };
 export interface NpcPersona { id: string; name: string; character: string; tint: number; route: [number, number][]; start: number; trait: string; hello: string; lines: string[] }
 /** Lisanna is Andrea's Muse; Valeria, Elena and Sara are scripted companions with their own look and stroll. */
 export const NPC_PERSONAS: NpcPersona[] = [
@@ -97,6 +97,8 @@ export function parseMuseCommand(raw: string): MuseCommand {
   const t = norm(raw);
   if (!t || /^(ciao|buongiorno|buonasera|hey|ehi|salve)$/.test(t)) return { k: 'greet' };
   if (/\b(aiuto|help|cosa sai fare|comandi)\b/.test(t)) return { k: 'help' };
+  // redo the first flight mission to check it (main.ts allows Andrea/admin only)
+  if (/\b(rifai|ripeti|rifacciamo|ricomincia|riproponi|riproponimi|voglio rifare)\b.*\b(missione|volo|cerchi)\b/.test(t)) return { k: 'refly' };
   if (/\b(sali|siediti|vieni|monta)\b.*\b(passegger|in auto|in macchina|con me in)\b/.test(t) || /\bcome passegger/.test(t)) return { k: 'passenger' };
   if (/\b(scendi|scendi dall|esci dall auto|lascia la macchina)\b/.test(t)) return { k: 'getout' };
   if (/\b(come stai|come va|tutto bene)\b/.test(t)) return { k: 'talk', topic: 'how' };
@@ -141,6 +143,7 @@ export function museReply(cmd: MuseCommand, name = '', npc = 'Lisanna', seen = 0
     case 'wander': return 'Vado a fare un giro per il paese.';
     case 'goto': return `Vado verso ${cmd.place.name}.`;
     case 'teleport': return cmd.place ? `Mi teletrasporto a ${cmd.place.name}.` : 'Eccomi, teletrasportato da te.';
+    case 'refly': return 'Va bene, te la ripropongo subito: arrivo!';
     case 'fly': return 'Decollo!';
     case 'land': return 'Atterro.';
     case 'emote': return cmd.emote === 'dance' ? 'Si balla!' : cmd.emote === 'sit' ? 'Mi siedo un attimo.' : 'Ciao a tutti!';
@@ -288,7 +291,7 @@ export class MuseBrain {
       case 'passenger': this.mode = 'passenger'; break;
       case 'getout': this.mode = 'wander'; break;
       case 'talk': this.mode = 'stop'; this.face(me.x, me.z); break;
-      case 'stop': case 'greet': case 'help': case 'unknown': this.mode = 'stop'; this.face(me.x, me.z); break;
+      case 'stop': case 'greet': case 'help': case 'refly': case 'unknown': this.mode = 'stop'; this.face(me.x, me.z); break;
       case 'come': this.mode = 'goto'; this.target = { ...me }; break;
       case 'wander': this.mode = 'wander'; break;
       case 'goto': this.mode = 'goto'; this.target = { x: cmd.place.x, z: cmd.place.z };
