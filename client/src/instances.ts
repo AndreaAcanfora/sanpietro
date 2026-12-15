@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { napoleoneScooterBay } from './edits';
+import { farCopy } from './merge';
 
 /**
  * Instanced drawing of the library objects of the detailed areas (benches, lamps, bollards, kerbs, tables...).
@@ -39,7 +40,79 @@ export function partsOf(root: THREE.Object3D, shadow: boolean): InstancedPart[] 
   return out;
 }
 
-interface Slot { proxy: THREE.Object3D; seen: Float32Array; lod: -1 | 0 | 1; index: number; cullR: number }
+/** lod 2: drawn by the far batch (FarBatch below), with its instance there */
+interface Slot { proxy: THREE.Object3D; seen: Float32Array; lod: -1 | 0 | 1 | 2; index: number; cullR: number; far: number }
+
+/**
+ * The light copies of every asset, on the phones' tiers, in one BatchedMesh for the whole island: each asset's light
+ * copy made one mesh of its colours (merge.ts farCopy, textures dropped: the copy is drawn beyond 10-16 m there), and
+ * every object beyond the near distance an instance of it. Where each asset and part in each 64 m cell was a draw call
+ * of its own (the squares by the port: two hundred of them on a phone), all of them together are one.
+ */
+class FarBatch {
+  readonly mesh: THREE.BatchedMesh;
+  private ids = new Map<InstancedTemplate, number>();
+  private verts = 0;
+  private indices = 0;
+  private instances = 0;
+  private maxVerts = 120000;
+  private maxIndices = 240000;
+  private free: number[] = [];
+  constructor(group: THREE.Group) {
+    this.mesh = new THREE.BatchedMesh(1024, this.maxVerts, this.maxIndices, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0.05 }));
+    this.mesh.name = 'props-far';
+    this.mesh.frustumCulled = false;                   // each instance is culled on its own (perObjectFrustumCulled)
+    this.mesh.castShadow = false; this.mesh.receiveShadow = true;
+    this.mesh.sortObjects = false;
+    group.add(this.mesh);
+  }
+  /** the asset's geometry in the batch, made the first time (-1: nothing to draw) */
+  geometry(t: InstancedTemplate): number {
+    const known = this.ids.get(t);
+    if (known !== undefined) return known;
+    const holder = new THREE.Group();
+    for (const p of t.lo.length ? t.lo : t.hi) {
+      const m = new THREE.Mesh(p.geometry, Array.isArray(p.material) ? p.material[0] : p.material);
+      m.matrixAutoUpdate = false; m.matrix.copy(p.matrix);
+      holder.add(m);
+    }
+    const far = farCopy(holder);
+    let id = -1;
+    if (far) {
+      const g = far.geometry;
+      if (!g.index) g.setIndex([...Array(g.getAttribute('position').count).keys()]);
+      const nv = g.getAttribute('position').count, ni = g.index!.count;
+      if (this.verts + nv > this.maxVerts || this.indices + ni > this.maxIndices) {
+        this.maxVerts = Math.max(this.maxVerts * 2, this.verts + nv); this.maxIndices = Math.max(this.maxIndices * 2, this.indices + ni);
+        this.mesh.setGeometrySize(this.maxVerts, this.maxIndices);
+      }
+      id = this.mesh.addGeometry(g);
+      this.verts += nv; this.indices += ni;
+      (far.material as THREE.Material).dispose();
+    }
+    this.ids.set(t, id);
+    return id;
+  }
+  /** an instance for a slot, placed at its matrix and shown */
+  show(s: Slot, geometry: number, matrix: THREE.Matrix4) {
+    if (s.far < 0) {
+      if (this.free.length) { s.far = this.free.pop()!; this.mesh.setGeometryIdAt(s.far, geometry); }
+      else {
+        if (this.instances >= this.mesh.maxInstanceCount) this.mesh.setInstanceCount(this.mesh.maxInstanceCount * 2);
+        s.far = this.mesh.addInstance(geometry); this.instances++;
+      }
+    }
+    this.mesh.setMatrixAt(s.far, matrix);
+    this.mesh.setVisibleAt(s.far, true);
+  }
+  hide(s: Slot) {
+    if (s.far < 0) return;
+    this.mesh.setVisibleAt(s.far, false);
+    this.free.push(s.far);
+    s.far = -1;
+  }
+}
+let farBatch: FarBatch | null = null;
 
 class Cell {
   slots: Slot[] = [];
@@ -83,9 +156,14 @@ class Cell {
       const d = Math.hypot(p[12] - eye.x, p[14] - eye.z);
       if (d > Math.max(CULL_MIN, s.cullR * propCull.value)) continue;
       s.lod = d < Math.max(10, LOD_FAR * propCull.value) ? 0 : 1;   // phones: the light copy from closer by
-      s.index = counts[s.lod]++;
+      if (s.lod === 1 && farBatch && propCull.value < 1) {
+        const id = farBatch.geometry(this.t);
+        if (id >= 0) { s.lod = 2; this.writeFar(s, id); continue; }
+      }
+      s.index = counts[s.lod as 0 | 1]++;
       this.write(s);
     }
+    for (const s of this.slots) if (s.lod !== 2 && s.far >= 0) farBatch?.hide(s);
     this.meshes.forEach((level, lod) => level.forEach((m) => {
       m.count = counts[lod];
       m.instanceMatrix.needsUpdate = true;
@@ -102,10 +180,17 @@ class Cell {
       let same = true;
       for (let i = 0; i < 16; i++) if (e[i] !== s.seen[i]) { same = false; break; }
       if (same) continue;
+      if (s.lod === 2) { this.writeFar(s, farBatch!.geometry(this.t)); continue; }
       this.write(s);
       moved = true;
     }
     if (moved) this.meshes.forEach((level) => level.forEach((m) => { m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere(); }));
+  }
+
+  /** the whole asset at the slot's place, one instance of the far batch */
+  private writeFar(s: Slot, id: number) {
+    s.seen.set(s.proxy.matrixWorld.elements);
+    farBatch!.show(s, id, s.proxy.matrixWorld);
   }
 
   private write(s: Slot) {
@@ -131,7 +216,7 @@ export class PropInstances {
   private pending: { proxy: THREE.Object3D; t: InstancedTemplate; key: string; cullR?: number }[] = [];
   private clock = 0;
 
-  constructor() { this.group.name = 'prop-instances'; }
+  constructor() { this.group.name = 'prop-instances'; if (typeof document !== 'undefined') farBatch = new FarBatch(this.group); }
 
   /** a proxy for one copy of an asset: place it, rotate it, hide it like any object; its meshes are instances */
   proxy(asset: string, t: InstancedTemplate): THREE.Object3D {
@@ -157,7 +242,7 @@ export class PropInstances {
       const key = `${q.key}|${cx}|${cz}`;
       let cell = this.cells.get(key);
       if (!cell) { cell = new Cell(q.t, this.group, cx, cz); this.cells.set(key, cell); }
-      cell.add({ proxy: q.proxy, seen: new Float32Array(16), lod: -1, index: 0, cullR: (q.proxy.userData.cullR as number | undefined) ?? 400 });
+      cell.add({ proxy: q.proxy, seen: new Float32Array(16), lod: -1, index: 0, cullR: (q.proxy.userData.cullR as number | undefined) ?? 400, far: -1 });
     }
     this.pending = left;
   }
