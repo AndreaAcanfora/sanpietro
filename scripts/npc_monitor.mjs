@@ -56,6 +56,9 @@ async function openGame(url) {
   for (const [k, v] of Object.entries({ nointro: '', sync: 'off', shadows: '0', lite: '', quality: 'low', dev: '', time: '11' })) u.searchParams.set(k, v);
   await page.goto(u.href);
   await page.waitForFunction(() => window.__game?.companions?.length === 4, null, { timeout: 300_000, polling: 500 });
+  // brains wait for the foot graph before walking anywhere: recording or
+  // fast-forwarding before it arrives measures the loading, not the NPCs
+  await page.waitForFunction(() => !window.__game.npcNavReady || window.__game.npcNavReady(), null, { timeout: 180_000, polling: 500 }).catch(() => {});
   return { browser, page };
 }
 
@@ -70,8 +73,9 @@ function stamp(rows, t0) {
  * dt=0.1 in a tight loop (real colliders + real road graph, no rendering), so
  * 10 game-minutes take seconds even on software WebGL, where a rendered frame
  * can take seconds and the town would barely move. Samples every 2 game-seconds.
- * The bar-outing timer of npc.ts updateBarOutings is replicated here (75 s to
- * the first outing, then every 170 s, venues in turn, first two strollers).
+ * Bar outings run through the game's own updateBarOutings (exposed on
+ * __game), so the simulation measures the real venue/pair rota, not a copy
+ * of it that can drift (the copy crashed on venues without a corridor).
  */
 const FAST_FORWARD = `(async ([seconds, barState]) => {
   const g = window.__game, dt = 0.1, out = [];
@@ -85,22 +89,9 @@ const FAST_FORWARD = `(async ([seconds, barState]) => {
     barSeat: b.barSeat, barPartner: b.barPartner || null,
     target: b.target ? { x: +b.target.x.toFixed(1), z: +b.target.z.toFixed(1) } : null,
     wp: b.wp, pause: +(b.pause || 0).toFixed(1), pathLen: b.path?.length ?? 0, stuckStage: b.stuckStage }; });
-  const bars = ${JSON.stringify(BARS)};
-  let { timer, turn } = barState;
   const steps = Math.round(seconds / dt);
   for (let i = 0; i < steps; i++) {
-    if (barState.enabled && !g.companions.some((c) => c.brain.mode === 'bar')) {
-      timer -= dt;
-      if (timer <= 0) {
-        timer = 170;
-        const free = g.companions.filter((c) => !c.brain.dead && c.brain.mode === 'wander' && !c.brain.vehicle);
-        if (free.length >= 2) {
-          const v = bars[turn++ % bars.length];
-          free[0].brain.startBar(v, 0, free[1].persona.id);
-          free[1].brain.startBar(v, 1, free[0].persona.id);
-        }
-      }
-    }
+    if (barState.enabled && g.updateBarOutings) g.updateBarOutings(g.companions, dt, true);
     for (const c of g.companions) {
       const peers = g.companions.filter((x) => x !== c && !x.brain.dead && !x.brain.seated && x.brain.alt < 2)
         .map((x) => ({ id: x.persona.id, x: x.brain.x, z: x.brain.z, heading: x.brain.heading, speed: x.brain.speed }));
@@ -109,7 +100,7 @@ const FAST_FORWARD = `(async ([seconds, barState]) => {
     }
     if ((i + 1) % 20 === 0) out.push(snap());
   }
-  return { samples: out, barState: { ...barState, timer, turn } };
+  return { samples: out, barState };
 })`;
 
 async function simulate() {
@@ -118,7 +109,7 @@ async function simulate() {
   const out = opt('out', '/tmp/npc-sim');
   const { browser, page } = await openGame(url);
   console.log(`simulating ${minutes} game-minutes (fast-forward, sample every 2 s) -> ${out}.jsonl`);
-  const all = []; let barState = { enabled: true, timer: 75, turn: 0 };
+  const all = []; let barState = { enabled: true };
   writeFileSync(`${out}.jsonl`, ''); writeFileSync(`${out}-events.jsonl`, '');
   const prev = new Map();
   for (let done = 0; done < minutes * 60; done += 60) {
@@ -220,7 +211,7 @@ async function barProbe() {
     }, [venue]);
     let sat = false, done = false, elapsed = 0, last = null;
     while (!done && elapsed < timeoutS) {
-      const r = await page.evaluate(`(${FAST_FORWARD})(${JSON.stringify([10, { enabled: false, timer: 0, turn: 0 }])})`);
+      const r = await page.evaluate(`(${FAST_FORWARD})(${JSON.stringify([10, { enabled: false }])})`);
       elapsed += 10; clock += 10;
       r.samples.forEach((rows, k) => {
         const t = clock - 10 + (k + 1) * 2;

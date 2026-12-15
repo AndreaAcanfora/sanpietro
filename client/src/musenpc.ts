@@ -21,10 +21,17 @@ export const MUSE_PLACES: MusePlace[] = [
   { id: 'caletta', name: 'La Caletta', x: -975.4, z: 2563.8, aliases: ['caletta', 'la caletta'] },
   { id: 'guidi', name: 'Guidi', x: 2610.5, z: 4305.8, aliases: ['guidi'] },
 ];
-/** lungomare/piazza stroll, in order (game metres) */
+/** lungomare/piazza stroll, in order (game metres). The loop reaches about
+ * 100 m further than it used to (Andrea, from the online NPC tracks: 96% of
+ * their time within 150 m of the statue): north along the lungomare to
+ * 3450,-810, west to the Municipio at 3210,-655, south to the ferry side at
+ * 3435,-535. The new points sit on foot-graph nodes, so the router walks
+ * real streets to them, never across water or through blocks. */
 export const MUSE_WANDER: [number, number][] = [
-  [3404, -628], [3438, -665], [3442, -700], [3446, -730], [3438, -700],
-  [3418, -660], [3404, -628], [3350, -646], [3316, -650], [3350, -646], [3404, -628],
+  [3404, -628], [3438, -665], [3442, -700], [3446, -730], [3450, -810],
+  [3446, -730], [3438, -665], [3418, -660], [3404, -628], [3350, -646],
+  [3316, -650], [3210, -655], [3316, -650], [3350, -646], [3404, -628],
+  [3435, -535], [3404, -628],
 ];
 export const MUSE_ASSETS: Record<string, string> = {
   panchina: 'bench_lungomare', lampione: 'lamp_lungomare_double', albero: 'ficus_lungomare',
@@ -45,11 +52,11 @@ export interface NpcPersona { id: string; name: string; character: string; tint:
 export const NPC_PERSONAS: NpcPersona[] = [
   { id: 'lisanna', name: 'Lisanna', character: 'manager', tint: 0xffffff, route: MUSE_WANDER, start: 0, trait: 'la ragazza che sistema le cose in paese', hello: 'Ciao! Che bello vederti in giro.', lines: ['Se vedi qualcosa da sistemare, dimmelo pure.', 'Carloforte è più bella a piedi, secondo me.', 'Oggi il lungomare è perfetto.'] },
   { id: 'valeria', name: 'Valeria', character: 'bagnante', tint: 0xffd9c2, start: 2,
-    route: [[3438,-665],[3418,-660],[3404,-628],[3350,-646],[3316,-650],[3350,-646],[3404,-628],[3418,-660]], trait: 'sempre pronta per un tuffo al Giunco', hello: 'Ciao! Giornata da mare, eh?', lines: ['Io al Giunco ci andrei adesso.', 'Hai visto che acqua oggi?', 'Un gelato e poi si nuota, che dici?'] },
+    route: [[3438,-665],[3418,-660],[3404,-628],[3350,-646],[3316,-650],[3210,-655],[3316,-650],[3404,-628],[3435,-535],[3404,-628]], trait: 'sempre pronta per un tuffo al Giunco', hello: 'Ciao! Giornata da mare, eh?', lines: ['Io al Giunco ci andrei adesso.', 'Hai visto che acqua oggi?', 'Un gelato e poi si nuota, che dici?'] },
   { id: 'elena', name: 'Elena', character: 'escursionista', tint: 0xd7e8ff, start: 4,
-    route: [[3316,-650],[3350,-646],[3404,-628],[3438,-665],[3404,-628],[3350,-646]], trait: 'escursionista, conosce ogni sentiero', hello: 'Ciao, bella giornata per camminare.', lines: ['Dal faro di Capo Sandalo il tramonto è uno spettacolo.', 'Conosco una scorciatoia per Piazza Pegli.', 'Camminare fa bene, parola mia.'] },
-  { id: 'sara', name: 'Sara', character: 'meccanica', tint: 0xe2ffd7, start: 6,
-    route: [[3446,-730],[3442,-700],[3438,-665],[3418,-660],[3438,-665],[3442,-700]], trait: 'meccanica, aggiusta scooter e barche', hello: 'Ciao! Tutto a posto col mezzo?', lines: ['Se lo scooter fa un rumore strano, chiamami.', 'Le barche vanno ascoltate, come le persone.', 'Un giro in macchina sul lungomare ci sta sempre.'] },
+    route: [[3316,-650],[3350,-646],[3404,-628],[3438,-665],[3404,-628],[3276,-608],[3210,-655],[3316,-650],[3350,-646]], trait: 'escursionista, conosce ogni sentiero', hello: 'Ciao, bella giornata per camminare.', lines: ['Dal faro di Capo Sandalo il tramonto è uno spettacolo.', 'Conosco una scorciatoia per Piazza Pegli.', 'Camminare fa bene, parola mia.'] },
+  { id: 'sara', name: 'Sara', character: 'meccanica', tint: 0xe2ffd7, start: 3,
+    route: [[3446,-730],[3442,-700],[3438,-665],[3418,-660],[3438,-665],[3442,-700],[3450,-810],[3446,-730]], trait: 'meccanica, aggiusta scooter e barche', hello: 'Ciao! Tutto a posto col mezzo?', lines: ['Se lo scooter fa un rumore strano, chiamami.', 'Le barche vanno ascoltate, come le persone.', 'Un giro in macchina sul lungomare ci sta sempre.'] },
 ];
 /** transport the companions take now and then: a scooter or a car round the lungomare, then
  * parked where it started; a boat out of the harbour and back to its mooring. Boarding points
@@ -112,6 +119,52 @@ export function barViaPoint(bar: NpcBar, seat: number, corridor: number, idx: nu
 export function barApproach(bar: NpcBar, seat: number): { x: number; z: number } {
   const [cx, cz] = bar.chairs[seat], dx = cx - bar.table[0], dz = cz - bar.table[1], d = Math.hypot(dx, dz) || 1;
   return { x: cx + dx / d * 0.55, z: cz + dz / d * 0.55 };
+}
+/**
+ * Which venue and which pair go out next, as one rotating turn. The online
+ * tracks showed every session restarting at the first venue with the same
+ * first free pair (Cipollina, Valeria+Elena, 4 outings out of 4), because
+ * the turn lived in a module variable reset on every load. The turn is now
+ * seeded from the wall clock — one slot per outing interval — so a session
+ * starting at a different time starts at a different venue with a different
+ * pair, and npc.ts persists the next turn in localStorage so even a quick
+ * reload does not repeat the last outing. Venue cycles every 5 turns, pair
+ * every 6, so all 30 combinations come round before repeating.
+ */
+export const BAR_OUTING_EVERY_S = 170;
+export const BAR_PAIRS: [string, string][] = [
+  ['lisanna', 'valeria'], ['elena', 'sara'], ['lisanna', 'elena'],
+  ['valeria', 'sara'], ['lisanna', 'sara'], ['valeria', 'elena'],
+];
+export function barTurnSeed(nowMs: number): number {
+  return Math.floor(nowMs / (BAR_OUTING_EVERY_S * 1000));
+}
+export function barVenueForTurn(turn: number): NpcBar {
+  return NPC_BARS[((turn % NPC_BARS.length) + NPC_BARS.length) % NPC_BARS.length];
+}
+/** the pair whose turn it is, if both are free; otherwise the next pair in
+ * the rotation that is free, so a busy companion does not freeze the rota
+ * on the same two names. Null when fewer than two are free. */
+export function barPairForTurn(turn: number, freeIds: readonly string[]): [string, string] | null {
+  if (freeIds.length < 2) return null;
+  for (let k = 0; k < BAR_PAIRS.length; k++) {
+    const pair = BAR_PAIRS[(((turn + k) % BAR_PAIRS.length) + BAR_PAIRS.length) % BAR_PAIRS.length];
+    if (freeIds.includes(pair[0]) && freeIds.includes(pair[1])) return pair;
+  }
+  return [freeIds[0], freeIds[1]];
+}
+/** a bar outing that has not sat down within this long is given up: one
+ * stuck pair must never block every future outing (updateBarOutings waits
+ * while anybody is in bar mode). The longest honest walk is the widened
+ * stroll's far end to the far venue, about 250 m at bar pace. */
+export const BAR_GO_TIMEOUT_S = 180;
+/** boarding: still (net displacement under 2 m) this long means she is
+ * wedged — the Cipollina dehors exit in the online tracks — so she first
+ * detours to a clear stroll point, and gives the trip up if it happens
+ * again. The total cap scales with the walk she signed up for. */
+export const BOARD_STILL_TIMEOUT_S = 8;
+export function boardTimeoutS(boardDistM: number): number {
+  return Math.max(25, Math.min(210, boardDistM / 3.9 * 1.8 + 10));
 }
 /** braking like a player (car/physics.ts BRAKE_G): gentle slowing for bends and parking
  * stays under NPC_GENTLE_DECEL, but an emergency stop (somebody in the road ahead, or a
@@ -357,6 +410,10 @@ export class MuseBrain {
   private obstacleHold = false;   // braking/holding for somebody in the road, until they clear it
   tripPhase: 'board' | 'mount' | 'ride' | 'dismount' | null = null;
   private tripWp = 0; private tripT = 0; private trips = 0; private rideSpeed = 0;
+  /** boarding watchdog: total time walking to the vehicle, the stillness
+   * anchor/window, and whether the one clear-point detour was already spent */
+  private boardT = 0; private boardLimit = 25; private boardRetries = 0;
+  private boardAnchor = { x: 0, z: 0, t: 0 };
   /** planned ride points: car-graph points for scooter/car, water loop for the boat */
   private ridePath: { x: number; z: number }[] | null = null;
   /** metres along the ride path at each point (planned once, with the path) */
@@ -371,6 +428,8 @@ export class MuseBrain {
   /** bar outing in a pair (NPC_BARS): walk to the fixed chair, sit, stand, stroll again */
   bar: NpcBar | null = null; barSeat = 0; barPartner = '';
   barPhase: 'go' | 'settle' | 'sit' | 'stand' | null = null; barSeq = 0; private barT = 0; private barSitFor = 55;
+  /** seconds spent in the 'go' phase of this outing (BAR_GO_TIMEOUT_S) */
+  private barGoT = 0;
   /** still staging through the venue entry (barEntry) before the last leg to her chair */
   private barViaIdx = -1; private barCorridor = 0; private yieldT = 0; private barRescues = 0;
   /** reserved by a mission (#313): the owning player id ('local' offline), where she is
@@ -531,6 +590,7 @@ export class MuseBrain {
     this.endTrip(true); this.emote = null; this.fly = false; this.prey = '';
     this.bar = bar; this.barSeat = seat; this.barPartner = partner;
     this.barPhase = 'go'; this.barSitFor = sitFor; this.barSeq++; this.hop = 0; this.hopT = 0; this.mode = 'bar'; this.pause = 0; this.clearPath();
+    this.barGoT = 0;
     // stage through the entry unless she is already beside the table (then the entry
     // would drag her back out across the dehors for nothing)
     const ap = barApproach(bar, seat);
@@ -552,6 +612,9 @@ export class MuseBrain {
     this.vehicleX = trip.board[0]; this.vehicleZ = trip.board[1];
     this.vehicleHeading = Math.atan2(-(trip.loop[0][0] - trip.board[0]), -(trip.loop[0][1] - trip.board[1]));
     this.tripWp = 0; this.rideSpeed = 0; this.ridePath = null; this.rideCum = []; this.rideAlong = 0; this.vehicleSteer = 0; this.vehicleBrake = 0; this.vehicleDecel = 0; this.emergencyStop = false; this.obstacleHold = false; this.clearPath();
+    this.boardT = 0; this.boardRetries = 0;
+    this.boardLimit = boardTimeoutS(Math.hypot(this.x - trip.board[0], this.z - trip.board[1]));
+    this.boardAnchor = { x: this.x, z: this.z, t: 0 };
   }
   /** trip over (parked/moored, back on foot) or interrupted by a command: never left in the water */
   private endTrip(interrupted = false) {
@@ -842,7 +905,52 @@ export class MuseBrain {
     // boat round the harbour), then parked/moored and back on foot where they started
     if (this.mode === 'wander' && !this.fly) {
       this.nextTripIn -= dt;
-      if (this.nextTripIn <= 0) this.startTrip((['scooter', 'car', 'boat', 'helicopter'] as NpcVehicle[])[this.trips % 4]);
+      if (this.nextTripIn <= 0) {
+        const vehicle = (['scooter', 'car', 'boat', 'helicopter'] as NpcVehicle[])[this.trips % 4];
+        const board = NPC_TRIPS[vehicle].board;
+        // a ride she chose herself starts near its vehicle: the online tracks
+        // had 52 s boarding walks from the far end of the stroll. Too far:
+        // keep strolling and try again in a bit, when she is on that side of
+        // town. The helicopter pad is always far, so its tour is exempt; a
+        // commanded trip (startTrip via command) always goes.
+        if (vehicle !== 'helicopter' && Math.hypot(this.x - board[0], this.z - board[1]) > 65)
+          this.nextTripIn = 20;
+        else this.startTrip(vehicle);
+      }
+    }
+    // a bar outing that never arrives must not block the rota for ever
+    if (this.mode === 'bar' && this.barPhase === 'go') {
+      this.barGoT += dt;
+      if (this.barGoT > BAR_GO_TIMEOUT_S) {
+        this.bar = null; this.barPhase = null; this.mode = 'wander'; this.pause = 2; this.clearPath();
+      }
+    }
+    // boarding watchdog: a wedged walk to the vehicle (the Cipollina dehors
+    // exit, 14-16 s standing still in the online tracks) first detours to
+    // the nearest clear stroll point and tries again, then gives the trip
+    // up cleanly instead of standing there; the total cap catches a walk
+    // that is merely endless. Mounting itself is guarded below: she only
+    // gets on within reach of the vehicle, never teleported to it.
+    if (this.mode === 'trip' && this.tripPhase === 'board' && this.vehicle) {
+      this.boardT += dt;
+      if (Math.hypot(this.x - this.boardAnchor.x, this.z - this.boardAnchor.z) > 2)
+        this.boardAnchor = { x: this.x, z: this.z, t: 0 };
+      else this.boardAnchor.t += dt;
+      if (this.boardT > this.boardLimit) { this.endTrip(); this.pause = 4; }
+      else if (this.boardAnchor.t > BOARD_STILL_TIMEOUT_S && !this.detour) {
+        if (this.boardRetries >= 1) { this.endTrip(); this.pause = 4; }
+        else {
+          this.boardRetries++;
+          this.boardAnchor = { x: this.x, z: this.z, t: 0 };
+          let clear: [number, number] | null = null, clearD = Infinity;
+          for (const pt of this.route) {
+            const d = Math.hypot(pt[0] - this.x, pt[1] - this.z);
+            if (d > 8 && d < clearD) { clearD = d; clear = pt; }
+          }
+          if (clear) { this.detour = { x: clear[0], z: clear[1], t: 10 }; this.clearPath(); this.repathT = 0.3; }
+          else { this.endTrip(); this.pause = 4; }
+        }
+      }
     }
     // routine: while strolling she sometimes stops, looks around, waves or sits a moment
     if (this.mode === 'wander' && !this.emote && !this.fly) {
@@ -857,7 +965,10 @@ export class MuseBrain {
       const trip = NPC_TRIPS[this.vehicle];
       if (this.tripPhase === 'board') this.planRide(routeCar);   // parked aligned with the road it will leave on
       if (this.tripPhase === 'mount' || this.tripPhase === 'dismount') {
-        this.speed = 0; this.vehicleSteer = 0; this.x = this.vehicleX; this.z = this.vehicleZ;
+        this.speed = 0; this.vehicleSteer = 0;
+        // step onto/off the vehicle from beside it, never snap across a gap
+        const vd = Math.hypot(this.vehicleX - this.x, this.vehicleZ - this.z);
+        if (vd > 0.05) { const k = Math.min(1, 2.5 * dt / vd); this.x += (this.vehicleX - this.x) * k; this.z += (this.vehicleZ - this.z) * k; }
         if (this.tripPhase === 'mount' && this.planRide(routeCar) && this.ridePath && this.ridePath.length > 1) {
           // turn the parked vehicle onto its first stretch of road while she gets on,
           // so it pulls away forwards instead of sliding towards the first waypoint
@@ -946,7 +1057,7 @@ export class MuseBrain {
       }
       if (this.mode === 'bar') { this.barPhase = 'settle'; this.barT = 0.9; }
       if (this.mode === 'goto') this.mode = 'stop';
-      if (this.mode === 'trip') { this.tripPhase = 'mount'; this.tripT = 1.5; this.x = this.vehicleX; this.z = this.vehicleZ; this.heading = this.vehicleHeading; }
+      if (this.mode === 'trip') { this.tripPhase = 'mount'; this.tripT = 1.5; this.heading = this.vehicleHeading; }
       if (this.mode === 'hunt') this.face(aimAt?.x ?? tx, aimAt?.z ?? tz);
       return;
     }
@@ -1003,10 +1114,15 @@ export class MuseBrain {
       // at the last graph point and replanning the same route for ever
       if (this.path.length === 1 && Math.hypot(hx - this.x, hz - this.z) < 1.4 && Math.hypot(tx - hx, tz - hz) > 0.5) {
         if (this.mode === 'bar' || this.mode === 'goto' || this.mode === 'mission') { hx = tx; hz = tz; this.clearPath(); this.finalLeg = true; this.repathT = 3; }
-        else {
+        else if (this.mode === 'trip' && Math.hypot(tx - this.x, tz - this.z) > 3) {
+          // the graph ran out far from the vehicle (the 117 m board->mount
+          // jump in the online tracks): walk the last leg to it on foot,
+          // she only ever gets on within reach of it
+          hx = tx; hz = tz; this.clearPath(); this.finalLeg = true; this.repathT = 3;
+        } else {
           this.speed = 0; this.clearPath();
           if (this.mode === 'wander') { this.wp++; this.pause = 4; }
-          else if (this.mode === 'trip') { this.tripPhase = 'mount'; this.tripT = 1.5; }
+          else if (this.mode === 'trip') { this.tripPhase = 'mount'; this.tripT = 1.5; this.heading = this.vehicleHeading; }
           return;
         }
       }

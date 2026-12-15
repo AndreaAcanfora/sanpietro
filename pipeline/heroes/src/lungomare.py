@@ -308,12 +308,9 @@ props += railing_run(lm_point(_zn, -3.45), lm_point(_zn, _rk))           # ramp 
 print("railing runs (m):", [round(math.dist(a, b), 2) for a, b in [(lm_point(_zn, -3.45), lm_point(_zn, _rk)),
       (lm_point(_zn, _rk), lm_point(_zsq, _rk)), (lm_point(_zsq, _rk), lm_point(_zsq, STATUE_V))]])
 props += railing_run(lm_point(_zn, _rk), lm_point(_zsq, _rk))            # along the kerb
-# south side, towards the ferry apron: cast-iron posts with chains (IMG_4223)
-_pa0, _pa1 = lm_point(_zsq, _rk), lm_point(_zsq, STATUE_V)
-_n = max(1, round(math.dist(_pa0, _pa1) / 2.4))
-for k in range(_n + 1):
-    q = (_pa0[0] + (_pa1[0] - _pa0[0]) * k / _n, _pa0[1] + (_pa1[1] - _pa0[1]) * k / _n)
-    props.append({"asset": "bollard_quay", "x": round(q[0], 3), "z": round(q[1], 3), "yaw": 0.0, "chain_to_next": k < _n})
+# owner 2026-12-15: no posts-and-chain barrier on the south side towards
+# the ferry apron either (the bollard_quay row, IMG_4223) -- chain and
+# posts both go, like the row in front of the Stazione Marittima doors
 for p in props:   # the railings above were added after the props were raised: on the square they stand at FLOOR
     if p.get("asset") in ("railing_segment", "bollard_quay") and "dy" not in p:
         p["dy"] = round(rise(p["x"], p["z"]), 3)
