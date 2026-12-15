@@ -4,7 +4,7 @@
  * already wires (server, social, pad settings), so this module only decides which one is shown and
  * marks the body while the menu is open, which is how the HUD and the minimap step aside for it.
  */
-export const PAUSE_TABS = ['game', 'race', 'keys', 'pad', 'graphics', 'server'] as const;
+export const PAUSE_TABS = ['game', 'race', 'keys', 'pad', 'graphics', 'server', 'updates'] as const;
 export type PauseTab = (typeof PAUSE_TABS)[number];
 
 export function isPauseTab(value: string | null | undefined): value is PauseTab {
@@ -21,8 +21,9 @@ export function nextPauseTab(current: PauseTab, delta: number, visible: readonly
 export interface PauseMenu {
   show(tab: PauseTab): void;
   current(): PauseTab;
-  /** a tab that only exists sometimes (Gara, while a race is on): hidden, it is skipped by
-   *  the arrow keys, and hiding the tab being shown lands back on Partita */
+  /** a tab that only exists sometimes (Gara, while a race is on; Aggiornamenti, desktop
+   *  only): hidden, it is skipped by the arrow keys, and hiding the tab being shown
+   *  lands back on Partita */
   setVisible(tab: PauseTab, visible: boolean): void;
 }
 

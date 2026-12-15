@@ -36,7 +36,7 @@ export class BigMap {
       <div class="zoom"><button type="button" data-z="in" title="Avvicina">+</button><button type="button" data-z="out" title="Allontana">−</button><button type="button" data-z="me" title="Torna su di te">⌖</button></div>
       <div class="legend">${POIS.map((_, i) => `<button type="button" data-poi="${i}"><canvas width="44" height="44"></canvas><span><b></b><small></small></span></button>`).join('')}</div>
       <div class="scale"><i></i><span></span></div>
-      <div class="nav-hint">🧭 Tocca un punto per impostare la destinazione · trascina per spostare la mappa</div></div><div class="side"><p class="attr"></p></div>`;
+      <div class="nav-hint">🧭 Tocca un punto per impostare la destinazione · trascina per spostare la mappa</div></div><div class="side"></div>`;
     document.body.appendChild(this.el);
     this.panel = this.el.querySelector('.side')!;
     this.cv = this.el.querySelector('.area > canvas')!;
@@ -51,8 +51,6 @@ export class BigMap {
       drawPoi(c, p.icon, 22, 22, 18);
       b.addEventListener('click', () => this.goTo(p));
     });
-    // the imagery's sources, as their licences ask (the far image has Sentinel-2 around the orthophoto)
-    this.el.querySelector('.attr')!.textContent = tiles.world.attribution.filter((a) => /ortho|sentinel/i.test(a)).join(' · ') + ' · Strade del navigatore: © OpenStreetMap contributors (ODbL)';
     this.el.querySelector('.close')!.addEventListener('click', () => this.onClose?.());
     this.el.querySelectorAll<HTMLButtonElement>('.zoom button').forEach((b) => b.addEventListener('click', () => {
       const z = b.dataset.z;
