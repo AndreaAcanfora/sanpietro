@@ -20,7 +20,7 @@ import { characterById, characterThumb, characterUrl, loadTemplate } from './cha
 import { Account } from './account';
 import { askStartScreen, goStraightIn, httpBase, takeStartRequest } from './profile';
 import { StartScreen } from './start';
-import { formatDistance, initials, Minimap, OrthoTiles, playerColor } from './minimap';
+import { formatDistance, initials, Minimap, onlinePlayerCount, onlinePlayers, OrthoTiles, playerColor } from './minimap';
 import { inviteUrl, newRoomCode, roomFromSearch, ServerBar, showRoomCode, syncUrlForRoom, cleanRoomCode } from './rooms';
 import { EMOTE_DURATIONS, EMOTES, type EmoteId } from './anims';
 import { BigMap } from './bigmap';
@@ -649,35 +649,27 @@ async function main() {
     teleport(places[Number(b.dataset.i)]);
     closeMap();
   });
-  // the players online, in the map's side panel: who, how far, Raggiungi (teleport just behind them)
+  // the real players online, in the map's side panel: who, how far, Raggiungi (teleport just behind them).
+  // NPC companions are not players (#312): no rows here, no Raggiungi, and they never count as online.
   const renderPlayers = () => {
-    const list = sync ? [...sync.players.values()] : [];
-    const npcRows = (zombieRules.active ? [] : companions).map((c) => ({ id: `npc:${c.persona.id}`, name: c.persona.name,
-      x: c.brain.x, z: c.brain.z, h: c.brain.heading, hp: c.brain.hp, dead: c.brain.dead, npc: true }));
+    const list = onlinePlayers(sync ? [...sync.players.values()] : []);
     const dist = (p: (typeof list)[number]) => p.x === undefined || p.z === undefined ? Infinity
       : Math.hypot(p.x - player.pos.x, p.z - player.pos.z);
     list.sort((a, b) => dist(a) - dist(b));
     const server = roomChoice ? `🔒 Privato ${showRoomCode(roomChoice)}` : '🌍 Globale';
-    playersEl.innerHTML = `<h2>Giocatori online (${list.length + npcRows.length + (sync?.connected ? 1 : 0)})</h2><p class="srv">${server}${sync && !sync.connected ? ' · connessione…' : ''}</p>` +
+    playersEl.innerHTML = `<h2>Giocatori online (${onlinePlayerCount(list, !!sync?.connected)})</h2><p class="srv">${server}${sync && !sync.connected ? ' · connessione…' : ''}</p>` +
       (!sync ? '<p class="none">Multiplayer non attivo</p>'
-        : [...list, ...npcRows].map((p) => {
+        : list.map((p) => {
             const d = dist(p);
             const can = Number.isFinite(d) && !p.dead && !drive?.busy;
-            const npc = 'npc' in p && p.npc;
             return `<div class="prow"><span class="dot" style="background:${playerColor(p.id)}">${esc(initials(p.name))}</span>` +
-              `<span class="pname">${esc(p.name)}${'peace' in p && p.peace ? ' 🕊' : ''}${p.dead ? ' 💀' : ''}${npc ? ` ❤${Math.round(p.hp)}` : ''}</span>` +
+              `<span class="pname">${esc(p.name)}${p.peace ? ' 🕊' : ''}${p.dead ? ' 💀' : ''}</span>` +
               `<span class="pdist">${Number.isFinite(d) ? formatDistance(d) : '…'}</span>` +
-              `<button type="button" ${npc ? `data-npc="${esc(p.id.slice(4))}"` : `data-player="${esc(p.id)}"`} ${can ? '' : 'disabled'}>Raggiungi</button></div>`;
+              `<button type="button" data-player="${esc(p.id)}" ${can ? '' : 'disabled'}>Raggiungi</button></div>`;
           }).join(''));
   };
   playersEl.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest('button');
-    if (b?.dataset.npc) {
-      const c = companions.find((x) => x.persona.id === b.dataset.npc);
-      if (!c) return;
-      teleport({ name: c.persona.name, x: c.brain.x + Math.sin(c.brain.heading) * 3, z: c.brain.z + Math.cos(c.brain.heading) * 3, y: 0, yaw: c.brain.heading });
-      closeMap(); chat?.add(`Sei da ${c.persona.name}`); return;
-    }
     const p = b?.dataset.player ? sync?.players.get(b.dataset.player) : undefined;
     if (!p || p.x === undefined || p.z === undefined || p.dead) return;
     const h = p.h ?? 0;
@@ -2259,7 +2251,8 @@ async function main() {
       if (k !== lastPose) { lastPose = k; const wire = { ...p, ts: Math.round(performance.now()) }; sync.pose(wire); voice?.sendPose(wire); }
     }
     mapT += dt;
-    const onMap = [...(sync ? [...sync.players.values()] : []), ...(zombieRef?.active ? [] : companions).map((c) => ({ id: `npc:${c.persona.id}`, name: c.persona.name, x: c.brain.x, z: c.brain.z, h: c.brain.heading, dead: c.brain.dead }))];
+    // only real players on the maps (#312): NPC companions stay in the 3D world, off every player surface
+    const onMap = onlinePlayers(sync ? [...sync.players.values()] : []);
     if (mapT > 0.05) { mapT = 0; minimap?.draw(player.pos.x, player.pos.z, player.yaw, heading(), player.pos.y - terrain.heightAt(player.pos.x, player.pos.z), onMap, nav?.routePoints); }
     bigmap.setRoute(nav?.routePoints ?? null, nav?.destination ?? null);
     bigmap.update(player.pos.x, player.pos.z, heading(), onMap);
