@@ -45,6 +45,12 @@ describe('Muse NPC commands', () => {
     expect(parseMuseCommand('prendi lo scooter')).toEqual({ k: 'trip', vehicle: 'scooter' });
     expect(parseMuseCommand('fai un giro in macchina')).toEqual({ k: 'trip', vehicle: 'car' });
     expect(parseMuseCommand('prendi la barca')).toEqual({ k: 'trip', vehicle: 'boat' });
+    // redo the first flight mission (Andrea/admin only, enforced in main.ts)
+    expect(parseMuseCommand('rifai missione volo')).toEqual({ k: 'refly' });
+    expect(parseMuseCommand('rifai la missione')).toEqual({ k: 'refly' });
+    expect(parseMuseCommand('voglio rifare la missione di volo')).toEqual({ k: 'refly' });
+    expect(parseMuseCommand('riproponimi i cerchi')).toEqual({ k: 'refly' });
+    expect(parseMuseCommand('vola')).toEqual({ k: 'fly' });   // plain fly is still the NPC flying
   });
   it('wanders, follows and teleports', () => {
     const b = new MuseBrain(); const x0 = b.x;

@@ -26,8 +26,8 @@ describe('first flight mission (#270)', () => {
     const school = FLY_RINGS[at('le scuole elementari')];
     expect(school.x).toBeGreaterThan(3237); expect(school.x).toBeLessThan(3315);
     expect(school.z).toBeGreaterThan(-963); expect(school.z).toBeLessThan(-881);
-    // no jump is a leap in the void, and the longer loop (~1.43 km) still fits the
-    // 2 minutes from the first ring even at half the normal fly speed (40 m/s)
+    // no jump is a leap in the void, and the longer loop (~1.43 km) fits the
+    // 40 seconds from the first ring at the normal fly speed (40 m/s), barely
     let total = 0;
     for (let i = 1; i < FLY_RINGS.length; i++) {
       const d = Math.hypot(FLY_RINGS[i].x - FLY_RINGS[i - 1].x, FLY_RINGS[i].z - FLY_RINGS[i - 1].z);
@@ -35,7 +35,8 @@ describe('first flight mission (#270)', () => {
       total += d;
     }
     expect(total).toBeGreaterThan(1300);          // longer than the first 0.69 km loop
-    expect(total / 20).toBeLessThan(FLY_TIME);    // ~72 s at half speed, turns included in the margin
+    expect(FLY_TIME).toBe(40);
+    expect(total / 40).toBeLessThan(FLY_TIME);    // ~36 s of straight flight at full speed
     expect(FLY_RINGS.every((r) => r.alt >= 35)).toBe(true);   // clear of the roofs
   });
 

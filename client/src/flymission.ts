@@ -9,7 +9,7 @@ import { NPC_PERSONAS, type MuseCommand, type NpcPersona } from './musenpc';
  * the real fly command for their platform and offers Avvia / Più tardi. The route is
  * a panoramic loop statue → Piazza Pegli → the elementary school and the old walls →
  * the lungomare → statue (lengthened at the owner's request, 2026-12-15), one generous ring
- * at a time, 2 minutes from the first ring crossed (not from Avvia), an arrow+distance indicator, a chime and a green flash per
+ * at a time, 40 seconds from the first ring crossed (not from Avvia; owner, 2026-12-15), an arrow+distance indicator, a chime and a green flash per
  * ring. Timeout, cancel, death, teleport or leaving never mark it done and never
  * punish: it is simply offered again later, without spam (a stored cooldown).
  *
@@ -29,8 +29,8 @@ export interface FlyRing { x: number; z: number; alt: number; name: string }
  * school footprint at x 3237–3315, z −963…−881); the walls rings follow the Castello
  * edge west and north to Porta Leone, then the lungomare rings run south down Corso
  * Cavour back to the statue. About 1.43 km: at the normal fly speed (40 m/s, player.ts)
- * that is ~36 s of straight flight, ~72 s at half speed, so the 2 minutes from the
- * first ring stay comfortable for a beginner even with the longer route.
+ * that is ~36 s of straight flight, so the 40 seconds from the first ring (owner,
+ * 2026-12-15) are a real little challenge: full speed, clean lines, no dawdling.
  */
 export const FLY_RINGS: FlyRing[] = [
   { x: 3404.3, z: -631.5, alt: 38, name: 'la statua' },
@@ -48,7 +48,7 @@ export const FLY_RINGS: FlyRing[] = [
   { x: 3460, z: -730, alt: 40, name: 'il lungomare' },
   { x: 3404.3, z: -631.5, alt: 38, name: 'la statua' },
 ];
-export const FLY_TIME = 120;          // seconds from the first ring: comfortable for a beginner, not a speed trial
+export const FLY_TIME = 40;           // seconds from the first ring (owner, 2026-12-15): a challenge, full speed
 export const RING_RADIUS = 14;        // generous, for a first mission
 export const LATER_MS = 10 * 60_000;  // "Più tardi": not offered again for ten minutes, across sessions
 
@@ -159,6 +159,7 @@ type Phase = 'idle' | 'approach' | 'dialog' | 'flying' | 'timeout' | 'done';
 export class FlyMission {
   private phase: Phase = 'idle';
   private waitT = 0;
+  private replayArmed = false;    // Andrea/admin asked to redo it to check it: bypasses done+cooldown once
   private cooldownUntil = 0;      // in-memory: a busy companion, an aborted approach…
   private npc: LocalNpc | null = null;
   private spot: { x: number; z: number } | null = null;
@@ -213,7 +214,7 @@ export class FlyMission {
   get active() { return this.phase === 'flying' || this.phase === 'timeout'; }
   get dialogOpen() { return !this.panel.hidden; }
   get state() { return { phase: this.phase, next: this.next, rings: FLY_RINGS.length, timeLeft: Math.round(this.timeLeft),
-    npc: this.npc?.persona.name ?? null, done: flightDone(this.d.profileName()),
+    npc: this.npc?.persona.name ?? null, done: flightDone(this.d.profileName()), replayArmed: this.replayArmed,
     timerStarted: this.next > 0, ring: this.phase === 'flying' ? this.ringAt(this.next) : null }; }
 
   private ringAt(i: number): Vec3 {
@@ -250,11 +251,11 @@ export class FlyMission {
   }
 
   /** she walks in from in front-side, to the safe spot, and looks at the player */
-  private approach() {
+  private approach(): boolean {
     const p = this.d.player();
     const persona = pickCompanion(this.d.companions(), p);
     const spot = persona ? frontSpot(p, this.d.safeSpot) : null;
-    if (!persona || !spot) { this.cooldownUntil = Date.now() + 60_000; return; }
+    if (!persona || !spot) { this.cooldownUntil = Date.now() + 60_000; return false; }
     this.npc ??= this.d.makeNpc(persona);
     if (this.npc.persona.id !== persona.id) { this.d.scene.remove(this.npc.root); this.npc = this.d.makeNpc(persona); }
     const fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw), rx = Math.cos(p.yaw), rz = -Math.sin(p.yaw);
@@ -270,6 +271,22 @@ export class FlyMission {
     this.approachT = 0;
     this.approachRetries = 0;
     this.hideT = 0;
+    return true;
+  }
+
+  /** Andrea/admin only (main.ts checks): redo the mission to verify it, even though it is
+   *  already completed. The done flag is NOT cleared, so cancelling or saying "Più tardi"
+   *  never makes it come back on its own, and normal players are never re-offered it. */
+  replay(): boolean {
+    if (this.phase === 'flying') { this.start(); return true; }   // already at it: restart the rings
+    if (this.phase === 'approach') return true;                   // she is already coming to propose it
+    this.closePanel(false);
+    this.hideRing();
+    this.hud.hidden = true;
+    this.phase = 'idle';
+    this.waitT = 0;
+    this.replayArmed = true;   // the nearest companion approaches as soon as the player is free
+    return true;
   }
 
   private openPanel(html: string) {
@@ -289,16 +306,19 @@ export class FlyMission {
   private propose() {
     const name = this.npc!.persona.name;
     const cmd = flyCommand(this.d.touch, this.d.padConnected());
+    const again = flightDone(this.d.profileName());   // only reachable via replay() (admin check)
     this.phase = 'dialog';
     this.openPanel(
       `<h3>${name}</h3>` +
-      `<p>«Sei pronto a fare la tua <b>prima missione</b>? Vediamo se sai volare!»</p>` +
+      (again
+        ? `<p>«Vuoi <b>rifare la prima missione</b> per controllare che sia tutto a posto? Volentieri!»</p>`
+        : `<p>«Sei pronto a fare la tua <b>prima missione</b>? Vediamo se sai volare!»</p>`) +
       `<p>«Prova la modalità volo: premi <b>${cmd}</b>, ${flyControls(this.d.touch, this.d.padConnected())}. ` +
       `Poi passa dentro i <b>cerchi nel cielo</b>, uno alla volta: dalla statua a Piazza Pegli, poi sopra le scuole elementari e le mura, lungo il lungomare e ritorno alla statua. ` +
-      `Hai <b>2 minuti</b> dal primo cerchio attraversato, senza fretta: la freccia in alto ti dice dov'è il prossimo cerchio.»</p>` +
+      `Hai <b>40 secondi</b> dal primo cerchio attraversato, quindi vai veloce: la freccia in alto ti dice dov'è il prossimo cerchio.»</p>` +
       `<div class="row"><button data-fly="start">✈ Avvia</button>` +
       `<button data-fly="later" class="later">Più tardi</button></div>`);
-    this.d.say('Sei pronto a fare la tua prima missione? Vediamo se sai volare!', name);
+    this.d.say(again ? 'Rifacciamo la prima missione? Vediamo se sai ancora volare!' : 'Sei pronto a fare la tua prima missione? Vediamo se sai volare!', name);
   }
 
   /** Avvia / Riprova: the rings appear and the countdown runs */
@@ -460,12 +480,16 @@ export class FlyMission {
     if (this.flashT > 0 && (this.flashT -= dt) <= 0) this.flash.visible = false;
 
     if (this.phase === 'idle') {
-      if (!this.d.force && flightDone(this.d.profileName())) return;
+      const armed = this.replayArmed;   // admin replay: done flag and cooldown do not apply, once
+      if (!this.d.force && !armed && flightDone(this.d.profileName())) return;
       const now = Date.now();
-      if (!this.d.force && (now < this.cooldownUntil || now < flightNextAsk(this.d.profileName()))) return;
+      if (!this.d.force && !armed && (now < this.cooldownUntil || now < flightNextAsk(this.d.profileName()))) return;
       if (!this.d.free()) { this.waitT = 0; return; }
       this.waitT += dt;
-      if (this.waitT >= (this.d.force ? 1.5 : 12)) { this.waitT = 0; this.approach(); }
+      if (this.waitT >= (this.d.force || armed ? 1.5 : 12)) {
+        this.waitT = 0;
+        if (this.approach()) this.replayArmed = false;   // no companion free yet: stay armed, retry shortly
+      }
       return;
     }
 
@@ -505,7 +529,7 @@ export class FlyMission {
       this.abort('Ti sei teletrasportato: missione interrotta, la riproviamo più tardi.');
       return;
     }
-    if (!this.d.paused() && this.next > 0) this.timeLeft -= dt;   // the 2 minutes start at the first ring, not at Avvia
+    if (!this.d.paused() && this.next > 0) this.timeLeft -= dt;   // the 40 seconds start at the first ring, not at Avvia
     this.ring.rotation.z += dt * 0.6;
     const s = 1 + Math.sin(performance.now() / 300) * 0.03;
     this.ring.scale.setScalar(s);

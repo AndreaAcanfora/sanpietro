@@ -812,6 +812,15 @@ async function main() {
     const npc = npcById(npcId), npcName = npc.persona.name;
     // every companion can do everything: combat, objects, free messages
     if (cmd.k === 'remove' && mine && sync && !sync.admin) { chat?.add('Le rimozioni le faccio solo per Andrea e i collaboratori.', npcName); return; }
+    if (cmd.k === 'refly') {
+      // redo the first flight mission to check it: Andrea/admin only, and only on his own
+      // client (the mission is personal) — normal players are never re-offered it
+      if (!mine) return;
+      if (sync && !sync.admin && !devMode) { chat?.add('La prima missione si fa una volta sola: rifarla è solo per Andrea, per controllare che sia tutto a posto.', npcName); return; }
+      flyRef?.replay();
+      chat?.add('Va bene, te la ripropongo: chiudi la chat e la più vicina di noi arriva a proportela!', npcName);
+      return;
+    }
     if (cmd.k === 'hunt') {
       const selfTarget = cmd.target === '__self__';
       if (selfTarget && !commanderId) { if (mine) chat?.add('Non so chi sei online.', npcName); return; }
@@ -1333,9 +1342,12 @@ async function main() {
     // Gara, only while a race is on: the three HUD actions with their names written out
     const info = raceRef?.raceInfo ?? null;
     const flyInfo = flyRef?.active ? flyRef.state : null;
-    pauseMenu.setVisible('race', !!info || !!flyInfo);
+    const canRefly = devMode || !sync || !!sync.admin;   // Andrea/admin: redo the flight mission to check it
+    pauseMenu.setVisible('race', !!info || !!flyInfo || canRefly);
     const raceEl = document.getElementById('p-race');
-    const flyHtml = !flyInfo ? '' :
+    const flyHtml = !flyInfo ? (!canRefly ? '' :
+      `<h2>✈ Prima missione: il volo</h2><p class="gfx-note">Già completata: normalmente non viene riproposta. Da admin puoi rifarla per controllare che sia tutto a posto.</p>` +
+      `<div class="p-race-actions"><button type="button" data-fly-action="replay"><b>↻ Rifai la missione di volo</b><small>La compagna più vicina arriva a proportela, come la prima volta. Oppure scrivi in chat: «Lisanna rifai missione volo».</small></button></div>`) :
       `<h2>✈ Prima missione: il volo</h2><p class="gfx-note">Cerchio ${Math.min(flyInfo.next + 1, flyInfo.rings)}/${flyInfo.rings}, tempo rimanente ${Math.floor(flyInfo.timeLeft / 60)}:${String(flyInfo.timeLeft % 60).padStart(2, '0')}.</p>` +
       `<div class="p-race-actions"><button type="button" data-fly-action="cancel"><b>✕ Annulla la missione di volo</b><small>Nessun malus: ${flyInfo.npc ?? 'Lisanna'} te la ripropone più tardi.</small></button></div>`;
     if (raceEl) raceEl.innerHTML = flyHtml + (!info ? '' :
@@ -1378,7 +1390,8 @@ async function main() {
     if (!b || (!b.dataset.srv && !b.dataset.soc && !b.dataset.gfx && b.dataset.fps === undefined && b.dataset.time === undefined && !b.dataset.raceAction && !b.dataset.flyAction)) return;
     e.stopPropagation();
     if (b.dataset.flyAction) {
-      flyRef?.cancel();
+      if (b.dataset.flyAction === 'replay') flyRef?.replay();
+      else flyRef?.cancel();
       renderPause();
       pause.hidden = true;
       if (!touch) void lock().then((ok) => { if (!ok && entered) { pause.hidden = false; renderPause(); } });
