@@ -25,6 +25,9 @@ export const M2 = {
   sea: { x: 3798, z: -828, name: 'la diga, vicino all’eliporto' },
   seaDrop: { x: 3819, z: -814 },
   bar: { x: 3426, z: -699, name: 'il Bar Napoleone' },
+  /** the fence line west of the station (probed: colliders stop at x≈3317.7 here) and its gate */
+  gate: { x: 3317.7, z: -1087.4 },
+  officerInside: { x: 3323, z: -1087.4 },
 } as const;
 export const M2_LATER_MS = 10 * 60_000;
 
@@ -46,12 +49,12 @@ export function saveMission2NextAsk(name: string, at: number, s: Store = localSt
 }
 
 /**
- * While driving during this mission the big navigator card steps aside (Andrea: it covers
- * half the screen): minimap, ground pin and the objective pill stay. On foot the card
- * returns, and outside the mission driving keeps it as always.
+ * For the whole mission the big navigator card (with its "Cammina per me" box) steps
+ * aside, on foot and driving alike (Andrea): minimap, route, ground pin and the
+ * objective pill stay. Outside the mission it is unchanged.
  */
-export function mission2HidesNavPanel(active: boolean, driving: boolean): boolean {
-  return active && driving;
+export function mission2HidesNavPanel(active: boolean, _driving?: boolean): boolean {
+  return active;
 }
 
 /** driving quality over the whole mission: only the ending (and her memory) changes */
@@ -66,7 +69,7 @@ export interface Voice {
   intro: string[]; toScooter: string; mounted: string; toPegli: string; atPegli: string;
   picked: string; messages: string[]; atCarabinieri: string; swap: string;
   toSea: string; thrown: string; toBar: string; bar: string[];
-  fast: string; crash: string; fall: string; wrong: string; slow: string; open: string[];
+  fast: string; fastBefore: string; crash: string; fall: string; wrong: string; slow: string; open: string[];
   endPrudente: string; endSpericolata: string; endIncubo: string;
 }
 export const VOICES: Record<string, Voice> = {
@@ -90,6 +93,7 @@ export const VOICES: Record<string, Voice> = {
     bar: ['Siediti di fronte a me. Ordino io: due caffè e un bicchiere d’acqua per il trauma.',
       'Ricapitoliamo: pacco misterioso, messaggi strani, scambio dai Carabinieri, tuffo in mare. Se lo racconto in paese, mi ridono dietro per un mese.'],
     fast: 'Ehi! Piano! Se ci fermano per eccesso di velocità con QUESTO in grembo, la spiegazione la dai tu.',
+    fastBefore: 'Ehi! Piano! Il pacco non l’abbiamo ancora preso e già vuoi farci fermare per eccesso di velocità?',
     crash: 'Ahi! Tutto intero? Tu, io, il pacco? In quest’ordine di importanza… scherzo. Quasi.',
     fall: 'Ok, siamo caduti. Respira. Rialziamoci e ripartiamo, il pacco non è scappato. Io quasi.',
     wrong: 'Questa non è la strada. Lo so io che mi perdo in paese, figurati. Segui la freccia.',
@@ -120,6 +124,7 @@ export const VOICES: Record<string, Voice> = {
     bar: ['Siediti qui di fronte. Due caffè, e niente domande dal barista, spero.',
       'Sai cosa mi resta in testa? La faccia del carabiniere. Come se ci aspettasse. Come se sapesse già tutto.'],
     fast: 'Piano! Con questo vento in faccia sembro già una fuggitiva, non serve correre davvero!',
+    fastBefore: 'Piano! Il pacco è ancora sotto la panchina: se ci fermano adesso, lo ritira qualcun altro!',
     crash: 'Ahi! Stai bene? Il pacco? Io ho battuto il ginocchio, ma sopravvivo: sono una bagnante, siamo dure.',
     fall: 'Caduti. Bene. Rialzati piano, controlla il pacco, e ripartiamo come se niente fosse.',
     wrong: 'Di qua non si va ai Carabinieri, si va a fare il bagno. Gira, segui la freccia.',
@@ -150,6 +155,7 @@ export const VOICES: Record<string, Voice> = {
     bar: ['Siediti di fronte, ordino io. Due caffè.',
       'Ho ripercorso tutto mentalmente: panchina, messaggi, scambio, mare. Qualcuno ha preparato questa storia prima di noi.'],
     fast: 'Troppo veloce. In paese si va piano, soprattutto con un pacco sigillato in grembo.',
+    fastBefore: 'Troppo veloce. Il pacco non l’abbiamo ancora preso: arriviamoci interi, per favore.',
     crash: 'Fermati un attimo. Stai bene? Controlliamo il pacco e poi ripartiamo piano.',
     fall: 'Siamo a terra. Niente panico: rialziamoci, il pacco è qui, la strada è sempre quella.',
     wrong: 'Direzione sbagliata. La freccia indica di là: fidati, conosco Carloforte palmo a palmo.',
@@ -180,6 +186,7 @@ export const VOICES: Record<string, Voice> = {
     bar: ['Siediti di fronte. Due caffè, offro io: hai guidato tu, rischio tuo.',
       'La cosa strana è il peso. Il primo pacco era pieno, il secondo vuoto. Qualcuno ha voluto che sparisse la copia, non l’originale.'],
     fast: 'Ehi, piano! Lo scooter regge, il pacco regge, io un po’ meno!',
+    fastBefore: 'Ehi, piano! Lo scooter regge, io un po’ meno. E il pacco dobbiamo ancora prenderlo!',
     crash: 'Ahi! Fermo, controllo tutto: tu, io, pacco, scooter. In ordine di costo di riparazione.',
     fall: 'Caduti. Succede. Rialziamoci, raddrizzo lo specchietto e ripartiamo.',
     wrong: 'Di là non ci sono i Carabinieri, c’è il giro panoramico. Segui la freccia, dai.',
@@ -192,6 +199,19 @@ export const VOICES: Record<string, Voice> = {
   },
 };
 export const voiceOf = (id: string): Voice => VOICES[id] ?? VOICES.lisanna;
+/** the speeding line only mentions the package in her lap once it has been picked up */
+export const fastLine = (v: Voice, carrying: string): string => carrying === 'none' ? v.fastBefore : v.fast;
+/**
+ * A seat's hip point in the world, from the vehicle's centre and full attitude
+ * (euler pitch/yaw/roll as car/model.ts place(): rotation.set(pitch, yaw, -roll)).
+ * Gluing her by heading alone left her upright and offset in turns (Andrea's photo).
+ */
+export function seatWorld(centre: { x: number; y: number; z: number }, yaw: number, pitch: number, roll: number,
+  seat: readonly [number, number, number]): { x: number; y: number; z: number } {
+  const v = new THREE.Vector3(seat[0], seat[1], seat[2])
+    .applyEuler(new THREE.Euler(pitch, yaw, roll, 'YXZ'));
+  return { x: centre.x + v.x, y: centre.y + v.y, z: centre.z + v.z };
+}
 
 export type M2Phase = 'idle' | 'approach' | 'dialog' | 'toScooter' | 'toPegli' | 'toCarabinieri'
   | 'swap' | 'toSea' | 'throw' | 'toBar' | 'barSit' | 'done';
@@ -211,7 +231,8 @@ export interface M2Deps {
   safeSpot: (x: number, z: number) => { x: number; z: number } | null;
   collide?: (x: number, z: number, px: number, pz: number) => [number, number];
   player: () => { x: number; y: number; z: number; yaw: number; fly: boolean; dead: boolean;
-    driving: boolean; seated?: boolean; kind: string; speed: number; carX: number; carZ: number; carYaw: number };
+    driving: boolean; seated?: boolean; kind: string; speed: number; carX: number; carY: number; carZ: number; carYaw: number;
+    carPitch: number; carRoll: number; carSeat: [number, number, number] | null };
   free: () => boolean;
   firstDone: () => boolean;
   /** the four real companions, as they are in the world right now */
@@ -226,6 +247,8 @@ export interface M2Deps {
   say: (msg: string, npcName: string) => void;
   navigate: (x: number, z: number, name: string) => void;
   clearNav?: () => void;
+  /** open a gap in the fence colliders at the station gate */
+  carveGate?: (x: number, z: number, r: number) => void;
   sitAt: (x: number, z: number, heading: number) => void;
   touch: boolean;
   force?: boolean;
@@ -293,6 +316,24 @@ export function makeCap(): THREE.Group {
   const peak = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.015, 20, 1, false, -0.9, 1.8),
     new THREE.MeshStandardMaterial({ color: 0x0c0c10, roughness: 0.35 }));
   peak.position.set(0, -0.01, -0.1); peak.rotation.y = Math.PI; g.add(peak);
+  return g;
+}
+/** the station fence gate: two posts and a mesh panel, swung open */
+export function makeGate(): THREE.Group {
+  const g = new THREE.Group(); g.name = 'm2-gate';
+  const iron = new THREE.MeshStandardMaterial({ color: 0x4a5058, roughness: 0.45, metalness: 0.6 });
+  for (const dz of [-1.1, 1.1]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.9, 10), iron);
+    post.position.set(0, 0.95, dz); post.castShadow = true; g.add(post);
+  }
+  const panel = new THREE.Group(); panel.position.set(0, 0, -1.1); panel.rotation.y = -1.9;   // swung open, inside
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.05, 2.2), iron);
+  frame.position.set(0, 1.75, 1.1); panel.add(frame);
+  const frame2 = frame.clone(); frame2.position.y = 0.25; panel.add(frame2);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.5),
+    new THREE.MeshStandardMaterial({ color: 0x9aa4ae, transparent: true, opacity: 0.35, side: THREE.DoubleSide, roughness: 0.4, metalness: 0.5 }));
+  mesh.rotation.y = Math.PI / 2; mesh.position.set(0, 1.0, 1.1); panel.add(mesh);
+  g.add(panel);
   return g;
 }
 /** the finale café set, matching the Napoleone dehors furniture */
@@ -377,6 +418,9 @@ export class Mission2 {
   /** dev/screenshot time scale: substeps keep brain dt caps honest on slow headless frames */
   timeScale = 1;
   private pegliSaid = false;
+  private officerWalk: { x: number; z: number; then?: () => void }[] = [];
+  private officerCarrying: 'none' | 'evidence' | 'copy' = 'none';
+  private gateOpened = false;
 
   constructor(private d: M2Deps) {
     this.pkg.visible = this.pkgCopy.visible = false;
@@ -392,6 +436,7 @@ export class Mission2 {
     this.hud = document.createElement('div');
     this.hud.id = 'm2-hud'; this.hud.className = 'fly-hud'; this.hud.hidden = true;
     document.body.appendChild(this.hud);
+    this.hud.addEventListener('click', () => this.interact());   // touch: tap the objective pill
     addEventListener('keydown', (e) => {
       if (this.phase === 'idle' || this.phase === 'done') return;
       if (e.code === 'KeyE') this.interact();
@@ -410,7 +455,7 @@ export class Mission2 {
       npcSitting: !!this.npc?.brain.sitting, npcBarPhase: this.npc?.brain.barPhase ?? null, granted: this.granted,
       npcDist: this.npc ? Math.round(Math.hypot(this.npc.brain.x - this.d.player().x, this.npc.brain.z - this.d.player().z)) : null,
       officerPos: this.officer ? { x: this.officer.brain.x, z: this.officer.brain.z } : null,
-      playerSeatedAtBar: this.playerSeatedAtBar };
+      playerSeatedAtBar: this.playerSeatedAtBar, rideSeat: this.npc?.brain.rideSeat ?? null };
   }
   /** admin replay, like the flight mission */
   replay() { this.replayArmed = true; this.waitT = 0; return true; }
@@ -457,14 +502,22 @@ export class Mission2 {
     const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.22, 0.07, 16),
       new THREE.MeshStandardMaterial({ color: 0xf2f2f2, roughness: 0.5 }));
     belt.position.y = 1.02; this.officer.root.add(belt);
-    const spot = { x: M2.carabinieri.x - 1.8, z: M2.carabinieri.z + 6.2 };   // road side, by the sign, outside the fence
-    this.officer.brain.x = spot.x; this.officer.brain.z = spot.z;
+    // he waits inside the fence; the gate in it stands open (visual + collider gap)
+    this.officer.brain.x = M2.officerInside.x; this.officer.brain.z = M2.officerInside.z;
     this.officer.brain.mode = 'stop'; this.officer.brain.heading = Math.PI / 2;   // facing the road
+    if (!this.gateOpened) {
+      this.gateOpened = true;
+      const gate = makeGate();
+      gate.position.set(M2.gate.x, Math.max(this.d.heightAt(M2.gate.x, M2.gate.z), 0.5), M2.gate.z);
+      this.d.scene.add(gate);
+      this.d.carveGate?.(M2.gate.x, M2.gate.z, 1.5);
+    }
     this.officer.root.visible = true;
     return this.officer;
   }
   private voice() { return voiceOf(this.npc?.persona.id ?? 'lisanna'); }
-  private say(msg: string) { this.d.say(msg, this.npc?.persona.name ?? 'Lisanna'); }
+  private say(msg: string) { this.d.say(msg, this.npc?.persona.name ?? 'Lisanna'); this.npc?.say(msg); }
+  private officerSay(msg: string) { this.d.say(msg, 'Carabiniere'); this.officer?.say(msg); }
   private openPanel(html: string) {
     this.panel.innerHTML = html;
     if (this.panel.hidden) this.d.onDialogChange?.(true);
@@ -483,7 +536,7 @@ export class Mission2 {
     this.cupA.visible = this.cupB.visible = false;
     if (this.cafeSet) this.cafeSet.visible = false;
     this.carrying = 'none'; this.mounted = false; this.seq = []; this.throwAnim = null;
-    if (this.npc) this.npc.brain.scooterPassenger = false;
+    if (this.npc) { this.npc.brain.scooterPassenger = false; this.npc.brain.rideSeat = null; }
   }
   /** deferred/cancelled: she stays where she is and resumes her routine (#313) */
   private leave() { this.releaseNpc(); }
@@ -530,15 +583,44 @@ export class Mission2 {
   private swapSequence() {
     const v = this.voice();
     this.ensureOfficer();
-    this.d.say('Buongiorno. Cosa avete lì?', 'Carabiniere');
-    this.after(2.5, () => this.say('Un pacco trovato sotto una panchina a Piazza Pegli. Sigillato, non l’abbiamo aperto. Pensavamo… ai soldi del porto.'));
-    this.after(6, () => this.d.say('Questo non è quello che stavamo aspettando.', 'Carabiniere'));
-    this.after(8.5, () => {
-      this.carrying = 'copy';
-      this.pkg.visible = false;
-      this.d.say('Prendete questo. Buttatelo in mare vicino all’eliporto. Nessuno deve vederlo galleggiare.', 'Carabiniere');
-    });
-    this.after(12, () => { this.say(v.swap); this.say(v.toSea); this.setPhase('toSea'); });
+    const p = this.d.player();
+    const front = { x: p.x - 1.7, z: p.z };   // he comes out to the player, west of the gate
+    this.officerSay('Un momento, vengo io.');
+    this.officerWalk = [
+      { x: M2.gate.x, z: M2.gate.z },
+      { x: front.x, z: front.z, then: () => {
+        this.officerSay('Buongiorno. Cosa avete lì?');
+        this.after(2.5, () => this.say('Un pacco trovato sotto una panchina a Piazza Pegli. Sigillato, non l’abbiamo aperto. Pensavamo… ai soldi del porto.'));
+        this.after(6, () => {
+          this.officerSay('Datelo a me. Aspettate qui.');
+          this.carrying = 'none'; this.officerCarrying = 'evidence';   // he takes it, visibly
+          this.officerWalk = [
+            { x: M2.gate.x, z: M2.gate.z },
+            { x: M2.officerInside.x, z: M2.officerInside.z, then: () => {
+              this.officerCarrying = 'none'; this.pkg.visible = false;   // left inside
+              this.after(4, () => {
+                this.officerCarrying = 'copy'; this.pkgCopy.visible = true;   // back with the other one
+                const p2 = this.d.player();
+                this.officerWalk = [
+                  { x: M2.gate.x, z: M2.gate.z },
+                  { x: p2.x - 1.7, z: p2.z, then: () => {
+                    this.officerSay('Questo non è quello che stavamo aspettando.');
+                    this.after(2.5, () => {
+                      this.officerCarrying = 'none'; this.carrying = 'copy';   // handed over
+                      this.officerSay('Prendete questo. Buttatelo in mare vicino all’eliporto. Nessuno deve vederlo galleggiare.');
+                    });
+                    this.after(6, () => {
+                      this.officerWalk = [{ x: M2.gate.x, z: M2.gate.z }, { x: M2.officerInside.x, z: M2.officerInside.z }];
+                      this.say(v.swap); this.say(v.toSea); this.setPhase('toSea');
+                    });
+                  } },
+                ];
+              });
+            } },
+          ];
+        });
+      } },
+    ];
   }
   private barSequence() {
     const bar = NPC_BARS.find((b) => b.id === 'napoleone')!;
@@ -675,7 +757,7 @@ export class Mission2 {
     this.reactCool -= dt;
     if (p.driving && this.mounted) {
       const kmh = Math.abs(p.speed) * 3.6;
-      if (kmh > 55 && this.reactCool <= 0) { this.score.fast++; this.say(this.voice().fast); this.reactCool = 14; }
+      if (kmh > 55 && this.reactCool <= 0) { this.score.fast++; this.say(fastLine(this.voice(), this.carrying)); this.reactCool = 14; }
       if (this.prevSpeed - Math.abs(p.speed) > 6 && Math.abs(this.prevSpeed) > 7 && this.reactCool <= 0) {
         this.score.crashes++; this.say(this.voice().crash); this.reactCool = 10;
       }
@@ -703,7 +785,24 @@ export class Mission2 {
     const p = this.d.player();
     this.stageT += dt;
     for (const s of this.seq.filter((x) => this.stageT >= x.at)) { this.seq.splice(this.seq.indexOf(s), 1); s.fn(); }
-    if (this.officer?.root.visible) this.officer.update(dt, p.x, p.z, true);
+    if (this.officer?.root.visible) {
+      const b = this.officer.brain, target = this.officerWalk[0];
+      if (target) {
+        const dx = target.x - b.x, dz = target.z - b.z, d = Math.hypot(dx, dz);
+        b.mode = 'manual'; b.heading = Math.atan2(-dx, -dz); b.speed = 1.7;
+        if (d < 0.35) { this.officerWalk.shift(); b.speed = 0; target.then?.(); }
+        else { const step = Math.min(d, 1.7 * dt); b.x += dx / d * step; b.z += dz / d * step; }
+      } else b.speed = 0;
+      this.officer.update(dt, p.x, p.z, true);
+      // the package in his hands, in front of him
+      const held = this.officerCarrying === 'evidence' ? this.pkg : this.officerCarrying === 'copy' ? this.pkgCopy : null;
+      if (held) {
+        held.visible = true;
+        const fx = -Math.sin(b.heading), fz = -Math.cos(b.heading);
+        held.position.set(b.x + fx * 0.45, this.d.heightAt(b.x, b.z) + 1.05, b.z + fz * 0.45);
+        held.rotation.set(0, b.heading, 0);
+      }
+    }
     if (this.granted && this.npc && this.phase !== 'idle' && this.phase !== 'done') {
       this.renewT += dt;
       if (this.renewT > 25) { this.renewT = 0; void this.d.reserve(this.npc, this.spot ?? p); }
@@ -812,32 +911,45 @@ export class Mission2 {
     }
   }
 
-  /** she rides behind the player on the scooter, walks beside them on foot, remounts */
+  /**
+   * She rides with the player on whatever they drive: behind them on the scooter,
+   * in the front passenger seat of a car, glued to the seat with the vehicle's
+   * full attitude so she leans into turns. On foot she walks beside them.
+   */
   private companionRide(dt: number) {
     if (!this.npc) return;
     const p = this.d.player(), b = this.npc.brain;
-    if (this.phase === 'barSit') return;   // her bar brain seats her
-    if (p.driving && (p.kind === 'scooter' || p.kind === 'moto')) {
-      const near = Math.hypot(p.x - b.x, p.z - b.z) < 25;
-      if (!this.mounted && near && Math.abs(p.speed) < 8) {
-        this.mounted = true;
-        if (this.phase === 'toScooter') { this.say(this.voice().mounted); this.setPhase('toPegli'); }
+    if (this.phase === 'barSit') { b.rideSeat = null; b.scooterPassenger = false; return; }   // her bar brain seats her
+    if (p.driving) {
+      const bike = p.kind === 'scooter' || p.kind === 'moto';
+      const d = Math.hypot(p.carX - b.x, p.carZ - b.z);
+      if (!this.mounted) {
+        if (d > 45 && Math.abs(p.speed) < 8) { const sp = this.d.safeSpot(p.carX + 3, p.carZ + 2); if (sp) { b.x = sp.x; b.z = sp.z; } }
+        else if (d > 3.2 && Math.abs(p.speed) < 8) this.walkTo({ x: p.carX, z: p.carZ }, dt, 6.5);   // come and get in
+        if (Math.hypot(p.carX - b.x, p.carZ - b.z) < 3.2 && Math.abs(p.speed) < 8) {
+          this.mounted = true;
+          if (this.phase === 'toScooter') { this.say(this.voice().mounted); this.setPhase('toPegli'); }
+        }
       }
       if (this.mounted) {
-        const back = 0.58;
-        b.x = p.carX + Math.sin(p.carYaw) * back;
-        b.z = p.carZ + Math.cos(p.carYaw) * back;
-        b.heading = p.carYaw; b.speed = Math.abs(p.speed);
-        b.mode = 'manual'; b.scooterPassenger = true;   // glued here; brain passenger-follow would drift her off the saddle
+        const drv = p.carSeat ?? (bike ? [0, 0.92, 0.2] : [-0.375, 0.57, -0.05]) as [number, number, number];
+        // scooter: the saddle behind the rider; car: the front passenger seat (mirrored)
+        const seat: [number, number, number] = bike ? [0, drv[1], drv[2] + 0.58] : [-drv[0], drv[1], drv[2]];
+        const at = seatWorld({ x: p.carX, y: p.carY, z: p.carZ }, p.carYaw, p.carPitch, p.carRoll, seat);
+        b.x = at.x; b.z = at.z; b.heading = p.carYaw; b.speed = Math.abs(p.speed); b.mode = 'manual'; b.scooterPassenger = bike;
+        b.rideSeat = { ...at, heading: p.carYaw, pitch: p.carPitch, roll: p.carRoll,
+          clip: bike ? 'scooter_passenger' : 'car_sit_r' };
         return;
       }
+      b.rideSeat = null;
+      return;   // still getting in: walkTo above is bringing her to the vehicle
     }
-    if (this.mounted && !p.driving) {
-      this.mounted = false; b.scooterPassenger = false;
+    if (this.mounted) {
+      this.mounted = false; b.rideSeat = null; b.scooterPassenger = false;
       if (Math.abs(this.prevSpeed) > 6) { this.score.falls++; this.say(this.voice().fall); }
       b.x = p.x + 1.2; b.z = p.z + 0.6;
     }
-    b.scooterPassenger = false;
+    b.rideSeat = null; b.scooterPassenger = false;
     if (p.dead) return;
     // on foot: follow at her side, rescue-teleport if left far behind (never a hard fail)
     const d = Math.hypot(p.x - b.x, p.z - b.z);
@@ -876,7 +988,7 @@ export class Mission2 {
     }
     if (this.phase === 'barSit' && this.playerSeatedAtBar && this.npc?.brain.sitting) {
       this.playerSeatedAtBar = false;
-      this.after(2.5, () => this.complete());
+      this.after(5, () => this.complete());   // seated first, bubble readable, then the panel
     }
   }
   private hudText() {
@@ -886,11 +998,13 @@ export class Mission2 {
     if (!obj || (this.phase === 'barSit' && p.seated)) { this.hud.hidden = true; return; }
     const dist = Math.round(Math.hypot(obj.x - p.x, obj.z - p.z));
     const deg = Math.round(arrowDeg(p.yaw, p, obj));
-    // driving: the navigator card is gone, so the pill rises into its place
-    this.hud.classList.toggle('driving', p.driving);
+    // the navigator card is gone for the whole mission, so the pill sits in its place
+    this.hud.classList.add('driving');
     this.hud.hidden = false;
     this.hud.innerHTML = `🛵 ${obj.label} · <span class="fly-arrow" style="transform:rotate(${deg - 90}deg)">➤</span> ${dist} m` +
-      (this.carrying !== 'none' ? ' · 📦 <button id="m2-open" title="Apri il pacco (O)">Apri il pacco</button>' : '');
+      // desktop is pointer-locked (no clicking): the O key is the way, and says so;
+      // on touch the button itself is tapped
+      (this.carrying !== 'none' ? ` · 📦 <button id="m2-open">Apri il pacco${this.d.touch ? '' : ' (O)'}</button>` : '');
     this.hud.querySelector('#m2-open')?.addEventListener('click', () => this.tryOpen());
   }
 }

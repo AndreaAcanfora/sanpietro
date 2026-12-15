@@ -51,6 +51,36 @@ export class Colliders {
     this.groups.set(key, own);
   }
 
+  /**
+   * Open a gap in the obstacles around (x, z): segment parts within r of the point are
+   * cut away (a gate in a fence), the rest stays. Circles inside are dropped.
+   */
+  carve(x: number, z: number, r: number): void {
+    const seen = new Set<Shape>();
+    const near: Shape[] = [];
+    for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++)
+      for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++)
+        for (const s of this.grid.get(`${i},${j}`) ?? []) if (!seen.has(s)) { seen.add(s); near.push(s); }
+    for (const s of near) {
+      // detach from the grid (and its group, if any: the kept parts are reinserted loose)
+      for (const k of s.cells ?? []) { const l = this.grid.get(k); if (l) { const i = l.indexOf(s); if (i >= 0) l.splice(i, 1); } }
+      if (s.key) { const g = this.groups.get(s.key); if (g) { const i = g.indexOf(s); if (i >= 0) g.splice(i, 1); } }
+      this.count--;
+      if (isCircle(s)) { if (Math.hypot(s.x - x, s.z - z) > r + s.r) this.insert({ ...s, cells: undefined }); continue; }
+      const ex = s.x1 - s.x0, ez = s.z1 - s.z0, L2 = ex * ex + ez * ez || 1e-9;
+      const t0 = ((x - s.x0) * ex + (z - s.z0) * ez) / L2;
+      const d2 = Math.pow(s.x0 + ex * t0 - x, 2) + Math.pow(s.z0 + ez * t0 - z, 2);
+      if (d2 >= r * r) { this.insert({ ...s, cells: undefined }); continue; }
+      const half = Math.sqrt(r * r - d2) / Math.sqrt(L2);
+      const keep = (a: number, b: number) => {
+        if (b - a < 0.05) return;
+        this.insert({ x0: s.x0 + ex * a, z0: s.z0 + ez * a, x1: s.x0 + ex * b, z1: s.z0 + ez * b, top: s.top, bottom: s.bottom });
+      };
+      keep(0, Math.max(0, t0 - half));
+      keep(Math.min(1, t0 + half), 1);
+    }
+  }
+
   remove(key: string): void {
     const old = this.groups.get(key);
     if (!old) return;

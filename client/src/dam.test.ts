@@ -85,3 +85,12 @@ describe('dam / port decks', () => {
     expect(Math.hypot(HELIPAD.x - jx, HELIPAD.z - jz)).toBeLessThan(6);
   });
 });
+
+import { onDamRoad } from './dam';
+describe('dam road corridor (quay-edge walls must not cross it)', () => {
+  it('covers the access ramp where the invisible wall was', () => {
+    expect(onDamRoad(3561, -872)).toBe(true);
+    expect(onDamRoad(3795, -857)).toBe(true);    // the spur
+    expect(onDamRoad(3400, -700)).toBe(false);   // town quay keeps its edge wall
+  });
+});

@@ -11,7 +11,7 @@ import { rider, STEP, type CarPose, type Step } from './car/steal';
 import { passengerClip, passengerRoot, type RidePose } from './car/seats';
 import type { Fleet } from './car/fleet';
 import { Track, type CarAt } from './interp';
-import { bubbleLines, bubbleSeconds } from './chat';
+import { bubbleLines, bubbleScale, bubbleSeconds } from './chat';
 import { carShot, type CarShot } from './car/glass';
 import { cleanDamage, mergeDamage, shotDamage, zoneAt } from './car/damage';
 import { Knockdown } from './runover';
@@ -111,7 +111,7 @@ export class RemotePlayers {
     label.position.y = 2.05;
     root.add(label);
     const bar = new THREE.Sprite(new THREE.SpriteMaterial({ map: barTexture(), depthWrite: false }));
-    bar.scale.set(0.9, 0.09, 1);
+    bar.scale.set(0.55, 0.055, 1);
     bar.position.y = 1.83;
     root.add(bar);
     root.visible = false;            // until the first pose arrives
@@ -355,7 +355,7 @@ export class RemotePlayers {
     this.clearBubble(r);
     const sprite = bubbleSprite(text);
     const h = sprite.scale.y;
-    sprite.position.y = r.label.position.y + 0.42 + h / 2;
+    sprite.position.y = r.label.position.y + 0.30 + h / 2;
     r.root.add(sprite);
     r.bubble = { sprite, until: performance.now() + bubbleSeconds(text) * 1000, h };
   }
@@ -473,13 +473,17 @@ export class RemotePlayers {
       const seated = emote?.id === 3 || emote?.id === 5;
       r.label.position.y = seated ? 1.55 : 2.05;
       r.bar.position.y = seated ? 1.35 : 1.83;
+      const lk = bubbleScale(Math.hypot(r.cur.x - px, r.cur.z - pz));   // capped up close, like the bubble
+      r.label.scale.set(1.05 * lk, 0.26 * lk, 1);
+      r.bar.scale.set(0.55 * lk, 0.055 * lk, 1);
       if (r.bubble) {
         const left = r.bubble.until - now;
         if (left <= 0) this.clearBubble(r);
         else {
           // over the name, following them; gone from far away (it would be unreadable anyway)
-          r.bubble.sprite.position.y = r.label.position.y + 0.42 + r.bubble.h / 2;
-          r.bubble.sprite.visible = !r.dead && Math.hypot(r.cur.x - px, r.cur.z - pz) < 60;
+          const bd = Math.hypot(r.cur.x - px, r.cur.z - pz);
+          r.bubble.sprite.position.y = r.label.position.y + 0.30 + fitBubble(r.bubble.sprite, bd) / 2;
+          r.bubble.sprite.visible = !r.dead && bd < 60;
           r.bubble.sprite.material.opacity = Math.min(1, left / 600);
         }
       }
@@ -534,7 +538,7 @@ export function nameSprite(name: string): THREE.Sprite {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false }));
-  s.scale.set(1.4, 0.35, 1);
+  s.scale.set(1.05, 0.26, 1);   // capped: at 1.4 m wide close labels overlapped each other
   return s;
 }
 
@@ -544,11 +548,11 @@ export function healthBarSprite(): THREE.Sprite {
 }
 /** the speech bubble over a head: what they just wrote, white on dark, a little tail pointing
  *  down at them; sized to the text, at most four lines (the rest is in the chat history) */
-function bubbleSprite(text: string): THREE.Sprite {
-  const font = '500 34px system-ui, sans-serif', pad = 22, lineH = 44, tail = 18;
+export function bubbleSprite(text: string): THREE.Sprite {
+  const font = '600 40px system-ui, sans-serif', pad = 24, lineH = 50, tail = 18;
   const probe = document.createElement('canvas').getContext('2d')!;
   probe.font = font;
-  const lines = bubbleLines(text, 430, (s) => probe.measureText(s).width);
+  const lines = bubbleLines(text, 400, (s) => probe.measureText(s).width);
   const w = Math.ceil(Math.max(...lines.map((l) => probe.measureText(l).width))) + pad * 2;
   const h = lines.length * lineH + pad + tail;
   const c = document.createElement('canvas');
@@ -568,10 +572,22 @@ function bubbleSprite(text: string): THREE.Sprite {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, transparent: true }));
-  // about 2.2 m wide at most, the height in proportion: readable across a street, not a billboard
-  const scale = 2.2 / 474;
+  // about 1.9 m wide at most, the height in proportion: readable across a street, not a billboard.
+  // fitBubble then caps the apparent size when the speaker is close to whoever looks.
+  const scale = 1.9 / 448;
   s.scale.set(w * scale, h * scale, 1);
+  s.userData.base = { w: s.scale.x, h: s.scale.y };
   return s;
+}
+
+/** cap a bubble's apparent size for the viewer's distance; returns its height now,
+ *  so the caller can keep its tail just above the name label instead of over it */
+export function fitBubble(s: THREE.Sprite, dist: number): number {
+  const base = s.userData.base as { w: number; h: number } | undefined;
+  if (!base) return s.scale.y;
+  const k = bubbleScale(dist);
+  s.scale.set(base.w * k, base.h * k, 1);
+  return s.scale.y;
 }
 
 function barTexture(): THREE.CanvasTexture {

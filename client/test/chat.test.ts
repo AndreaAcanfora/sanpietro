@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { Chat, bubbleLines, bubbleSeconds, HISTORY_MAX } from '../src/chat';
+import { Chat, bubbleLines, bubbleScale, bubbleSeconds, HISTORY_MAX } from '../src/chat';
 
 // Chat builds its elements in the page: a page with just enough of it
 class FakeEl {
@@ -221,9 +221,16 @@ describe('the speech bubble text', () => {
     expect(lines[3].endsWith('…')).toBe(true);
     for (const l of lines) expect(measure(l)).toBeLessThanOrEqual(100);
   });
+  it('caps the apparent size up close, full size from afar', () => {
+    expect(bubbleScale(0)).toBe(0.8);
+    expect(bubbleScale(3)).toBe(0.8);
+    expect(bubbleScale(5)).toBeCloseTo(0.88);
+    expect(bubbleScale(8)).toBe(1);
+    expect(bubbleScale(30)).toBe(1);
+  });
   it('stays up longer for longer messages, within bounds', () => {
-    expect(bubbleSeconds('ciao')).toBe(4);
-    expect(bubbleSeconds('x'.repeat(60))).toBeGreaterThan(6);
-    expect(bubbleSeconds('x'.repeat(200))).toBe(9);
+    expect(bubbleSeconds('ciao')).toBe(6);
+    expect(bubbleSeconds('x'.repeat(60))).toBeGreaterThan(8);
+    expect(bubbleSeconds('x'.repeat(200))).toBe(11);
   });
 });

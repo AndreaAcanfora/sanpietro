@@ -399,8 +399,11 @@ export class MuseBrain {
    * while it is set she is glued to that seat and turns with the helicopter, instead of the
    * passenger follow below chasing the player and her altitude decaying until she falls out */
   heliSeat: { x: number; z: number; heading: number; pitch: number; roll: number; alt: number } | null = null;
-  /** mission 2: seated behind the player on their scooter (mission2.ts glues her there) */
+  /** mission 2: glued to a seat of the player's vehicle (mission2.ts sets it every frame):
+   * the seat's hip point in the world and the vehicle's full attitude, so she leans into
+   * turns with the scooter and sits properly in a car instead of staying upright beside it */
   scooterPassenger = false;
+  rideSeat: { x: number; y: number; z: number; heading: number; pitch: number; roll: number; clip: string } | null = null;
   /** front-wheel / handlebar angle now (rad, + left), for the model (npc.ts) */
   vehicleSteer = 0;
   /** brake pedal now, 0..1, and the deceleration it is making (m/s²): brake lights and
@@ -571,7 +574,7 @@ export class MuseBrain {
   releaseMission(owner: string): boolean {
     if (!owner || this.missionOwner !== owner) return false;
     this.missionOwner = ''; this.missionTarget = null; this.missionFailed = false;
-    this.scooterPassenger = false;
+    this.scooterPassenger = false; this.rideSeat = null;
     if (this.mode === 'mission' || this.mode === 'manual') { this.mode = 'wander'; this.pause = 1; this.clearPath(); }
     // seated at the mission's bar table (mission 2 finale): stand, then stroll
     else if (this.mode === 'bar' && this.bar && this.sitting) { this.barPartner = ''; this.barPhase = 'stand'; this.barT = 0.9; }

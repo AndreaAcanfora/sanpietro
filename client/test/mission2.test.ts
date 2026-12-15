@@ -61,8 +61,29 @@ describe('mission 2 driving rating', () => {
 describe('mission 2 navigator panel', () => {
   it('hidden only while driving during the mission', () => {
     expect(mission2HidesNavPanel(true, true)).toBe(true);    // mission, at the wheel: card gone
-    expect(mission2HidesNavPanel(true, false)).toBe(false);  // mission, on foot: card returns
+    expect(mission2HidesNavPanel(true, false)).toBe(true);   // mission, on foot: card gone too
     expect(mission2HidesNavPanel(false, true)).toBe(false);  // outside the mission: unchanged
     expect(mission2HidesNavPanel(false, false)).toBe(false);
+  });
+});
+
+describe('mission 2 passenger seat + speeding line', () => {
+  it('seatWorld leans the seat sideways in a turn, centred behind the rider', async () => {
+    const { seatWorld } = await import('../src/mission2');
+    const c = { x: 100, y: 2, z: 200 };
+    const flat = seatWorld(c, 0, 0, 0, [0, 0.92, 0.78]);
+    expect(flat.x).toBeCloseTo(100); expect(flat.y).toBeCloseTo(2.92); expect(flat.z).toBeCloseTo(200.78);
+    const lean = seatWorld(c, 0, 0, 0.6, [0, 0.92, 0.78]);   // rolled into a turn
+    expect(Math.abs(lean.x - 100)).toBeGreaterThan(0.4);      // the seat moves with the lean
+    expect(lean.y).toBeLessThan(flat.y);
+  });
+  it('speeding line mentions the package only after pickup, all companions', async () => {
+    const { fastLine, VOICES } = await import('../src/mission2');
+    for (const v of Object.values(VOICES)) {
+      expect(fastLine(v, 'none')).toBe(v.fastBefore);
+      expect(fastLine(v, 'none')).not.toMatch(/in grembo/);
+      expect(fastLine(v, 'evidence')).toBe(v.fast);
+      expect(fastLine(v, 'copy')).toBe(v.fast);
+    }
   });
 });
