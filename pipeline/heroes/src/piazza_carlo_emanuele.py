@@ -10,7 +10,12 @@ SRC = [{"photo": "survey:photos by the repository owner, Piazza Carlo Emanuele I
        {"photo": "ortho:Regione Sardegna, volo costa 2022", "note": "positions of trees, statue, gazebos, crossings, curb lines"},
        {"photo": "survey:screenshot marked by the repository owner, 2026-12-12",
         "note": "pavement edge south of Via Garibaldi aligned with the Bar Napoleone kerb across the mouth, "
-                "parallel to the spartitraffico, ficus row moved onto the aligned edge"}]
+                "parallel to the spartitraffico, ficus row moved onto the aligned edge"},
+       {"photo": "survey:screenshot by the repository owner, 2026-12-16 (issue #352); osm:Via Venti Settembre "
+                 "centreline (OpenStreetMap contributors, ODbL)",
+        "note": "the mouth of Via XX Settembre on the south-west side of the square: the ficus row, gravel bed, "
+                "kerb strip and granite cubes ran straight across it, so there was no road entrance; a 5.8 m "
+                "asphalt opening on the OSM centreline, flared at the carriageway, with a zebra crossing over it"}]
 
 
 # centre of the ficus row at ground level, measured on the orthophoto every 10-25 m (crowns corrected for
@@ -104,6 +109,51 @@ def square_without_street():
     return [(round(x, 2), round(z, 2)) for x, z in out.exterior.coords[:-1]]
 
 
+# The mouth of Via XX Settembre (owner, 2026-12-16, issue #352): the street meets the square on its
+# south-west side, but the walkway under the ficus row, its gravel bed and basalt edging, the granite
+# kerb strip and the row of granite cubes all ran straight across the mouth, and a ficus stood in it:
+# from the carriageway there was no road entrance at all, only pavement, trees and cubes. The other
+# mouths were checked the same way: Via Garibaldi and Via Porcile already have their trees out of the
+# carriageway, Via Vittorio Emanuele is cut out of the square above, Via Antonio Gramsci leaves north
+# of the ficus strip. Here the opening is cut on the OSM centreline of Via Venti Settembre (the nav
+# nodes (3393, -579.9) to (3407.7, -576.3), one-way west for cars), 5.8 m wide like the carriageway
+# between the house fronts, flared where it meets the waterfront road. Only what stood in the opening
+# goes: the ficus at z=-580.2 (2.35 m from the centreline) and the granite cube at z=-577.2 (on it);
+# their neighbours at 3.4 m stay and flank the entrance.
+XX_A, XX_B = (3393.0, -579.9), (3407.7, -576.3)     # OSM centreline nodes of the mouth
+_xxl = math.hypot(XX_B[0] - XX_A[0], XX_B[1] - XX_A[1])
+XX_U = ((XX_B[0] - XX_A[0]) / _xxl, (XX_B[1] - XX_A[1]) / _xxl)   # east, out of the street
+XX_W = 2.9                                          # half the opening
+
+
+def xx_point(t, d):
+    """t m east of XX_A along the centreline, d m to its left (north)"""
+    return (round(XX_A[0] + XX_U[0] * t - XX_U[1] * d, 2), round(XX_A[1] + XX_U[1] * t + XX_U[0] * d, 2))
+
+
+def xx_mouth():
+    """the opening: straight through the pavement, flared at the carriageway (t 11 is the kerb line)"""
+    from shapely.geometry import Polygon
+    return Polygon([xx_point(-9, XX_W), xx_point(11, XX_W), xx_point(19, XX_W + 0.9),
+                    xx_point(19, -XX_W - 0.9), xx_point(11, -XX_W), xx_point(-9, -XX_W)])
+
+
+def _cut_xx_mouth(srfs):
+    """the square's paving, walkway, beds and kerb strip stop at the opening; the asphalt carriageway
+    is cut too and relaid as one piece through the mouth, so nothing is drawn twice"""
+    mouth = xx_mouth()
+    out = []
+    for s_ in srfs:
+        from shapely.geometry import Polygon
+        P_ = Polygon(s_["polygon"]).buffer(0)
+        if not P_.intersects(mouth):
+            out.append(s_)
+            continue
+        for ring in simple_rings(P_.difference(mouth)):
+            out.append({**s_, "polygon": ring})
+    return out
+
+
 surfaces = [
     # square in front of the buildings (statue, café): porphyry cubetti laid in fan arcs (photo 4124)
     {"material": "cubetti_arc", "color": "#86776f", "polygon": square_without_street()},
@@ -152,6 +202,18 @@ surfaces.append({"material": "granite_slabs", "color": "#c9c7c2", "angle": 0, "p
 # dark kerb between the carriageway and the ferry forecourt (orthophoto)
 surfaces.append({"material": "basalt", "color": "#4f4c4a", "polygon": [(road_e(z) - 0.35, z) for z in range(-649, -544, 5)] +
                  [(road_e(z), z) for z in range(-545, -650, -5)]})
+# the Via XX Settembre opening itself: asphalt continuous with the carriageway, white edge lines
+# along the cut pavement, and the pedestrian crossing over the mouth just inside the kerb line
+surfaces = _cut_xx_mouth(surfaces)
+surfaces.append({"material": "asphalt", "color": "#77797a",
+                 "polygon": [(round(x, 2), round(z, 2)) for x, z in xx_mouth().exterior.coords[:-1]]})
+for d in (XX_W - 0.22, -XX_W + 0.07):
+    surfaces.append({"material": "zebra", "color": "#e9e8e2", "angle": round(math.degrees(math.atan2(XX_U[0], -XX_U[1])), 1),
+                     "polygon": [xx_point(-6, d), xx_point(11, d), xx_point(11, d + 0.15), xx_point(-6, d + 0.15)]})
+for k in range(5):                                  # zebra stripes across the mouth, elongated along the street
+    d = -XX_W + 0.35 + k * 1.1
+    surfaces.append({"material": "zebra", "color": "#e9e8e2", "angle": round(math.degrees(math.atan2(XX_U[0], -XX_U[1])), 1),
+                     "polygon": [xx_point(7.6, d), xx_point(10.6, d), xx_point(10.6, d + 0.55), xx_point(7.6, d + 0.55)]})
 # (the ferry boarding apron is in lungomare.py: streets.ferry_apron, from the owner's photos)
 # zebra crossings, measured on the orthophoto
 surfaces.append({"material": "zebra", "color": "#e9e8e2", "polygon": [(curb(-630.4), -630.4), (3427.0, -630.4), (3427.0, -624.6), (curb(-624.6), -624.6)]})
@@ -177,9 +239,10 @@ while z <= -564:
     # Bar Napoleone's four big ficus (z=-702..-684.6) move onto the Partenope big-tree row
     # line (z=13.4 in that model's frame, 6 m pitch) and are built by the Partenope model
     # in square beds, as is Via Garibaldi's mouth in sanpietrini south of the bar: the
-    # z=-678.8 tree stood in that carriageway (owner corrections 2026-12-12).
+    # z=-678.8 tree stood in that carriageway (owner corrections 2026-12-12). Nor the z=-580.2
+    # ficus in the mouth of Via XX Settembre (issue #352, see xx_mouth above).
     if all(abs(z - gone) > 0.1 for gone in (-707.8, -713.6, -719.4, -725.2,
-                                            -702.0, -696.2, -690.4, -684.6, -678.8)):
+                                            -702.0, -696.2, -690.4, -684.6, -678.8, -580.2)):
         trees.append({"x": round(curb(z) - 3.1, 2), "z": round(z, 2), "r": 4.2, "h": 6.8, "species": "ficus_microcarpa"})
     z += 5.8
 trees += [
@@ -203,7 +266,7 @@ for z in (-697, -679, -643, -607, -589, -571):
 # granite cubes along the curb (photos 9, 10)
 z = -703.0
 while z < -562:
-    if all(abs(z - lz) > 1.2 for lz in (-697, -679, -661, -643, -607, -589, -571)) and not (-636 < z < -625) and not (-677 < z < -663):
+    if all(abs(z - lz) > 1.2 for lz in (-697, -679, -661, -643, -607, -589, -571)) and not (-636 < z < -625) and not (-677 < z < -663) and not (-578 < z < -576.5):   # zebra gaps, and the Via XX Settembre mouth (#352)
         props.append({"asset": "granite_cube", "x": round(curb(z) - 0.35, 2), "z": round(z, 2), "yaw": 0.1})
     z += 3.4
 # four-arm lamps in the square (photos 10, 11, 14, 16)
