@@ -308,6 +308,17 @@ export class RaceMission {
       }
       case 'group': {
         this.group = cleanRallyView(m.rally);
+        // somebody left the started race (died, #331, or gave up): the server has taken them out of
+        // the group, so here they are ritirato/DNF and the rest of us race on
+        if (this.grouped && this.group) {
+          let retired = false;
+          for (const f of this.field)
+            if (f.done === undefined && !f.dnf && !this.group.members.some((x) => x.id === f.id)) {
+              f.dnf = true; retired = true;
+              this.tell(`🏁 <b>${esc(f.name)}</b> si è ritirato dalla gara (DNF)`, 6);
+            }
+          if (retired && !this.results.hidden) this.showResults();
+        }
         this.showLobby();
         break;
       }
@@ -347,7 +358,7 @@ export class RaceMission {
   }
   /** the server started our group: on the grid, the countdown to its start */
   private startGroup(race: Race, inSeconds: number, grid: number) {
-    this.hideGhost(); this.split.hidden = true; this.results.hidden = true;
+    this.hideGhost(); this.split.hidden = true; this.results.hidden = true; this.hud.hidden = true;
     this.race = race;
     this.best = loadGhost(race.id);
     const wasDialog = this.dialogOpen;
@@ -371,7 +382,7 @@ export class RaceMission {
     const me = this.d.net?.id() ?? '';
     const list = standings(this.field);
     this.results.innerHTML = `<b>🏁 ${raceName(this.race.id)}</b><ol>` + list.map((x) =>
-      `<li${x.id === me ? ' class="me"' : ''}>${esc(x.name)} · ${x.done !== undefined ? formatTime(x.done) : `checkpoint ${x.cp}`}</li>`).join('') +
+      `<li${x.id === me ? ' class="me"' : ''}>${esc(x.name)} · ${x.done !== undefined ? formatTime(x.done) : x.dnf ? 'ritirato (DNF)' : `checkpoint ${x.cp}`}</li>`).join('') +
       `</ol><button id="race-results-close">Chiudi</button>`;
     this.results.hidden = false;
     this.results.querySelector('#race-results-close')!.addEventListener('click', () => { this.results.hidden = true; });
@@ -380,11 +391,13 @@ export class RaceMission {
   private place(): string {
     if (!this.grouped || this.field.length < 2) return '';
     const me = this.d.net?.id() ?? '';
-    return `🏎️ <b>${standings(this.field).findIndex((x) => x.id === me) + 1}°</b>/${this.field.length} · `;
+    const still = standings(this.field).filter((x) => !x.dnf);   // the retired are out of the order (#331)
+    return `🏎️ <b>${still.findIndex((x) => x.id === me) + 1}°</b>/${still.length} · `;
   }
 
   /** a race picked: straight into a car at the start and the countdown, or told to take one there */
   start(id: string) {
+    this.hud.hidden = true;   // no leftover message (a cancelled race, #331) over the countdown
     this.race = RACES.find((r) => r.id === id) ?? RACES[2];
     this.best = loadGhost(this.race.id);
     this.closePanel();   // straight into the car, mouse locked again for driving
@@ -445,6 +458,7 @@ export class RaceMission {
       this.count -= dt;
       const n = Math.ceil(this.count);
       this.big.hidden = false;
+      this.big.className = '';
       this.big.textContent = this.count > 0 ? String(n) : 'VIA! 🏁';
       // a beep on 3, 2, 1, a higher one on VIA
       const say = this.count > 0 ? n : 0;
@@ -521,6 +535,37 @@ export class RaceMission {
   }
 
   /**
+   * The player died (#331): a race on is cancelled for them, at once and whatever the cause —
+   * going to the start, countdown or racing, alone or in a group (there they leave: ritirato/DNF
+   * for the others, who race on). Checkpoints, route, timer and standings are cleared and nothing
+   * is recorded: no time, no ghost, no leaderboard lap, so the run cannot be resumed after the
+   * free-play respawn, only started again from Paolino. A race already finished keeps its result.
+   * Returns whether a race was cancelled.
+   */
+  onDeath(): boolean {
+    const inLobby = !this.grouped && !!this.group && !this.group.started;
+    if (!this.active && !inLobby) return false;   // idle, or already arrived: nothing to cancel
+    const wasGrouped = this.grouped;
+    this.hideGhost(); this.split.hidden = true; this.results.hidden = true;
+    this.panel.hidden = true; this.lobby.hidden = true;
+    if (wasGrouped || inLobby) this.d.net?.rally({ op: 'leave' });
+    this.grouped = false; this.group = null; this.field = [];
+    this.phase = 'idle'; this.next = 0; this.time = 0; this.count = 0;
+    this.prevCar = null; this.wetT = 0; this.splitT = 0; this.bigT = 0;
+    this.rec = new GhostRecorder();   // the interrupted run is thrown away, never saved
+    this.hideTarget(); this.rings.visible = false; this.d.navOff();
+    this.big.hidden = false;
+    this.big.textContent = 'Gara annullata';
+    this.big.className = 'cancelled';   // smaller and higher: clear of the death card in the middle
+    setTimeout(() => { if (this.phase === 'idle') this.big.hidden = true; }, 4000);
+    this.say(wasGrouped
+      ? '💀 <b>Gara annullata</b>: sei morto in corsa, ritirato (DNF) per gli altri'
+      : '💀 <b>Gara annullata</b>: sei morto in corsa. Rinasci in gioco libero');
+    setTimeout(() => { if (this.phase === 'idle') this.hud.hidden = true; }, 12000);
+    return true;
+  }
+
+  /**
    * R or ⟲: the car back on the route, stopped, on the last checkpoint passed (the start before the first), facing the
    * next one. The clock runs on: the time lost is the price.
    */
@@ -588,6 +633,7 @@ export class RaceMission {
     if (record) saveGhost(this.race.id, this.rec.run(this.time));
     const best = loadBest(this.race.id);
     this.big.hidden = false;
+    this.big.className = '';
     this.big.textContent = `🏁 ${formatTime(this.time)}`;
     setTimeout(() => { this.big.hidden = true; }, 4000);
     this.say(`🏁 Arrivato a ${this.race.dest} in <b>${formatTime(this.time)}</b>` +

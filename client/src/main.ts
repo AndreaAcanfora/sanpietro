@@ -1231,6 +1231,9 @@ async function main() {
     },
   });
   flyRef = flyMission;
+  // dying cancels the race/mission on (#331): any cause passes through Gunplay.die once; the
+  // respawn is the normal free-play one, the interrupted run records nothing (mission.ts)
+  gunplay.onDeath = () => { race.onDeath(); flyMission.onDeath(); };
   // the second mission (mission2.ts): the sealed package of Piazza Pegli, personal like the first
   const mission2 = new Mission2({
     scene,

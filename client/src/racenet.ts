@@ -59,7 +59,7 @@ export function cleanBoards(b: unknown): Boards {
 }
 
 // ----------------------------------------------------------------------------------------------- group races
-export interface RallyMember { id: string; name: string; cp: number; t: number; done?: number }
+export interface RallyMember { id: string; name: string; cp: number; t: number; done?: number; /** left the started race (died, #331, or gave up): ritirato/DNF, the others race on */ dnf?: boolean }
 export interface Rally { id: string; race: string; host: string; hostName: string; members: RallyMember[]; opened: number; at?: number }
 /** a group as everybody sees it (the open ones, and one's own) */
 export interface RallyView { id: string; race: string; host: string; hostName: string; members: { id: string; name: string }[]; started: boolean }
@@ -183,10 +183,12 @@ export function cleanRallyView(v: unknown): RallyView | null {
   return { id: o.id.slice(0, 16), race: o.race, host: o.host.slice(0, 16), hostName: o.hostName.slice(0, 24), members, started: !!o.started };
 }
 
-/** a group's order: the finished first by time, then the others by checkpoints passed and when */
+/** a group's order: the finished first by time, then those still racing by checkpoints passed and when,
+ *  the retired (DNF, #331) last, by checkpoints reached */
 export function standings(members: RallyMember[]): RallyMember[] {
+  const rank = (m: RallyMember) => m.done !== undefined ? 0 : m.dnf ? 2 : 1;
   return [...members].sort((a, b) =>
-    (a.done !== undefined) !== (b.done !== undefined) ? (a.done !== undefined ? -1 : 1)
+    rank(a) !== rank(b) ? rank(a) - rank(b)
       : a.done !== undefined ? a.done - b.done!
         : b.cp - a.cp || a.t - b.t);
 }

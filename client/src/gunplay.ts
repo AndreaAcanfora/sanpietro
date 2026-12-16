@@ -393,7 +393,10 @@ export class Gunplay {
     this.d.player.frozen = true;
     this.ui.dead.hidden = false;
     this.ui.deadBy.textContent = runOver ? `Ti ha investito ${by}` : `Ti ha colpito ${by}`;
+    this.onDeath?.();   // every death, any cause, passes here once: a race on is cancelled (#331, main.ts)
   }
+  /** a hook for the game: we just died (shots, run over, explosion, zombie…), once per death */
+  onDeath?: () => void;
 
   /** born (again) at SPAWNS[i], a metre or two from the point so two players do not stand in each other */
   bornAt(i: number) {

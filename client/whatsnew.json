@@ -1,5 +1,6 @@
 {
   "notes": [
+    "Gare: se muori durante la corsa la gara è annullata — checkpoint, timer e classifica spariscono, nessun tempo viene salvato e rinasci in gioco libero, pronto a ricominciare da Paolino; in una gara di gruppo chi muore risulta ritirato (DNF) e gli altri continuano. Vale anche per la missione di volo",
     "Gare di Paolino: La Punta ora passa sulla strada principale (prima la linea blu ti mandava su una strada di servizio chiusa da un muro a secco, con un altro muro in mezzo alla carreggiata); e sulla strada del Giunco, subito dopo il bivio della SP103, accorciato il muro che sporgeva oltre la mezzeria — ora in macchina si passa comodi",
     "Fix scooter della seconda missione da tablet: ora è parcheggiato lungo il lungomare (non più col muso verso il mare) e il joystick si recupera se un tocco si perde, così non si va più dritti contro il muro e in acqua",
     "Riavvia la gara e la macchina torna nuova: niente più ammaccature, vetri rotti, fumo o fuoco rimasti dalla prova prima — anche se era esplosa, alla partenza è intera e guidabile",

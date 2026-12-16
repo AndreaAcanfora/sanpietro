@@ -404,6 +404,14 @@ export class FlyMission {
     this.releaseNpc();
   }
 
+  /** the player died (#331): the mission on is annullata, like a race — never completed, offered
+   *  again later; a mission already finished keeps its result. Returns whether one was cancelled. */
+  onDeath(): boolean {
+    if (this.phase !== 'flying' && this.phase !== 'approach' && this.phase !== 'dialog') return false;
+    this.abort('Missione annullata: sei morto. La riproviamo più tardi, senza fretta.');
+    return true;
+  }
+
   /** death, teleport, a vehicle, leaving: interrupted, never completed, offered again later */
   private abort(why: string) {
     this.closePanel(false);

@@ -445,6 +445,7 @@ body.touch #p-social .hint2, body.touch #p-social button[data-soc="peace"] { dis
 #npc-panel .race-car { padding: 8px 6px; background: rgba(255,255,255,.14); color: #fff; font-size: 14px; white-space: nowrap; }
 #npc-panel .race-car.on { background: #ffd23f; color: #1a1a1a; }
 #race-hud { position: fixed; left: 50%; top: 74px; transform: translateX(-50%); z-index: 26; padding: 8px 16px; border-radius: 999px; background: rgba(10,25,40,.85); color: #fff; font: 600 15px system-ui; white-space: nowrap; max-width: calc(100vw - 24px); overflow: hidden; text-overflow: ellipsis; }
+#race-big.cancelled { font-size: 44px; top: 22%; }
 #race-big { position: fixed; left: 50%; top: 34%; transform: translate(-50%,-50%); z-index: 28; color: #ffd23f; font: 900 92px system-ui; text-shadow: 0 4px 24px rgba(0,0,0,.6); pointer-events: none; }
 
 #race-split { position: fixed; left: 50%; top: 122px; transform: translateX(-50%); z-index: 26; padding: 4px 14px; border-radius: 999px; background: rgba(10,25,40,.85); font: 800 22px ui-monospace, monospace; pointer-events: none; }
