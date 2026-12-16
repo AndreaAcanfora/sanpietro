@@ -13,7 +13,7 @@ import type { Fleet } from './car/fleet';
 import { Track, type CarAt } from './interp';
 import { bubbleLines, bubbleScale, bubbleSeconds } from './chat';
 import { carShot, type CarShot } from './car/glass';
-import { cleanDamage, mergeDamage, shotDamage, zoneAt } from './car/damage';
+import { cleanDamage, mergeDamage, shotDamage, zoneAt, FRESH_DAMAGE_CODE } from './car/damage';
 import { Knockdown } from './runover';
 import { heliBodyQuat, heliSeatRoot, heliToWorld } from './helicopter';
 import { RemoteEngines, type EngineSource } from './positional';
@@ -217,6 +217,9 @@ export class RemotePlayers {
     const s = m.spec;
     c.spinF += (cp.v / s.wheel_radius) * dt; c.spinR += (cp.v / s.wheel_radius) * dt;
     m.place(c.cur.x, c.cur.y, c.cur.z, c.cur.yaw, at.pi, at.ro);
+    if (cp.dm === FRESH_DAMAGE_CODE && c.dm !== FRESH_DAMAGE_CODE) {   // race restart: their car back to new
+      c.dm = cp.dm; r.shotGlass = 0; m.repair();
+    }
     m.smashed = cp.br | r.shotGlass;
     if (cp.dm !== c.dm) {   // their damage, never less than what our shots already did here
       c.dm = cp.dm;

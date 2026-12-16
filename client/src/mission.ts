@@ -82,7 +82,7 @@ export interface MissionDeps {
   ghostModel?: () => THREE.Object3D | null;
   heightAt: (x: number, z: number) => number;
   /** put the driven car back at the start, facing the first checkpoint */
-  restartCar: (x: number, z: number, yaw: number) => boolean;
+  restartCar: (x: number, z: number, yaw: number, fresh?: boolean) => boolean;
   /** accepting the race puts you straight in a car at the start: Paolino's of the class picked (RACE_CARS) */
   startCar: (x: number, z: number, yaw: number, kind: string) => boolean;
   /** a race car picked in the panel: its model loaded now, so it is ready at the start */
@@ -503,7 +503,7 @@ export class RaceMission {
     if (this.grouped) { this.respawn(); return; }       // a group race does not start over: back on the route
     const cp = this.route[0];
     const yaw = Math.atan2(-(cp.x - RACE_START.x), -(cp.z - RACE_START.z));
-    if (!this.d.restartCar(RACE_START.x, RACE_START.z, yaw)) {
+    if (!this.d.restartCar(RACE_START.x, RACE_START.z, yaw, true)) {   // restart: the car back to new
       this.say('🏁 Prendi una macchina e fermati nel cerchio giallo alla statua');
       this.phase = 'toStart'; this.showTarget(RACE_START);
       return;

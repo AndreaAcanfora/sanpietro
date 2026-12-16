@@ -6,7 +6,7 @@ import { carClass, makeModel, STILL, type CarClass, type VehicleModel } from './
 import type { LeftCar, Side } from './steal';
 import { fetchJSON, worldUrl } from '../world';
 import { carShot, PANE_BIT, type CarShot } from './glass';
-import { cleanDamage, encodeDamage, mergeDamage, shotDamage, zoneAt } from './damage';
+import { cleanDamage, encodeDamage, mergeDamage, shotDamage, zoneAt, FRESH_DAMAGE_CODE } from './damage';
 
 /** a parked car (world/cars/parked.json: pipeline/survey_parking.py and the photographed ones) */
 export interface Parked { id: string; kind: string; colour: string; x: number; y: number; z: number; yaw: number }
@@ -235,9 +235,10 @@ export class Fleet {
     const cls = this.cls.get(c.kind);
     const mdl = model ?? old?.model ?? (cls ? makeModel(cls, c.colour, this.lamps) : undefined);
     if (!mdl) return;
+    if (m.dm === FRESH_DAMAGE_CODE) { mdl.repair(); m = { ...m, dm: undefined, glass: 0, broken: false }; }
     mdl.smashed = m.glass ?? (m.broken ? 1 : 0);   // shot panes stay broken even on a car never broken into
     // the damage left on it, never less than the model already carries (damage only accumulates)
-    const dm = mergeDamage(cleanDamage(m.dm), mdl.damage.hp < 100 || mdl.damage.stage ? mdl.damage : undefined);
+    const dm = m.dm === FRESH_DAMAGE_CODE ? undefined : mergeDamage(cleanDamage(m.dm), mdl.damage.hp < 100 || mdl.damage.stage ? mdl.damage : undefined);
     if (dm) { mdl.setDamage(dm); m = { ...m, dm: encodeDamage(dm) }; }
     mdl.look({ ...STILL });
     this.placeLoose(mdl, m);

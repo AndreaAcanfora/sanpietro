@@ -119,7 +119,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { applyOp, emptyEdits, invalid, type Edits, type Op } from '../../client/src/edits';
 import { applyHit, canRespawn, canShoot, cleanWeapon, newFighter, pickSpawn, regen, respawn, type Fighter } from '../../client/src/combat';
 import { cleanCar, cleanLeft, type CarPose, type LeftCar } from '../../client/src/car/steal';
-import { blastDamage, cleanDamage, encodeDamage, mergeDamage } from '../../client/src/car/damage';
+import { blastDamage, cleanDamage, encodeDamage, mergeDamage, FRESH_DAMAGE_CODE } from '../../client/src/car/damage';
 import { applyRunOver, cleanRunOver } from '../../client/src/runover';
 import { cleanNpcSamples } from '../../client/src/npclog';
 import { CHAT_MAX, cleanChatText } from '../../client/src/chattext';
@@ -1067,6 +1067,14 @@ export class Island extends DurableObject<Env> {
    * Broken panes only ever accumulate: a shot report (s) never moves a car somebody left, nor
    * un-steals it, and leaving a car keeps the panes shot in it earlier. */
   private leaveCar(c: LeftCar, from?: WebSocket) {
+    if (c.dm === FRESH_DAMAGE_CODE) {   // race restart: the car back to new, old damage/glass/explosion forgotten
+      this.exploded.delete(c.id);
+      c = { id: c.id, x: c.x, y: c.y, z: c.z, yaw: c.yaw };
+      this.cars.delete(c.id); this.cars.set(c.id, c);
+      this.ctx.storage.sql.exec(`INSERT OR REPLACE INTO kv (k, v) VALUES ('cars', ?)`, JSON.stringify([...this.cars.values()]));
+      this.broadcast({ t: 'car', ...c, dm: FRESH_DAMAGE_CODE }, from);
+      return;
+    }
     const old = this.cars.get(c.id);
     if (old) {
       const g = (old.g ?? 0) | (c.g ?? 0);
