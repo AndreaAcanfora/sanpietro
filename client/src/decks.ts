@@ -22,6 +22,18 @@ export interface Surface {
   driveStep?: boolean;
 }
 
+/** the ground under a wheel: terrain/plane height and deck floor combined, but a rise of
+ *  at most a walker's step (STEP_UP) over the wheel is reported as a wheel-step (0.28 m,
+ *  under car/physics.ts STEP_MAX) so the car climbs it gradually sample by sample instead
+ *  of meeting it as a wall. #341: hero paving planes end in a hard edge (the ferry pier
+ *  plane at 1.43 m against the 0.95 m road west of it) and deck surfaces did the same;
+ *  either one, reported whole, backed the car off with damage and nothing to see.
+ *  A higher rise stays whole: that is a cliff or a wall, and the car must stop. */
+export function driveGround(height: number, deck: number, y: number): number {
+  const g = Math.max(height, deck);
+  return g > y + 0.3 && g <= y + STEP_UP ? y + 0.28 : g;
+}
+
 /** how high a walker steps up by itself (stairs are ramps; this covers the step from a quay onto a ramp, a sill) */
 export const STEP_UP = 0.55;
 const CELL = 8;
@@ -102,15 +114,19 @@ export class Decks {
     return best > -Infinity ? best : climb < Infinity ? climb : -Infinity;
   }
 
-  /** the floor under a wheel at height y: like floorAt, but a driveStep surface far above the
-   *  wheel reports only a wheel-step above it, so the car climbs the quay/dam edge gradually
-   *  over a few metres instead of being stopped by it as by a wall */
+  /** the floor under a wheel at height y: like floorAt, but a surface more than a wheel-step
+   *  (0.3 m, car/physics.ts STEP_MAX) above the wheel reports only a wheel-step above it, so
+   *  the car climbs the quay/dam edge gradually over a few metres instead of being stopped
+   *  by it as by a wall. This holds for every deck, not only driveStep ones (#341: the dam
+   *  access ramp strip crosses Corso Cavour at the junction 0.44 m over the road, and a
+   *  non-driveStep surface within the walker's STEP_UP reported its full height at once —
+   *  an invisible step that backed the car off and damaged it at race speed). */
   driveFloorAt(x: number, z: number, y: number): number {
     let best = -Infinity, climb = Infinity;
     for (const e of this.at(x, z)) {
       const sy = surfaceY(e, x, z);
-      if (sy <= y + (e.driveStep ? 0.3 : STEP_UP)) best = Math.max(best, sy);
-      else if (e.driveStep && sy <= y + (e.stepUp ?? STEP_UP)) climb = Math.min(climb, sy);
+      if (sy <= y + 0.3) best = Math.max(best, sy);
+      else if (sy <= y + (e.stepUp ?? STEP_UP)) climb = Math.min(climb, sy);
     }
     if (best > -Infinity) return best;
     return climb < Infinity ? Math.min(climb, y + 0.28) : -Infinity;

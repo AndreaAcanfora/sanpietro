@@ -37,7 +37,7 @@ export function rampStrip(line: Pt[], width: number, ya: number, yb: number): Su
     const y0 = ya + (yb - ya) * (done / total), y1 = ya + (yb - ya) * ((done + L) / total);
     out.push({
       ring: [[x0 + nx, z0 + nz], [x1 + nx, z1 + nz], [x1 - nx, z1 - nz], [x0 - nx, z0 - nz]],
-      a: [x0, z0], b: [x1, z1], ya: y0, yb: y1, ceiling: false,
+      a: [x0, z0], b: [x1, z1], ya: y0, yb: y1, ceiling: false, stepUp: 1.35, driveStep: true,
     });
     done += L;
   }
@@ -47,7 +47,12 @@ export function rampStrip(line: Pt[], width: number, ya: number, yb: number): Su
 /** access ramps: town quay (1.3 m) up to the dam top along the first stretch of SP103,
  *  and the junction spur kept at dam height so the turn onto it never drops */
 export function damRamps(): Surface[] {
-  const access = DAM_AXIS.slice(0, 5);              // town end to x≈3702, then the flat top takes over
+  // The strip starts east of the Corso Cavour carriageway, not on it (#341): DAM_AXIS[0]
+  // sits in the middle of the lungomare road (ground ~0.85 m) and the 18 m wide strip at
+  // quay height 1.3 m crossed the whole carriageway there — an invisible 0.44 m step
+  // across the race line to La Punta. The port deck (details.ts portSurfaces, 1.3 m)
+  // already floors the quay between the road's east edge and this start.
+  const access: Pt[] = [[3541, -874.5], ...DAM_AXIS.slice(1, 5)];   // to x≈3702, then the flat top takes over
   return [...rampStrip(access, 18, 1.3, DAM_TOP), ...rampStrip(DAM_SPUR, 14, DAM_TOP, DAM_TOP)];
 }
 
