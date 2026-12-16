@@ -252,18 +252,19 @@ float sandWetF = 0.0; float sandWF = 0.0; vec3 sandColF = vec3(0.0);
   // close up, sparse shells; the asphalt and paving below still win over it,
   // so a beach road or a quay inside a capsule is never painted sand.
   if (${beaches.length} > 0) {
-    vec3 scol; float sw = sandZone(p, scol);
-    sw *= smoothstep(-4.5, -2.0, vTW.y) * (1.0 - smoothstep(1.7, 3.4, vTW.y));
-    sw *= smoothstep(0.5, 0.85, vTN.y);            // not on cliffs and steep banks
-    // the photo itself gates the dry paint: the sand strip must match the
-    // pale strip on the minimap, so scrub, gardens and roofs inside a
-    // capsule keep their photo colour; below the waterline the photo is
-    // sea surface, not floor, so the shallows are not gated
-    vec3 photo = diffuseColor.rgb;
-    float plum = dot(photo, vec3(0.2126, 0.7152, 0.0722));
-    float gate = smoothstep(0.09, 0.26, plum) * (1.0 - smoothstep(0.008, 0.05, photo.g - photo.r))
-      * mix(0.3, 1.0, smoothstep(0.01, 0.05, photo.r - photo.b));   // warm pale = sand, grey pale = concrete
-    float swPaint = sw * mix(1.0, gate, smoothstep(-0.15, 0.45, vTW.y));
+    vec3 scol; float score; float sw = sandZone(p, scol, score);
+    float band = smoothstep(-4.5, -2.0, vTW.y) * (1.0 - smoothstep(1.7, 3.4, vTW.y));
+    band *= smoothstep(0.5, 0.85, vTN.y);            // not on cliffs and steep banks
+    sw *= band; score *= band;
+    // Inside the strip the photo is replaced outright by clean sand: no
+    // 2022 umbrella, towel or shadow drawn in it survives (#319). Only
+    // the edge reads the photo, blurred past any umbrella (+3.5 mip
+    // levels, about 5 m a pixel on a tile), so scrub, rock and roofs at
+    // the backshore keep their colour and the strip still matches the
+    // pale strip on the minimap; below the waterline the photo is sea
+    // surface, not floor, so the shallows are not gated at all.
+    float paint = sandPaint(sw, score, texture2D(map, vMapUv, 3.5).rgb);
+    float swPaint = mix(sw, paint, smoothstep(-0.15, 0.45, vTW.y));
     if (sw > 0.001) {
       float wet = 1.0 - smoothstep(0.12, 0.85, vTW.y);
       float swash = 0.5 + 0.5 * sin(uSandT * 0.55 + tn(p * 0.08) * 6.2831);
@@ -411,18 +412,17 @@ ${sandGLSL()}`)
   float sea = 1.0 - smoothstep(-0.12, 0.18, floorY);
   if (sea > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb,
     seabed(vWPos.xz, floorY, texture2D(map, vMapUv, 2.0).rgb, 0.0), sea);
-  vec3 scol; float sw = sandZone(vWPos.xz, scol);
-  sw *= smoothstep(-4.5, -2.0, floorY) * (1.0 - smoothstep(1.7, 3.4, floorY));
-  // as on the detailed tiles: above the waterline the photo gates the
-  // paint, so from afar the strip is the satellite's strip, not wider
-  vec3 photo = diffuseColor.rgb;
-  float plum = dot(photo, vec3(0.2126, 0.7152, 0.0722));
-  float gate = smoothstep(0.09, 0.26, plum) * (1.0 - smoothstep(0.008, 0.05, photo.g - photo.r))
-      * mix(0.3, 1.0, smoothstep(0.01, 0.05, photo.r - photo.b));   // warm pale = sand, grey pale = concrete
-  sw *= mix(1.0, gate, smoothstep(-0.15, 0.45, floorY));
+  vec3 scol; float score; float sw = sandZone(vWPos.xz, scol, score);
+  float band = smoothstep(-4.5, -2.0, floorY) * (1.0 - smoothstep(1.7, 3.4, floorY));
+  sw *= band; score *= band;
+  // as on the detailed tiles: clean sand replaces the photo inside the
+  // strip (#319); the far picture is already about 7 m a pixel, blurred
+  // past any umbrella, so it gates the edge as it is
+  float paint = sandPaint(sw, score, diffuseColor.rgb);
+  sw = mix(sw, paint, smoothstep(-0.15, 0.45, floorY));
   if (sw > 0.001) {
     float wet = 1.0 - smoothstep(0.12, 0.85, floorY);
-    diffuseColor.rgb = mix(diffuseColor.rgb, scol * mix(1.0, 0.56, wet) * (0.92 + 0.16 * tn(vWPos.xz * 0.11)), sw * 0.92);
+    diffuseColor.rgb = mix(diffuseColor.rgb, scol * mix(1.0, 0.56, wet) * (0.92 + 0.16 * tn(vWPos.xz * 0.11)), sw * 0.98);
   }
 }
 totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv).r, 1.5) * 0.3 * uNight;`)
