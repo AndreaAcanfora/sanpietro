@@ -1,5 +1,6 @@
 {
   "notes": [
+    "Auto che esplode: nessuno resta bloccato seduto nel relitto — il passeggero è dentro come il guidatore (muore, salvo modalità pacifica) e scende subito dal relitto; vale anche per la compagna della seconda missione seduta accanto a te",
     "Modifica oggetti: ora si possono spostare ed eliminare anche le sedie e i tavoli del Bar Napoleone, le catene tra i paletti, le sedie della fontana, gli alberi e le panchine ad anello delle piazze e gli alberi generati — prima molti oggetti non si riuscivano a togliere. Le collisioni seguono l'oggetto, Ctrl+Z annulla e Ctrl+Y rifai, e se un oggetto è strutturale (un muro, un cavo) l'editor te lo dice invece di non reagire",
     "Gare: se muori durante la corsa la gara è annullata — checkpoint, timer e classifica spariscono, nessun tempo viene salvato e rinasci in gioco libero, pronto a ricominciare da Paolino; in una gara di gruppo chi muore risulta ritirato (DNF) e gli altri continuano. Vale anche per la missione di volo",
     "Lisanna, Valeria, Elena e Sara alla guida ora rispettano le altre auto: frenano, sorpassano quelle ferme o lente, tengono la destra quando incrociano, si fermano se qualcuno è in strada e non attraversano più le auto parcheggiate; se restano incastrate fanno manovra, e gli urti forti ammaccano le auto come quando guidi tu",

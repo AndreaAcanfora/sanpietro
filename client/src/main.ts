@@ -1032,7 +1032,9 @@ async function main() {
   function carExploded(id: string, at: { x: number; y: number; z: number }, inside = false, tell = true, npcInside?: string) {
     if (id && explodedCars.has(id)) return;
     if (id) explodedCars.add(id);
-    const seatedHere = inside || (driving.parked?.id === id && driving.seated);
+    // inside is the driver or a passenger (#317): the passenger was not counted, took
+    // the nearby 80 instead of dying, and stayed seated in the wreck (peaceful: for ever)
+    const seatedHere = inside || (driving.parked?.id === id && driving.seated) || driving.ride?.car === id;
     // the explosion itself, positional and strict 50 m like every user noise (issue #314)
     gunAudio.resume();
     gunAudio.boom(Math.hypot(player.pos.x - at.x, player.pos.y - at.y, player.pos.z - at.z),
@@ -1040,10 +1042,15 @@ async function main() {
       noiseBehind(player.yaw, at.x - player.pos.x, at.z - player.pos.z));
     const dmg = blastDamage(Math.hypot(player.pos.x - at.x, player.pos.z - at.z), seatedHere, peaceful);
     if (dmg > 0) gunplay.npcHit(dmg, "l'esplosione");
+    if (id) driving.explodedRide(id);   // out of the wreck at once, peaceful too (#317)
     for (const c of companions) {
       if (c.brain.dead) continue;
       const t = c.targetPos();
-      const d = blastDamage(Math.hypot(t.x - at.x, t.z - at.z), npcInside === c.persona.id, false);
+      // the mission companion in the front seat is inside, like the driver (#317): her
+      // seat is within a metre of the blast centre, where a bystander would only be near
+      const npcSeated = npcInside === c.persona.id
+        || (!!c.brain.rideSeat && Math.hypot(t.x - at.x, t.z - at.z) < 2.5);
+      const d = blastDamage(Math.hypot(t.x - at.x, t.z - at.z), npcSeated, false);
       if (d > 0 && c.brain.hurt(d)) chat?.add('A terra… rinasco tra poco.', c.persona.name);
     }
     if (tell && id) sync?.boom(id, at);
