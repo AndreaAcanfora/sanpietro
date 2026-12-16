@@ -457,7 +457,9 @@ interface TreeChunk { key: string; n: number; x: Float32Array; z: Float32Array; 
 
 /** One generated tree/shrub instance, as the object editor sees it: removable
  * (its key goes in the shared edits' removed list), never placeable. */
-export interface TreeInstance { key: string; cls: number; x: number; y: number; z: number; h: number; r: number }
+export interface TreeInstance { key: string; cls: number; x: number; y: number; z: number; h: number; r: number;
+  /** knocked over by a car (#342): it lies there, not solid at the trunk */
+  fallen?: boolean }
 export const treeKey = (chunk: string, i: number) => `tree:${chunk}:${i}`;
 
 /**
@@ -481,6 +483,11 @@ export class Trees {
   private hidden = new Map<string, Set<number>>();
   /** instances a player moved in the editor (#310): key -> pose, drawn and solid there */
   private moved = new Map<string, { x: number; y: number; z: number; yaw: number }>();
+  /** trees knocked over by a car (#342): key -> fall direction and tilt; only
+   * the hit tree becomes dynamic, the rest stay instanced as before */
+  private fallen = new Map<string, { dx: number; dz: number; angle: number }>();
+  /** trees only bent by a tap (#342): drawn leaning, trunk still solid */
+  private bent = new Map<string, { dx: number; dz: number; angle: number }>();
 
   constructor(private index: DetailsIndex) {
     const mat = treeMaterial(this.time);
@@ -540,7 +547,7 @@ export class Trees {
     const hid = this.hidden.get(t.key);
     const trunks: Circle[] = [];
     for (let i = 0; i < t.n; i++) {
-      if (t.h[i] < 3 || hid?.has(i)) continue;
+      if (t.h[i] < 3 || hid?.has(i) || this.fallen.has(treeKey(t.key, i))) continue;
       const mv = this.moved.get(treeKey(t.key, i));
       if (!mv && this.exclusions.some((e) => Math.hypot(t.x[i] - e.x, t.z[i] - e.z) < e.r)) continue;
       trunks.push({ x: mv?.x ?? t.x[i], z: mv?.z ?? t.z[i], r: Math.min(0.35, 0.12 + t.h[i] * 0.015), top: (mv?.y ?? t.y[i]) + t.h[i] });
@@ -573,6 +580,26 @@ export class Trees {
     for (const t of this.chunks.values()) if (t !== 'loading') this.chunkColliders(t);
   }
 
+  /** a tree knocked over (angle > 0, falling towards dx, dz) or stood back up
+   * (angle 0: restored, #342). Its trunk stops being solid at once, so the car
+   * that hit it passes; the fallen trunk's low collider is breakables.ts. */
+  setFallen(key: string, dx: number, dz: number, angle: number) {
+    const was = this.fallen.has(key);
+    if (angle <= 0.001) this.fallen.delete(key); else this.fallen.set(key, { dx, dz, angle });
+    this.dirty = true;
+    if (was !== this.fallen.has(key)) {
+      const chunk = /^tree:(-?\d+_-?\d+):/.exec(key)?.[1];
+      const t = chunk ? this.chunks.get(chunk) : undefined;
+      if (t && t !== 'loading') this.chunkColliders(t);
+    }
+  }
+  isFallen(key: string): boolean { return this.fallen.has(key); }
+  /** lean without falling (a tap below the threshold, #342); angle 0 upright */
+  setBent(key: string, dx: number, dz: number, angle: number) {
+    if (angle <= 0.001) this.bent.delete(key); else this.bent.set(key, { dx, dz, angle });
+    this.dirty = true;
+  }
+
   /** generated trees/shrubs near (x, z), for the editor to pick one to move/remove:
    * only loaded chunks are scanned, and only the ones the point can reach */
   nearby(x: number, z: number, rad: number): TreeInstance[] {
@@ -588,7 +615,8 @@ export class Trees {
         const px = mv?.x ?? t.x[i], pz = mv?.z ?? t.z[i];
         if (Math.abs(px - x) > rad || Math.abs(pz - z) > rad) continue;
         if (!mv && this.exclusions.some((e) => Math.hypot(t.x[i] - e.x, t.z[i] - e.z) < e.r)) continue;
-        out.push({ key: treeKey(t.key, i), cls: t.cls[i], x: px, y: mv?.y ?? t.y[i], z: pz, h: t.h[i], r: t.r[i] });
+        out.push({ key: treeKey(t.key, i), cls: t.cls[i], x: px, y: mv?.y ?? t.y[i], z: pz, h: t.h[i], r: t.r[i],
+          fallen: this.fallen.has(treeKey(t.key, i)) || undefined });
       }
     }
     return out;
@@ -639,13 +667,23 @@ export class Trees {
         const j = counts[k][lod];
         if (j >= mesh.instanceMatrix.count) continue;
         counts[k][lod]++;
-        // rotation about Y and scale, written straight into the instance buffer
-        const seed = t.seed[i] + (mv?.yaw ?? 0), c = Math.cos(seed) * t.r[i], sn = Math.sin(seed) * t.r[i];
         const a = mesh.instanceMatrix.array as Float32Array, o = j * 16;
-        a[o] = c; a[o + 1] = 0; a[o + 2] = -sn; a[o + 3] = 0;
-        a[o + 4] = 0; a[o + 5] = t.h[i]; a[o + 6] = 0; a[o + 7] = 0;
-        a[o + 8] = sn; a[o + 9] = 0; a[o + 10] = c; a[o + 11] = 0;
-        a[o + 12] = px; a[o + 13] = py - 0.15; a[o + 14] = pz; a[o + 15] = 1;
+        const fall = this.fallen.get(treeKey(t.key, i)) ?? this.bent.get(treeKey(t.key, i));
+        if (fall) {
+          // knocked over (#342): pivot at the base, crown towards (dx, dz)
+          const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(fall.dz, 0, -fall.dx).normalize(), fall.angle)
+            .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), t.seed[i] + (mv?.yaw ?? 0)));
+          const m4 = new THREE.Matrix4().compose(new THREE.Vector3(px, py - 0.15, pz), q,
+            new THREE.Vector3(t.r[i], t.h[i], t.r[i]));
+          a.set(m4.elements, o);
+        } else {
+          // rotation about Y and scale, written straight into the instance buffer
+          const seed = t.seed[i] + (mv?.yaw ?? 0), c = Math.cos(seed) * t.r[i], sn = Math.sin(seed) * t.r[i];
+          a[o] = c; a[o + 1] = 0; a[o + 2] = -sn; a[o + 3] = 0;
+          a[o + 4] = 0; a[o + 5] = t.h[i]; a[o + 6] = 0; a[o + 7] = 0;
+          a[o + 8] = sn; a[o + 9] = 0; a[o + 10] = c; a[o + 11] = 0;
+          a[o + 12] = px; a[o + 13] = py - 0.15; a[o + 14] = pz; a[o + 15] = 1;
+        }
         const ca = mesh.instanceColor!.array as Float32Array;
         ca[j * 3] = t.rgb[i * 3]; ca[j * 3 + 1] = t.rgb[i * 3 + 1]; ca[j * 3 + 2] = t.rgb[i * 3 + 2];
       }

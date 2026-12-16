@@ -855,6 +855,22 @@ export class MuseBrain {
     return npcVehicleBody(this.vehicle as 'car' | 'scooter', this.vehicleX, this.vehicleZ,
       this.vehicleHeading, fx * this.vehicleSpeed, fz * this.vehicleSpeed, 'self');
   }
+  /**
+   * She knocked a sign / lamp post / small tree over (#342, breakables.ts):
+   * the vehicle slows by the share the object took, slews a little if the hit
+   * was off-centre, and the dent is recorded like any other crash. She drives
+   * on through where it stood — it is lying there now, not a wall.
+   */
+  knockBreakable(keep: number, yawKick: number, damageSpeed: number, x: number, z: number) {
+    if (this.vehicle !== 'car' && this.vehicle !== 'scooter') return;
+    this.rideSpeed *= keep;
+    this.vehicleSpeed = this.rideSpeed;
+    this.speed = this.rideSpeed;
+    this.vehicleHeading += yawKick * 0.35;   // the slew, as a heading nudge she steers out of
+    this.vehicleBrake = Math.max(this.vehicleBrake, 0.4);
+    const fx = -Math.sin(this.vehicleHeading), fz = -Math.cos(this.vehicleHeading);
+    this.recordImpact(damageSpeed, x, z, 'breakable', -fx, -fz);
+  }
   private recordImpact(speed: number, x: number, z: number, other: string, nx: number, nz: number) {
     if (!(speed > 1.2) || (this.impactCool.get(other) ?? 0) > 0) return;
     this.impactCool.set(other, 1.2);

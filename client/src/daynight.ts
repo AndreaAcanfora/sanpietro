@@ -225,6 +225,8 @@ export interface IslandLamps {
   /** the lanterns' bar above the street, and the arm from the wall to the lantern (m) */
   lantern: { height: number; arm: number };
   set(i: number, x: number, y: number, z: number, yaw: number, visible: boolean): void;
+  /** knocked over by a car (#342): tilt towards (dx, dz) by angle, head dark; angle 0 stands it back up */
+  setTilt(i: number, dx: number, dz: number, angle: number): void;
   /** the lamps drawn around the camera, each in the detail its distance calls for (pickLamps): every frame, it
    * does the work only when the camera has moved a few metres or a lamp was moved */
   update(x: number, y: number, z: number): void;
@@ -335,9 +337,12 @@ export async function loadLamps(lamps: { value: number }, exclusions: { x: numbe
     sh.uniforms.uNight = lamps;
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform float uNight;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance = vec3(1.0, 0.76, 0.48) * 6.0 * uNight;');
+      // a knocked-over lamp's head is dark: its instance colour is black (#342)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance = vec3(1.0, 0.76, 0.48) * 6.0 * uNight'
+        + ' * vColor.rgb;');   // vColor is the instance colour (set below, before first draw)
   };
   const head = new THREE.InstancedMesh(headGeo, headMat, n);
+  head.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3).fill(1), 3);
   const yaw = new Float32Array(keptYaw);
   const shown = new Uint8Array(n).fill(1);
   const hasWalls = lanterns.length > 0;
@@ -349,16 +354,30 @@ export async function loadLamps(lamps: { value: number }, exclusions: { x: numbe
     shown[i] = visible ? 1 : 0;
     dirty = true;
   };
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
+  const tilts = new Map<number, { dx: number; dz: number; angle: number }>();
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), qt = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
+  const axis = new THREE.Vector3();
   const at = new THREE.Vector3();
   const picked = { poles: [] as number[], near: [] as number[], far: [] as number[] };
   // the lamps of a list into the first instances of these meshes, dy above the ground
   const place = (meshes: THREE.InstancedMesh[], list: number[], dy: number) => {
     for (let j = 0; j < list.length; j++) {
       const i = list[j];
-      m.compose(at.set(f[i * 3], f[i * 3 + 2] + dy, f[i * 3 + 1]), q.setFromAxisAngle(up, yaw[i]), one);
+      q.setFromAxisAngle(up, yaw[i]);
+      const tilt = dy === -0.1 ? tilts.get(i) : undefined;   // poles only, not wall lanterns
+      if (tilt && tilt.angle > 0.001) {
+        // pivot at the base, top falling towards (dx, dz)
+        qt.setFromAxisAngle(axis.set(tilt.dz, 0, -tilt.dx).normalize(), tilt.angle);
+        q.premultiply(qt);
+      }
+      m.compose(at.set(f[i * 3], f[i * 3 + 2] + dy, f[i * 3 + 1]), q, one);
       for (const mesh of meshes) mesh.setMatrixAt(j, m);
+      if (meshes.includes(head)) {
+        const dark = tilt && tilt.angle > 0.25 ? 0.02 : 1;
+        head.instanceColor!.setXYZ(j, dark, dark, dark);
+      }
     }
+    if (meshes.includes(head) && head.instanceColor) head.instanceColor.needsUpdate = true;
     for (const mesh of meshes) { mesh.count = list.length; mesh.instanceMatrix.needsUpdate = true; }
   };
   const update = (x: number, y: number, z: number) => {
@@ -374,5 +393,9 @@ export async function loadLamps(lamps: { value: number }, exclusions: { x: numbe
   // sphere of 2300 instances on every move made each edit take seconds); the distance does the culling (update)
   // thin poles: no shadow (the whole island's lamps would be drawn into every shadow map)
   for (const mesh of [pole, head, ...lanterns, ...far]) { mesh.castShadow = false; mesh.frustumCulled = false; group.add(mesh); }
-  return { group, pos: f, pole, head, yaw, wall: wallOut, lantern, set, update };
+  const setTilt = (i: number, dx: number, dz: number, angle: number) => {
+    if (angle <= 0.001) tilts.delete(i); else tilts.set(i, { dx, dz, angle });
+    dirty = true;
+  };
+  return { group, pos: f, pole, head, yaw, wall: wallOut, lantern, set, setTilt, update };
 }

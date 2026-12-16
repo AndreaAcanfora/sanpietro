@@ -10,6 +10,7 @@ import { cleanHeli, type HeliShared } from './helisave';
 import { cleanSupPose, type SupPoseInfo } from './supsave';
 import { cleanRunOver } from './runover';
 import type { NpcSample } from './npclog';
+import { cleanFallen, type FallenState } from './breakable';
 
 /** what a player shows to the others: feet position, heading, speed (animation), flying, carried object, voice on,
  * character picked (c), what they are doing (m: 0 ground, 1 air, 2 swimming, 3 under water), the pistol aimed
@@ -132,6 +133,12 @@ export class Sync {
   onRunOver?: (id: string, by: string, vx: number, vz: number) => void;
   /** cars left by the players where they are now: all of them on connecting, then one at a time */
   onCars?: (list: LeftCar[], full?: boolean) => void;
+  /** breakable signs/lamps/trees knocked over (#342): all of them on connecting, then one at a time */
+  onFallen?: (list: FallenState[], full?: boolean) => void;
+  /** one was put back (restored in time, breakable.ts) */
+  onRestored?: (key: string) => void;
+  /** the fallen list as the server last said (it can arrive before the game listens) */
+  fallen: FallenState[] = [];
   /** boats left by the players where they are now (boatsave.ts): all of them on connecting, then one at a time */
   onBoats?: (list: LeftBoat[], full?: boolean) => void;
   onHeli?: (h: HeliShared) => void;
@@ -279,6 +286,12 @@ export class Sync {
         }
         case 'boat': { const b = cleanBoat(m); if (b) { this.boats.set(b.id, b); this.onBoats?.([b]); } break; }
         case 'heli': { const h=cleanHeli(m); if(h){this.heliState=h; this.onHeli?.(h);} break; }
+        case 'fallen-list': {
+          this.fallen = (Array.isArray(m.list) ? m.list : []).map(cleanFallen).filter((f): f is FallenState => !!f);
+          this.onFallen?.(this.fallen, true); break;
+        }
+        case 'fallen': { const f = cleanFallen(m); if (f) { this.fallen = [...this.fallen.filter((x) => x.key !== f.key), f]; this.onFallen?.([f]); } break; }
+        case 'restored': if (typeof m.key === 'string') { this.fallen = this.fallen.filter((x) => x.key !== m.key); this.onRestored?.(m.key); } break;
         case 'sup': this.onSup?.(m); break;
         case 'mission-npc': this.onMissionNpc?.(m); break;
         case 'ice': { const list = cleanIce(m.iceServers); for (const f of this.icePending.splice(0)) f(list); break; }
@@ -362,6 +375,10 @@ export class Sync {
   reload(weapon: WeaponId) { if (this.connected) this.ws!.send(JSON.stringify({ t: 'reload', w: weapon })); }
   /** we left a car here (the server keeps it there for everybody) */
   leftCar(c: LeftCar) { if (this.connected) this.ws!.send(JSON.stringify({ t: 'car', ...c })); }
+  /** we knocked a sign/lamp/small tree over (#342): everybody sees it fall and stay down */
+  knocked(f: FallenState) { if (this.connected) this.ws!.send(JSON.stringify({ t: 'fallen', ...f })); }
+  /** a fallen one was put back (nobody watching, breakable.ts restoreDue) */
+  restored(key: string) { if (this.connected) this.ws!.send(JSON.stringify({ t: 'restored', key })); }
   /** a car exploded here: the server hurts whoever is in/near it, once per car */
   /** we ran somebody over (runover.ts): the victim and the relative velocity; the server checks
    * and applies the damage. An NPC victim is relayed so everybody sees her fall. */
