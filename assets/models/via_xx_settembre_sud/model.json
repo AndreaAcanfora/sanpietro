@@ -1,0 +1,361 @@
+{
+ "name": "Via XX Settembre, lato sud (fino alla piazza)",
+ "x": 3330.6,
+ "z": -594.8,
+ "y": 1.08,
+ "yaw": -0.23811,
+ "carve": [
+  [
+   [
+    0.11,
+    15.31
+   ],
+   [
+    -0.9,
+    4.65
+   ],
+   [
+    -24.52,
+    4.36
+   ],
+   [
+    -24.05,
+    17.39
+   ],
+   [
+    -10.92,
+    17.5
+   ],
+   [
+    -10.95,
+    15.14
+   ]
+  ],
+  [
+   [
+    30.94,
+    4.83
+   ],
+   [
+    1.69,
+    4.49
+   ],
+   [
+    2.74,
+    18.52
+   ],
+   [
+    9.93,
+    18.58
+   ],
+   [
+    9.92,
+    17.61
+   ],
+   [
+    15.63,
+    17.54
+   ],
+   [
+    15.6,
+    16.67
+   ],
+   [
+    20.9,
+    16.71
+   ],
+   [
+    20.86,
+    14.28
+   ],
+   [
+    25.09,
+    14.07
+   ],
+   [
+    25.2,
+    15.77
+   ],
+   [
+    31.24,
+    15.6
+   ]
+  ],
+  [
+   [
+    36.57,
+    5.29
+   ],
+   [
+    36.9,
+    16.31
+   ],
+   [
+    52.33,
+    16.4
+   ],
+   [
+    52.2,
+    5.43
+   ]
+  ]
+ ],
+ "hide": [
+  [
+   -23.97,
+   4.91,
+   -11.47,
+   16.95
+  ],
+  [
+   -10.15,
+   5.48,
+   -0.84,
+   14.36
+  ],
+  [
+   2.74,
+   5.54,
+   7.67,
+   17.52
+  ],
+  [
+   9.77,
+   5.62,
+   14.58,
+   17.53
+  ],
+  [
+   17.72,
+   7.19,
+   22.58,
+   14.16
+  ],
+  [
+   25.24,
+   5.51,
+   30.49,
+   15.02
+  ],
+  [
+   36.92,
+   5.64,
+   51.98,
+   16.05
+  ]
+ ],
+ "collide": [
+  {
+   "poly": [
+    [
+     -11.1,
+     4.53
+    ],
+    [
+     -24.52,
+     4.36
+    ],
+    [
+     -24.05,
+     17.39
+    ],
+    [
+     -10.92,
+     17.5
+    ]
+   ],
+   "top": 10.81
+  },
+  {
+   "poly": [
+    [
+     -11.1,
+     4.53
+    ],
+    [
+     -10.95,
+     15.14
+    ],
+    [
+     0.11,
+     15.31
+    ],
+    [
+     -0.9,
+     4.65
+    ]
+   ],
+   "top": 13.7
+  },
+  {
+   "poly": [
+    [
+     8.72,
+     18.57
+    ],
+    [
+     8.72,
+     4.57
+    ],
+    [
+     1.69,
+     4.49
+    ],
+    [
+     2.74,
+     18.52
+    ]
+   ],
+   "top": 14.61
+  },
+  {
+   "poly": [
+    [
+     15.63,
+     17.54
+    ],
+    [
+     15.17,
+     4.64
+    ],
+    [
+     8.72,
+     4.57
+    ],
+    [
+     8.72,
+     18.57
+    ],
+    [
+     9.93,
+     18.58
+    ],
+    [
+     9.92,
+     17.61
+    ]
+   ],
+   "top": 8.08
+  },
+  {
+   "poly": [
+    [
+     25.13,
+     14.07
+    ],
+    [
+     24.49,
+     4.76
+    ],
+    [
+     15.17,
+     4.64
+    ],
+    [
+     15.6,
+     16.67
+    ],
+    [
+     20.9,
+     16.71
+    ],
+    [
+     20.86,
+     14.28
+    ]
+   ],
+   "top": 9.93
+  },
+  {
+   "poly": [
+    [
+     25.2,
+     15.77
+    ],
+    [
+     31.24,
+     15.6
+    ],
+    [
+     30.94,
+     4.83
+    ],
+    [
+     24.49,
+     4.76
+    ],
+    [
+     25.13,
+     14.07
+    ],
+    [
+     25.09,
+     14.07
+    ]
+   ],
+   "top": 11.99
+  },
+  {
+   "poly": [
+    [
+     36.9,
+     16.31
+    ],
+    [
+     52.33,
+     16.4
+    ],
+    [
+     52.2,
+     5.43
+    ],
+    [
+     36.57,
+     5.29
+    ]
+   ],
+   "top": 12.83
+  }
+ ],
+ "lights": [
+  [
+   -17.79,
+   2.95,
+   3.94
+  ],
+  [
+   -2.44,
+   2.74,
+   4.13
+  ],
+  [
+   -4.54,
+   2.74,
+   4.11
+  ]
+ ],
+ "license": "CC BY-SA 4.0",
+ "author": "Francesco",
+ "sources": [
+  {
+   "photo": "own:Francesco, no. 41 of Via XX Settembre and the tobacconist's corner across Via Don Nicolo Segni, from the street to their south-west (photo sent by the contributor)",
+   "note": "no. 41: the rusticated ground floor, its arched openings, the arched door with its fanlight grille, the plaque 41, the cornice and the stone balustrade, the upper floor behind it with its French window on an iron balcony, louvred shutters, quoins and bracketed cornice; the tobacconist's cut corner with its arched shop door, striped awning, balcony with a white railing, yellow string course and cornice, the TABACCHI sign, the TV aerials, the no-entry and museum signs at the lane's mouth"
+  },
+  {
+   "photo": "own:Francesco, Via XX Settembre towards the harbour from the mouth of Via Don Nicolo Segni (photo sent by the contributor)",
+   "note": "the houses of both sides as far as the square: their colours, balconies (white railings or iron), shutters, awnings, lanterns, the restaurant's eared window frames and pilaster strips, the LUXORO board"
+  },
+  {
+   "photo": "dbgt:Regione Sardegna, Civici centri urbani - Accessibilita' (dbu:civici_accessibilita_cu): the house numbers of Via XX Settembre, odd on the north side"
+  },
+  {
+   "photo": "lidar:Regione Sardegna, LiDAR 2008 DSM/DTM 1 m: the houses' heights, no. 41's terrace"
+  },
+  {
+   "photo": "ortho:Regione Sardegna, orthophoto 2022: the tiled roofs, the terrace of no. 41, the flat roof of the tobacconist's"
+  },
+  {
+   "photo": "osm:OpenStreetMap contributors (ODbL) and dbgt: the house outlines of the published world"
+  }
+ ]
+}

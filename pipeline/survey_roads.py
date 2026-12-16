@@ -27,6 +27,11 @@ STREETS = {
     "VIA I MAGGIO": "Via I Maggio",
 }
 HALF_WIDTH = {"minore di  3.5 m": 1.6, "compresa tra 3.5 m e 7.0 m": 2.6, "maggiore di 7.0 m": 3.6}
+# Stretches the DBGT names after a street they are not part of, paved with setts: not asphalt (local x, z).
+# The west end of Via XX Settembre, house numbers 99-179, is VIA CORVETTO in the DBGT. It is paved like the rest of the
+# street (pipeline/heroes/src/via_xx_settembre.py) from the crossing with Via Porta Cassebba, whose zebra crossing
+# stays on the asphalt, to the bend.
+NOT_ASPHALT = {"VIA CORVETTO": [(3074.8, -598.4), (3103.3, -545.6), (3235.3, -616.9), (3206.8, -669.7)]}
 
 
 def dbgt(name: str):
@@ -60,7 +65,10 @@ def main():
         parts = [flat(f["geometry"]).buffer(0) for f in areas if f["properties"].get("nomeesamm") == key]
         parts += [flat(f["geometry"]).buffer(half_width(f["properties"]), cap_style="flat")
                   for f in axes if f["properties"].get("nome") == key]
-        g = unary_union(parts).difference(pedestrian).simplify(0.15)
+        g = unary_union(parts).difference(pedestrian)
+        if key in NOT_ASPHALT:
+            g = g.difference(Polygon([(ORIGIN[0] + x, ORIGIN[1] - z) for x, z in NOT_ASPHALT[key]]))
+        g = g.simplify(0.15)
         rings = local_rings(g)
         asphalt.append({"street": street, "rings": rings})
         print(f"{street}: {g.area:.0f} m2, {len(rings)} rings")
