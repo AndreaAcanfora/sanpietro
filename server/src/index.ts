@@ -91,7 +91,7 @@
  *                                game chat; POST /admin/muse-command { cmd?, place?, text?, npc? }
  *                                commands Lisanna/Valeria/Elena/Sara directly (admin token, MCP).
  *                                NPC telemetry (client/src/npclog.ts): client { t:'npc-log', samples } every 2 s, a
- *                                route/activity sample of the four companions only (no player data). Every client
+ *                                route/activity sample of the eleven companions only (no player data). Every client
  *                                simulates them locally, so one reporter per island holds a lease (renewed by
  *                                reporting, lost after NPC_LOG_LEASE_MS silent) and the others' samples are dropped:
  *                                one clean stream, not N diverging copies. Kept in table npc_samples, one row per
@@ -121,7 +121,7 @@ import { applyHit, canRespawn, canShoot, cleanWeapon, newFighter, pickSpawn, reg
 import { cleanCar, cleanLeft, type CarPose, type LeftCar } from '../../client/src/car/steal';
 import { blastDamage, cleanDamage, encodeDamage, mergeDamage, FRESH_DAMAGE_CODE } from '../../client/src/car/damage';
 import { applyRunOver, cleanRunOver } from '../../client/src/runover';
-import { cleanNpcSamples } from '../../client/src/npclog';
+import { cleanNpcSamples, NPC_LOG_IDS } from '../../client/src/npclog';
 import { CHAT_MAX, cleanChatText } from '../../client/src/chattext';
 import { boardRefusal, SeatBook, type RidePose } from '../../client/src/car/seats';
 import { decodePose, encodePose, POSE, type WirePose } from '../../client/src/posewire';
@@ -167,7 +167,11 @@ const BOARDS_MS = 3000;   // the leaderboards asked at most this often per conne
 const RALLY_MS = 400;     // group race messages at most this often per connection
 const NPC_LOG_MS = 1500;  // an NPC telemetry batch at most this often per connection (the game sends every 2 s)
 const NPC_LOG_LEASE_MS = 10_000; // the island's one NPC reporter keeps the lease by reporting; silent this long, another takes it
-const NPC_LOG_KEEP = 150_000;    // batches kept (one row = the four companions): ~3.5 days of one stream, then the oldest go
+const NPC_LOG_KEEP = 80_000;     // batches kept (one row = the eleven companions): ~2 days of one stream, then the oldest go
+/** the eleven companions (#311), from the shared roster: admin replies/commands, npc-shot
+ * and run-over relays accept exactly these ids, nobody can invent a twelfth */
+const NPC_IDS: readonly string[] = NPC_LOG_IDS;
+const cleanNpcId = (raw: unknown): string => typeof raw === 'string' && NPC_IDS.includes(raw.toLowerCase()) ? raw.toLowerCase() : 'lisanna';
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET,POST,PUT,OPTIONS',
   'Access-Control-Allow-Headers': 'Authorization, Content-Type' };
 const reply = (body: unknown, status = 200) => Response.json(body, { status, headers: cors });
@@ -298,7 +302,7 @@ export class Island extends DurableObject<Env> {
       ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS bug_reports (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, ip TEXT, report TEXT)`);
       ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS muse_inbox (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, ip TEXT, name TEXT, text TEXT, x REAL, z REAL, replied INTEGER DEFAULT 0)`);
       // each player's best time of each race (who: the device, or the connection for a game without one)
-      // NPC route/activity telemetry (npclog.ts): one row per 2 s batch of the four companions, nothing about players
+      // NPC route/activity telemetry (npclog.ts): one row per 2 s batch of the eleven companions, nothing about players
       ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS npc_samples (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, room TEXT, samples TEXT)`);
       ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS race_times (race TEXT, who TEXT, name TEXT, time REAL, ts INTEGER, PRIMARY KEY (race, who))`);
       const cols = [...ctx.storage.sql.exec<{ name: string }>(`PRAGMA table_info(ops)`)].map((c) => c.name);
@@ -481,8 +485,7 @@ export class Island extends DurableObject<Env> {
       if ((url.pathname === '/admin/muse-reply' || url.pathname === '/admin/muse-command') && req.method === 'POST') {
         const r = await body(req) as Record<string, unknown> | null;
         const text = cleanChatText(r?.text);
-        const npcRaw = typeof r?.npc === 'string' ? r.npc.toLowerCase() : 'lisanna';
-        const npc = ['lisanna', 'valeria', 'elena', 'sara'].includes(npcRaw) ? npcRaw : 'lisanna';
+        const npc = cleanNpcId(r?.npc);
         if (!text && typeof r?.cmd !== 'string' && typeof r?.place !== 'string') return reply({ error: 'text' }, 400);
         if (r && Number.isInteger(r.id)) this.ctx.storage.sql.exec('UPDATE muse_inbox SET replied = 1 WHERE id = ?', r.id);
         this.broadcast({ t: 'muse', npc, text, cmd: typeof r?.cmd === 'string' ? clip(r.cmd, 120) : undefined,
@@ -681,7 +684,7 @@ export class Island extends DurableObject<Env> {
       // The damage is one burst tick (the pistol's body damage, twice a second at most,
       // whatever the weapon): the mitra's rounds are the client's to show and hear.
       const m = msg as { o?: unknown; e?: unknown; part?: unknown; npc?: unknown; w?: unknown };
-      const npcId = ['lisanna','valeria','elena','sara'].includes(m.npc as string) ? m.npc as string : 'lisanna';
+      const npcId = cleanNpcId(m.npc);
       const now = Date.now();
       if (!att.joined || att.peace || !isV3(m.o) || !isV3(m.e) || now - (att.npcShotAt ?? 0) < 500) return;
       att.npcShotAt = now;
@@ -695,7 +698,7 @@ export class Island extends DurableObject<Env> {
       if (r.killed) { this.freeSeat(ws, att); this.broadcast({ t: 'kill', id: att.id, by: npcId, part: m.part ?? 'body' }); }
       return;
     }
-    if (msg.t === 'npc-log') {                    // NPC route/activity telemetry (npclog.ts): the four
+    if (msg.t === 'npc-log') {                    // NPC route/activity telemetry (npclog.ts): the eleven
       // companions only, cleaned field by field; one reporter per island (see the header)
       const now = Date.now();
       if (!att.joined || now - (att.npcLogAt ?? 0) < NPC_LOG_MS) return;
@@ -802,7 +805,7 @@ export class Island extends DurableObject<Env> {
       att.runOverAt = now; ws.serializeAttachment(att);
       const speed = Math.hypot(r.vx, r.vz);
       if (r.hit.startsWith('npc:')) {              // a companion: no server health, relayed so she falls for everybody
-        if (!['npc:lisanna', 'npc:valeria', 'npc:elena', 'npc:sara'].includes(r.hit)) return;
+        if (!NPC_IDS.includes(r.hit.slice(4))) return;
         this.broadcast({ t: 'runover', id: r.hit, by: att.id, vx: r.vx, vz: r.vz }, ws);
         return;
       }

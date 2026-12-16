@@ -1,4 +1,4 @@
-// Monitor the four NPC companions (Lisanna, Valeria, Elena, Sara): where they go
+// Monitor the eleven NPC companions (#311): where they go
 // and what they are doing, sampled every 2 seconds, then analysed.
 //
 //   # record a session (game must be served; sync off so nobody else is disturbed)
@@ -55,7 +55,7 @@ async function openGame(url) {
   // near real time, or the sample is a slideshow of a frozen town
   for (const [k, v] of Object.entries({ nointro: '', sync: 'off', shadows: '0', lite: '', quality: 'low', dev: '', time: '11' })) u.searchParams.set(k, v);
   await page.goto(u.href);
-  await page.waitForFunction(() => window.__game?.companions?.length === 4, null, { timeout: 300_000, polling: 500 });
+  await page.waitForFunction(() => window.__game?.companions?.length === 11, null, { timeout: 300_000, polling: 500 });
   // brains wait for the foot graph before walking anywhere: recording or
   // fast-forwarding before it arrives measures the loading, not the NPCs
   await page.waitForFunction(() => !window.__game.npcNavReady || window.__game.npcNavReady(), null, { timeout: 180_000, polling: 500 }).catch(() => {});

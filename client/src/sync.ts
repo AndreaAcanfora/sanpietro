@@ -351,7 +351,7 @@ export class Sync {
   npcShot(o: V3, e: V3, npc = 'lisanna', weapon: WeaponId = 'pistol') {
     if (this.connected) this.ws!.send(JSON.stringify({ t: 'npc-shot', npc, o, e, part: 'body', w: weapon }));
   }
-  /** a route/activity sample of the four companions (npclog.ts), every 2 s: the
+  /** a route/activity sample of the eleven companions (npclog.ts), every 2 s: the
    * server keeps one reporter's stream per island, so most of these are dropped
    * there; nothing about the player is in them */
   npcLog(samples: NpcSample[]) {

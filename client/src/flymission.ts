@@ -114,7 +114,7 @@ export function missionCandidates(states: CompanionState[], p: { x: number; z: n
     .map(({ st }) => NPC_PERSONAS.find((n) => n.id === st.id))
     .filter((n): n is NpcPersona => !!n);
 }
-/** the nearest companion who can come (any of the four, not necessarily Lisanna) */
+/** the nearest companion who can come (any of the eleven, not necessarily Lisanna) */
 export function pickCompanion(states: CompanionState[], p: { x: number; z: number }): NpcPersona | null {
   return missionCandidates(states, p)[0] ?? null;
 }
@@ -160,7 +160,7 @@ export interface FlyDeps {
   paused: () => boolean;
   /** dead or in a vehicle: the mission is interrupted, never completed */
   interrupted: () => boolean;
-  /** the four real companions, as they are in the world right now */
+  /** the eleven real companions, as they are in the world right now */
   companions: () => MissionNpc[];
   /** reserve her for this player (main.ts: server-arbitrated, frees her bar partner);
    *  resolves false when somebody else already has her — then the next nearest is tried */
