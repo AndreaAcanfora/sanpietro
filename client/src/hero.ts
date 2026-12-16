@@ -5,7 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { gltfLoader } from './gltf';
 import { BASE, fetchJSON, worldUrl } from './world';
 import { napoleoneRoadLamp } from './edits';
-import { hideTriangles, type HideRing } from './buildings';
+import { hideTriangles, inHideRing, type HideRing } from './buildings';
 import { patches, patternSurface } from './car/surface';
 import { releaseGeometry } from './release';
 import { StreamQueue, streamScore } from './stream';
@@ -38,6 +38,16 @@ export interface Hero {
   deck_cut?: [number, number][][];
 }
 export interface Exclusion { x: number; z: number; r: number }
+
+/** Whether a wall lantern of a hero area hangs on a wall a model has replaced: the wall is a little behind the lamp,
+ * against the direction it faces ((-sin yaw, -cos yaw)), and a model's hide rings cover the old building there. The
+ * areas' lanterns are baked in the world release, on the generated walls of that day: Piazza della Repubblica 20
+ * (2026-12-16) had two on the old front, where the model draws the shop's own lamps. */
+export function lanternOnHiddenWall(l: { x: number; z: number; yaw: number }, boxes: HideRing[], back = 0.3): boolean {
+  if (!boxes.length) return false;
+  const x = l.x + back * Math.sin(l.yaw), z = l.z + back * Math.cos(l.yaw);
+  return boxes.some((r) => inHideRing(x, z, r));
+}
 
 /** Deterministic random numbers. */
 function rng(seed: number) {
@@ -567,6 +577,7 @@ async function buildHero(h: Hero, wallMat: THREE.Material, night: { value: numbe
     own.push(tree);
   });
   for (const [j, l] of (h.lanterns ?? []).entries()) {
+    if (lanternOnHiddenWall(l, hideBoxes)) continue;     // its wall is gone (the key keeps its index j)
     const lamp = await libraryAsset('lamp_wall_bracket', night);
     lamp.position.set(l.x, l.y, l.z);
     lamp.rotation.y = l.yaw;

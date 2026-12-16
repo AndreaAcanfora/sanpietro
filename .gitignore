@@ -19,6 +19,7 @@ assets/models/istituto_nautico/model.glb
 assets/models/scuola_pagani/model.glb
 assets/models/via_xx_settembre_nord/model.glb
 assets/models/via_xx_settembre_sud/model.glb
+assets/models/edicola_giurnoli/model.glb
 # also generated at publish time (pipeline/overrides.py build_generated_models): Le Colonne from
 # assets/src/audit_models.py, Via Caprera 51a and its interior from assets/src/houses/caprera*.json/.b64
 assets/models/le_colonne/model.glb
