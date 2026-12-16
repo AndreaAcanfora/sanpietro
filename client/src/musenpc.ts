@@ -603,6 +603,7 @@ export class MuseBrain {
       this.dead = true; this.deadT = 5; this.speed = 0; this.prey = ''; this.emote = null;
       this.mitra = false; this.pendingAggro = '';   // the dead do not retaliate
       this.missionOwner = ''; this.missionTarget = null;   // nor keep a mission reservation (#313)
+      this.rideSeat = null; this.scooterPassenger = false; this.heliSeat = null;   // nor a seat (#317)
       this.endTrip(true); this.mode = 'stop';
       return true;
     }
@@ -1282,6 +1283,7 @@ export class MuseBrain {
         this.mode = 'wander'; this.prey = ''; this.emote = null; this.fly = false; this.alt = 0;
         this.mitra = false; this.pendingAggro = ''; this.missionOwner = ''; this.missionTarget = null;
         this.vehicle = null; this.tripPhase = null; this.rideSpeed = 0; this.vehicleSteer = 0; this.nextTripIn = 60;
+        this.rideSeat = null; this.scooterPassenger = false; this.heliSeat = null;   // no stale seat (#317)
         this.clearPath(); this.pause = 2;
       }
       return;
