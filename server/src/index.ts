@@ -779,8 +779,11 @@ export class Island extends DurableObject<Env> {
       this.broadcast({ t: 'boom', id: m.id, ...at }, ws);
       for (const w of this.ctx.getWebSockets()) {
         const a = w.deserializeAttachment() as Att | null;
-        if (!a?.joined || !a.f || a.f.deadAt || a.peace || !a.pose) continue;   // peaceful protected, as from bullets
+        if (!a?.joined || !a.f || a.f.deadAt || !a.pose) continue;
         const inside = a.pose.car?.id === m.id || this.seats.seatOf(a.id)?.car === m.id;
+        // peaceful protected, as from bullets — but a peaceful passenger is still put
+        // out of the wreck: the seat is freed, nobody stays seated in it (#317)
+        if (a.peace) { if (inside) this.freeSeat(w, a); continue; }
         const dmg = blastDamage(Math.hypot(a.pose.x - at.x, a.pose.z - at.z), inside, false);
         if (!dmg) continue;
         regen(a.f, now);

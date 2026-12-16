@@ -422,6 +422,14 @@ export class Driving {
     this.hud.say(null);
     this.d.camera.fov = this.baseFov; this.d.camera.updateProjectionMatrix();
   }
+  /** the car we ride in exploded (#317): out of the wreck at once, dead or peaceful —
+   *  nobody stays seated in a burnt car waiting to press F. The seat goes back to the
+   *  server through leaveRide; returns whether we were in that car */
+  explodedRide(car: string): boolean {
+    if (this.ride?.car !== car) return false;
+    this.leaveRide(true);
+    return true;
+  }
   /** seated in the driver's car: the body on our seat, following it; the camera behind it (or from the seat) */
   private rideUpdate(dt: number) {
     const ride = this.ride!;

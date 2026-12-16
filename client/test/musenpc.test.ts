@@ -219,6 +219,16 @@ describe('Muse NPC commands', () => {
     expect(b.dead).toBe(false); expect(b.hp).toBe(100); expect(b.mode).toBe('wander');
     expect(SPAWNS.some((sp) => Math.hypot(b.x - sp.x, b.z - sp.z) < 6)).toBe(true);   // a random player spawn
   });
+  it('dying in a car seat frees the seat: no stale rideSeat after death or respawn (#317)', () => {
+    const b = new MuseBrain();
+    b.rideSeat = { x: 1, y: 2, z: 3, heading: 0, pitch: 0, roll: 0, clip: 'car_sit_r' };
+    b.scooterPassenger = true;
+    expect(b.hurt(100)).toBe(true);                    // inside the exploding car, like the driver
+    expect(b.dead).toBe(true);
+    expect(b.rideSeat).toBeNull(); expect(b.scooterPassenger).toBe(false); expect(b.heliSeat).toBeNull();
+    for (let i = 0; i < 60; i++) b.step(0.1, null);    // respawn
+    expect(b.dead).toBe(false); expect(b.rideSeat).toBeNull(); expect(b.mode).toBe('wander');
+  });
 });
 
 describe('NPC personalities, memory, passenger, smarter fight', () => {
