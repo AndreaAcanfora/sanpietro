@@ -539,14 +539,14 @@ describe('NPC anti-stuck and bar pairs', () => {
     }
     expect(satA && satB).toBe(true);
   });
-  it('La Fontana: four tables under the fountain umbrellas, every one seats a pair (#356)', () => {
+  it('La Fontana: seven tables under the fountain umbrellas, every one seats a pair (#356)', () => {
     const venue = NPC_BARS[3];
     expect(venue.id).toBe('fontana');
-    expect(barTableCount(venue)).toBe(4);
+    expect(barTableCount(venue)).toBe(7);
     // the cafe around the fountain (3389.8, -568.6), not the statue gazebos at z=-617
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 7; i++) {
       const bar = barAt(venue, i);
-      expect(Math.hypot(bar.table[0] - 3389.8, bar.table[1] + 568.6)).toBeLessThan(6);
+      expect(Math.hypot(bar.table[0] - 3389.8, bar.table[1] + 568.6)).toBeLessThan(8.5);
       expect(bar.via.length).toBe(1);
     }
     // furniture colliders as the editor makes them: table box, chair circles,
@@ -563,6 +563,18 @@ describe('NPC anti-stuck and bar pairs', () => {
           circles.push([tab[0] + 0.62 * d[0], tab[1] + 0.62 * d[1], 0.26 + 0.45]);
       }
     }
+    // the west side: Andrea's three editor umbrellas and the tables/chairs under them
+    for (const [wx, wz] of [[3382.93, -570.255], [3382.661, -565.376], [3386.019, -574.933]]) {
+      const dx = wx - 3389.8, dz = wz + 568.6, rlen = Math.hypot(dx, dz);
+      const r = [dx / rlen, dz / rlen], t = [-r[1], r[0]];
+      circles.push([wx, wz, 0.22 + 0.45]);
+      for (const side of [-1, 1]) {
+        const tab = [wx + side * 0.72 * t[0], wz + side * 0.72 * t[1]];
+        circles.push([tab[0], tab[1], 0.42 + 0.45]);
+        for (const d of [[-r[0], -r[1]], r, [side * t[0], side * t[1]]])
+          circles.push([tab[0] + 0.62 * d[0], tab[1] + 0.62 * d[1], 0.26 + 0.45]);
+      }
+    }
     const collide = (x: number, z: number): [number, number] => {
       for (const [cx, cz, cr] of circles) {
         const dx = x - cx, dz = z - cz, d = Math.hypot(dx, dz);
@@ -570,10 +582,11 @@ describe('NPC anti-stuck and bar pairs', () => {
       }
       return [x, z];
     };
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 7; i++) {
       const bar = barAt(venue, i);
-      const a = new MuseBrain([[3402, -558], [3404, -628]], 0);
-      const b = new MuseBrain([[3402, -579], [3404, -628]], 2);
+      const west = i >= 4;   // start on the table's own side of the fountain
+      const a = new MuseBrain([[west ? 3376 : 3402, -558], [3404, -628]], 0);
+      const b = new MuseBrain([[west ? 3376 : 3402, -579], [3404, -628]], 2);
       expect(a.startBar(venue, 0, 'sara', 5, i)).toBe(true);
       expect(b.startBar(venue, 1, 'lisanna', 5, i)).toBe(true);
       expect(a.barTable).toBe(i); expect(b.barTable).toBe(i);

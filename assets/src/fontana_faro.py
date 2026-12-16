@@ -183,16 +183,14 @@ def fountain() -> Builder:
     # the fountain, one outwards (the NPC pair's opposite seats) and one on its outer side.
     # The inner side stays chair-free, so the pair of tables keeps a walking gap at the pole
     # and the groups keep a radial corridor between neighbouring umbrellas.
-    for ui, ang in enumerate((-1.05, -0.36, 0.36, 1.05)):   # radians from east, towards south
-        radial = (math.cos(ang), math.sin(ang))
-        tangent = (-math.sin(ang), math.cos(ang))
-        ux, uz = 5.2 * radial[0], 5.2 * radial[1]
-        with B.editable(f'ombrellone_{ui}', 'cafe_umbrella', ux, 0, uz, yaw=-ang):
-            cafe_umbrella(B, burgundy, iron, ux, uz, -ang)
+    def cafe_group(prefix: str, ux: float, uz: float):
+        r = math.hypot(ux, uz)
+        radial = (ux / r, uz / r)
+        tangent = (-radial[1], radial[0])
         for ti, side in enumerate((-1, 1)):
             tx_ = ux + side * 0.72 * tangent[0]
             tz_ = uz + side * 0.72 * tangent[1]
-            with B.editable(f'tavolo_{ui}_{ti}', 'cafe_table', tx_, 0, tz_):
+            with B.editable(f'tavolo_{prefix}_{ti}', 'cafe_table', tx_, 0, tz_):
                 cafe_table(B, table_top, iron, tx_, tz_)
             chair_dirs = ((-radial[0], -radial[1]), radial,
                           (side * tangent[0], side * tangent[1]))
@@ -202,8 +200,22 @@ def fountain() -> Builder:
                 # local -z to (-sin yaw, -cos yaw), so yaw = atan2(-dx, -dz) for the
                 # chair-to-table direction (-dx, -dz)
                 yaw = math.atan2(dx, dz)
-                with B.editable(f'sedia_{ui}_{ti}_{ci}', 'cafe_chair_rattan', cx, 0, cz, yaw=yaw):
+                with B.editable(f'sedia_{prefix}_{ti}_{ci}', 'cafe_chair_rattan', cx, 0, cz, yaw=yaw):
                     cafe_chair(B, rattan, cane, cx, cz, yaw)
+
+    for ui, ang in enumerate((-1.05, -0.36, 0.36, 1.05)):   # radians from east, towards south
+        ux, uz = 5.2 * math.cos(ang), 5.2 * math.sin(ang)
+        with B.editable(f'ombrellone_{ui}', 'cafe_umbrella', ux, 0, uz, yaw=-ang):
+            cafe_umbrella(B, burgundy, iron, ux, uz, -ang)
+        cafe_group(str(ui), ux, uz)
+    # The other side (owner, 2026-12-16): he added three umbrellas west/north-west of the
+    # fountain himself with the editor -- shared edits new:mxq9ii6d20k2 (3382.93, -570.255),
+    # new:mxq9isgqxfdw (3382.661, -565.376) and new:mxq9j2d7c6ri (3386.019, -574.933), read
+    # from the live server state, local frame = world - (3389.8, -568.6). Those umbrellas
+    # stay his editor objects (not baked here, so no duplicates); only the same two tables
+    # with three chairs each go under them, editable like the east side.
+    for ui, (ux, uz) in enumerate(((-6.87, -1.655), (-7.139, 3.224), (-3.781, -6.333))):
+        cafe_group(f'ovest_{ui}', ux, uz)
     return B
 
 

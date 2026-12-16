@@ -47,7 +47,7 @@ def test_fontana_cafe_tables_under_umbrellas_chairs_around():
     umbrellas = {k: e for k, e in B.editables.items() if e["asset"] == "cafe_umbrella"}
     tables = {k: e for k, e in B.editables.items() if e["asset"] == "cafe_table"}
     chairs = {k: e for k, e in B.editables.items() if e["asset"] == "cafe_chair_rattan"}
-    assert len(umbrellas) == 4 and len(tables) == 8 and len(chairs) == 24
+    assert len(umbrellas) == 4 and len(tables) == 14 and len(chairs) == 42
     for ui in range(4):
         ux, _uy, uz, _uyaw = umbrellas[f"ombrellone_{ui}"]["origin"]
         for ti in range(2):
@@ -68,6 +68,21 @@ def test_fontana_cafe_tables_under_umbrellas_chairs_around():
             for a in range(3):
                 for b in range(a + 1, 3):
                     assert dirs[a][0] * dirs[b][0] + dirs[a][1] * dirs[b][1] < 0.2
+    # the west side: tables/chairs under the three umbrellas Andrea added with the
+    # editor (live shared edits, world coords; the umbrellas themselves stay editor
+    # objects, so the model still has only its four)
+    west = [(3382.93, -570.255), (3382.661, -565.376), (3386.019, -574.933)]
+    for ui, (wx, wz) in enumerate(west):
+        ux, uz = wx - 3389.8, wz + 568.6
+        for ti in range(2):
+            tx, _ty, tz, _tyaw = tables[f"tavolo_ovest_{ui}_{ti}"]["origin"]
+            assert math.hypot(tx - ux, tz - uz) < 1.0
+            for ci in range(3):
+                cx, _cy, cz, yaw = chairs[f"sedia_ovest_{ui}_{ti}_{ci}"]["origin"]
+                d = math.hypot(cx - tx, cz - tz)
+                assert 0.5 < d < 0.75
+                fx, fz = -math.sin(yaw), -math.cos(yaw)
+                assert fx * (tx - cx) / d + fz * (tz - cz) / d > 0.99
     # corridors: neighbouring umbrella groups keep a walking gap between chair edges
     pts = [(e["origin"][0], e["origin"][2]) for e in chairs.values()]
     for i, (ax, az) in enumerate(pts):

@@ -144,7 +144,11 @@ export const NPC_BARS: NpcBar[] = [
   // gazebos by the statue 50 m south where this venue used to sit. One table under
   // each of the four burgundy umbrellas (the model's tavolo_2_1, tavolo_1_0,
   // tavolo_0_1, tavolo_3_0), the side and outward chairs (adjacent, both reached from the open square without crossing the table); entered
-  // radially from the open square east/south of the fountain.
+  // radially from the open square east/south of the fountain. The last three are the
+  // tables under the umbrellas Andrea added himself with the editor on the west side
+  // (2026-12-16, shared edits at 3382.93,-570.255 / 3382.661,-565.376 / 3386.019,-574.933;
+  // the model's tavolo_ovest_0_1, tavolo_ovest_1_0, tavolo_ovest_2_1), entered radially
+  // from the open square west of the fountain.
   { id: 'fontana', name: 'il caffè della Fontana', aliases: ['fontana', 'la fontana'],
     table: [3394.41, -566.09], chairs: [[3394.19, -565.51], [3394.99, -565.88]], via: [[[3397.85, -565.57]]],
     tables: [
@@ -152,6 +156,9 @@ export const NPC_BARS: NpcBar[] = [
       { table: [3394.41, -571.11], chairs: [[3394.19, -571.69], [3394.99, -571.32]], via: [[[3397.85, -571.63]]] },
       { table: [3393.01, -572.75], chairs: [[3393.55, -572.44], [3393.32, -573.29]], via: [[[3394.07, -576.06]]] },
       { table: [3393.01, -564.45], chairs: [[3393.55, -564.76], [3393.32, -563.91]], via: [[[3394.07, -561.14]]] },
+      { table: [3383.1, -570.95], chairs: [[3383.24, -571.56], [3382.5, -571.1]], via: [[[3379.82, -571.0]]] },
+      { table: [3382.96, -564.72], chairs: [[3383.21, -564.15], [3382.39, -564.46]], via: [[[3379.74, -564.06]]] },
+      { table: [3386.64, -575.3], chairs: [[3387.17, -575.62], [3386.32, -575.83]], via: [[[3384.38, -577.68]]] },
     ] },
   { id: 'partenope', name: 'la Pizzeria Partenope', aliases: ['partenope'], table: [3432.67, -721.52], chairs: [[3431.79, -721.36], [3433.26, -720.83]], via: [[[3439, -711], [3433.5, -713], [3433.5, -718], [3432.7, -719.3]], [[3439, -730], [3434, -729], [3433.5, -724], [3432.7, -723.8]]] },
 ];
