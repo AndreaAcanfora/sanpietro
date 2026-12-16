@@ -2,7 +2,7 @@
 // of a recorded sample stream. No DOM/three, so it is unit-tested alone
 // (scripts/npc_monitor.test.mjs, `node --test scripts/npc_monitor.test.mjs`).
 
-export const NPC_IDS = ['lisanna', 'valeria', 'elena', 'sara'];
+export const NPC_IDS = ['lisanna', 'valeria', 'elena', 'sara', 'rossana', 'carla', 'francesca', 'giada', 'daniela', 'giulia', 'carolina'];
 
 /** named places (game metres, from client/src/musenpc.ts MUSE_PLACES + NPC_BARS) */
 export const PLACES = [
@@ -255,7 +255,7 @@ export function analyzeBar(samples) {
 
 /** SVG map of the four paths (game coords, z south = down), bars + places marked. */
 export function pathMapSvg(samples, { width = 1200, height = 900 } = {}) {
-  const colors = { lisanna: '#e91e63', valeria: '#2196f3', elena: '#4caf50', sara: '#ff9800' };
+  const colors = { lisanna: '#e91e63', valeria: '#2196f3', elena: '#4caf50', sara: '#ff9800', rossana: '#d6336c', carla: '#e8590c', francesca: '#0ca678', giada: '#7048e8', daniela: '#1971c2', giulia: '#f08c00', carolina: '#c2255c' };
   const pts = samples.filter((s) => Number.isFinite(s.x));
   if (!pts.length) return '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="80"><text x="10" y="40">no samples</text></svg>';
   let minX = Math.min(...pts.map((s) => s.x)), maxX = Math.max(...pts.map((s) => s.x));

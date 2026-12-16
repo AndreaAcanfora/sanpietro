@@ -1,6 +1,6 @@
 /**
  * NPC route/activity telemetry (scripts/npc_monitor.mjs): every client simulates
- * the four companions locally, so the game reports a sample of each of them to
+ * the eleven companions locally, so the game reports a sample of each of them to
  * the server every 2 seconds and the maintainer can analyse where they go and
  * what they do (bar outings that never seat, stuck approaches, idle time).
  * Only the companions are in a sample: no player name, position or chat, ever.
@@ -11,10 +11,12 @@
  * the same rules (it never trusts a message).
  */
 
-export const NPC_LOG_IDS = ['lisanna', 'valeria', 'elena', 'sara'] as const;
+export const NPC_LOG_IDS = ['lisanna', 'valeria', 'elena', 'sara', 'rossana', 'carla', 'francesca', 'giada', 'daniela', 'giulia', 'carolina'] as const;
 export type NpcLogId = typeof NPC_LOG_IDS[number];
 export const NPC_LOG_NAMES: Record<NpcLogId, string> = {
   lisanna: 'Lisanna', valeria: 'Valeria', elena: 'Elena', sara: 'Sara',
+  rossana: 'Rossana', carla: 'Carla', francesca: 'Francesca', giada: 'Giada',
+  daniela: 'Daniela', giulia: 'Giulia', carolina: 'Carolina',
 };
 /** one companion at one tick; `t`/`iso`/`room` are stamped by the server on export */
 export interface NpcSample {
@@ -102,7 +104,7 @@ const oneOf = (v: unknown, list: string[]): string | null =>
   typeof v === 'string' && list.includes(v) ? v : null;
 
 /**
- * A batch of samples from a client, checked field by field: at most the four
+ * A batch of samples from a client, checked field by field: at most the eleven
  * companions, each once, known ids and enums, island-sized numbers, and the
  * activity/objective recomputed here so a client cannot invent labels (or
  * smuggle a player's name in through one). Anything else is dropped; a batch

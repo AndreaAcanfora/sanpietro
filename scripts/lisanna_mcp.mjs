@@ -3,7 +3,7 @@
 //
 // Andrea's own Muse uses this to control the NPCs directly, without opening
 // the game: read the inbox of non-automatic chat messages addressed to
-// Lisanna, answer in game chat, and command Lisanna/Valeria/Elena/Sara.
+// Lisanna, answer in game chat, and command any of the eleven companions (#311).
 //
 // Environment:
 //   SANPIETRO_SERVER  game server base URL (default: the public one)
@@ -36,7 +36,7 @@ async function call(path, init) {
   if (!r.ok) throw new Error(`server ${r.status}: ${typeof data === 'string' ? data : JSON.stringify(data)}`);
   return data;
 }
-const NPCS = ['lisanna', 'valeria', 'elena', 'sara'];
+const NPCS = ['lisanna', 'valeria', 'elena', 'sara', 'rossana', 'carla', 'francesca', 'giada', 'daniela', 'giulia', 'carolina'];
 const tools = [
   { name: 'lisanna_latest', description: 'Counts only: latest inbox id and unreplied count. Cheap poll, no message text.',
     inputSchema: { type: 'object', properties: {} },
@@ -54,7 +54,7 @@ const tools = [
       npc: { type: 'string', enum: NPCS } } },
     run: (a) => call('/admin/muse-reply', { method: 'POST', headers: headers(),
       body: JSON.stringify({ id: a.id, text: a.text, cmd: a.cmd, npc: a.npc ?? 'lisanna' }) }) },
-  { name: 'npc_command', description: 'Command Lisanna, Valeria, Elena or Sara directly (Italian command: seguimi, fermati, vieni qui, vai alla statua, teletrasportati da me, vola, atterra, balla, siediti, saluta), without opening the game.',
+  { name: 'npc_command', description: 'Command any of the eleven companions directly (Italian command: seguimi, fermati, vieni qui, vai alla statua, teletrasportati da me, vola, atterra, balla, siediti, saluta), without opening the game.',
     inputSchema: { type: 'object', properties: {
       npc: { type: 'string', enum: NPCS }, cmd: { type: 'string' },
       place: { type: 'string', description: 'place id to teleport to: statua, napoleone, partenope, traghetto, repubblica, pegli, faro, giunco, caletta, guidi' },

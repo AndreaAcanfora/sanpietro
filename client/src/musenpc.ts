@@ -47,16 +47,37 @@ export type MuseCommand =
   | { k: 'bar'; partner?: string; venue?: NpcBar }
   | { k: 'talk'; topic: 'how' | 'who' | 'where' | 'doing' | 'thanks' | 'joke' | 'bye' }
   | { k: 'greet' } | { k: 'help' } | { k: 'refly' } | { k: 'unknown'; text: string };
-export interface NpcPersona { id: string; name: string; character: string; tint: number; route: [number, number][]; start: number; trait: string; hello: string; lines: string[] }
-/** Lisanna is Andrea's Muse; Valeria, Elena and Sara are scripted companions with their own look and stroll. */
+export interface NpcPersona { id: string; name: string; character: string; tint: number; colour: string; route: [number, number][]; start: number; trait: string; hello: string; lines: string[] }
+/** The eleven companions (#311): Lisanna is Andrea's Muse; the other ten are scripted
+ * companions with their own look, personality and stroll. Only four female character
+ * models exist, so the new seven reuse them with a strong tint of their own (outfit and
+ * hair read a different colour) and their own ride colour. Each route is her own
+ * district of the widened roaming area — centre plus one far side of town (Piazza
+ * Pegli, San Carlo, Via Roma, Santa Teresa, the Battellieri towards the salt pans) —
+ * so with eleven of them the town is alive in more zones, not just round the statue.
+ * Every route point sits on a foot-graph node, so the router walks real streets. */
 export const NPC_PERSONAS: NpcPersona[] = [
-  { id: 'lisanna', name: 'Lisanna', character: 'manager', tint: 0xffffff, route: MUSE_WANDER, start: 0, trait: 'la ragazza che sistema le cose in paese', hello: 'Ciao! Che bello vederti in giro.', lines: ['Se vedi qualcosa da sistemare, dimmelo pure.', 'Carloforte è più bella a piedi, secondo me.', 'Oggi il lungomare è perfetto.'] },
-  { id: 'valeria', name: 'Valeria', character: 'bagnante', tint: 0xffd9c2, start: 2,
+  { id: 'lisanna', name: 'Lisanna', character: 'manager', tint: 0xffffff, colour: '#b03030', route: MUSE_WANDER, start: 0, trait: 'la ragazza che sistema le cose in paese', hello: 'Ciao! Che bello vederti in giro.', lines: ['Se vedi qualcosa da sistemare, dimmelo pure.', 'Carloforte è più bella a piedi, secondo me.', 'Oggi il lungomare è perfetto.'] },
+  { id: 'valeria', name: 'Valeria', character: 'bagnante', tint: 0xffd9c2, colour: '#e8e4da', start: 0,
     route: [[3438,-665],[3418,-660],[3404,-628],[3350,-646],[3316,-650],[3210,-655],[3316,-650],[3404,-628],[3435,-535],[3404,-628]], trait: 'sempre pronta per un tuffo al Giunco', hello: 'Ciao! Giornata da mare, eh?', lines: ['Io al Giunco ci andrei adesso.', 'Hai visto che acqua oggi?', 'Un gelato e poi si nuota, che dici?'] },
-  { id: 'elena', name: 'Elena', character: 'escursionista', tint: 0xd7e8ff, start: 4,
+  { id: 'elena', name: 'Elena', character: 'escursionista', tint: 0xd7e8ff, colour: '#2a5a8a', start: 0,
     route: [[3316,-650],[3350,-646],[3404,-628],[3438,-665],[3404,-628],[3276,-608],[3210,-655],[3316,-650],[3350,-646]], trait: 'escursionista, conosce ogni sentiero', hello: 'Ciao, bella giornata per camminare.', lines: ['Dal faro di Capo Sandalo il tramonto è uno spettacolo.', 'Conosco una scorciatoia per Piazza Pegli.', 'Camminare fa bene, parola mia.'] },
-  { id: 'sara', name: 'Sara', character: 'meccanica', tint: 0xe2ffd7, start: 3,
+  { id: 'sara', name: 'Sara', character: 'meccanica', tint: 0xe2ffd7, colour: '#3a7a4a', start: 3,
     route: [[3446,-730],[3442,-700],[3438,-665],[3418,-660],[3438,-665],[3442,-700],[3450,-810],[3446,-730]], trait: 'meccanica, aggiusta scooter e barche', hello: 'Ciao! Tutto a posto col mezzo?', lines: ['Se lo scooter fa un rumore strano, chiamami.', 'Le barche vanno ascoltate, come le persone.', 'Un giro in macchina sul lungomare ci sta sempre.'] },
+  { id: 'rossana', name: 'Rossana', character: 'manager', tint: 0xffc2d1, colour: '#d6336c', start: 0,
+    route: [[3245,-335],[3316,-650],[3404,-628],[3438,-665],[3404,-628],[3316,-650],[3263,-658],[3245,-335]], trait: 'insegnante, conosce ogni bambino di Carloforte', hello: 'Ciao! Che bella giornata, vero?', lines: ['A Piazza Pegli i bambini giocano fino a tardi.', 'Un buon libro e il lungomare: non chiedo altro.', 'Carloforte si vive con calma, senza correre.'] },
+  { id: 'carla', name: 'Carla', character: 'bagnante', tint: 0xffe3a3, colour: '#e8590c', start: 0,
+    route: [[3263,-658],[3316,-650],[3404,-628],[3435,-535],[3404,-628],[3350,-646],[3263,-658]], trait: 'panettiera, sveglia prima dell\'alba', hello: 'Ciao! Hai già fatto colazione?', lines: ['La focaccia calda la mattina è un\'altra cosa.', 'San Carlo la sera è la piazza più bella.', 'Chi dorme troppo si perde il paese vero.'] },
+  { id: 'francesca', name: 'Francesca', character: 'escursionista', tint: 0xc2f2e0, colour: '#0ca678', start: 0,
+    route: [[3400,-969],[3450,-810],[3446,-730],[3438,-665],[3404,-628],[3438,-665],[3450,-810],[3400,-969]], trait: 'fotografa, sempre con la macchina al collo', hello: 'Ciao! Fermati, la luce è perfetta.', lines: ['Da Santa Teresa il paese è una cartolina.', 'Ogni vicolo ha la sua storia da fotografare.', 'Il tramonto sul porto non stanca mai.'] },
+  { id: 'giada', name: 'Giada', character: 'meccanica', tint: 0xd0bfff, colour: '#7048e8', start: 0,
+    route: [[3467,-221],[3435,-535],[3404,-628],[3438,-665],[3404,-628],[3435,-535],[3467,-221]], trait: 'salinaia, lavora alle saline', hello: 'Ciao! Arrivo dalle saline.', lines: ['I fenicotteri alle saline sono tornati.', 'Il sale di Carloforte è il migliore, parola mia.', 'Verso le saline si cammina che è una meraviglia.'] },
+  { id: 'daniela', name: 'Daniela', character: 'bagnante', tint: 0xa5d8ff, colour: '#1971c2', start: 0,
+    route: [[3128,-536],[3210,-655],[3316,-650],[3404,-628],[3350,-646],[3263,-658],[3128,-536]], trait: 'musicista, suona la chitarra in piazza', hello: 'Ciao! Vuoi sentire una canzone?', lines: ['Via Roma la sera profuma di cena.', 'Una chitarra e due amici: serata perfetta.', 'Carloforte ha il ritmo del mare.'] },
+  { id: 'giulia', name: 'Giulia', character: 'manager', tint: 0xffd8a8, colour: '#f08c00', start: 0,
+    route: [[3446,-730],[3450,-810],[3442,-700],[3438,-665],[3418,-660],[3404,-628],[3438,-665],[3446,-730]], trait: 'barista, sa i gusti di tutti', hello: 'Ciao! Il solito?', lines: ['Al bar si sa tutto del paese, prima dei giornali.', 'Un caffè in piedi e via, come i veri carlofortini.', 'Il lungomare nord è il mio posto preferito.'] },
+  { id: 'carolina', name: 'Carolina', character: 'escursionista', tint: 0xffc9c9, colour: '#c2255c', start: 0,
+    route: [[3435,-535],[3404,-628],[3316,-650],[3245,-335],[3316,-650],[3404,-628],[3435,-535]], trait: 'marinaia, arriva e riparte col traghetto', hello: 'Ciao! Appena sbarcata.', lines: ['Il traghetto è casa mia, quasi.', 'Da Pegli al porto conosco ogni scorciatoia.', 'Il mare decide i miei orari.'] },
 ];
 /** transport the companions take now and then: a scooter or a car round the lungomare, then
  * parked where it started; a boat out of the harbour and back to its mooring. Boarding points
@@ -128,14 +149,28 @@ export function barApproach(bar: NpcBar, seat: number): { x: number; z: number }
  * seeded from the wall clock — one slot per outing interval — so a session
  * starting at a different time starts at a different venue with a different
  * pair, and npc.ts persists the next turn in localStorage so even a quick
- * reload does not repeat the last outing. Venue cycles every 5 turns, pair
- * every 6, so all 30 combinations come round before repeating.
+ * reload does not repeat the last outing. Venue cycles every 5 turns, the pair
+ * through all 55 combinations of the eleven companions before repeating.
  */
 export const BAR_OUTING_EVERY_S = 170;
-export const BAR_PAIRS: [string, string][] = [
-  ['lisanna', 'valeria'], ['elena', 'sara'], ['lisanna', 'elena'],
-  ['valeria', 'sara'], ['lisanna', 'sara'], ['valeria', 'elena'],
-];
+/** every pair of the eleven companions (55), in round-robin order (the circle
+ * method): consecutive outings never repeat a name back to back more than the
+ * rota forces, everybody goes out in turn, and no combination repeats until
+ * all 55 have had their outing. Generated from the roster, so a future
+ * companion joins the rota by being added to NPC_PERSONAS alone. */
+export const BAR_PAIRS: [string, string][] = (() => {
+  const ids = NPC_PERSONAS.map((p) => p.id);
+  const ring: (string | null)[] = ids.length % 2 ? [...ids, null] : [...ids];
+  const pairs: [string, string][] = [];
+  for (let round = 0; round < ring.length - 1; round++) {
+    for (let i = 0; i < ring.length / 2; i++) {
+      const a = ring[i], b = ring[ring.length - 1 - i];
+      if (a && b) pairs.push([a, b]);
+    }
+    ring.splice(1, 0, ring.pop()!);
+  }
+  return pairs;
+})();
 export function barTurnSeed(nowMs: number): number {
   return Math.floor(nowMs / (BAR_OUTING_EVERY_S * 1000));
 }
@@ -155,9 +190,9 @@ export function barPairForTurn(turn: number, freeIds: readonly string[]): [strin
 }
 /** a bar outing that has not sat down within this long is given up: one
  * stuck pair must never block every future outing (updateBarOutings waits
- * while anybody is in bar mode). The longest honest walk is the widened
- * stroll's far end to the far venue, about 250 m at bar pace. */
-export const BAR_GO_TIMEOUT_S = 180;
+ * while anybody is in bar mode). The longest honest walk is now a far district
+ * (Piazza Pegli, the salt-pan side) to a centre venue, over 400 m at bar pace. */
+export const BAR_GO_TIMEOUT_S = 300;
 /** boarding: still (net displacement under 2 m) this long means she is
  * wedged — the Cipollina dehors exit in the online tracks — so she first
  * detours to a clear stroll point, and gives the trip up if it happens
@@ -180,7 +215,7 @@ export function npcSkidK(decel: number, speed: number): number {
 }
 export const norm = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
 /** is this chat line addressed to Muse? returns the rest, or null */
-const NPC_NAMES = 'muse|lisanna|valeria|elena|sara';
+const NPC_NAMES = 'muse|' + NPC_PERSONAS.map((p) => p.id).join('|');
 /** is this chat line addressed to an NPC? returns who and the rest, or null */
 export function addressedToNpc(text: string): { id: string; name: string; rest: string } | null {
   const who = (n: string) => n.toLowerCase() === 'muse' ? NPC_PERSONAS[0] : NPC_PERSONAS.find((p) => p.id === n.toLowerCase())!;
@@ -279,6 +314,13 @@ export const NPC_THINKING_LINES: Record<string, string[]> = {
   valeria: ['mmm fammi pensare', 'un attimo, eh…', 'ci penso un secondo', 'uhm, vediamo…'],
   elena: ['mmm fammi pensare', 'aspetta un attimo…', 'ci ragiono un secondo', 'uhm, vediamo…'],
   sara: ['mmm fammi pensare', 'un secondo, controllo…', 'aspetta un attimo…', 'uhm, vediamo…'],
+  rossana: ['mmm fammi pensare', 'aspetta un attimo…', 'ci penso un secondo', 'uhm, vediamo…'],
+  carla: ['mmm fammi pensare', 'un attimo, eh…', 'ci penso un secondo', 'vediamo un po\'…'],
+  francesca: ['mmm fammi pensare', 'aspetta, metto a fuoco…', 'ci penso un secondo', 'uhm, vediamo…'],
+  giada: ['mmm fammi pensare', 'un secondo, eh…', 'ci ragiono un attimo', 'uhm, vediamo…'],
+  daniela: ['mmm fammi pensare', 'aspetta un attimo…', 'ci penso un secondo', 'uhm, vediamo…'],
+  giulia: ['mmm fammi pensare', 'un attimo, arrivo…', 'ci penso un secondo', 'uhm, vediamo…'],
+  carolina: ['mmm fammi pensare', 'aspetta un attimo…', 'ci penso un secondo', 'uhm, vediamo…'],
 };
 /** the silence before the thinking line: she does not answer off-script questions at once */
 export const NPC_THINKING_MS = 3000;
@@ -501,7 +543,7 @@ export class MuseBrain {
   private rideCum: number[] = [];
   /** metres along the ride line already covered (the search window for where we are) */
   private rideAlong = 0;
-  /** seconds of strolling before the next ride; staggered by start so the four do not all leave together */
+  /** seconds of strolling before the next ride; staggered by start so the eleven do not all leave together */
   private nextTripIn: number;
   /** players she has met (name -> times greeted): she remembers faces and says so */
   readonly met = new Map<string, number>();
@@ -531,11 +573,11 @@ export class MuseBrain {
    * different lanes instead of in single file on top of each other */
   readonly lane: number;
   meet(name: string): number { const n = (this.met.get(name) ?? 0) + 1; if (name) this.met.set(name, n); return n; }
-  constructor(private route: [number, number][] = MUSE_WANDER, start = 0) {
+  constructor(private route: [number, number][] = MUSE_WANDER, start = 0, seed = start) {
     const at = route[start % route.length];
     this.x = at[0]; this.z = at[1]; this.wp = start + 1;
-    this.nextTripIn = 40 + (start % 7) * 25; this.trips = start % 3;
-    this.lane = ((start % 4) - 1.5) / 1.5;
+    this.nextTripIn = 60 + (seed % 11) * 35; this.trips = seed % 4;
+    this.lane = ((seed % 4) - 1.5) / 1.5;
   }
   /** walking the last leg off the foot graph straight at the goal (bar chair, goto
    * place): only set when the graph really got her close, never for unreachable goals */
@@ -702,7 +744,7 @@ export class MuseBrain {
     if (!this.vehicle) return;
     if (interrupted && this.vehicle === 'boat' && this.seated) { this.x = NPC_TRIPS.boat.board[0]; this.z = NPC_TRIPS.boat.board[1]; }
     this.vehicle = null; this.tripPhase = null; this.rideSpeed = 0; this.ridePath = null; this.rideCum = []; this.rideAlong = 0; this.vehicleSteer = 0; this.vehicleBrake = 0; this.vehicleDecel = 0; this.emergencyStop = false; this.obstacleHold = false; this.vehicleSpeed = 0; this.trafficHoldT = 0; this.avoidSide = 0; this.avoidT = 0; this.unstickTries = 0; this.vehicleAlt = 0; this.alt = 0; this.rotor = 0;
-    this.nextTripIn = 90 + (this.trips++ % 4) * 30;
+    this.nextTripIn = 150 + (this.trips++ % 4) * 45;   // eleven companions: rides stay occasional, not a fleet
     if (this.mode === 'trip') this.mode = 'wander';
     // shot at while riding: the vehicle is stopped and she is off it, now the mitra
     if (this.pendingAggro && !this.dead) {

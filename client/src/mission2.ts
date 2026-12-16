@@ -235,7 +235,7 @@ export interface M2Deps {
     carPitch: number; carRoll: number; carSeat: [number, number, number] | null };
   free: () => boolean;
   firstDone: () => boolean;
-  /** the four real companions, as they are in the world right now */
+  /** the eleven real companions, as they are in the world right now */
   companions: () => MissionNpc[];
   /** reserve her for this player (main.ts: server-arbitrated); false = somebody else has her */
   reserve: (npc: MissionNpc, spot: { x: number; z: number }) => Promise<boolean>;
