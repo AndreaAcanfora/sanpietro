@@ -197,6 +197,38 @@ def uv_v(angle_deg, x, z):
     return x * math.sin(a) + z * math.cos(a)
 
 
+def lay(S, B, segs, reg):
+    """the streets S laid as in the photo: a pavement along the houses B where the street is at least NARROW wide,
+    its kerb, cubetti in the rest; each piece along the axis piece of its region (axes, regions), the pavement's
+    texture starting on the house front. Yields (material, polygon, angle, offset)."""
+    wide = S.buffer(-NARROW / 2, join_style="mitre").buffer(NARROW / 2, join_style="mitre")
+    house = B.buffer(PAVEMENT, join_style="mitre")
+    SW = S.intersection(wide).intersection(house)
+    K = S.intersection(wide).intersection(B.buffer(PAVEMENT + KERB, join_style="mitre")).difference(house)
+    C = S.difference(SW).difference(K)
+    for i, cell in reg.items():
+        line, (tx, tz) = segs[i]
+        base = math.degrees(math.atan2(-tz, tx))             # u along the street
+        n = (-tz, tx)                                        # direction of +v at this angle
+        for material, geom in (("porfido_marciapiede", SW), ("cordolo_granito", K), ("sanpietrini", C)):
+            piece = geom.intersection(cell)
+            for p in parts(piece):
+                for q in simple(p.simplify(0.04)):
+                    if q.area < 0.05:
+                        continue
+                    ang, off = base, None
+                    if material != "sanpietrini":
+                        # +v from the house to the street: the axis is on the +v side of the piece
+                        c = q.representative_point()
+                        a = line.interpolate(line.project(c))
+                        if (a.x - c.x) * n[0] + (a.y - c.y) * n[1] < 0:
+                            ang = base + 180.0
+                        vmin = min(uv_v(ang, x, z) for x, z in q.exterior.coords)
+                        # the house-side edge: v = 0 on the front (pavement), v = 0 on the pavement edge (kerb)
+                        off = -vmin
+                    yield material, q, ang, off
+
+
 def main():
     per = Polygon(PERIMETER)
     near = per.buffer(15)
@@ -227,43 +259,16 @@ def main():
     S = S.buffer(0.05).buffer(-0.05)            # close slivers between the pieces subtracted
     print("streets", round(S.area), "m2")
 
-    # pavement along the houses where the street is at least NARROW wide; kerb; the rest cubetti
-    wide = S.buffer(-NARROW / 2, join_style="mitre").buffer(NARROW / 2, join_style="mitre")
-    house = B.buffer(PAVEMENT, join_style="mitre")
-    SW = S.intersection(wide).intersection(house)
-    K = S.intersection(wide).intersection(B.buffer(PAVEMENT + KERB, join_style="mitre")).difference(house)
-    C = S.difference(SW).difference(K)
-
     segs = axes(near)
     reg = regions(segs, near)
     print("axis pieces", len(segs), "regions", len(reg))
     out = {k: [] for k in BANDS}
     total = {"porfido_marciapiede": 0.0, "cordolo_granito": 0.0, "sanpietrini": 0.0}
-    for i, cell in reg.items():
-        line, (tx, tz) = segs[i]
-        base = math.degrees(math.atan2(-tz, tx))             # u along the street
-        n = (-tz, tx)                                        # direction of +v at this angle
-        for material, geom in (("porfido_marciapiede", SW), ("cordolo_granito", K), ("sanpietrini", C)):
-            piece = geom.intersection(cell)
-            for p in parts(piece):
-                for q in simple(p.simplify(0.04)):
-                    if q.area < 0.05:
-                        continue
-                    ang, off = base, None
-                    if material != "sanpietrini":
-                        # +v from the house to the street: the axis is on the +v side of the piece
-                        c = q.representative_point()
-                        a = line.interpolate(line.project(c))
-                        if (a.x - c.x) * n[0] + (a.y - c.y) * n[1] < 0:
-                            ang = base + 180.0
-                        vmin = min(uv_v(ang, x, z) for x, z in q.exterior.coords)
-                        # the house-side edge: v = 0 on the front (pavement), v = 0 on the pavement edge (kerb)
-                        off = -vmin
-                    zc = q.centroid.y
-                    band = next(k for k, (z0, z1) in BANDS.items() if z0 <= zc < z1)
-                    out[band].append(surface(material, COLOUR_CUBETTI if material == "sanpietrini" else COLOUR_STONE,
-                                             q, ang, off))
-                    total[material] += q.area
+    for material, q, ang, off in lay(S, B, segs, reg):
+        zc = q.centroid.y
+        band = next(k for k, (z0, z1) in BANDS.items() if z0 <= zc < z1)
+        out[band].append(surface(material, COLOUR_CUBETTI if material == "sanpietrini" else COLOUR_STONE, q, ang, off))
+        total[material] += q.area
     print({k: round(v) for k, v in total.items()})
     for key, surfs in out.items():
         z0, z1 = BANDS[key]
