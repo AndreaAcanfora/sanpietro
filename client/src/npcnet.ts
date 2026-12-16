@@ -1,4 +1,4 @@
-import { NPC_BARS, NPC_PERSONAS, type MuseBrain, type MuseMode, type NpcVehicle } from './musenpc';
+import { NPC_BARS, NPC_PERSONAS, barAt, type MuseBrain, type MuseMode, type NpcVehicle } from './musenpc';
 
 /**
  * Shared NPCs (#338): one client per room is the NPC host — elected by the server
@@ -49,6 +49,7 @@ export function encodeNpc(b: MuseBrain): NpcWire {
     b.heliSeat ? r2(b.heliSeat.x) : null, b.heliSeat ? r2(b.heliSeat.z) : null,
     b.heliSeat ? r3(b.heliSeat.heading) : null, b.heliSeat ? r3(b.heliSeat.pitch) : null,
     b.heliSeat ? r3(b.heliSeat.roll) : null, b.heliSeat ? r2(b.heliSeat.alt) : null,
+    b.barTable || null,   // appended (#356): which table of a multi-table venue
   ];
   while (w.length && w[w.length - 1] === null) w.pop();   // trailing defaults ride free
   return w;
@@ -61,7 +62,7 @@ export interface NpcShared {
   vehicle: NpcVehicle | null; vehicleX: number; vehicleZ: number; vehicleHeading: number;
   vehicleAlt: number; vehicleSteer: number; vehicleBrake: number; vehicleDecel: number;
   vehicleSpeed: number; rotor: number; tripPhase: typeof TRIP[number];
-  bar: string | null; barSeat: number; barPhase: typeof BARPHASE[number]; barSeq: number;
+  bar: string | null; barSeat: number; barTable: number; barPhase: typeof BARPHASE[number]; barSeq: number;
   hop: number; knock: boolean; scooterPassenger: boolean; missionFailed: boolean;
   prey: string; missionOwner: string; barPartner: string;
   missionTarget: { x: number; z: number } | null;
@@ -98,7 +99,9 @@ export function decodeNpc(raw: unknown): NpcShared | null {
     vehicleSpeed: num(w[20], 60), rotor: Math.max(0, Math.min(2, num(w[21], 2))),
     tripPhase: idx(TRIP, w[22], null),
     bar: barI >= 0 && barI < NPC_BARS.length ? NPC_BARS[barI].id : null,
-    barSeat: w[24] === 1 ? 1 : 0, barPhase: idx(BARPHASE, w[25], null),
+    barSeat: w[24] === 1 ? 1 : 0,
+    barTable: Number.isInteger(w[49]) && (w[49] as number) >= 0 && (w[49] as number) < 16 ? w[49] as number : 0,
+    barPhase: idx(BARPHASE, w[25], null),
     barSeq: Math.max(0, Math.min(1_000_000, num(w[26], 1_000_000))),
     hop: num(w[27], 5), knock: w[28] === 1, scooterPassenger: w[29] === 1, missionFailed: w[30] === 1,
     prey: str(w[31]), missionOwner: str(w[32]), barPartner: str(w[33]),
@@ -140,8 +143,9 @@ export class NpcReplica {
     b.mode = s.mode; b.hp = s.hp; b.dead = s.dead; b.mitra = s.mitra; b.fly = s.fly;
     b.emote = s.emote; b.emoteSeq = s.emoteSeq; b.prey = s.prey;
     b.vehicle = s.vehicle; b.tripPhase = s.tripPhase;
-    b.bar = s.bar ? NPC_BARS.find((v) => v.id === s.bar) ?? null : null;
-    b.barSeat = s.barSeat; b.barPhase = s.barPhase; b.barSeq = s.barSeq; b.barPartner = s.barPartner;
+    const venue = s.bar ? NPC_BARS.find((v) => v.id === s.bar) ?? null : null;
+    b.bar = venue ? barAt(venue, s.barTable) : null;
+    b.barSeat = s.barSeat; b.barTable = s.barTable; b.barPhase = s.barPhase; b.barSeq = s.barSeq; b.barPartner = s.barPartner;
     b.missionOwner = s.missionOwner; b.missionTarget = s.missionTarget; b.missionFailed = s.missionFailed;
     b.scooterPassenger = s.scooterPassenger; b.rideSeat = s.rideSeat; b.heliSeat = s.heliSeat;
     b.speed = s.speed; b.vehicleSpeed = s.vehicleSpeed; b.vehicleSteer = s.vehicleSteer;

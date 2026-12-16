@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { addressedToMuse, addressedToNpc, MuseBrain, museReply, barApproach, barEntry, barPairForTurn, barTurnSeed, barVenueForTurn, boardTimeoutS, BAR_GO_TIMEOUT_S, BAR_PAIRS, MUSE_WANDER, NPC_BARS, NPC_GENTLE_DECEL, NPC_PERSONAS, NPC_THINKING_LINES, NPC_THINKING_MS, NPC_TRIPS, NpcThinking, npcSkidK, NPC_MIN_GAP, parseMuseCommand, separationSteer, type NpcVehicle } from '../src/musenpc';
+import { addressedToMuse, addressedToNpc, MuseBrain, museReply, barApproach, barAt, barEntry, barTableCount, barPairForTurn, barTurnSeed, barVenueForTurn, boardTimeoutS, BAR_GO_TIMEOUT_S, BAR_PAIRS, MUSE_WANDER, NPC_BARS, NPC_GENTLE_DECEL, NPC_PERSONAS, NPC_THINKING_LINES, NPC_THINKING_MS, NPC_TRIPS, NpcThinking, npcSkidK, NPC_MIN_GAP, parseMuseCommand, separationSteer, type NpcVehicle } from '../src/musenpc';
 import { SPAWNS } from '../src/combat';
 describe('Muse NPC commands', () => {
   it('recognises being addressed', () => {
@@ -377,7 +377,7 @@ describe('NPC thinking before an off-script answer', () => {
 });
 
 describe('NPC anti-stuck and bar pairs', () => {
-  it('bar registry: five venues, one fixed table, two fixed chairs opposite each other', () => {
+  it('bar registry: five venues, fixed tables, two fixed chairs facing each other across/round the table', () => {
     expect(NPC_BARS.map((b) => b.id)).toEqual(['cipollina', 'napoleone', '1738', 'fontana', 'partenope']);
     for (const bar of NPC_BARS) {
       const [a, b] = bar.chairs;
@@ -387,7 +387,7 @@ describe('NPC anti-stuck and bar pairs', () => {
       expect(da).toBeGreaterThan(0.45); expect(da).toBeLessThan(1.1);
       expect(db).toBeGreaterThan(0.45); expect(db).toBeLessThan(1.1);
       const dot = ((a[0] - bar.table[0]) * (b[0] - bar.table[0]) + (a[1] - bar.table[1]) * (b[1] - bar.table[1])) / (da * db);
-      expect(dot).toBeLessThan(-0.4);   // opposite, or 120 degrees at a three-chair table   // facing each other across the table
+      expect(dot).toBeLessThan(0.2);   // opposite, 120 degrees, or adjacent at La Fontana (#356): facing the table and each other
       const ap = barApproach(bar, 0);
       expect(Math.hypot(ap.x - bar.table[0], ap.z - bar.table[1])).toBeGreaterThan(da);   // approach behind the chair
     }
@@ -539,11 +539,64 @@ describe('NPC anti-stuck and bar pairs', () => {
     }
     expect(satA && satB).toBe(true);
   });
+  it('La Fontana: four tables under the fountain umbrellas, every one seats a pair (#356)', () => {
+    const venue = NPC_BARS[3];
+    expect(venue.id).toBe('fontana');
+    expect(barTableCount(venue)).toBe(4);
+    // the cafe around the fountain (3389.8, -568.6), not the statue gazebos at z=-617
+    for (let i = 0; i < 4; i++) {
+      const bar = barAt(venue, i);
+      expect(Math.hypot(bar.table[0] - 3389.8, bar.table[1] + 568.6)).toBeLessThan(6);
+      expect(bar.via.length).toBe(1);
+    }
+    // furniture colliders as the editor makes them: table box, chair circles,
+    // umbrella poles, the fountain basin; walker radius 0.45 (main.ts)
+    const circles: [number, number, number][] = [[3389.8, -568.6, 2.1 + 0.45]];
+    for (const ang of [-1.05, -0.36, 0.36, 1.05]) {
+      const r = [Math.cos(ang), Math.sin(ang)], t = [-Math.sin(ang), Math.cos(ang)];
+      const u = [3389.8 + 5.2 * r[0], -568.6 + 5.2 * r[1]];
+      circles.push([u[0], u[1], 0.22 + 0.45]);
+      for (const side of [-1, 1]) {
+        const tab = [u[0] + side * 0.72 * t[0], u[1] + side * 0.72 * t[1]];
+        circles.push([tab[0], tab[1], 0.42 + 0.45]);
+        for (const d of [[-r[0], -r[1]], r, [side * t[0], side * t[1]]])
+          circles.push([tab[0] + 0.62 * d[0], tab[1] + 0.62 * d[1], 0.26 + 0.45]);
+      }
+    }
+    const collide = (x: number, z: number): [number, number] => {
+      for (const [cx, cz, cr] of circles) {
+        const dx = x - cx, dz = z - cz, d = Math.hypot(dx, dz);
+        if (d > 0.001 && d < cr) { x = cx + dx / d * cr; z = cz + dz / d * cr; }
+      }
+      return [x, z];
+    };
+    for (let i = 0; i < 4; i++) {
+      const bar = barAt(venue, i);
+      const a = new MuseBrain([[3402, -558], [3404, -628]], 0);
+      const b = new MuseBrain([[3402, -579], [3404, -628]], 2);
+      expect(a.startBar(venue, 0, 'sara', 5, i)).toBe(true);
+      expect(b.startBar(venue, 1, 'lisanna', 5, i)).toBe(true);
+      expect(a.barTable).toBe(i); expect(b.barTable).toBe(i);
+      let satA = false, satB = false;
+      for (let k = 0; k < 4000; k++) {
+        a.step(0.1, null, null, collide, undefined, undefined,
+          [{ id: 'sara', x: b.x, z: b.z, heading: b.heading, speed: b.speed }]);
+        b.step(0.1, null, null, collide, undefined, undefined,
+          [{ id: 'lisanna', x: a.x, z: a.z, heading: a.heading, speed: a.speed }]);
+        if (a.barPhase === 'sit') { satA = true; expect([a.x, a.z]).toEqual(bar.chairs[0]); }
+        if (b.barPhase === 'sit') { satB = true; expect([b.x, b.z]).toEqual(bar.chairs[1]); }
+        if (satA && satB && a.mode === 'wander' && b.mode === 'wander') break;
+      }
+      expect(satA && satB, `table ${i} seated`).toBe(true);
+      expect(a.mode, `table ${i} left`).toBe('wander');
+      expect(b.mode, `table ${i} left`).toBe('wander');
+    }
+  });
   it('bar venues have an entry on open paving, one lane per seat, visited before the chairs', () => {
     for (const bar of NPC_BARS.filter((b) => b.via.length)) {
       const e0 = barEntry(bar, 0), e1 = barEntry(bar, 1);
-      expect(Math.hypot(e0.x - bar.table[0], e0.z - bar.table[1])).toBeGreaterThan(3);
-      expect(Math.hypot(e0.x - e1.x, e0.z - e1.z)).toBeGreaterThan(1.2);   // pair lanes, no convergence deadlock
+      expect(Math.hypot(e0.x - bar.table[0], e0.z - bar.table[1])).toBeGreaterThan(2.4);   // Fontana's radial entry is closer: open paving, no planters
+      expect(Math.hypot(e0.x - e1.x, e0.z - e1.z)).toBeGreaterThan(1.0);   // pair lanes, no convergence deadlock
     }
     const bar = NPC_BARS[1];   // Napoleone, Andrea's photo
     const a = new MuseBrain([[3442, -690], [3404, -628]], 0);

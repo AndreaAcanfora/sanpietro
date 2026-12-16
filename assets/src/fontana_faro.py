@@ -175,22 +175,33 @@ def fountain() -> Builder:
                 for t in np.linspace(0, 2 * math.pi, 14, endpoint=False)]
         B.add(iron, tube(loop + [loop[0]], 0.011, 5))
 
-    # the cafe around it: burgundy umbrellas with round tables and rattan chairs on the east and
-    # south sides of the fountain, between the railing and the ficus row (owner's survey)
+    # The cafe around it (issue #356): four burgundy umbrellas on the east/south arc, each
+    # shading TWO round tables side by side under its canopy. The old tables sat 1.7 m from
+    # the umbrella pole (on the canopy's edge) with all three chairs bunched on the outward
+    # side and turned away from the table. Now each table is 0.72 m tangentially from the
+    # pole -- well under the 3.4 m canopy -- with three rattan chairs around it: one towards
+    # the fountain, one outwards (the NPC pair's opposite seats) and one on its outer side.
+    # The inner side stays chair-free, so the pair of tables keeps a walking gap at the pole
+    # and the groups keep a radial corridor between neighbouring umbrellas.
     for ui, ang in enumerate((-1.05, -0.36, 0.36, 1.05)):   # radians from east, towards south
-        ux, uz = 5.2 * math.cos(ang), 5.2 * math.sin(ang)
+        radial = (math.cos(ang), math.sin(ang))
+        tangent = (-math.sin(ang), math.cos(ang))
+        ux, uz = 5.2 * radial[0], 5.2 * radial[1]
         with B.editable(f'ombrellone_{ui}', 'cafe_umbrella', ux, 0, uz, yaw=-ang):
             cafe_umbrella(B, burgundy, iron, ux, uz, -ang)
         for ti, side in enumerate((-1, 1)):
-            ta = ang + side * 0.34
-            tx_, tz_ = 5.05 * math.cos(ta), 5.05 * math.sin(ta)
+            tx_ = ux + side * 0.72 * tangent[0]
+            tz_ = uz + side * 0.72 * tangent[1]
             with B.editable(f'tavolo_{ui}_{ti}', 'cafe_table', tx_, 0, tz_):
                 cafe_table(B, table_top, iron, tx_, tz_)
-            for ci, ca in enumerate((-0.75, 0.0, 0.75)):
-                cx = tx_ + 0.72 * math.cos(ta + ca)
-                cz = tz_ + 0.72 * math.sin(ta + ca)
-                # chair back outwards, facing the table: built facing -z, so yaw turns -z to the table
-                yaw = math.atan2(-(tx_ - cx), -(tz_ - cz)) + math.pi
+            chair_dirs = ((-radial[0], -radial[1]), radial,
+                          (side * tangent[0], side * tangent[1]))
+            for ci, (dx, dz) in enumerate(chair_dirs):
+                cx, cz = tx_ + 0.62 * dx, tz_ + 0.62 * dz
+                # chair back outwards, facing the table: built facing -z, and a Y-yaw turns
+                # local -z to (-sin yaw, -cos yaw), so yaw = atan2(-dx, -dz) for the
+                # chair-to-table direction (-dx, -dz)
+                yaw = math.atan2(dx, dz)
                 with B.editable(f'sedia_{ui}_{ti}_{ci}', 'cafe_chair_rattan', cx, 0, cz, yaw=yaw):
                     cafe_chair(B, rattan, cane, cx, cz, yaw)
     return B

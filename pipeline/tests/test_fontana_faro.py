@@ -36,3 +36,40 @@ def test_fountain_and_lighthouse_positions():
     # the OSM lighthouse node on Capo Sandalo, replacing the generated keeper's house
     assert (lighthouse["x"], lighthouse["z"]) == (-3837.5, -925.2)
     assert lighthouse["replaces"] == ["osmw135793439"]
+
+
+def test_fontana_cafe_tables_under_umbrellas_chairs_around():
+    """Issue #356: two tables under each umbrella, three chairs around each table,
+    every chair facing its table, all of it editable (#310)."""
+    import math
+
+    B = fontana_faro.fountain()
+    umbrellas = {k: e for k, e in B.editables.items() if e["asset"] == "cafe_umbrella"}
+    tables = {k: e for k, e in B.editables.items() if e["asset"] == "cafe_table"}
+    chairs = {k: e for k, e in B.editables.items() if e["asset"] == "cafe_chair_rattan"}
+    assert len(umbrellas) == 4 and len(tables) == 8 and len(chairs) == 24
+    for ui in range(4):
+        ux, _uy, uz, _uyaw = umbrellas[f"ombrellone_{ui}"]["origin"]
+        for ti in range(2):
+            tx, _ty, tz, _tyaw = tables[f"tavolo_{ui}_{ti}"]["origin"]
+            # under the canopy (3.4 m across), not on its edge
+            assert math.hypot(tx - ux, tz - uz) < 1.0
+            dirs = []
+            for ci in range(3):
+                cx, _cy, cz, yaw = chairs[f"sedia_{ui}_{ti}_{ci}"]["origin"]
+                d = math.hypot(cx - tx, cz - tz)
+                assert 0.5 < d < 0.75                      # at the table, not in it
+                dirs.append(((cx - tx) / d, (cz - tz) / d))
+                # built facing -z; a Y-yaw turns that to (-sin yaw, -cos yaw),
+                # which must point from the chair to the table
+                fx, fz = -math.sin(yaw), -math.cos(yaw)
+                assert fx * (tx - cx) / d + fz * (tz - cz) / d > 0.99
+            # around the table: no two chairs on the same side
+            for a in range(3):
+                for b in range(a + 1, 3):
+                    assert dirs[a][0] * dirs[b][0] + dirs[a][1] * dirs[b][1] < 0.2
+    # corridors: neighbouring umbrella groups keep a walking gap between chair edges
+    pts = [(e["origin"][0], e["origin"][2]) for e in chairs.values()]
+    for i, (ax, az) in enumerate(pts):
+        for bx, bz in pts[i + 1:]:
+            assert math.hypot(ax - bx, az - bz) > 0.55

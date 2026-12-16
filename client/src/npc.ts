@@ -101,7 +101,7 @@ export class Npcs {
 }
 
 import { EMOTES } from './anims';
-import { BAR_OUTING_EVERY_S, MuseBrain, NPC_BARS, NPC_PERSONAS, barPairForTurn, barTurnSeed, barVenueForTurn, npcSkidK, type MuseCommand, type NpcImpact, type NpcPeer, type NpcPersona, type NpcTrafficWorld, type NpcVehicle } from './musenpc';
+import { BAR_OUTING_EVERY_S, MuseBrain, NPC_BARS, NPC_PERSONAS, barAt, barPairForTurn, barTableCount, barTurnSeed, barVenueForTurn, npcSkidK, type MuseCommand, type NpcImpact, type NpcPeer, type NpcPersona, type NpcTrafficWorld, type NpcVehicle } from './musenpc';
 import { CarFx } from './car/effects';
 import { carClass, makeModel, STILL, type VehicleModel } from './car/model';
 import { seatRoot } from './car/steal';
@@ -494,24 +494,35 @@ export function updateBarOutings(companions: MuseNpc[], dt: number, active: bool
   const free = companions.filter((c) => !c.brain.dead && c.brain.mode === 'wander' && !c.brain.vehicle);
   const pair = barPairForTurn(barTurn, free.map((c) => c.persona.id));
   if (!pair) return;
-  // a venue whose fixed chairs were removed/moved in the editor is skipped (#310)
+  // a venue whose fixed chairs were removed/moved in the editor is skipped (#310);
+  // a multi-table venue (La Fontana) is only skipped when every table is gone/occupied
   let venue = barVenueForTurn(barTurn);
-  for (let k = 0; k < NPC_BARS.length && free[0].brain.seatAvailable && !free[0].brain.seatAvailable(venue); k++)
+  for (let k = 0; k < NPC_BARS.length && free[0].brain.seatAvailable
+    && ![...Array(barTableCount(venue)).keys()].some((i) => free[0].brain.seatAvailable!(barAt(venue, i))); k++)
     venue = barVenueForTurn(barTurn + k + 1);
-  barTurn++;
+  const turn = barTurn++;
   try { localStorage.setItem(BAR_TURN_KEY, JSON.stringify({ turn: barTurn, at: Date.now() })); } catch { /* private mode */ }
-  startBarPair(free.find((c) => c.persona.id === pair[0])!, free.find((c) => c.persona.id === pair[1])!, venue);
+  // rotate through the venue's tables too, so La Fontana outings use every umbrella
+  startBarPair(free.find((c) => c.persona.id === pair[0])!, free.find((c) => c.persona.id === pair[1])!, venue,
+    Math.floor(turn / NPC_BARS.length));
 }
 /** send these two to sit opposite each other at the venue's fixed table. Who takes
  * which chair follows where they are: whoever is already on chair 1's side of the
  * table takes chair 1, so neither has to fight round the table and its planters
  * to reach the far seat. */
-export function startBarPair(a: MuseNpc, b: MuseNpc, venue = NPC_BARS[0]): boolean {
-  if (a.brain.seatAvailable && !a.brain.seatAvailable(venue)) return false;
-  const ax = venue.chairs[1][0] - venue.chairs[0][0], az = venue.chairs[1][1] - venue.chairs[0][1];
-  const side = (c: MuseNpc) => (c.brain.x - venue.table[0]) * ax + (c.brain.z - venue.table[1]) * az;
+export function startBarPair(a: MuseNpc, b: MuseNpc, venue = NPC_BARS[0], tableIndex = 0): boolean {
+  // the first table from tableIndex whose chairs are still there and free (#310/#356):
+  // a removed or occupied table never seats the pair in the void or on a player
+  let chosen = -1;
+  for (let k = 0; k < barTableCount(venue); k++) {
+    const i = tableIndex + k;
+    if (!a.brain.seatAvailable || a.brain.seatAvailable(barAt(venue, i))) { chosen = i; break; }
+  }
+  if (chosen < 0) return false;
+  const at = barAt(venue, chosen);
+  const ax = at.chairs[1][0] - at.chairs[0][0], az = at.chairs[1][1] - at.chairs[0][1];
+  const side = (c: MuseNpc) => (c.brain.x - at.table[0]) * ax + (c.brain.z - at.table[1]) * az;
   const aSeat = side(a) > side(b) ? 1 : 0;
-  a.brain.startBar(venue, aSeat, b.persona.id);
-  b.brain.startBar(venue, 1 - aSeat, a.persona.id);
-  return true;
+  return a.brain.startBar(venue, aSeat, b.persona.id, 55, chosen)
+    && b.brain.startBar(venue, 1 - aSeat, a.persona.id, 55, chosen);
 }

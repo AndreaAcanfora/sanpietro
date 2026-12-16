@@ -286,13 +286,18 @@ export class Editor {
    * sits in the void (#310). Unknown (model not loaded) counts as intact.
    */
   objectIntactAt(x: number, z: number, asset?: string): boolean {
+    // the NEAREST object to the point, not the first within reach: at a cafe table
+    // the chairs stand 0.62 m from the table, inside each other's radius (#356)
+    let best: Item | undefined, bd = 0.65;
     for (const it of this.items.values()) {
       if (it.added || it.fixed || (asset && it.asset !== asset)) continue;
-      if (Math.hypot(it.orig.x - x, it.orig.z - z) > 0.65) continue;
-      if (this.edits.removed.includes(it.key)) return false;
-      const p = this.pose(it);
-      if (Math.hypot(p.x - it.orig.x, p.z - it.orig.z) > 0.35) return false;
-      return true;
+      const d = Math.hypot(it.orig.x - x, it.orig.z - z);
+      if (d < bd) { bd = d; best = it; }
+    }
+    if (best) {
+      if (this.edits.removed.includes(best.key)) return false;
+      const p = this.pose(best);
+      return Math.hypot(p.x - best.orig.x, p.z - best.orig.z) <= 0.35;
     }
     // removed before its model ever loaded here: the shared removed list
     // alone cannot say where it stood, so only a loaded item can veto

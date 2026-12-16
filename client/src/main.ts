@@ -890,9 +890,23 @@ async function main() {
   const companions = NPC_PERSONAS.map((persona) => new MuseNpc((x, z) => terrain.heightAt(x, z), persona,
     (x, z, px, pz) => terrain.collide(x, z, terrain.heightAt(px, pz), px, pz, 0.45, (k) => k.startsWith('npc:'))));
   const muse = companions[0];
-  for (const c of companions) c.brain.seatAvailable = (bar) =>
-    editor.objectIntactAt(bar.table[0], bar.table[1])
-    && bar.chairs.every(([x, z]) => editor.objectIntactAt(x, z));
+  for (const c of companions) c.brain.seatAvailable = (bar) => {
+    if (!editor.objectIntactAt(bar.table[0], bar.table[1])
+      || !bar.chairs.every(([x, z]) => editor.objectIntactAt(x, z))) return false;
+    // occupied (#356): a player (local or remote) seated on one of the pair's
+    // chairs, or another pair already heading for this same table. The incumbent
+    // pair is never evicted by the check itself.
+    const onChair = (x: number, z: number) => bar.chairs.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < 0.5);
+    if (player.seated && onChair(player.pos.x, player.pos.z)) return false;
+    for (const p of sync?.players.values() ?? [])
+      if (p.e === EMOTES.sit && p.x !== undefined && p.z !== undefined && onChair(p.x, p.z)) return false;
+    const incumbent = c.brain.mode === 'bar' && c.brain.bar?.id === bar.id
+      && Math.hypot(c.brain.bar.table[0] - bar.table[0], c.brain.bar.table[1] - bar.table[1]) < 0.1;
+    if (!incumbent && companions.some((o) => o !== c && o.brain.mode === 'bar' && o.brain.bar?.id === bar.id
+      && o.brain.barPartner !== c.persona.id
+      && Math.hypot(o.brain.bar.table[0] - bar.table[0], o.brain.bar.table[1] - bar.table[1]) < 0.1)) return false;
+    return true;
+  };
   for (const c of companions) scene.add(c.root);
   const npcById = (id: string) => companions.find((c) => c.persona.id === id) ?? muse;
   // shared NPCs (#338): the server elects one client per room as NPC host; only the
@@ -1071,8 +1085,10 @@ async function main() {
       const partner = companions.find((c) => c.persona.id === cmd.partner && c !== npc && !c.brain.missionOwner)
         ?? companions.find((c) => c !== npc && !c.brain.dead && !c.brain.missionOwner && c.brain.mode !== 'hunt');
       const venue = cmd.venue ?? NPC_BARS[Math.floor(Math.random() * NPC_BARS.length)];
-      if (partner) startBarPair(npc, partner, venue);
-      npcChat(`Andiamo a sederci a ${venue.name}${partner ? ' con ' + partner.persona.name : ''}.`, npc);
+      const seated = partner ? startBarPair(npc, partner, venue, Math.floor(Math.random() * 4)) : false;
+      npcChat(seated
+        ? `Andiamo a sederci a ${venue.name}${partner ? ' con ' + partner.persona.name : ''}.`
+        : `A ${venue.name} non c'è un tavolo libero adesso.`, npc);
       return;
     }
     npc.command(cmd, me);
@@ -1762,6 +1778,8 @@ async function main() {
     if (kind === 'sit') {
       const occupied = [...(sync?.players.values() ?? [])].filter((p) => p.e === EMOTES.sit && p.x !== undefined)
         .map((p) => ({ x: p.x!, z: p.z! }));
+      // nor on a companion's bar chair (#356)
+      for (const c of companions) if (c.brain.sitting) occupied.push({ x: c.brain.x, z: c.brain.z });
       const anchor = editor.nearestSeat(player.pos.x, player.pos.z, occupied) ?? ringSeat();
       if (anchor) {
         id = EMOTES.sit;

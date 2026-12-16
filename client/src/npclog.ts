@@ -23,7 +23,7 @@ export interface NpcSample {
   id: NpcLogId; name: string;
   x: number; y: number; z: number; heading: number; speed: number;
   activity: string; mode: string; objective: string;
-  bar: string | null; barPhase: string | null; barSeat: number; barPartner: string | null;
+  bar: string | null; barPhase: string | null; barSeat: number; barTable?: number; barPartner: string | null;
   vehicle: string | null; tripPhase: string | null; emote: string | null;
   hp: number; dead: boolean; alt: number;
   target: { x: number; z: number } | null; wp: number;
@@ -41,7 +41,7 @@ export interface NpcBrainFields {
   x: number; z: number; heading: number; speed: number; mode: string;
   emote: string | null; hp: number; dead: boolean; knock: boolean; fly: boolean; alt: number;
   vehicle: string | null; tripPhase: string | null;
-  bar: string | null; barPhase: string | null; barSeat: number; barPartner: string | null;
+  bar: string | null; barPhase: string | null; barSeat: number; barTable?: number; barPartner: string | null;
   target: { x: number; z: number } | null; wp: number;
 }
 
@@ -91,7 +91,7 @@ export function npcSample(id: NpcLogId, y: number, s: NpcBrainFields): NpcSample
     id, name: NPC_LOG_NAMES[id],
     x: r2(s.x), y: r2(y), z: r2(s.z), heading: +s.heading.toFixed(3), speed: r2(s.speed),
     activity: npcActivityOf(s), mode: s.mode, objective: npcObjectiveOf(s),
-    bar: s.bar, barPhase: s.barPhase, barSeat: s.barSeat, barPartner: s.barPartner,
+    bar: s.bar, barPhase: s.barPhase, barSeat: s.barSeat, barTable: s.barTable ?? 0, barPartner: s.barPartner,
     vehicle: s.vehicle, tripPhase: s.tripPhase, emote: s.emote,
     hp: Math.round(s.hp), dead: s.dead, alt: +s.alt.toFixed(1),
     target: s.target ? { x: +s.target.x.toFixed(1), z: +s.target.z.toFixed(1) } : null, wp: s.wp,
@@ -133,6 +133,7 @@ export function cleanNpcSamples(raw: unknown): NpcSample[] | null {
       tripPhase: oneOf(o.tripPhase, TRIP_PHASES), bar: oneOf(o.bar, BARS),
       barPhase: oneOf(o.barPhase, BAR_PHASES),
       barSeat: o.barSeat === 1 ? 1 : 0,
+      barTable: Number.isInteger(o.barTable) && (o.barTable as number) >= 0 && (o.barTable as number) < 16 ? o.barTable as number : 0,
       barPartner: oneOf(o.barPartner, [...NPC_LOG_IDS]),
       target: t && fin(t.x, 30000) && fin(t.z, 30000) ? { x: t.x, z: t.z } : null,
       wp: Number.isInteger(o.wp) && (o.wp as number) >= 0 && (o.wp as number) < 10000 ? o.wp as number : 0,

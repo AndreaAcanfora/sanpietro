@@ -108,26 +108,51 @@ export const NPC_TRIPS: Record<NpcVehicle, NpcTrip> = {
     loop: [[3700, -760], [3560, -700], [3460, -660], [3440, -720], [3560, -800], [3700, -860], [3796, -835]] },
 };
 /**
- * Bars the companions go to in pairs, one FIXED table and its two FIXED chairs per
- * venue (Andrea: always the same seats, so the sitting can be checked properly).
- * Coordinates are the real dehors furniture: Cipollina and La Fontana from the hero props, Napoleone, Partenope and 1738 (the bar opposite Napoleone, Piazza Carlo
- * Emanuele 28) from their models' editable dehors furniture, converted to world.
+ * Bars the companions go to in pairs, at FIXED tables with FIXED chairs (Andrea:
+ * always the same seats, so the sitting can be checked properly). Coordinates are
+ * the real dehors furniture: Cipollina from the hero props, Napoleone, Partenope,
+ * 1738 (the bar opposite Napoleone, Piazza Carlo Emanuele 28) and La Fontana from
+ * their models' editable dehors furniture, converted to world. La Fontana has
+ * several tables under its umbrellas (#356), so it lists them all in `tables` and
+ * outings rotate through them; the other venues have the one fixed table.
  * A future venue joins by adding one entry here with its table and two chairs.
  */
-export interface NpcBar { id: string; name: string; aliases: string[]; table: [number, number]; chairs: [[number, number], [number, number]];
+export interface NpcBarTable { table: [number, number]; chairs: [[number, number], [number, number]]; via: [number, number][][] }
+export interface NpcBar extends NpcBarTable { id: string; name: string; aliases: string[];
   /** staging corridor on open paving into the dehors (entry gap, then the clear aisle
    * beside the tables): the pair walks it point by point, then the short last leg to
    * the chairs, instead of cutting in a straight line across the raised palm planters
    * and hedge beds (Andrea's photo of Lisanna and her companion stuck jumping inside
    * the Napoleone planter). Napoleone and Partenope have a north and a south corridor
    * (she takes the nearer gap, then the free aisle east of the tables); 1738 is entered
-   * from the south, between its planters; Cipollina and Fontana are open paving. */
-  via: [number, number][][] }
+   * from the south, between its planters; Cipollina is open paving; La Fontana is
+   * entered radially from the square, between the umbrella groups. */
+  tables?: NpcBarTable[] }
+/** the venue at its index-th table (0 = the venue's own table/chairs/via) */
+export function barAt(bar: NpcBar, index: number): NpcBar {
+  const tables = bar.tables;
+  if (!tables?.length) return bar;
+  const i = ((index % tables.length) + tables.length) % tables.length;
+  return i === 0 ? bar : { ...bar, ...tables[i] };
+}
+export function barTableCount(bar: NpcBar): number { return bar.tables?.length ?? 1; }
 export const NPC_BARS: NpcBar[] = [
   { id: 'cipollina', name: 'il Bar Cipollina', aliases: ['cipollina'], table: [3341.87, -640.99], chairs: [[3342.09, -640.41], [3341.64, -641.57]], via: [[[3347, -636], [3345, -641]]] },
   { id: 'napoleone', name: 'il Bar Napoleone', aliases: ['napoleone'], table: [3425.88, -698.78], chairs: [[3425.2, -699.02], [3426.56, -698.54]], via: [[[3438, -684], [3427, -685], [3427, -694]], [[3438, -710], [3427, -708], [3427, -702]]] },
   { id: '1738', name: 'la Locanda 1738', aliases: ['1738', 'locanda'], table: [3410.13, -672.76], chairs: [[3409.43, -672.91], [3410.84, -672.62]], via: [[[3410, -666], [3410.8, -670.5]]] },
-  { id: 'fontana', name: 'il caffè della Fontana', aliases: ['fontana'], table: [3398.8, -617.3], chairs: [[3398.8, -617.92], [3398.8, -616.68]], via: [] },
+  // La Fontana (#356): the cafe around the fountain itself (3389.8, -568.6), NOT the
+  // gazebos by the statue 50 m south where this venue used to sit. One table under
+  // each of the four burgundy umbrellas (the model's tavolo_2_1, tavolo_1_0,
+  // tavolo_0_1, tavolo_3_0), the side and outward chairs (adjacent, both reached from the open square without crossing the table); entered
+  // radially from the open square east/south of the fountain.
+  { id: 'fontana', name: 'il caffè della Fontana', aliases: ['fontana', 'la fontana'],
+    table: [3394.41, -566.09], chairs: [[3394.19, -565.51], [3394.99, -565.88]], via: [[[3397.85, -565.57]]],
+    tables: [
+      { table: [3394.41, -566.09], chairs: [[3394.19, -565.51], [3394.99, -565.88]], via: [[[3397.85, -565.57]]] },
+      { table: [3394.41, -571.11], chairs: [[3394.19, -571.69], [3394.99, -571.32]], via: [[[3397.85, -571.63]]] },
+      { table: [3393.01, -572.75], chairs: [[3393.55, -572.44], [3393.32, -573.29]], via: [[[3394.07, -576.06]]] },
+      { table: [3393.01, -564.45], chairs: [[3393.55, -564.76], [3393.32, -563.91]], via: [[[3394.07, -561.14]]] },
+    ] },
   { id: 'partenope', name: 'la Pizzeria Partenope', aliases: ['partenope'], table: [3432.67, -721.52], chairs: [[3431.79, -721.36], [3433.26, -720.83]], via: [[[3439, -711], [3433.5, -713], [3433.5, -718], [3432.7, -719.3]], [[3439, -730], [3434, -729], [3433.5, -724], [3432.7, -723.8]]] },
 ];
 /** her staging point at the venue entry: offset to her seat's side of the entry->table
@@ -559,7 +584,7 @@ export class MuseBrain {
   readonly met = new Map<string, number>();
   private routineT = 25;
   /** bar outing in a pair (NPC_BARS): walk to the fixed chair, sit, stand, stroll again */
-  bar: NpcBar | null = null; barSeat = 0; barPartner = '';
+  bar: NpcBar | null = null; barSeat = 0; barPartner = ''; barTable = 0;
   barPhase: 'go' | 'settle' | 'sit' | 'stand' | null = null; barSeq = 0; private barT = 0; private barSitFor = 55;
   /** main.ts/editor: is this venue's fixed table+chairs still there (#310)?
    * A chair removed/moved in the editor must never be sat on in the void. */
@@ -662,7 +687,7 @@ export class MuseBrain {
       x: this.x, z: this.z, heading: this.heading, speed: this.speed, mode: this.mode,
       emote: this.emote, hp: this.hp, dead: this.dead, knock: this.knock.active,
       fly: this.fly, alt: this.alt, vehicle: this.vehicle, tripPhase: this.tripPhase,
-      bar: this.bar?.id ?? null, barPhase: this.barPhase, barSeat: this.barSeat,
+      bar: this.bar?.id ?? null, barPhase: this.barPhase, barSeat: this.barSeat, barTable: this.barTable,
       barPartner: this.barPartner || null,
       target: this.target ? { ...this.target } : null, wp: this.wp,
     };
@@ -723,10 +748,12 @@ export class MuseBrain {
     else if (this.barPhase !== 'stand') { this.bar = null; this.barPhase = null; this.mode = 'wander'; this.pause = 1; this.clearPath(); }
   }
   /** go and sit at this venue's fixed table, on this fixed chair, with her partner opposite */
-  startBar(bar: NpcBar, seat: number, partner = '', sitFor = 55): boolean {
+  startBar(venue: NpcBar, seat: number, partner = '', sitFor = 55, tableIndex = 0): boolean {
+    const bar = barAt(venue, tableIndex);
     if (this.seatAvailable && !this.seatAvailable(bar)) return false;
     this.endTrip(true); this.emote = null; this.fly = false; this.prey = '';
     this.bar = bar; this.barSeat = seat; this.barPartner = partner;
+    this.barTable = barTableCount(venue) > 1 ? ((tableIndex % barTableCount(venue)) + barTableCount(venue)) % barTableCount(venue) : 0;
     this.barPhase = 'go'; this.barSitFor = sitFor; this.barSeq++; this.hop = 0; this.hopT = 0; this.mode = 'bar'; this.pause = 0; this.clearPath();
     this.barGoT = 0;
     // stage through the entry unless she is already beside the table (then the entry

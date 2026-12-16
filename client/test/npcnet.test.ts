@@ -26,6 +26,14 @@ describe('shared NPC state (#338)', () => {
     b.bar = NPC_BARS[1]; b.barSeat = 1; b.barPhase = 'sit'; b.barPartner = 'lisanna'; b.barSeq = 7;
     s = decodeNpc(encodeNpc(b))!;
     expect(s.bar).toBe('napoleone'); expect(s.barSeat).toBe(1); expect(s.barPhase).toBe('sit');
+    // a multi-table venue carries which table (#356), and the replica sits there
+    b.bar = NPC_BARS[3]; b.barTable = 2; b.barSeat = 0;
+    s = decodeNpc(encodeNpc(b))!;
+    expect(s.bar).toBe('fontana'); expect(s.barTable).toBe(2);
+    const guest = new MuseBrain(NPC_PERSONAS[1].route, 5, 1);
+    new NpcReplica(guest).apply(s, true);
+    expect(guest.barTable).toBe(2);
+    expect(guest.bar!.table).toEqual(NPC_BARS[3].tables![2].table);
     expect(s.barPartner).toBe('lisanna'); expect(s.barSeq).toBe(7);
 
     b.mode = 'hunt'; b.mitra = true; b.prey = 'self:abc123';
