@@ -79,7 +79,7 @@ describe('roundabout at the harbour end of the channel', () => {
   });
 });
 
-import { PONTE, PONTE_AXIS, cancelloCentre, ponteColliders, ponteDecks, pontePlanes, ponteY } from './rotonda';
+import { PONTE, PONTE_APPROACH_FROM, PONTE_ASPHALT_LIFT, PONTE_AXIS, PONTE_DASH, PONTE_EDGE_OFFSET, PONTE_STRIPE_LIFT, PONTE_STRIPE_W, cancelloCentre, ponteColliders, ponteDecks, pontePlanes, ponteStripes, ponteY } from './rotonda';
 import { CANAL_FRAMES, canalPoint, fenceGap } from './canale-saline';
 
 describe('bridge over the channel mouth and open cycle gate', () => {
@@ -158,5 +158,56 @@ describe('bridge over the channel mouth and open cycle gate', () => {
     // walking through the gate centre and onto the cycle path: no push
     expect(colliders.push(c[0], c[1], 0.9, 0.35)).toBeNull();
     expect(colliders.push(cycle[0], cycle[1], 0.9, 0.35)).toBeNull();
+  });
+});
+
+describe('bridge stripes on the deck', () => {
+  it('stripes sit a constant 2 cm over the asphalt, before, on and after the bridge', () => {
+    // every deck sample: stripe height minus asphalt height, sampled along the curve
+    for (const sm of PONTE_AXIS) {
+      const stripe = sm.y + PONTE_STRIPE_LIFT, asphalt = sm.y + PONTE_ASPHALT_LIFT;
+      expect(stripe - asphalt).toBeCloseTo(0.02, 6);
+      expect(sm.y).toBeCloseTo(ponteY(sm.s), 6);
+    }
+    expect(PONTE_AXIS[0].y).toBeCloseTo(ROTONDA.y);        // approach at quay height
+    expect(PONTE_AXIS[PONTE_AXIS.length - 1].y).toBeLessThan(PONTE.flatY);
+  });
+
+  it('centre dashes and edge lines run the whole way, on the asphalt', () => {
+    const stripes = ponteStripes();
+    const total = PONTE_AXIS[PONTE_AXIS.length - 1].s;
+    const centre = stripes.filter((st) => st.kind === 'centre');
+    const edge = stripes.filter((st) => st.kind === 'edge');
+    // dashes on the approach arm before the bridge, before the span, on it,
+    // and on the descent/level road after: no bare stretch of road
+    for (const [lo, hi] of [[PONTE_APPROACH_FROM, 0], [0, 16], [16, 46], [46, total]])
+      expect(centre.some((st) => st.s0 >= lo - 0.01 && st.s1 <= hi + 0.01)).toBe(true);
+    expect(centre.filter((st) => st.s1 <= 0).length).toBeGreaterThanOrEqual(4);
+    // dash rhythm as the pipeline's lines: 4.5 m painted every 12 m, the
+    // phase continuing from the approach into the bridge unchanged
+    for (const st of centre)
+      expect(((st.s0 % 12) + 12) % 12).toBeLessThan(PONTE_DASH + 0.01);
+    // edge lines from the ring, along the approach arm and over the bridge
+    // to the road, both sides, interrupted only at the zebra crossing
+    for (const side of [-1, 1]) {
+      const line = edge.filter((st) => Math.sign(st.o0) === side)
+        .sort((a, b) => a.s0 - b.s0);
+      expect(line[0].s0).toBeCloseTo(PONTE_APPROACH_FROM);
+      expect(PONTE_APPROACH_FROM).toBeLessThan(-33);   // the whole bare arm
+      expect(line[line.length - 1].s1).toBeCloseTo(total);
+      const gaps = line.slice(1).map((st, i) => st.s0 - line[i].s1).filter((g) => g > 0.01);
+      expect(gaps).toHaveLength(1);                    // the zebra, nothing else
+      expect(gaps[0]).toBeCloseTo(2.8, 1);
+      for (const st of line)
+        expect(Math.abs((st.o0 + st.o1) / 2)).toBeCloseTo(PONTE_EDGE_OFFSET);
+    }
+    // every stripe 15 cm wide, inside the 7 m asphalt (never on the
+    // sidewalks), its corners 2 cm over the asphalt at that station
+    for (const st of stripes) {
+      expect(st.o1 - st.o0).toBeCloseTo(PONTE_STRIPE_W);
+      expect(Math.max(Math.abs(st.o0), Math.abs(st.o1))).toBeLessThan(3.5);
+      expect(st.ys[0] - (ponteY(st.s0) + PONTE_ASPHALT_LIFT)).toBeCloseTo(0.02, 6);
+      expect(st.ys[2] - (ponteY(st.s1) + PONTE_ASPHALT_LIFT)).toBeCloseTo(0.02, 6);
+    }
   });
 });

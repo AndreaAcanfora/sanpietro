@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { BASE, worldUrl } from './world';
+import { PONTE_MARK_CORRIDOR, PONTE_MARK_RADIUS } from './rotonda';
 
 /**
  * What pipeline/build_roadways.py adds to the island's roads, by terrain tile: the provincial roads' painted lines
@@ -45,8 +46,35 @@ export class RoadMarks {
   }
 }
 
+/**
+ * The channel bridge draws its own stripes on its deck profile (rotonda.ts);
+ * the pipeline lines there follow the old ground and floated up to 0.67 m
+ * over the deck before the bridge, so triangles inside the bridge corridor
+ * are dropped. Worlds published before the pipeline exclusion still carry
+ * them, hence the filter here as well.
+ */
+export function dropPonteMarks(pos: Float32Array): Float32Array {
+  const out: number[] = [];
+  const near = (x: number, z: number): boolean => {
+    for (let i = 0; i < PONTE_MARK_CORRIDOR.length - 1; i++) {
+      const [ax, az] = PONTE_MARK_CORRIDOR[i], [bx, bz] = PONTE_MARK_CORRIDOR[i + 1];
+      const vx = bx - ax, vz = bz - az;
+      const t = Math.min(1, Math.max(0, ((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz)));
+      if (Math.hypot(x - ax - vx * t, z - az - vz * t) < PONTE_MARK_RADIUS) return true;
+    }
+    return false;
+  };
+  for (let i = 0; i + 9 <= pos.length; i += 9) {
+    const cx = (pos[i] + pos[i + 3] + pos[i + 6]) / 3;
+    const cz = (pos[i + 2] + pos[i + 5] + pos[i + 8]) / 3;
+    if (!near(cx, cz)) out.push(...pos.subarray(i, i + 9));
+  }
+  return new Float32Array(out);
+}
+
 /** triangles (x, y, z per vertex) as a mesh: the lines face up, the kerbs' faces get their own normals */
-export function trianglesMesh(pos: Float32Array, material: THREE.Material, kind: Kind = 'marks'): THREE.Mesh | undefined {
+export function trianglesMesh(posIn: Float32Array, material: THREE.Material, kind: Kind = 'marks'): THREE.Mesh | undefined {
+  const pos = kind === 'marks' ? dropPonteMarks(posIn) : posIn;
   const n = Math.floor(pos.length / 9) * 3;
   if (!n) return undefined;
   const g = new THREE.BufferGeometry();

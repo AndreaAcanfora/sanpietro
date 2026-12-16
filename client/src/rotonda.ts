@@ -385,6 +385,44 @@ const PONTE_AXIS_PTS: Pt[] = [
   PONTE.a, [3506.1, -165.9], [3521.6, -151.3], [3542.3, -126], PONTE.b,
 ];
 
+/**
+ * Where the bridge draws its own painted lines, following the deck profile:
+ * the harbour arm apron and the whole curved deck. The pipeline's road lines
+ * (roadmarks.ts) are draped on the old ground there, up to 0.67 m over the
+ * deck before the bridge, so they are dropped inside this corridor and only
+ * the deck's own stripes show, 2 cm over its asphalt. The same corridor is
+ * excluded when the lines are generated (pipeline/build_roadways.py).
+ */
+export const PONTE_MARK_CORRIDOR: Pt[] = [
+  [3468.2, -205.7], ...PONTE_AXIS_PTS,   // from just outside the ring, along the arm
+];
+export const PONTE_MARK_RADIUS = 4.2;    // covers centre line and edge lines at ±3.2 m
+/** deck asphalt and its painted stripes: the stripes sit this far over the asphalt */
+export const PONTE_ASPHALT_LIFT = 0.01;
+export const PONTE_STRIPE_LIFT = 0.03;
+/** painted lines as on the provincial roads (pipeline/build_roadways.py): 15 cm
+ *  wide here so they read at a glance, edge lines 30 cm inside the asphalt,
+ *  centre dashes 4.5 m every 12 m, the whole way: the approach arm from
+ *  the ring, the span and the level road after it. They used to be paving strips in a greyish vertex
+ *  colour with the centre line only after the span, so from the road they
+ *  all but vanished against the pale sidewalks. */
+export const PONTE_STRIPE_W = 0.15;
+export const PONTE_EDGE_OFFSET = 3.2;
+export const PONTE_DASH = 4.5;
+export const PONTE_DASH_PERIOD = 12;
+/**
+ * The approach arm before the deck, from just outside the ring (the start of
+ * the mark corridor) to the deck axis start: the corridor drops the pipeline
+ * lines there too, so the bridge stripes must cover it as well, or the road
+ * runs ~34 m with no centre or edge lines before the bridge (owner, looking
+ * at the approach photo). Stations are negative arc lengths on the same axis,
+ * so the dash phase continues into the bridge unchanged. The zebra crossing
+ * on the arm interrupts the edge lines, as on a real road.
+ */
+export const PONTE_APPROACH_FROM =
+  -Math.hypot(PONTE.a[0] - PONTE_MARK_CORRIDOR[0][0], PONTE.a[1] - PONTE_MARK_CORRIDOR[0][1]);
+const PONTE_APPROACH_ZEBRA: [number, number] = [-30.6, -27.8];  // zebra(a, 16.5) on the arm
+
 // arc-length stations of the height profile, metres along the curve
 const PONTE_RISE = 16;        // smoothstep up from the roundabout deck
 const PONTE_SPAN_END = 46;    // flat span ends, descent begins
@@ -468,6 +506,77 @@ export function ponteDecks(): Surface[] {
     ring: ponteQuad(seg, -PONTE.width / 2, PONTE.width / 2),
     a: seg.from.p, b: seg.to.p, ya: seg.from.y, yb: seg.to.y, ceiling: false,
   }));
+}
+
+export interface PonteStripe {
+  kind: 'edge' | 'centre';
+  s0: number; s1: number;          // arc length along the deck axis
+  o0: number; o1: number;          // lateral offsets from the axis
+  ring: Pt[]; ys: number[];        // quad corners and their heights
+}
+
+/** axis sample interpolated at arc length s (position, normal, height) */
+function ponteSampleAt(s: number): PonteSample {
+  const axis = PONTE_AXIS;
+  if (s < 0) {
+    // the straight approach arm, corridor start to deck start, at quay height
+    const [ax, az] = PONTE_MARK_CORRIDOR[0];
+    const dx = PONTE.a[0] - ax, dz = PONTE.a[1] - az, l = Math.hypot(dx, dz) || 1;
+    const dir: Pt = [dx / l, dz / l];
+    const d = Math.max(0, l + s);
+    return { p: [ax + dir[0] * d, az + dir[1] * d], s, y: ROTONDA.y, dir, n: [-dir[1], dir[0]] };
+  }
+  if (s === 0) return axis[0];
+  for (let i = 1; i < axis.length; i++) {
+    if (s > axis[i].s) continue;
+    const a = axis[i - 1], b = axis[i], t = (s - a.s) / Math.max(1e-9, b.s - a.s);
+    const dir: Pt = [a.dir[0] + (b.dir[0] - a.dir[0]) * t, a.dir[1] + (b.dir[1] - a.dir[1]) * t];
+    const l = Math.hypot(dir[0], dir[1]) || 1;
+    dir[0] /= l; dir[1] /= l;
+    return {
+      p: [a.p[0] + (b.p[0] - a.p[0]) * t, a.p[1] + (b.p[1] - a.p[1]) * t],
+      s, y: ponteY(s), dir, n: [-dir[1], dir[0]],
+    };
+  }
+  return axis[axis.length - 1];
+}
+
+/**
+ * The bridge's painted lines as quads on the deck profile, 2 cm over the
+ * asphalt: continuous edge lines and a dashed centre line from the
+ * roundabout arm, over the span, down the descent and along the level
+ * stretch, joining the pipeline's lines where the corridor ends.
+ */
+export function ponteStripes(): PonteStripe[] {
+  const out: PonteStripe[] = [];
+  const total = PONTE_AXIS[PONTE_AXIS.length - 1].s;
+  const quad = (kind: PonteStripe['kind'], s0: number, s1: number, o0: number, o1: number) => {
+    const a = ponteSampleAt(s0), b = ponteSampleAt(s1);
+    out.push({
+      kind, s0, s1, o0, o1,
+      ring: [pontePoint(a, o0), pontePoint(a, o1), pontePoint(b, o1), pontePoint(b, o0)],
+      ys: [a.y + PONTE_STRIPE_LIFT, a.y + PONTE_STRIPE_LIFT,
+           b.y + PONTE_STRIPE_LIFT, b.y + PONTE_STRIPE_LIFT],
+    });
+  };
+  const hw = PONTE_STRIPE_W / 2;
+  for (const seg of PONTE_SEGS)
+    for (const o of [-PONTE_EDGE_OFFSET, PONTE_EDGE_OFFSET])
+      quad('edge', seg.from.s, seg.to.s, o - hw, o + hw);
+  // edge lines back along the approach arm to the ring, split at the zebra
+  const [z0, z1] = PONTE_APPROACH_ZEBRA;
+  for (const [a, b] of [[PONTE_APPROACH_FROM, z0], [z1, 0]] as [number, number][])
+    for (let s = a; s < b; s += 2)
+      for (const o of [-PONTE_EDGE_OFFSET, PONTE_EDGE_OFFSET])
+        quad('edge', s, Math.min(b, s + 2), o - hw, o + hw);
+  // centre dashes on the same phase before, on and after the bridge
+  const firstDash = Math.floor(PONTE_APPROACH_FROM / PONTE_DASH_PERIOD) * PONTE_DASH_PERIOD;
+  for (let d = firstDash; d < total; d += PONTE_DASH_PERIOD) {
+    const end = Math.min(total, d + PONTE_DASH);
+    for (let s = Math.max(d, PONTE_APPROACH_FROM); s < end; s += 2)
+      quad('centre', s, Math.min(end, s + 2), -hw, hw);
+  }
+  return out;
 }
 
 /**
@@ -566,23 +675,37 @@ export function ponteMesh(): THREE.Group {
   group.name = 'ponte-canale';
   const paving: THREE.BufferGeometry[] = [];
   for (const seg of PONTE_SEGS) {
-    const strip = (o0: number, o1: number, k: number, color: [number, number, number], lift = 0.01) => {
+    const strip = (o0: number, o1: number, k: number, color: [number, number, number], lift = PONTE_ASPHALT_LIFT) => {
       const q = ponteQuad(seg, o0, o1);
       paving.push(quadY([[q[0], seg.from.y + lift], [q[1], seg.from.y + lift],
                          [q[2], seg.to.y + lift], [q[3], seg.to.y + lift]], k, color));
     };
     strip(-3.5, 3.5, 0.59, [0.47, 0.47, 0.46]);                       // asphalt road
-    strip(-3.45, -3.25, 0.55, [0.85, 0.85, 0.82], 0.03);              // white edge lines
-    strip(3.25, 3.45, 0.55, [0.85, 0.85, 0.82], 0.03);
     strip(-PONTE.width / 2, -3.5, 66 / 255, [0.561, 0.545, 0.525]);   // stone sidewalks
     strip(3.5, PONTE.width / 2, 66 / 255, [0.561, 0.545, 0.525]);
-    // dashed centre line after the span, following the curve onto the road
-    if (seg.from.s >= PONTE_SPAN_END && Math.floor(seg.from.s / 6) % 2 === 0)
-      strip(-0.09, 0.09, 0.55, [0.85, 0.85, 0.82], 0.03);
   }
   const deck = new THREE.Mesh(mergeGeometries(paving), pavingMaterial());
   deck.receiveShadow = true;
   group.add(deck);
+
+  // painted lines in the road marks' own white (roadmarks.ts), not paving
+  // vertex colour: same look as the lines on the road either side
+  const stripePos: number[] = [], stripeNor: number[] = [];
+  for (const st of ponteStripes())
+    for (const i of [0, 1, 2, 0, 2, 3]) {
+      stripePos.push(st.ring[i][0], st.ys[i], st.ring[i][1]);
+      stripeNor.push(0, 1, 0);
+    }
+  const stripeGeo = new THREE.BufferGeometry();
+  stripeGeo.setAttribute('position', new THREE.Float32BufferAttribute(stripePos, 3));
+  stripeGeo.setAttribute('normal', new THREE.Float32BufferAttribute(stripeNor, 3));
+  const stripes = new THREE.Mesh(stripeGeo, new THREE.MeshStandardMaterial({
+    color: 0xe9e8e2, roughness: 0.75, metalness: 0,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+  }));
+  stripes.name = 'ponte-strisce';
+  stripes.receiveShadow = true;
+  group.add(stripes);
 
   const concrete = new THREE.MeshStandardMaterial({ color: 0x9a8f7d, roughness: 0.95 });
   const stone = new THREE.MeshStandardMaterial({ color: 0x8d8474, roughness: 1 });

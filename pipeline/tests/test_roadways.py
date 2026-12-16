@@ -119,3 +119,12 @@ def test_kerbs_follow_the_asphalt_where_it_meets_paving():
     assert np.abs(xs - 300 * 250 / 512).max() < 1.0             # along the east edge, not the west one
     nrm = np.concatenate([n for _P, n in lines])
     assert nrm[:, 0].mean() > 0.95 and (nrm[:, 0] > 0.7).all()   # the top of the kerb lies towards the pavement
+
+
+def test_no_painted_lines_on_the_channel_bridge_deck():
+    # the deck paints its own stripes on its profile; ground-draped lines floated there
+    assert br.on_ponte_deck(3491.5, -179.5)      # before the bridge
+    assert br.on_ponte_deck(3515.4, -161.9)      # on the span
+    assert br.on_ponte_deck(3543.5, -130.1)      # level road after it
+    assert not br.on_ponte_deck(3560.0, -99.3)   # back on the road: lines resume
+    assert not br.on_ponte_deck(3400.0, -300.0)
