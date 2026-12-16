@@ -10,7 +10,8 @@ import { esc, type Carry, type Sync } from './sync';
 import { buildCatalog, CATEGORIES, duplicatePose, filterCatalog, labelOf, type CatalogEntry, type CategoryId } from './editor-catalog';
 import { assetThumb } from './editor-thumbs';
 import type { TreeInstance, Trees } from './details';
-import { BREAKABLES, type BreakableKind } from './breakable';
+import type { TerrainBrush } from './brush';
+import type { Stroke } from './paint';
 
 /** One movable thing: a library asset (Object3D) or an island street lamp (instance of the lamp InstancedMesh). */
 /** the posts ([u, w]) and walls ([u0, w0, u1, w1]) of open structures, in the model's frame */
@@ -46,27 +47,6 @@ interface Item {
   local?: THREE.Box3;                  // the object's bounds in its own frame (for its collider)
   orig: { x: number; y: number; z: number; yaw: number };
   added?: boolean;
-  /** knocked over by a car (#342): fall direction and tilt from upright */
-  tilt?: { dx: number; dz: number; angle: number };
-}
-
-/** one breakable thing near a car (#342), as breakables.ts sees it */
-export interface BreakableItem {
-  key: string; kind: BreakableKind; asset: string;
-  x: number; y: number; z: number; yaw: number;
-  height: number; radius: number;
-}
-
-/** which editor assets fall when a car hits them (#342): road signs, lamp
- * posts (not wall lanterns or hanging lamps) and small trees. The island's
- * generated black poles are 'lampione'. Height is judged on the object. */
-export function breakableKind(asset: string): BreakableKind | undefined {
-  if (asset.startsWith('sign_') && asset !== 'sign_cipollina') return 'sign';
-  if (asset === 'lampione' || asset === 'lamp_lungomare_double' || asset === 'lamp_lungomare_swan'
-    || asset === 'lamp_piazza_four' || asset === 'lamp_quay_lantern' || asset === 'lamp_double_bell_grey'
-    || asset === 'lamp_three_lanterns') return 'lamp';
-  if (asset === 'albero_eroe' || asset === 'olivo_lungomare' || asset === 'ficus_lungomare') return 'tree';
-  return undefined;
 }
 const STORE = 'sanpietro-edits-v1';
 const NAME = 'sanpietro-name';
@@ -95,6 +75,10 @@ export class Editor {
   private redo: Op[][] = [];
   /** main.ts: edits changed (NPC bar seats must not use a removed/moved chair) */
   onEditsChanged?: () => void;
+  /** the terrain brush (brush.ts, issue #337), attached by main.ts */
+  brush?: TerrainBrush;
+  /** main.ts: the painted ground changed (state, own or remote op) */
+  onPaint?: (strokes: Stroke[], op?: Op) => void;
   /** shared map: when set, every change goes to the server and the others' changes arrive here */
   private sync?: Sync;
   private status = '';
@@ -198,14 +182,29 @@ export class Editor {
     if (undoable) { this.undo.push(inverse(structuredClone(this.edits), op)); if (this.undo.length > 100) this.undo.shift(); this.redo = []; }
     applyOp(this.edits, op);
     this.sync?.send(op);
+    if (op.k === 'paint' || op.k === 'unpaint') this.onPaint?.(this.edits.paint ?? [], op);
     this.applyAll(); this.save(); this.render(); this.onEditsChanged?.();
+  }
+
+  /** attach the terrain brush: its segments commit like any other edit */
+  attachBrush(brush: TerrainBrush) {
+    this.brush = brush;
+    brush.onStroke = (s) => this.commit({ k: 'paint', s });
+    this.onPaint?.(this.edits.paint ?? []);
+    this.render();
+  }
+  toggleBrush() {
+    if (!this.brush) return;
+    this.brush.setActive(!this.brush.active);
+    if (this.brush.active) { this.closeInventory(false); this.stopPlacing(); }
+    this.render();
   }
 
   /** switch to the shared map (server state replaces the local edits) */
   connect(sync: Sync) {
     this.sync = sync;
-    sync.onState = (e) => { this.edits = e; this.undo = []; this.redo = []; this.applyAll(); this.render(); this.onEditsChanged?.(); };
-    sync.onOp = (op, by) => { applyOp(this.edits, op); this.applyAll(); this.status = `${by || 'qualcuno'} ${opLabel(op)}`; this.render(); this.onEditsChanged?.(); };
+    sync.onState = (e) => { this.edits = { ...empty(), ...e }; this.undo = []; this.redo = []; this.onPaint?.(this.edits.paint ?? []); this.applyAll(); this.render(); this.onEditsChanged?.(); };
+    sync.onOp = (op, by) => { applyOp(this.edits, op); if (op.k === 'paint' || op.k === 'unpaint') this.onPaint?.(this.edits.paint ?? [], op); this.applyAll(); this.status = `${by || 'qualcuno'} ${opLabel(op)}`; this.render(); this.onEditsChanged?.(); };
     sync.onStatus = () => this.render();
     sync.onError = (m) => { this.status = `⚠ ${m}`; this.render(); };
   }
@@ -324,9 +323,7 @@ export class Editor {
       if (s.y > 2.2 && s.x < 3.5 && s.z < 3.5) visible = false;
     }
     if (it.tree) { if (visible) this.treePreview.set(it.key, p); else this.treePreview.delete(it.key); this.trees?.setMoved(this.movedTrees()); }
-    else if (it.obj) { it.obj.position.set(p.x, p.y, p.z);
-      if (it.tilt) this.applyTilt(it); else it.obj.rotation.set(0, p.yaw, 0);
-      it.obj.visible = visible; it.obj.userData.editorHidden = !visible; }
+    else if (it.obj) { it.obj.position.set(p.x, p.y, p.z); it.obj.rotation.y = p.yaw; it.obj.visible = visible; it.obj.userData.editorHidden = !visible; }
     else this.lamps!.set(it.lamp!, p.x, p.y, p.z, p.yaw, visible);
     this.collide(it, p, visible);
   }
@@ -340,15 +337,6 @@ export class Editor {
     const key = `o:${it.key}`;
     if (it.fixed || it.tree) { c.remove(key); return; }   // fixed: its own collider; tree: details.ts trunk follows the pose
     if (!visible || it === this.carried || (this.edits.removed.includes(it.key) && !it.added)) { c.remove(key); return; }
-    if (it.tilt && it.tilt.angle > 0.3) {
-      // fallen (#342): a low obstacle along where it lies — a walker steps
-      // over / jumps it, a car bumps over it, no invisible wall where it stood
-      const kind = breakableKind(it.asset) ?? 'sign';
-      const len = this.breakableHeight(it) * 0.85;
-      c.set(key, [{ x0: p.x, z0: p.z, x1: p.x + it.tilt.dx * len, z1: p.z + it.tilt.dz * len,
-        top: p.y + (kind === 'tree' ? 0.38 : 0.3) }]);
-      return;
-    }
     if (it.asset === 'catena') {                          // thin chain between bollards: one segment, not its box
       if (!it.local && it.obj) { const o = it.obj, pos = o.position.clone(), yaw = o.rotation.y;
         o.position.set(0, 0, 0); o.rotation.y = 0; o.updateMatrixWorld(true);
@@ -491,9 +479,9 @@ export class Editor {
       const d = Math.hypot(p.x - x, p.z - z);
       if (d > maxDist) continue;
       if (it.lamp !== undefined) {
-        if (this.edits.removed.includes(it.key) || (it.tilt && it.tilt.angle > 0.25)) continue;   // knocked over: dark (#342)
+        if (this.edits.removed.includes(it.key)) continue;
         cand.push([d, lampLight(this.lamps!, it.lamp, new THREE.Vector3())]);
-      } else if (it.obj && it.obj.visible && lightHeights[it.asset] !== undefined && !(it.tilt && it.tilt.angle > 0.25)) {
+      } else if (it.obj && it.obj.visible && lightHeights[it.asset] !== undefined) {
         cand.push([d, new THREE.Vector3(p.x, p.y + lightHeights[it.asset], p.z)]);
       }
     }
@@ -503,96 +491,11 @@ export class Editor {
     return n;
   }
 
-  // ------------------------------------------------------------------ breakable (#342)
-  /** the object's height for a fall: its own bounds when it has a mesh */
-  private breakableHeight(it: Item): number {
-    const kind = breakableKind(it.asset);
-    if (it.lamp !== undefined) return BREAKABLES.lamp.height;
-    if (it.obj) {
-      if (!it.local) {
-        const o = it.obj, pos = o.position.clone(), q = o.quaternion.clone();
-        o.position.set(0, 0, 0); o.quaternion.identity(); o.updateMatrixWorld(true);
-        it.local = new THREE.Box3().setFromObject(o);
-        o.position.copy(pos); o.quaternion.copy(q); o.updateMatrixWorld(true);
-      }
-      if (!it.local.isEmpty()) return Math.max(0.5, it.local.max.y - Math.min(0, it.local.min.y));
-    }
-    return kind ? BREAKABLES[kind].height : 2.6;
-  }
-
-  /** breakable signs / lamp posts / small trees near (x, z), standing, as a
-   * car sees them: hero props, model furniture, editor-placed ones and the
-   * island's black poles alike */
-  breakablesNear(x: number, z: number, rad: number): BreakableItem[] {
-    const out: BreakableItem[] = [];
-    for (const it of this.items.values()) {
-      const kind = breakableKind(it.asset);
-      if (!kind || it.fixed || it === this.carried || it.tilt) continue;
-      if (this.edits.removed.includes(it.key) && !it.added) continue;
-      if (it.lamp !== undefined && this.lamps!.wall[it.lamp]) continue;   // a lantern on a wall
-      if (it.obj && !it.obj.visible) continue;
-      // quick reject without allocating a pose for every lamp on the island
-      const qx = it.obj ? it.obj.position.x : it.lamp !== undefined ? this.lamps!.pos[it.lamp * 3] : it.orig.x;
-      const qz = it.obj ? it.obj.position.z : it.lamp !== undefined ? this.lamps!.pos[it.lamp * 3 + 1] : it.orig.z;
-      if (Math.abs(qx - x) > rad || Math.abs(qz - z) > rad) continue;
-      const p = this.pose(it);
-      const height = this.breakableHeight(it);
-      if (kind === 'tree' && height > 6.5) continue;    // only small trees fall
-      out.push({ key: it.key, kind, asset: it.asset, x: p.x, y: p.y, z: p.z, yaw: p.yaw,
-        height, radius: BREAKABLES[kind].radius });
-    }
-    return out;
-  }
-
-  /** where a breakable stands now (undefined: gone, removed or carried) */
-  breakablePose(key: string): BreakableItem | undefined {
-    const it = this.items.get(key);
-    if (!it) return undefined;
-    const kind = breakableKind(it.asset);
-    if (!kind || (this.edits.removed.includes(key) && !it.added)) return undefined;
-    const p = this.pose(it);
-    return { key, kind, asset: it.asset, x: p.x, y: p.y, z: p.z, yaw: p.yaw,
-      height: this.breakableHeight(it), radius: BREAKABLES[kind].radius };
-  }
-
-  private applyTilt(it: Item) {
-    const p = this.pose(it), t = it.tilt!;
-    if (it.obj) {
-      const q = new THREE.Quaternion().setFromAxisAngle(
-        new THREE.Vector3(t.dz, 0, -t.dx).normalize(), t.angle);
-      q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), p.yaw));
-      it.obj.quaternion.copy(q);
-      it.obj.updateMatrixWorld(true);
-    } else if (it.lamp !== undefined) this.lamps!.setTilt(it.lamp, t.dx, t.dz, t.angle);
-  }
-
-  isTilted(key: string): boolean { return !!this.items.get(key)?.tilt; }
-
-  /** knock one over / bend it (angle > 0 towards dx, dz) or stand it back up
-   * (angle 0). The standing collider goes at once, so the car passes; the
-   * fallen one's low collider takes over as it lands. */
-  setTilt(key: string, dx: number, dz: number, angle: number) {
-    const it = this.items.get(key);
-    if (!it) return;
-    if (angle <= 0.001) {
-      if (!it.tilt) return;
-      it.tilt = undefined;
-      const p = this.pose(it);
-      if (it.obj) it.obj.rotation.set(0, p.yaw, 0);
-      else if (it.lamp !== undefined) this.lamps!.setTilt(it.lamp, dx, dz, 0);
-      this.collide(it, p, true);
-      return;
-    }
-    it.tilt = { dx, dz, angle };
-    this.applyTilt(it);
-    this.collide(it, this.pose(it), true);
-  }
-
   // ------------------------------------------------------------------ interaction
   toggle(on = !this.active) {
     this.active = on;
     this.ui.hidden = !on;
-    if (!on) { this.closeInventory(false); this.drop(); this.stopPlacing(); this.box.visible = false; }
+    if (!on) { this.closeInventory(false); this.drop(); this.stopPlacing(); this.box.visible = false; this.brush?.setActive(false); }
     this.render();
   }
 
@@ -661,6 +564,7 @@ export class Editor {
   /** every frame */
   update() {
     if (!this.active) return;
+    if (this.brush?.active) { this.brush.update(); this.box.visible = false; return; }
     if (this.carried) {
       const g = this.front(1.6), p = this.pose(this.carried);
       const lift = this.carried.asset === 'lamp_wall_bracket' || this.carried.asset === 'lamp_hanging' ? p.y - this.ground.heightAt(p.x, p.z) : 0;
@@ -885,6 +789,7 @@ export class Editor {
     return labelOf(best.asset);
   }
   undoLast() {
+    this.brush?.setPainting(false);   // finish the drag first: undo then takes that segment back
     const ops = this.undo.pop();
     if (!ops) { this.status = 'Niente da annullare'; this.render(); return; }
     this.carried = undefined; this.treePreview.clear();
@@ -896,6 +801,7 @@ export class Editor {
     this.status = 'Annullato (Ctrl+Y per rifare)'; this.render();
   }
   redoLast() {
+    this.brush?.setPainting(false);
     const ops = this.redo.pop();
     if (!ops) { this.status = 'Niente da rifare'; this.render(); return; }
     this.carried = undefined; this.treePreview.clear();
@@ -908,7 +814,7 @@ export class Editor {
   /** local map only: forget every change (the shared map is reverted by the owner, server /admin/revert) */
   reset() {
     if (this.sync || !confirm('Annullare tutte le modifiche agli oggetti?')) return;
-    this.undo = []; this.redo = []; this.edits = empty(); this.applyAll(); this.save(); this.render();
+    this.undo = []; this.redo = []; this.edits = empty(); this.onPaint?.([]); this.applyAll(); this.save(); this.render();
   }
   exportJSON() {
     const blob = new Blob([JSON.stringify(this.edits, null, 1)], { type: 'application/json' });
@@ -922,6 +828,9 @@ export class Editor {
       if (this.inventoryOpen) { if (e.code === 'Escape' || e.code === 'KeyN') this.closeInventory(); return; }
       if (e.code === 'KeyE') { if (this.canToggle?.() !== false) this.toggle(); return; }
       if (!this.active) return;
+      if (e.code === 'KeyP') { this.toggleBrush(); return; }
+      if (this.brush?.active && (e.ctrlKey || e.metaKey) && e.code === 'KeyZ' && e.shiftKey) { this.redoLast(); return; }
+      if (this.brush?.active && this.brush.key(e.code, e.shiftKey)) return;
       if (e.code === 'KeyD' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); this.duplicate(); }
       if (e.code === 'KeyX' || e.code === 'Delete' || e.code === 'Backspace') this.remove();
       else if (e.code === 'KeyQ') this.rotate(1);
@@ -933,8 +842,16 @@ export class Editor {
       else if (e.code === 'KeyG') this.primary();
       else if (e.code === 'Escape') { this.drop(); this.stopPlacing(); this.render(); }
     });
-    addEventListener('mousedown', (e) => { if (this.active && document.pointerLockElement && e.button === 0) this.primary(); });
-    addEventListener('wheel', (e) => { if (this.active && this.placing) this.add(Math.sign(e.deltaY)); }, { passive: true });
+    addEventListener('mousedown', (e) => {
+      if (!this.active || !document.pointerLockElement || e.button !== 0) return;
+      if (this.brush?.active) this.brush.setPainting(true); else this.primary();
+    });
+    addEventListener('mouseup', (e) => { if (e.button === 0) this.brush?.setPainting(false); });
+    addEventListener('wheel', (e) => {
+      if (!this.active) return;
+      if (this.brush?.active) this.brush.wheel(e.deltaY, e.shiftKey);
+      else if (this.placing) this.add(Math.sign(e.deltaY));
+    }, { passive: true });
   }
   private touchButton() {
     const b = document.createElement('button');
@@ -956,6 +873,7 @@ export class Editor {
         <button data-a="remove">🗑</button><button data-a="rl">⟲</button><button data-a="rr">⟳</button>
         <button data-a="add">＋ Oggetti</button>${this.placing ? '<button data-a="prev">◀</button><button data-a="next">▶</button><button data-a="stop">✕ Fine</button>' : ''}
         <button data-a="dup" title="Duplica">⧉</button>
+        <button data-a="brush" class="${this.brush?.active ? 'on' : ''}">🖌 Terreno</button>
         <button data-a="undo">↶</button><button data-a="redo">↷</button><button data-a="more">⋯</button>`;
       this.ui.querySelectorAll<HTMLButtonElement>('button').forEach((bt) => bt.addEventListener('touchend', (e) => {
         e.preventDefault();
@@ -964,16 +882,18 @@ export class Editor {
         else if (a === 'rr') this.rotate(-1); else if (a === 'add') this.add(); else if (a === 'prev') this.add(-1);
         else if (a === 'next') this.add(1); else if (a === 'dup') this.duplicate();
         else if (a === 'stop') { this.stopPlacing(); this.render(); } else if (a === 'undo') this.undoLast(); else if (a === 'redo') this.redoLast();
+        else if (a === 'brush') this.toggleBrush();
         else if (a === 'more') { if (confirm('Esportare le modifiche in un file?')) this.exportJSON(); else if (!this.sync) this.reset(); }
       }));
     } else {
       this.ui.innerHTML = `${st}<div class="state">${name} · sulla mappa: ${n} aggiunti, ${m} spostati, ${r} eliminati</div>
         <div class="keys">G o clic prendi / posa · <a href="#" data-a="add">N oggetti</a> · <a href="#" data-a="dup">⧉ duplica (Ctrl+D)</a>
-        · X elimina · Q R ruota · rotella: tipo · Ctrl+Z annulla · Ctrl+Y rifai · E esci
+        · X elimina · Q R ruota · rotella: tipo · <a href="#" data-a="brush">P pennello terreno</a> · Ctrl+Z annulla · Ctrl+Y rifai · E esci
         · <a href="#" data-a="export">esporta</a>${this.sync ? '' : ' · <a href="#" data-a="reset">azzera</a>'}</div>`;
       this.ui.querySelector('[data-a="export"]')!.addEventListener('click', (e) => { e.preventDefault(); this.exportJSON(); });
       this.ui.querySelector('[data-a="add"]')!.addEventListener('click', (e) => { e.preventDefault(); this.openInventory(); });
       this.ui.querySelector('[data-a="dup"]')!.addEventListener('click', (e) => { e.preventDefault(); this.duplicate(); });
+      this.ui.querySelector('[data-a="brush"]')!.addEventListener('click', (e) => { e.preventDefault(); this.toggleBrush(); });
       this.ui.querySelector('[data-a="reset"]')?.addEventListener('click', (e) => { e.preventDefault(); this.reset(); });
     }
   }
@@ -996,7 +916,8 @@ export function cloneObject(o: THREE.Object3D): THREE.Object3D {
 }
 
 const opLabel = (op: Op) => ({ move: 'ha spostato un oggetto', unmove: 'ha rimesso a posto un oggetto', remove: 'ha eliminato un oggetto',
-  restore: 'ha ripristinato un oggetto', add: 'ha aggiunto un oggetto' })[op.k];
+  restore: 'ha ripristinato un oggetto', add: 'ha aggiunto un oggetto', paint: 'ha dipinto il terreno',
+  unpaint: 'ha annullato una pennellata' })[op.k];
 
 /** height of the lamp glass above the object's origin, per library asset (for the light) */
 const lightHeights: Record<string, number> = {

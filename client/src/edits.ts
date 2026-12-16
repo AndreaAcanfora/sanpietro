@@ -3,20 +3,25 @@
  * change it. The same code runs in the game and in the server (server/src/index.ts), so every client that applies
  * the same operations in the same order gets the same map.
  */
+import { cleanStroke, invalidStroke, type Stroke } from './paint';
+export type { Stroke };
+
 export interface Pose { x: number; y: number; z: number; yaw: number }
 /** a placed object; `src` is the key of the object it was duplicated from:
  * the copy is a clone of that object's own meshes (exact materials/colours),
  * not a fresh library copy of `asset` -- a model's white chair whose asset is
  * the black library chair duplicated black before this (owner 2026-12-14) */
 export interface Added extends Pose { id: string; asset: string; src?: string }
-export interface Edits { removed: string[]; moved: Record<string, Pose>; added: Added[] }
+export interface Edits { removed: string[]; moved: Record<string, Pose>; added: Added[]; paint: Stroke[] }
 
 export type Op =
   | { k: 'move'; key: string; p: Pose }        // move an existing object (or an added one)
   | { k: 'unmove'; key: string }               // back to its original place
   | { k: 'remove'; key: string }               // delete an existing object (or an added one)
   | { k: 'restore'; key: string }              // undo a removal
-  | { k: 'add'; a: Added };                    // place a new object
+  | { k: 'add'; a: Added }                     // place a new object
+  | { k: 'paint'; s: Stroke }                  // one terrain-brush stroke (paint.ts, issue #337)
+  | { k: 'unpaint'; id: string };              // take that stroke back out (undo)
 
 /**
  * A lamp pole standing in the Corso Cavour carriageway / scooter bay in
@@ -43,7 +48,7 @@ export function napoleoneRoadLamp(asset: string, x: number, z: number): boolean 
   return napoleoneScooterBay(x, z);
 }
 
-export const emptyEdits = (): Edits => ({ removed: [], moved: {}, added: [] });
+export const emptyEdits = (): Edits => ({ removed: [], moved: {}, added: [], paint: [] });
 
 const KEY = /^[\w:.,\-]{1,80}$/;
 const ASSET = /^[a-z0-9_]{1,40}$/;
@@ -62,6 +67,8 @@ export function invalid(op: unknown): string | null {
     case 'unmove': case 'remove': case 'restore': return KEY.test(o.key) ? null : 'bad key';
     case 'add': return o.a && KEY.test(o.a.id) && o.a.id.startsWith('new:') && ASSET.test(o.a.asset) && pose(o.a)
       && (o.a.src === undefined || KEY.test(o.a.src)) ? null : 'bad add';
+    case 'paint': return invalidStroke(o.s);
+    case 'unpaint': return /^paint:[\w-]{1,40}$/.test(o.id ?? '') ? null : 'bad unpaint';
     default: return 'unknown op';
   }
 }
@@ -85,6 +92,13 @@ export function applyOp(e: Edits, op: Op): Edits {
     case 'add':
       if (!e.added.some((x) => x.id === op.a.id)) e.added.push({ id: op.a.id, asset: op.a.asset, ...(op.a.src ? { src: op.a.src } : {}), ...clean(op.a) });
       break;
+    case 'paint':
+      e.paint ??= [];   // a state saved before the brush existed
+      if (!e.paint.some((s) => s.id === op.s.id)) e.paint.push(cleanStroke(op.s));
+      break;
+    case 'unpaint':
+      e.paint = (e.paint ?? []).filter((s) => s.id !== op.id);
+      break;
   }
   return e;
 }
@@ -105,5 +119,10 @@ export function inverse(before: Edits, op: Op): Op[] {
     }
     case 'restore': return [{ k: 'remove', key: op.key }];
     case 'add': return [{ k: 'remove', key: op.a.id }];
+    case 'paint': return [{ k: 'unpaint', id: op.s.id }];
+    case 'unpaint': {
+      const s = (before.paint ?? []).find((x) => x.id === op.id);
+      return s ? [{ k: 'paint', s: { ...s, pts: [...s.pts] } }] : [];
+    }
   }
 }

@@ -24,6 +24,8 @@ import { inviteUrl, newRoomCode, roomFromSearch, ServerBar, showRoomCode, syncUr
 import { EMOTE_DURATIONS, EMOTES, type EmoteId } from './anims';
 import { BigMap } from './bigmap';
 import { Editor, LampLights } from './editor';
+import { TerrainPaint } from './terrainpaint';
+import { TerrainBrush } from './brush';
 import { peerPose, storeAdminKey, Sync } from './sync';
 import { bubbleSprite, fitBubble, RemotePlayers } from './players';
 import { bubbleSeconds } from './chat';
@@ -41,7 +43,6 @@ import { Chat } from './chat';
 import { Gunplay, worldHit } from './gunplay';
 import { GunAudio, ShotFx } from './weapon';
 import { noiseBehind, noiseGain, noisePan, type EngineSource } from './positional';
-import { Breakables } from './breakables';
 import { damageFor, hitPlayer, pickSpawn, SPAWNS } from './combat';
 import { carHitsPerson, Knockdown, runOverDamage } from './runover';
 import { aggroExpired, AGGRO_ESCAPE_M, mitraHitChance, MITRA_DAMAGE, MITRA_RANGE, MitraFire, shotThreatensNpc } from './aggro';
@@ -397,15 +398,41 @@ async function main() {
   community.onEditables = (slug, objs) => editor.registerModel(slug, objs);
   community.onDrop = (slug) => editor.unregisterModel(slug);
   editor.setColliders(terrain.colliders);
+  // the terrain brush (issue #337): painted ground is shared editor state,
+  // so it persists on the server and everybody sees it (paint.ts)
+  const paint = new TerrainPaint(scene, terrain);
+  const brush = new TerrainBrush(scene, paint, (x, z) => terrain.heightAt(x, z), coarse);
+  brush.aim = () => {
+    // the ground under the middle of the screen: march the camera ray until
+    // it meets the terrain (painted rock included), 140 m at most
+    const dir = new THREE.Vector3();
+    camera.getWorldDirection(dir);
+    const o = camera.position;
+    let prev = 0;
+    for (let d = 1; d <= 140; d += d < 20 ? 0.5 : 2) {
+      const x = o.x + dir.x * d, y = o.y + dir.y * d, z = o.z + dir.z * d;
+      if (y <= terrain.heightAt(x, z)) {
+        let lo = prev, hi = d;
+        for (let i = 0; i < 10; i++) {
+          const mid = (lo + hi) / 2;
+          if (o.y + dir.y * mid <= terrain.heightAt(o.x + dir.x * mid, o.z + dir.z * mid)) hi = mid; else lo = mid;
+        }
+        return { x: o.x + dir.x * hi, z: o.z + dir.z * hi };
+      }
+      prev = d;
+    }
+    return null;
+  };
+  editor.onPaint = (strokes, op) => {
+    if (op?.k === 'paint') paint.applyStroke(op.s);
+    else if (op?.k === 'unpaint') paint.removeStroke(op.id);
+    else paint.setStrokes(strokes);
+  };
+  editor.attachBrush(brush);
   buildingStream.colliders = terrain.colliders;
   trees.colliders = terrain.colliders;
   walls.colliders = terrain.colliders;   // dry-stone walls, fences and hedges of the loaded chunks
   walls.decks = terrain.decks;           // quay/mole/breakwater tops are floors, not just drawings (dam.ts)
-  // signs, black lamp posts and small trees fall when a car hits them (#342)
-  const breakables = new Breakables(editor, trees, terrain.colliders, (x, z) => terrain.heightAt(x, z));
-  scene.add(breakables.group);
-  breakables.onFallen = (f) => sync?.knocked(f);
-  breakables.onRestored = (key) => sync?.restored(key);
   terrain.decks.set('diga-rampe', damRamps());   // graded access from the town quay onto the dam top
   // the others see the player once in the game (Entra), under the name confirmed on the start screen
   let entered = params.has('nointro');
@@ -1067,12 +1094,6 @@ async function main() {
     online: sync ? () => sync.connected : undefined,
   });
   const driving = drive;
-  breakables.listener = () => ({ x: player.pos.x, z: player.pos.z, yaw: player.yaw });
-  if (sync) {
-    sync.onFallen = (list, full) => breakables.applyShared(list, !!full);
-    sync.onRestored = (key) => breakables.restore(key, false);
-    if (sync.fallen.length) breakables.applyShared(sync.fallen, true);   // arrived before we listened
-  }
   // a car exploded (damage.ts): inside it kills, nearby it hurts by distance, peaceful
   // protects. Applied here at once (also offline) and told to the server, which does the
   // same for everybody else, once per car; a wreck learnt later never blasts again.
@@ -2109,39 +2130,7 @@ async function main() {
           alt: Math.max(0, seat.y - terrain.heightAt(seat.x, seat.z)) };
       } else if (c.brain.heliSeat) c.brain.heliSeat = null;
     });
-    // breakable signs / lamp posts / small trees (#342): checked just before
-    // the vehicle moves, with the speed it is about to hit with; a fall slows
-    // and slews it and dents the zone that hit, a tap only bends the post
-    if (driving.driving && driving.car && !driving.car.spec.bike) {
-      const car = driving.car, [cx, cz] = car.centre();
-      const f = car.fwd(), l = car.left();
-      const hit = breakables.checkVehicle({ id: 'player', x: cx, z: cz, yaw: car.yaw,
-        vx: car.vx * f[0] + car.vy * l[0], vz: car.vx * f[1] + car.vy * l[1],
-        halfL: car.spec.L / 2, halfW: car.spec.W / 2, dt });
-      if (hit) breakables.resumeAudio();
-      if (hit && hit.outcome.falls) {
-        car.vx *= hit.outcome.keep; car.vy *= hit.outcome.keep;
-        car.r += hit.outcome.yawKick;
-        car.impact = Math.max(car.impact, hit.outcome.damageSpeed);
-        car.impactT = 0; car.impactAt = [hit.x, hit.z];
-      }
-    }
-    for (const c of companions) {
-      const b = c.brain;
-      if (b.dead || b.vehicle !== 'car' || b.tripPhase !== 'ride') continue;
-      const fx = -Math.sin(b.vehicleHeading), fz = -Math.cos(b.vehicleHeading);
-      const hit = breakables.checkVehicle({ id: `npc:${c.persona.id}`, x: b.vehicleX, z: b.vehicleZ,
-        yaw: b.vehicleHeading, vx: fx * b.vehicleSpeed, vz: fz * b.vehicleSpeed,
-        halfL: 2.0, halfW: 0.9, dt });
-      if (hit && hit.outcome.falls)
-        b.knockBreakable(hit.outcome.keep, hit.outcome.yawKick, hit.outcome.damageSpeed, hit.x, hit.z);
-    }
     driving.update(dt);
-    breakables.update(dt, [
-      { x: player.pos.x, z: player.pos.z },
-      ...(sync ? [...sync.players.values()].filter((p) => p.x !== undefined && p.z !== undefined)
-        .map((p) => ({ x: p.x!, z: p.z! })) : []),
-    ]);
     checkRunOvers(dt);
     stepMyKnock(dt);
     nav?.update(dt, t);
@@ -2158,6 +2147,7 @@ async function main() {
     boatDrive?.update(dt);
     fleet.update(dt, camera.position.x, camera.position.z, camera.position.y);
     editor.update();
+    paint.update(player.pos.x, player.pos.z);
     lampLights.update(dt, editor, player.pos.x, player.pos.z, community.lights);
     { const v = (topCam ?? camera).position; islandLamps.update(v.x, v.y, v.z); }   // by distance (daynight.ts pickLamps)
     if (heli) others.heliPose = heli.state;
@@ -2514,7 +2504,7 @@ async function main() {
     readyToEnter();
   }
   frame();
-  (window as unknown as { __game: unknown }).__game = { zombies: () => zombieRef, post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, warmup, fleet, drive: driving, boatDrive, gozzo, editor, drivable, gamepads, navigator: nav, bigmap, npcs, muse, companions, updateBarOutings, npcNavReady, museCommand: (t: string) => { const a = addressedToNpc(t); museDo(parseMuseCommand(a?.rest ?? t), { x: player.pos.x, z: player.pos.z }, 'Andrea', true, a?.id ?? 'lisanna', sync?.id ?? 'local'); }, race, heli, flyMission, mission2, sup, sandFx, breakables, zombieRules, chat: () => chat, thinking, knockMe, myKnock, noiseGain, noiseBehind, gunAudio };
+  (window as unknown as { __game: unknown }).__game = { zombies: () => zombieRef, post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, warmup, fleet, drive: driving, boatDrive, gozzo, editor, drivable, gamepads, navigator: nav, bigmap, npcs, muse, companions, updateBarOutings, npcNavReady, museCommand: (t: string) => { const a = addressedToNpc(t); museDo(parseMuseCommand(a?.rest ?? t), { x: player.pos.x, z: player.pos.z }, 'Andrea', true, a?.id ?? 'lisanna', sync?.id ?? 'local'); }, race, heli, flyMission, mission2, sup, sandFx, paint, brush, zombieRules, chat: () => chat, thinking, knockMe, myKnock, noiseGain, noiseBehind, gunAudio };
 }
 
 main().catch((e) => {

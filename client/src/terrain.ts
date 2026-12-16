@@ -6,7 +6,8 @@ import * as THREE from 'three';
 import { loadTexture, uploaded } from './texload';
 import { BASE, fetchJSON, loadHeights, worldUrl, sampleGrid, type TileInfo, type World } from './world';
 import { PAV_CUT_GLSL, pavingCuts } from './cuts';
-import { ASPHALT as SMOOTH, patches, sampleSurface, surfaceGrid, type Surface } from './car/surface';
+import { ASPHALT as SMOOTH, patches, sampleSurface, surfaceGrid, SURFACES, type Surface } from './car/surface';
+import type { PaintField } from './paint';
 import { loadKtx2 } from './gltf';
 import { releaseGeometry } from './release';
 import { RoadMarks } from './roadmarks';
@@ -512,6 +513,13 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
    * once per tile, the first time a car asks (a millisecond or two, one tile every few seconds at speed).
    */
   surfaceAt(x: number, z: number, y = -Infinity): Surface {
+    if (this.paint) {
+      // painted ground feels like what it looks like (paint.ts): sand and earth
+      // are loose dirt under a tyre, grass is grass, stones and rock are scrub
+      const w = this.paint.weightsAt(x, z);
+      const top = Math.max(...w);
+      if (top > 0.45) return SURFACES[[6, 3, 6, 4, 4][w.indexOf(top)]];
+    }
     const T = this.world.tile;
     const ix = Math.floor(x / T), iy = Math.floor(-z / T);
     const t = this.tiles.get(`${ix}_${iy}`);
@@ -660,6 +668,10 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
     return changed;
   }
 
+  /** the editor's painted ground (paint.ts, issue #337), set by main.ts: its rock
+   * height is part of the ground for walker, wheels, NPCs and camera alike */
+  paint?: PaintField;
+
   /** Ground height at local (x, z): detailed tile when loaded, far grid otherwise; raised platforms on top. */
   heightAt(x: number, z: number): number {
     if (this.rooms.size) {
@@ -667,6 +679,18 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
         if (x >= r.box[0] && x <= r.box[2] && z >= r.box[1] && z <= r.box[3] && inRing(r.ring, x, z)) return r.y;
       }
     }
+    const p = this.planeAt(x, z);
+    if (p !== undefined) return p;
+    const y = this.terrainAt(x, z);
+    const near = this.raiseGrid.get(`${Math.floor(x / 64)},${Math.floor(z / 64)}`);
+    const base = near ? y + raiseAt(near.map((i) => this.raises[i]), x, z, y) : y;
+    // painted rock only where the ground itself is the floor: not stacked on a
+    // raised quay or platform (raiseAt added something there)
+    return this.paint && base === y ? base + this.paint.heightAt(x, z) : base;
+  }
+
+  /** the ground without the painted rock: what the paint overlay drapes over */
+  baseHeightAt(x: number, z: number): number {
     const p = this.planeAt(x, z);
     if (p !== undefined) return p;
     const y = this.terrainAt(x, z);
