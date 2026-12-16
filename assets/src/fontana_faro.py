@@ -177,18 +177,22 @@ def fountain() -> Builder:
 
     # the cafe around it: burgundy umbrellas with round tables and rattan chairs on the east and
     # south sides of the fountain, between the railing and the ficus row (owner's survey)
-    for ang in (-1.05, -0.36, 0.36, 1.05):                  # radians from east, towards south
+    for ui, ang in enumerate((-1.05, -0.36, 0.36, 1.05)):   # radians from east, towards south
         ux, uz = 5.2 * math.cos(ang), 5.2 * math.sin(ang)
-        cafe_umbrella(B, burgundy, iron, ux, uz, -ang)
-        for side in (-1, 1):
+        with B.editable(f'ombrellone_{ui}', 'cafe_umbrella', ux, 0, uz, yaw=-ang):
+            cafe_umbrella(B, burgundy, iron, ux, uz, -ang)
+        for ti, side in enumerate((-1, 1)):
             ta = ang + side * 0.34
             tx_, tz_ = 5.05 * math.cos(ta), 5.05 * math.sin(ta)
-            cafe_table(B, table_top, iron, tx_, tz_)
-            for ca in (-0.75, 0.0, 0.75):
+            with B.editable(f'tavolo_{ui}_{ti}', 'cafe_table', tx_, 0, tz_):
+                cafe_table(B, table_top, iron, tx_, tz_)
+            for ci, ca in enumerate((-0.75, 0.0, 0.75)):
                 cx = tx_ + 0.72 * math.cos(ta + ca)
                 cz = tz_ + 0.72 * math.sin(ta + ca)
                 # chair back outwards, facing the table: built facing -z, so yaw turns -z to the table
-                cafe_chair(B, rattan, cane, cx, cz, math.atan2(-(tx_ - cx), -(tz_ - cz)) + math.pi)
+                yaw = math.atan2(-(tx_ - cx), -(tz_ - cz)) + math.pi
+                with B.editable(f'sedia_{ui}_{ti}_{ci}', 'cafe_chair_rattan', cx, 0, cz, yaw=yaw):
+                    cafe_chair(B, rattan, cane, cx, cz, yaw)
     return B
 
 
@@ -196,10 +200,8 @@ FOUNTAIN_META = {
     "name": "Fountain in Piazza Carlo Emanuele III, with cafe tables, chairs and umbrellas",
     "x": 3389.8, "z": -568.6, "yaw": 0.0,
     "clear_trees": 4.0,
-    "collide": [{"box": [-2.1, -2.1, 2.1, 2.1], "top": 1.15}] + [
-        {"box": [round(5.2 * math.cos(a) - 0.12, 2), round(5.2 * math.sin(a) - 0.12, 2),
-                 round(5.2 * math.cos(a) + 0.12, 2), round(5.2 * math.sin(a) + 0.12, 2)], "top": 2.3}
-        for a in (-1.05, -0.36, 0.36, 1.05)],
+    # cafe furniture colliders come from the editor (#310); the basin stays
+    "collide": [{"box": [-2.1, -2.1, 2.1, 2.1], "top": 1.15}],
     "sources": [
         {"photo": "commons:File:Caffe alla fontana, Carloforte CI, Isola di San Pietro, Sardinia, Italy - panoramio.jpg",
          "note": "trolvag, CC BY-SA 3.0, July 2012: two stone bowls on a pedestal in a round basin, "

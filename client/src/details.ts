@@ -479,6 +479,8 @@ export class Trees {
   /** instances a player removed in the editor, by chunk: skipped when the
    * instance lists are rebuilt, so instancing (and its cost) is unchanged */
   private hidden = new Map<string, Set<number>>();
+  /** instances a player moved in the editor (#310): key -> pose, drawn and solid there */
+  private moved = new Map<string, { x: number; y: number; z: number; yaw: number }>();
 
   constructor(private index: DetailsIndex) {
     const mat = treeMaterial(this.time);
@@ -539,8 +541,9 @@ export class Trees {
     const trunks: Circle[] = [];
     for (let i = 0; i < t.n; i++) {
       if (t.h[i] < 3 || hid?.has(i)) continue;
-      if (this.exclusions.some((e) => Math.hypot(t.x[i] - e.x, t.z[i] - e.z) < e.r)) continue;
-      trunks.push({ x: t.x[i], z: t.z[i], r: Math.min(0.35, 0.12 + t.h[i] * 0.015), top: t.y[i] + t.h[i] });
+      const mv = this.moved.get(treeKey(t.key, i));
+      if (!mv && this.exclusions.some((e) => Math.hypot(t.x[i] - e.x, t.z[i] - e.z) < e.r)) continue;
+      trunks.push({ x: mv?.x ?? t.x[i], z: mv?.z ?? t.z[i], r: Math.min(0.35, 0.12 + t.h[i] * 0.015), top: (mv?.y ?? t.y[i]) + t.h[i] });
     }
     this.colliders.set(`tree:${t.key}`, trunks);
   }
@@ -561,7 +564,16 @@ export class Trees {
     for (const t of this.chunks.values()) if (t !== 'loading') this.chunkColliders(t);
   }
 
-  /** generated trees/shrubs near (x, z), for the editor to pick one to remove:
+  /** the editor's moved instances (shared edits + the one in hand, preview) */
+  setMoved(m: Map<string, { x: number; y: number; z: number; yaw: number }>) {
+    const sig = (mm: typeof m) => [...mm].map(([k, v]) => `${k}:${v.x},${v.y},${v.z},${v.yaw}`).sort().join('|');
+    if (sig(m) === sig(this.moved)) return;
+    this.moved = new Map(m);
+    this.dirty = true;
+    for (const t of this.chunks.values()) if (t !== 'loading') this.chunkColliders(t);
+  }
+
+  /** generated trees/shrubs near (x, z), for the editor to pick one to move/remove:
    * only loaded chunks are scanned, and only the ones the point can reach */
   nearby(x: number, z: number, rad: number): TreeInstance[] {
     const C = this.index.chunk, out: TreeInstance[] = [];
@@ -572,9 +584,11 @@ export class Trees {
       const hid = this.hidden.get(t.key);
       for (let i = 0; i < t.n; i++) {
         if (hid?.has(i)) continue;
-        if (Math.abs(t.x[i] - x) > rad || Math.abs(t.z[i] - z) > rad) continue;
-        if (this.exclusions.some((e) => Math.hypot(t.x[i] - e.x, t.z[i] - e.z) < e.r)) continue;
-        out.push({ key: treeKey(t.key, i), cls: t.cls[i], x: t.x[i], y: t.y[i], z: t.z[i], h: t.h[i], r: t.r[i] });
+        const mv = this.moved.get(treeKey(t.key, i));
+        const px = mv?.x ?? t.x[i], pz = mv?.z ?? t.z[i];
+        if (Math.abs(px - x) > rad || Math.abs(pz - z) > rad) continue;
+        if (!mv && this.exclusions.some((e) => Math.hypot(t.x[i] - e.x, t.z[i] - e.z) < e.r)) continue;
+        out.push({ key: treeKey(t.key, i), cls: t.cls[i], x: px, y: mv?.y ?? t.y[i], z: pz, h: t.h[i], r: t.r[i] });
       }
     }
     return out;
@@ -610,10 +624,12 @@ export class Trees {
       for (let i = 0; i < t.n; i++) {
         if (hid?.has(i)) continue;                 // removed in the editor
         const k = t.cls[i];
-        const dx = t.x[i] - cam.x, dz = t.z[i] - cam.z, d2 = dx * dx + dz * dz;
+        const mv = this.moved.get(treeKey(t.key, i));
+        const px = mv?.x ?? t.x[i], py = mv?.y ?? t.y[i], pz = mv?.z ?? t.z[i];
+        const dx = px - cam.x, dz = pz - cam.z, d2 = dx * dx + dz * dz;
         if (d2 > (k === 0 ? shrub2 : far2)) continue;
         let excluded = false;
-        for (const e of excl) {
+        for (const e of mv ? [] : excl) {
           const ex = t.x[i] - e.x, ez = t.z[i] - e.z;
           if (ex * ex + ez * ez < e.r * e.r) { excluded = true; break; }
         }
@@ -624,12 +640,12 @@ export class Trees {
         if (j >= mesh.instanceMatrix.count) continue;
         counts[k][lod]++;
         // rotation about Y and scale, written straight into the instance buffer
-        const seed = t.seed[i], c = Math.cos(seed) * t.r[i], sn = Math.sin(seed) * t.r[i];
+        const seed = t.seed[i] + (mv?.yaw ?? 0), c = Math.cos(seed) * t.r[i], sn = Math.sin(seed) * t.r[i];
         const a = mesh.instanceMatrix.array as Float32Array, o = j * 16;
         a[o] = c; a[o + 1] = 0; a[o + 2] = -sn; a[o + 3] = 0;
         a[o + 4] = 0; a[o + 5] = t.h[i]; a[o + 6] = 0; a[o + 7] = 0;
         a[o + 8] = sn; a[o + 9] = 0; a[o + 10] = c; a[o + 11] = 0;
-        a[o + 12] = t.x[i]; a[o + 13] = t.y[i] - 0.15; a[o + 14] = t.z[i]; a[o + 15] = 1;
+        a[o + 12] = px; a[o + 13] = py - 0.15; a[o + 14] = pz; a[o + 15] = 1;
         const ca = mesh.instanceColor!.array as Float32Array;
         ca[j * 3] = t.rgb[i * 3]; ca[j * 3 + 1] = t.rgb[i * 3 + 1]; ca[j * 3 + 2] = t.rgb[i * 3 + 2];
       }

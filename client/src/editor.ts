@@ -32,6 +32,7 @@ const SEAT_ASSETS: Record<string, { facing: 1 | -1; slots: number[] }> = {
   cafe_chair_rattan: { facing: -1, slots: [0] },
   cafe_chair_wood: { facing: -1, slots: [0] },
   bench_lungomare: { facing: -1, slots: [-0.5, 0, 0.5] },
+  sedia_napoleone: { facing: -1, slots: [0] },
 };
 
 interface Item {
@@ -39,7 +40,8 @@ interface Item {
   asset: string;
   obj?: THREE.Object3D;
   lamp?: number;                       // instance index in IslandLamps
-  tree?: TreeInstance;                 // a generated tree/shrub instance: removable, not movable/placeable
+  tree?: TreeInstance;                 // a generated tree/shrub instance (instanced; pose in the shared edits)
+  fixed?: string;                      // deliberately not editable: the reason shown instead of silence (#310)
   local?: THREE.Box3;                  // the object's bounds in its own frame (for its collider)
   orig: { x: number; y: number; z: number; yaw: number };
   added?: boolean;
@@ -68,6 +70,9 @@ export class Editor {
   private items = new Map<string, Item>();
   private edits: Edits = empty();
   private undo: Op[][] = [];
+  private redo: Op[][] = [];
+  /** main.ts: edits changed (NPC bar seats must not use a removed/moved chair) */
+  onEditsChanged?: () => void;
   /** shared map: when set, every change goes to the server and the others' changes arrive here */
   private sync?: Sync;
   private status = '';
@@ -116,6 +121,11 @@ export class Editor {
   /** objects of a hero area (userData.edit = { key, asset }) */
   register(root: THREE.Object3D) {
     root.traverse((o) => {
+      const f = o.userData.fixed as { key: string; asset: string; reason: string } | undefined;
+      if (f && !this.items.has(f.key)) {
+        this.items.set(f.key, { key: f.key, asset: f.asset, obj: o, fixed: f.reason,
+          orig: { x: o.position.x, y: o.position.y, z: o.position.z, yaw: o.rotation.y } });
+      }
       const e = o.userData.edit as { key: string; asset: string } | undefined;
       if (!e || this.items.has(e.key)) return;
       const it: Item = { key: e.key, asset: e.asset, obj: o, orig: { x: o.position.x, y: o.position.y, z: o.position.z, yaw: o.rotation.y } };
@@ -163,17 +173,17 @@ export class Editor {
 
   /** one change: applied here at once, remembered for undo, sent to everybody */
   private commit(op: Op, undoable = true) {
-    if (undoable) { this.undo.push(inverse(structuredClone(this.edits), op)); if (this.undo.length > 100) this.undo.shift(); }
+    if (undoable) { this.undo.push(inverse(structuredClone(this.edits), op)); if (this.undo.length > 100) this.undo.shift(); this.redo = []; }
     applyOp(this.edits, op);
     this.sync?.send(op);
-    this.applyAll(); this.save(); this.render();
+    this.applyAll(); this.save(); this.render(); this.onEditsChanged?.();
   }
 
   /** switch to the shared map (server state replaces the local edits) */
   connect(sync: Sync) {
     this.sync = sync;
-    sync.onState = (e) => { this.edits = e; this.undo = []; this.applyAll(); this.render(); };
-    sync.onOp = (op, by) => { applyOp(this.edits, op); this.applyAll(); this.status = `${by || 'qualcuno'} ${opLabel(op)}`; this.render(); };
+    sync.onState = (e) => { this.edits = e; this.undo = []; this.redo = []; this.applyAll(); this.render(); this.onEditsChanged?.(); };
+    sync.onOp = (op, by) => { applyOp(this.edits, op); this.applyAll(); this.status = `${by || 'qualcuno'} ${opLabel(op)}`; this.render(); this.onEditsChanged?.(); };
     sync.onStatus = () => this.render();
     sync.onError = (m) => { this.status = `⚠ ${m}`; this.render(); };
   }
@@ -226,6 +236,25 @@ export class Editor {
     }
     return best;
   }
+  /**
+   * Is the furniture at (x, z) still where the world put it? NPC bar seats are
+   * fixed coordinates: if that chair/table was removed or moved in the editor
+   * (by anybody, shared state included) the seat must not be used -- nobody
+   * sits in the void (#310). Unknown (model not loaded) counts as intact.
+   */
+  objectIntactAt(x: number, z: number, asset?: string): boolean {
+    for (const it of this.items.values()) {
+      if (it.added || it.fixed || (asset && it.asset !== asset)) continue;
+      if (Math.hypot(it.orig.x - x, it.orig.z - z) > 0.65) continue;
+      if (this.edits.removed.includes(it.key)) return false;
+      const p = this.pose(it);
+      if (Math.hypot(p.x - it.orig.x, p.z - it.orig.z) > 0.35) return false;
+      return true;
+    }
+    // removed before its model ever loaded here: the shared removed list
+    // alone cannot say where it stood, so only a loaded item can veto
+    return true;
+  }
   private remote = new Map<string, { key?: string; ghost?: THREE.Object3D; asset?: string }>();
   /** show what another player is carrying (moved live) or placing (a ghost), until they put it down */
   remoteCarry(player: string, c: Carry | null | undefined) {
@@ -253,6 +282,7 @@ export class Editor {
     for (const id of [...this.remote.keys()]) this.remoteCarry(id, null);
   }
   private pose(it: Item): Pose {
+    if (it.tree) return this.edits.moved[it.key] ?? it.orig;
     if (it.obj) return { x: it.obj.position.x, y: it.obj.position.y, z: it.obj.position.z, yaw: it.obj.rotation.y };
     const l = this.lamps!, i = it.lamp!;
     return { x: l.pos[i * 3], y: l.pos[i * 3 + 2], z: l.pos[i * 3 + 1], yaw: l.yaw[i] };
@@ -271,7 +301,8 @@ export class Editor {
       const s = it.local.getSize(new THREE.Vector3());
       if (s.y > 2.2 && s.x < 3.5 && s.z < 3.5) visible = false;
     }
-    if (it.obj) { it.obj.position.set(p.x, p.y, p.z); it.obj.rotation.y = p.yaw; it.obj.visible = visible; it.obj.userData.editorHidden = !visible; }
+    if (it.tree) { if (visible) this.treePreview.set(it.key, p); else this.treePreview.delete(it.key); this.trees?.setMoved(this.movedTrees()); }
+    else if (it.obj) { it.obj.position.set(p.x, p.y, p.z); it.obj.rotation.y = p.yaw; it.obj.visible = visible; it.obj.userData.editorHidden = !visible; }
     else this.lamps!.set(it.lamp!, p.x, p.y, p.z, p.yaw, visible);
     this.collide(it, p, visible);
   }
@@ -283,7 +314,27 @@ export class Editor {
     const c = this.colliders;
     if (!c) return;
     const key = `o:${it.key}`;
+    if (it.fixed || it.tree) { c.remove(key); return; }   // fixed: its own collider; tree: details.ts trunk follows the pose
     if (!visible || it === this.carried || (this.edits.removed.includes(it.key) && !it.added)) { c.remove(key); return; }
+    if (it.asset === 'catena') {                          // thin chain between bollards: one segment, not its box
+      if (!it.local && it.obj) { const o = it.obj, pos = o.position.clone(), yaw = o.rotation.y;
+        o.position.set(0, 0, 0); o.rotation.y = 0; o.updateMatrixWorld(true);
+        it.local = new THREE.Box3().setFromObject(o); o.position.copy(pos); o.rotation.y = yaw; o.updateMatrixWorld(true); }
+      const len = (it.obj?.userData.chainLen as number | undefined) ?? (it.local ? it.local.max.x - it.local.min.x : undefined);
+      if (len) { const a = { x: p.x - Math.cos(p.yaw) * len / 2, z: p.z + Math.sin(p.yaw) * len / 2 };
+        const b = { x: p.x + Math.cos(p.yaw) * len / 2, z: p.z - Math.sin(p.yaw) * len / 2 };
+        c.set(key, [{ x0: a.x, z0: a.z, x1: b.x, z1: b.z, top: p.y + 0.8 }]); return; }
+    }
+    if (it.asset === 'albero_eroe') { c.set(key, [{ x: p.x, z: p.z, r: 0.3, top: p.y + 6 }]); return; }
+    if (it.asset === 'panchina_anello') { c.set(key, [{ x: p.x, z: p.z, r: (it.obj?.userData.ringR as number ?? 3.3) + 0.25, top: p.y + 0.52 }]); return; }
+    if (it.asset === 'aiuola') {
+      const rx = it.obj?.userData.rx as number ?? 4, rz = it.obj?.userData.rz as number ?? 3, shapes: Segment[] = [];
+      for (let k = 0; k < 20; k++) { const a0 = k / 20 * Math.PI * 2, a1 = (k + 1) / 20 * Math.PI * 2;
+        const pt = (a: number) => ({ x: p.x + (rx * Math.cos(a)) * Math.cos(p.yaw) + (rz * Math.sin(a)) * Math.sin(p.yaw),
+          z: p.z - (rx * Math.cos(a)) * Math.sin(p.yaw) + (rz * Math.sin(a)) * Math.cos(p.yaw) });
+        const A = pt(a0), B = pt(a1); shapes.push({ x0: A.x, z0: A.z, x1: B.x, z1: B.z, top: p.y + 0.45 }); }
+      c.set(key, shapes); return;
+    }
     if (!it.obj) {                                   // island street lamp: its pole (a lantern is up on a wall)
       if (this.lamps!.wall[it.lamp!]) c.remove(key); else c.set(key, [{ x: p.x, z: p.z, r: 0.2, top: p.y + 4 }]);
       return;
@@ -334,6 +385,7 @@ export class Editor {
     }
     c.set(key, shapes);
   }
+  private treePreview = new Map<string, Pose>();
   private shown = new Map<string, string>();          // what was last applied to each item: only changes are redone
   private applyItem(it: Item, removed?: Set<string>) {
     if (it.added) return;
@@ -346,8 +398,15 @@ export class Editor {
     this.shown.set(it.key, sig);
   }
   /** make the scene match `edits` (start, undo, reset) */
+  private movedTrees(): Map<string, Pose> {
+    const m = new Map<string, Pose>();
+    for (const [k, p] of Object.entries(this.edits.moved)) if (k.startsWith('tree:')) m.set(k, p);
+    for (const [k, p] of this.treePreview) m.set(k, p);
+    return m;
+  }
   private applyAll() {
     this.trees?.setHidden(this.edits.removed.filter((k) => k.startsWith('tree:')));
+    this.trees?.setMoved(this.movedTrees());
     const removed = new Set(this.edits.removed);
     for (const it of this.items.values()) this.applyItem(it, removed);
     const added = this.edits.added.filter((a) => !napoleoneRoadLamp(a.asset, a.x, a.z));
@@ -426,7 +485,7 @@ export class Editor {
     return new THREE.Vector3(x, this.ground.heightAt(x, z), z);
   }
   private boxOf(it: Item, b: THREE.Box3): THREE.Box3 {
-    if (it.tree) { const t = it.tree; b.set(new THREE.Vector3(t.x - t.r, t.y, t.z - t.r), new THREE.Vector3(t.x + t.r, t.y + t.h, t.z + t.r)); }
+    if (it.tree) { const t = it.tree, p = this.pose(it); b.set(new THREE.Vector3(p.x - t.r, p.y, p.z - t.r), new THREE.Vector3(p.x + t.r, p.y + t.h, p.z + t.r)); }
     else if (it.obj) b.setFromObject(it.obj);
     else { const p = this.pose(it); b.set(new THREE.Vector3(p.x - 0.35, p.y, p.z - 0.35), new THREE.Vector3(p.x + 0.35, p.y + 5.2, p.z + 0.35)); }
     return b.expandByScalar(0.15);
@@ -443,7 +502,10 @@ export class Editor {
       this.boxOf(it, b);
       // horizontal distance from the point in front of the player to the object's footprint
       const dx = Math.max(b.min.x - f.x, 0, f.x - b.max.x), dz = Math.max(b.min.z - f.z, 0, f.z - b.max.z);
-      const d = Math.hypot(dx, dz);
+      // thin/small things (a chain, a bollard) get a picking tolerance, or
+      // they can never be the nearest thing in front of the player (#310)
+      const thin = Math.min(b.max.x - b.min.x, b.max.z - b.min.z) < 0.45;
+      const d = Math.max(0, Math.hypot(dx, dz) - (thin ? 0.45 : 0.12)) + (it.fixed ? 1.0 : 0);
       if (d < bd) { bd = d; best = it; }
     }
     // generated trees and shrubs (details.ts): instanced, so they are not items,
@@ -498,7 +560,7 @@ export class Editor {
     }
     const t = this.pick();
     if (t !== this.target) { this.target = t; this.render(); }
-    this.highlight(this.target, 0xffd34d);
+    this.highlight(this.target, this.target?.fixed ? 0xff6b5e : 0xffd34d);
   }
   private highlight(it: Item | undefined, color: number, obj?: THREE.Object3D) {
     if (!it && !obj) { this.box.visible = false; return; }
@@ -514,7 +576,7 @@ export class Editor {
     if (this.placing) { this.placeNew(); return; }
     if (this.carried) { this.drop(); return; }
     this.target = this.pick();
-    if (this.target?.tree) { this.status = `${labelOf(this.target.asset)} generato: X per rimuoverlo`; this.render(); return; }
+    if (this.target?.fixed) { this.status = `${labelOf(this.target.asset)}: ${this.target.fixed}`; this.render(); return; }
     if (this.target) { this.carried = this.target; this.carryYaw = this.pose(this.target).yaw - this.anchor().heading; }
     this.render();
   }
@@ -522,6 +584,7 @@ export class Editor {
     if (!this.carried) return;
     const it = this.carried;
     this.carried = undefined;
+    this.treePreview.delete(it.key);
     const g = this.front(1.6), p = this.pose(it);
     const lift = it.asset === 'lamp_wall_bracket' || it.asset === 'lamp_hanging' ? p.y - this.ground.heightAt(p.x, p.z) : 0;
     this.commit({ k: 'move', key: it.key, p: this.snap(it.asset, { x: g.x, y: g.y + lift, z: g.z, yaw: this.anchor().heading + this.carryYaw }, it) });
@@ -529,13 +592,16 @@ export class Editor {
   remove() {
     if (this.placing) this.stopPlacing();
     const it = this.carried ?? this.pick();
-    if (!this.active || !it) return;
+    if (!this.active || !it) { if (this.active) { this.status = 'Nessun oggetto vicino da eliminare'; this.render(); } return; }
+    if (it.fixed) { this.status = `${labelOf(it.asset)}: ${it.fixed}`; this.render(); return; }
     this.carried = undefined;
+    this.treePreview.delete(it.key);
+    this.status = `Eliminato: ${labelOf(it.asset)} (Ctrl+Z per annullare)`;
     this.commit({ k: 'remove', key: it.key });
   }
   rotate(dir: number) {
     const it = this.carried ?? this.target;
-    if (it?.tree) { this.status = `${labelOf(it.asset)} generato: X per rimuoverlo`; this.render(); return; }
+    if (it?.fixed) { this.status = `${labelOf(it.asset)}: ${it.fixed}`; this.render(); return; }
     if (this.placing || this.carried) { this.carryYaw += dir * Math.PI / 12; return; }
     if (!this.active || !it) return;
     const p = this.pose(it); p.yaw += dir * Math.PI / 12;
@@ -578,7 +644,7 @@ export class Editor {
     if (this.placing) { this.placeNew(); return; }
     const it = this.carried ?? this.target ?? this.pick();
     if (!it) { this.status = 'Avvicinati a un oggetto da duplicare'; this.render(); return; }
-    if (it.tree) { this.status = `${labelOf(it.asset)} generato: non si duplica, X per rimuoverlo`; this.render(); return; }
+    if (it.tree || it.fixed) { this.status = it.fixed ? `${labelOf(it.asset)}: ${it.fixed}` : `${labelOf(it.asset)} generato: non si duplica, si sposta o si elimina (X)`; this.render(); return; }
     // an object with meshes of its own is cloned exactly (materials, colours,
     // textures); only a thing without (an island lamp instance) needs a
     // library copy, and then only if the catalog has one
@@ -702,14 +768,29 @@ export class Editor {
   }
   undoLast() {
     const ops = this.undo.pop();
-    if (!ops) return;
-    this.carried = undefined;
+    if (!ops) { this.status = 'Niente da annullare'; this.render(); return; }
+    this.carried = undefined; this.treePreview.clear();
+    // the inverse of the inverse, on the state before undoing, is the redo
+    let before = structuredClone(this.edits); const redo: Op[] = [];
+    for (const op of ops) { redo.push(...inverse(structuredClone(before), op)); applyOp(before, op); }
+    this.redo.push(redo.reverse());
     for (const op of ops) this.commit(op, false);
+    this.status = 'Annullato (Ctrl+Y per rifare)'; this.render();
+  }
+  redoLast() {
+    const ops = this.redo.pop();
+    if (!ops) { this.status = 'Niente da rifare'; this.render(); return; }
+    this.carried = undefined; this.treePreview.clear();
+    let before = structuredClone(this.edits); const undo: Op[] = [];
+    for (const op of ops) { undo.push(...inverse(structuredClone(before), op)); applyOp(before, op); }
+    this.undo.push(undo.reverse());
+    for (const op of ops) this.commit(op, false);
+    this.status = 'Rifatto'; this.render();
   }
   /** local map only: forget every change (the shared map is reverted by the owner, server /admin/revert) */
   reset() {
     if (this.sync || !confirm('Annullare tutte le modifiche agli oggetti?')) return;
-    this.undo = []; this.edits = empty(); this.applyAll(); this.save(); this.render();
+    this.undo = []; this.redo = []; this.edits = empty(); this.applyAll(); this.save(); this.render();
   }
   exportJSON() {
     const blob = new Blob([JSON.stringify(this.edits, null, 1)], { type: 'application/json' });
@@ -728,7 +809,9 @@ export class Editor {
       else if (e.code === 'KeyQ') this.rotate(1);
       else if (e.code === 'KeyR') this.rotate(-1);
       else if (e.code === 'KeyN') this.add();
+      else if (e.code === 'KeyZ' && (e.ctrlKey || e.metaKey) && e.shiftKey) this.redoLast();
       else if (e.code === 'KeyZ' && (e.ctrlKey || e.metaKey)) this.undoLast();
+      else if (e.code === 'KeyY' && (e.ctrlKey || e.metaKey)) this.redoLast();
       else if (e.code === 'KeyG') this.primary();
       else if (e.code === 'Escape') { this.drop(); this.stopPlacing(); this.render(); }
     });
@@ -745,7 +828,7 @@ export class Editor {
     if (!this.active) return;
     // asset names and the status (who changed what, server errors) come from the network: escaped
     const name = this.placing ? `Nuovo: <b>${esc(labelOf(this.placing.asset))}</b>` : this.carried ? `In mano: <b>${esc(labelOf(this.carried.asset))}</b>`
-      : this.target ? `Vicino: <b>${esc(labelOf(this.target.asset))}</b>` : 'Avvicinati a un oggetto';
+      : this.target ? `Vicino: <b>${esc(labelOf(this.target.asset))}</b>${this.target.fixed ? ' · 🔒 ' + esc(this.target.fixed) : ''}` : 'Avvicinati a un oggetto';
     const n = this.edits.added.length, m = Object.keys(this.edits.moved).length, r = this.edits.removed.length;
     const net = this.sync ? (this.sync.connected ? `🟢 mappa condivisa · ${this.sync.online} online` : '🟠 riconnessione…') : '⚪ solo su questo dispositivo';
     const st = `<div class="net">${net}${this.status ? ' · ' + esc(this.status) : ''}</div>`;
@@ -755,20 +838,20 @@ export class Editor {
         <button data-a="remove">🗑</button><button data-a="rl">⟲</button><button data-a="rr">⟳</button>
         <button data-a="add">＋ Oggetti</button>${this.placing ? '<button data-a="prev">◀</button><button data-a="next">▶</button><button data-a="stop">✕ Fine</button>' : ''}
         <button data-a="dup" title="Duplica">⧉</button>
-        <button data-a="undo">↶</button><button data-a="more">⋯</button>`;
+        <button data-a="undo">↶</button><button data-a="redo">↷</button><button data-a="more">⋯</button>`;
       this.ui.querySelectorAll<HTMLButtonElement>('button').forEach((bt) => bt.addEventListener('touchend', (e) => {
         e.preventDefault();
         const a = bt.dataset.a;
         if (a === 'primary') this.primary(); else if (a === 'remove') this.remove(); else if (a === 'rl') this.rotate(1);
         else if (a === 'rr') this.rotate(-1); else if (a === 'add') this.add(); else if (a === 'prev') this.add(-1);
         else if (a === 'next') this.add(1); else if (a === 'dup') this.duplicate();
-        else if (a === 'stop') { this.stopPlacing(); this.render(); } else if (a === 'undo') this.undoLast();
+        else if (a === 'stop') { this.stopPlacing(); this.render(); } else if (a === 'undo') this.undoLast(); else if (a === 'redo') this.redoLast();
         else if (a === 'more') { if (confirm('Esportare le modifiche in un file?')) this.exportJSON(); else if (!this.sync) this.reset(); }
       }));
     } else {
       this.ui.innerHTML = `${st}<div class="state">${name} · sulla mappa: ${n} aggiunti, ${m} spostati, ${r} eliminati</div>
         <div class="keys">G o clic prendi / posa · <a href="#" data-a="add">N oggetti</a> · <a href="#" data-a="dup">⧉ duplica (Ctrl+D)</a>
-        · X elimina · Q R ruota · rotella: tipo · Ctrl+Z annulla · E esci
+        · X elimina · Q R ruota · rotella: tipo · Ctrl+Z annulla · Ctrl+Y rifai · E esci
         · <a href="#" data-a="export">esporta</a>${this.sync ? '' : ' · <a href="#" data-a="reset">azzera</a>'}</div>`;
       this.ui.querySelector('[data-a="export"]')!.addEventListener('click', (e) => { e.preventDefault(); this.exportJSON(); });
       this.ui.querySelector('[data-a="add"]')!.addEventListener('click', (e) => { e.preventDefault(); this.openInventory(); });

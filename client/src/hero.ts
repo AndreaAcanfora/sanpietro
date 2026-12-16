@@ -493,16 +493,28 @@ async function buildHero(h: Hero, wallMat: THREE.Material, night: { value: numbe
       group.add(obj);
       const next = props[i + 1];
       if (p.chain_to_next && next) {
-        const off = (q: HeroProp) => new THREE.Vector3(q.x, q.y + 0.8, q.z);
-        const c = chain(off(p), off(next));
-        group.add(c);
-        own.push(c);
+        // the chain is its own editable object (#310: it could not be removed):
+        // built around its midpoint so the editor can carry/delete it, with
+        // its segment collider from the editor (asset 'catena')
+        const mid = new THREE.Vector3((p.x + next.x) / 2, (p.y + next.y) / 2, (p.z + next.z) / 2);
+        const yaw = Math.atan2(-(next.z - p.z), next.x - p.x);
+        const len = Math.hypot(next.x - p.x, next.z - p.z);
+        const holder = new THREE.Group();
+        const c = chain(new THREE.Vector3(-len / 2, 0.8, 0), new THREE.Vector3(len / 2, 0.8, 0));
+        holder.add(c);
+        holder.position.copy(mid);
+        holder.rotation.y = yaw;
+        holder.userData.edit = { key: `${h.id}:chain${i}`, asset: 'catena' };
+        holder.userData.chainLen = len;
+        holder.userData.cullR = 170;
+        group.add(holder);
       }
     } else if (p.kind === 'cable') {
       const h = p.h ?? 6.5, sag = p.sag ?? 0.5;
       const a = new THREE.Vector3(p.x, p.y + h, p.z), b = new THREE.Vector3(p.x2 ?? p.x, (p.y2 ?? p.y) + h, p.z2 ?? p.z);
       const at = (t: number) => { const q = a.clone().lerp(b, t); q.y -= 4 * sag * t * (1 - t); return q; };
       const c = cable(Array.from({ length: 25 }, (_, k) => at(k / 24)));
+      c.userData.fixed = { key: `${group.name}:cable${i}`, asset: 'cavo', reason: 'cavo aereo strutturale, non si modifica' };
       group.add(c);
       own.push(c);
       for (const t of p.lamps ?? []) {
@@ -513,11 +525,14 @@ async function buildHero(h: Hero, wallMat: THREE.Material, night: { value: numbe
       }
     } else if (p.kind === 'wall' && p.pts) {
       const w = retainingWall(p.pts, p.style ?? 'granite');
+      w.userData.fixed = { key: `${h.id}:wall${i}`, asset: 'muro_contenimento', reason: 'muro strutturale, non si modifica' };
       group.add(w);
       own.push(w);
     } else if (p.kind === 'flower_bed') {
       const bed = flowerBed(p.rx ?? 4, p.rz ?? 3, p.seat_from ?? 0, p.seat_to ?? 120, i + 7);
       bed.position.set(p.x, p.y, p.z);
+      bed.userData.edit = { key: `${h.id}:bed${i}`, asset: 'aiuola' };
+      bed.userData.rx = p.rx ?? 4; bed.userData.rz = p.rz ?? 3;
       bed.userData.cullR = 240;
       group.add(bed);
       own.push(bed);
@@ -528,6 +543,8 @@ async function buildHero(h: Hero, wallMat: THREE.Material, night: { value: numbe
       const b = ringBench(t.bench ?? 3.3);
       b.position.set(t.x, t.y - 0.02, t.z);
       b.rotation.y = i * 0.4;
+      b.userData.edit = { key: `${h.id}:ring${i}`, asset: 'panchina_anello' };
+      b.userData.ringR = t.bench ?? 3.3;
       b.userData.cullR = 260;
       group.add(b);
       own.push(b);
@@ -538,6 +555,7 @@ async function buildHero(h: Hero, wallMat: THREE.Material, night: { value: numbe
       : sp === 'chamaerops' ? chamaeropsClump(t, 5000 + i * 13)
       : sp === 'washingtonia' ? washingtonia(t, 6000 + i * 19)
       : detailedTree(t, 1000 + i * 77);
+    tree.userData.edit = { key: `${h.id}:tree${i}`, asset: 'albero_eroe' };
     tree.userData.cullR = 320;   // a detailed crown is thousands of leaf cards
     group.add(tree);
     own.push(tree);

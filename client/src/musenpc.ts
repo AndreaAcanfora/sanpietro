@@ -551,6 +551,9 @@ export class MuseBrain {
   /** bar outing in a pair (NPC_BARS): walk to the fixed chair, sit, stand, stroll again */
   bar: NpcBar | null = null; barSeat = 0; barPartner = '';
   barPhase: 'go' | 'settle' | 'sit' | 'stand' | null = null; barSeq = 0; private barT = 0; private barSitFor = 55;
+  /** main.ts/editor: is this venue's fixed table+chairs still there (#310)?
+   * A chair removed/moved in the editor must never be sat on in the void. */
+  seatAvailable?: (bar: NpcBar) => boolean;
   /** seconds spent in the 'go' phase of this outing (BAR_GO_TIMEOUT_S) */
   private barGoT = 0;
   /** still staging through the venue entry (barEntry) before the last leg to her chair */
@@ -709,7 +712,8 @@ export class MuseBrain {
     else if (this.barPhase !== 'stand') { this.bar = null; this.barPhase = null; this.mode = 'wander'; this.pause = 1; this.clearPath(); }
   }
   /** go and sit at this venue's fixed table, on this fixed chair, with her partner opposite */
-  startBar(bar: NpcBar, seat: number, partner = '', sitFor = 55) {
+  startBar(bar: NpcBar, seat: number, partner = '', sitFor = 55): boolean {
+    if (this.seatAvailable && !this.seatAvailable(bar)) return false;
     this.endTrip(true); this.emote = null; this.fly = false; this.prey = '';
     this.bar = bar; this.barSeat = seat; this.barPartner = partner;
     this.barPhase = 'go'; this.barSitFor = sitFor; this.barSeq++; this.hop = 0; this.hopT = 0; this.mode = 'bar'; this.pause = 0; this.clearPath();
@@ -728,6 +732,7 @@ export class MuseBrain {
     this.barViaIdx = (bar.via.length && Math.hypot(this.x - en.x, this.z - en.z) > 3
       && !(Math.hypot(this.x - ap.x, this.z - ap.z) < 8 && Math.hypot(this.x - ap.x, this.z - ap.z) < Math.hypot(this.x - en.x, this.z - en.z))) ? 0 : -1;
     this.anchor = { x: this.x, z: this.z, t: 0 }; this.anchorGoal = Infinity; this.stuckStage = 0; this.detour = null;
+    return true;
   }
   private startTrip(vehicle: NpcVehicle) {
     const trip = NPC_TRIPS[vehicle];
@@ -1319,6 +1324,9 @@ export class MuseBrain {
         else this.startTrip(vehicle);
       }
     }
+    // the chair/table was removed or moved under her (#310): stand/leave
+    if (this.mode === 'bar' && this.bar && this.barPhase !== 'stand'
+      && this.seatAvailable && !this.seatAvailable(this.bar)) this.leaveBarPair();
     // a bar outing that never arrives must not block the rota for ever
     if (this.mode === 'bar' && this.barPhase === 'go') {
       this.barGoT += dt;

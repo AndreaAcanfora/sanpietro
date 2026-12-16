@@ -10,7 +10,6 @@ import { buildingMaterial, Buildings } from './buildings';
 import { Boats, GIUNCO_WALL_TRIM, GUIDI_WALL_OPENING, Trees, Walls, setDeckCuts, setWallCuts, wallMaterial, type DetailsIndex } from './details';
 import { DayNight, loadLamps, NAPOLEONE_LAMP_EXCLUSIONS } from './daynight';
 import { Heroes } from './hero';
-import type { Circle, Segment } from './colliders';
 import { Models, modelGroundCuts, modelHideBoxes, modelShapes } from './models';
 import { setPavingCuts } from './cuts';
 import { CapreraInterior } from './interior';
@@ -351,25 +350,9 @@ async function main() {
     for (const p of h.props ?? []) {
       if (p.kind === 'wall' && p.pts && p.style === 'porphyry') terrain.colliders.addLine(p.pts.map(([x, z, , t]) => [x, z, t]));
     }
-    const fixed: (Segment | Circle)[] = [];
-    for (const t of h.trees) {
-      fixed.push({ x: t.x, z: t.z, r: 0.3, top: t.y + 6 });                            // trunk
-      if (h.benches && t.bench !== 0) fixed.push({ x: t.x, z: t.z, r: (t.bench ?? 3.3) + 0.25, top: t.y + 0.5 });   // ring bench
-    }
-    const props = h.props ?? [];
-    props.forEach((p, i) => {                                                        // the chain between two bollards
-      const next = props[i + 1];
-      if (p.chain_to_next && next) fixed.push({ x0: p.x, z0: p.z, x1: next.x, z1: next.z, top: Math.max(p.y, next.y) + 0.8 });
-    });
-    for (const p of props) {
-      if (p.kind !== 'flower_bed') continue;                                         // stone kerb of the bed, 0.45 m
-      const rx = p.rx ?? 4, rz = p.rz ?? 3, n = 20;
-      for (let k = 0; k < n; k++) {
-        const a0 = (k / n) * Math.PI * 2, a1 = ((k + 1) / n) * Math.PI * 2;
-        fixed.push({ x0: p.x + rx * Math.cos(a0), z0: p.z + rz * Math.sin(a0), x1: p.x + rx * Math.cos(a1), z1: p.z + rz * Math.sin(a1), top: p.y + 0.45 });
-      }
-    }
-    terrain.colliders.set(`hero:${h.id}`, fixed);
+    // trunks, ring benches, chains and flower beds are editable objects now
+    // (#310): their colliders come from the editor and follow/remove with them
+    terrain.colliders.set(`hero:${h.id}`, []);
   }
   for (const h of heroes.heroes) places.unshift({ name: h.name, x: h.x, z: h.z, y: 0, kind: 'piazza' });
   { const [x, , z] = ferry.spot('quay'); places.unshift({ name: 'Traghetto GB Conte', x, z, y: 0, kind: 'traghetto', yaw: ferry.at.yaw }); }
@@ -819,6 +802,9 @@ async function main() {
   const companions = NPC_PERSONAS.map((persona) => new MuseNpc((x, z) => terrain.heightAt(x, z), persona,
     (x, z, px, pz) => terrain.collide(x, z, terrain.heightAt(px, pz), px, pz, 0.45, (k) => k.startsWith('npc:'))));
   const muse = companions[0];
+  for (const c of companions) c.brain.seatAvailable = (bar) =>
+    editor.objectIntactAt(bar.table[0], bar.table[1])
+    && bar.chairs.every(([x, z]) => editor.objectIntactAt(x, z));
   for (const c of companions) scene.add(c.root);
   const npcById = (id: string) => companions.find((c) => c.persona.id === id) ?? muse;
   // mission companions (#313): a mission reserves the real roaming companion (never a
@@ -1595,7 +1581,7 @@ async function main() {
     for (const h of heroes.heroes) {
       if (!h.benches) continue;
       for (const t of h.trees) {
-        if (!t.bench) continue;
+        if (!t.bench || !editor.objectIntactAt(t.x, t.z, 'panchina_anello')) continue;
         const a = Math.atan2(player.pos.z - t.z, player.pos.x - t.x);
         const sx = t.x + Math.cos(a) * t.bench, sz = t.z + Math.sin(a) * t.bench;
         const d = Math.hypot(sx - player.pos.x, sz - player.pos.z);
