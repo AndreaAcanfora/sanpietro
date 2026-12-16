@@ -23,7 +23,9 @@ SRC = [{"photo": "survey:photos by the repository owner, Piazza Carlo Emanuele I
        {"photo": "survey:screenshots by the repository owner, 2026-12-16 (issue #357)",
         "note": "Molo Tagliafico from above and along its north (left) edge: two-lane road with stripes "
                 "round the ticket buildings, yellow kerbs 1 m further towards the water, narrower "
-                "north walk, parking south of the buildings, clean quay edges"}]
+                "north walk, clean quay edges; then, on his look at the "
+                "result, the central island narrowed on the buildings' left (north) side and the quay-edge "
+                "texture flaps that still spilled over the water cut away"}]
 
 
 # centre of the ficus row at ground level, measured on the orthophoto every 10-25 m (crowns corrected for
@@ -192,6 +194,14 @@ def ferry_queue():
     from shapely.geometry import LineString, Point, Polygon, box
     from streets import ferry_apron, lungomare_area
     island = LineString([(3454, -621.8), (3503, -610.5)]).buffer(7.6, cap_style=2).union(Point(3503, -610.5).buffer(7.6))
+    # the island's north side is cut at d = +4.9 in its frame (island_poly below, owner 2026-12-16):
+    # the queue asphalt takes the freed strip too, so no pink paving is left under the north lanes
+    _ia, _ib = (3454.0, -621.8), (3503.0, -610.5)
+    _il = math.hypot(_ib[0] - _ia[0], _ib[1] - _ia[1])
+    _iu = ((_ib[0] - _ia[0]) / _il, (_ib[1] - _ia[1]) / _il)
+    _inn = (_iu[1], -_iu[0])
+    _rd = lambda s, d: (_ia[0] + _iu[0] * s + _inn[0] * d, _ia[1] + _iu[1] * s + _inn[1] * d)  # noqa: E731
+    island = island.intersection(Polygon([_rd(-30, 4.9), _rd(90, 4.9), _rd(90, -40), _rd(-30, -40)]))
     south = lambda x: -605 + 0.23 * (x - 3452)      # the pier's south edge, carried west across the forecourt
     east_of_road = Polygon([(road_e(z) - 0.35, z) for z in range(-650, -575, 5)] + [(3600, -575), (3600, -650)])
     north_of_south = Polygon([(3400, south(3400)), (3600, south(3600)), (3600, -700), (3400, -700)])
@@ -547,8 +557,11 @@ for pts in _nap_kerb():
 # (the walker reaches the edge without sinking where the terrain falls to the sea), and the area draws its own quay
 # walls and granite coping instead of the generic deck (deck_cut_extra). The lanes are concrete slabs with yellow
 # lines; along the north side a walk behind yellow concrete kerbs, iron bollards on the edge, the old hand crane at
-# the end. The moorers' island is raised 15 cm with a granite kerb: their cabin, three-lantern lamps, benches, bins,
-# bollards with chains.
+# the end. The moorers' island is flush with the pier (owner 2026-12-16, photo from the west: "c'è uno
+# scalino prima della banchina, deve essere uniforme" — the old 15 cm raised slab showed a vertical
+# step face at its west end and along the road): same plane as the quay, a granite edge strip only,
+# no step across the pedestrian or vehicle path anywhere round its perimeter. Their cabin,
+# three-lantern lamps, benches, bins stand on it at quay level.
 MOLO = [(3450.3, -603.7), (3450.6, -606.9), (3451.5, -616.1), (3458.8, -614.8), (3458.6, -613.7), (3469.9, -611.6),
         (3470.6, -615.5), (3471.4, -619.6), (3460.0, -621.7), (3459.9, -621.0), (3452.6, -622.1), (3454.5, -631.9),
         (3455.2, -635.9), (3536.8, -617.3), (3537.2, -617.3), (3529.9, -585.6), (3451.5, -603.4)]
@@ -557,6 +570,13 @@ MOLO_E = ((3537.2, -617.3), (3529.9, -585.6))
 MOLO_S = ((3529.9, -585.6), (3451.5, -603.4))
 ISLAND_AXIS = ((3454.0, -621.8), (3503.0, -610.5))
 ISLAND_R = 7.6
+# Owner 2026-12-16, looking at the #357 result from above: the central area was still too wide, too
+# much sidewalk on the left (north) of the buildings. The island is cut by the half-plane d <= +4.9
+# in its frame (s along the axis west->east, d towards the north edge): 15.2 m -> 12.5 m wide, the
+# south side and the buildings untouched, the freed 2.7 m strip asphalt, so the north side carries
+# two real 3.4 m lanes (d 4.9..11.7) beside the 2.3 m walk. The moorers' cabin (centre d 3.0, north
+# face 4.35) and the bins (d 3.6) stay inside the reduced island.
+ISLAND_NORTH_D = 4.9
 
 
 def molo_poly():
@@ -564,10 +584,21 @@ def molo_poly():
     return Polygon(MOLO).buffer(0)
 
 
-def island_poly():
-    from shapely.geometry import LineString, Point
+def island_frame(s, d):
     a, b = ISLAND_AXIS
-    return LineString([a, b]).buffer(ISLAND_R, cap_style=2).union(Point(b).buffer(ISLAND_R, quad_segs=12)).intersection(molo_poly())
+    il = math.hypot(b[0] - a[0], b[1] - a[1])
+    iu = ((b[0] - a[0]) / il, (b[1] - a[1]) / il)
+    inn = (iu[1], -iu[0])
+    return (a[0] + iu[0] * s + inn[0] * d, a[1] + iu[1] * s + inn[1] * d)
+
+
+def island_poly():
+    from shapely.geometry import LineString, Point, Polygon
+    a, b = ISLAND_AXIS
+    south = Polygon([island_frame(-30, ISLAND_NORTH_D), island_frame(90, ISLAND_NORTH_D),
+                     island_frame(90, -40), island_frame(-30, -40)])
+    return (LineString([a, b]).buffer(ISLAND_R, cap_style=2).union(Point(b).buffer(ISLAND_R, quad_segs=12))
+            .intersection(south).intersection(molo_poly()))
 
 
 _pa, _pb = (3456.0, -612.0), (3531.0, -603.0)            # the pier's long axis, west to east
@@ -580,7 +611,20 @@ PIER_PLANE = {"ring": [list(p_) for p_ in MOLO], "a": list(_pa), "b": list(_pb),
                        [MOLO_S[0][0], MOLO_S[0][1], MOLO_S[1][0], MOLO_S[1][1]]]}
 _isl = island_poly()
 ISLAND_PLANE = {"ring": [[round(x, 2), round(z, 2)] for x, z in _isl.exterior.coords[:-1]], "a": list(_pa), "b": list(_pb),
-                "ya": round(_gw + 0.15, 3), "yb": round(_ge + 0.15, 3), "hard": True, "name": "molo_island"}
+                "ya": round(_gw, 3), "yb": round(_ge, 3), "hard": True, "name": "molo_island"}
+# The west approach (owner 2026-12-16, photos from the west and from the south side: "c'è uno scalino
+# prima della banchina, deve essere uniforme"): the forecourt DTM is 0.85-1.05 m where the pier plane
+# is 1.41 m, so the paving met the quay as a raised slab with a step face at the island's west end
+# and along the south-west edge. A gentle ramp plane (s -30..4 in the island frame, the whole width
+# from the north lanes to the south lanes, 0.76 -> 1.42 m, ~1.9%) carries paving, walker and car up
+# to quay level with no step anywhere across the path; it starts far enough west to meet the
+# forecourt at its own level -- ending at s -16 left a 16 cm lip there that launched a car entering
+# on the south side (drive check 2026-12-16, #357).
+APPROACH_PLANE = {"ring": [[round(x, 2), round(z, 2)] for x, z in
+                           (island_frame(-30, -17.8), island_frame(18, -17.8),
+                            island_frame(18, 12.5), island_frame(-30, 12.5))],
+                  "a": [round(v, 2) for v in island_frame(-30, 0)], "b": [round(v, 2) for v in island_frame(4, 0)],
+                  "ya": 0.76, "yb": 1.42, "hard": True, "name": "molo_approach"}
 
 
 def _plane_y(pl, x, z):
@@ -614,8 +658,12 @@ for s_ in surfaces:
 surfaces = _new
 # the walk along the north edge (lighter concrete) and the granite coping all round the open edges.
 # Owner 2026-12-16 (#357, satellite photo): the walk on the left (north) side of the building was too
-# wide and squeezed the road to one lane: 3.4 m -> 2.3 m, and the yellow kerbs/line move 1 m towards
-# the water (left in his screenshot looking east along the north edge), so the north lane is 4.1 m.
+# wide and squeezed the road to one lane: 3.4 m -> 2.3 m, and the yellow kerbs/line move towards the
+# water (left in his screenshot looking east along the north edge) — first 1 m (blocks 3.55 -> 2.55 m
+# from the edge), then, on his look at the result, "ancora più a sinistra": another 1 m, blocks at
+# 1.55 m from the edge (1.40..1.70, clear of the bollards at 0.75 and the lamp bases at 1.15), the
+# yellow line at 1.75 m, so the strip sits by the real quay edge as in the satellite photo and the
+# 1.4 m edge walk inside it stays usable.
 for e, w in ((MOLO_N, 2.3),):
     x0, z0, _, L = _edge(e, 6.0, 0.0)
     pts = [_edge(e, t, 0.45)[:2] for t in (6.0, L - 4.0)] + [_edge(e, t, w)[:2] for t in (L - 4.0, 6.0)]
@@ -627,25 +675,28 @@ for e in (MOLO_N, MOLO_E, MOLO_S):
 # yellow lines: along the kerbs of the north walk, and round the end of the island
 for e in (MOLO_N,):
     L = _edge(e, 0, 0)[3]
-    pts = [_edge(e, t, 2.75)[:2] for t in (7.0, L - 6.0)] + [_edge(e, t, 2.87)[:2] for t in (L - 6.0, 7.0)]
+    pts = [_edge(e, t, 1.75)[:2] for t in (7.0, L - 6.0)] + [_edge(e, t, 1.87)[:2] for t in (L - 6.0, 7.0)]
     surfaces.append({"material": "concrete", "color": "#d8b93c", "polygon": [(round(x, 2), round(z, 2)) for x, z in pts]})
 _c = ISLAND_AXIS[1]
 _arc = _Line([(_c[0] + 11.5 * math.cos(a), _c[1] + 11.5 * math.sin(a)) for a in [math.radians(-80 + k * 8) for k in range(21)]])
 for ring in simple_rings(_arc.buffer(0.07, cap_style=2).intersection(_mp)):
     surfaces.append({"material": "concrete", "color": "#d8b93c", "polygon": ring})
-# manhole covers on the walk
+# manhole covers on the edge walk, inside the yellow kerbs
 for t in (14.0, 34.0, 54.0, 72.0):
-    x, z, _, _ = _edge(MOLO_N, t, 1.4)
+    x, z, _, _ = _edge(MOLO_N, t, 0.95)
     surfaces.append({"material": "steel_plate", "color": "#6b5546", "angle": 0,
                      "polygon": [(round(x + dx, 2), round(z + dz, 2)) for dx, dz in ((-0.4, -0.3), (0.4, -0.3), (0.4, 0.3), (-0.4, 0.3))]})
 
 # The two-lane road round the island (owner 2026-12-16, #357, satellite photo of the port): dark
-# asphalt distinct from the island's porphyry and the north walk, white centre dashes and edge lines,
-# the turn round the east end, perpendicular parking south of the ticket buildings and zebra crossings
-# where the walk meets the lanes. In the island frame (s along the axis west->east, d towards the
-# north edge): the north edge is at d ~ +14, the island kerb at +7.6, so with the 2.3 m walk the north
-# lane is d 7.6..11.7 (4.1 m, centre 9.65); the south side is d -18..-7.6 (10.4 m: two queue lanes
-# and the parking row against the south edge), centre dashes at d -11.5. The road runs west off the
+# asphalt distinct from the island's porphyry and the north walk, the turn round the east end and
+# zebra crossings where the walk meets the lanes. No white centre or edge stripes on either side:
+# the first pass drew them and they read as stopping halfway (owner, looking at the south then the
+# north side: "le strisce si fermano a metà", "anzì levale proprio le strisce da lì", "e anche
+# dall'altro lato") — the zebra crossings and the yellow kerbs stay. In the island frame (s along
+# the axis west->east, d towards the north edge): the north edge is at d ~ +14 and the island kerb
+# now at +4.9 (ISLAND_NORTH_D), so with the 2.3 m walk the north road is d 4.9..11.7: two 3.4 m
+# lanes; the south side is d -18..-7.6 (10.4 m: two queue lanes against the south edge). The road
+# runs west off the
 # pier root onto the forecourt, joining the Piazza Carlo Emanuele carriageway. Surfaces only: the
 # pier plane already floors the whole outline, so feet and wheels stay on the paving drawn.
 _ia0, _ib0 = ISLAND_AXIS
@@ -661,54 +712,24 @@ def _rd(s, d):
 _walk_strip = _Poly([_edge(MOLO_N, t, 0.0)[:2] for t in (0.0, _edge(MOLO_N, 0, 0)[3])]
                     + [_edge(MOLO_N, t, 2.3)[:2] for t in (_edge(MOLO_N, 0, 0)[3], 0.0)])
 _road = _mp.buffer(-0.45).difference(_isl.buffer(0.15)).difference(_walk_strip)
-_road = _road.union(_Poly([_rd(-16, 7.6), _rd(2, 7.6), _rd(2, 11.7), _rd(-16, 11.7)]))
+_road = _road.union(_Poly([_rd(-16, ISLAND_NORTH_D), _rd(2, ISLAND_NORTH_D), _rd(2, 11.7), _rd(-16, 11.7)]))
 _road = _road.union(_Poly([_rd(-16, -17.6), _rd(2, -17.6), _rd(2, -7.6), _rd(-16, -7.6)]))
 for ring in simple_rings(_road):
     surfaces.append({"material": "asphalt", "color": "#626466", "polygon": ring})
-
-
-def _stripe(pts, w=0.15, color="#e9e8e2"):
-    # not simple_rings: it drops polygons under 1 m2, and a 3 m dash is 0.45 m2
-    g = _Line(pts).buffer(w / 2, cap_style=2).intersection(_mp.buffer(6.0))
-    for p in getattr(g, "geoms", [g]):
-        if p.geom_type == "Polygon" and p.area > 0.01:
-            surfaces.append({"material": "granite_slabs", "color": color,
-                             "polygon": [(round(x, 2), round(z, 2)) for x, z in p.exterior.coords[:-1]]})
-
-
-def _dashes(pts, dash=3.0, gap=3.0):
-    line = _Line(pts)
-    t = 0.0
-    while t + dash <= line.length:
-        _stripe([line.interpolate(t).coords[0], line.interpolate(t + dash).coords[0]])
-        t += dash + gap
-
-
-# centre dashes: north lane, south lanes, and the turn round the east end joining them
-_dashes([_rd(s, 9.65) for s in (-14, 20, 49)])
-_dashes([_rd(s, -11.5) for s in (-14, 20, 49)])
-_turn = []
-for k in range(13):                       # east end: radius eases from the north centre to the south
-    a = math.radians(90 - k * 15)         # 90 = north of the island's east centre, -90 = south
-    r = 9.65 + (11.5 - 9.65) * k / 12
-    _turn.append((_ib0[0] + r * math.cos(a) * _iu0[0] + r * math.sin(a) * _in0[0],
-                  _ib0[1] + r * math.cos(a) * _iu0[1] + r * math.sin(a) * _in0[1]))
-_dashes(_turn, dash=2.4, gap=2.4)
-# solid edge lines against the island kerb, both sides, round the east end
-_stripe([_rd(s, 8.05) for s in (-2, 25, 49)])
-_stripe([_rd(s, -8.05) for s in (-2, 25, 49)])
-_stripe([(_ib0[0] + 8.05 * math.cos(math.radians(90 - k * 10)) * _iu0[0]
-          + 8.05 * math.sin(math.radians(90 - k * 10)) * _in0[0],
-          _ib0[1] + 8.05 * math.cos(math.radians(90 - k * 10)) * _iu0[1]
-          + 8.05 * math.sin(math.radians(90 - k * 10)) * _in0[1]) for k in range(19)])
-# perpendicular parking south of the ticket buildings: eight 2.5 x 4.6 m bays against the south edge
-for k in range(9):
-    s = 3.0 + 2.5 * k
-    _stripe([_rd(s, -17.5), _rd(s, -12.9)], w=0.12)
-_stripe([_rd(3.0, -12.9), _rd(23.0, -12.9)], w=0.12)
+# The island's own paving, drawn again here at the road's layer (owner 2026-12-16, looking at the
+# west view: "qua sembra ci sia tipo uno scalino, non è uniforme"): the porphyry under it is an
+# early surface, laid ~4 cm below the road asphalt by build_hero's per-layer lift, so the island
+# read as a raised slab with a face along the lanes and at its west front even though the planes
+# are flush. This copy meets the asphalt edge to edge (the road stops 0.15 m short of the island)
+# at the same height, and there is no granite kerb wall round the island any more: uniform.
+for ring in simple_rings(_isl.buffer(0.15)):
+    surfaces.append({"material": "porphyry_setts", "color": "#9a8782", "polygon": ring})
+# no parking-bay markings on the south side: the eight comb bays drawn here in the first #357 pass
+# were removed again on the owner's look at that side (2026-12-16, photo by the ferry: "su questo
+# lato leva i segni dei parcheggi che hai messo"); the south lanes stay, without stripes either
 # zebra crossings where the north walk and the island meet the lanes, by the buildings
 _zang = round(math.degrees(math.atan2(-_iu0[0], -_iu0[1])), 1)
-for d0, d1 in ((7.8, 11.5), (-12.7, -7.8)):
+for d0, d1 in ((5.1, 11.5), (-12.7, -7.8)):
     surfaces.append({"material": "zebra", "color": "#e9e8e2", "angle": _zang,
                      "polygon": [(round(x, 2), round(z, 2)) for x, z in
                                  (_rd(6.5, d0), _rd(9.5, d0), _rd(9.5, d1), _rd(6.5, d1))]})
@@ -738,7 +759,7 @@ for t in range(8, 78, 14):
 _L = _edge(MOLO_N, 0, 0)[3]
 t = 7.5
 while t < _L - 6.0:
-    x, z, yaw, _ = _edge(MOLO_N, t, 2.55); _pput("kerb_block_yellow", x, z, yaw + math.pi / 2)
+    x, z, yaw, _ = _edge(MOLO_N, t, 1.55); _pput("kerb_block_yellow", x, z, yaw + math.pi / 2)
     t += 1.0
 # the moorers' island
 _ia, _ib = ISLAND_AXIS
@@ -765,16 +786,8 @@ for t in (20.0, 45.0, 70.0):
 # owner 2026-12-15: no chain-and-bollard ring at the moorers' island end in
 # front of the Stazione Marittima -- the whole barrier (chain and posts) goes
 props += molo_props
-# the island's granite kerb, and the pier's quay walls down into the water
-_kr = list(_isl.exterior.coords)
-_kp = []
-for (x0, z0), (x1, z1) in zip(_kr, _kr[1:]):
-    n = max(1, int(math.hypot(x1 - x0, z1 - z0) // 1.5))
-    for k in range(n):
-        x, z = x0 + (x1 - x0) * k / n, z0 + (z1 - z0) * k / n
-        _kp.append([round(x, 2), round(z, 2), round(_plane_y(PIER_PLANE, x, z) - 0.2, 3), round(_plane_y(ISLAND_PLANE, x, z) + 0.025, 3)])
-_kp.append(list(_kp[0]))
-props.append({"kind": "wall", "x": _kp[0][0], "z": _kp[0][1], "style": "granite", "pts": _kp})
+# no granite kerb wall round the island: its face was the visible step along the lanes and at the
+# west front (owner 2026-12-16); the paving meets the asphalt flush. The pier's quay walls stay.
 for e in (MOLO_N, MOLO_E, MOLO_S):
     L = _edge(e, 0, 0)[3]
     pts = []
@@ -790,7 +803,11 @@ hero = {
     "centre": [3404.3, -631.5],
     "radius": 34.0,
     "exclude": 70.0,
-    "exclude_points": [[3430, -700, 25]],   # old low-poly trees in front of Bar Napoleone, duplicating the ficus row
+    # old low-poly trees in front of Bar Napoleone, duplicating the ficus row; and two mapped lamps
+    # standing in the quay road — (3501, -618) in the middle of the north lane at the island's east
+    # end and (3510, -609) in the pier-head manoeuvre area: driving the road ran straight into both
+    # (measured 2026-12-16, #357 drive check)
+    "exclude_points": [[3430, -700, 25], [3501, -618, 3], [3510, -609, 3]],
     "balcony_share": 0.4,
     "benches": False,
     "wall_lanterns": False,
@@ -798,7 +815,7 @@ hero = {
     "trees": trees,
     "props": props,
     "surfaces": surfaces,
-    "planes": [MEDIAN_PLANE, NAP_PLANE, ISLAND_PLANE, PIER_PLANE],
+    "planes": [MEDIAN_PLANE, NAP_PLANE, APPROACH_PLANE, ISLAND_PLANE, PIER_PLANE],
     "deck_cut_extra": [MOLO],
     "sources": SRC,
 }

@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { nodeMaterial, type GameRenderer } from './backend';
 import { loadTexture, uploaded } from './texload';
 import { BASE, fetchJSON, loadHeights, worldUrl, sampleGrid, type TileInfo, type World } from './world';
-import { PAV_CUT_GLSL, pavingCuts } from './cuts';
+import { PAV_CUT_GLSL, pavingCuts, QUAY_CUT_GLSL, quayCuts, setQuayCuts } from './cuts';
 import { ASPHALT as SMOOTH, patches, sampleSurface, surfaceGrid, SURFACES, type Surface } from './car/surface';
 import type { PaintField } from './paint';
 import { loadKtx2 } from './gltf';
@@ -196,7 +196,7 @@ vec3 seabed(vec2 p, float y, vec3 photo, float detail) {
 export function detailTerrainMaterial(map: THREE.Texture, mask: THREE.Texture, lights: THREE.Texture, night: { value: number },
   crossings: Crossing[] = [], beaches: Beach[] = BEACHES): THREE.MeshStandardMaterial {
   const xs = crossings.slice(0, MAX_CROSSINGS);
-  const node = nodeMaterial('terrain-detail', { map, mask, lights, night, crossings: xs, beaches, cuts: pavingCuts });
+  const node = nodeMaterial('terrain-detail', { map, mask, lights, night, crossings: xs, beaches, cuts: pavingCuts, quays: quayCuts });
   if (node) return node as THREE.MeshStandardMaterial;
   const mat = new THREE.MeshStandardMaterial({ map, roughness: 1, metalness: 0 });
   const uXA = Array.from({ length: MAX_CROSSINGS }, (_, i) => xs[i] ? new THREE.Vector4(xs[i].x, xs[i].z, xs[i].ux, xs[i].uz) : new THREE.Vector4());
@@ -213,6 +213,7 @@ export function detailTerrainMaterial(map: THREE.Texture, mask: THREE.Texture, l
     sh.uniforms.uLights = { value: lights };
     sh.uniforms.uNight = night;
     Object.assign(sh.uniforms, pavingCuts);   // model paving cuts (cuts.ts): terrain under a model's slab/road is not drawn
+    Object.assign(sh.uniforms, quayCuts);     // quay edges (cuts.ts): no terrain flap seaward of them (#357)
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vTW; varying vec3 vTN;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvTW = (modelMatrix * vec4(transformed, 1.0)).xyz; vTN = normalize(mat3(modelMatrix) * objectNormal);');
@@ -224,8 +225,9 @@ ${NOISE}
 ${ASPHALT}
 ${SEABED}
 ${PAV_CUT_GLSL}
+${QUAY_CUT_GLSL}
 ${sandGLSL(beaches)}`)
-      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\nif (uPavCutN > 0 && inPavCuts(vTW.xz)) discard;`)
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\nif (uPavCutN > 0 && inPavCuts(vTW.xz)) discard;\nif (uQuayN > 0 && quayFlap(vTW)) discard;`)
       .replace('#include <map_fragment>', `#include <map_fragment>
 float sandWetF = 0.0; float sandWF = 0.0; vec3 sandColF = vec3(0.0);
 {
@@ -593,6 +595,7 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
 
   /** ramps and flat road strips (hero planes): the ground is the plane, the terrain is lowered under it */
   addPlanes(ps: RampPlane[]): void {
+    setQuayCuts(ps.flatMap((p) => p.quay ?? []));   // the terrain shader cuts its flaps at these edges (#357)
     for (const p of ps) {
       const xs = p.ring.map((q) => q[0]), zs = p.ring.map((q) => q[1]);
       const box: [number, number, number, number] = [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];
@@ -603,12 +606,17 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
   }
 
   private planeAt(x: number, z: number): number | undefined {
+    // overlapping planes (the quay approach ramp over the lungomare strip, #357): the ground is the
+    // highest paving there, not whichever hero happened to load first -- first-wins left a dip and
+    // a step in the westbound lane where the flat lungomare plane crossed the ramp
+    let best: number | undefined;
     for (const i of this.planeGrid.get(`${Math.floor(x / 64)},${Math.floor(z / 64)}`) ?? []) {
       const p = this.planes[i];
       if (x < p.box[0] || x > p.box[2] || z < p.box[1] || z > p.box[3] || !inRing(p.ring, x, z)) continue;
-      return planeY(p, x, z) + (p.lift ?? 0);   // the paving's top, not the plane under it
+      const y = planeY(p, x, z) + (p.lift ?? 0);   // the paving's top, not the plane under it
+      if (best === undefined || y > best) best = y;
     }
-    return undefined;
+    return best;
   }
 
   /** platforms built above the terrain (the raised lungomare): the walker stands on them */
@@ -656,8 +664,9 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
           const u = Math.min(1, Math.max(0, ((x - qx0) * ex + (z - qz0) * ez) / L2));
           if (Math.hypot(x - (qx0 + ex * u), z - (qz0 + ez * u)) > W) continue;
           // quay edges run with the pier on their right (cross > 0 is the deck side): sink only the
-          // seaward side. Sinking the deck side too cut a notch under the paving edge, and the
-          // orthophoto triangles of that notch spilled over the water as dark flaps (#357).
+          // seaward side. Sinking the deck side too cut a notch under the paving edge. The triangles
+          // crossing the edge still formed an inclined flap above the waterline seaward of it, so
+          // the shader discards those fragments outright (cuts.ts quayFlap, #357).
           if (ex * (z - qz0) - ez * (x - qx0) > 0) continue;
           if (t.heights[i] > -1.5) { t.heights[i] = -1.5; changed = true; }
         }

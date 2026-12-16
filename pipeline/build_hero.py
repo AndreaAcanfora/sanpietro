@@ -383,16 +383,40 @@ def layer_of(hero: dict, i: int) -> int:
     return 0 if hero.get("one_layer") else i
 
 
+def quay_seaward(heroes):
+    """The strip of sea along every hero plane's quay edges (Molo Tagliafico, #357): hero paving is
+    clipped to the land, but the land the tiles/DBGT show includes the terrain flap and deck slab
+    spilling past the quay profile, so paving drawn on them hung over the water as pink/grey patches.
+    Subtracting this strip (4 m seaward of each edge, deck on the segment's right) from the land
+    keeps every paving surface inside the quay profile."""
+    from shapely.geometry import Polygon
+    from shapely.ops import unary_union
+    strips = []
+    for hero in heroes:
+        for pl in hero.get("planes", []):
+            for x0, z0, x1, z1 in pl.get("quay", []):
+                ex, ez = x1 - x0, z1 - z0
+                length = math.hypot(ex, ez) or 1.0
+                ux, uz = ex / length, ez / length
+                nx, nz = ez / length, -ex / length      # seaward: cross(e, n) < 0
+                strips.append(Polygon([(x0 - ux * 2, z0 - uz * 2), (x1 + ux * 2, z1 + uz * 2),
+                                       (x1 + ux * 2 + nx * 4, z1 + uz * 2 + nz * 4),
+                                       (x0 - ux * 2 + nx * 4, z0 - uz * 2 + nz * 4)]))
+    return unary_union(strips) if strips else Polygon()
+
+
 def top_lift(hero: dict, ring) -> float:
     """how far above a flat or tilted plane its paving is drawn (build_surfaces: 0.02 + 0.0008 * order): of the
-    surface covering most of it, so the walker's feet are on that paving"""
+    highest surface covering a real share of it, so feet and wheels rest on the paving actually drawn
+    there -- the largest-area surface alone left them 4 cm under the quay road asphalt (#357), which
+    is drawn late, over the early island paving"""
     from shapely.geometry import Polygon
     zone = Polygon(ring).buffer(0)
-    best, order = 0.0, 0
+    need = max(0.5, 0.02 * zone.area)
+    order = 0
     for i, srf in enumerate(hero.get("surfaces", [])):
-        a = Polygon(srf["polygon"]).buffer(0).intersection(zone).area
-        if a > best:
-            best, order = a, layer_of(hero, i)
+        if Polygon(srf["polygon"]).buffer(0).intersection(zone).area > need:
+            order = max(order, layer_of(hero, i))
     return round(0.02 + 0.0008 * order, 4)
 
 
@@ -524,6 +548,7 @@ def main():
         if p.get("tipo") in ("banchina/pontile", "molo"):
             quays_local.append((affine_transform(g, to_local).buffer(0), PORT[p.get("tipo")][0]))
     land_local = unary_union([affine_transform(island, to_local).buffer(0)] + [q for q, _ in quays_local])
+    land_local = land_local.difference(quay_seaward(load_heroes()))   # no paving past a quay profile (#357)
     out_dir = OUT / "hero"
     out_dir.mkdir(parents=True, exist_ok=True)
     index = []

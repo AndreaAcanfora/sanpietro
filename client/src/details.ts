@@ -7,6 +7,7 @@ import { gltfLoader } from './gltf';
 import { BASE, countedRecords, fetchParsed, worldUrl } from './world';
 import { releaseGeometry } from './release';
 import { nodeMaterial } from './backend';
+import { QUAY_CUT_GLSL, quayCuts } from './cuts';
 
 export interface DetailsIndex {
   chunk: number;
@@ -73,11 +74,12 @@ export function setWallCuts(planes: { ring: [number, number][]; a: [number, numb
 }
 
 export function wallMaterial(): THREE.MeshStandardMaterial {
-  const node = nodeMaterial('details-wall', { cuts: wallCuts });
+  const node = nodeMaterial('details-wall', { cuts: wallCuts, quays: quayCuts });
   if (node) return node as THREE.MeshStandardMaterial;
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide });
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, wallCuts);
+    Object.assign(sh.uniforms, quayCuts);   // quay edges: no DBGT deck slab seaward of them (#357)
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vWUv; varying float vWKind; varying vec3 vWW;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWUv = uv; vWKind = color.a; vWW = (modelMatrix * vec4(position, 1.0)).xyz;');
@@ -102,7 +104,8 @@ bool inZones(vec2 p) {
     start = end;
   }
   return false;
-}`)
+}
+${QUAY_CUT_GLSL}`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
 for (int i = 0; i < ${CUTS}; i++) {
   if (i >= uCutN) break;
@@ -113,7 +116,8 @@ for (int i = 0; i < ${CUTS}; i++) {
   float t = clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0);
   if (vWW.y > mix(uCutY[i].x, uCutY[i].y, t) + 0.02 && vWW.y < 2.5) discard;
 }
-if (uZoneN > 0 && abs(vWKind - 0.9) < 0.04 && vWW.y < 2.5 && inZones(vWW.xz)) discard;`)
+if (uZoneN > 0 && abs(vWKind - 0.9) < 0.04 && vWW.y < 2.5 && inZones(vWW.xz)) discard;
+if (uQuayN > 0 && abs(vWKind - 0.9) < 0.04 && vWW.y < 2.5 && quayFlap(vWW)) discard;`)
       .replace('#include <color_fragment>', `diffuseColor.rgb *= pow(vColor.rgb, vec3(2.2));
 diffuseColor.a = 1.0;
 {

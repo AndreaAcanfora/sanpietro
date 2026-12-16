@@ -22,7 +22,7 @@ import numpy as np
 from shapely.geometry import Polygon, box
 from shapely.ops import unary_union
 
-from build_hero import build_surfaces, load_heroes, top_lift
+from build_hero import build_surfaces, load_heroes, quay_seaward, top_lift
 from common import ORIGIN, OUT, TILE, tile_bounds, tile_key, write_json
 
 N = 129     # heights per tile side (build_terrain.py)
@@ -93,6 +93,14 @@ def main(root=OUT):
     index = []
     for hero in heroes:
         area = dict(published.get(hero["id"], {"glb": None, "lanterns": [], "raises": [], "deck_cut": []}))
+        # whole decks an area draws itself (Molo Tagliafico): the committed deck_cut_extra joins the
+        # release's deck_cut here too, or the DBGT deck slab stays drawn round the pier (#357)
+        cuts = [list(map(list, ring)) for ring in area.get("deck_cut", [])]
+        for ring in hero.get("deck_cut_extra", []):
+            ring = [list(map(float, p)) for p in ring]
+            if ring not in cuts:
+                cuts.append(ring)
+        area["deck_cut"] = cuts
         area.update({"id": hero["id"], "name": hero["name"], "x": hero["centre"][0], "z": hero["centre"][1],
                      "exclude": hero["exclude"], "excl": hero.get("exclude_points", []),
                      "benches": hero.get("benches", True),
@@ -109,7 +117,7 @@ def main(root=OUT):
             bounds = unary_union([Polygon(s["polygon"]).buffer(0) for s in hero["surfaces"]]).bounds
             out = root / "hero" / f"{hero['id']}_ground.glb"
             out.parent.mkdir(parents=True, exist_ok=True)
-            land = ground.land(bounds)
+            land = ground.land(bounds).difference(quay_seaward(heroes))   # no paving past a quay profile (#357)
             # on the quay the tiles smooth the deck edge into the water: paving there
             # keeps the deck height, as build_hero does with the DBGT quay polygons
             if build_surfaces(hero, ground, out, land, [(land, 1.0)], planes):

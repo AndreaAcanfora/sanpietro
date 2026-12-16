@@ -138,6 +138,32 @@ function inRings(count: Holder<number>, ends: Holder<number[]>, pts: Holder<THRE
   });
 }
 
+export interface QuayCuts { uQuayN: Holder<number>; uQuaySeg: Holder<THREE.Vector4[]> }
+
+/** Quay-edge terrain flap test over the shared quay uniforms (cuts.ts quayFlap, #357):
+ *  seaward of a quay segment, above the waterline, within 3 m of the edge. */
+function quayFlapNode(quays: QuayCuts): N {
+  const uN = liveFloat(quays.uQuayN);
+  const uSeg = uniformArray(quays.uQuaySeg.value, 'vec4') as N;
+  return Fn(([p]: N[]) => {
+    const found = float(0).toVar();
+    If(p.y.greaterThan(-0.05), () => {
+      Loop(16, ({ i }: N) => {
+        If(float(i).greaterThanEqual(uN), () => { Break(); });
+        const a = uSeg.element(i).xy;
+        const e = uSeg.element(i).zw.sub(a);
+        const d = p.xz.sub(a);
+        const cross = e.x.mul(d.y).sub(e.y.mul(d.x));
+        const u = d.dot(e).div(max(e.dot(e), 1e-9));
+        If(cross.lessThan(0).and(u.greaterThanEqual(-0.02)).and(u.lessThanEqual(1.02))
+          .and(length(d.sub(e.mul(u))).lessThan(3.0)),
+        () => { found.assign(1); Break(); });
+      });
+    });
+    return found.greaterThan(0.5);
+  });
+}
+
 interface FinishOpts {
   mask?: () => N;
   relief?: Holder<number>;
@@ -509,7 +535,7 @@ interface WallCuts {
   uCutP: Holder<THREE.Vector4[]>; uCutY: Holder<THREE.Vector2[]>;
   uZoneN: Holder<number>; uZoneEnd: Holder<number[]>; uZone: Holder<THREE.Vector2[]>;
 }
-interface DetailsArgs { cuts: WallCuts }
+interface DetailsArgs { cuts: WallCuts; quays: QuayCuts }
 
 function detailsWall(args: DetailsArgs): THREE.Material {
   const mat = new MeshStandardNodeMaterial({ roughness: 0.95, metalness: 0, side: THREE.DoubleSide });
@@ -552,6 +578,9 @@ function detailsWall(args: DetailsArgs): THREE.Material {
       // (inRings breaks out at once when the count is 0)
       const zoneHit = abs(k.sub(0.9)).lessThan(0.04).and(wp.y.lessThan(2.5)).and(inZones(wp.xz));
       If(zoneHit, () => { keep.assign(0); });
+      // DBGT deck slab seaward of a quay edge (#357), as in the GLSL wall material
+      const flapHit = abs(k.sub(0.9)).lessThan(0.04).and(wp.y.lessThan(2.5)).and(quayFlapNode(args.quays)(wp));
+      If(flapHit, () => { keep.assign(0); });
       // wire fence: posts, diamond mesh thinned with distance (screen-space hash;
       // screenCoordinate's y runs down where gl_FragCoord's runs up — only the
       // stochastic thinning pattern differs)
@@ -809,7 +838,7 @@ function seabed(p: N, y: N, photo: N, detail: N): N {
 
 interface TerrainDetailArgs {
   map: THREE.Texture; mask: THREE.Texture; lights: THREE.Texture;
-  night: Holder<number>; crossings: CrossingArg[]; beaches: BeachArg[]; cuts: PavingCuts;
+  night: Holder<number>; crossings: CrossingArg[]; beaches: BeachArg[]; cuts: PavingCuts; quays: QuayCuts;
 }
 
 function terrainDetail(args: TerrainDetailArgs): THREE.Material {
@@ -825,7 +854,8 @@ function terrainDetail(args: TerrainDetailArgs): THREE.Material {
     'vec4') as N;
   const mask = (): N => Fn(() => {
     const inCuts = inRings(args.cuts.uPavCutN, args.cuts.uPavCutEnd, args.cuts.uPavCut, 8, 96);
-    return inCuts((positionWorld as N).xz).not();
+    const flap = quayFlapNode(args.quays);
+    return inCuts((positionWorld as N).xz).or(flap(positionWorld as N)).not();
   })();
   const surface = Fn(() => {
     const wp = positionWorld as N;
