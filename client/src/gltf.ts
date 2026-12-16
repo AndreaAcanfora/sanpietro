@@ -48,7 +48,7 @@ export function loadKtx2(url: string): Promise<THREE.CompressedTexture> {
 }
 
 /** the renderer the KTX2 textures are for: once, before the first compressed model is read */
-export function useRenderer(renderer: THREE.WebGLRenderer): void {
+export function useRenderer(renderer: THREE.WebGLRenderer | import('three/webgpu').WebGPURenderer): void {
   if (ktx2) return;
   ktx2 = new KTX2Loader().detectSupport(renderer);
   for (const l of loaders.splice(0)) l.setKTX2Loader(ktx2);

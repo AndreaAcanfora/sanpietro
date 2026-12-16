@@ -54,7 +54,9 @@ export function detectTier(d: Device): { tier: Tier; why: string } {
     const strong = /apple|adreno \(tm\) [78]\d\d|adreno [78]\d\d|mali-g(7[1-9]|[7-9]\d\d|9\d)|xclipse|immortalis/.test(gpu);
     return strong && (d.memory ?? 4) >= 4 ? { tier: 'medium', why: 'telefono recente' } : { tier: 'low', why: 'telefono' };
   }
-  if (/nvidia|geforce|quadro|rtx|gtx|radeon (rx|pro)|radeon\(tm\) rx|amd radeon rx|apple m\d (pro|max|ultra)|apple m[2-9]/.test(gpu)) {
+  // WebGPU adapter info (webgpu.ts) names the vendor/architecture, not the card: nvidia and intel
+  // arc are discrete there too; a masked adapter ('') and apple/amd/intel integrated stay medium
+  if (/nvidia|geforce|quadro|rtx|gtx|radeon (rx|pro)|radeon\(tm\) rx|amd radeon rx|intel.*\barc\b|apple m\d (pro|max|ultra)|apple m[2-9]/.test(gpu)) {
     return { tier: 'high', why: 'scheda grafica dedicata' };
   }
   return { tier: 'medium', why: 'grafica integrata' };

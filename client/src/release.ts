@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { GameRenderer } from './backend';
 
 /**
  * The copies three.js keeps after the graphics card has a thing.
@@ -84,11 +85,11 @@ export function releaseGeometry(roots: Roots, keep: Iterable<THREE.Object3D | un
   }
 }
 
-let renderer: THREE.WebGLRenderer | undefined;
+let renderer: GameRenderer | undefined;
 /** the renderer whose uploads the compressed textures wait for */
-export function setReleaseRenderer(r: THREE.WebGLRenderer) { renderer = r; }
+export function setReleaseRenderer(r: GameRenderer) { renderer = r; }
 
-const uploaded = (t: THREE.Texture) => (renderer!.properties.get(t) as { __version?: number }).__version === t.version;
+const uploaded = (t: THREE.Texture) => ((renderer as THREE.WebGLRenderer).properties?.get(t) as { __version?: number } | undefined)?.__version === t.version;
 
 /**
  * Give up the mipmaps of the compressed textures (KTX2) the materials under `roots` sample, once the card has them.

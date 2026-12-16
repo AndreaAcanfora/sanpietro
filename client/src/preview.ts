@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { gltfLoader, useRenderer } from './gltf';
 import { BASE } from './world';
+import type { GameRenderer } from './backend';
 
 /** ?asset=<name>[&yaw=deg&dist=m&h=m&night]: one library asset on a neutral ground, for checking models against photos. */
-export async function previewAsset(canvas: HTMLCanvasElement, name: string, params: URLSearchParams) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+export async function previewAsset(canvas: HTMLCanvasElement, name: string, params: URLSearchParams, gpuRenderer?: GameRenderer) {
+  const renderer: GameRenderer = gpuRenderer ?? new THREE.WebGLRenderer({ canvas, antialias: true });
   useRenderer(renderer);   // the published assets have KTX2 textures (gltf.ts)
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.setSize(innerWidth, innerHeight);

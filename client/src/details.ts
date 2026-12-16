@@ -6,6 +6,7 @@ import { hideTriangles, type HideRing } from './buildings';
 import { gltfLoader } from './gltf';
 import { BASE, countedRecords, fetchParsed, worldUrl } from './world';
 import { releaseGeometry } from './release';
+import { nodeMaterial } from './backend';
 
 export interface DetailsIndex {
   chunk: number;
@@ -72,6 +73,8 @@ export function setWallCuts(planes: { ring: [number, number][]; a: [number, numb
 }
 
 export function wallMaterial(): THREE.MeshStandardMaterial {
+  const node = nodeMaterial('details-wall', { cuts: wallCuts });
+  if (node) return node as THREE.MeshStandardMaterial;
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide });
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, wallCuts);
@@ -465,8 +468,10 @@ function treeGeometry(kind: number, detail: number): THREE.BufferGeometry {
   return g;
 }
 
-function treeMaterial(time: { value: number }): THREE.MeshStandardMaterial {
+function treeMaterial(time: { value: number }): THREE.Material {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true });
+  const node = nodeMaterial('tree', { base: mat, time });
+  if (node) return node;
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = time;
     sh.vertexShader = sh.vertexShader

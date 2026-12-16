@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { GameRenderer } from './backend';
 import { damageFor, Gun, hitPlayer, MAG, MAX_HP, pickSpawn, PROTECT, RANGE, REGEN_DELAY, REGEN_RATE, RESPAWN_DELAY, SPAWNS, type Part, type Target, type WeaponId } from './combat';
 import { Mode, type Player } from './player';
 import type { Character } from './character';
@@ -484,7 +485,7 @@ export class Gunplay {
 
   // ---------------------------------------------------------------------------------------------- first person
   /** draw the gun over the first-person view (after the scene) */
-  drawViewModel(renderer: THREE.WebGLRenderer, daylight: number) {
+  drawViewModel(renderer: GameRenderer, daylight: number) {
     const { character, camera, player } = this.d;
     if (!this.armed || (character.enabled && character.thirdPerson && !player.fly)) return;
     const vc = this.vmCam;

@@ -20,6 +20,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
  * code of its own (onBeforeCompile, its own program key) or something the key cannot compare */
 export function materialKey(m: THREE.Material): string {
   if (Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile') || Object.prototype.hasOwnProperty.call(m, 'customProgramCacheKey')) return m.uuid;
+  if ((m as { isNodeMaterial?: boolean }).isNodeMaterial) return m.uuid;   // TSL graphs are code too, and JSON cannot tell two apart
   const parts: string[] = [m.type];
   const r = m as unknown as Record<string, unknown>;
   for (const k of Object.keys(m).sort()) {

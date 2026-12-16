@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Surface, SurfaceKind } from './surface';
+import { nodeMaterial } from '../backend';
 
 /**
  * What a car leaves about: pieces of the smashed window falling and bouncing, sparks from the wires, exhaust puffs
@@ -56,7 +57,7 @@ export class CarFx {
     const idx: number[] = [];
     for (let i = 0; i < n; i++) idx.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
     g.setIndex(idx);
-    this.skid = new THREE.Mesh(g, new THREE.ShaderMaterial({
+    this.skid = new THREE.Mesh(g, nodeMaterial('car-skid') ?? new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
       // tone 0: rubber on the road (near black), 1: a rut in the earth (dark brown, softer)
       vertexShader: 'attribute float alpha; attribute float tone; varying float a; varying float t; void main(){ a = alpha; t = tone; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -165,7 +166,7 @@ class Particles {
     g.setAttribute('color', new THREE.BufferAttribute(this.col, 3));
     g.setAttribute('alpha', new THREE.BufferAttribute(this.alpha, 1));
     g.setAttribute('size', new THREE.BufferAttribute(this.size, 1));
-    this.points = new THREE.Points(g, new THREE.ShaderMaterial({
+    this.points = new THREE.Points(g, nodeMaterial('car-particles', { additive }) ?? new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
       vertexShader: `attribute float alpha; attribute float size; attribute vec3 color; varying float a; varying vec3 c;
         void main(){ a = alpha; c = color; vec4 mv = modelViewMatrix * vec4(position, 1.0);

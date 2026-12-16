@@ -5,6 +5,7 @@ import { BASE, fetchJSON, worldUrl, type BuildingIndex } from './world';
 import { relief, RELIEF_GLSL } from './relief';
 import { releaseGeometry } from './release';
 import { StreamQueue, streamScore } from './stream';
+import { nodeMaterial } from './backend';
 
 /**
  * One shared material for every building. Windows, shutters and doors are drawn in the
@@ -31,6 +32,8 @@ function plaster(): THREE.Texture {
 }
 
 export function buildingMaterial(night: { value: number } = { value: 0 }): THREE.MeshStandardMaterial {
+  const node = nodeMaterial('buildings', { night, plaster, relief });
+  if (node) return node as THREE.MeshStandardMaterial;
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0 });
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uNight = night;

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { gltfLoader } from './gltf';
 import { BASE } from './world';
 import { BUILD_ID } from './version';
+import { isNodeBackend, webgpuHooks } from './backend';
 
 /**
  * Preview pictures for the edit-mode inventory: one small pre-rendered image per object,
@@ -116,9 +117,16 @@ async function render(name: string): Promise<string> {
     centre.z + front * Math.cos(yaw) * dist * 0.82,
   );
   camera.lookAt(centre.x, centre.y, centre.z);
-  const r = thumbRenderer();
-  r.render(scene, camera);
-  const url = r.domElement.toDataURL('image/png');
+  // on the node backend the game renderer draws it: a second WebGL context could not
+  // render the TSL materials the library models now carry
+  const hook = isNodeBackend() ? webgpuHooks()?.renderThumb : undefined;
+  let url: string;
+  if (hook) url = await hook(scene, camera, 160);
+  else {
+    const r = thumbRenderer();
+    r.render(scene, camera);
+    url = r.domElement.toDataURL('image/png');
+  }
   // the thumbnail copy is thrown away: the game loads its own when the object is placed
   obj.traverse((o) => {
     const m = o as THREE.Mesh;

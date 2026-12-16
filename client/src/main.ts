@@ -85,6 +85,7 @@ import { mapNavCancelLabel } from './nav-hud';
 import { shipMesh } from './ferry/model';
 import { loadJSON, toUTM, type BuildingIndex, type Place, type World } from './world';
 import { loadFileHashes, watchForNewVersion } from './version';
+import { backendMode, isNodeBackend, webgpuHooks, type CascadesLike, type GameRenderer, type PostLike, type SkyEnvironmentLike } from './backend';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const params = new URLSearchParams(location.search);
@@ -98,7 +99,12 @@ async function main() {
   const loading = loadingScreen();
   loading.step('Preparo il motore grafico');
   const canvas = $<HTMLCanvasElement>('view');
-  if (params.has('asset')) { await previewAsset(canvas, params.get('asset')!, params); return; }
+  // ?webgpu (#194): lazy-load the WebGPU chunk and build the complete game on its renderer with
+  // TSL materials; without the flag nothing below changes and three/webgpu is never fetched
+  const gpuRenderer = params.has('webgpu')
+    ? await (await import('./webgpu')).startWebgpu(canvas, params) : undefined;
+  if (params.has('webgpu') && !gpuRenderer) return;   // explicit fallback page already shown
+  if (params.has('asset')) { await previewAsset(canvas, params.get('asset')!, params, gpuRenderer); return; }
   // the start screen first: name and character are chosen (and confirmed) while the island loads behind it.
   // Signing in with Google needs the game server (VITE_SYNC_URL or ?sync=) and VITE_GOOGLE_CLIENT_ID
   const officialSync = (import.meta.env as Record<string, string | undefined>).VITE_SYNC_URL;
@@ -161,14 +167,14 @@ async function main() {
   // every overlapping fragment shade: the single biggest frame cost. Without the extension the
   // ordinary buffer is used, with a near plane and far plane tight enough for the island.
   // ?logdepth forces the old logarithmic buffer back, for comparison.
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance',
+  const renderer: GameRenderer = gpuRenderer ?? new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance',
     reversedDepthBuffer: !params.has('logdepth'), logarithmicDepthBuffer: params.has('logdepth') });
   useRenderer(renderer);   // the KTX2 textures of the published models are transcoded for this GPU (gltf.ts)
   setReleaseRenderer(renderer);   // static objects give up their copies once on the card (release.ts)
   const coarse = matchMedia('(pointer: coarse)').matches || params.has('touch');
   // graphics quality (quality.ts): the player's choice, or what this device affords
   const device = globalThis.navigator as globalThis.Navigator & { deviceMemory?: number };
-  const detected = detectTier({ gpu: gpuName(renderer.getContext()), coarse, memory: device.deviceMemory, cores: device.hardwareConcurrency });
+  const detected = detectTier({ gpu: isNodeBackend() ? webgpuHooks()?.gpuName ?? '' : gpuName((renderer as THREE.WebGLRenderer).getContext()), coarse, memory: device.deviceMemory, cores: device.hardwareConcurrency });
   let quality: Choice = storedChoice(params.get('quality'));
   let tier: Tier = quality === 'auto' ? detected.tier : quality;
   let basePixelRatio = Math.min(devicePixelRatio, tierSpec(tier, coarse).pixelCap);
@@ -180,21 +186,26 @@ async function main() {
   renderer.shadowMap.type = THREE.PCFShadowMap;
   // the shadow map is refreshed every second frame (frame loop): moving shadows lag 16 ms,
   // which nobody sees, and the shadow pass is a second render of everything near the player
-  renderer.shadowMap.autoUpdate = false;
-  renderer.shadowMap.needsUpdate = true;
+  if (!isNodeBackend()) {
+    (renderer as THREE.WebGLRenderer).shadowMap.autoUpdate = false;
+    (renderer as THREE.WebGLRenderer).shadowMap.needsUpdate = true;
+  }
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.3, 16000);
   // bloom and colour grading on the high tier (post.ts)
-  let post: Post | undefined = tierSpec(tier, coarse).post ? new Post(renderer, scene, camera) : undefined;
+  const makePost = (): PostLike | undefined => !tierSpec(tier, coarse).post ? undefined
+    : isNodeBackend() ? webgpuHooks()?.createPost?.(renderer, scene, camera)
+    : new Post(renderer as THREE.WebGLRenderer, scene, camera);
+  let post: PostLike | undefined = makePost();
 
   // sky; sun position, light colours and fog are driven by DayNight below
-  const sky = new Sky();
+  const sky = (isNodeBackend() ? webgpuHooks()!.createSky() : new Sky()) as Sky;
   sky.scale.setScalar(8000);
-  sky.renderOrder = 10;   // after the opaque scene: depth rejects the covered sky instead of shading it all
+  sky.renderOrder = isNodeBackend() ? -10 : 10;   // GLSL Sky pins depth to far (0 under reversed depth, patched below) and draws last; SkyMesh pins z=w, which is the near plane under reversed depth, so it draws first with depthWrite off and the scene paints over it
   // Sky pins its depth to the far plane with gl_Position.z = gl_Position.w, which is the near
   // plane under reversed depth (far is 0 there): pin it to 0 instead, or the sky covers the world
-  if (renderer.capabilities.reversedDepthBuffer) {
+  if (!isNodeBackend() && (renderer as THREE.WebGLRenderer).capabilities.reversedDepthBuffer) {
     sky.material.vertexShader = sky.material.vertexShader.replace('gl_Position.z = gl_Position.w;', 'gl_Position.z = 0.0;');
   }
   const su = sky.material.uniforms;
@@ -213,6 +224,7 @@ async function main() {
   Object.assign(sun.shadow.camera, { left: -S, right: S, top: S, bottom: -S, near: 1, far: 1200 });
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.6;
+  if (isNodeBackend()) { sun.shadow.autoUpdate = false; sun.shadow.needsUpdate = true; }
   scene.add(sun, sun.target);
   // shadows by distance (shadowreach.ts): small things cast theirs only near the camera. ?allshadows: every caster
   const shadowReach = new ShadowReach();
@@ -235,19 +247,19 @@ async function main() {
   if (devMode && params.has('time')) clockStart.hours = Number(params.get('time'));
   const daynight = new DayNight(scene, sky, sun, hemi, renderer, fog, clockStart);
   // the sky's reflections in glass and metal on the high tier (skyenv.ts)
-  let skyEnv: SkyEnvironment | undefined;
+  let skyEnv: SkyEnvironmentLike | undefined;
   const useSkyLight = (on: boolean) => {
-    if (on && !skyEnv) skyEnv = new SkyEnvironment(renderer, sky, scene);
+    if (on && !skyEnv) skyEnv = isNodeBackend() ? webgpuHooks()?.createSkyEnvironment?.(renderer, sky, scene) : new SkyEnvironment(renderer as THREE.WebGLRenderer, sky, scene);
     else if (!on && skyEnv) { skyEnv.dispose(); skyEnv = undefined; }
   };
   useSkyLight(tierSpec(tier, coarse).ibl);
   // cascaded shadows on the high tier (cascades.ts): they replace the sun's single shadow map
-  let cascades: Cascades | undefined;
+  let cascades: CascadesLike | undefined;
   const useCascades = (on: boolean) => {
-    if (on && !cascades && renderer.shadowMap.enabled) cascades = new Cascades(scene, camera, tierSpec(tier, coarse).shadowMap);
+    if (on && !cascades && renderer.shadowMap.enabled) cascades = isNodeBackend() ? webgpuHooks()?.createCascades?.(scene, camera, tierSpec(tier, coarse).shadowMap) : new Cascades(scene, camera, tierSpec(tier, coarse).shadowMap);
     else if (!on && cascades) { cascades.dispose(sun); cascades = undefined; }
     cascades?.resize(tierSpec(tier, coarse).shadowMap);
-    renderer.shadowMap.needsUpdate = true;
+    if (!isNodeBackend()) (renderer as THREE.WebGLRenderer).shadowMap.needsUpdate = true; else sun.shadow.needsUpdate = true;
   };
   useCascades(tierSpec(tier, coarse).cascades);
   relief.value = tierSpec(tier, coarse).relief ? 1 : 0;
@@ -2009,9 +2021,9 @@ async function main() {
     if (sun.shadow.mapSize.x !== spec.shadowMap) {
       sun.shadow.map?.dispose(); sun.shadow.map = null;
       sun.shadow.mapSize.setScalar(spec.shadowMap);
-      renderer.shadowMap.needsUpdate = true;
+      if (!isNodeBackend()) (renderer as THREE.WebGLRenderer).shadowMap.needsUpdate = true; else sun.shadow.needsUpdate = true;
     }
-    if (spec.post && !post) post = new Post(renderer, scene, camera);
+    if (spec.post && !post) post = makePost();
     else if (!spec.post && post) { post.dispose(); post = undefined; }
     useSkyLight(spec.ibl);
     useCascades(spec.cascades);
@@ -2484,7 +2496,7 @@ async function main() {
     shadowReach.update(dt, (topCam ?? camera).position);
     frameNo++;
     cascades?.update(sun, daynight.lightDir, topCam ?? camera);
-    if (renderer.shadowMap.enabled && sun.shadow.intensity > 0 && frameNo % 2 === 0) renderer.shadowMap.needsUpdate = true;
+    if (renderer.shadowMap.enabled && sun.shadow.intensity > 0 && frameNo % 2 === 0) { if (!isNodeBackend()) (renderer as THREE.WebGLRenderer).shadowMap.needsUpdate = true; else sun.shadow.needsUpdate = true; }
     if (post) post.draw(topCam ?? camera, daynight.night.value);
     else renderer.render(scene, topCam ?? camera);
     if (drsOn && entered) {
@@ -2548,7 +2560,7 @@ async function main() {
     readyToEnter();
   }
   frame();
-  (window as unknown as { __game: unknown }).__game = { zombies: () => zombieRef, post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, warmup, fleet, drive: driving, boatDrive, gozzo, editor, drivable, gamepads, navigator: nav, bigmap, npcs, muse, companions, updateBarOutings, npcNavReady, museCommand: (t: string) => { const a = addressedToNpc(t); museDo(parseMuseCommand(a?.rest ?? t), { x: player.pos.x, z: player.pos.z }, 'Andrea', true, a?.id ?? 'lisanna', sync?.id ?? 'local'); }, race, heli, flyMission, mission2, sup, sandFx, breakables, paint, brush, zombieRules, chat: () => chat, thinking, knockMe, myKnock, noiseGain, noiseBehind, gunAudio };
+  (window as unknown as { __game: unknown }).__game = { zombies: () => zombieRef, post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, warmup, backend: backendMode(), fleet, drive: driving, boatDrive, gozzo, editor, drivable, gamepads, navigator: nav, bigmap, npcs, muse, companions, updateBarOutings, npcNavReady, museCommand: (t: string) => { const a = addressedToNpc(t); museDo(parseMuseCommand(a?.rest ?? t), { x: player.pos.x, z: player.pos.z }, 'Andrea', true, a?.id ?? 'lisanna', sync?.id ?? 'local'); }, race, heli, flyMission, mission2, sup, sandFx, breakables, paint, brush, zombieRules, chat: () => chat, thinking, knockMe, myKnock, noiseGain, noiseBehind, gunAudio };
 }
 
 main().catch((e) => {

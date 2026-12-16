@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { GameRenderer } from './backend';
 
 /**
  * The graphics card made ready for what has not been drawn yet, a few milliseconds a frame.
@@ -211,9 +212,11 @@ export class Warmup {
   private geoDone = new WeakSet<THREE.BufferGeometry>();
   /** materials compiled for the other state of the alternates (alternate()) */
   private altDone = new WeakSet<THREE.Material>();
+  private compiled = new WeakSet<THREE.Material>();
+  private uploadedTex = new WeakMap<THREE.Texture, number>();
   private scenes: Watched[] = [];
   private scanT = Infinity;
-  private target = new THREE.WebGLRenderTarget(1, 1);
+  private target = new THREE.RenderTarget(1, 1);
   private plain = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false });
   private geoScene = new THREE.Scene();
   private compileGroup = new THREE.Group();
@@ -224,7 +227,7 @@ export class Warmup {
   /** milliseconds spent past the frame's share (a big texture, a long compile): the next frames pay them back */
   private debt = 0;
 
-  constructor(private renderer: THREE.WebGLRenderer, private budget: WarmBudget = DESKTOP_BUDGET, private scanEvery = 0.5) {
+  constructor(private renderer: GameRenderer, private budget: WarmBudget = DESKTOP_BUDGET, private scanEvery = 0.5) {
     this.geoScene.overrideMaterial = this.plain;
     this.geoScene.matrixWorldAutoUpdate = false;
     this.altScene.matrixWorldAutoUpdate = false;
@@ -279,7 +282,7 @@ export class Warmup {
     this.scanT += dt;
     if (this.scanT >= this.scanEvery) { this.scanT = 0; this.scan(); }
     if (!this.shaders.length && !this.uploads.length) return;
-    const r = this.renderer, props = r.properties, b = this.budget;
+    const r = this.renderer, props = (r as THREE.WebGLRenderer).properties as { get(x: object): Record<string, unknown> } | undefined, b = this.budget;
     if (this.debt > 0) { this.debt = Math.max(0, this.debt - b.ms); return; }
     const t0 = performance.now();
     const compile = new Map<Watched, Drawable[]>();
@@ -295,13 +298,13 @@ export class Warmup {
       const o = it.o;
       if (!this.attached(o, it.w.scene)) { this.shaders.next(); continue; }
       const ms = materialsOf(o);
-      const cold = ms.filter((m) => !batched.has(m) && !(props.get(m) as { currentProgram?: unknown }).currentProgram);
+      const cold = ms.filter((m) => !batched.has(m) && !this.compiled.has(m) && !(props?.get(m) as { currentProgram?: unknown } | undefined)?.currentProgram);
       const other = it.w.alternates ? ms.filter((m) => !altBatched.has(m) && !this.altDone.has(m)) : [];
       if (cold.length || other.length) {
         const n = cold.length + other.length;
         if (mats > 0 && mats + n > b.materials) break;
         mats += n;
-        for (const m of cold) { batched.add(m); it.w.see?.(m); }
+        for (const m of cold) { batched.add(m); this.compiled.add(m); it.w.see?.(m); }
         for (const m of other) { altBatched.add(m); if (!cold.includes(m)) it.w.see?.(m); }
         if (cold.length) push(compile, it.w, o);
         if (other.length) push(compileAlt, it.w, o);
@@ -321,10 +324,10 @@ export class Warmup {
       for (const m of materialsOf(o)) materialTextures(m, textures);
       let left = false;
       for (const t of textures) {
-        if (!uploadable(t) || (props.get(t) as { __version?: number }).__version === t.version) continue;
+        if (!uploadable(t) || this.uploadedTex.get(t) === t.version || (props?.get(t) as { __version?: number } | undefined)?.__version === t.version) continue;
         const n = textureBytes(t);
         if (tex > 0 && tex + n > b.texBytes) { left = true; break; }
-        r.initTexture(t);
+        r.initTexture(t); this.uploadedTex.set(t, t.version);
         tex += n; this.stats.textures++; this.stats.texBytes += n;
         if (performance.now() - t0 >= b.ms) { left = true; break; }
       }
@@ -346,16 +349,16 @@ export class Warmup {
     // compile under each scene's lights and fog, for the target the scene is drawn into
     for (const [w, list] of compile) {
       this.compileGroup.children = list.map(standIn);
-      r.setRenderTarget(w.offscreen() ? this.target : null);
-      try { r.compile(this.compileGroup, w.camera(), w.scene); } catch (e) { console.warn('warmup compile', e); }
+      r.setRenderTarget((w.offscreen() ? this.target : null) as never);
+      try { void (r.compile(this.compileGroup, w.camera(), w.scene) as Promise<unknown> | undefined)?.catch?.((e) => console.warn('warmup compile', e)); } catch (e) { console.warn('warmup compile', e); }
     }
     // and under the scene's lights with the alternates in their other state
     for (const [w, list] of compileAlt) {
       const alt = this.alternate(w);
       if (!alt) continue;
       this.compileGroup.children = list.map(standIn);
-      r.setRenderTarget(w.offscreen() ? this.target : null);
-      try { r.compile(this.compileGroup, w.camera(), alt); } catch (e) { console.warn('warmup compile', e); }
+      r.setRenderTarget((w.offscreen() ? this.target : null) as never);
+      try { void (r.compile(this.compileGroup, w.camera(), alt) as Promise<unknown> | undefined)?.catch?.((e) => console.warn('warmup compile', e)); } catch (e) { console.warn('warmup compile', e); }
       for (const o of list) for (const m of materialsOf(o)) this.altDone.add(m);
     }
     this.stats.materials += batched.size + altBatched.size;
@@ -363,13 +366,13 @@ export class Warmup {
     // upload the geometry: the stand-ins drawn with one plain material into the 1x1 target
     for (const [w, list] of draw) {
       this.geoScene.children = list.map(standIn);
-      r.setRenderTarget(this.target);
+      r.setRenderTarget(this.target as never);
       try { r.render(this.geoScene, w.camera()); } catch (e) { console.warn('warmup geometry', e); }
       this.stats.geometries += list.length;
     }
     this.geoScene.children = [];
     this.stats.geoBytes += geo;
-    r.setRenderTarget(prev);
+    r.setRenderTarget(prev as never);
     // the whole frame's share counted, the compiles and the geometry draws included: on average no more than b.ms
     this.debt = Math.max(0, performance.now() - t0 - b.ms);
   }

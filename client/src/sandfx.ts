@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { footprintLife, sandAt } from './sand';
+import { nodeMaterial } from './backend';
 
 /**
  * Footprints and kicked grains on the sand beaches (sand.ts).
@@ -28,14 +29,14 @@ export class SandFx {
   private printBirth: THREE.InstancedBufferAttribute;
   private printLife: THREE.InstancedBufferAttribute;
   private printAt = 0;
-  private printMat: THREE.ShaderMaterial;
+  private printMat: THREE.Material & { uniforms: { uT: { value: number } } };
   private grains: THREE.Points;
   private grainPos: THREE.BufferAttribute;
   private grainBirth: THREE.BufferAttribute;
   private grainLife: THREE.BufferAttribute;
   private grainVel: Float32Array;
   private grainAt = 0;
-  private grainMat: THREE.ShaderMaterial;
+  private grainMat: THREE.Material & { uniforms: { uT: { value: number } } };
   private walkers = new Map<string, WalkerState>();
   private t = 0;
   /** prints spawned since start (for checks) */
@@ -50,7 +51,7 @@ export class SandFx {
     this.printLife = new THREE.InstancedBufferAttribute(new Float32Array(printN).fill(1), 1);
     geo.setAttribute('aBirth', this.printBirth);
     geo.setAttribute('aLife', this.printLife);
-    this.printMat = new THREE.ShaderMaterial({
+    this.printMat = (nodeMaterial('sand-prints') ?? new THREE.ShaderMaterial({
       transparent: true, depthWrite: false,
       polygonOffset: true, polygonOffsetFactor: -2,
       vertexShader: /* glsl */ `
@@ -83,7 +84,7 @@ export class SandFx {
           gl_FragColor = vec4(col, a);
         }`,
       uniforms: { uT: { value: 0 } },
-    });
+    })) as typeof this.printMat;
     this.prints = new THREE.InstancedMesh(geo, this.printMat, printN);
     this.prints.frustumCulled = false;
     this.prints.renderOrder = 2;
@@ -100,7 +101,7 @@ export class SandFx {
     gGeo.setAttribute('position', this.grainPos);
     gGeo.setAttribute('aBirth', this.grainBirth);
     gGeo.setAttribute('aLife', this.grainLife);
-    this.grainMat = new THREE.ShaderMaterial({
+    this.grainMat = (nodeMaterial('sand-grains') ?? new THREE.ShaderMaterial({
       transparent: true, depthWrite: false,
       vertexShader: /* glsl */ `
         attribute float aBirth; attribute float aLife;
@@ -123,7 +124,7 @@ export class SandFx {
           gl_FragColor = vec4(vec3(0.78, 0.68, 0.50), a);
         }`,
       uniforms: { uT: { value: 0 } },
-    });
+    })) as typeof this.grainMat;
     this.grains = new THREE.Points(gGeo, this.grainMat);
     this.grains.frustumCulled = false;
     this.grains.renderOrder = 3;

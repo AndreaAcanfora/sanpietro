@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { HARBOUR_MOUTHS, HARBOUR_POLYGONS, SALT_POLYGONS, type ZonePolygon } from './water-zones';
+import { nodeMaterial } from './backend';
 
 /**
  * The sea: a swell that really moves the surface (a few long waves, calmer in the shallows, flat far away), the
@@ -171,7 +172,7 @@ export interface Water {
 export function createWater(sunDir: THREE.Vector3, skyColor: THREE.Color, ground: (x: number, z: number) => number): Water {
   const depthData = new Uint8Array(MAP * MAP).fill(255);
   const depthTex = new THREE.DataTexture(depthData, MAP, MAP, THREE.RedFormat, THREE.UnsignedByteType);
-  depthTex.magFilter = depthTex.minFilter = THREE.LinearFilter;
+  depthTex.magFilter = depthTex.minFilter = THREE.LinearFilter; depthTex.generateMipmaps = false;
   depthTex.needsUpdate = true;
   const swellU = WAVES.map((v) => new THREE.Vector4(v.dx, v.dz, v.k, v.amp));
   const omega = new THREE.Vector3(...WAVES.map((v) => v.w));
@@ -210,7 +211,7 @@ export function createWater(sunDir: THREE.Vector3, skyColor: THREE.Color, ground
     const mask = buildZoneMask(polygons, mouths);
     const tex = new THREE.DataTexture(mask.data, mask.width, mask.height,
       THREE.RedFormat, THREE.UnsignedByteType);
-    tex.magFilter = tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false;
     tex.needsUpdate = true;
     uniforms[maskU].value = tex;
     uniforms[boxU].value.set(mask.minX, mask.minZ, 1 / mask.width, 1 / mask.height);
@@ -234,7 +235,7 @@ export function createWater(sunDir: THREE.Vector3, skyColor: THREE.Color, ground
       }
       return r * calm;
     }`;
-  const mat = new THREE.ShaderMaterial({
+  const mat = nodeMaterial('water', { uniforms }) ?? new THREE.ShaderMaterial({
     uniforms,
     transparent: true,
     fog: true,

@@ -5,6 +5,7 @@ import { gltfLoader, loadKtx2 } from './gltf';
 import { BASE, worldUrl } from './world';
 import { relief, RELIEF_GLSL } from './relief';
 import { PAV_CUT_GLSL, pavingCuts } from './cuts';
+import { nodeMaterial } from './backend';
 
 /** Deterministic random numbers. */
 export function rng(seed: number) {
@@ -69,6 +70,18 @@ function photoUniform(name: string): { value: THREE.Texture } {
 }
 
 export function pavingMaterial(): THREE.MeshStandardMaterial {
+  const node = nodeMaterial('paving', {
+    textures: {
+      porfido: photoUniform('porfido.jpg'), graniglia: photoUniform('graniglia.jpg'),
+      asfalto: { value: photoTex('asfalto.jpg') }, lamieraR: { value: photoTex('lamiera_ruggine.jpg') },
+      lamieraG: { value: photoTex('lamiera_grigia.jpg') }, marciapiede: { value: photoTex('marciapiede.jpg') },
+      cordolo: { value: photoTex('cordolo.jpg') }, ciottoli: { value: photoTex('ciottoli.jpg') },
+      lastre: { value: photoTex('lastre_solferino.jpg') }, fascia: { value: photoTex('fascia_granito.jpg') },
+      grata: { value: photoTex('grata.jpg') },
+    },
+    cuts: pavingCuts, relief,
+  });
+  if (node) return node as THREE.MeshStandardMaterial;
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uPorfido = photoUniform('porfido.jpg');
@@ -269,20 +282,31 @@ const loader = gltfLoader();
 const library = new Map<string, Promise<THREE.Group>>();
 
 function prepare(g: THREE.Group, night: { value: number }): THREE.Group {
+  const swapped = new Map<THREE.Material, THREE.Material>();   // a shared lamp glass swaps once
   g.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;
     m.castShadow = true;
     m.receiveShadow = true;
-    const mat = m.material as THREE.MeshStandardMaterial;
-    if (mat.name === 'lamp_light') {
+    const mats = (Array.isArray(m.material) ? m.material : [m.material]) as THREE.MeshStandardMaterial[];
+    mats.forEach((mat, i) => {
+      if (mat.name !== 'lamp_light') return;
       mat.emissive = new THREE.Color(0xffc27a);
+      let node = swapped.get(mat);
+      if (!node) {
+        node = nodeMaterial('lamp-glass', { base: mat, night, gain: 2.4, tint: [1.0, 0.72, 0.42] });
+        if (node) swapped.set(mat, node);
+      }
+      if (node) {
+        if (Array.isArray(m.material)) m.material[i] = node; else m.material = node;
+        return;
+      }
       mat.onBeforeCompile = (sh) => {
         sh.uniforms.uNight = night;
         sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;')
           .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance = vec3(1.0, 0.72, 0.42) * 2.4 * uNight;');
       };
-    }
+    });
   });
   return g;
 }
@@ -329,12 +353,14 @@ export function libraryInstance(name: string, night: { value: number }): Promise
 
 // ----------------------------------------------------------------------------- bark and leaves
 
-const barkCache = new Map<string, THREE.MeshStandardMaterial>();
-function barkMaterial(color: number, smooth = false): THREE.MeshStandardMaterial {
+const barkCache = new Map<string, THREE.Material>();
+function barkMaterial(color: number, smooth = false): THREE.Material {
   const key = `${color}:${smooth}`;
   const cached = barkCache.get(key);
   if (cached) return cached;
   const bark = new THREE.MeshStandardMaterial({ color, roughness: smooth ? 0.75 : 0.95 });
+  const node = nodeMaterial('bark', { base: bark, smooth });
+  if (node) { barkCache.set(key, node); return node; }
   bark.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBP;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBP = position;');
@@ -554,8 +580,9 @@ export function phoenixPalm(t: PlantSpec, seed: number, ivy: boolean): THREE.Gro
   const trunkH = t.h - 2.2;
   const trunk = new THREE.CylinderGeometry(0.42, 0.5, trunkH, 18, 12);
   trunk.translate(0, trunkH / 2, 0);
-  const tm = new THREE.Mesh(trunk, new THREE.MeshStandardMaterial({ color: 0x8a7458, roughness: 0.95 }));
-  (tm.material as THREE.MeshStandardMaterial).onBeforeCompile = (sh) => {
+  const trunkBase = new THREE.MeshStandardMaterial({ color: 0x8a7458, roughness: 0.95 });
+  const tm = new THREE.Mesh(trunk, nodeMaterial('palm-trunk', { base: trunkBase }) ?? trunkBase);
+  if (tm.material === trunkBase) trunkBase.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vTP;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTP = position;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTP;')
