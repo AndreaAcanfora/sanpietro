@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { DAM_AXIS, DAM_TOP, damRamps } from './dam';
+import { inRing } from './decks';
 import { Decks } from './decks';
 import { portSurfaces } from './details';
 import { Colliders } from './colliders';
@@ -92,5 +93,35 @@ describe('dam road corridor (quay-edge walls must not cross it)', () => {
     expect(onDamRoad(3561, -872)).toBe(true);
     expect(onDamRoad(3795, -857)).toBe(true);    // the spur
     expect(onDamRoad(3400, -700)).toBe(false);   // town quay keeps its edge wall
+  });
+});
+
+describe('invisible decks (#341)', () => {
+  it('the dam access ramp does not cross the Corso Cavour carriageway', () => {
+    const ramps = damRamps();
+    // the race line to La Punta crosses the dam junction here, road at ~0.86 m:
+    // no ramp surface may floor it (the port deck at quay height is details.ts)
+    for (const [x, z] of [[3529.6, -879.7], [3530, -880], [3527.4, -874.6], [3533.5, -887.2]] as [number, number][])
+      expect(ramps.some((r) => inRing(r.ring, x, z))).toBe(false);
+    // but the ramp still grades the quay up to the dam top along its axis
+    const decks = new Decks();
+    decks.set('rampe', ramps);
+    expect(decks.floorAt(3551.8, -869.8, 1.3)).toBeGreaterThan(1.3);
+    expect(decks.driveFloorAt(3551.8, -869.8, 0.86)).toBeLessThanOrEqual(0.86 + 0.28);
+  });
+
+  it('a port top inside a hero deck-cut outline is not floored: what is not drawn is not solid', () => {
+    // one huge concrete triangle at pier height 1.8, cut outline over its middle
+    const pos = new THREE.BufferAttribute(new Float32Array([
+      -100, 1.8, -100, 100, 1.8, -100, 0, 1.8, 100,
+    ]), 3);
+    const col = new THREE.BufferAttribute(new Float32Array(
+      Array.from({ length: 3 }, () => [0.5, 0.5, 0.5, 230 / 255]).flat()), 4);
+    const cut: [number, number][] = [[-20, -20], [20, -20], [20, 20], [-20, 20]];
+    const decks = new Decks();
+    decks.set('port', portSurfaces(pos, col, null, 0, 0, [cut]));
+    expect(decks.floorAt(0, 0, 1.45)).toBe(-Infinity);       // inside the cut: no invisible 1.8 m floor
+    expect(decks.floorAt(-60, -60, 1.45)).toBeCloseTo(1.8, 5); // outside: the drawn top still floors
+    expect(decks.floorAt(60, -60, 1.45)).toBeCloseTo(1.8, 5);
   });
 });

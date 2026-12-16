@@ -72,3 +72,33 @@ describe('obstacles with a bottom (the walls of an upper deck)', () => {
     expect(c.ray(-2, 0, 8, 2, 0, 8)).toBe(1);
   });
 });
+
+describe('a wheel never meets a deck as an invisible step (#341)', () => {
+  it('a plain deck 0.44 m over the road reports a wheel-step, not its full height', () => {
+    const d = new Decks();
+    // the dam access ramp over Corso Cavour: 1.3 m deck, road at 0.86 m
+    d.set('ramp', [{ ring: rect(0, 20, -5, 5), y: 1.3, ceiling: false }]);
+    expect(d.driveFloorAt(10, 0, 0.86)).toBeCloseTo(0.86 + 0.28, 6);
+    // and climbing sample by sample reaches it without any jump over STEP_MAX (0.3)
+    let y = 0.86;
+    for (let i = 0; i < 10 && y < 1.3; i++) {
+      const g = d.driveFloorAt(10, 0, y);
+      expect(g - y).toBeLessThanOrEqual(0.3);
+      y = g;
+    }
+    expect(y).toBeCloseTo(1.3, 6);
+    // a deck far above the wheel is still not a floor at all
+    expect(d.driveFloorAt(10, 0, 0)).toBe(-Infinity);
+  });
+});
+
+describe('driveGround (#341)', () => {
+  it('a paving-plane edge 0.48 m over the wheel climbs gradually; a cliff stays a wall', async () => {
+    const { driveGround } = await import('../src/decks');
+    expect(driveGround(1.43, -Infinity, 0.95)).toBeCloseTo(1.23, 6);   // pier plane vs road
+    expect(driveGround(0.95, 1.3, 0.86)).toBeCloseTo(1.14, 6);         // invisible deck vs road
+    expect(driveGround(3, -Infinity, 0.95)).toBe(3);                   // cliff: whole, car stops
+    expect(driveGround(1.1, -Infinity, 0.95)).toBe(1.1);               // small rise: as is
+    expect(driveGround(0.8, -Infinity, 0.95)).toBe(0.8);               // drop: as is
+  });
+});

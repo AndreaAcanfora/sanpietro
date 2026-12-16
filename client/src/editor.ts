@@ -466,7 +466,8 @@ export class Editor {
     const added = this.edits.added.filter((a) => !napoleoneRoadLamp(a.asset, a.x, a.z));
     const want = new Set(added.map((a) => a.id));
     for (const it of [...this.items.values()]) {
-      if (it.added && !want.has(it.key)) { this.group.remove(it.obj!); this.items.delete(it.key); }
+      if (it.added && !want.has(it.key)) { this.group.remove(it.obj!); this.items.delete(it.key); this.shown.delete(it.key);
+        this.colliders?.remove(`o:${it.key}`); }   // #341: the object goes, its collider must go too — else an invisible wall stays where it stood
     }
     for (const a of added) {
       const it = this.items.get(a.id);
@@ -494,7 +495,7 @@ export class Editor {
         placeholder.obj = o; this.group.add(o);
         const now = this.edits.added.find((b) => b.id === a.id);
         if (now) { this.setPose(placeholder, now); this.applyAll(); }
-        else { this.group.remove(o); this.items.delete(a.id); }
+        else { this.group.remove(o); this.items.delete(a.id); this.shown.delete(a.id); this.colliders?.remove(`o:${a.id}`); }
       });
     }
   }

@@ -1,5 +1,5 @@
 import type { Circle, Colliders, Segment } from './colliders';
-import type { Decks, Surface } from './decks';
+import { inRing, type Decks, type Surface } from './decks';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { hideTriangles, type HideRing } from './buildings';
@@ -44,7 +44,11 @@ Object.assign(wallCuts, {
   uZone: { value: Array.from({ length: ZONE_PTS }, () => new THREE.Vector2()) },
 });
 /** the flat DBGT quay deck (concrete) is not drawn inside these outlines: hero paving that follows the DTM */
+/** the same outlines, for the CPU side: portSurfaces must not floor what the shader
+ *  does not draw (#341) */
+let deckCutRings: [number, number][][] = [];
 export function setDeckCuts(rings: [number, number][][]) {
+  deckCutRings = rings;
   const zs = wallCuts as unknown as { uZoneN: { value: number }; uZoneEnd: { value: number[] }; uZone: { value: THREE.Vector2[] } };
   let k = 0, n = 0;
   for (const r of rings) {
@@ -252,11 +256,44 @@ export function wallSegments(pos: THREE.BufferAttribute, col: THREE.BufferAttrib
  * exactly what is drawn, over the whole outline, arms and junctions included.
  */
 export function portSurfaces(pos: THREE.BufferAttribute, col: THREE.BufferAttribute | undefined,
-  index: THREE.BufferAttribute | null, ox: number, oz: number): Surface[] {
+  index: THREE.BufferAttribute | null, ox: number, oz: number,
+  cuts: [number, number][][] = deckCutRings): Surface[] {
   const out: Surface[] = [];
   if (!col) return out;
   const n = index ? index.count : pos.count;
   const at = (k: number) => (index ? index.getX(k) : k);
+  // #341: the flat DBGT quay deck is NOT drawn inside the hero deck-cut outlines (the
+  // shader discards it there, setDeckCuts above — hero paving that follows the DTM is
+  // drawn instead, lower). Tracing the raw triangles floored those places anyway: an
+  // invisible deck at 1.3 m across Corso Cavour and at 1.8 m over the ferry pier's
+  // 1.45-1.64 m paving, which a car met as a step with nothing to see. So a top face
+  // is kept only where it is drawn: pieces whose centre falls in a cut outline are
+  // dropped, subdividing the (often huge, chunk-spanning) triangles until the pieces
+  // are ~1 m, so the kept floor follows the cut edge instead of the triangle's.
+  const cut = (x: number, z: number) => cuts.some((r) => inRing(r, x, z));
+  const cutBox = cuts.map((r) => [Math.min(...r.map((p) => p[0])), Math.min(...r.map((p) => p[1])),
+    Math.max(...r.map((p) => p[0])), Math.max(...r.map((p) => p[1]))]);
+  const keep = (ring: [number, number][], y: number, depth: number) => {
+    const cx = (ring[0][0] + ring[1][0] + ring[2][0]) / 3, cz = (ring[0][1] + ring[1][1] + ring[2][1]) / 3;
+    const edge = Math.max(...ring.map((p, i) => Math.hypot(p[0] - ring[(i + 1) % 3][0], p[1] - ring[(i + 1) % 3][1])));
+    const nearCut = cutBox.some(([x0, z0, x1, z1]) =>
+      Math.max(...ring.map((p) => p[0])) >= x0 && Math.min(...ring.map((p) => p[0])) <= x1 &&
+      Math.max(...ring.map((p) => p[1])) >= z0 && Math.min(...ring.map((p) => p[1])) <= z1);
+    if (!nearCut || edge < 2 || depth > 16) {
+      if (!cut(cx, cz)) out.push({ ring, y, ceiling: false, stepUp: 1.35, driveStep: true });
+      return;                                       // inside a cut: not drawn, not floored
+    }
+    // split the longest edge and decide each half on its own
+    let li = 0, ll = -1;
+    for (let i = 0; i < 3; i++) {
+      const l = Math.hypot(ring[i][0] - ring[(i + 1) % 3][0], ring[i][1] - ring[(i + 1) % 3][1]);
+      if (l > ll) { ll = l; li = i; }
+    }
+    const a = ring[li], b = ring[(li + 1) % 3], c = ring[(li + 2) % 3];
+    const m: [number, number] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    keep([a, m, c], y, depth + 1);
+    keep([m, b, c], y, depth + 1);
+  };
   for (let t = 0; t + 2 < n; t += 3) {
     const vs = [at(t), at(t + 1), at(t + 2)];
     let a = col.getW(vs[0]);
@@ -269,7 +306,7 @@ export function portSurfaces(pos: THREE.BufferAttribute, col: THREE.BufferAttrib
     const area = Math.abs((ring[1][0] - ring[0][0]) * (ring[2][1] - ring[0][1]) -
       (ring[2][0] - ring[0][0]) * (ring[1][1] - ring[0][1])) / 2;
     if (area < 0.01) continue;
-    out.push({ ring, y, ceiling: false, stepUp: 1.35, driveStep: true });
+    keep(ring, y, 0);
   }
   return out;
 }

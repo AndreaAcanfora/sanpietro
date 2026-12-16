@@ -1,7 +1,7 @@
 import type { Raise, RampPlane } from './hero';
 import { streamScore } from './stream';
 import { Colliders } from './colliders';
-import { Decks } from './decks';
+import { Decks, driveGround } from './decks';
 import * as THREE from 'three';
 import { loadTexture, uploaded } from './texload';
 import { BASE, fetchJSON, loadHeights, worldUrl, sampleGrid, type TileInfo, type World } from './world';
@@ -505,7 +505,7 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
   }
   /** what a wheel at height y stands on: the ground, or a deck it climbs gradually (decks.driveFloorAt) */
   driveAt(x: number, z: number, y: number): number {
-    return Math.max(this.heightAt(x, z), this.decks.driveFloorAt(x, z, y));
+    return driveGround(this.heightAt(x, z), this.decks.driveFloorAt(x, z, y), y);
   }
   /**
    * What the ground is at (x, z) for a wheel at height y (car/surface.ts): from the detailed tile's mask; on a deck
