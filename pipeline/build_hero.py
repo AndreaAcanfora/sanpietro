@@ -416,7 +416,7 @@ def build_surfaces(hero: dict, R: Rasters, path, land=None, quays=None, planes=(
         rgb = hexc(srf.get("color", "#a0a0a0"))
         ang = math.radians(srf.get("angle", 0.0))
         ou, ov = srf.get("offset", (0.0, 0.0))     # added to the pattern coordinates (e.g. v = 0 on a house front)
-        lift = 0.04 + 0.004 * order
+        lift = 0.02 + 0.0008 * order   # just above the terrain mesh: feet on the paving, not sunk in it (owner, 2026-12-16)
         rise = srf.get("rise")      # raised platform: + h, growing from 0 at a to h at b (a ramp), h beyond b
         minx, minz, maxx, maxz = poly.bounds
         hard = [(pl, Polygon(pl["ring"])) for pl, _ in planes if pl.get("hard")]

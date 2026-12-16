@@ -156,7 +156,7 @@ def test_the_west_end_is_paved_like_the_rest_of_the_street():
 def test_the_mouth_on_piazza_carlo_emanuele_is_open():
     """Issue #352: the ficus row, gravel bed, kerb strip and granite cubes of Piazza Carlo Emanuele ran
     straight across the mouth of Via XX Settembre, so there was no road entrance from the waterfront.
-    The opening is 5.8 m of asphalt on the OSM centreline, flared at the carriageway, with nothing
+    The opening is 8 m of asphalt, wall to wall, on the OSM centreline, flared at the carriageway, with nothing
     standing in it and the flanking trees and cubes still there."""
     hero = json.loads((ROOT / "pipeline" / "heroes" / "piazza_carlo_emanuele.json").read_text())
     A, B = (3393.0, -579.9), (3407.7, -576.3)          # OSM centreline nodes of the mouth
@@ -178,18 +178,26 @@ def test_the_mouth_on_piazza_carlo_emanuele_is_open():
     for t in (-2, 2, 6, 9):                            # no pavement, bed or kerb strip left across it
         assert not paving.contains(pt(t)), t
     zebra = unary_union([Polygon(s["polygon"]).buffer(0) for s in hero["surfaces"] if s["material"] == "zebra"])
-    assert zebra.contains(pt(9.1))                      # the crossing over the mouth
+    assert zebra.contains(pt(13))                       # the crossing forward of the kerb, clear of the trees
+    assert not zebra.contains(pt(9.1))
     for t in hero["trees"]:                             # no trunk in the opening, flanks stay
         tt, dd = along((t["x"], t["z"]))
-        assert not (-9 < tt < 19 and dd < 2.9), t
-    assert any(abs(t["z"] + 574.4) < 0.1 for t in hero["trees"])       # south ficus flanks the entrance
+        assert not (-9 < tt < 19 and dd < 4.0), t
+    assert any(abs(t["z"] + 572.4) < 0.1 for t in hero["trees"])       # south ficus, 2 m further south (owner)
+    assert any(abs(t["z"] + 566.6) < 0.1 for t in hero["trees"])
     assert any(abs(t["z"] + 586.0) < 0.1 for t in hero["trees"])       # and the row resumes north
+    gravel = [Polygon(s_["polygon"]).buffer(0) for s_ in hero["surfaces"] if s_["material"] == "gravel"]
+    south = [t for t in hero["trees"] if abs(t["z"] + 572.4) < 0.1 or abs(t["z"] + 566.6) < 0.1]
+    assert any(all(g.contains(Point(t["x"], t["z"])) for t in south) for g in gravel)   # both on one gravel bed
+    # the mouth asphalt is drawn right after the carriageway asphalt, at its height: no raised step
+    mats = [s_["material"] for s_ in hero["surfaces"]]
+    assert mats[mats.index("asphalt") + 1] == "asphalt"
     for p in hero["props"]:
         if "x" in p:
             tt, dd = along((p["x"], p["z"]))
-            assert not (-9 < tt < 19 and dd < 2.9), p
+            assert not (-9 < tt < 19 and dd < 4.0), p
     cubes = [p["z"] for p in hero["props"] if p.get("asset") == "granite_cube"]
-    assert any(abs(z + 580.6) < 0.1 for z in cubes) and any(abs(z + 573.8) < 0.1 for z in cubes)
+    assert any(abs(z + 584.0) < 0.1 for z in cubes) and any(abs(z + 567.0) < 0.1 for z in cubes)
     # the car graph already routes in through the mouth (one-way west, OSM): navigator and NPC cars
     nav = json.loads((ROOT / "pipeline" / "overrides" / "nav.json").read_text())
     mouth = [e for e in nav["edges"] if nav["names"][e[4]] == "Via Venti Settembre"

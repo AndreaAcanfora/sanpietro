@@ -15,7 +15,9 @@ SRC = [{"photo": "survey:photos by the repository owner, Piazza Carlo Emanuele I
                  "centreline (OpenStreetMap contributors, ODbL)",
         "note": "the mouth of Via XX Settembre on the south-west side of the square: the ficus row, gravel bed, "
                 "kerb strip and granite cubes ran straight across it, so there was no road entrance; a 5.8 m "
-                "asphalt opening on the OSM centreline, flared at the carriageway, with a zebra crossing over it"}]
+                "asphalt opening on the OSM centreline, flared at the carriageway, with a zebra crossing over it; "
+                "the two ficus south of the mouth on one gravel bed, 2 m further south, and the opening "
+                "asphalt flush with the carriageway (owner screenshot, 2026-12-16)"}]
 
 
 # centre of the ficus row at ground level, measured on the orthophoto every 10-25 m (crowns corrected for
@@ -123,7 +125,7 @@ def square_without_street():
 XX_A, XX_B = (3393.0, -579.9), (3407.7, -576.3)     # OSM centreline nodes of the mouth
 _xxl = math.hypot(XX_B[0] - XX_A[0], XX_B[1] - XX_A[1])
 XX_U = ((XX_B[0] - XX_A[0]) / _xxl, (XX_B[1] - XX_A[1]) / _xxl)   # east, out of the street
-XX_W = 2.9                                          # half the opening
+XX_W = 4.0                                          # half the opening: 8 m, wall to wall between the fronts (owner, 2026-12-16)
 
 
 def xx_point(t, d):
@@ -193,9 +195,12 @@ surfaces = [{**{k: v for k, v in s_.items() if k != "polygons"}, "polygon": ring
 z = -733.0
 while z < -562:
     z1 = min(z + 15.5, -562)
+    # south of the Via XX Settembre mouth the two ficus stand on one gravel bed (owner, 2026-12-16):
+    # no paved crossing between the bed cut by the mouth and the next one south
+    z0 = -572.7 if abs(z + 570.1) < 0.1 else z
     # basalt slabs in rows between the gravel and the road, light granite curb (photo 4128)
-    surfaces.append({"material": "basalt", "color": "#77777a", "polygon": strip(-5.25, -0.25, z - 0.15, z1 + 0.15, 2.0)})
-    surfaces.append({"material": "gravel", "color": "#c9b79c", "polygon": strip(-5.1, -1.6, z, z1, 2.0)})
+    surfaces.append({"material": "basalt", "color": "#77777a", "polygon": strip(-5.25, -0.25, z0 - 0.15, z1 + 0.15, 2.0)})
+    surfaces.append({"material": "gravel", "color": "#c9b79c", "polygon": strip(-5.1, -1.6, z0, z1, 2.0)})
     z = z1 + 2.6
 # zebra crossings (orthophoto)
 surfaces.append({"material": "granite_slabs", "color": "#c9c7c2", "angle": 0, "polygon": strip(-0.25, 0.05, -735, -548)})
@@ -205,15 +210,21 @@ surfaces.append({"material": "basalt", "color": "#4f4c4a", "polygon": [(road_e(z
 # the Via XX Settembre opening itself: asphalt continuous with the carriageway, white edge lines
 # along the cut pavement, and the pedestrian crossing over the mouth just inside the kerb line
 surfaces = _cut_xx_mouth(surfaces)
-surfaces.append({"material": "asphalt", "color": "#77797a",
-                 "polygon": [(round(x, 2), round(z, 2)) for x, z in xx_mouth().exterior.coords[:-1]]})
-for d in (XX_W - 0.22, -XX_W + 0.07):
-    surfaces.append({"material": "zebra", "color": "#e9e8e2", "angle": round(math.degrees(math.atan2(XX_U[0], -XX_U[1])), 1),
+# drawn right after the carriageway asphalt, at its height: appended at the end it sat ~12 cm above
+# the road (build_hero lifts each surface by its order), a raised step across the entrance (owner, 2026-12-16)
+_mouth_asphalt = {"material": "asphalt", "color": "#77797a",
+                  "polygon": [(round(x, 2), round(z, 2)) for x, z in xx_mouth().exterior.coords[:-1]]}
+_carriageway = next(i for i, s_ in enumerate(surfaces) if s_["material"] == "asphalt")
+surfaces.insert(_carriageway + 1, _mouth_asphalt)
+for d in (XX_W - 0.22, -XX_W + 0.07):               # solid white edge lines (not the zebra pattern: it cuts dashes)
+    surfaces.append({"material": "granite_slabs", "color": "#e9e8e2",
                      "polygon": [xx_point(-6, d), xx_point(11, d), xx_point(11, d + 0.15), xx_point(-6, d + 0.15)]})
-for k in range(5):                                  # zebra stripes across the mouth, elongated along the street
-    d = -XX_W + 0.35 + k * 1.1
-    surfaces.append({"material": "zebra", "color": "#e9e8e2", "angle": round(math.degrees(math.atan2(XX_U[0], -XX_U[1])), 1),
-                     "polygon": [xx_point(7.6, d), xx_point(10.6, d), xx_point(10.6, d + 0.55), xx_point(7.6, d + 0.55)]})
+# the crossing itself, forward of the kerb line on the carriageway, clear of the ficus row: one band,
+# the zebra pattern's stripes running along the street as normal parallel bars. (Five separate bar
+# polygons at the old angle were cut diagonally by the pattern into diamonds, owner 2026-12-16.)
+surfaces.append({"material": "zebra", "color": "#e9e8e2",
+                 "angle": round(math.degrees(math.atan2(-XX_U[0], -XX_U[1])), 1),
+                 "polygon": [xx_point(11.5, -XX_W), xx_point(14.5, -XX_W), xx_point(14.5, XX_W), xx_point(11.5, XX_W)]})
 # (the ferry boarding apron is in lungomare.py: streets.ferry_apron, from the owner's photos)
 # zebra crossings, measured on the orthophoto
 surfaces.append({"material": "zebra", "color": "#e9e8e2", "polygon": [(curb(-630.4), -630.4), (3427.0, -630.4), (3427.0, -624.6), (curb(-624.6), -624.6)]})
@@ -243,7 +254,10 @@ while z <= -564:
     # ficus in the mouth of Via XX Settembre (issue #352, see xx_mouth above).
     if all(abs(z - gone) > 0.1 for gone in (-707.8, -713.6, -719.4, -725.2,
                                             -702.0, -696.2, -690.4, -684.6, -678.8, -580.2)):
-        trees.append({"x": round(curb(z) - 3.1, 2), "z": round(z, 2), "r": 4.2, "h": 6.8, "species": "ficus_microcarpa"})
+        # the two ficus south of the Via XX Settembre mouth, both on the one gravel bed above,
+        # 2 m further south (owner, 2026-12-16, from his screenshot looking west: left is south)
+        tz = z + 2.0 if any(abs(z - t0) < 0.1 for t0 in (-574.4, -568.6)) else z
+        trees.append({"x": round(curb(tz) - 3.1, 2), "z": round(tz, 2), "r": 4.2, "h": 6.8, "species": "ficus_microcarpa"})
     z += 5.8
 trees += [
     {"x": bed_c[0], "z": bed_c[1], "r": 3.4, "h": 13.5, "species": "phoenix_ivy"},
@@ -266,7 +280,7 @@ for z in (-697, -679, -643, -607, -589, -571):
 # granite cubes along the curb (photos 9, 10)
 z = -703.0
 while z < -562:
-    if all(abs(z - lz) > 1.2 for lz in (-697, -679, -661, -643, -607, -589, -571)) and not (-636 < z < -625) and not (-677 < z < -663) and not (-578 < z < -576.5):   # zebra gaps, and the Via XX Settembre mouth (#352)
+    if all(abs(z - lz) > 1.2 for lz in (-697, -679, -661, -643, -607, -589, -571)) and not (-636 < z < -625) and not (-677 < z < -663) and not (-582 < z < -572):   # zebra gaps, and the Via XX Settembre mouth (#352)
         props.append({"asset": "granite_cube", "x": round(curb(z) - 0.35, 2), "z": round(z, 2), "yaw": 0.1})
     z += 3.4
 # four-arm lamps in the square (photos 10, 11, 14, 16)
