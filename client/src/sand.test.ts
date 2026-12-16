@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BEACHES, footprintLife, sandAt, sandGLSL, sandSink, sandSpeedFactor } from './sand';
+import { BEACHES, footprintLife, sandAt, sandGLSL, sandPaintWeight, sandSink, sandSpeedFactor } from './sand';
 
 describe('the real sand beaches', () => {
   it('are the thirteen documented ones, with their real lengths', () => {
@@ -72,5 +72,33 @@ describe('the real sand beaches', () => {
     expect(glsl).toContain('vec2(3500.0, 1960.0)');
     expect(glsl).toContain('vec2(2591.0, 4316.0)');
     expect(glsl).toContain('380.0, 8.0, 16.0, -1.0');   // Giunco: 8 m inland, 16 to sea
+    expect(glsl).toContain('core * gateCore');           // clean-sand paint, #319
+  });
+
+  it('inside the strip the photo is replaced outright, umbrellas included (#319)', () => {
+    // every beach centre is core: full replacement there
+    for (const b of BEACHES) expect(sandAt(b.x, b.z, 0.6).core, b.id).toBeGreaterThan(0.9);
+    // a dark umbrella diluted in the blurred photo (gate about 0.5, as
+    // measured on the Caletta/Guidi tiles) still paints completely
+    const umbrella: [number, number, number] = [0.20, 0.17, 0.13];
+    expect(sandPaintWeight(1, 1, umbrella)).toBe(1);
+    // a dense row of blue umbrellas blurred into the sand too
+    expect(sandPaintWeight(1, 1, [0.28, 0.26, 0.30])).toBe(1);
+    // pale clean sand in the photo paints fully even at the edge
+    expect(sandPaintWeight(1, 0, [0.45, 0.38, 0.26])).toBe(1);
+    // real scrub is dark and green even blurred: it keeps its colour,
+    // core or not; dark rock mostly does
+    expect(sandPaintWeight(1, 1, [0.03, 0.07, 0.02])).toBeLessThan(0.1);
+    expect(sandPaintWeight(1, 1, [0.04, 0.035, 0.03])).toBeLessThan(0.35);
+    // even a very dark umbrella cluster blurred into the sand is gone
+    expect(sandPaintWeight(1, 1, [0.09, 0.08, 0.07])).toBe(1);
+    // grey concrete (the Punta Nera parking) is not painted sand at the edge
+    expect(sandPaintWeight(0.6, 0, [0.30, 0.30, 0.30])).toBeLessThan(0.25);
+    // and the core ends at the backshore edge, like the capsule
+    for (const b of BEACHES) {
+      const l = Math.hypot(b.ax, b.az), nx = -b.az / l, nz = b.ax / l;
+      const ix = -b.seaSign * nx, iz = -b.seaSign * nz;
+      expect(sandAt(b.x + ix * (b.land + 4), b.z + iz * (b.land + 4), 0.6).core, `${b.id} core inland`).toBe(0);
+    }
   });
 });

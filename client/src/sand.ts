@@ -18,11 +18,16 @@
  * tens of metres inland over gardens and fields at the Giunco, where the
  * satellite strip is only about ten metres wide (Andrea spotted it on the
  * minimap, 15 Dec 2026); every centre and width below was re-measured on
- * the orthophoto tiles, beach by beach. The shader (terrain.ts) also
- * gates the paint by the photo itself, so vegetation and roofs inside a
- * capsule are never painted over; the same capsule, with the ground
- * height, decides the slower footing, the footprints and the kicked
- * grains (sandfx.ts). One definition, so what you see is what you stand on.
+ * the orthophoto tiles, beach by beach. Inside the strip the photo is
+ * replaced outright by clean procedural sand: gating the paint by the
+ * photo per pixel left the 2022 beach umbrellas, towels and shadows
+ * showing through as dark blobs and pale halos (Andrea, issue #319).
+ * Only the paint's edge still reads the photo, and a copy blurred past
+ * any umbrella, so scrub, rock and roofs at the backshore keep their
+ * colour while nothing recognisable survives on the sand itself. The
+ * same capsule, with the ground height, decides the slower footing, the
+ * footprints and the kicked grains (sandfx.ts). One definition, so what
+ * you see is what you stand on.
  */
 export interface Beach {
   id: string;
@@ -84,6 +89,8 @@ export const sstep = (a: number, b: number, v: number) => {
 export interface SandSample {
   /** 0 = not sand, 1 = full sand */
   w: number;
+  /** 1 inside the true strip, where the photo is replaced outright (#319) */
+  core: number;
   beach: Beach | null;
   /** 0 = dry loose sand, 1 = wet compact sand at the waterline */
   wet: number;
@@ -97,6 +104,7 @@ export interface SandSample {
  */
 export function sandAt(x: number, z: number, y: number): SandSample {
   let best = 0;
+  let core = 0;
   let beach: Beach | null = null;
   for (const b of BEACHES) {
     const dx = x - b.x, dz = z - b.z;
@@ -111,13 +119,43 @@ export function sandAt(x: number, z: number, y: number): SandSample {
     const t = Math.abs(across) / (Math.abs(across) + over + 1e-6);
     const hw = 12 + (side - 12) * t;
     const w = 1 - sstep(hw * 0.7, hw + 2.5, d);
+    // the core of the strip: full replacement of the photo up to a metre
+    // inside the measured backshore edge, gone a metre past it
+    core = Math.max(core, 1 - sstep(hw - 1.2, hw + 0.8, d));
     if (w > best) { best = w; beach = b; }
   }
-  if (!beach || best <= 0) return { w: 0, beach: null, wet: 0 };
+  if (!beach || best <= 0) return { w: 0, core: 0, beach: null, wet: 0 };
   // full sand from the shallows up to the dry beach; gone on high ground
   const band = sstep(-4.5, -2.0, y) * (1 - sstep(1.7, 3.4, y));
   const wet = 1 - sstep(0.12, 0.85, y);
-  return { w: best * band, beach, wet };
+  return { w: best * band, core: core * band, beach, wet };
+}
+
+/**
+ * How much of the photo the clean sand paint replaces on dry land.
+ * `photo` is the orthophoto blurred past any umbrella (the shader reads
+ * it at +3.5 mip levels, about 5 m a pixel): a 2022 umbrella, towel or
+ * shadow dilutes into the pale sand around it, while a real patch of
+ * scrub or rock is dark and green even blurred and keeps its colour.
+ * Inside the core that is the only question the gate asks, so the
+ * replacement is complete — no blob, halo or pixelated artefact of the
+ * satellite shot survives on the sand (issue #319); at the strip's edge
+ * the stricter gate and the capsule falloff make the transition.
+ * The GLSL in terrain.ts is this same formula.
+ */
+export function sandPaintWeight(w: number, core: number, photo: [number, number, number]): number {
+  const [r, g, b] = photo;
+  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const pale = sstep(0.09, 0.26, lum) * (1 - sstep(0.008, 0.05, g - r));
+  const warm = sstep(0.01, 0.05, r - b);
+  // at the edge, warm pale = sand and grey pale = concrete. Inside the
+  // strip the gate only asks "is this a real patch of scrub or rock":
+  // dark and green even blurred. A dense row of umbrellas blurred into
+  // the sand is neither, however dark or blue the cluster, so the clean
+  // paint replaces it completely instead of leaving a tinted blob.
+  const gate = pale * (0.3 + 0.7 * warm);
+  const gateCore = sstep(0.02, 0.07, lum) * (1 - sstep(0.005, 0.035, g - r));
+  return Math.max(w * gate, core * gateCore);
 }
 
 /**
@@ -147,10 +185,10 @@ export const footprintLife = (wet: number) => 40 - 32 * wet;
 export function sandGLSL(beaches: Beach[] = BEACHES): string {
   const rows = beaches.map((b) => {
     const l = Math.hypot(b.ax, b.az);
-    return `  sandCapsule(p, vec2(${b.x.toFixed(1)}, ${b.z.toFixed(1)}), vec2(${(b.ax / l).toFixed(3)}, ${(b.az / l).toFixed(3)}), ${(b.len / 2).toFixed(1)}, ${b.land.toFixed(1)}, ${b.sea.toFixed(1)}, ${b.seaSign.toFixed(1)}, vec3(${b.rgb.join(', ')}), w, col);`;
+    return `  sandCapsule(p, vec2(${b.x.toFixed(1)}, ${b.z.toFixed(1)}), vec2(${(b.ax / l).toFixed(3)}, ${(b.az / l).toFixed(3)}), ${(b.len / 2).toFixed(1)}, ${b.land.toFixed(1)}, ${b.sea.toFixed(1)}, ${b.seaSign.toFixed(1)}, vec3(${b.rgb.join(', ')}), w, core, col);`;
   }).join('\n');
   return /* glsl */ `
-void sandCapsule(vec2 p, vec2 c, vec2 ax, float halfLen, float land, float sea, float seaSign, vec3 rgb, inout float w, inout vec3 col) {
+void sandCapsule(vec2 p, vec2 c, vec2 ax, float halfLen, float land, float sea, float seaSign, vec3 rgb, inout float w, inout float core, inout vec3 col) {
   vec2 d = p - c;
   float reach = halfLen + max(land, sea) + 12.0;
   if (dot(d, d) > reach * reach) return;
@@ -162,12 +200,24 @@ void sandCapsule(vec2 p, vec2 c, vec2 ax, float halfLen, float land, float sea, 
   float t = abs(across) / (abs(across) + over + 1e-6);
   float hw = 12.0 + (side - 12.0) * t;
   float cw = 1.0 - smoothstep(hw * 0.7, hw + 2.5, dist);
+  core = max(core, 1.0 - smoothstep(hw - 1.2, hw + 0.8, dist));
   if (cw > w) { w = cw; col = rgb; }
 }
-/** sand weight and dry albedo at p (metres): the 13 real beaches, sand.ts */
-float sandZone(vec2 p, out vec3 col) {
-  float w = 0.0; col = vec3(0.66, 0.58, 0.42);
+/** sand weight, strip core and dry albedo at p (metres): the 13 real beaches, sand.ts */
+float sandZone(vec2 p, out vec3 col, out float core) {
+  float w = 0.0; core = 0.0; col = vec3(0.66, 0.58, 0.42);
 ${rows}
   return w;
+}
+/** clean-sand paint over the photo: sandPaintWeight in sand.ts. The photo
+ * passed in is blurred past any umbrella, so the gate reads what the
+ * ground is (sand, scrub, rock, concrete), never what stood on it in 2022 */
+float sandPaint(float w, float core, vec3 photo) {
+  float lum = dot(photo, vec3(0.2126, 0.7152, 0.0722));
+  float pale = smoothstep(0.09, 0.26, lum) * (1.0 - smoothstep(0.008, 0.05, photo.g - photo.r));
+  float warm = smoothstep(0.01, 0.05, photo.r - photo.b);
+  float gate = pale * mix(0.3, 1.0, warm);
+  float gateCore = smoothstep(0.02, 0.07, lum) * (1.0 - smoothstep(0.005, 0.035, photo.g - photo.r));
+  return max(w * gate, core * gateCore);
 }`;
 }
