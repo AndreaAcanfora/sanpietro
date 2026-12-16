@@ -1,5 +1,5 @@
 import type { CarSpec } from './physics';
-import { cleanDamage, encodeDamage } from './damage';
+import { cleanDamage, encodeDamage, FRESH_DAMAGE_CODE } from './damage';
 
 /**
  * Getting into a car and out of it, step by step: where the driver is (in the car's frame), which of the car clips
@@ -241,7 +241,7 @@ export function cleanCar(c: unknown): CarPose | undefined {
     pi: num(o.pi, 1.6), ro: num(o.ro, 1.6), st: o.st as number, t: Math.max(0, num(o.t, 60)), w: num(o.w, 7), sw: num(o.sw, 1),
     v: num(o.v, 120), rpm: Math.max(0, num(o.rpm, 9000)), l: Number.isInteger(o.l) ? (o.l as number) & 15 : 0,
     br: Number.isInteger(o.br) ? (o.br as number) & 63 : o.br ? 1 : 0, sd: o.sd === 1 ? 1 : 0, sg: Math.min(0.55, Math.max(0.2, num(o.sg, 1, 0.55))),
-    ...(cleanDamage(o.dm) ? { dm: encodeDamage(cleanDamage(o.dm)!) } : {}),
+    ...(o.dm === FRESH_DAMAGE_CODE ? { dm: FRESH_DAMAGE_CODE } : cleanDamage(o.dm) ? { dm: encodeDamage(cleanDamage(o.dm)!) } : {}),
   };
 }
 
@@ -256,5 +256,5 @@ export function cleanLeft(c: unknown): LeftCar | undefined {
   if (typeof o.id !== 'string' || !/^[0-9a-z_]{1,16}$/.test(o.id)) return undefined;
   if (![o.x, o.z].every((v) => fin(v, 30000)) || !fin(o.y, 2000) || !fin(o.yaw, 1000)) return undefined;
   const g = Number.isInteger(o.g) ? (o.g as number) & 63 : 0;
-  return { id: o.id, x: o.x as number, y: o.y as number, z: o.z as number, yaw: o.yaw as number, ...(g ? { g } : {}), ...(o.s === 1 ? { s: 1 } : {}), ...(cleanDamage(o.dm) ? { dm: encodeDamage(cleanDamage(o.dm)!) } : {}) };
+  return { id: o.id, x: o.x as number, y: o.y as number, z: o.z as number, yaw: o.yaw as number, ...(g ? { g } : {}), ...(o.s === 1 ? { s: 1 } : {}), ...(o.dm === FRESH_DAMAGE_CODE ? { dm: FRESH_DAMAGE_CODE } : cleanDamage(o.dm) ? { dm: encodeDamage(cleanDamage(o.dm)!) } : {}) };
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyDamage, blastDamage, cleanDamage, crashDamage, deformVertex, encodeDamage, FIRE_MIN_LEFT, FIRE_POOL,
-  FIRE_SECONDS, FLAME_FX, freshDamage, mergeDamage, powerFactor, shotDamage, smokeFx, smokeLevel, tickDamage, zoneAt } from '../src/car/damage';
+  FIRE_SECONDS, FLAME_FX, freshDamage, mergeDamage, powerFactor, shotDamage, smokeFx, smokeLevel, tickDamage, zoneAt, FRESH_DAMAGE_CODE } from '../src/car/damage';
 import { cleanCar, cleanLeft } from '../src/car/steal';
 import { decodePose, encodePose } from '../src/posewire';
 import type { PoseMsg } from '../src/sync';
@@ -160,6 +160,16 @@ describe('damage on the wire', () => {
     expect(cleanCar({ id: 'p_1', k: 'panda', col: '#a1b2c3', x: 1, y: 2, z: 3, yaw: 0, st: 6, dm: 'junk' })!.dm).toBeUndefined();
     const left = cleanLeft({ id: 'p_1', x: 1, y: 2, z: 3, yaw: 0, s: 1, dm })!;
     expect(cleanDamage(left.dm)!.zones.rear).toBeGreaterThan(0.9);
+  });
+  it('race restart reset travels as the fresh code, in pose and left car', () => {
+    expect(FRESH_DAMAGE_CODE).toBe(encodeDamage(freshDamage()));
+    const car = cleanCar({ id: 'p_1', k: 'sportiva', col: '#c1121f', x: 1, y: 2, z: 3, yaw: 0, st: 6, br: 0, dm: FRESH_DAMAGE_CODE })!;
+    expect(car.dm).toBe(FRESH_DAMAGE_CODE);
+    const left = cleanLeft({ id: 'p_1', x: 1, y: 2, z: 3, yaw: 0, dm: FRESH_DAMAGE_CODE })!;
+    expect(left.dm).toBe(FRESH_DAMAGE_CODE);
+    const walk: PoseMsg = { x: 1, y: 2, z: 3, h: 0, s: 0, ts: 5 };
+    const back = decodePose(encodePose({ ...walk, car }), false)!;
+    expect(back.car!.dm).toBe(FRESH_DAMAGE_CODE);
   });
   it('posewire carries dm last, and a pose without it still reads', () => {
     const walk: PoseMsg = { x: 1, y: 2, z: 3, h: 0, s: 0, ts: 5 };

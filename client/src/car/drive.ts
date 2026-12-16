@@ -15,7 +15,7 @@ import type { DrivePadInput } from '../gamepad';
 import { BIKE_STEP_TIME, rider, STEP, stepsIn, stepsOut, stepTime, type CarPose, type LeftCar, type Side, type Step } from './steal';
 import { RACE_CARS } from '../races';
 import { carShot, PANE_BIT, type CarShot } from './glass';
-import { crashDamage, mergeDamage, cleanDamage, powerFactor, shotDamage, zoneAt } from './damage';
+import { crashDamage, mergeDamage, cleanDamage, powerFactor, shotDamage, zoneAt, FRESH_DAMAGE_CODE } from './damage';
 import { BOARD_DIST, capacity, exitPoint, passengerClip, passengerEye, passengerRoot, twoUp, type BoardRefusal, type RidePose, type Seat } from './seats';
 
 export interface DriveDeps {
@@ -144,6 +144,8 @@ export class Driving {
   hot = false;
   /** the glass panes broken (glass.ts PANE_BIT), carried in the pose and the left car */
   glass = 0;
+  /** until when the pose carries the explicit fresh-car reset (race restart, damage.ts) */
+  private freshUntil = 0;
   /** the door we get in or out by, and how far from it one stands (m) */
   way: Side = 'l';
   private gap = STAND_GAP;
@@ -249,7 +251,7 @@ export class Driving {
   raceStart(x: number, z: number, yaw: number, kind = RACE_CARS[0].kind) {
     const rc = RACE_CARS.find((c) => c.kind === kind) ?? RACE_CARS[0];
     if (this.driving) {
-      if (this.parked?.kind === rc.kind || !this.d.fleet.classOf(rc.kind)) return this.teleport(x, z, yaw);
+      if (this.parked?.kind === rc.kind || !this.d.fleet.classOf(rc.kind)) return this.teleport(x, z, yaw, true);
       this.leave();
     }
     if (this.busy) return false;
@@ -270,7 +272,7 @@ export class Driving {
     this.model?.setDamage(undefined); this.glass = best.car !== own ? 1 : 0; if (this.model) this.model.smashed = this.glass;   // a race starts in a whole car
     this.queue = [STEP.drive];
     this.next();
-    return this.teleport(x, z, yaw);
+    return this.teleport(x, z, yaw, true);
   }
   /** a see-through copy of the car being driven: the race's ghost (mission.ts); null on foot */
   ghostModel(): THREE.Object3D | null {
@@ -280,8 +282,12 @@ export class Driving {
     m.root.traverse((o) => { const mesh = o as THREE.Mesh; if (mesh.isMesh) { mesh.material = GHOST; mesh.castShadow = mesh.receiveShadow = false; } });
     return m.root;
   }
-  teleport(x: number, z: number, yaw: number) {
+  teleport(x: number, z: number, yaw: number, fresh = false) {
     if (!this.car || this.step !== STEP.drive) return false;
+    if (fresh) {   // race restart: the car back to new, and the others told so (pose dm reset)
+      this.model?.repair(); this.glass = 0; this.broken = false; this.hot = true;
+      this.car.powerScale = 1; this.freshUntil = performance.now() + 5000;
+    }
     this.car.place(x, z, yaw, this.d.world);
     this.car.engine = 'on';
     // straight behind the car at the start, not swinging round from where it was
@@ -611,7 +617,7 @@ export class Driving {
     const [x, z] = car.centre();
     const moved: Moved = { x, y: car.y, z, yaw: car.yaw, broken: this.broken, hot: this.hot, glass: this.glass, dm: m.damageCode };
     fleet.leave(c.id, moved, m);
-    this.d.left?.({ id: c.id, x: +x.toFixed(2), y: +car.y.toFixed(2), z: +z.toFixed(2), yaw: +car.yaw.toFixed(4), g: this.glass || undefined, ...(m.damageCode ? { dm: m.damageCode } : {}) });
+    this.d.left?.({ id: c.id, x: +x.toFixed(2), y: +car.y.toFixed(2), z: +z.toFixed(2), yaw: +car.yaw.toFixed(4), g: this.glass || undefined, ...(m.damageCode ? { dm: m.damageCode } : performance.now() < this.freshUntil ? { dm: FRESH_DAMAGE_CODE } : {}) });
     // on foot where the body was (by the door), facing the car
     const st = this.standAt(m.spec), sg = this.way === 'l' ? 1 : -1, [sx, sz] = carToWorld(x, z, car.yaw, sg * st[0], st[2]);
     player.riding = false; player.frozen = this.d.dead();   // shot dead at the wheel: out, car parked, stay down
@@ -1075,7 +1081,7 @@ export class Driving {
       pi: +car.slopePitch.toFixed(3), ro: +(car.spec.bike ? -car.lean : car.slopeRoll).toFixed(3), st: this.step, t: +this.t.toFixed(2),
       w: +car.steer.toFixed(3), sw: +(THREE.MathUtils.clamp(car.steer / 0.6, -1, 1)).toFixed(2), v: +car.vx.toFixed(2), rpm: Math.round(car.rpm),
       l: (this.lights ? 1 : 0) | (car.braking ? 2 : 0) | (car.reversing && car.engine === 'on' ? 4 : 0) | (this.hazardT > 0 ? 8 : 0), br: this.glass,
-      sd: this.way === 'r' ? 1 : 0, sg: +this.gap.toFixed(2), ...(this.model.damageCode ? { dm: this.model.damageCode } : {}),
+      sd: this.way === 'r' ? 1 : 0, sg: +this.gap.toFixed(2), ...(this.model.damageCode ? { dm: this.model.damageCode } : performance.now() < this.freshUntil ? { dm: FRESH_DAMAGE_CODE } : {}),
     };
   }
 

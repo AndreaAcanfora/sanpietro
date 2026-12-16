@@ -1175,7 +1175,7 @@ async function main() {
     },
     ghostModel: () => driving.ghostModel(),
     heightAt: (x, z) => terrain.heightAt(x, z),
-    restartCar: (x, z, yaw) => driving.teleport(x, z, yaw),
+    restartCar: (x, z, yaw, fresh) => driving.teleport(x, z, yaw, fresh),
     startCar: (x, z, yaw, kind) => driving.raceStart(x, z, yaw, kind),
     preloadCar: (kind) => fleet.preload(kind),
     navTo: (x, z, name) => { nav?.setAutopilotBlocked(true); void nav?.setDestination(x, z, name); },

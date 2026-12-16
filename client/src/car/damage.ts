@@ -42,6 +42,7 @@ export const CRASH_MIN = 3.5;
 /** the blast reaches this far (m); inside the car it kills outright (blastDamage) */
 export const BLAST_RADIUS = 12;
 
+export const FRESH_DAMAGE_CODE = 100;   // encodeDamage(freshDamage()): explicit reset on the wire (race restart)
 export const freshDamage = (): CarDamage => ({
   hp: 100, zones: { front: 0, rear: 0, left: 0, right: 0, roof: 0 }, stage: 0, fireLeft: 0,
 });

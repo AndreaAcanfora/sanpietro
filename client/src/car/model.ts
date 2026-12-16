@@ -94,7 +94,7 @@ export class CarModel {
   private paintColour = new THREE.Color(0xffffff);
   /** the car's damage (damage.ts): bent zones, smoke, fire, the burnt wreck */
   damage: CarDamage = freshDamage();
-  private bent: { mesh: THREE.Mesh; orig: Float32Array; toCar: THREE.Matrix4; fromCar: THREE.Matrix4 }[] = [];
+  private bent: { mesh: THREE.Mesh; orig: Float32Array; toCar: THREE.Matrix4; fromCar: THREE.Matrix4; colour?: THREE.Color }[] = [];
   private seenDamage = false;
   /** when the body was last bent, and whether a hit since waits for it (hurt) */
   private bentAt = -Infinity;
@@ -155,6 +155,11 @@ export class CarModel {
     if (boom) this.fireFx().burst(this.spec);
     return boom ? 'explode' : 'none';
   }
+  /** back to new (race restart): health, body, paint, glass, smoke and fire all reset */
+  repair() {
+    this.damage = freshDamage(); this.seenDamage = false; this.bendDue = false;
+    this.refreshDamage(); this.smashed = 0; this.fx?.clear();
+  }
   /** time passes on the damage: smoke and flames rise, a burning car explodes when its
    * fire is done ('explode' returned once, the burst already drawn) */
   tickDamage(dt: number): 'explode' | 'none' {
@@ -182,7 +187,16 @@ export class CarModel {
       this.paint.roughness = burnt ? 0.95 : 0.42 + 0.38 * bent;   // crumpled paint is dull, not a mirror
       this.paint.clearcoat = burnt ? 0 : 0.7 - 0.55 * bent;
     }
-    if (!isDamaged(d)) return;
+    if (!isDamaged(d)) {   // repaired (race restart): straighten the body and un-blacken it
+      for (const b of this.bent) {
+        const pos = b.mesh.geometry.getAttribute('position'), v = new THREE.Vector3();
+        for (let i = 0; i < pos.count; i++) { v.set(b.orig[i*3], b.orig[i*3+1], b.orig[i*3+2]).applyMatrix4(b.fromCar); pos.setXYZ(i, v.x, v.y, v.z); }
+        pos.needsUpdate = true; b.mesh.geometry.computeVertexNormals(); b.mesh.geometry.computeBoundingSphere();
+        const m = b.mesh.material as THREE.MeshStandardMaterial;
+        if (b.colour && m.color && m.name !== 'car_paint') m.color.copy(b.colour);
+      }
+      return;
+    }
     if (!this.bent.length) {
       this.root.updateMatrixWorld(true);
       const invInner = this.inner.matrixWorld.clone().invert();
@@ -194,7 +208,8 @@ export class CarModel {
         const pos = mesh.geometry.getAttribute('position');
         const orig = new Float32Array(pos.count * 3), v = new THREE.Vector3();
         for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(toCar); orig.set([v.x, v.y, v.z], i * 3); }
-        this.bent.push({ mesh, orig, toCar, fromCar: toCar.clone().invert() });
+        const mat = mesh.material as THREE.MeshStandardMaterial;
+        this.bent.push({ mesh, orig, toCar, fromCar: toCar.clone().invert(), colour: mat.color?.clone() });
       });
     }
     const v = new THREE.Vector3();
@@ -209,7 +224,7 @@ export class CarModel {
       b.mesh.geometry.computeVertexNormals();
       b.mesh.geometry.computeBoundingSphere();
       const m = b.mesh.material as THREE.MeshStandardMaterial;
-      if (burnt && m.color && m.name !== 'car_paint') m.color.multiplyScalar(0.25);
+      if (m.color && m.name !== 'car_paint' && b.colour) m.color.copy(b.colour).multiplyScalar(burnt ? 0.25 : 1);
     }
     if (burnt) this.smashed = 63;                       // a wreck's glass is all gone or holed
   }
@@ -217,6 +232,7 @@ export class CarModel {
    * door); the others keep their glass with a bullet-hole mark. A mask learnt from the network (a
    * left car, another player's pose) has no landing point, so its marks sit mid-pane. */
   set smashed(mask: number) {
+    if (mask === 0 && this.glassMask !== 0) { for (const d of this.decals) d.removeFromParent(); this.decals = []; this.cracks.clear(); }
     this.glassMask = mask;
     if (this.glass.l) this.glass.l.visible = !(mask & 1);
     if (this.glass.r) this.glass.r.visible = !(mask & 2);
@@ -424,6 +440,7 @@ class CarFireFx {
       (p.s.material as THREE.SpriteMaterial).opacity = p.alpha * Math.max(0, p.life / p.span) ** 0.6;
     }
   }
+  clear() { this.flash = 0; this.busy = false; for (const p of this.pool) { p.life = 0; p.s.visible = false; } }
   dispose() {
     for (const p of this.pool) { (p.s.material as THREE.SpriteMaterial).dispose(); p.s.removeFromParent(); }
   }
@@ -558,6 +575,7 @@ export class BikeModel {
   setDamage(_code: number | CarDamage | undefined): 'explode' | 'none' { return 'none'; }
   tickDamage(_dt: number): 'explode' | 'none' { return 'none'; }
   burstVisual() { /* no explosion */ }
+  repair() { /* nothing to repair */ }
   /** cars only (a broken window) */
   set smashed(_mask: number) { /* no glass */ }
   glassMask = 0;
