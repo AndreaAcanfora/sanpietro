@@ -346,60 +346,143 @@ export function rotondaMesh(): THREE.Group {
 
 /**
  * The bridge where Viale Osservatorio Astronomico crosses the mouth of the
- * channel (owner's StreetView screenshots 2026-12-14): asphalt with white
- * edge lines, stone sidewalks, metal railings both sides, big concrete
- * abutment blocks, stone retaining walls, and boats passing underneath
- * between the channel and the port. OSM way 136507037 (bridge=yes) runs
- * (3520,-154) to (3508,-165); the road continues south-west to the roundabout
- * and north-east towards the harbour, so the deck is built as one continuous
- * ramped strip: up from the roundabout arm, flat over the water with 1.55 m
- * of clearance underneath for small boats, and down the far approach. No
- * collider crosses the underpass: the railing segments hang with their bottom
- * at deck level, so a swimmer (or a boat) passes under the span.
+ * channel (owner's StreetView screenshots 2026-12-14, issue #343): asphalt
+ * with white edge lines, stone sidewalks, metal railings both sides, big
+ * concrete abutment blocks, stone retaining walls, and boats passing
+ * underneath between the channel and the port. OSM way 136507037
+ * (bridge=yes) runs (3520,-154) to (3508,-165); the road centreline
+ * (OpenStreetMap, ODbL) comes from the roundabout at (3490.5,-180.4), bends
+ * at (3521.6,-151.3) towards the harbour and continues to (3542.3,-126).
+ * The deck used to be one straight strip to (3538,-139), so it arrived
+ * metres east of the road it should join, and its approach plane ended
+ * where the terrain jumps from 1.12 to 1.82 in two metres: the kink and
+ * the bump the owner reported. The deck is now a curve through the OSM
+ * centreline nodes, sampled every ~2 m: up from the roundabout arm with a
+ * smoothstep (no slope break at either end), flat over the water with
+ * 1.55 m of clearance underneath for small boats, then a gentle smoothstep
+ * down to a level stretch at 1.58 m that runs past the old bump and tapers
+ * into the road height, so after the bridge the road is flat. Approach
+ * planes follow the same curve and flatten the terrain under the deck
+ * everywhere except the span itself. No collider crosses the underpass:
+ * the railing segments hang with their bottom at deck level, so a swimmer
+ * (or a boat) passes under the span.
  */
 export const PONTE = {
-  // deck axis, south-west (roundabout) to north-east (harbour)
+  // deck axis, roundabout (north-west) to harbour (south-east), on the road
   a: [3490.5, -180.4] as Pt,
-  p1: [3502, -170] as Pt,     // start of the flat span over the water
-  p2: [3526, -149] as Pt,     // end of the span
-  b: [3538, -139] as Pt,
+  p1: [3501.8, -169.9] as Pt,   // start of the flat span over the water
+  p2: [3524.2, -148.1] as Pt,   // end of the span, just past the bend
+  b: [3552.7, -113.3] as Pt,    // end of the level approach, back on the road
   width: 11,                  // 7 m road + two 2 m stone sidewalks
   deckY: 1.9,                 // flat span height over the water (y = 0)
+  flatY: 1.58,                // level road height after the bridge
   clearance: 1.55,            // underside of the span beams, boats pass under
   gateFrame: 8,               // canal frame where the cycle path starts, behind its gate
 };
 
-const ponteDir = ((): Pt => {
-  const dx = PONTE.b[0] - PONTE.a[0], dz = PONTE.b[1] - PONTE.a[1], l = Math.hypot(dx, dz);
-  return [dx / l, dz / l];
-})();
-
-const PONTE_SEGS: { from: Pt; to: Pt; ya: number; yb: number }[] = [
-  { from: PONTE.a, to: PONTE.p1, ya: ROTONDA.y, yb: PONTE.deckY },
-  { from: PONTE.p1, to: PONTE.p2, ya: PONTE.deckY, yb: PONTE.deckY },
-  { from: PONTE.p2, to: PONTE.b, ya: PONTE.deckY, yb: 1.1 },
+/** OSM centreline nodes the deck axis curves through (issue #343) */
+const PONTE_AXIS_PTS: Pt[] = [
+  PONTE.a, [3506.1, -165.9], [3521.6, -151.3], [3542.3, -126], PONTE.b,
 ];
 
-function ponteQuad(from: Pt, to: Pt, o0: number, o1: number): Pt[] {
-  const n: Pt = [-ponteDir[1], ponteDir[0]];
-  const p = (c: Pt, o: number): Pt => [c[0] + n[0] * o, c[1] + n[1] * o];
-  return [p(from, o0), p(from, o1), p(to, o1), p(to, o0)];
+// arc-length stations of the height profile, metres along the curve
+const PONTE_RISE = 16;        // smoothstep up from the roundabout deck
+const PONTE_SPAN_END = 46;    // flat span ends, descent begins
+const PONTE_FLAT_FROM = 70;   // level stretch after the bridge begins
+const PONTE_FLAT_TO = 82;     // ... and tapers into the road after this
+const PONTE_RAIL_TO = 70;     // railings run over the bridge and its descent
+
+const smoothstep = (t: number): number => {
+  const u = Math.min(1, Math.max(0, t));
+  return u * u * (3 - 2 * u);
+};
+
+/** deck height at arc length s: smoothstep ramps, flat span, flat road after */
+export function ponteY(s: number): number {
+  if (s < PONTE_RISE) return ROTONDA.y + (PONTE.deckY - ROTONDA.y) * smoothstep(s / PONTE_RISE);
+  if (s < PONTE_SPAN_END) return PONTE.deckY;
+  if (s < PONTE_FLAT_FROM)
+    return PONTE.deckY + (PONTE.flatY - PONTE.deckY) *
+      smoothstep((s - PONTE_SPAN_END) / (PONTE_FLAT_FROM - PONTE_SPAN_END));
+  if (s < PONTE_FLAT_TO) return PONTE.flatY;
+  return PONTE.flatY + (1.5 - PONTE.flatY) * smoothstep((s - PONTE_FLAT_TO) / 12);
 }
 
-/** drivable/walkable bridge deck: ramp up, flat span, ramp down; no ceiling over the boats */
+export interface PonteSample { p: Pt; s: number; y: number; dir: Pt; n: Pt }
+
+/**
+ * The curved deck axis: a Catmull-Rom spline through the OSM centreline
+ * nodes, resampled every ~2 m with arc length, height, tangent and normal.
+ * Tangent direction changes a few degrees per sample, never a kink.
+ */
+export const PONTE_AXIS: PonteSample[] = (() => {
+  const pts = PONTE_AXIS_PTS;
+  const raw: Pt[] = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1];
+    const p3 = pts[Math.min(pts.length - 1, i + 2)];
+    const n = Math.max(4, Math.round(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / 2));
+    for (let k = i === 0 ? 0 : 1; k <= n; k++) {
+      const t = k / n, t2 = t * t, t3 = t2 * t;
+      const cr = (a: number, b: number, c: number, d: number): number =>
+        0.5 * ((2 * b) + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
+      raw.push([cr(p0[0], p1[0], p2[0], p3[0]), cr(p0[1], p1[1], p2[1], p3[1])]);
+    }
+  }
+  const out: PonteSample[] = [];
+  let s = 0;
+  for (let i = 0; i < raw.length; i++) {
+    if (i > 0) s += Math.hypot(raw[i][0] - raw[i - 1][0], raw[i][1] - raw[i - 1][1]);
+    const a = raw[Math.max(0, i - 1)], b = raw[Math.min(raw.length - 1, i + 1)];
+    const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1;
+    const dir: Pt = [dx / l, dz / l];
+    out.push({ p: raw[i], s, y: ponteY(s), dir, n: [-dir[1], dir[0]] });
+  }
+  return out;
+})();
+
+interface PonteSeg { from: PonteSample; to: PonteSample }
+const PONTE_SEGS: PonteSeg[] = PONTE_AXIS.slice(0, -1)
+  .map((from, i) => ({ from, to: PONTE_AXIS[i + 1] }));
+
+/** quad of one curve segment between lateral offsets o0..o1, normals per end */
+function ponteQuad(seg: PonteSeg, o0: number, o1: number): Pt[] {
+  const p = (sm: PonteSample, o: number): Pt => [sm.p[0] + sm.n[0] * o, sm.p[1] + sm.n[1] * o];
+  return [p(seg.from, o0), p(seg.from, o1), p(seg.to, o1), p(seg.to, o0)];
+}
+
+function pontePoint(sm: PonteSample, o: number): Pt {
+  return [sm.p[0] + sm.n[0] * o, sm.p[1] + sm.n[1] * o];
+}
+
+/** sample nearest arc length s (abutments, span ends) */
+function ponteAt(s: number): PonteSample {
+  let best = PONTE_AXIS[0];
+  for (const sm of PONTE_AXIS) if (Math.abs(sm.s - s) < Math.abs(best.s - s)) best = sm;
+  return best;
+}
+
+/** drivable/walkable curved deck, one surface per ~2 m of curve */
 export function ponteDecks(): Surface[] {
-  return PONTE_SEGS.map((s) => ({
-    ring: ponteQuad(s.from, s.to, -PONTE.width / 2, PONTE.width / 2),
-    a: s.from, b: s.to, ya: s.ya, yb: s.yb, ceiling: false,
+  return PONTE_SEGS.map((seg) => ({
+    ring: ponteQuad(seg, -PONTE.width / 2, PONTE.width / 2),
+    a: seg.from.p, b: seg.to.p, ya: seg.from.y, yb: seg.to.y, ceiling: false,
   }));
 }
 
-/** approach planes only: the span itself must not become ground over the water */
+/**
+ * Approach planes along the curve, so the terrain under the deck takes the
+ * deck profile (this is what removes the 1.12 -> 1.82 bump after the old
+ * straight approach). The span itself gets no plane: it must not become
+ * ground over the water.
+ */
 export function pontePlanes(): RampPlane[] {
-  return [PONTE_SEGS[0], PONTE_SEGS[2]].map((s) => ({
-    ring: ponteQuad(s.from, s.to, -PONTE.width / 2 - 0.6, PONTE.width / 2 + 0.6),
-    a: s.from, b: s.to, ya: s.ya, yb: s.yb,
-  }));
+  return PONTE_SEGS
+    .filter((seg) => seg.to.s <= PONTE_RISE + 1 || seg.from.s >= PONTE_SPAN_END - 1)
+    .map((seg) => ({
+      ring: ponteQuad(seg, -PONTE.width / 2 - 0.6, PONTE.width / 2 + 0.6),
+      a: seg.from.p, b: seg.to.p, ya: seg.from.y, yb: seg.to.y,
+    }));
 }
 
 /** gate centre on the wooden fence line where the cycle path starts */
@@ -409,17 +492,25 @@ export function cancelloCentre(): Pt {
 
 export function ponteColliders(): Segment[] {
   const out: Segment[] = [];
-  // railings both sides: bottom at deck level, so the underpass stays open
-  for (const s of PONTE_SEGS) for (const o of [-PONTE.width / 2 + 0.2, PONTE.width / 2 - 0.2]) {
-    const [x0, z0] = ponteQuad(s.from, s.from, o, o)[0];
-    const [x1, z1] = ponteQuad(s.to, s.to, o, o)[0];
-    out.push({ x0, z0, x1, z1, top: Math.max(s.ya, s.yb) + 1.05, bottom: Math.min(s.ya, s.yb) - 0.3 });
+  // railings both sides along the curve, over the bridge and its descent:
+  // bottom at deck level, so the underpass stays open for boats and swimmers
+  for (const seg of PONTE_SEGS) {
+    if (seg.from.s >= PONTE_RAIL_TO) continue;
+    for (const o of [-PONTE.width / 2 + 0.2, PONTE.width / 2 - 0.2]) {
+      const [x0, z0] = pontePoint(seg.from, o);
+      const [x1, z1] = pontePoint(seg.to, o);
+      out.push({
+        x0, z0, x1, z1,
+        top: Math.max(seg.from.y, seg.to.y) + 1.05,
+        bottom: Math.min(seg.from.y, seg.to.y) - 0.3,
+      });
+    }
   }
-  // concrete abutment blocks at the four span corners
-  for (const c of abutmentCentres()) {
+  // concrete abutment blocks at the four span corners, turned with the curve
+  for (const { c, dir } of abutments()) {
     const hw = 1.7, hd = 1.3;
     const corners: Pt[] = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]]
-      .map(([u, v]) => [c[0] + ponteDir[0] * u - ponteDir[1] * v, c[1] + ponteDir[1] * u + ponteDir[0] * v]);
+      .map(([u, v]) => [c[0] + dir[0] * u - dir[1] * v, c[1] + dir[1] * u + dir[0] * v]);
     for (let i = 0; i < 4; i++) {
       const [x0, z0] = corners[i], [x1, z1] = corners[(i + 1) % 4];
       out.push({ x0, z0, x1, z1, top: 2.7 });
@@ -434,11 +525,12 @@ export function ponteColliders(): Segment[] {
   return out;
 }
 
-function abutmentCentres(): Pt[] {
-  const out: Pt[] = [];
-  for (const c of [PONTE.p1, PONTE.p2]) for (const o of [-PONTE.width / 2 - 1.4, PONTE.width / 2 + 1.4]) {
-    out.push([c[0] - ponteDir[1] * o, c[1] + ponteDir[0] * o]);
-  }
+/** abutment block centres at the span ends, with the curve tangent there */
+function abutments(): { c: Pt; dir: Pt }[] {
+  const out: { c: Pt; dir: Pt }[] = [];
+  for (const sm of [ponteAt(PONTE_RISE), ponteAt(PONTE_SPAN_END)])
+    for (const o of [-PONTE.width / 2 - 1.4, PONTE.width / 2 + 1.4])
+      out.push({ c: pontePoint(sm, o), dir: sm.dir });
   return out;
 }
 
@@ -473,16 +565,20 @@ export function ponteMesh(): THREE.Group {
   const group = new THREE.Group();
   group.name = 'ponte-canale';
   const paving: THREE.BufferGeometry[] = [];
-  for (const s of PONTE_SEGS) {
+  for (const seg of PONTE_SEGS) {
     const strip = (o0: number, o1: number, k: number, color: [number, number, number], lift = 0.01) => {
-      const q = ponteQuad(s.from, s.to, o0, o1);
-      paving.push(quadY([[q[0], s.ya + lift], [q[1], s.ya + lift], [q[2], s.yb + lift], [q[3], s.yb + lift]], k, color));
+      const q = ponteQuad(seg, o0, o1);
+      paving.push(quadY([[q[0], seg.from.y + lift], [q[1], seg.from.y + lift],
+                         [q[2], seg.to.y + lift], [q[3], seg.to.y + lift]], k, color));
     };
     strip(-3.5, 3.5, 0.59, [0.47, 0.47, 0.46]);                       // asphalt road
     strip(-3.45, -3.25, 0.55, [0.85, 0.85, 0.82], 0.03);              // white edge lines
     strip(3.25, 3.45, 0.55, [0.85, 0.85, 0.82], 0.03);
     strip(-PONTE.width / 2, -3.5, 66 / 255, [0.561, 0.545, 0.525]);   // stone sidewalks
     strip(3.5, PONTE.width / 2, 66 / 255, [0.561, 0.545, 0.525]);
+    // dashed centre line after the span, following the curve onto the road
+    if (seg.from.s >= PONTE_SPAN_END && Math.floor(seg.from.s / 6) % 2 === 0)
+      strip(-0.09, 0.09, 0.55, [0.85, 0.85, 0.82], 0.03);
   }
   const deck = new THREE.Mesh(mergeGeometries(paving), pavingMaterial());
   deck.receiveShadow = true;
@@ -490,13 +586,17 @@ export function ponteMesh(): THREE.Group {
 
   const concrete = new THREE.MeshStandardMaterial({ color: 0x9a8f7d, roughness: 0.95 });
   const stone = new THREE.MeshStandardMaterial({ color: 0x8d8474, roughness: 1 });
-  const yaw = -Math.atan2(ponteDir[1], ponteDir[0]);
-  // span beams under the deck, underside at the boat clearance
-  const mid: Pt = [(PONTE.p1[0] + PONTE.p2[0]) / 2, (PONTE.p1[1] + PONTE.p2[1]) / 2];
-  const spanLen = Math.hypot(PONTE.p2[0] - PONTE.p1[0], PONTE.p2[1] - PONTE.p1[1]);
-  group.add(boxAt(mid, PONTE.clearance, PONTE.deckY, spanLen, PONTE.width - 1.6, yaw, concrete));
-  // big concrete abutment blocks, as in the photos
-  for (const c of abutmentCentres()) group.add(boxAt(c, 0.4, 2.7, 3.4, 2.6, yaw, concrete));
+  // span beams under the curved deck, underside at the boat clearance
+  for (const seg of PONTE_SEGS) {
+    if (seg.from.s < PONTE_RISE - 1 || seg.to.s > PONTE_SPAN_END + 1) continue;
+    const mid: Pt = [(seg.from.p[0] + seg.to.p[0]) / 2, (seg.from.p[1] + seg.to.p[1]) / 2];
+    const len = Math.hypot(seg.to.p[0] - seg.from.p[0], seg.to.p[1] - seg.from.p[1]) + 0.15;
+    const yaw = -Math.atan2(seg.from.dir[1], seg.from.dir[0]);
+    group.add(boxAt(mid, PONTE.clearance, PONTE.deckY, len, PONTE.width - 1.6, yaw, concrete));
+  }
+  // big concrete abutment blocks, as in the photos, turned with the curve
+  for (const { c, dir } of abutments())
+    group.add(boxAt(c, 0.4, 2.7, 3.4, 2.6, -Math.atan2(dir[1], dir[0]), concrete));
   // stone retaining walls along the canal mouth under the span
   const canalYaw = -Math.atan2(-0.7, -0.71);
   group.add(boxAt([3505, -167], -0.5, 1.7, 17, 0.9, canalYaw, stone));
@@ -514,16 +614,13 @@ export function ponteMesh(): THREE.Group {
     g.applyMatrix4(m);
     rails.push(g);
   };
-  for (const s of PONTE_SEGS) for (const o of [-PONTE.width / 2 + 0.2, PONTE.width / 2 - 0.2]) {
-    const a = ponteQuad(s.from, s.from, o, o)[0], b = ponteQuad(s.to, s.to, o, o)[0];
-    beam(a, s.ya + 1.05, b, s.yb + 1.05, 0.07);
-    beam(a, s.ya + 0.55, b, s.yb + 0.55, 0.05);
-    const n = Math.max(2, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2.2));
-    for (let i = 0; i <= n; i++) {
-      const t = i / n;
-      const x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t;
-      const y = s.ya + (s.yb - s.ya) * t;
-      beam([x, z], y, [x, z], y + 1.05, 0.06);
+  for (const seg of PONTE_SEGS) {
+    if (seg.from.s >= PONTE_RAIL_TO) continue;
+    for (const o of [-PONTE.width / 2 + 0.2, PONTE.width / 2 - 0.2]) {
+      const a = pontePoint(seg.from, o), b = pontePoint(seg.to, o);
+      beam(a, seg.from.y + 1.05, b, seg.to.y + 1.05, 0.07);
+      beam(a, seg.from.y + 0.55, b, seg.to.y + 0.55, 0.05);
+      beam(a, seg.from.y, a, seg.from.y + 1.05, 0.06);   // post at each sample
     }
   }
   const railMesh = new THREE.Mesh(mergeGeometries(rails.map((g) => g.toNonIndexed())), railMat);
