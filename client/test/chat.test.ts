@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Chat, bubbleLines, bubbleScale, bubbleSeconds, HISTORY_MAX } from '../src/chat';
+import { CHAT_MAX, cleanChatText } from '../src/chattext';
 
 // Chat builds its elements in the page: a page with just enough of it
 class FakeEl {
@@ -232,5 +233,26 @@ describe('the speech bubble text', () => {
     expect(bubbleSeconds('ciao')).toBe(6);
     expect(bubbleSeconds('x'.repeat(60))).toBeGreaterThan(8);
     expect(bubbleSeconds('x'.repeat(200))).toBe(11);
+  });
+});
+
+describe('the 1000-character chat limit', () => {
+  it('the field allows 1000 characters', () => {
+    new Chat(false);
+    expect(inputOf().maxLength).toBe(1000);
+    expect(CHAT_MAX).toBe(1000);
+  });
+  it('cleanChatText (the server clip) keeps 1000 and cuts 1001', () => {
+    expect(cleanChatText('x'.repeat(1000))).toHaveLength(1000);
+    expect(cleanChatText('x'.repeat(1001))).toHaveLength(1000);
+    expect(cleanChatText('  ciao  ')).toBe('ciao');
+    expect(cleanChatText(42)).toBe('');
+    expect(cleanChatText(undefined)).toBe('');
+  });
+  it('a 1000-character message bubbles as at most 4 lines with an ellipsis', () => {
+    const measure = (s: string) => s.length * 10;
+    const lines = bubbleLines('parola '.repeat(150).trim(), 400, measure);
+    expect(lines.length).toBeLessThanOrEqual(4);
+    expect(lines[lines.length - 1].endsWith('…')).toBe(true);
   });
 });

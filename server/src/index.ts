@@ -122,6 +122,7 @@ import { cleanCar, cleanLeft, type CarPose, type LeftCar } from '../../client/sr
 import { blastDamage, cleanDamage, encodeDamage, mergeDamage } from '../../client/src/car/damage';
 import { applyRunOver, cleanRunOver } from '../../client/src/runover';
 import { cleanNpcSamples } from '../../client/src/npclog';
+import { CHAT_MAX, cleanChatText } from '../../client/src/chattext';
 import { boardRefusal, SeatBook, type RidePose } from '../../client/src/car/seats';
 import { decodePose, encodePose, POSE, type WirePose } from '../../client/src/posewire';
 import { cleanBoat, type LeftBoat } from '../../client/src/boatsave';
@@ -432,7 +433,7 @@ export class Island extends DurableObject<Env> {
       const ip = await ipHash(req, this.env.IP_SALT ?? 'sanpietro');
       if (!take(this.ipMuse, ip, 3600000, 30, Date.now())) return reply({ error: 'rate' }, 429);
       const r = await body(req) as Record<string, unknown> | null;
-      const text = clip(r?.text, 200);
+      const text = clip(r?.text, CHAT_MAX + 40);
       if (!text) return reply({ error: 'text' }, 400);
       this.ctx.storage.sql.exec('INSERT INTO muse_inbox (ts, ip, name, text, x, z) VALUES (?, ?, ?, ?, ?, ?)',
         Date.now(), ip, clip(r?.name, 40), text, fin(r?.x, 30000) ? r.x : null, fin(r?.z, 30000) ? r.z : null);
@@ -479,7 +480,7 @@ export class Island extends DurableObject<Env> {
       }
       if ((url.pathname === '/admin/muse-reply' || url.pathname === '/admin/muse-command') && req.method === 'POST') {
         const r = await body(req) as Record<string, unknown> | null;
-        const text = clip(r?.text, 200);
+        const text = cleanChatText(r?.text);
         const npcRaw = typeof r?.npc === 'string' ? r.npc.toLowerCase() : 'lisanna';
         const npc = ['lisanna', 'valeria', 'elena', 'sara'].includes(npcRaw) ? npcRaw : 'lisanna';
         if (!text && typeof r?.cmd !== 'string' && typeof r?.place !== 'string') return reply({ error: 'text' }, 400);
@@ -903,7 +904,7 @@ export class Island extends DurableObject<Env> {
       return;
     }
     if (msg.t === 'chat') {
-      const text = clip((msg as { text?: string }).text, 200);
+      const text = cleanChatText((msg as { text?: string }).text);
       const now = Date.now();
       att.chat = att.chat.filter((t) => now - t < 10000);
       if (!text || !att.joined) return;

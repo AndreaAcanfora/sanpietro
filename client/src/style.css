@@ -111,7 +111,8 @@ body.touch #editor-inventory .inv-tile img { width: 60px; height: 60px; }
 body.touch #chars img { width: 44px; height: 66px; }
 #chat { position: fixed; left: calc(14px + env(safe-area-inset-left)); bottom: 230px; width: min(360px, 40vw); font: 13px/1.45 system-ui; pointer-events: none; z-index: 4; }
 body.touch #chat { bottom: 150px; width: min(300px, 38vw); font-size: 12px; }
-#chat div { margin-top: 3px; padding: 3px 8px; border-radius: 6px; background: rgba(10,25,40,.55); text-shadow: 0 1px 2px #000; transition: opacity 1.5s; overflow-wrap: anywhere; }
+/* a long message (up to 1000 chars) must not wall off the corner: six lines here, the whole text in the history panel */
+#chat div { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; margin-top: 3px; padding: 3px 8px; border-radius: 6px; background: rgba(10,25,40,.55); text-shadow: 0 1px 2px #000; transition: opacity 1.5s; overflow-wrap: anywhere; }
 #chat div.sys { color: #f0c27a; }
 #chat div.old { opacity: 0; }
 /* the open chat: the history of the session above the field (chat.ts), the corner lines step aside */
