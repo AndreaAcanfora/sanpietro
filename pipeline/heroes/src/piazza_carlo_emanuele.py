@@ -17,7 +17,9 @@ SRC = [{"photo": "survey:photos by the repository owner, Piazza Carlo Emanuele I
                 "kerb strip and granite cubes ran straight across it, so there was no road entrance; a 5.8 m "
                 "asphalt opening on the OSM centreline, flared at the carriageway, with a zebra crossing over it; "
                 "the two ficus south of the mouth on one gravel bed, 2 m further south, and the opening "
-                "asphalt flush with the carriageway (owner screenshot, 2026-12-16)"},
+                "asphalt flush with the carriageway (owner screenshot, 2026-12-16); the road surface "
+                "is asphalt wall to wall between the two palazzi, ~9.3 m between their real corners, "
+                "not symmetric about the centreline (owner screenshots, 2026-12-17)"},
        {"photo": "survey:screenshots by the repository owner, 2026-12-16 (issue #357)",
         "note": "Molo Tagliafico from above and along its north (left) edge: two-lane road with stripes "
                 "round the ticket buildings, yellow kerbs 1 m further towards the water, narrower "
@@ -129,19 +131,27 @@ def square_without_street():
 XX_A, XX_B = (3393.0, -579.9), (3407.7, -576.3)     # OSM centreline nodes of the mouth
 _xxl = math.hypot(XX_B[0] - XX_A[0], XX_B[1] - XX_A[1])
 XX_U = ((XX_B[0] - XX_A[0]) / _xxl, (XX_B[1] - XX_A[1]) / _xxl)   # east, out of the street
-XX_W = 4.0                                          # half the opening: 8 m, wall to wall between the fronts (owner, 2026-12-16)
+XX_W = 4.0                                          # half the opening at the kerb line
+# The two palazzi are not symmetric about the OSM centreline (owner, 2026-12-17, "in modo preciso"):
+# measured between their real corners the mouth is ~9.3 m, the north front 3.6 m north of the
+# centreline and the red palazzo's front 5.7 m south of it. The old symmetric 8 m ran over the
+# north palazzo and stopped ~1.7 m short of the red one. d in xx_point is south-positive.
+XX_D_NORTH, XX_D_SOUTH = -3.6, 5.7
 
 
 def xx_point(t, d):
-    """t m east of XX_A along the centreline, d m to its left (north)"""
+    """t m east of XX_A along the centreline, d m south of it"""
     return (round(XX_A[0] + XX_U[0] * t - XX_U[1] * d, 2), round(XX_A[1] + XX_U[1] * t + XX_U[0] * d, 2))
 
 
 def xx_mouth():
     """the opening: straight through the pavement, flared at the carriageway (t 11 is the kerb line)"""
     from shapely.geometry import Polygon
-    return Polygon([xx_point(-9, XX_W), xx_point(11, XX_W), xx_point(19, XX_W + 0.9),
-                    xx_point(19, -XX_W - 0.9), xx_point(11, -XX_W), xx_point(-9, -XX_W)])
+    # wall to wall between the palazzi in the street, tapering back to the kerb opening east of
+    # the crossing so it does not eat the ficus gravel bed south of the mouth
+    return Polygon([xx_point(-9, XX_D_NORTH), xx_point(11, XX_D_NORTH), xx_point(19, -XX_W - 0.9),
+                    xx_point(19, XX_W + 0.9), xx_point(11, XX_W), xx_point(2.5, XX_D_SOUTH),
+                    xx_point(-9, XX_D_SOUTH)])
 
 
 def _cut_xx_mouth(srfs):
@@ -216,13 +226,16 @@ surfaces.append({"material": "basalt", "color": "#4f4c4a", "polygon": [(road_e(z
 surfaces = _cut_xx_mouth(surfaces)
 # drawn right after the carriageway asphalt, at its height: appended at the end it sat ~12 cm above
 # the road (build_hero lifts each surface by its order), a raised step across the entrance (owner, 2026-12-16)
-_mouth_asphalt = {"material": "porphyry_setts", "color": "#9a8782",  # setts like the square/street it joins, no dark asphalt rectangle (owner, 2026-12-16)
+_mouth_asphalt = {"material": "asphalt", "color": "#77797a",  # asphalt, same material/colour as the carriageway it joins (owner, 2026-12-17: "deve essere in asfalto la strada")
                   "polygon": [(round(x, 2), round(z, 2)) for x, z in xx_mouth().exterior.coords[:-1]]}
 _carriageway = next(i for i, s_ in enumerate(surfaces) if s_["material"] == "asphalt")
 surfaces.insert(_carriageway + 1, _mouth_asphalt)
-for d in (XX_W - 0.22, -XX_W + 0.07):               # solid white edge lines (not the zebra pattern: it cuts dashes)
+for d0, d1 in ((XX_D_NORTH + 0.07, XX_D_NORTH + 0.07), (XX_D_SOUTH - 0.22, XX_W - 0.22)):
+    # solid white edge lines along the asphalt edges (not the zebra pattern: it cuts dashes);
+    # the south line follows the taper back to the kerb opening
     surfaces.append({"material": "granite_slabs", "color": "#e9e8e2",
-                     "polygon": [xx_point(-6, d), xx_point(11, d), xx_point(11, d + 0.15), xx_point(-6, d + 0.15)]})
+                     "polygon": [xx_point(-6, d0), xx_point(2.5, d0), xx_point(11, d1),
+                                 xx_point(11, d1 + 0.15), xx_point(2.5, d0 + 0.15), xx_point(-6, d0 + 0.15)]})
 # the crossing itself, forward into the street (west, past the ficus row and between the house
 # fronts), not east on the waterfront carriageway: "più avanti" from the square looking into Via
 # XX Settembre (owner, 2026-12-16; moved to the carriageway side first, wrong side). One band, the
@@ -230,7 +243,8 @@ for d in (XX_W - 0.22, -XX_W + 0.07):               # solid white edge lines (no
 # polygons at the old angle were cut diagonally by the pattern into diamonds, owner 2026-12-16.)
 surfaces.append({"material": "zebra", "color": "#e9e8e2",
                  "angle": round(math.degrees(math.atan2(-XX_U[0], -XX_U[1])), 1),
-                 "polygon": [xx_point(-0.5, -XX_W), xx_point(2.5, -XX_W), xx_point(2.5, XX_W), xx_point(-0.5, XX_W)]})
+                 "polygon": [xx_point(-0.5, XX_D_NORTH), xx_point(2.5, XX_D_NORTH),
+                             xx_point(2.5, XX_D_SOUTH), xx_point(-0.5, XX_D_SOUTH)]})
 # (the ferry boarding apron is in lungomare.py: streets.ferry_apron, from the owner's photos)
 # zebra crossings, measured on the orthophoto
 surfaces.append({"material": "zebra", "color": "#e9e8e2", "polygon": [(curb(-630.4), -630.4), (3427.0, -630.4), (3427.0, -624.6), (curb(-624.6), -624.6)]})
