@@ -140,7 +140,7 @@ async function main() {
   // the character picked is loaded at once (models are cached), before the island is ready; the one confirmed is
   // worn as soon as the player's character exists (`wear` below). Entra waits for the island and that model. It is
   // asked for once the fingerprints are in (a moment), so a returning player's copy comes from the worker's cache
-  startScreen.onPick = (id) => { void fingerprints.then(() => loadTemplate(modelOf(id))).catch(() => undefined); };
+  startScreen.onPick = (id) => { void fingerprints.then(() => loadTemplate(characterUrl(characterById(id).lite))).catch(() => undefined); };   // light first (#308), HD swaps in behind
   let wanted = startScreen.profile?.character ?? (params.has('nointro') ? characterById(null).id : undefined);
   if (wanted) startScreen.onPick(wanted);
   let wear = () => {};
@@ -251,10 +251,20 @@ async function main() {
   propCull.value = tierSpec(tier, coarse).detail;   // fewer far props on phones (instances.ts, hero.ts)
   if (params.has('speed')) { daynight.cycle = false; daynight.speed = Number(params.get('speed')); }
 
+  const wallMat = wallMaterial();
   await fingerprints;                      // the published files' fingerprints and the worker that keeps them (version.ts)
-  const world = await loadJSON<World>('world.json');
-  const places = await loadJSON<Place[]>('places.json');
-  const bindex = await loadJSON<BuildingIndex>('buildings.json');
+  // every index at once (#308): they used to queue one after another, and the
+  // hero/model indexes waited for the terrain before even being asked for
+  const heroes = new Heroes(wallMat, daynight.lamps);
+  const community = new Models(daynight.lamps);
+  const [world, places, bindex, details] = await Promise.all([
+    loadJSON<World>('world.json'),
+    loadJSON<Place[]>('places.json'),
+    loadJSON<BuildingIndex>('buildings.json'),
+    loadJSON<DetailsIndex>('details.json'),
+    heroes.init(),
+    community.init(),
+  ]);
 
   loading.step('Terreno, ortofoto e mare');
   const terrain = new Terrain(world, renderer);
@@ -273,8 +283,6 @@ async function main() {
   scene.add(buildings);
 
   loading.step('Muri a secco, alberi e barche');
-  const details = await loadJSON<DetailsIndex>('details.json');
-  const wallMat = wallMaterial();
   const walls = new Walls(details, wallMat);
   const trees = new Trees(details);
   // the ferry GB Conte at its berth by Piazza Carlo Emanuele III: decks and stairs to walk, its berth dredged, and
@@ -332,8 +340,6 @@ async function main() {
   });
   const gozzo = drivable.find((b) => b instanceof Gozzo)!;
   scene.add(walls.group, trees.group, boats.group);
-  const heroes = new Heroes(wallMat, daynight.lamps);
-  await heroes.init();
   scene.add(heroes.group);
   scene.add(propInstances.group);           // the detailed areas' library objects, drawn instanced (instances.ts)
   // the old low-poly LiDAR trees in front of Bar Napoleone duplicate the detailed ficus row: not drawn
@@ -356,8 +362,6 @@ async function main() {
   }
   for (const h of heroes.heroes) places.unshift({ name: h.name, x: h.x, z: h.z, y: 0, kind: 'piazza' });
   { const [x, , z] = ferry.spot('quay'); places.unshift({ name: 'Traghetto GB Conte', x, z, y: 0, kind: 'traghetto', yaw: ferry.at.yaw }); }
-  const community = new Models(daynight.lamps);
-  await community.init();
   // a model that replaces a generated building hides it in the client too, until a world release rebuilds
   // the buildings without it (the published world still has the old textured building under the model)
   buildingStream.hideBoxes = community.models.flatMap(modelHideBoxes);
@@ -485,7 +489,12 @@ async function main() {
   wear = () => {
     if (!wanted || wanted === wornId) return;
     const c = characterById(wornId = wanted);
-    const w: Promise<unknown> = wearing = character.load(modelOf(c.id)).then((ok) => (!ok && !lite ? character.load(characterUrl(c.lite)) : ok));
+    // #308: enter wearing the light character; the HD one (several MB on
+    // desktop) loads behind and swaps in when it arrives
+    const w: Promise<unknown> = wearing = character.load(characterUrl(c.lite)).then((ok) => {
+      if (ok && !lite) void character.load(modelOf(c.id));
+      return ok;
+    });
     worn = false;
     readyToEnter();
     void w.then(() => { if (w === wearing) { worn = true; readyToEnter(); } });
@@ -494,8 +503,35 @@ async function main() {
   // what is visible from the start point first; the rest streams in while playing (frame loop)
   loading.step('Edifici, piazze e personaggi intorno a te');
   const groundAt = () => player.pos.y - terrain.heightAt(player.pos.x, player.pos.z);
-  await Promise.all([buildingStream.update(player.pos.x, player.pos.z, groundAt()),
-    heroes.update(player.pos.x, player.pos.z, camera), community.update(player.pos.x, player.pos.z)]);
+  const viewOf = () => ({ x: -Math.sin(player.yaw), z: -Math.cos(player.yaw) });
+  // #308: enter with only the spawn's surroundings — its building chunk, the
+  // hero areas and models within a short walk. Everything else streams in
+  // behind the player through the queues (frame loop), nearest/in-view
+  // first; colliders for all of it are already registered from the indexes,
+  // so nothing invisible can be walked through while it arrives.
+  // ?near= already caps the radii for screenshots: then wait for all of it.
+  const nearOnly = near > 0;
+  await Promise.all([
+    buildingStream.update(player.pos.x, player.pos.z, groundAt(), viewOf(), nearOnly ? undefined : 750),
+    heroes.update(player.pos.x, player.pos.z, camera, nearOnly ? Heroes.LOAD : 170, viewOf()),
+    community.update(player.pos.x, player.pos.z, nearOnly ? Models.LOAD : 100, viewOf()),
+  ]);
+  // ask for the rest now; it arrives in the background while playing
+  if (!nearOnly) {
+    void buildingStream.update(player.pos.x, player.pos.z, groundAt(), viewOf());
+    void heroes.update(player.pos.x, player.pos.z, camera, Heroes.LOAD, viewOf());
+    void community.update(player.pos.x, player.pos.z, Models.LOAD, viewOf());
+  }
+  // discreet background-loading pill (#308): how much of the island around
+  // the player is still arriving; gone once the queues drain
+  const streamPill = document.createElement('div');
+  streamPill.id = 'stream-pill';
+  streamPill.hidden = true;
+  document.body.appendChild(streamPill);
+  const streamTotal = () => buildingStream.queue.done + buildingStream.queue.pending
+    + heroes.queue.done + heroes.queue.pending + community.queue.done + community.queue.pending;
+  const streamPending = () => buildingStream.queue.pending + heroes.queue.pending
+    + community.queue.pending + terrain.pending;
 
   // HUD, places menu
   const hud = $('hud');
@@ -2309,12 +2345,17 @@ async function main() {
     streamT += dt;
     if (streamT > 0.25) {
       streamT = 0;
-      terrain.update(player.pos.x, player.pos.z);
+      terrain.update(player.pos.x, player.pos.z, viewOf());
       walls.update(player.pos.x, player.pos.z);
       trees.update(player.pos);
-      buildingStream.update(player.pos.x, player.pos.z, player.pos.y - terrain.heightAt(player.pos.x, player.pos.z));
-      heroes.update(player.pos.x, player.pos.z, camera);
-      community.update(player.pos.x, player.pos.z);
+      buildingStream.update(player.pos.x, player.pos.z, player.pos.y - terrain.heightAt(player.pos.x, player.pos.z), viewOf());
+      heroes.update(player.pos.x, player.pos.z, camera, Heroes.LOAD, viewOf());
+      community.update(player.pos.x, player.pos.z, Models.LOAD, viewOf());
+      const pendAll = streamPending(), totAll = streamTotal();
+      if (entered && pendAll > 0 && totAll > 0) {
+        streamPill.hidden = false;
+        streamPill.textContent = `Carico il resto dell'isola… ${Math.min(99, Math.floor(100 * (totAll - pendAll) / totAll))}%`;
+      } else streamPill.hidden = true;
       ferryMesh.visible = Math.hypot(player.pos.x - ferry.at.x, player.pos.z - ferry.at.z) < 1800;
       // depth of the sea around the player (colour, foam, calm shallows): again when the terrain tiles change
       const pend = terrain.pending;

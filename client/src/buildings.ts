@@ -4,6 +4,7 @@ import { gltfLoader } from './gltf';
 import { BASE, fetchJSON, worldUrl, type BuildingIndex } from './world';
 import { relief, RELIEF_GLSL } from './relief';
 import { releaseGeometry } from './release';
+import { StreamQueue, streamScore } from './stream';
 
 /**
  * One shared material for every building. Windows, shutters and doors are drawn in the
@@ -309,38 +310,59 @@ export class Buildings {
     }).catch(() => { /* no outlines for this chunk */ });
   }
 
-  update(x: number, z: number, height = 0): Promise<unknown> {
-    const C = this.index.chunk, R = Buildings.RADIUS + 3 * Math.max(height, 0);
+  /** chunks arrive through the streaming queue (#308): nearest/in-view first, two at a time */
+  readonly queue = new StreamQueue<THREE.Object3D>(2, 1, 4);
+
+  /**
+   * Stream the chunks around (x, z). `reach` caps the chunk-centre distance
+   * asked for (the start asks only for the spawn's own chunk and its near
+   * neighbours, so the game opens at once; the frame loop asks for the full
+   * radius and the rest arrives in the background). Resolves when the chunks
+   * within `reach` are in — the queue may still be fetching farther ones.
+   */
+  update(x: number, z: number, height = 0, view?: { x: number; z: number }, reach?: number): Promise<unknown> {
+    const C = this.index.chunk, R = Math.min(reach ?? Infinity, Buildings.RADIUS + 3 * Math.max(height, 0));
+    const tasks = [];
     const waits: Promise<unknown>[] = [];
     for (const c of this.index.chunks) {
       const key = `${c.x}_${c.y}`;
-      const d = Math.hypot((c.x + 0.5) * C - x, -(c.y + 0.5) * C - z);
+      const dx = (c.x + 0.5) * C - x, dz = -(c.y + 0.5) * C - z;
+      const d = Math.hypot(dx, dz);
       const have = this.chunks.get(key);
-      if (d < R && !have) {
-        this.chunks.set(key, 'loading');
-        waits.push(this.loader.loadAsync(`${BASE}buildings/${key}.glb`).then((gltf) => {
-          gltf.scene.traverse((o) => {
-            const m = o as THREE.Mesh;
-            if (m.isMesh) {
-              m.material = this.mat; m.castShadow = true; m.receiveShadow = true;
-              if (this.hideBoxes.length) hideTriangles(m.geometry, c.x * C, -c.y * C, this.hideBoxes);
-            }
-          });
-          gltf.scene.position.set(c.x * C, 0, -c.y * C);
-          gltf.scene.traverse((o) => { o.matrixAutoUpdate = false; o.updateMatrix(); });   // static: no per-frame matrix work
-          if (this.chunks.get(key) !== 'loading') return;   // dropped meanwhile
-          this.chunks.set(key, gltf.scene);
-          this.group.add(gltf.scene);
-          this.solid(key, true);
-          releaseGeometry(gltf.scene);   // cut where models stand: the copies go once on the card (release.ts)
-        }).catch(() => this.chunks.delete(key)));
-      } else if (d > R + 900 && have && have !== 'loading') {
+      // the chunk the player stands in is always wanted, however far its centre
+      const inside = x >= c.x * C && x < (c.x + 1) * C && z <= -c.y * C && z > -(c.y + 1) * C;
+      if ((d < R || inside) && !have) {
+        tasks.push({ key, score: streamScore(dx, dz, view), run: () => this.loadChunk(key, c) });
+      } else if (d > Buildings.RADIUS + 3 * Math.max(height, 0) + 900 && have && have !== 'loading') {
         this.group.remove(have);
         have.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
         this.chunks.delete(key);
         this.solid(key, false);
       }
     }
+    const wanted = this.queue.want(tasks);
+    for (const p of wanted.values()) waits.push(p);
     return Promise.all(waits);
+  }
+
+  private loadChunk(key: string, c: { x: number; y: number }): Promise<THREE.Object3D> {
+    const C = this.index.chunk;
+    this.chunks.set(key, 'loading');
+    return this.loader.loadAsync(`${BASE}buildings/${key}.glb`).then((gltf) => {
+      gltf.scene.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.isMesh) {
+          m.material = this.mat; m.castShadow = true; m.receiveShadow = true;
+          if (this.hideBoxes.length) hideTriangles(m.geometry, c.x * C, -c.y * C, this.hideBoxes);
+        }
+      });
+      gltf.scene.position.set(c.x * C, 0, -c.y * C);
+      gltf.scene.traverse((o) => { o.matrixAutoUpdate = false; o.updateMatrix(); });   // static: no per-frame matrix work
+      this.chunks.set(key, gltf.scene);
+      this.group.add(gltf.scene);
+      this.solid(key, true);
+      releaseGeometry(gltf.scene);   // cut where models stand: the copies go once on the card (release.ts)
+      return gltf.scene;
+    }).catch((e) => { this.chunks.delete(key); throw e; });
   }
 }

@@ -7,6 +7,7 @@ import { napoleoneRoadLamp } from './edits';
 import { hideTriangles, type HideRing } from './buildings';
 import { patches, patternSurface } from './car/surface';
 import { releaseGeometry } from './release';
+import { StreamQueue, streamScore } from './stream';
 import { chain, chamaeropsClump, ficusMicrocarpa, washingtonia, flowerBed, libraryAsset, libraryInstance, pavingMaterial, phoenixPalm } from './props';
 
 export interface HeroTree { x: number; z: number; y: number; r: number; h: number; bench?: number; crown?: number; dy?: number }
@@ -586,6 +587,8 @@ export class Heroes {
   static LOAD = 420;
   static DROP = 650;
   private built = new Map<string, Promise<THREE.Group>>();
+  /** areas arrive through the streaming queue (#308): nearest/in-view first, two at a time */
+  readonly queue = new StreamQueue<THREE.Group>(2, 1, 4);
   private groups = new Map<string, THREE.Group>();
   /** called once for every area when it is built (the editor registers its objects) */
   onBuilt?: (g: THREE.Group) => void;
@@ -668,7 +671,7 @@ export class Heroes {
    * per-area detail culling: small props and detailed trees are only drawn within their cullR
    * (hundreds of library objects, each a few draw calls, in the town heroes), and their LODs
    * are refreshed here, a few times a second, instead of every frame. */
-  update(x: number, z: number, camera?: THREE.Camera, reach = Heroes.LOAD): Promise<unknown> {
+  update(x: number, z: number, camera?: THREE.Camera, reach = Heroes.LOAD, view?: { x: number; z: number }): Promise<unknown> {
     for (const g of this.groups.values()) {
       if (!g.parent) continue;
       for (const child of g.children) {
@@ -682,20 +685,32 @@ export class Heroes {
         if (child.visible && camera && (child as THREE.LOD).isLOD) (child as THREE.LOD).update(camera);
       }
     }
+    const tasks = [];
     const waits: Promise<unknown>[] = [];
     for (const h of this.heroes) {
       const d = Math.hypot(h.x - x, h.z - z);
       if (d < reach) {
-        let p = this.built.get(h.id);
-        if (!p) {
-          p = buildHero(h, this.wallMat, this.night, this.hideBoxes).then((g) => { this.groups.set(h.id, g); this.onBuilt?.(g); return g; });
-          this.built.set(h.id, p);
+        if (!this.groups.has(h.id)) {
+          tasks.push({ key: h.id, score: streamScore(h.x - x, h.z - z, view), run: () => {
+            let p = this.built.get(h.id);
+            if (!p) {
+              p = buildHero(h, this.wallMat, this.night, this.hideBoxes)
+                .then((g) => { this.groups.set(h.id, g); this.onBuilt?.(g); return g; })
+                .catch((e) => { this.built.delete(h.id); throw e; });
+              this.built.set(h.id, p);
+            }
+            return p;
+          } });
+        } else {
+          const g = this.groups.get(h.id)!;
+          if (!g.parent) this.group.add(g);
         }
-        waits.push(p.then((g) => { if (!g.parent) this.group.add(g); }));
       } else if (d > Heroes.DROP) {
         this.built.get(h.id)?.then((g) => { if (Math.hypot(h.x - x, h.z - z) > Heroes.DROP) this.group.remove(g); });
       }
     }
+    for (const p of this.queue.want(tasks).values())
+      waits.push(p.then((g) => { if (g && !g.parent) this.group.add(g); }));
     return Promise.all(waits);
   }
 }

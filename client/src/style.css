@@ -17,6 +17,8 @@ body.touch #mic-level { bottom: 96px; }
 /* the FPS counter (fps.ts): a small pill under the place name, never in the way of prompts or buttons */
 #fps { position: fixed; top: 38px; left: 50%; transform: translateX(-50%); padding: 3px 9px; border-radius: 999px; background: rgba(10,25,40,.55); font: 600 12px ui-monospace, monospace; text-shadow: 0 1px 2px #000; pointer-events: none; z-index: 5; }
 #fps[hidden] { display: none; }
+#stream-pill { position: fixed; bottom: 14px; left: 14px; padding: 4px 10px; border-radius: 999px; background: rgba(10,25,40,.55); color: #fff; font: 600 12px system-ui, sans-serif; text-shadow: 0 1px 2px #000; pointer-events: none; z-index: 5; }
+#stream-pill[hidden] { display: none; }
 body.touch #fps { top: 70px; font-size: 11px; }
 #t-fps { font: 700 13px ui-monospace, monospace; }
 #place { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); font-size: 15px; text-shadow: 0 1px 3px #000a; pointer-events: none; }

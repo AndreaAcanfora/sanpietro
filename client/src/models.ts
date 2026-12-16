@@ -6,6 +6,7 @@ import type { Segment } from './colliders';
 import type { Surface } from './decks';
 import type { Raise } from './hero';
 import { releaseGeometry, releaseTextures } from './release';
+import { StreamQueue, streamScore } from './stream';
 
 /** walker collision in the model's frame (metres, y above the model's origin): obstacles (from `bottom` up to `top`:
  * a gallery's parapet has a bottom, so one walks under it), platforms on the ground (`floor`) and floors above each
@@ -222,6 +223,8 @@ export class Models {
   static LOD_FAR = 120;   // beyond this a model is drawn from its distant copy (distantCopy)
   static DROP = 800;   // beyond this the model is unloaded and freed (it reloads on return)
   private loader = gltfLoader();
+  /** models arrive through the streaming queue (#308): nearest/in-view first, three at a time */
+  readonly queue = new StreamQueue<THREE.Object3D | undefined>(3, 2, 4);
   private loaded = new Map<string, { obj?: THREE.Object3D; lo?: THREE.Object3D; lights: THREE.Vector3[]; view: number; shown?: boolean; d?: number }>();
 
   /** show or hide an interior model (interior.ts: shown only while the player is inside) */
@@ -254,8 +257,9 @@ export class Models {
   }
 
   /** load what is within `reach` m (the start asks for the near ones only, the frame loop for all within LOAD) */
-  update(x: number, z: number, reach = Models.LOAD): Promise<unknown> {
+  update(x: number, z: number, reach = Models.LOAD, view?: { x: number; z: number }): Promise<unknown> {
     const waits: Promise<unknown>[] = [];
+    const tasks = [];
     for (const m of this.models) {
       const d = Math.hypot(m.x - x, m.z - z);
       const have = this.loaded.get(m.slug);
@@ -283,6 +287,13 @@ export class Models {
         continue;
       }
       if (have || d > reach) continue;
+      tasks.push({ key: m.slug, score: streamScore(m.x - x, m.z - z, view), run: () => this.loadModel(m, d) });
+    }
+    for (const p of this.queue.want(tasks).values()) waits.push(p);
+    return Promise.all(waits);
+  }
+
+  private loadModel(m: PlacedModel, d: number): Promise<THREE.Object3D | undefined> {
       const entry: { obj?: THREE.Object3D; lo?: THREE.Object3D; lights: THREE.Vector3[]; view: number; shown?: boolean; d?: number } = { lights: [], view: 450, d };
       this.loaded.set(m.slug, entry);
       const p = this.loader.loadAsync(worldUrl(`${BASE}models/${m.slug}.glb`)).then((g) => {
@@ -326,10 +337,8 @@ export class Models {
           }
         });
         return g.scene;
-      }).catch((e) => { console.warn('model', m.slug, e); this.loaded.delete(m.slug); return undefined; });
-      waits.push(p);
-    }
-    return Promise.all(waits);
+      }).catch((e) => { console.warn('model', m.slug, e); this.loaded.delete(m.slug); throw e; });
+      return p;
   }
 }
 

@@ -1,4 +1,5 @@
 import type { Raise, RampPlane } from './hero';
+import { streamScore } from './stream';
 import { Colliders } from './colliders';
 import { Decks } from './decks';
 import * as THREE from 'three';
@@ -371,19 +372,21 @@ export class Terrain {
 
   async init(): Promise<void> {
     this.black.needsUpdate = true;
-    try {
-      const l = await fetchJSON<{ tiles: string[] }>(worldUrl(BASE + 'lights.json'), { cache: 'no-cache' });
-      this.lit = new Set(l.tiles);
-    } catch { /* no light maps: fine */ }
-    try {
-      this.crossings = (await fetchJSON<{ crossings: Crossing[] }>(worldUrl(BASE + 'roads.json'), { cache: 'no-cache' })).crossings ?? [];
-    } catch { /* no road corrections: fine */ }
-    await this.marks.init();
-    const farLights = await this.texLoader.loadAsync(worldUrl(BASE + 'far_lights.png')).catch(() => this.black);
+    // everything the far island needs, asked for at once (#308): these used to
+    // queue up one after another in front of the first playable frame
+    const [farLights, farHeights, tex] = await Promise.all([
+      this.texLoader.loadAsync(worldUrl(BASE + 'far_lights.png')).catch(() => this.black),
+      loadHeights('far.bin'),
+      this.farPicture(),
+      fetchJSON<{ tiles: string[] }>(worldUrl(BASE + 'lights.json'), { cache: 'no-cache' })
+        .then((l) => { this.lit = new Set(l.tiles); }).catch(() => { /* no light maps: fine */ }),
+      fetchJSON<{ crossings: Crossing[] }>(worldUrl(BASE + 'roads.json'), { cache: 'no-cache' })
+        .then((r) => { this.crossings = r.crossings ?? []; }).catch(() => { /* no road corrections: fine */ }),
+      this.marks.init(),
+    ]);
     const f = this.world.far;
-    this.farHeights = await loadHeights('far.bin');
+    this.farHeights = farHeights;
     const geo = gridGeometry(this.farHeights, f.w, f.h, f.step, 1, -6);
-    const tex = await this.farPicture();
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = this.anisotropy;
     const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 1, metalness: 0 });
@@ -686,12 +689,13 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
   }
 
   /** Stream tiles around (x, z). Call a few times per second. */
-  update(x: number, z: number): void {
+  private retryAt = new Map<string, number>();
+  update(x: number, z: number, view?: { x: number; z: number }): void {
     const T = this.world.tile;
     const want: { key: string; d: number }[] = [];
     for (const [key, t] of this.infos) {
       const d = Math.hypot((t.x + 0.5) * T - x, -(t.y + 0.5) * T - z);
-      if (d < this.radius) want.push({ key, d });
+      if (d < this.radius) want.push({ key, d: streamScore((t.x + 0.5) * T - x, -(t.y + 0.5) * T - z, view) });
     }
     want.sort((a, b) => a.d - b.d);
     const wanted = new Set(want.map((w) => w.key));
@@ -699,14 +703,16 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
       if (!wanted.has(key) && t.state === 'ready') this.drop(key, t);
     }
     let rebuilds = 0;
-    for (const { key, d } of want) {
+    for (const { key } of want) {
+      const info = this.infos.get(key)!;
+      const d = Math.hypot((info.x + 0.5) * T - x, -(info.y + 0.5) * T - z);
       // four levels of detail (tile centre distance): 2 m, 4 m, 8 m, 16 m between vertices.
       // Rebuilding a tile's geometry is main-thread work: at most two per call, nearest first,
       // so crossing a LOD ring never hitches a frame (the rest follow a quarter second later).
       const stride = d < 200 ? 1 : d < 450 ? 2 : d < 800 ? 4 : 8;
       const t = this.tiles.get(key);
       if (!t) {
-        if (this.inflight < 4) this.load(key, stride);
+        if (this.inflight < 4 && performance.now() >= (this.retryAt.get(key) ?? 0)) this.load(key, stride);
       } else if (t.state === 'ready' && t.stride !== stride && rebuilds < 2) {
         rebuilds++;
         this.rebuild(t, stride);
@@ -757,6 +763,7 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
     } catch (e) {
       console.warn('tile', key, e);
       this.tiles.delete(key);
+      this.retryAt.set(key, performance.now() + 3000);   // back off, do not hammer (#308)
     } finally {
       this.inflight--;
     }
