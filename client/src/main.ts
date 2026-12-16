@@ -30,7 +30,7 @@ import { peerPose, storeAdminKey, Sync } from './sync';
 import { bubbleSprite, fitBubble, RemotePlayers } from './players';
 import { bubbleSeconds } from './chat';
 import { MuseNpc, Npcs, npcNavReady, startBarPair, updateBarOutings } from './npc';
-import { addressedToNpc, MUSE_PLACES, museReply, norm, NPC_BARS, NPC_PERSONAS, npcVehicleBody, NpcThinking, parseMuseCommand, type MuseCommand, type NpcTrafficBody } from './musenpc';
+import { addressedToNpc, barTableCount, MUSE_PLACES, museReply, norm, NPC_BARS, NPC_PERSONAS, npcVehicleBody, NpcThinking, parseMuseCommand, type MuseCommand, type NpcTrafficBody } from './musenpc';
 import { npcSample, type NpcLogId } from './npclog';
 import { encodeNpc, npcSnapshotEvery, NpcReplica } from './npcnet';
 import { loadRaceCar, RaceMission } from './mission';
@@ -1085,7 +1085,9 @@ async function main() {
       const partner = companions.find((c) => c.persona.id === cmd.partner && c !== npc && !c.brain.missionOwner)
         ?? companions.find((c) => c !== npc && !c.brain.dead && !c.brain.missionOwner && c.brain.mode !== 'hunt');
       const venue = cmd.venue ?? NPC_BARS[Math.floor(Math.random() * NPC_BARS.length)];
-      const seated = partner ? startBarPair(npc, partner, venue, Math.floor(Math.random() * 4)) : false;
+      // any of the venue's tables, not just the first four: at La Fontana the
+      // west-side tables under Andrea's editor umbrellas are indices 4-6 (#356)
+      const seated = partner ? startBarPair(npc, partner, venue, Math.floor(Math.random() * barTableCount(venue))) : false;
       npcChat(seated
         ? `Andiamo a sederci a ${venue.name}${partner ? ' con ' + partner.persona.name : ''}.`
         : `A ${venue.name} non c'è un tavolo libero adesso.`, npc);
