@@ -64,6 +64,11 @@ export class Fleet {
   async init(): Promise<void> {
     try { this.cars = await fetchJSON<Parked[]>(worldUrl(`${import.meta.env.BASE_URL}world/cars/parked.json`)); }
     catch { return; }   // no parked cars this session rather than a half-loaded fleet
+    // the Napoleone two-wheelers (the mission scooter among them) are parked nose-out
+    // towards the sea in parked.json: a tablet player whose first input is the gas
+    // went straight across the lungomare, hit the wall and ended in the water, every
+    // time. Park them along the lungomare instead, facing north up the road.
+    for (const c of this.cars) if (c.id.startsWith('napoleone')) c.yaw = 0.12;
     for (const c of this.cars) this.byId.set(c.id, c);
     const load = async (k: string) => {
       try { const c = await carClass(k); this.cls.set(k, c); if (!this.inst.has(k)) this.build(k, c); } catch (e) { console.warn('car class', k, e); }

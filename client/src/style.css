@@ -486,11 +486,11 @@ body.touch #p-social .hint2, body.touch #p-social button[data-soc="peace"] { dis
 body.touch #fly-hud, body.touch .fly-hud { top: 64px; font-size: 13px; padding: 6px 12px; }
 /* mission 2 on foot runs with the navigator panel up: its objective pill sits below that
    card, never over it. Driving, the card is hidden and the pill rises into its place. */
-#m2-hud { top: 170px; }
+#m2-hud { top: 170px; pointer-events: none; }
 body.touch #m2-hud { top: 122px; }
 #m2-hud.driving { top: 118px; }
 body.touch #m2-hud.driving { top: 64px; }
-#m2-hud #m2-open { border: 0; border-radius: 999px; padding: 3px 10px; background: rgba(255,255,255,.18); color: #fff; font: 700 13px system-ui; cursor: pointer; }
+#m2-hud #m2-open { pointer-events: auto; border: 0; border-radius: 999px; padding: 3px 10px; background: rgba(255,255,255,.18); color: #fff; font: 700 13px system-ui; cursor: pointer; }
 body.touch #fly-panel, body.touch .fly-panel { bottom: 150px; }
 
 #bug-panel { position: fixed; left: 50%; top: 50%; transform: translate(-50%,-50%); z-index: 40; width: min(92vw, 420px); background: rgba(10,25,40,.95); color: #fff; border-radius: 16px; padding: 16px; font: 15px system-ui; box-shadow: 0 8px 32px rgba(0,0,0,.5); }

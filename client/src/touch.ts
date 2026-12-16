@@ -42,37 +42,68 @@ export function setupTouch(player: Player, canvas: HTMLCanvasElement, toggleMenu
   const stick = ui.querySelector<HTMLDivElement>('#stick')!, knob = ui.querySelector<HTMLDivElement>('#knob')!;
   const R = 60;   // joystick radius in CSS px
   let moveId: number | null = null, lookId: number | null = null;
-  let ox = 0, oy = 0, lx = 0, ly = 0;
+  let ox = 0, oy = 0, lx = 0, ly = 0, moveSeen = 0;
 
   const showStick = (x: number, y: number) => {
     stick.style.left = `${x - R}px`; stick.style.top = `${y - R}px`; stick.classList.add('on');
   };
+  // A touch whose end the browser never delivered (a system gesture, a notification, Safari dropping it while
+  // another finger holds a pedal) must not keep its slot for ever: that left the joystick dead and every new
+  // left-thumb touch became a camera drag, so the scooter went straight on. Reconcile with the touches the
+  // browser says are really down before claiming a new one.
+  const reconcile = (e: TouchEvent) => {
+    const live = new Set(Array.from(e.touches, (t) => t.identifier));
+    if (moveId !== null && !live.has(moveId)) {
+      moveId = null; player.stick.x = player.stick.y = 0;
+      knob.style.transform = ''; stick.classList.remove('on');
+    }
+    if (lookId !== null && !live.has(lookId)) lookId = null;
+  };
+  // Touches that start on a real control keep that control: buttons, panels, the map. Everything else — the
+  // canvas and the display-only HUD over it (mission pill, chat, hints) — is joystick/camera ground, so an
+  // overlay can never swallow the steering thumb the way a canvas-only listener allowed.
+  const onControl = (e: TouchEvent) => {
+    const el = e.target as Element | null;
+    return !!el?.closest?.('button, a, input, textarea, select, #nav-hud, #pause, #places, #bigmap, #minimap, ' +
+      '#chat-panel, .fly-panel, #editor-inventory, #npc-panel, #zm-panel, #bug-panel, #start, #loading');
+  };
   const onStart = (e: TouchEvent) => {
+    reconcile(e);
+    if (onControl(e)) return;
+    let claimed = false;
     for (const t of Array.from(e.changedTouches)) {
       if (t.clientX < innerWidth * 0.45 && moveId === null) {
-        moveId = t.identifier; ox = t.clientX; oy = t.clientY; showStick(ox, oy);
+        moveId = t.identifier; ox = t.clientX; oy = t.clientY; moveSeen = performance.now(); showStick(ox, oy); claimed = true;
       } else if (lookId === null) {
-        lookId = t.identifier; lx = t.clientX; ly = t.clientY;
+        lookId = t.identifier; lx = t.clientX; ly = t.clientY; claimed = true;
       }
     }
-    e.preventDefault();
+    if (claimed) e.preventDefault();
   };
   const onMove = (e: TouchEvent) => {
+    reconcile(e);
+    let claimed = false;
     for (const t of Array.from(e.changedTouches)) {
+      // a left-thumb touch that was demoted to camera because a stale joystick touch held the slot takes the
+      // joystick over as soon as that slot frees, instead of steering the camera while the vehicle goes straight
+      if (t.identifier === lookId && t.clientX < innerWidth * 0.45 &&
+          (moveId === null || performance.now() - moveSeen > 400)) {
+        moveId = t.identifier; lookId = null; ox = t.clientX; oy = t.clientY; moveSeen = performance.now(); showStick(ox, oy);
+      }
       if (t.identifier === moveId) {
         let dx = t.clientX - ox, dy = t.clientY - oy;
         const l = Math.hypot(dx, dy);
         if (l > R) { dx *= R / l; dy *= R / l; }
         knob.style.transform = `translate(${dx}px, ${dy}px)`;
-        player.stick.x = dx / R; player.stick.y = dy / R;
+        player.stick.x = dx / R; player.stick.y = dy / R; moveSeen = performance.now(); claimed = true;
       } else if (t.identifier === lookId) {
         const k = 0.0055;
         player.yaw -= (t.clientX - lx) * k;
         player.pitch = Math.max(-1.5, Math.min(1.5, player.pitch - (t.clientY - ly) * k));
-        lx = t.clientX; ly = t.clientY;
+        lx = t.clientX; ly = t.clientY; claimed = true;
       }
     }
-    e.preventDefault();
+    if (claimed) e.preventDefault();
   };
   const onEnd = (e: TouchEvent) => {
     for (const t of Array.from(e.changedTouches)) {
@@ -81,13 +112,15 @@ export function setupTouch(player: Player, canvas: HTMLCanvasElement, toggleMenu
         knob.style.transform = ''; stick.classList.remove('on');
       } else if (t.identifier === lookId) lookId = null;
     }
+    reconcile(e);
   };
-  for (const el of [canvas]) {
-    el.addEventListener('touchstart', onStart, { passive: false });
-    el.addEventListener('touchmove', onMove, { passive: false });
-    el.addEventListener('touchend', onEnd);
-    el.addEventListener('touchcancel', onEnd);
-  }
+  // on the window, not only the canvas: a thumb that lands on a HUD overlay still steers (onControl above
+  // keeps real buttons and panels for themselves), and an end delivered off-canvas still frees the slot
+  void canvas;
+  addEventListener('touchstart', onStart, { passive: false });
+  addEventListener('touchmove', onMove, { passive: false });
+  addEventListener('touchend', onEnd);
+  addEventListener('touchcancel', onEnd);
 
   // hold-type buttons map to the same keys as the keyboard
   const hold = (id: string, code: string) => {
