@@ -619,13 +619,17 @@ def build() -> Builder:
     B.add(iron, tube([(porcile_wall_x(0.3) + 0.2, 4.85, 0.3), (porcile_wall_x(-6.0) + 0.2, 4.7, -6.0), (porcile_wall_x(-12.8) + 0.2, 4.85, -12.8)], 0.012, 5))
     B.add(iron, tube([(garibaldi_wall_x(0.3) - 0.25, 4.85, 0.3), (garibaldi_wall_x(-6.0) - 0.25, 4.7, -6.0), (garibaldi_wall_x(-12.8) - 0.25, 4.85, -12.8)], 0.012, 5))
     # bins + pots at the Porcile corner (menu panel removed, owner 2026-12-12)
+    # dehors furniture is editable in the game's object editor (#310): every
+    # chair/table/planter/bollard/chain is its own edit__ node, not merged
     for i, (bx_, bz, col) in enumerate(((porcile_wall_x(-0.6) + 0.55, -0.6, green_box), (porcile_wall_x(-1.5) + 0.55, -1.5, iron))):
-        bin_ = lathe([(0.3, 0), (0.34, 0.1), (0.32, 0.95), (0.36, 1.05)], seg=14)
-        bin_.apply_translation((bx_, SLAB, bz)); B.add(col, bin_)
-    for pz in (-3.6, -8.6):
-        pot = lathe([(0.0, 0), (0.26, 0), (0.32, 0.55), (0.0, 0.55)], seg=14)
-        pot.apply_translation((porcile_wall_x(pz) + 0.55, SLAB, pz)); B.add(grey_pot, pot)
-        P.leaf_cards(B, porcile_wall_x(pz) + 0.55, SLAB + 0.95, pz, 0.42, 0.4, 0.42, 90, 0.3, int(-pz * 10))
+        with B.editable(f'cestino_porcile_{i}', 'bin_cast_iron', bx_, SLAB, bz):
+            bin_ = lathe([(0.3, 0), (0.34, 0.1), (0.32, 0.95), (0.36, 1.05)], seg=14)
+            bin_.apply_translation((bx_, SLAB, bz)); B.add(col, bin_)
+    for i, pz in enumerate((-3.6, -8.6)):
+        with B.editable(f'vaso_porcile_{i}', 'pot_topiary', porcile_wall_x(pz) + 0.55, SLAB, pz):
+            pot = lathe([(0.0, 0), (0.26, 0), (0.32, 0.55), (0.0, 0.55)], seg=14)
+            pot.apply_translation((porcile_wall_x(pz) + 0.55, SLAB, pz)); B.add(grey_pot, pot)
+            P.leaf_cards(B, porcile_wall_x(pz) + 0.55, SLAB + 0.95, pz, 0.42, 0.4, 0.42, 90, 0.3, int(-pz * 10))
 
     # ============================================================ dehors (4.x)
     def chair(x, z, yaw):
@@ -656,50 +660,60 @@ def build() -> Builder:
         ash = lathe([(0.02, 0), (0.07, 0.01), (0.08, 0.045)], seg=12)
         ash.apply_translation((x + 0.14, SLAB + 0.76, z + 0.1)); B.add(alu, ash)
 
-    for ux, uz in UMBRELLAS:                                # 6 taupe umbrellas, two rows (4.1)
-        P.place(B, library.parasol_square_dark(), ux, uz, 0.0, y=SLAB)
-        for dx in (-0.95, 0.95):
-            round_table(ux + dx, uz)
+    for ui, (ux, uz) in enumerate(UMBRELLAS):               # 6 taupe umbrellas, two rows (4.1)
+        with B.editable(f'ombrellone_{ui}', 'parasol_square_dark', ux, SLAB, uz):
+            P.place(B, library.parasol_square_dark(), ux, uz, 0.0, y=SLAB)
+        for ti, dx in enumerate((-0.95, 0.95)):
+            with B.editable(f'tavolo_{ui}_{ti}', 'tavolo_napoleone', ux + dx, SLAB, uz):
+                round_table(ux + dx, uz)
             for k, (cx_, cz_, yaw) in enumerate(((0, -0.72, math.pi), (0, 0.72, 0.0),
                                                  (-0.68, 0, -math.pi / 2), (0.68, 0, math.pi / 2))):
                 if (dx < 0 and k == 3) or (dx > 0 and k == 2):
                     continue
-                chair(ux + dx + cx_, uz + cz_, yaw)
+                with B.editable(f'sedia_{ui}_{ti}_{k}', 'sedia_napoleone', ux + dx + cx_, SLAB, uz + cz_, yaw=yaw):
+                    chair(ux + dx + cx_, uz + cz_, yaw)
     # banner screens + tall grey hedge planters on the harbour side (4.4-4.5)
     for i, bx_ in enumerate((-29.6, -26.2, -19.4, -16.2)):
-        P.place(B, library.banner_screen_napoleone(), bx_, 9.7, 0.0, y=SLAB)
+        with B.editable(f'banner_{i}', 'banner_screen_napoleone', bx_, SLAB, 9.7):
+            P.place(B, library.banner_screen_napoleone(), bx_, 9.7, 0.0, y=SLAB)
     # the three southernmost harbour-side hedge planters (x -37.9/-34.5/-31.1) were removed
     # on the owner's circled screenshot 2026-12-12; the main dehors hedge row stays
-    for bx_ in (-27.9, -24.5, -21.1, -17.7):
-        bx(grey_pot, bx_, SLAB + 0.32, 9.7, 1.7, 0.64, 0.5)
-        bx(soil, bx_, SLAB + 0.66, 9.7, 1.6, 0.05, 0.42)
-        P.leaf_cards(B, bx_, SLAB + 1.15, 9.7, 0.85, 0.45, 0.3, 170, 0.34, int(-bx_ * 7))
+    for i, bx_ in enumerate((-27.9, -24.5, -21.1, -17.7)):
+        with B.editable(f'fioriera_est_{i}', 'planter_hedge', bx_, SLAB, 9.7):
+            bx(grey_pot, bx_, SLAB + 0.32, 9.7, 1.7, 0.64, 0.5)
+            bx(soil, bx_, SLAB + 0.66, 9.7, 1.6, 0.05, 0.42)
+            P.leaf_cards(B, bx_, SLAB + 1.15, 9.7, 0.85, 0.45, 0.3, 170, 0.34, int(-bx_ * 7))
     # hedge planters ALSO on the LEFT/south side of the bar dehors (owner
     # 2026-12-12, video frames: the grey hedge row encloses the south end of
     # the dehors too, entrance gap kept at the south-east corner)
-    for pz in (2.0, 4.2, 6.4):
-        bx(grey_pot, -30.4, SLAB + 0.32, pz, 0.5, 0.64, 1.7)
-        bx(soil, -30.4, SLAB + 0.66, pz, 0.42, 0.05, 1.6)
-        P.leaf_cards(B, -30.4, SLAB + 1.15, pz, 0.3, 0.45, 0.85, 170, 0.34, int(pz * 11))
+    for i, pz in enumerate((2.0, 4.2, 6.4)):
+        with B.editable(f'fioriera_sud_{i}', 'planter_hedge', -30.4, SLAB, pz):
+            bx(grey_pot, -30.4, SLAB + 0.32, pz, 0.5, 0.64, 1.7)
+            bx(soil, -30.4, SLAB + 0.66, pz, 0.42, 0.05, 1.6)
+            P.leaf_cards(B, -30.4, SLAB + 1.15, pz, 0.3, 0.45, 0.85, 170, 0.34, int(pz * 11))
     # white wicker low planters along the north side (4.5), tall grey square pots (4.6)
     # centred x=-15.0 so planter + hedge sit fully on the sidewalk, whose
     # north edge now runs on the palazzo corner line x=-14.07 east to the
     # crossing (owner 2026-12-13: extend it, bushes on the sidewalk, "ancora
     # piu lungo, in modo che arrivi all'incrocio")
-    for pz in (2.2, 4.4, 6.6, 8.8):
-        bx(white_wicker, -15.0, SLAB + 0.26, pz, 0.55, 0.52, 1.9)
-        P.leaf_cards(B, -15.0, SLAB + 0.85, pz, 0.3, 0.35, 0.9, 130, 0.32, int(pz * 13))
-    for px, pz in ((-30.1, 9.3), (-15.6, 9.3), (-30.1, 1.6)):
-        bx(grey_pot, px, SLAB + 0.42, pz, 0.62, 0.84, 0.62)
-        P.leaf_cards(B, px, SLAB + 1.45, pz, 0.5, 0.55, 0.5, 150, 0.34, int(-px * 3 + pz))
+    for i, pz in enumerate((2.2, 4.4, 6.6, 8.8)):
+        with B.editable(f'fioriera_nord_{i}', 'planter_hedge', -15.0, SLAB, pz):
+            bx(white_wicker, -15.0, SLAB + 0.26, pz, 0.55, 0.52, 1.9)
+            P.leaf_cards(B, -15.0, SLAB + 0.85, pz, 0.3, 0.35, 0.9, 130, 0.32, int(pz * 13))
+    for i, (px, pz) in enumerate(((-30.1, 9.3), (-15.6, 9.3), (-30.1, 1.6))):
+        with B.editable(f'vaso_alto_{i}', 'pot_topiary', px, SLAB, pz):
+            bx(grey_pot, px, SLAB + 0.42, pz, 0.62, 0.84, 0.62)
+            P.leaf_cards(B, px, SLAB + 1.45, pz, 0.5, 0.55, 0.5, 150, 0.34, int(-px * 3 + pz))
     # 2 white cabinets + service counter + wreath against the facade (4.7-4.8)
-    for cx_ in (-29.3, -27.7):
-        bx(white_cab, cx_, SLAB + 1.05, 1.05, 1.45, 2.1, 0.55)
-        for dx in (-0.36, 0.36):
-            bx(glass, cx_ + dx, SLAB + 1.35, 1.34, 0.6, 1.3, 0.03)
-            bx(white_cab, cx_ + dx, SLAB + 0.45, 1.34, 0.6, 0.55, 0.03)
-    bx(dark, -25.9, SLAB + 0.55, 1.3, 1.9, 1.1, 0.7)        # service counter
-    bx(wood, -25.9, SLAB + 1.13, 1.3, 2.0, 0.06, 0.8)
+    for i, cx_ in enumerate((-29.3, -27.7)):
+        with B.editable(f'armadio_{i}', 'armadio', cx_, SLAB, 1.05):
+            bx(white_cab, cx_, SLAB + 1.05, 1.05, 1.45, 2.1, 0.55)
+            for dx in (-0.36, 0.36):
+                bx(glass, cx_ + dx, SLAB + 1.35, 1.34, 0.6, 1.3, 0.03)
+                bx(white_cab, cx_ + dx, SLAB + 0.45, 1.34, 0.6, 0.55, 0.03)
+    with B.editable('bancone', 'bancone', -25.9, SLAB, 1.3):
+        bx(dark, -25.9, SLAB + 0.55, 1.3, 1.9, 1.1, 0.7)    # service counter
+        bx(wood, -25.9, SLAB + 1.13, 1.3, 2.0, 0.06, 0.8)
     wreath = trimesh.creation.torus(0.3, 0.07, major_sections=18, minor_sections=7)
     wreath.apply_translation((-26.9, 2.9, 0.66)); B.add(M("nap_wreath", "#3d5c33", 0.95), wreath)
     # menu boards removed (owner 2026-12-12)
@@ -763,29 +777,39 @@ def build() -> Builder:
     # 2.50 m height-limit sign (5.9) at the LEFT corner of the building
     # (south/Garibaldi harbour corner, on the sidewalk; owner 2026-12-12)
     sign_x, sign_z = -38.7, P.kerb_z(-38.7) - 1.0
-    B.add(alu, tube([(sign_x, SLAB, sign_z), (sign_x, 2.9, sign_z)], 0.035, 8))
-    quad("nap_height_sign", (sign_x - 0.42, 2.15, sign_z + 0.02), (sign_x + 0.42, 2.15, sign_z + 0.02),
-         (sign_x + 0.42, 2.99, sign_z + 0.02), (sign_x - 0.42, 2.99, sign_z + 0.02))
+    with B.editable('cartello_altezza', 'sign_height', sign_x, SLAB, sign_z):
+        B.add(alu, tube([(sign_x, SLAB, sign_z), (sign_x, 2.9, sign_z)], 0.035, 8))
+        quad("nap_height_sign", (sign_x - 0.42, 2.15, sign_z + 0.02), (sign_x + 0.42, 2.15, sign_z + 0.02),
+             (sign_x + 0.42, 2.99, sign_z + 0.02), (sign_x - 0.42, 2.99, sign_z + 0.02))
     # bench between the 2nd and 3rd big ficus from the left (trees x -37/-31/-25/-19,
     # midpoint -28.0), on the trunk line z 13.4 facing the sea, same type as the
     # spartitraffico benches (owner 2026-12-12)
-    P.place(B, library.bench_stone_block(), -28.0, 13.4, 0.0, y=SLAB)
-    for px in (-34.2, -28.2):                               # round light planters (5.11)
+    with B.editable('panchina', 'bench_stone_block', -28.0, SLAB, 13.4):
+        P.place(B, library.bench_stone_block(), -28.0, 13.4, 0.0, y=SLAB)
+    for i, px in enumerate((-34.2, -28.2)):                  # round light planters (5.11)
         pz = P.kerb_z(px) - 0.85
-        pot = lathe([(0.0, 0), (0.42, 0), (0.5, 0.55), (0.44, 0.62), (0.0, 0.62)], seg=18)
-        pot.apply_translation((px, SLAB, pz)); B.add(white_wicker, pot)
-        P.leaf_cards(B, px, SLAB + 0.85, pz, 0.4, 0.28, 0.4, 80, 0.28, int(-px))
-    for lx, lz in zip(LAMP_X, LAMP_Z):                      # ornate double-bell lamps (5.6), sidewalk corners
-        P.place(B, library.lamp_double_bell_grey(), lx, lz, 0.0, y=SLAB)
+        with B.editable(f'fioriera_tonda_{i}', 'planter_round_palm', px, SLAB, pz):
+            pot = lathe([(0.0, 0), (0.42, 0), (0.5, 0.55), (0.44, 0.62), (0.0, 0.62)], seg=18)
+            pot.apply_translation((px, SLAB, pz)); B.add(white_wicker, pot)
+            P.leaf_cards(B, px, SLAB + 0.85, pz, 0.4, 0.28, 0.4, 80, 0.28, int(-px))
+    for i, (lx, lz) in enumerate(zip(LAMP_X, LAMP_Z)):      # ornate double-bell lamps (5.6), sidewalk corners
+        with B.editable(f'lampione_{i}', 'lamp_double_bell_grey', lx, SLAB, lz):
+            P.place(B, library.lamp_double_bell_grey(), lx, lz, 0.0, y=SLAB)
     # chain bollards along the slanted pavement edge in front of the bank (5.7)
     bollards = list(np.arange(-39.0, -14.9, 3.0))
-    for bx_ in bollards:
-        P.place(B, library.bollard_chain_grey(), float(bx_), P.kerb_z(float(bx_)) - 0.45, 0.0, y=SLAB)
-    for a, b in zip(bollards, bollards[1:]):
-        pts = [(float(a + (b - a) * t / 8), SLAB + 0.7 - 0.16 * math.sin(math.pi * t / 8),
-                P.kerb_z(float(a + (b - a) * t / 8)) - 0.45)
-               for t in range(9)]
-        B.add(iron, tube(pts, 0.014, 5))
+    for i, bx_ in enumerate(bollards):
+        with B.editable(f'paletto_{i}', 'bollard_chain_grey', float(bx_), SLAB, P.kerb_z(float(bx_)) - 0.45):
+            P.place(B, library.bollard_chain_grey(), float(bx_), P.kerb_z(float(bx_)) - 0.45, 0.0, y=SLAB)
+    for i, (a, b) in enumerate(zip(bollards, bollards[1:])):
+        # each chain span is its own editable object (#310), origin at its
+        # midpoint, yaw along the span so the editor collider is one segment
+        mx, mz = float((a + b) / 2), P.kerb_z(float((a + b) / 2)) - 0.45
+        yaw = math.atan2(-(P.kerb_z(float(b)) - P.kerb_z(float(a))), float(b - a))
+        with B.editable(f'catena_{i}', 'catena', mx, SLAB, mz, yaw=yaw):
+            pts = [(float(a + (b - a) * t / 8), SLAB + 0.7 - 0.16 * math.sin(math.pi * t / 8),
+                    P.kerb_z(float(a + (b - a) * t / 8)) - 0.45)
+                   for t in range(9)]
+            B.add(iron, tube(pts, 0.014, 5))
 
     # bicycles removed (owner 2026-12-12)
     B._lights = lights
@@ -815,15 +839,7 @@ META = {
                [-40.6, 3.78, -1.0], [-42.05, 3.78, -7.3]],
     "collide": [
         {"poly": [[-39.3, 0.4], [-14.07, 0.43], [-16.24, -15.88], [-42.98, -15.6]], "top": 17.5},
-    ] + _parking_floors() + [
-        {"box": [-30.05, 0.7, -26.95, 1.45], "top": 2.0},    # white cabinets + counter
-        {"box": [-30.4, 9.35, -15.2, 10.05], "top": 1.0},    # banner/hedge planter line (south planters removed)
-        {"box": [-30.65, 1.15, -30.15, 7.25], "top": 1.0},  # hedge planters, left/south side of dehors
-        {"box": [-15.3, 1.8, -14.07, 9.9], "top": 0.7},      # white wicker planters, north side, on extended sidewalk
-        {"box": [-29.0, 13.15, -27.0, 13.65], "top": 0.35},  # stone-block bench between 2nd/3rd ficus
-        {"box": [-38.95, 13.34, -38.45, 13.84], "top": 3.0},  # height sign, left corner
-    ] + [{"box": [lx - 0.22, lz - 0.22, lx + 0.22, lz + 0.22], "top": 3.2}
-         for lx, lz in zip(LAMP_X, LAMP_Z)],  # lamp posts on the sidewalk corners
+    ] + _parking_floors(),   # furniture colliders come from the editor (#310): they follow/remove with it
     "sources": [
         {"photo": "survey:video by the repository owner, Bar Napoleone and bank, 2026-12-12",
          "note": "bank Intesa Sanpaolo on the left (south), Bar Napoleone on the right (north), one cream-yellow "

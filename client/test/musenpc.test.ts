@@ -380,6 +380,22 @@ describe('NPC anti-stuck and bar pairs', () => {
     expect(satA && satB).toBe(true);
     expect(a.mode).toBe('wander'); expect(b.mode).toBe('wander');   // stood up and left
   });
+  it('never sits on a chair removed/moved in the editor (#310)', () => {
+    const a = new MuseBrain([[3400, -690], [3410, -700]], 0);
+    a.seatAvailable = () => false;
+    expect(a.startBar(NPC_BARS[1], 0, 'sara')).toBe(false);
+    expect(a.mode).not.toBe('bar');
+    // and if the chair goes while she is seated, she stands and leaves
+    const b = new MuseBrain([[3400, -690], [3410, -700]], 0);
+    let intact = true;
+    b.seatAvailable = () => intact;
+    expect(b.startBar(NPC_BARS[1], 1, 'lisanna', 600)).toBe(true);
+    b.x = NPC_BARS[1].chairs[1][0]; b.z = NPC_BARS[1].chairs[1][1];
+    b.barPhase = 'sit'; b.mode = 'bar';
+    intact = false;
+    for (let i = 0; i < 200 && b.mode === 'bar'; i++) b.step(0.1, null);
+    expect(b.mode).not.toBe('bar');
+  });
   it('coordinate watchdog: stuck against a median, she jumps over it and gets free', () => {
     const b = new MuseBrain([[0, 0], [20, 0]], 0);
     b.command({ k: 'goto', place: { id: 'x', name: 'x', x: 20, z: 0, aliases: [] } }, { x: 0, z: 0 });

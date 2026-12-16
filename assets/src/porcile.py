@@ -261,7 +261,6 @@ def furniture():
     def pole(X, Z, h=3.0, r=0.03):
         x, y, z = L.p(X, Z)
         B.add(grey, ycyl(radius=r, height=h, sections=8).apply_translation((x, y + h / 2, z)))
-        solid(X - 0.06, Z - 0.06, X + 0.06, Z + 0.06, ground(X, Z) - L.y0 + h)
 
     def disc(X, Z, h, face, r, col, off=0.05):
         x, y, z = L.p(X, Z)
@@ -278,23 +277,25 @@ def furniture():
 
     red_s, blue_s, white_s = M(B, "sign_red", "#c8202a", 0.5), M(B, "sign_blue", "#1f4fa0", 0.5), M(B, "sign_white", "#f2f2ee", 0.6)
     SX, SZ, face = 3322.0, -708.9, math.radians(30)
-    pole(SX, SZ)
-    disc(SX, SZ, 2.65, face, 0.3, red_s); disc(SX, SZ, 2.65, face, 0.24, blue_s, 0.052)
-    bar = trimesh.creation.box((0.07, 0.48, 0.024)); bar.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 4, (0, 0, 1)))
-    x, y, z = L.p(SX, SZ)
-    rot_y(bar, face).apply_translation((x + 0.064 * math.sin(face), y + 2.65, z + 0.064 * math.cos(face)))
-    B.add(red_s, bar)
-    plate(SX, SZ, 2.2, face, 0.42, 0.2, white_s)
+    with B.editable('cartello_divieto', 'sign_no_parking', *L.p(SX, SZ)):
+        pole(SX, SZ)
+        disc(SX, SZ, 2.65, face, 0.3, red_s); disc(SX, SZ, 2.65, face, 0.24, blue_s, 0.052)
+        bar = trimesh.creation.box((0.07, 0.48, 0.024)); bar.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 4, (0, 0, 1)))
+        x, y, z = L.p(SX, SZ)
+        rot_y(bar, face).apply_translation((x + 0.064 * math.sin(face), y + 2.65, z + 0.064 * math.cos(face)))
+        B.add(red_s, bar)
+        plate(SX, SZ, 2.2, face, 0.42, 0.2, white_s)
     PX, PZ, face = 3316.9, -690.3, math.radians(80)
-    pole(PX, PZ, 2.6)
-    plate(PX, PZ, 2.35, face, 0.4, 0.4, blue_s)
-    plate(PX, PZ, 1.95, face, 0.6, 0.15, white_s)
-    for Z in (-695.6, -693.9):
+    with B.editable('cartello_parcheggio', 'sign_parking', *L.p(PX, PZ)):
+        pole(PX, PZ, 2.6)
+        plate(PX, PZ, 2.35, face, 0.4, 0.4, blue_s)
+        plate(PX, PZ, 1.95, face, 0.6, 0.15, white_s)
+    for bi, Z in enumerate((-695.6, -693.9)):
         X = 3324.35 + (Z + 696) * 0.0
         x, y, z = L.p(X, Z)
-        B.add(iron, ycyl(radius=0.06, height=0.9, sections=10).apply_translation((x, y + 0.45, z)))
-        B.add(iron, trimesh.creation.icosphere(1, 0.07).apply_translation((x, y + 0.92, z)))
-        solid(X - 0.07, Z - 0.07, X + 0.07, Z + 0.07, ground(X, Z) - L.y0 + 0.95)
+        with B.editable(f'paletto_{bi}', 'bollard_black', x, y, z):
+            B.add(iron, ycyl(radius=0.06, height=0.9, sections=10).apply_translation((x, y + 0.45, z)))
+            B.add(iron, trimesh.creation.icosphere(1, 0.07).apply_translation((x, y + 0.92, z)))
 
     # -- Via Solferino 8: the blue plastic chair and the potted plant outside the shop (owner's video,
     # 9 December 2026; masked out of the palazzo texture). Front line from (3319.7, -696.4) heading north,
@@ -311,35 +312,35 @@ def furniture():
 
     # chair at s=5.45, facing the street: seat, slatted back, four splayed legs
     CX, CZ = at(5.45, 0.55)
-    box_at(B, blue, L, CX, CZ, 0.44, 0.42, 0.42, 0.47, tuple(uS))                    # seat
-    for ds in (-0.19, 0.19):
-        for dn in (-0.17, 0.17):
-            X, Z = at(5.45 + ds, 0.55 + dn)
+    with B.editable('sedia_blu', 'chair_resin_black', *L.p(CX, CZ)):
+        box_at(B, blue, L, CX, CZ, 0.44, 0.42, 0.42, 0.47, tuple(uS))                    # seat
+        for ds in (-0.19, 0.19):
+            for dn in (-0.17, 0.17):
+                X, Z = at(5.45 + ds, 0.55 + dn)
+                x, y, z = L.p(X, Z)
+                B.add(blue, ycyl(radius=0.022, height=0.44, sections=6).apply_translation((x, y + 0.22, z)))
+        for hh in (0.62, 0.76, 0.90):                                                    # back slats, on the wall side
+            X, Z = at(5.45, 0.55 - 0.20)
+            box_at(B, blue, L, X, Z, 0.44, 0.035, hh - 0.045, hh + 0.045, tuple(uS))
+        for ds in (-0.19, 0.19):                                                         # back posts
+            X, Z = at(5.45 + ds, 0.55 - 0.20)
             x, y, z = L.p(X, Z)
-            B.add(blue, ycyl(radius=0.022, height=0.44, sections=6).apply_translation((x, y + 0.22, z)))
-    for hh in (0.62, 0.76, 0.90):                                                    # back slats, on the wall side
-        X, Z = at(5.45, 0.55 - 0.20)
-        box_at(B, blue, L, X, Z, 0.44, 0.035, hh - 0.045, hh + 0.045, tuple(uS))
-    for ds in (-0.19, 0.19):                                                         # back posts
-        X, Z = at(5.45 + ds, 0.55 - 0.20)
-        x, y, z = L.p(X, Z)
-        B.add(blue, ycyl(radius=0.02, height=0.5, sections=6).apply_translation((x, y + 0.7, z)))
-    solid(CX - 0.25, CZ - 0.25, CX + 0.25, CZ + 0.25, ground(CX, CZ) - L.y0 + 0.95)
+            B.add(blue, ycyl(radius=0.02, height=0.5, sections=6).apply_translation((x, y + 0.7, z)))
 
     # potted plant at s=3.9: white tapered pot on a low pallet, bushy green crown
     PX2, PZ2 = at(3.9, 0.45)
-    box_at(B, pot_m, L, PX2, PZ2, 0.62, 0.5, 0.0, 0.07, tuple(uS))                   # pallet
-    x, y, z = L.p(PX2, PZ2)
-    B.add(pot_m, frustum(0.30, 0.42, 0.07, 0.48).apply_translation((x, y, z)))       # pot
-    rng = np.random.default_rng(8)
-    for k in range(26):                                                              # leaf clusters
-        a, r = rng.uniform(0, 2 * math.pi), rng.uniform(0.02, 0.30)
-        hh = rng.uniform(0.52, 0.98) - r * 0.55
-        sp = trimesh.creation.icosphere(1, rng.uniform(0.09, 0.16))
-        sp.apply_scale((1.0, 0.72, 1.0))
-        sp.apply_translation((x + r * math.cos(a), y + hh, z + r * math.sin(a)))
-        B.add(leaf1 if k % 3 else leaf2, sp)
-    solid(PX2 - 0.3, PZ2 - 0.3, PX2 + 0.3, PZ2 + 0.3, ground(PX2, PZ2) - L.y0 + 1.0)
+    with B.editable('vaso_solferino', 'pot_topiary', *L.p(PX2, PZ2)):
+        box_at(B, pot_m, L, PX2, PZ2, 0.62, 0.5, 0.0, 0.07, tuple(uS))                   # pallet
+        x, y, z = L.p(PX2, PZ2)
+        B.add(pot_m, frustum(0.30, 0.42, 0.07, 0.48).apply_translation((x, y, z)))       # pot
+        rng = np.random.default_rng(8)
+        for k in range(26):                                                              # leaf clusters
+            a, r = rng.uniform(0, 2 * math.pi), rng.uniform(0.02, 0.30)
+            hh = rng.uniform(0.52, 0.98) - r * 0.55
+            sp = trimesh.creation.icosphere(1, rng.uniform(0.09, 0.16))
+            sp.apply_scale((1.0, 0.72, 1.0))
+            sp.apply_translation((x + r * math.cos(a), y + hh, z + r * math.sin(a)))
+            B.add(leaf1 if k % 3 else leaf2, sp)
 
 
     # shop signboard at s=6.35: pink A-frame leaning on the wall, white panel with the shop's red mark
@@ -347,33 +348,34 @@ def furniture():
     panel = M(B, "signboard_panel", "#f2ede2", 0.8)
     mark = M(B, "signboard_mark", "#8a4a3a", 0.8)
     SX2, SZ2 = at(6.35, 0.42)
-    box_at(B, pink, L, SX2, SZ2, 0.78, 0.05, 0.02, 1.02, tuple(uS))                 # frame board
-    X, Z = at(6.35, 0.46)
-    box_at(B, panel, L, X, Z, 0.64, 0.02, 0.16, 0.92, tuple(uS))                    # white panel
-    X, Z = at(6.35, 0.48)
-    box_at(B, mark, L, X, Z, 0.34, 0.012, 0.62, 0.8, tuple(uS))                     # logo block
-    for hh in (0.3, 0.42, 0.54):                                                    # text lines
-        box_at(B, mark, L, X, Z, 0.42, 0.012, hh, hh + 0.035, tuple(uS))
-    box_at(B, pink, L, SX2, SZ2, 0.84, 0.34, 0.0, 0.09, tuple(uS))                  # base tray
-    solid(SX2 - 0.42, SZ2 - 0.42, SX2 + 0.42, SZ2 + 0.42, ground(SX2, SZ2) - L.y0 + 1.02)
+    with B.editable('lavagna', 'menu_board', *L.p(SX2, SZ2)):
+        box_at(B, pink, L, SX2, SZ2, 0.78, 0.05, 0.02, 1.02, tuple(uS))                 # frame board
+        X, Z = at(6.35, 0.46)
+        box_at(B, panel, L, X, Z, 0.64, 0.02, 0.16, 0.92, tuple(uS))                    # white panel
+        X, Z = at(6.35, 0.48)
+        box_at(B, mark, L, X, Z, 0.34, 0.012, 0.62, 0.8, tuple(uS))                     # logo block
+        for hh in (0.3, 0.42, 0.54):                                                    # text lines
+            box_at(B, mark, L, X, Z, 0.42, 0.012, hh, hh + 0.035, tuple(uS))
+        box_at(B, pink, L, SX2, SZ2, 0.84, 0.34, 0.0, 0.09, tuple(uS))                  # base tray
 
 
     # hanging shop sign at s=5.6: black rod out of the wall, white panel hung perpendicular to the front
     # (owner's photo, 9 December 2026; removed from the palazzo texture)
     iron2 = M(B, "sign_iron", "#1e1f22", 0.6, 0.4)
-    X0, Z0 = at(5.6, 0.02); X1, Z1 = at(5.6, 0.92)
-    x0, y0, z0 = L.p(X0, Z0); x1, y1, z1 = L.p(X1, Z1)
-    B.add(iron2, tube([(x0, y0 + 2.72, z0), (x1, y1 + 2.72, z1)], 0.016, 6))        # rod
-    B.add(iron2, tube([(x0, y0 + 2.72, z0), (x0, y0 + 2.35, z0)], 0.014, 6))        # wall fixing
-    for dist in (0.22, 0.78):                                                       # chains
-        X, Z = at(5.6, dist); x, y, z = L.p(X, Z)
-        B.add(iron2, tube([(x, y + 2.72, z), (x, y + 2.52, z)], 0.008, 4))
-    X, Z = at(5.6, 0.5)
-    box_at(B, panel, L, X, Z, 0.035, 0.72, 1.92, 2.52, tuple(uS))                   # panel, across the street
-    for ds in (-0.025, 0.025):                                                      # logo mark, both faces
-        X, Z = at(5.6 + ds, 0.5)
-        box_at(B, M(B, "sign_mark_pink", "#c2185b", 0.7), L, X, Z, 0.012, 0.2, 2.12, 2.32, tuple(uS))
-        box_at(B, mark, L, X, Z, 0.012, 0.5, 1.98, 2.03, tuple(uS))
+    with B.editable('insegna_sospesa', 'sign_hanging', *L.p(*at(5.6, 0.5))):
+        X0, Z0 = at(5.6, 0.02); X1, Z1 = at(5.6, 0.92)
+        x0, y0, z0 = L.p(X0, Z0); x1, y1, z1 = L.p(X1, Z1)
+        B.add(iron2, tube([(x0, y0 + 2.72, z0), (x1, y1 + 2.72, z1)], 0.016, 6))        # rod
+        B.add(iron2, tube([(x0, y0 + 2.72, z0), (x0, y0 + 2.35, z0)], 0.014, 6))        # wall fixing
+        for dist in (0.22, 0.78):                                                       # chains
+            X, Z = at(5.6, dist); x, y, z = L.p(X, Z)
+            B.add(iron2, tube([(x, y + 2.72, z), (x, y + 2.52, z)], 0.008, 4))
+        X, Z = at(5.6, 0.5)
+        box_at(B, panel, L, X, Z, 0.035, 0.72, 1.92, 2.52, tuple(uS))                   # panel, across the street
+        for ds in (-0.025, 0.025):                                                      # logo mark, both faces
+            X, Z = at(5.6 + ds, 0.5)
+            box_at(B, M(B, "sign_mark_pink", "#c2185b", 0.7), L, X, Z, 0.012, 0.2, 2.12, 2.32, tuple(uS))
+            box_at(B, mark, L, X, Z, 0.012, 0.5, 1.98, 2.03, tuple(uS))
 
 
     write("via_porcile_arredi", B, {

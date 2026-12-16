@@ -128,8 +128,9 @@ def test_napoleone_owner_list_2026_12_12_evening():
     assert "sign_x, sign_z = -38.7" in src
     assert "def bicycle" not in src and "bicycle(" not in src
     assert "menu_board" not in src and "nap_menu_panel" not in src
-    assert "for bx_ in (-27.9, -24.5, -21.1, -17.7):" in src  # main hedge row; southern circled planters removed
-    assert any(c.get("box") == [-30.4, 9.35, -15.2, 10.05] for c in napoleone.META["collide"])
+    assert "enumerate((-27.9, -24.5, -21.1, -17.7))" in src  # main hedge row; southern circled planters removed
+    # #310: hedge planters are editable objects; their collider is the editor's, no fixed box left
+    assert not any(c.get("box") == [-30.4, 9.35, -15.2, 10.05] for c in napoleone.META["collide"])
     # 6/8) Garibaldi south strip ground_cut in the Partenope model
     part = json.loads((ROOT / "assets" / "models" / "pizzeria_partenope" / "model.json").read_text())
     assert any(min(p[0] for p in ring) <= -50.5 for ring in part["ground_cut"])
@@ -266,3 +267,21 @@ def test_napoleone_garibaldi_wall_aligned():
         return -48.37 + 0.329 * (z + 12.24)
     widths = [napoleone.garibaldi_wall_x(z) - mercato_x(z) for z in (0.0, -7.5, -14.75)]
     assert max(widths) - min(widths) < 1.6
+
+
+def test_napoleone_furniture_editable_310(tmp_path, monkeypatch):
+    # #310: a Napoleone chair (and the chain) could not be deleted: the whole
+    # dehors was merged into the palazzo. Every chair/table/umbrella/planter/
+    # banner/bollard/chain span is now its own edit__ node.
+    monkeypatch.setattr(napoleone, "MODELS", tmp_path)
+    napoleone.build_glbs()
+    import trimesh
+    scene = trimesh.load(tmp_path / "bar_napoleone_palazzo" / "model.glb")
+    roots = [n for n in scene.graph.nodes if n.startswith("edit__")]
+    chairs = [n for n in roots if n.startswith("edit__sedia_napoleone__")]
+    tables = [n for n in roots if n.startswith("edit__tavolo_napoleone__")]
+    chains = [n for n in roots if n.startswith("edit__catena__")]
+    bollards = [n for n in roots if n.startswith("edit__bollard_chain_grey__")]
+    assert len(chairs) == 36 and len(tables) == 12
+    assert len(chains) == len(bollards) - 1 >= 7
+    assert len(roots) >= 95
