@@ -274,6 +274,17 @@ export function portSurfaces(pos: THREE.BufferAttribute, col: THREE.BufferAttrib
   return out;
 }
 
+/** The dry-stone wall across the junction before the Guidi road (2270, 4197), where Paolino's
+ * race turns off the SP103 towards Guidi: the generated wall runs straight over the carriageway
+ * and a car cannot pass (owner photo, 16 Dec 2026). Only the ~5 m piece over the road is
+ * opened — the ring is 6 m along the wall's own line and 1.6 m across it, which drops the wall quads
+ * whose centres fall in it and leaves a ~5.5 m opening centred on the road — so the wall stands
+ * on both sides of the junction as before. Dropped drawn and solid (hideTriangles runs before
+ * the colliders are traced), until a world release rebuilds the walls without that piece. */
+export const GUIDI_WALL_OPENING: HideRing = [
+  [2272.7, 4193.7], [2269.8, 4199.0], [2268.4, 4198.2], [2271.3, 4192.9],
+];
+
 export class Walls {
   readonly group = new THREE.Group();
   private loaded = new Map<string, THREE.Object3D | 'loading'>();

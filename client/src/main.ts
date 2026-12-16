@@ -7,7 +7,7 @@ import { useRenderer } from './gltf';
 import { releaseGeometry, setReleaseRenderer } from './release';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { buildingMaterial, Buildings } from './buildings';
-import { Boats, Trees, Walls, setDeckCuts, setWallCuts, wallMaterial, type DetailsIndex } from './details';
+import { Boats, GUIDI_WALL_OPENING, Trees, Walls, setDeckCuts, setWallCuts, wallMaterial, type DetailsIndex } from './details';
 import { DayNight, loadLamps, NAPOLEONE_LAMP_EXCLUSIONS } from './daynight';
 import { Heroes } from './hero';
 import type { Circle, Segment } from './colliders';
@@ -379,7 +379,7 @@ async function main() {
   // the buildings without it (the published world still has the old textured building under the model)
   buildingStream.hideBoxes = community.models.flatMap(modelHideBoxes);
   heroes.hideBoxes = buildingStream.hideBoxes;   // and the hero facade-detail meshes over the same buildings
-  walls.hideBoxes = buildingStream.hideBoxes;    // and the walls and fences a model rebuilds itself
+  walls.hideBoxes = [...buildingStream.hideBoxes, GUIDI_WALL_OPENING];   // model-rebuilt walls, and the Guidi junction opening
   // a model that laid its own paving (Partenope's lungomare slab) cuts the hero ground paving under
   // it: that mesh follows the DTM and its asphalt poked through the flat slab in dark blotches
   setPavingCuts(community.models.flatMap(modelGroundCuts));

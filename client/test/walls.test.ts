@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { wallSegments } from '../src/details';
+import { GUIDI_WALL_OPENING, wallSegments } from '../src/details';
 import { hideTriangles, type HideRing } from '../src/buildings';
 import { Colliders } from '../src/colliders';
 
@@ -74,5 +74,16 @@ describe('walls under a model\'s hide box', () => {
       geo.getAttribute('color') as THREE.BufferAttribute, geo.getIndex(), 1000, -2000);
     expect(segs).toHaveLength(1);
     expect(segs[0]).toMatchObject({ x0: 1010, z0: -1995, x1: 1013, z1: -1995 });
+  });
+});
+
+describe('the Guidi junction wall opening', () => {
+  it('opens only about 5 m of wall, centred where the race crosses it', () => {
+    const [a, b] = GUIDI_WALL_OPENING;
+    expect(Math.hypot(b[0] - a[0], b[1] - a[1])).toBeGreaterThan(5.5);
+    expect(Math.hypot(b[0] - a[0], b[1] - a[1])).toBeLessThan(6.5);
+    const cx = GUIDI_WALL_OPENING.reduce((t, p) => t + p[0], 0) / 4;
+    const cz = GUIDI_WALL_OPENING.reduce((t, p) => t + p[1], 0) / 4;
+    expect(Math.hypot(cx - 2270, cz - 4197)).toBeLessThan(1.5);   // the SP103 -> Guidi turn
   });
 });
