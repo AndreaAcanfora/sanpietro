@@ -221,6 +221,25 @@ const late2 = await open('late2');
 await sleep(400);
 const boatsMsg = late2.msgs.find((m) => m.t === 'boats');
 check('boats left sent on connect', boatsMsg?.list?.length === 1 && boatsMsg.list[0].id === 'gozzo-3' && boatsMsg.list[0].z === -760.5, JSON.stringify(boatsMsg));
+
+// breakable street furniture (#342): a knocked-over lamp is kept for everybody,
+// a late joiner finds it down, and it cannot be restored before its time
+v.ws.send(JSON.stringify({ t: 'fallen', key: 'lamp:100.0,200.0', kind: 'lamp', x: 100, z: 200, dx: 0.6, dz: 0.8, at: 1, extra: 1 }));
+await sleep(300);
+const fallenMsgs = watcher.msgs.filter((m) => m.t === 'fallen');
+check('fallen lamp relayed, cleaned, server-stamped', fallenMsgs.length === 1 && fallenMsgs[0].key === 'lamp:100.0,200.0'
+  && fallenMsgs[0].at > Date.now() - 5000 && !('extra' in fallenMsgs[0]), JSON.stringify(fallenMsgs));
+const late3 = await open('late3');
+await sleep(300);
+const fallenList = late3.msgs.find((m) => m.t === 'fallen-list');
+check('fallen list sent on connect', fallenList?.list?.length === 1 && fallenList.list[0].kind === 'lamp', JSON.stringify(fallenList));
+v.ws.send(JSON.stringify({ t: 'restored', key: 'lamp:100.0,200.0' }));
+await sleep(300);
+check('early restore refused', !watcher.msgs.some((m) => m.t === 'restored'));
+v.ws.send(JSON.stringify({ t: 'fallen', key: 'x', kind: 'wall', x: 0, z: 0, dx: 1, dz: 0 }));
+await sleep(300);
+check('junk fallen refused', watcher.msgs.filter((m) => m.t === 'fallen').length === 1);
+
 late2.ws.close();
 await sleep(200);
 

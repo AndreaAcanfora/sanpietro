@@ -10,6 +10,7 @@ import { esc, type Carry, type Sync } from './sync';
 import { buildCatalog, CATEGORIES, duplicatePose, filterCatalog, labelOf, type CatalogEntry, type CategoryId } from './editor-catalog';
 import { assetThumb } from './editor-thumbs';
 import type { TreeInstance, Trees } from './details';
+import { BREAKABLES, type BreakableKind } from './breakable';
 import type { TerrainBrush } from './brush';
 import type { Stroke } from './paint';
 
@@ -47,6 +48,27 @@ interface Item {
   local?: THREE.Box3;                  // the object's bounds in its own frame (for its collider)
   orig: { x: number; y: number; z: number; yaw: number };
   added?: boolean;
+  /** knocked over by a car (#342): fall direction and tilt from upright */
+  tilt?: { dx: number; dz: number; angle: number };
+}
+
+/** one breakable thing near a car (#342), as breakables.ts sees it */
+export interface BreakableItem {
+  key: string; kind: BreakableKind; asset: string;
+  x: number; y: number; z: number; yaw: number;
+  height: number; radius: number;
+}
+
+/** which editor assets fall when a car hits them (#342): road signs, lamp
+ * posts (not wall lanterns or hanging lamps) and small trees. The island's
+ * generated black poles are 'lampione'. Height is judged on the object. */
+export function breakableKind(asset: string): BreakableKind | undefined {
+  if (asset.startsWith('sign_') && asset !== 'sign_cipollina') return 'sign';
+  if (asset === 'lampione' || asset === 'lamp_lungomare_double' || asset === 'lamp_lungomare_swan'
+    || asset === 'lamp_piazza_four' || asset === 'lamp_quay_lantern' || asset === 'lamp_double_bell_grey'
+    || asset === 'lamp_three_lanterns') return 'lamp';
+  if (asset === 'albero_eroe' || asset === 'olivo_lungomare' || asset === 'ficus_lungomare') return 'tree';
+  return undefined;
 }
 const STORE = 'sanpietro-edits-v1';
 const NAME = 'sanpietro-name';
@@ -323,7 +345,9 @@ export class Editor {
       if (s.y > 2.2 && s.x < 3.5 && s.z < 3.5) visible = false;
     }
     if (it.tree) { if (visible) this.treePreview.set(it.key, p); else this.treePreview.delete(it.key); this.trees?.setMoved(this.movedTrees()); }
-    else if (it.obj) { it.obj.position.set(p.x, p.y, p.z); it.obj.rotation.y = p.yaw; it.obj.visible = visible; it.obj.userData.editorHidden = !visible; }
+    else if (it.obj) { it.obj.position.set(p.x, p.y, p.z);
+      if (it.tilt) this.applyTilt(it); else it.obj.rotation.set(0, p.yaw, 0);
+      it.obj.visible = visible; it.obj.userData.editorHidden = !visible; }
     else this.lamps!.set(it.lamp!, p.x, p.y, p.z, p.yaw, visible);
     this.collide(it, p, visible);
   }
@@ -337,6 +361,15 @@ export class Editor {
     const key = `o:${it.key}`;
     if (it.fixed || it.tree) { c.remove(key); return; }   // fixed: its own collider; tree: details.ts trunk follows the pose
     if (!visible || it === this.carried || (this.edits.removed.includes(it.key) && !it.added)) { c.remove(key); return; }
+    if (it.tilt && it.tilt.angle > 0.3) {
+      // fallen (#342): a low obstacle along where it lies — a walker steps
+      // over / jumps it, a car bumps over it, no invisible wall where it stood
+      const kind = breakableKind(it.asset) ?? 'sign';
+      const len = this.breakableHeight(it) * 0.85;
+      c.set(key, [{ x0: p.x, z0: p.z, x1: p.x + it.tilt.dx * len, z1: p.z + it.tilt.dz * len,
+        top: p.y + (kind === 'tree' ? 0.38 : 0.3) }]);
+      return;
+    }
     if (it.asset === 'catena') {                          // thin chain between bollards: one segment, not its box
       if (!it.local && it.obj) { const o = it.obj, pos = o.position.clone(), yaw = o.rotation.y;
         o.position.set(0, 0, 0); o.rotation.y = 0; o.updateMatrixWorld(true);
@@ -479,9 +512,9 @@ export class Editor {
       const d = Math.hypot(p.x - x, p.z - z);
       if (d > maxDist) continue;
       if (it.lamp !== undefined) {
-        if (this.edits.removed.includes(it.key)) continue;
+        if (this.edits.removed.includes(it.key) || (it.tilt && it.tilt.angle > 0.25)) continue;   // knocked over: dark (#342)
         cand.push([d, lampLight(this.lamps!, it.lamp, new THREE.Vector3())]);
-      } else if (it.obj && it.obj.visible && lightHeights[it.asset] !== undefined) {
+      } else if (it.obj && it.obj.visible && lightHeights[it.asset] !== undefined && !(it.tilt && it.tilt.angle > 0.25)) {
         cand.push([d, new THREE.Vector3(p.x, p.y + lightHeights[it.asset], p.z)]);
       }
     }
@@ -489,6 +522,91 @@ export class Editor {
     let n = 0;
     for (const [, v] of cand) { if (n >= out.length) break; out[n++].copy(v); }
     return n;
+  }
+
+  // ------------------------------------------------------------------ breakable (#342)
+  /** the object's height for a fall: its own bounds when it has a mesh */
+  private breakableHeight(it: Item): number {
+    const kind = breakableKind(it.asset);
+    if (it.lamp !== undefined) return BREAKABLES.lamp.height;
+    if (it.obj) {
+      if (!it.local) {
+        const o = it.obj, pos = o.position.clone(), q = o.quaternion.clone();
+        o.position.set(0, 0, 0); o.quaternion.identity(); o.updateMatrixWorld(true);
+        it.local = new THREE.Box3().setFromObject(o);
+        o.position.copy(pos); o.quaternion.copy(q); o.updateMatrixWorld(true);
+      }
+      if (!it.local.isEmpty()) return Math.max(0.5, it.local.max.y - Math.min(0, it.local.min.y));
+    }
+    return kind ? BREAKABLES[kind].height : 2.6;
+  }
+
+  /** breakable signs / lamp posts / small trees near (x, z), standing, as a
+   * car sees them: hero props, model furniture, editor-placed ones and the
+   * island's black poles alike */
+  breakablesNear(x: number, z: number, rad: number): BreakableItem[] {
+    const out: BreakableItem[] = [];
+    for (const it of this.items.values()) {
+      const kind = breakableKind(it.asset);
+      if (!kind || it.fixed || it === this.carried || it.tilt) continue;
+      if (this.edits.removed.includes(it.key) && !it.added) continue;
+      if (it.lamp !== undefined && this.lamps!.wall[it.lamp]) continue;   // a lantern on a wall
+      if (it.obj && !it.obj.visible) continue;
+      // quick reject without allocating a pose for every lamp on the island
+      const qx = it.obj ? it.obj.position.x : it.lamp !== undefined ? this.lamps!.pos[it.lamp * 3] : it.orig.x;
+      const qz = it.obj ? it.obj.position.z : it.lamp !== undefined ? this.lamps!.pos[it.lamp * 3 + 1] : it.orig.z;
+      if (Math.abs(qx - x) > rad || Math.abs(qz - z) > rad) continue;
+      const p = this.pose(it);
+      const height = this.breakableHeight(it);
+      if (kind === 'tree' && height > 6.5) continue;    // only small trees fall
+      out.push({ key: it.key, kind, asset: it.asset, x: p.x, y: p.y, z: p.z, yaw: p.yaw,
+        height, radius: BREAKABLES[kind].radius });
+    }
+    return out;
+  }
+
+  /** where a breakable stands now (undefined: gone, removed or carried) */
+  breakablePose(key: string): BreakableItem | undefined {
+    const it = this.items.get(key);
+    if (!it) return undefined;
+    const kind = breakableKind(it.asset);
+    if (!kind || (this.edits.removed.includes(key) && !it.added)) return undefined;
+    const p = this.pose(it);
+    return { key, kind, asset: it.asset, x: p.x, y: p.y, z: p.z, yaw: p.yaw,
+      height: this.breakableHeight(it), radius: BREAKABLES[kind].radius };
+  }
+
+  private applyTilt(it: Item) {
+    const p = this.pose(it), t = it.tilt!;
+    if (it.obj) {
+      const q = new THREE.Quaternion().setFromAxisAngle(
+        new THREE.Vector3(t.dz, 0, -t.dx).normalize(), t.angle);
+      q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), p.yaw));
+      it.obj.quaternion.copy(q);
+      it.obj.updateMatrixWorld(true);
+    } else if (it.lamp !== undefined) this.lamps!.setTilt(it.lamp, t.dx, t.dz, t.angle);
+  }
+
+  isTilted(key: string): boolean { return !!this.items.get(key)?.tilt; }
+
+  /** knock one over / bend it (angle > 0 towards dx, dz) or stand it back up
+   * (angle 0). The standing collider goes at once, so the car passes; the
+   * fallen one's low collider takes over as it lands. */
+  setTilt(key: string, dx: number, dz: number, angle: number) {
+    const it = this.items.get(key);
+    if (!it) return;
+    if (angle <= 0.001) {
+      if (!it.tilt) return;
+      it.tilt = undefined;
+      const p = this.pose(it);
+      if (it.obj) it.obj.rotation.set(0, p.yaw, 0);
+      else if (it.lamp !== undefined) this.lamps!.setTilt(it.lamp, dx, dz, 0);
+      this.collide(it, p, true);
+      return;
+    }
+    it.tilt = { dx, dz, angle };
+    this.applyTilt(it);
+    this.collide(it, this.pose(it), true);
   }
 
   // ------------------------------------------------------------------ interaction

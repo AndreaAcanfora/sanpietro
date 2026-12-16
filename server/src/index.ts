@@ -71,7 +71,13 @@
  *                                Helicopter (client/src/helicopter.ts, helisave.ts): client { t:'heli', x, y, z, yaw, pitch,
  *                                roll, rotor, landed, pilot } while flying or parking it; server { t:'heli', … } to the
  *                                others and on connecting (kv 'heli'). The pilot named is the connection that sent it.
- *                                If the pilot disconnects mid-flight the helicopter goes back to the dam helipad
+ *                                Breakable street furniture (#342, client/src/breakable.ts): client { t:'fallen', key, kind,
+                                x, z, dx, dz } knocked a sign / black lamp post / small tree over; server stamps the time,
+                                keeps it (kv 'fallen', at most FALLEN_MAX, the oldest restored) and tells the others
+                                { t:'fallen', … } and on connecting { t:'fallen-list', list }, so a late joiner finds it down.
+                                Client { t:'restored', key } puts one back: accepted only once it has lain there
+                                RESTORE_MS, and broadcast, so the world does not stay bare for ever.
+                                If the pilot disconnects mid-flight the helicopter goes back to the dam helipad
  *                                (landed, it stays where it was parked); an orphaned airborne state found on a new
  *                                connection is reset the same way, so it never hangs in the sky without a pilot.
  *                                Terrain brush (issue #337, client/src/paint.ts): editor operations
@@ -135,6 +141,7 @@ import { cleanBoat, type LeftBoat } from '../../client/src/boatsave';
 import { cleanHeli, heliOrphaned, heliWhenPilotLeaves, type HeliShared } from '../../client/src/helisave';
 import { cleanBoard, cleanSupPose, cleanSupPoseKind, cleanSupState, SupBook } from '../../client/src/supsave';
 import { cleanMissionNpc, MissionNpcBook } from '../../client/src/missionnpc';
+import { cleanFallen, FALLEN_MAX, RESTORE_MS, type FallenState } from '../../client/src/breakable';
 import { STUN, TurnMinter } from '../../client/src/ice';
 import { BOARD_TOP, cleanLap, RallyBook, view, type Boards, type Rally } from '../../client/src/racenet';
 import { cleanProfile, GOOGLE_CERTS, googleKeys, newSession, sessionHash, verifyIdToken, type KeyLookup, type Profile } from './google';
@@ -207,7 +214,7 @@ interface Att {
   /** the private server's code (absent on the global island); peace: cannot shoot or be shot */
   room?: string; peace?: boolean;
   /** hash of the network address (never stored in clear) */
-  ip: string; poseAt?: number; carAt?: number; glassAt?: number; boatAt?: number; heliAt?: number; supAt?: number; iceAt?: number; lapAt?: number; boardsAt?: number; rallyAt?: number;
+  ip: string; poseAt?: number; carAt?: number; glassAt?: number; boatAt?: number; heliAt?: number; supAt?: number; iceAt?: number; lapAt?: number; boardsAt?: number; rallyAt?: number; fallenAt?: number;
   /** the health last told to everybody (regeneration is told when its whole number changes) */
   hpSent?: number; npcShotAt?: number; boomAt?: number; runOverAt?: number; npcLogAt?: number;
   /** the game reads poses in binary (client/src/posewire.ts); older games only JSON */
@@ -271,6 +278,8 @@ export class Island extends DurableObject<Env> {
   /** cars already exploded here: the blast is told once per car, never replayed */
   private exploded = new Set<string>();
   private boats = new Map<string, LeftBoat>();
+  /** signs / lamp posts / small trees knocked over (#342), by key, oldest first (kv 'fallen') */
+  private fallen = new Map<string, FallenState>();
   private heli?: HeliShared;
   /** who the passengers of each car are (in memory only: a seat ends with the connection) */
   private seats = new SeatBook();
@@ -323,6 +332,9 @@ export class Island extends DurableObject<Env> {
         for (const b of JSON.parse(r.v) as unknown[]) { const k = cleanBoat(b); if (k) this.boats.set(k.id, k); }
       }
       for (const r of ctx.storage.sql.exec<{ v: string }>(`SELECT v FROM kv WHERE k = 'heli'`)) { try { this.heli = cleanHeli(JSON.parse(r.v)); } catch { /* old */ } }
+      for (const r of ctx.storage.sql.exec<{ v: string }>(`SELECT v FROM kv WHERE k = 'fallen'`)) {
+        try { for (const f of JSON.parse(r.v) as unknown[]) { const k = cleanFallen(f); if (k) this.fallen.set(k.key, k); } } catch { /* old */ }
+      }
       this.rebuild();
     });
   }
@@ -415,6 +427,7 @@ export class Island extends DurableObject<Env> {
       server.send(JSON.stringify({ t: 'players', list }));
       server.send(JSON.stringify({ t: 'cars', list: [...this.cars.values()] }));
       server.send(JSON.stringify({ t: 'boats', list: [...this.boats.values()] }));
+      server.send(JSON.stringify({ t: 'fallen-list', list: [...this.fallen.values()] }));
       if (this.heli) server.send(JSON.stringify({ t: 'heli', ...this.heli }));
       for (const shared of this.sups.occupied()) server.send(JSON.stringify({ t: 'sup', a: 'crew', shared }));
       for (const car of this.seats.occupied()) server.send(JSON.stringify({ t: 'seats', car, list: this.seats.list(car) }));
@@ -858,6 +871,33 @@ export class Island extends DurableObject<Env> {
       att.heliAt = now; ws.serializeAttachment(att);
       this.heli = { ...h, pilot: h.pilot ? att.id : null };
       this.saveHeli(ws);
+      return;
+    }
+    if (msg.t === 'fallen') { // a sign / black lamp post / small tree knocked over (#342): down for everybody
+      const now = Date.now();
+      const f = cleanFallen(msg);
+      if (!att.joined || !f || (att.fallenAt && now - att.fallenAt < 250)) return;
+      att.fallenAt = now; ws.serializeAttachment(att);
+      const state = { ...f, at: now };   // the server's clock, for the restore
+      this.fallen.delete(state.key);
+      this.fallen.set(state.key, state);
+      while (this.fallen.size > FALLEN_MAX) {
+        const oldest = this.fallen.keys().next().value!;
+        this.fallen.delete(oldest);
+        this.broadcast({ t: 'restored', key: oldest });
+      }
+      this.ctx.storage.sql.exec(`INSERT OR REPLACE INTO kv (k, v) VALUES ('fallen', ?)`, JSON.stringify([...this.fallen.values()]));
+      this.broadcast({ t: 'fallen', ...state }, ws);
+      return;
+    }
+    if (msg.t === 'restored') { // put back up, once it has lain there long enough (#342)
+      const key = (msg as Record<string, unknown>).key;
+      if (!att.joined || typeof key !== 'string') return;
+      const f = this.fallen.get(key);
+      if (!f || Date.now() - f.at < RESTORE_MS) return;
+      this.fallen.delete(key);
+      this.ctx.storage.sql.exec(`INSERT OR REPLACE INTO kv (k, v) VALUES ('fallen', ?)`, JSON.stringify([...this.fallen.values()]));
+      this.broadcast({ t: 'restored', key }, ws);
       return;
     }
     if (msg.t === 'sup') { // SUP boards at Guidi: two slots a board, strokes/steering relayed (supsave.ts)
