@@ -51,6 +51,23 @@ export function givenUp(a: THREE.BufferAttribute): boolean {
   return giveUp.has(a) || (onCard.has(a) && a.array.length === 0);
 }
 
+/**
+ * This geometry's buffers are on the card: drop the copies that were given up. WebGL reports each upload itself
+ * (onUploadCallback above); the node backend (?webgpu) never calls it, so without this every given-up geometry
+ * kept its JavaScript copy for the whole session there — the tens of megabytes this module exists to save, and
+ * the garbage collection that goes with them. The warmup (warmup.ts) calls this for what it compiles and draws.
+ */
+export function geometryUploaded(g: THREE.BufferGeometry): void {
+  const mark = (a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute | null | undefined) => {
+    if (!a) return;
+    const b = (a as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute ? (a as THREE.InterleavedBufferAttribute).data : a as THREE.BufferAttribute;
+    onCard.add(b);
+    if (giveUp.has(b)) drop(b);
+  };
+  for (const k in g.attributes) mark(g.attributes[k] as THREE.BufferAttribute);
+  mark(g.index);
+}
+
 type Roots = THREE.Object3D | undefined | (THREE.Object3D | undefined)[];
 
 /** the meshes of the subtrees whose geometry may be given up */

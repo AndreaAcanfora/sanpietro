@@ -360,4 +360,42 @@ describe('Warmup', () => {
     w.pump(0.5);
     expect(log.uploaded).toHaveLength(1);
   });
+
+  it('runs one async compile batch at a time (?webgpu compileAsync yields between frames)', async () => {
+    // the lag that made ?webgpu unplayable: a fresh compile launched every frame while the old
+    // ones were still yielding, so dozens of continuations resumed in the same frames
+    const { renderer, log } = fakeRenderer();
+    const { s, cam } = scene();
+    for (let i = 0; i < 6; i++) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+      m.position.set(i * 2, 0, 0);
+      s.add(m);
+    }
+    let resolve: (() => void) | undefined;
+    let group: THREE.Object3D | undefined;
+    (renderer as unknown as { compile: unknown }).compile = (g: THREE.Object3D, c: THREE.Camera, sc: THREE.Scene) => {
+      group = g;
+      log.compiled.push({ objects: [...g.children], scene: sc, target: null });
+      return new Promise<void>((r) => { resolve = r; });
+    };
+    const w = new Warmup(renderer, { ...BIG, materials: 2 });
+    w.watch(s, () => cam);
+    w.pump(1);
+    expect(log.compiled).toHaveLength(1);
+    expect(w.compileInFlight).toBe(true);
+    expect(group?.children).toHaveLength(2);       // compileAsync may yield before looking: stand-ins stay
+    w.pump(0.016);
+    w.pump(0.016);
+    expect(log.compiled).toHaveLength(1);          // no second batch while the first is running
+    expect(w.stats.compileBatches).toBe(1);
+    resolve?.();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(w.compileInFlight).toBe(false);
+    expect(group?.children).toHaveLength(0);
+    w.pump(0.016);                                  // the next batch starts only now
+    expect(log.compiled).toHaveLength(2);
+    expect(w.stats.compileBatches).toBe(2);
+    resolve?.();
+    await new Promise((r) => setTimeout(r, 0));
+  });
 });
