@@ -2291,7 +2291,7 @@ async function main() {
     bigmap.update(player.pos.x, player.pos.z, heading(), onMap);
     playersT += dt;
     if (bigmap.isOpen && playersT > 1) { playersT = 0; renderPlayers(); }
-    // NPC route/activity telemetry (npclog.ts): a sample of the four companions
+    // NPC route/activity telemetry (npclog.ts): a sample of the eleven companions
     // every 2 s while playing, so their paths can be analysed from real sessions;
     // the server keeps one reporter's stream and drops the rest
     npcLogT += dt;

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { addressedToMuse, addressedToNpc, MuseBrain, museReply, barApproach, barEntry, barPairForTurn, barTurnSeed, barVenueForTurn, boardTimeoutS, BAR_GO_TIMEOUT_S, MUSE_WANDER, NPC_BARS, NPC_GENTLE_DECEL, NPC_PERSONAS, NPC_THINKING_LINES, NPC_THINKING_MS, NPC_TRIPS, NpcThinking, npcSkidK, NPC_MIN_GAP, parseMuseCommand, separationSteer, type NpcVehicle } from '../src/musenpc';
+import { addressedToMuse, addressedToNpc, MuseBrain, museReply, barApproach, barEntry, barPairForTurn, barTurnSeed, barVenueForTurn, boardTimeoutS, BAR_GO_TIMEOUT_S, BAR_PAIRS, MUSE_WANDER, NPC_BARS, NPC_GENTLE_DECEL, NPC_PERSONAS, NPC_THINKING_LINES, NPC_THINKING_MS, NPC_TRIPS, NpcThinking, npcSkidK, NPC_MIN_GAP, parseMuseCommand, separationSteer, type NpcVehicle } from '../src/musenpc';
 import { SPAWNS } from '../src/combat';
 describe('Muse NPC commands', () => {
   it('recognises being addressed', () => {
@@ -8,15 +8,15 @@ describe('Muse NPC commands', () => {
     expect(addressedToMuse('Lisanna seguimi')).toBe('seguimi');
     expect(addressedToMuse('ciao a tutti')).toBeNull();
   });
-  it('recognises Valeria, Elena and Sara with distinct looks and routes', () => {
+  it('recognises the other ten companions with distinct looks and routes (#311)', () => {
     expect(addressedToNpc('Valeria seguimi')).toMatchObject({ id: 'valeria', rest: 'seguimi' });
     expect(addressedToNpc('fermati, Elena')).toMatchObject({ id: 'elena', rest: 'fermati' });
     expect(addressedToNpc('Sara vai alla statua')).toMatchObject({ id: 'sara', rest: 'vai alla statua' });
     expect(addressedToMuse('Valeria seguimi')).toBeNull();
     const companions = NPC_PERSONAS.slice(1);
-    expect(companions.map((p) => p.name)).toEqual(['Valeria', 'Elena', 'Sara']);
+    expect(companions.map((p) => p.name)).toEqual(['Valeria', 'Elena', 'Sara', 'Rossana', 'Carla', 'Francesca', 'Giada', 'Daniela', 'Giulia', 'Carolina']);
     expect(new Set(NPC_PERSONAS.map((p) => p.character)).size).toBe(4);
-    expect(new Set(companions.map((p) => JSON.stringify(p.route))).size).toBe(3);
+    expect(new Set(companions.map((p) => JSON.stringify(p.route))).size).toBe(10);
     for (const p of companions) {
       const b = new MuseBrain(p.route, p.start), x0 = b.x, z0 = b.z;
       for (let i = 0; i < 600; i++) b.step(0.1, null);
@@ -224,7 +224,28 @@ describe('Muse NPC commands', () => {
 describe('NPC personalities, memory, passenger, smarter fight', () => {
   it('each persona has a trait, hello and lines', () => {
     for (const p of NPC_PERSONAS) { expect(p.trait.length).toBeGreaterThan(5); expect(p.hello).toContain('Ciao'); expect(p.lines.length).toBe(3); }
-    expect(new Set(NPC_PERSONAS.map((p) => p.trait)).size).toBe(4);
+    expect(new Set(NPC_PERSONAS.map((p) => p.trait)).size).toBe(11);
+  });
+  it('eleven companions: unique ids/names/looks, chat, thinking, bar rota (#311)', () => {
+    expect(NPC_PERSONAS.length).toBe(11);
+    expect(new Set(NPC_PERSONAS.map((p) => p.id)).size).toBe(11);
+    expect(new Set(NPC_PERSONAS.map((p) => p.name)).size).toBe(11);
+    expect(new Set(NPC_PERSONAS.map((p) => p.tint)).size).toBe(11);
+    expect(new Set(NPC_PERSONAS.map((p) => p.colour)).size).toBe(11);
+    for (const p of NPC_PERSONAS) {
+      expect(addressedToNpc(`${p.name} seguimi`)).toMatchObject({ id: p.id, rest: 'seguimi' });
+      expect(addressedToNpc(`fermati, ${p.name}`)).toMatchObject({ id: p.id, rest: 'fermati' });
+      expect(NPC_THINKING_LINES[p.id]?.length).toBeGreaterThan(2);
+      expect(museReply({ k: 'talk', topic: 'who' }, 'Andrea', p.name)).toContain(p.trait.split(',')[0]);
+    }
+    // bar rota: all 55 pairs, each exactly once, everybody goes out
+    expect(BAR_PAIRS.length).toBe(55);
+    expect(new Set(BAR_PAIRS.map(([a, b]) => [a, b].sort().join('+'))).size).toBe(55);
+    for (const p of NPC_PERSONAS)
+      expect(BAR_PAIRS.filter(([a, b]) => a === p.id || b === p.id).length).toBe(10);
+    const free = NPC_PERSONAS.map((p) => p.id);
+    expect(barPairForTurn(0, free)).toEqual(BAR_PAIRS[0]);
+    expect(barPairForTurn(54, free)).toEqual(BAR_PAIRS[54]);
   });
   it('small talk is answered in character, not sent to the inbox', () => {
     expect(parseMuseCommand('come stai')).toEqual({ k: 'talk', topic: 'how' });
@@ -570,19 +591,20 @@ describe('NPC anti-stuck and bar pairs', () => {
 describe('NPC fixes from the online tracks (bar rota, boarding, territory)', () => {
   it('bar rota: venue and pair rotate with the turn, seeded by the clock', () => {
     const venues = new Set<string>(), pairs = new Set<string>();
-    const all = ['lisanna', 'valeria', 'elena', 'sara'];
-    for (let turn = 0; turn < 30; turn++) {
+    const all = NPC_PERSONAS.map((p) => p.id);
+    for (let turn = 0; turn < 55; turn++) {
       venues.add(barVenueForTurn(turn).id);
       pairs.add(barPairForTurn(turn, all)!.join('+'));
     }
     expect(venues.size).toBe(5);          // every venue comes round
-    expect(pairs.size).toBe(6);           // every pair comes round
+    expect(pairs.size).toBe(55);          // every pair of the eleven comes round
     // sessions starting at different times start at different turns
     expect(barTurnSeed(0)).not.toBe(barTurnSeed(3600_000));
     expect(barVenueForTurn(barTurnSeed(0)).id).not.toBe(barVenueForTurn(barTurnSeed(170_000)).id);
     // a busy companion does not freeze the rota on the same pair
     const pair = barPairForTurn(0, ['elena', 'sara', 'lisanna']);
-    expect(pair).toEqual(['elena', 'sara']);
+    expect(pair).not.toBeNull();
+    expect(pair!.every((id) => ['elena', 'sara', 'lisanna'].includes(id))).toBe(true);
     expect(barPairForTurn(0, ['elena'])).toBeNull();
   });
 
@@ -640,11 +662,16 @@ describe('NPC fixes from the online tracks (bar rota, boarding, territory)', () 
     expect(Math.min(...all.map(([, z]) => z))).toBeLessThanOrEqual(-810);   // north lungomare
     expect(Math.min(...all.map(([x]) => x))).toBeLessThanOrEqual(3210);    // west, Municipio
     expect(Math.max(...all.map(([, z]) => z))).toBeGreaterThanOrEqual(-535); // south, ferry side
-    // spawns stay in the middle of town, not at the new far ends
-    for (const p of NPC_PERSONAS) {
-      const b = new MuseBrain(p.route, p.start);
-      expect(Math.hypot(b.x - statua.x, b.z - statua.z)).toBeLessThan(80);
-    }
+    // the widened area (#311): Pegli south-west, Santa Teresa north, the
+    // Battellieri towards the salt pans south, Via Roma west
+    expect(Math.min(...all.map(([, z]) => z))).toBeLessThanOrEqual(-969);   // Santa Teresa
+    expect(Math.max(...all.map(([, z]) => z))).toBeGreaterThanOrEqual(-221); // towards the salt pans
+    expect(Math.min(...all.map(([x]) => x))).toBeLessThanOrEqual(3128);    // Via Roma
+    expect(all.some(([x, z]) => Math.hypot(x - 3245, z + 335) < 5)).toBe(true);  // Piazza Pegli
+    // spawns are distributed over the districts, not all at the statue
+    const spawns = NPC_PERSONAS.map((p) => new MuseBrain(p.route, p.start));
+    expect(new Set(spawns.map((b) => `${b.x},${b.z}`)).size).toBe(11);
+    expect(Math.max(...spawns.map((b) => Math.hypot(b.x - statua.x, b.z - statua.z)))).toBeGreaterThan(250);
   });
 });
 

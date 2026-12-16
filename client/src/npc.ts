@@ -200,7 +200,7 @@ export class MuseNpc {
   private recoilT = 0;
   constructor(private groundAt: (x: number, z: number) => number, readonly persona: NpcPersona = NPC_PERSONAS[0],
     private collide?: (x: number, z: number, px: number, pz: number) => [number, number]) {
-    this.brain = new MuseBrain(persona.route, persona.start);
+    this.brain = new MuseBrain(persona.route, persona.start, Math.max(0, NPC_PERSONAS.indexOf(persona)));
     this.root.name = `npc:${persona.id}`;
     for (const o of [...this.root.children]) if (o.name === 'npc-label') this.root.remove(o);
     this.label = nameSprite(persona.name);
@@ -303,9 +303,8 @@ export class MuseNpc {
       r.boat = new Gozzo({ x: 0, z: 0, yaw: 0 }, 1.45, `npc-boat:${this.persona.id}`);
       r.root.add(r.boat.group);
     } else {
-      const colours: Record<string, string> = { lisanna: '#b03030', valeria: '#e8e4da', elena: '#2a5a8a', sara: '#3a7a4a' };
       carClass(kind === 'scooter' ? 'scooter' : 'utilitaria')
-        .then((cls) => { r!.model = makeModel(cls, colours[this.persona.id] ?? '#888888', { value: 0 }); r!.root.add(r!.model.root); })
+        .then((cls) => { r!.model = makeModel(cls, this.persona.colour, { value: 0 }); r!.root.add(r!.model.root); })
         .catch((e) => console.warn('npc ride', kind, e));
     }
     return r;
