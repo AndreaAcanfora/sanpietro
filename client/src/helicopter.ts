@@ -26,7 +26,7 @@ export interface HeliInput { pitch: number; yaw: number; lift: number }   // eac
 
 export type { HeliShared } from './helisave';
 export { cleanHeli } from './helisave';
-import type { HeliShared } from './helisave';
+import { heliBoardBlock, type HeliShared } from './helisave';
 import { KeyHint, controlsMode } from './keyhint';
 export const heliStart = (): HeliState => ({ x: HELIPAD.x, y: HELIPAD.y + 0.55, z: HELIPAD.z, yaw: HELIPAD.yaw, vx: 0, vy: 0, vz: 0, pitch: 0, roll: 0, rotor: 0, landed: true });
 
@@ -460,6 +460,7 @@ export interface HeliDeps {
   touch: boolean;
   blocked: () => boolean;
   share?: (h: HeliShared) => void;
+  ownId?: () => string | undefined;
 }
 
 export class Helicopter {
@@ -526,7 +527,7 @@ export class Helicopter {
     // enter/exit press and leave the pilot in free-fly instead of on foot after getting out
     addEventListener('keydown', (e) => {
       if (e.code !== 'KeyF' || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      if (!this.busy && (this.d.blocked() || !this.nearPad() || !this.state.landed)) return;
+      if (!this.busy && (this.d.blocked() || !this.nearPad())) return;
       e.stopImmediatePropagation();
       if (!e.repeat) this.interact();
     }, true);
@@ -547,7 +548,18 @@ export class Helicopter {
   toggleView() { if (this.flying) { this.cockpitView = !this.cockpitView; this.lookYaw = 0; this.lookPitch = -0.16; } }
 
   /** shared state from server/other pilot: apply unless we are flying it ourselves */
-  setRemote(h: HeliShared) { if (this.flying || this.boarding !== 'out') return; this.remote = h; }
+  setRemote(h: HeliShared) {
+    if (this.flying || this.boarding !== 'out') return;
+    // our own share coming back (reconnect / saved state): never let it drive the model,
+    // or after we land and get out the helicopter would slide back to that stale place
+    if (h.pilot && h.pilot === this.d.ownId?.()) { this.remote = undefined; return; }
+    this.remote = h;
+  }
+  /** why F cannot take it now: another pilot, or not landed; null = take it */
+  private boardBlock(): 'occupied' | 'airborne' | null {
+    if (this.remote) return heliBoardBlock(this.remote, this.d.ownId?.(), this.groundY(this.state.x, this.state.z));
+    return this.state.landed ? null : 'airborne';
+  }
   private shareNow() { const s=this.state; this.d.share?.({x:+s.x.toFixed(2),y:+s.y.toFixed(2),z:+s.z.toFixed(2),yaw:+s.yaw.toFixed(3),pitch:+s.pitch.toFixed(3),roll:+s.roll.toFixed(3),rotor:+s.rotor.toFixed(2),landed:s.landed,pilot:this.flying?'me':null}); }
   private nearPad() { return Math.hypot(this.d.player.pos.x - this.state.x, this.d.player.pos.z - this.state.z) < 6.5; }
 
@@ -558,7 +570,10 @@ export class Helicopter {
   interact(): boolean {
     if (this.d.blocked() || this.boarding === 'in-anim' || this.boarding === 'out-anim') return false;
     if (!this.flying) {
-      if (!this.nearPad() || !this.state.landed) return false;
+      if (!this.nearPad()) return false;
+      if (this.boardBlock()) { this.warnT = 3.5; return true; }   // say why, never silently nothing
+      this.state.landed = true;
+      this.remote = undefined;   // we own it now: the stale shared place must not pull it back after landing
       this.boarding = 'in-anim'; this.boardT = 0;
       if (controlsMode(this.d.touch) === 'keys') this.keysHint.show(HELI_DESKTOP_KEYS);
       this.boardFrom.copy(this.d.player.pos);
@@ -606,16 +621,19 @@ export class Helicopter {
     this.warnT = Math.max(0, this.warnT - dt);
     if (this.flying && canExitHeli(this.state, this.groundY(this.state.x, this.state.z))) this.warnT = 0;
     let text = '';
-    if (this.warnT > 0) text = this.d.touch
+    const block = !this.flying && this.boarding === 'out' && this.nearPad() && !this.d.blocked() ? this.boardBlock() : null;
+    if (this.warnT > 0 && this.flying) text = this.d.touch
       ? '🚁 Atterra prima di scendere: tieni premuto ⬇, poi tocca 🚪'
       : '🚁 Atterra prima di scendere: tieni premuto C (o Shift) per scendere, poi premi F';
+    else if (block === 'occupied') text = '🚁 Elicottero occupato: lo sta usando un altro giocatore';
+    else if (block === 'airborne') text = '🚁 Elicottero in volo: aspetta che atterri per salirci';
     else if (this.flying && this.boarding === 'in' && canExitHeli(this.state, this.groundY(this.state.x, this.state.z)))
       text = this.d.touch ? '🚪 Tocca 🚪 per scendere dall’elicottero' : 'F — Scendi dall’elicottero';
     else if (!this.flying && this.boarding === 'out' && this.nearPad() && !this.d.blocked())
       text = this.d.touch ? '🚁 Tocca per salire sull’elicottero turistico' : 'F — Sali sull’elicottero turistico';
     this.prompt.style.display = text ? 'block' : 'none';
     if (text) this.prompt.textContent = text;
-    const tappable = this.d.touch && !this.flying && this.boarding === 'out' && this.nearPad();
+    const tappable = this.d.touch && !this.flying && this.boarding === 'out' && this.nearPad() && !block;
     this.prompt.style.pointerEvents = tappable ? 'auto' : 'none';
     this.prompt.onclick = tappable ? () => this.interact() : null;
   }

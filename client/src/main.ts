@@ -1138,7 +1138,7 @@ async function main() {
   // the yellow helicopter on the dam helipad (helicopter.ts): F gets in/out, V cockpit/chase
   heli = new Helicopter({ player, character, camera, scene, touch,
     heightAt: (x, z) => terrain.topAt(x, z), seaAt: (x, z) => water.heightAt(x, z),   // lands on decks too (the dam top)
-    blocked: () => editor.active || !menu.hidden || !!editor.carryInfo() || bigmap.isOpen || driving.busy || !!sup?.busy, share: (h) => sync?.heli(h) });
+    blocked: () => editor.active || !menu.hidden || !!editor.carryInfo() || bigmap.isOpen || driving.busy || !!sup?.busy, share: (h) => sync?.heli(h), ownId: () => sync?.id || undefined });
   { const c = Math.cos(HELIPAD.yaw), sn = Math.sin(HELIPAD.yaw), h = 3.8;
     const ring = [[-h,-h],[h,-h],[h,h],[-h,h]].map(([dx, dz]) => [HELIPAD.x + dx * c - dz * sn, HELIPAD.z + dx * sn + dz * c] as [number, number]);
     terrain.decks.set('eliporto-emergenza', [{ ring, y: HELIPAD.y, ceiling: false, stepUp: 1.35, driveStep: true }]); }   // deck inside the ~8 m paved dam arm

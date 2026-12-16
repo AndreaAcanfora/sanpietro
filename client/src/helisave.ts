@@ -24,3 +24,18 @@ export function heliOrphaned(h: HeliShared | undefined, onlineIds: ReadonlySet<s
   if (!h || !h.pilot || h.landed || onlineIds.has(h.pilot)) return undefined;
   return { ...HELI_HOME };
 }
+
+/**
+ * Why this player cannot take the helicopter right now, from the shared state:
+ * 'occupied' another pilot is at the controls, 'airborne' it is not landed (and nobody
+ * named is flying it — e.g. a stale saved state), null it can be taken. A pilot id
+ * equal to our own is our own stale share, never a block.
+ */
+export function heliBoardBlock(h: HeliShared | undefined, ownId?: string, groundY = -Infinity): 'occupied' | 'airborne' | null {
+  if (!h) return null;
+  if (h.pilot && h.pilot !== ownId) return 'occupied';
+  // not landed but resting on the surface with nobody at the controls (stale saved
+  // state): it must stay takeable, or nobody could ever take it again
+  if (!h.landed && h.pilot !== ownId && h.y - (groundY + 0.55) > 0.4) return 'airborne';
+  return null;
+}

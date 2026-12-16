@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HELI_HOME, heliOrphaned, heliWhenPilotLeaves, type HeliShared } from './helisave';
+import { HELI_HOME, heliBoardBlock, heliOrphaned, heliWhenPilotLeaves, type HeliShared } from './helisave';
 
 const flying: HeliShared = { x: 3263.44, y: 39.32, z: -266.74, yaw: 4.899, pitch: 0, roll: 0, rotor: 1, landed: false, pilot: 'pilot1' };
 const parkedElsewhere: HeliShared = { x: 100, y: 5.55, z: 200, yaw: 1.2, pitch: 0, roll: 0, rotor: 0, landed: true, pilot: 'pilot1' };
@@ -30,5 +30,24 @@ describe('helicopter left without a pilot', () => {
     expect(heliOrphaned(parkedElsewhere, new Set())).toBeUndefined();   // landed: left where it is
     expect(heliOrphaned({ ...flying, pilot: null }, new Set())).toBeUndefined();
     expect(heliOrphaned(undefined, new Set())).toBeUndefined();
+  });
+});
+
+describe('taking the shared helicopter', () => {
+  it('parked and free: takeable; another pilot at the controls: occupied', () => {
+    expect(heliBoardBlock({ ...parkedElsewhere, pilot: null }, 'me')).toBeNull();
+    expect(heliBoardBlock(parkedElsewhere, 'me')).toBe('occupied');
+    expect(heliBoardBlock(flying, 'me')).toBe('occupied');
+    expect(heliBoardBlock(undefined, 'me')).toBeNull();
+  });
+  it('our own stale share never blocks us', () => {
+    expect(heliBoardBlock(flying, 'pilot1')).toBeNull();
+    expect(heliBoardBlock(parkedElsewhere, 'pilot1')).toBeNull();
+  });
+  it('airborne with nobody flying it blocks only while really up in the air', () => {
+    const orphan = { ...flying, pilot: null };
+    expect(heliBoardBlock(orphan, 'me', 2.4)).toBe('airborne');
+    // resting on the pad but the landed flag never caught up: still takeable
+    expect(heliBoardBlock({ ...orphan, y: 2.95 }, 'me', 2.4)).toBeNull();
   });
 });
