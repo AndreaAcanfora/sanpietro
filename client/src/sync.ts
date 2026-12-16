@@ -11,6 +11,7 @@ import { cleanSupPose, type SupPoseInfo } from './supsave';
 import { cleanRunOver } from './runover';
 import type { NpcSample } from './npclog';
 import { cleanFallen, type FallenState } from './breakable';
+import { decodeNpcs, type NpcShared, type NpcWire } from './npcnet';
 
 /** what a player shows to the others: feet position, heading, speed (animation), flying, carried object, voice on,
  * character picked (c), what they are doing (m: 0 ground, 1 air, 2 swimming, 3 under water), the pistol aimed
@@ -117,11 +118,20 @@ export class Sync {
   onMuse?: (m: Record<string, unknown>) => void;
   /** a companion reserved/released for a mission (#313, missionnpc.ts): the server's word */
   onMissionNpc?: (m: Record<string, unknown>) => void;
+  /** shared NPCs (#338): who simulates the companions in this room (null: nobody
+   * capable yet, simulate locally as before), and the host's snapshots */
+  npcHost: string | null = null;
+  /** the server speaks shared NPCs (#338): once true, no host means freeze, not simulate */
+  npcShared = false;
+  onNpcHost?: (host: string | null) => void;
+  onNpcs?: (list: (NpcShared | null)[], host: string) => void;
+  /** the host companion said a line (command replies): shown in everybody's chat */
+  onNpcSay?: (npc: string, text: string) => void;
   onTime?: (mode: 'real' | 'fixed', hours?: number) => void;
   onAdmin?: () => void;
   onRtc?: (from: string, data: unknown) => void;
   // the shoot-out (combat.ts): a shot fired (o muzzle, e where it ended), health, deaths, births, reloads
-  onShot?: (id: string, o: V3, e: V3, hit: boolean, weapon: WeaponId) => void;
+  onShot?: (id: string, o: V3, e: V3, hit: boolean, weapon: WeaponId, npcHit?: string, npcDmg?: number) => void;
   onHp?: (id: string, hp: number, by: string, part: string) => void;
   onKill?: (id: string, by: string, part: string) => void;
   onSpawn?: (id: string, spawn: number) => void;
@@ -190,6 +200,7 @@ export class Sync {
     this.online = 0;
     this.players.clear();
     this.seats.clear();
+    this.npcHost = null;
     this.queue = [];
     this.retry = 1000;
     const old = this.ws;
@@ -250,7 +261,7 @@ export class Sync {
         case 'time': this.time = { mode: m.mode as 'real' | 'fixed', hours: m.hours as number | undefined }; this.onTime?.(this.time.mode, this.time.hours); break;
         case 'admin': this.admin = true; this.onAdmin?.(); break;
         case 'rtc': this.onRtc?.(m.from as string, m.data); break;
-        case 'shot': this.onShot?.(m.id as string, m.o as V3, m.e as V3, !!m.hit, cleanWeapon(m.w)); break;
+        case 'shot': this.onShot?.(m.id as string, m.o as V3, m.e as V3, !!m.hit, cleanWeapon(m.w), typeof m.npc === 'string' ? m.npc : undefined, typeof m.nd === 'number' ? m.nd : undefined); break;
         case 'hp': {
           const p = this.players.get(m.id as string);
           if (p) p.hp = m.hp as number;
@@ -294,6 +305,9 @@ export class Sync {
         case 'restored': if (typeof m.key === 'string') { this.fallen = this.fallen.filter((x) => x.key !== m.key); this.onRestored?.(m.key); } break;
         case 'sup': this.onSup?.(m); break;
         case 'mission-npc': this.onMissionNpc?.(m); break;
+        case 'npc-host': this.npcShared = true; this.npcHost = typeof m.host === 'string' ? m.host : null; this.onNpcHost?.(this.npcHost); break;
+        case 'npcs': { const list = decodeNpcs(m.list); if (list) this.onNpcs?.(list, typeof m.host === 'string' ? m.host : ''); break; }
+        case 'npc-say': if (typeof m.npc === 'string' && typeof m.text === 'string') this.onNpcSay?.(m.npc, m.text.slice(0, 300)); break;
         case 'ice': { const list = cleanIce(m.iceServers); for (const f of this.icePending.splice(0)) f(list); break; }
         case 'boards': this.onBoards?.(cleanBoards(m.boards)); break;
         case 'record': if (typeof m.race === 'string' && typeof m.name === 'string' && typeof m.time === 'number') this.onRecord?.(m.race, m.name, m.time); break;
@@ -312,7 +326,7 @@ export class Sync {
     ws.onclose = () => {
       if (gen !== this.generation) return;
       this.connected = false; this.onStatus?.();
-      this.players.clear(); this.seats.clear();
+      this.players.clear(); this.seats.clear(); this.npcHost = null; this.onNpcHost?.(null);
       this.onPlayers?.([]);
       setTimeout(() => this.connect(), this.retry);
       this.retry = Math.min(this.retry * 2, 30000);
@@ -323,7 +337,7 @@ export class Sync {
   hello() {
     if (!this.connected || !this.name()) return;
     const admin = adminKeyFor(localStorage.getItem(ADMIN_STORE), this.url, this.official);
-    this.ws!.send(JSON.stringify({ t: 'hello', name: this.name(), dev: this.dev(), admin, peace: this.peaceful, bin: 1 }));
+    this.ws!.send(JSON.stringify({ t: 'hello', name: this.name(), dev: this.dev(), admin, peace: this.peaceful, bin: 1, npc: 1 }));
   }
 
   send(op: Op) {
@@ -355,9 +369,16 @@ export class Sync {
   }
   chat(text: string) { if (this.connected) this.ws!.send(JSON.stringify({ t: 'chat', text })); }
   /** a shot from o to e; hit: the player it hit and where */
-  shot(o: V3, e: V3, hit: { id: string; part: string } | undefined, weapon: WeaponId) {
-    if (this.connected) this.ws!.send(JSON.stringify({ t: 'shot', o, e, w: weapon, ...(hit ? { hit: hit.id, part: hit.part } : {}) }));
+  shot(o: V3, e: V3, hit: { id: string; part: string } | undefined, weapon: WeaponId, npcHit?: { id: string; dmg: number }) {
+    if (this.connected) this.ws!.send(JSON.stringify({ t: 'shot', o, e, w: weapon, ...(hit ? { hit: hit.id, part: hit.part } : {}),
+      ...(npcHit ? { npc: npcHit.id, nd: npcHit.dmg } : {}) }));
   }
+  /** we are the NPC host (#338): the companions' shared state, a few times a second */
+  npcs(list: NpcWire[]) { if (this.connected) this.ws!.send(JSON.stringify({ t: 'npcs', list })); }
+  /** a companion line only the host generates (a command reply), for everybody's chat */
+  npcSay(npc: string, text: string) { if (this.connected) this.ws!.send(JSON.stringify({ t: 'npc-say', npc, text })); }
+  npcResign() { if (this.connected) this.ws!.send(JSON.stringify({ t: 'npc-resign' })); }
+  npcCap() { if (this.connected) this.ws!.send(JSON.stringify({ t: 'npc-cap' })); }
   /** a companion shoots us: the commander who asked her to, or the shooter she is
    * retaliating on with her mitra (aggro.ts); the server applies the hit to us, and
    * relays the shot with its weapon so the others hear the mitra, not a pistol */

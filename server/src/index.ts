@@ -101,6 +101,16 @@
  *                                POST /admin/muse-reply { id?, text, cmd?, place?, npc? } answers in
  *                                game chat; POST /admin/muse-command { cmd?, place?, text?, npc? }
  *                                commands Lisanna/Valeria/Elena/Sara directly (admin token, MCP).
+ *                                Shared NPCs (#338, client/src/npcnet.ts): one client per room is the NPC host —
+ *                                the first joined game that says npc:1 on hello — and is the only one that
+ *                                simulates the eleven companions; the server names it { t:'npc-host', host },
+ *                                relays its compact snapshots { t:'npcs', list } (validated, rate-limited,
+ *                                last one kept for late joiners) and its companion chat lines
+ *                                { t:'npc-say', npc, text }, and hands over to the next capable player when
+ *                                the host leaves, resigns from a background tab { t:'npc-resign' }, or goes silent
+ *                                (guests heartbeat { t:'npc-cap' }; a host silent 6 s is replaced). A shot may carry npc/nd (the companion hit and its damage):
+ *                                relayed so the host applies it. Older games (no npc:1) are never elected
+ *                                and keep simulating locally.
  *                                NPC telemetry (client/src/npclog.ts): client { t:'npc-log', samples } every 2 s, a
  *                                route/activity sample of the eleven companions only (no player data). Every client
  *                                simulates them locally, so one reporter per island holds a lease (renewed by
@@ -134,6 +144,7 @@ import { cleanCar, cleanLeft, type CarPose, type LeftCar } from '../../client/sr
 import { blastDamage, cleanDamage, encodeDamage, mergeDamage, FRESH_DAMAGE_CODE } from '../../client/src/car/damage';
 import { applyRunOver, cleanRunOver } from '../../client/src/runover';
 import { cleanNpcSamples, NPC_LOG_IDS } from '../../client/src/npclog';
+import { decodeNpcs } from '../../client/src/npcnet';
 import { CHAT_MAX, cleanChatText } from '../../client/src/chattext';
 import { boardRefusal, SeatBook, type RidePose } from '../../client/src/car/seats';
 import { decodePose, encodePose, POSE, type WirePose } from '../../client/src/posewire';
@@ -178,6 +189,7 @@ const SESSIONS = 20;      // devices signed in at once per account (the oldest s
 const LAP_MS = 15_000;    // a race time at most this often per connection
 const BOARDS_MS = 3000;   // the leaderboards asked at most this often per connection
 const RALLY_MS = 400;     // group race messages at most this often per connection
+const NPCS_MS = 90;       // an NPC snapshot at most this often from the host (the game sends at most ~8/s)
 const NPC_LOG_MS = 1500;  // an NPC telemetry batch at most this often per connection (the game sends every 2 s)
 const NPC_LOG_LEASE_MS = 10_000; // the island's one NPC reporter keeps the lease by reporting; silent this long, another takes it
 const NPC_LOG_KEEP = 80_000;     // batches kept (one row = the eleven companions): ~2 days of one stream, then the oldest go
@@ -219,6 +231,8 @@ interface Att {
   hpSent?: number; npcShotAt?: number; boomAt?: number; runOverAt?: number; npcLogAt?: number;
   /** the game reads poses in binary (client/src/posewire.ts); older games only JSON */
   bin?: boolean;
+  /** this game can be the NPC host (#338: npc:1 on hello); npcsAt: its last snapshot */
+  npcCapable?: boolean; npcsAt?: number; joinedAt?: number; npcHidden?: boolean;
   /** the shoot-out: health, deaths, birth (client/src/combat.ts) */
   f: Fighter;
 }
@@ -287,6 +301,10 @@ export class Island extends DurableObject<Env> {
   private sups = new SupBook();
   /** who has reserved which companion for a mission (#313, in memory: a lease ends with the connection) */
   private missionNpcs = new MissionNpcBook();
+  /** shared NPCs (#338): the host connection id and its last snapshot (in memory:
+   * a hibernated object re-elects on the next hello and the host re-sends) */
+  private npcHostId: string | null = null;
+  private npcSnap: { host: string; list: unknown; at: number } | null = null;
   /** group races (racenet.ts), kept in kv 'rallies': an idle object is put to sleep and loses its memory */
   private rallies = new RallyBook();
   private saveRallies() { this.ctx.storage.sql.exec(`INSERT OR REPLACE INTO kv (k, v) VALUES ('rallies', ?)`, this.rallies.save()); }
@@ -381,6 +399,20 @@ export class Island extends DurableObject<Env> {
   }
   /** a player's pose to everybody else: in binary to the games that read it, as JSON to the older ones; to the
    * far ones only now and then, unless it is a pose at rest or `all` */
+  /** elect the NPC host (#338): the first joined, capable, open connection; tell
+   * everybody when it changes. `except` is a connection on its way out. */
+  private electNpcHost(except?: WebSocket) {
+    const capable = this.ctx.getWebSockets().filter((w) => w !== except && w.readyState === WebSocket.OPEN)
+      .map((w) => w.deserializeAttachment() as Att | null).filter((a): a is Att => !!a?.joined && !!a.npcCapable && !a.npcHidden)
+      .sort((a, b) => (a.joinedAt ?? 0) - (b.joinedAt ?? 0));
+    // a sitting host keeps the job (getWebSockets order is not join order, and
+    // re-electing on every join would reset everybody's companions each time)
+    const host = capable.some((a) => a.id === this.npcHostId) ? this.npcHostId : capable[0]?.id ?? null;
+    if (host === this.npcHostId) return;
+    this.npcHostId = host;
+    if (this.npcSnap && this.npcSnap.host !== host) this.npcSnap = null;
+    this.broadcast({ t: 'npc-host', host }, except);
+  }
   private broadcastPose(att: Att, except?: WebSocket, all = false) {
     const pose = att.pose!, now = Date.now();
     const rest = all || (pose.s < 0.05 && (!pose.car || Math.abs(pose.car.v) < 0.05));
@@ -604,7 +636,7 @@ export class Island extends DurableObject<Env> {
     const att = ws.deserializeAttachment() as Att;
     att.f ??= newFighter(Date.now());               // a connection from before the shoot-out
     if (msg.t === 'hello') {
-      const m = msg as { name?: string; dev?: string; admin?: string; peace?: boolean; bin?: number };
+      const m = msg as { name?: string; dev?: string; admin?: string; peace?: boolean; bin?: number; npc?: number };
       att.peace = !!m.peace;
       att.bin = m.bin === 1;
       this.bins.set(ws, att.bin);
@@ -613,10 +645,17 @@ export class Island extends DurableObject<Env> {
       att.name = clip(m.name, 20) || 'ospite';
       att.dev = clip(m.dev, 20);
       att.joined = true;
+      if (!att.joinedAt) att.joinedAt = Date.now();
       ws.serializeAttachment(att);
       if (first) { att.f = newFighter(Date.now()); ws.serializeAttachment(att); this.broadcast({ t: 'join', id: att.id, name: att.name, peace: !!att.peace, hp: att.f.hp }, ws); }
       ws.send(JSON.stringify({ t: 'mission-npc', act: 'list', room: att.room ?? null,
         list: this.missionNpcs.list(att.room ?? null) }));
+      if (m.npc === 1) { att.npcCapable = true; att.npcHidden = false; }
+      ws.serializeAttachment(att);
+      this.electNpcHost();
+      ws.send(JSON.stringify({ t: 'npc-host', host: this.npcHostId }));
+      if (this.npcSnap && Date.now() - this.npcSnap.at < 10_000)
+        ws.send(JSON.stringify({ t: 'npcs', host: this.npcSnap.host, list: this.npcSnap.list }));
       return;
     }
     if (msg.t === 'pose') {
@@ -678,13 +717,15 @@ export class Island extends DurableObject<Env> {
       return;
     }
     if (msg.t === 'shot') {                         // a shot: relayed to the others; a hit costs the target health
-      const m = msg as { o?: unknown; e?: unknown; hit?: unknown; part?: unknown; w?: unknown };
+      const m = msg as { o?: unknown; e?: unknown; hit?: unknown; part?: unknown; w?: unknown; npc?: unknown; nd?: unknown };
       const now = Date.now();
       const weapon = cleanWeapon(m.w);
       if (!att.joined || att.peace || !isV3(m.o) || !isV3(m.e) || !canShoot(att.f, now, weapon)) return;
       ws.serializeAttachment(att);
       const target = typeof m.hit === 'string' ? this.socketOf(m.hit) : undefined;
-      this.broadcast({ t: 'shot', id: att.id, o: m.o, e: m.e, hit: !!target, w: weapon }, ws);
+      const npcHit = typeof m.npc === 'string' && NPC_IDS.includes(m.npc) && fin(m.nd, 200) && (m.nd as number) > 0
+        ? { npc: m.npc, nd: Math.round(m.nd as number) } : {};
+      this.broadcast({ t: 'shot', id: att.id, o: m.o, e: m.e, hit: !!target, w: weapon, ...npcHit }, ws);
       if (!target) return;
       const ta = target.deserializeAttachment() as Att;
       if (!ta.f || ta.peace) return;               // peaceful players cannot be shot
@@ -715,6 +756,39 @@ export class Island extends DurableObject<Env> {
       this.broadcast({ t: 'shot', id: npcId, o: m.o, e: m.e, hit: true, w: cleanWeapon(m.w) }, ws);
       this.broadcast({ t: 'hp', id: att.id, hp: att.f.hp, by: npcId, part: m.part ?? 'body' });
       if (r.killed) { this.freeSeat(ws, att); this.broadcast({ t: 'kill', id: att.id, by: npcId, part: m.part ?? 'body' }); }
+      return;
+    }
+    if (msg.t === 'npc-resign') {                    // the host's tab went to background: hand over at once (#338)
+      att.npcHidden = true; ws.serializeAttachment(att);
+      if (att.id === this.npcHostId) this.electNpcHost();
+      return;
+    }
+    if (msg.t === 'npc-cap') {                       // a visible capable guest's heartbeat: a silent host is replaced
+      if (!att.joined || !att.npcCapable) return;
+      att.npcHidden = false; ws.serializeAttachment(att);
+      const hostWs = this.npcHostId && this.npcHostId !== att.id ? this.socketOf(this.npcHostId) : undefined;
+      const hostAtt = hostWs?.deserializeAttachment() as Att | undefined;
+      if (this.npcHostId && (!hostAtt || Date.now() - (hostAtt.npcsAt ?? hostAtt.joinedAt ?? 0) > 6000)) {
+        if (hostWs && hostAtt) { hostAtt.npcHidden = true; hostWs.serializeAttachment(hostAtt); }
+        this.electNpcHost();
+      } else if (!this.npcHostId) this.electNpcHost();
+      return;
+    }
+    if (msg.t === 'npcs') {                         // the NPC host's companion snapshot (#338): validated, relayed
+      const now = Date.now();
+      if (!att.joined || att.id !== this.npcHostId || now - (att.npcsAt ?? 0) < NPCS_MS) return;
+      const list = (msg as { list?: unknown }).list;
+      if (!decodeNpcs(list)?.every(Boolean)) return;
+      att.npcsAt = now; ws.serializeAttachment(att);
+      this.npcSnap = { host: att.id, list, at: now };
+      this.broadcast({ t: 'npcs', host: att.id, list }, ws);
+      return;
+    }
+    if (msg.t === 'npc-say') {                      // a companion line only the host generates (a command reply)
+      const m = msg as { npc?: unknown; text?: unknown };
+      if (!att.joined || att.id !== this.npcHostId) return;
+      const text = cleanChatText(m.text);
+      if (text) this.broadcast({ t: 'npc-say', npc: cleanNpcId(m.npc), text }, ws);
       return;
     }
     if (msg.t === 'npc-log') {                    // NPC route/activity telemetry (npclog.ts): the eleven
@@ -1109,6 +1183,7 @@ export class Island extends DurableObject<Env> {
       this.rallyList();
     }                // a passenger who leaves frees the seat; the driver leaving leaves the passengers seated
     if (att?.joined) this.broadcast({ t: 'leave', id: att.id, name: att.name }, ws);
+    if (att && att.id === this.npcHostId) this.electNpcHost(ws);   // NPC handover (#338)
     // gone at the helicopter's controls: airborne it goes back to the helipad (clients apply the
     // shared state with no gravity, so it would hang in the sky forever), landed it stays parked there
     if (att) { const h = heliWhenPilotLeaves(this.heli, att.id); if (h) { this.heli = h; this.saveHeli(ws); } }

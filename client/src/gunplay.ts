@@ -73,7 +73,7 @@ export interface GunplayDeps {
   /** the server, when there is one */
   net?: {
     id: string;
-    shot(o: [number, number, number], e: [number, number, number], hit: { id: string; part: string } | undefined, weapon: WeaponId): void;
+    shot(o: [number, number, number], e: [number, number, number], hit: { id: string; part: string } | undefined, weapon: WeaponId, npcHit?: { id: string; dmg: number }): void;
     respawn(): void;
     reload(weapon: WeaponId): void;
     others(): { x: number; z: number }[];
@@ -328,7 +328,8 @@ export class Gunplay {
     if (glassAt) { fx.puff(glassAt, 0xcfe8ff, 0.55); this.d.onGlass?.(glassAt, dir); }   // shards falling, glass breaking
     if (w.what === 'water' && !hit) fx.puff(end, 0xe8f4ff, 0.6);
     const r3 = (v: THREE.Vector3): [number, number, number] => [+v.x.toFixed(2), +v.y.toFixed(2), +v.z.toFixed(2)];
-    this.d.net?.shot(r3(muzzle), r3(end), hit, this.gun.weapon);
+    this.d.net?.shot(r3(muzzle), r3(end), hit, this.gun.weapon,
+      npcHit && !npcHit.id.startsWith('z:') ? { id: npcHit.id, dmg: damageFor(npcHit.part, t, this.gun.weapon) } : undefined);   // the NPC host applies it (#338)
     this.d.onShot?.(r3(muzzle), r3(end), npcHit?.id);
     if (hit) { this.hitT = 0.25; this.ui.hit.classList.toggle('head', hit.part === 'head'); audio.click('hit', Math.min(0.2, t / 343)); }
     if (npcHit && this.d.npcs) {

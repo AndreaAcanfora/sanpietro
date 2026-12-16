@@ -393,10 +393,12 @@ export class MuseNpc {
         this.fx.puff(new THREE.Vector3(x, y + 0.2, z), new THREE.Vector3(0, 0.4, 0), 0.55, 2.4, 0xdedede, 0.22 * k);
     });
   }
-  update(dt: number, px: number, pz: number, active: boolean, prey: { x: number; z: number } | null = null, peers: readonly NpcPeer[] = [], traffic?: NpcTrafficWorld) {
+  update(dt: number, px: number, pz: number, active: boolean, prey: { x: number; z: number } | null = null, peers: readonly NpcPeer[] = [], traffic?: NpcTrafficWorld, simulate = true) {
     this.root.visible = active;
     if (!active) return;
-    this.brain.step(Math.min(dt, 0.1), { x: px, z: pz }, prey, this.collide, routeFoot, routeCar, peers, traffic);
+    // shared NPCs (#338): only the room's host steps the brain; everybody else
+    // renders the host's state (npcnet.ts NpcReplica) and never simulates
+    if (simulate) this.brain.step(Math.min(dt, 0.1), { x: px, z: pz }, prey, this.collide, routeFoot, routeCar, peers, traffic);
     // crashes (#324): a hard hit bends her car where it struck, smoke and fire
     // included (damage.ts), exactly as a player's crash; parking taps do nothing
     for (const impact of this.brain.impacts.splice(0)) {
@@ -421,7 +423,7 @@ export class MuseNpc {
         this.bubble.sprite.material.opacity = Math.min(1, left / 600); }
     }
     const carModel = this.rides.get('car')?.model;
-    if (carModel && carModel.tickDamage(dt) === 'explode')
+    if (simulate && carModel && carModel.tickDamage(dt) === 'explode')
       this.onExplode?.({ x: this.brain.vehicleX, y: this.groundAt(this.brain.vehicleX, this.brain.vehicleZ), z: this.brain.vehicleZ },
         this.brain.seated && this.brain.vehicle === 'car');
     this.place(Math.min(dt, 0.1));

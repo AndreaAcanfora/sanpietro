@@ -10,13 +10,13 @@ const results = [];
 const check = (name, ok, extra = '') => { results.push(`${ok ? 'PASS' : 'FAIL'} ${name} ${extra}`); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function open(name, admin, room, bin) {
+function open(name, admin, room, bin, npc) {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(room ? `${WS}?room=${room}` : WS);
     ws.binaryType = 'arraybuffer';
     const msgs = [];
     ws.onmessage = (e) => msgs.push(typeof e.data === 'string' ? JSON.parse(e.data) : { t: 'bin', bytes: new Uint8Array(e.data) });
-    ws.onopen = () => { ws.send(JSON.stringify({ t: 'hello', name, dev: name, admin, ...(bin ? { bin: 1 } : {}) })); resolve({ ws, msgs }); };
+    ws.onopen = () => { ws.send(JSON.stringify({ t: 'hello', name, dev: name, admin, ...(bin ? { bin: 1 } : {}), ...(npc ? { npc: 1 } : {}) })); resolve({ ws, msgs }); };
     ws.onerror = () => reject(new Error('ws error'));
   });
 }
@@ -360,6 +360,39 @@ mb.ws.close(); await sleep(300);
 check('disconnect frees the mission companion',
   watcher.msgs.some((m) => m.t === 'mission-npc' && m.act === 'released' && m.npc === 'sara'));
 ma.ws.close(); await sleep(200);
+
+// shared NPCs (#338): one host per room, snapshots relayed, late join, handover
+{
+  const room = 'NPCHOST1';
+  const h1 = await open('npc-host-1', undefined, room, false, true); await sleep(200);
+  const h1id = h1.msgs.find((m) => m.t === 'welcome')?.id;
+  check('first capable player is the NPC host', h1.msgs.some((m) => m.t === 'npc-host' && m.host === h1id), JSON.stringify(h1.msgs.filter((m) => m.t === 'npc-host')));
+  const h2 = await open('npc-host-2', undefined, room, false, true); await sleep(200);
+  const h2id = h2.msgs.find((m) => m.t === 'welcome')?.id;
+  check('second player is told the same host', h2.msgs.some((m) => m.t === 'npc-host' && m.host === h1id));
+  const snap = Array.from({ length: 11 }, (_, i) => [3400 + i, -630, 0, 1.4, 0, 100]);
+  h2.ws.send(JSON.stringify({ t: 'npcs', list: snap })); await sleep(250);
+  check('a non-host snapshot is dropped', !h1.msgs.some((m) => m.t === 'npcs'));
+  h1.ws.send(JSON.stringify({ t: 'npcs', list: snap })); await sleep(250);
+  check('host snapshot relayed to the room', h2.msgs.some((m) => m.t === 'npcs' && m.host === h1id && m.list?.length === 11));
+  h1.ws.send(JSON.stringify({ t: 'npcs', list: [[1, 2]] })); await sleep(250);
+  check('malformed snapshot dropped', h2.msgs.filter((m) => m.t === 'npcs').length === 1);
+  h1.ws.send(JSON.stringify({ t: 'npc-say', npc: 'lisanna', text: 'Ciao a tutti' })); await sleep(250);
+  check('host companion line relayed', h2.msgs.some((m) => m.t === 'npc-say' && m.text === 'Ciao a tutti'));
+  const h3 = await open('npc-late', undefined, room, false, true); await sleep(250);
+  check('late joiner gets host and last snapshot at once',
+    h3.msgs.some((m) => m.t === 'npc-host' && m.host === h1id) && h3.msgs.some((m) => m.t === 'npcs' && m.list?.length === 11));
+  h1.ws.close(); await sleep(400);
+  check('host leaving hands over to the next capable player',
+    h2.msgs.some((m) => m.t === 'npc-host' && m.host === h2id), JSON.stringify(h2.msgs.filter((m) => m.t === 'npc-host')));
+  h2.ws.send(JSON.stringify({ t: 'npcs', list: snap })); await sleep(250);
+  check('new host snapshots relay after handover', h3.msgs.some((m) => m.t === 'npcs' && m.host === h2id));
+  check('room NPC state not heard on the global island', !watcher.msgs.some((m) => m.t === 'npcs'));
+  h2.ws.send(JSON.stringify({ t: 'npc-resign' })); await sleep(300);
+  const h3id = h3.msgs.find((m) => m.t === 'welcome')?.id;
+  check('background host resigns and hands over', h3.msgs.some((m) => m.t === 'npc-host' && m.host === h3id));
+  h2.ws.close(); h3.ws.close(); await sleep(200);
+}
 
 // private servers: their own island, anybody sets the time, emotes and peaceful travel in the pose
 const roomCode = 'ABCD2345';
