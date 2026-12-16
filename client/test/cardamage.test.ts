@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { applyDamage, blastDamage, cleanDamage, crashDamage, deformVertex, encodeDamage, FIRE_MIN_LEFT,
-  FIRE_SECONDS, freshDamage, mergeDamage, powerFactor, shotDamage, smokeLevel, tickDamage, zoneAt } from '../src/car/damage';
+import { applyDamage, blastDamage, cleanDamage, crashDamage, deformVertex, encodeDamage, FIRE_MIN_LEFT, FIRE_POOL,
+  FIRE_SECONDS, FLAME_FX, freshDamage, mergeDamage, powerFactor, shotDamage, smokeFx, smokeLevel, tickDamage, zoneAt } from '../src/car/damage';
 import { cleanCar, cleanLeft } from '../src/car/steal';
 import { decodePose, encodePose } from '../src/posewire';
 import type { PoseMsg } from '../src/sync';
@@ -172,5 +172,39 @@ describe('damage on the wire', () => {
     expect(back.sup).toBeDefined();
     const plain = decodePose(encodePose({ ...walk, car: { ...car, dm: undefined } }), false)!;
     expect(plain.car!.dm).toBeUndefined();
+  });
+});
+
+describe('damage smoke stays out of the driver\'s view (#318)', () => {
+  const phases = [
+    ['light', smokeFx(0.45, false), 8],
+    ['dense', smokeFx(1, false), 16],
+    ['burning', smokeFx(1, true), 20],
+  ] as const;
+  it('few, thin, capped puffs in every phase (the old plume was dozens, huge and opaque)', () => {
+    for (const [, fx, aliveCap] of phases) {
+      expect(fx.life / fx.interval).toBeLessThanOrEqual(aliveCap);   // steady puffs alive
+      expect(fx.opacity).toBeLessThanOrEqual(0.5);
+      expect(fx.size * Math.exp(fx.grow * fx.life)).toBeLessThanOrEqual(fx.maxSize + 0.05);
+      expect(fx.maxSize).toBeLessThanOrEqual(2);
+    }
+    expect(smokeFx(0.45, false).opacity).toBeLessThan(smokeFx(1, false).opacity);
+    expect(smokeFx(1, false).opacity).toBeLessThan(smokeFx(1, true).opacity);
+  });
+  it('the smoke drifts out to the flanks and up, never back over the windscreen centre', () => {
+    for (const [, fx] of phases) {
+      expect(fx.side).toBeGreaterThanOrEqual(0.8);       // away from the centreline
+      expect(fx.side).toBeGreaterThan(fx.back);          // sideways wins over rearward
+      expect(fx.rise).toBeGreaterThan(1.2);
+    }
+  });
+  it('the fire phase signals danger without blinding, inside the same pool', () => {
+    const burning = smokeFx(1, true);
+    const flamesAlive = FLAME_FX.perTick * FLAME_FX.life / burning.interval;
+    expect(flamesAlive).toBeLessThanOrEqual(14);
+    expect(FLAME_FX.opacity).toBeLessThan(0.85);
+    expect(FLAME_FX.size * Math.exp(FLAME_FX.grow * FLAME_FX.life)).toBeLessThanOrEqual(FLAME_FX.maxSize + 0.1);
+    expect(burning.life / burning.interval + flamesAlive).toBeLessThan(FIRE_POOL);
+    expect(FIRE_POOL).toBeGreaterThanOrEqual(47);        // the explosion burst still fits
   });
 });

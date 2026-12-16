@@ -7,7 +7,7 @@ import type { CarSpec } from './physics';
 import type { Grip, Side } from './steal';
 import type { HandTarget } from '../anims';
 import { PANE_BIT, type Pane } from './glass';
-import { applyDamage, cleanDamage, deformVertex, encodeDamage, freshDamage, isDamaged, smokeLevel,
+import { applyDamage, cleanDamage, deformVertex, encodeDamage, FIRE_POOL, FLAME_FX, freshDamage, isDamaged, smokeFx, smokeLevel,
   tickDamage, type CarDamage, type Zone } from './damage';
 
 /** seconds between two bendings of a body (hurt): a crash's many hits bend it a few times a second, not every frame */
@@ -338,12 +338,13 @@ const BENDS = new Set(['car_paint', 'car_trim_black', 'car_plastic', 'car_panel_
 
 /**
  * Smoke, flames and the explosion of one damaged car, as soft sprites in the car's frame
- * (they ride with it): grey smoke off the bonnet as the health goes, orange flames over
- * the engine and cabin while it burns, then a burst and a flash. Made only when a car is
- * first hurt enough to smoke, so whole cars cost nothing.
+ * (they ride with it): grey smoke off the sides of the bonnet as the health goes (damage.ts
+ * smokeFx: thin, capped, drifting outwards so the driver keeps the road in view, #318),
+ * orange flames at the flanks while it burns, then a burst and a flash. Made only when a
+ * car is first hurt enough to smoke, so whole cars cost nothing.
  */
 class CarFireFx {
-  private pool: { s: THREE.Sprite; v: THREE.Vector3; life: number; span: number; grow: number; alpha: number }[] = [];
+  private pool: { s: THREE.Sprite; v: THREE.Vector3; life: number; span: number; grow: number; alpha: number; max: number }[] = [];
   // No light of its own: a light added to the scene (or one turned on that was not drawn before) makes every
   // material in view compile its shaders again, a hitch of a second or more on a phone at the moment of the crash.
   // The flash is a large additive puff that fades instead, and the flames' own additive glow lights the scene.
@@ -359,11 +360,11 @@ class CarFireFx {
     this.root.add(s);
     return s;
   }
-  private add(at: THREE.Vector3, v: THREE.Vector3, size: number, life: number, colour: number, opacity: number, additive: boolean, grow: number) {
+  private add(at: THREE.Vector3, v: THREE.Vector3, size: number, life: number, colour: number, opacity: number, additive: boolean, grow: number, max = 99) {
     let p = this.pool.find((q) => q.life <= 0);
     if (!p) {
-      if (this.pool.length >= 90) return;
-      p = { s: this.sprite(colour, opacity, additive), v: new THREE.Vector3(), life: 0, span: 1, grow: 0, alpha: opacity };
+      if (this.pool.length >= FIRE_POOL) return;
+      p = { s: this.sprite(colour, opacity, additive), v: new THREE.Vector3(), life: 0, span: 1, grow: 0, alpha: opacity, max };
       this.pool.push(p);
     }
     const m = p.s.material as THREE.SpriteMaterial;
@@ -371,7 +372,7 @@ class CarFireFx {
     m.blending = additive ? THREE.AdditiveBlending : THREE.NormalBlending;
     p.s.position.copy(at);
     p.s.scale.set(size, size, 1);
-    p.v.copy(v); p.life = p.span = life; p.grow = grow; p.alpha = opacity;
+    p.v.copy(v); p.life = p.span = life; p.grow = grow; p.alpha = opacity; p.max = max;
     p.s.visible = true;
   }
   /** the explosion: a fireball, sparks of flame and a flash of light */
@@ -387,20 +388,28 @@ class CarFireFx {
     this.busy = true;
   }
   update(dt: number, spec: CarSpec, d: CarDamage) {
-    const smoke = smokeLevel(d), burning = d.stage === 1;
+    const smoke = smokeLevel(d), burning = d.stage === 1, fx = smokeFx(smoke, burning);
     this.spawn -= dt;
     if ((smoke > 0 || burning) && this.spawn <= 0) {
-      this.spawn = burning ? 0.03 : 0.13 - smoke * 0.08;
-      const hood = new THREE.Vector3((Math.random() - 0.5) * 0.5, 0.85, -spec.L * (0.30 + Math.random() * 0.10));
+      this.spawn = fx.interval;
+      // out of the sides of the bonnet and away from the centreline (issue #318): two
+      // plumes beside the A-pillars, clear of the windscreen, still obvious from outside
+      const side = Math.random() < 0.5 ? -1 : 1;
       if (burning) {
-        for (let i = 0; i < 5; i++)
-          this.add(new THREE.Vector3((Math.random() - 0.5) * spec.W * 0.8, 0.7 + Math.random() * 0.5,
-            -spec.L * 0.34 + Math.random() * spec.L * 0.55),
-            new THREE.Vector3((Math.random() - 0.5) * 0.4, 2.2 + Math.random() * 1.6, (Math.random() - 0.5) * 0.4),
-            1.05 + Math.random() * 0.9, 0.5 + Math.random() * 0.35, [0xffcc55, 0xff8822, 0xff4400][i % 3], 0.95, true, 1.4);
+        for (let i = 0; i < FLAME_FX.perTick; i++) {
+          const fs = i % 2 ? -side : side;
+          this.add(new THREE.Vector3(fs * (0.18 + Math.random() * 0.28) * spec.W, 0.65 + Math.random() * 0.4,
+            -spec.L * 0.36 + Math.random() * spec.L * 0.5),
+            new THREE.Vector3(fs * FLAME_FX.side, FLAME_FX.rise + Math.random(), FLAME_FX.back),
+            FLAME_FX.size * (0.8 + Math.random() * 0.45), FLAME_FX.life * (0.8 + Math.random() * 0.45),
+            [0xffcc55, 0xff8822, 0xff4400][i % 3], FLAME_FX.opacity, true, FLAME_FX.grow, FLAME_FX.maxSize);
+        }
       }
-      this.add(hood, new THREE.Vector3((Math.random() - 0.5) * 0.3, 1.1 + smoke * 1.3, 0.25),
-        0.55 + smoke * 0.65, 1.8 + smoke, burning ? 0x101010 : 0x444444, 0.48 + smoke * 0.32, false, 1.15);
+      this.add(new THREE.Vector3(side * (0.28 + Math.random() * 0.25) * spec.W, 0.85,
+          -spec.L * (0.30 + Math.random() * 0.10)),
+        new THREE.Vector3(side * (fx.side + Math.random() * 0.3), fx.rise + Math.random() * 0.5, fx.back),
+        fx.size * (0.85 + Math.random() * 0.3), fx.life * (0.85 + Math.random() * 0.3),
+        burning ? 0x101010 : 0x444444, fx.opacity, false, fx.grow, fx.maxSize);
     }
     this.flash = Math.max(0, this.flash - dt);
     this.busy = this.flash > 0;
@@ -410,9 +419,9 @@ class CarFireFx {
       this.busy = true;
       p.s.position.addScaledVector(p.v, dt);
       p.v.y += dt * 0.7;                                  // hot smoke and flame keep rising
-      const k = 1 + p.grow * dt;
+      const k = Math.min(p.max, p.s.scale.x * (1 + p.grow * dt)) / p.s.scale.x;
       p.s.scale.multiplyScalar(k);
-      (p.s.material as THREE.SpriteMaterial).opacity = p.alpha * Math.max(0, p.life / p.span) ** 0.35;
+      (p.s.material as THREE.SpriteMaterial).opacity = p.alpha * Math.max(0, p.life / p.span) ** 0.6;
     }
   }
   dispose() {

@@ -111,6 +111,38 @@ export function smokeLevel(d: CarDamage): number {
   return d.hp > SMOKE_HP ? 0 : d.hp > HEAVY_SMOKE_HP ? 0.45 : 1;
 }
 
+/**
+ * How the damage smoke is drawn (car/model.ts CarFireFx), by phase. Issue #318: the old
+ * plume was a wall in front of the windscreen — dozens of huge, nearly opaque sprites
+ * drifting back over the cabin (z+), growing without a cap. Now the smoke leaves from the
+ * sides of the bonnet and drifts outwards (side, m/s) and up, so the middle of the
+ * windscreen stays clear in first and third person while the two plumes beside the
+ * A-pillars still read clearly from outside. Counts stay small: life/interval is the
+ * steady number alive (light ~6, dense ~14, burning ~18 smoke + ~12 flames), opacity is
+ * capped, and no puff grows past maxSize however long it lives.
+ */
+export interface SmokeFx {
+  /** seconds between two puffs */ interval: number;
+  /** seconds a puff lives */ life: number;
+  /** sprite size at birth, m */ size: number;
+  /** sprite size cap, m */ maxSize: number;
+  /** peak opacity, 0..1 */ opacity: number;
+  /** exponential growth rate, 1/s */ grow: number;
+  /** upward speed at birth, m/s */ rise: number;
+  /** outward speed away from the centreline, m/s */ side: number;
+  /** drift towards the rear along the flanks, m/s (never over the windscreen centre) */ back: number;
+}
+export function smokeFx(level: number, burning: boolean): SmokeFx {
+  if (burning) return { interval: 0.10, life: 1.8, size: 0.68, maxSize: 2.0, opacity: 0.48, grow: 0.55, rise: 2.2, side: 1.05, back: 0.5 };
+  if (level >= 0.9) return { interval: 0.12, life: 1.65, size: 0.58, maxSize: 1.8, opacity: 0.40, grow: 0.55, rise: 1.9, side: 1.0, back: 0.45 };
+  return { interval: 0.24, life: 1.35, size: 0.42, maxSize: 1.4, opacity: 0.26, grow: 0.5, rise: 1.5, side: 0.85, back: 0.35 };
+}
+/** the flames of the fire phase: fewer, smaller and less opaque than before, out at the
+ *  flanks of the bonnet and cabin so the occupants can still see where to escape */
+export const FLAME_FX = { perTick: 2, life: 0.58, size: 0.85, maxSize: 1.8, opacity: 0.78, grow: 0.8, rise: 2.4, side: 0.55, back: 0.35 };
+/** sprites one car's fire effect may hold at once (the explosion burst is 47 of them) */
+export const FIRE_POOL = 56;
+
 /** the engine's strength left, 1 whole .. 0 a wreck: it fades as the car is hurt */
 export function powerFactor(d: CarDamage): number {
   if (d.stage === 2) return 0;
