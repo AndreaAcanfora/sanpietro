@@ -127,13 +127,13 @@ export class Colliders {
   /** How far to move a circle of radius r at (x, z), standing on `feet`, out of the obstacles taller than that (a
    * car's corner against walls, posts and the other cars): [dx, dz], or null if it touches nothing. Unlike resolve()
    * every cell the circle covers is searched, so it works for circles wider than a walker. */
-  push(x: number, z: number, feet: number, r: number): [number, number] | null {
+  push(x: number, z: number, feet: number, r: number, ignoreKey?: (key: string) => boolean): [number, number] | null {
     const seen = new Set<Shape>();
     let dx = 0, dz = 0;
     for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++)
       for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++)
         for (const s of this.grid.get(`${i},${j}`) ?? []) {
-          if (seen.has(s)) continue;
+          if (seen.has(s) || (s.key && ignoreKey?.(s.key))) continue;
           seen.add(s);
           if (feet >= s.top - 0.05) continue;
           if (s.bottom !== undefined && feet + HEADROOM <= s.bottom) continue;

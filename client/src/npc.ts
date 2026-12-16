@@ -101,7 +101,7 @@ export class Npcs {
 }
 
 import { EMOTES } from './anims';
-import { BAR_OUTING_EVERY_S, MuseBrain, NPC_BARS, NPC_PERSONAS, barPairForTurn, barTurnSeed, barVenueForTurn, npcSkidK, type MuseCommand, type NpcPeer, type NpcPersona, type NpcVehicle } from './musenpc';
+import { BAR_OUTING_EVERY_S, MuseBrain, NPC_BARS, NPC_PERSONAS, barPairForTurn, barTurnSeed, barVenueForTurn, npcSkidK, type MuseCommand, type NpcImpact, type NpcPeer, type NpcPersona, type NpcTrafficWorld, type NpcVehicle } from './musenpc';
 import { CarFx } from './car/effects';
 import { carClass, makeModel, STILL, type VehicleModel } from './car/model';
 import { seatRoot } from './car/steal';
@@ -112,7 +112,7 @@ import { MUZZLE, pistol, Smg, SMG_MUZZLE } from './weapon';
 import { NavGraph, type NavData } from './nav';
 import { loadJSON } from './world';
 import { carShot, type CarShot } from './car/glass';
-import { shotDamage, zoneAt } from './car/damage';
+import { crashDamage, shotDamage, zoneAt } from './car/damage';
 
 /** the foot road graph, loaded once for every companion's pathfinding (nav.ts) */
 let navGraph: NavGraph | null = null, navLoading = false;
@@ -264,6 +264,9 @@ export class MuseNpc {
   }
   /** her car exploded (main.ts: the blast, and she was in it or near it) */
   onExplode?: (at: { x: number; y: number; z: number }, inside: boolean) => void;
+  /** she crashed into something (#324): main.ts bends the other car too, as a
+   * player's crash does (fleet.hurtNear); her own car is bent here */
+  onImpact?: (impact: NpcImpact) => void;
   /** a shot at her car while she drives it: glass breaks, the body bends and loses health */
   shootCar(o: readonly number[], d: readonly number[], maxT: number): (CarShot & { breakIt(remote?: boolean, weapon?: string): void }) | null {
     const b = this.brain, m = this.rides.get('car')?.model;
@@ -391,10 +394,18 @@ export class MuseNpc {
         this.fx.puff(new THREE.Vector3(x, y + 0.2, z), new THREE.Vector3(0, 0.4, 0), 0.55, 2.4, 0xdedede, 0.22 * k);
     });
   }
-  update(dt: number, px: number, pz: number, active: boolean, prey: { x: number; z: number } | null = null, peers: readonly NpcPeer[] = []) {
+  update(dt: number, px: number, pz: number, active: boolean, prey: { x: number; z: number } | null = null, peers: readonly NpcPeer[] = [], traffic?: NpcTrafficWorld) {
     this.root.visible = active;
     if (!active) return;
-    this.brain.step(Math.min(dt, 0.1), { x: px, z: pz }, prey, this.collide, routeFoot, routeCar, peers);
+    this.brain.step(Math.min(dt, 0.1), { x: px, z: pz }, prey, this.collide, routeFoot, routeCar, peers, traffic);
+    // crashes (#324): a hard hit bends her car where it struck, smoke and fire
+    // included (damage.ts), exactly as a player's crash; parking taps do nothing
+    for (const impact of this.brain.impacts.splice(0)) {
+      const ride = this.brain.vehicle === 'car' || this.brain.vehicle === 'scooter'
+        ? this.rides.get(this.brain.vehicle)?.model : undefined;
+      ride?.hurt(impact.zone, crashDamage(impact.speed));
+      this.onImpact?.(impact);
+    }
     // mounted beside/behind the player her name and health bar loom over the chase camera
     // and cover the objective pill: she is right there, they say nothing (bubble stays)
     const mounted = !!this.brain.rideSeat;

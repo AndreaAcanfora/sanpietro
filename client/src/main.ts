@@ -29,7 +29,7 @@ import { peerPose, storeAdminKey, Sync } from './sync';
 import { bubbleSprite, fitBubble, RemotePlayers } from './players';
 import { bubbleSeconds } from './chat';
 import { MuseNpc, Npcs, npcNavReady, startBarPair, updateBarOutings } from './npc';
-import { addressedToNpc, MUSE_PLACES, museReply, norm, NPC_BARS, NPC_PERSONAS, NpcThinking, parseMuseCommand, type MuseCommand } from './musenpc';
+import { addressedToNpc, MUSE_PLACES, museReply, norm, NPC_BARS, NPC_PERSONAS, npcVehicleBody, NpcThinking, parseMuseCommand, type MuseCommand, type NpcTrafficBody } from './musenpc';
 import { npcSample, type NpcLogId } from './npclog';
 import { loadRaceCar, RaceMission } from './mission';
 import { ZombieMode } from './zombies/mode';
@@ -73,7 +73,7 @@ import { onSurface, surfaceY } from './decks';
 import { patches } from './car/surface';
 import { Fleet } from './car/fleet';
 import { Driving } from './car/drive';
-import { blastDamage } from './car/damage';
+import { blastDamage, crashDamage } from './car/damage';
 import { Helicopter, HELIPAD } from './helicopter';
 import { damRamps, onDamRoad } from './dam';
 import { SupGuidi } from './sup';
@@ -1135,6 +1135,8 @@ async function main() {
   fleet.onExplode = (id, at) => carExploded(id, at);
   others.onExplode = (id, at) => carExploded(id, at);
   for (const c of companions) c.onExplode = (at, inside) => carExploded(`npc-car:${c.persona.id}`, at, false, false, inside ? c.persona.id : undefined);
+  // a companion crashed (#324): the parked/left car she hit bends too, as in a player's crash
+  for (const c of companions) c.onImpact = (impact) => { fleet.hurtNear(impact.x, impact.z, crashDamage(impact.speed) * 0.8); };
   // the yellow helicopter on the dam helipad (helicopter.ts): F gets in/out, V cockpit/chase
   heli = new Helicopter({ player, character, camera, scene, touch,
     heightAt: (x, z) => terrain.topAt(x, z), seaAt: (x, z) => water.heightAt(x, z),   // lands on decks too (the dam top)
@@ -2120,6 +2122,47 @@ async function main() {
     if (!hordeOn) npcs.update(dt, player.pos.x, player.pos.z);
     zombieRef?.update(dt);
     updateBarOutings(companions, dt, entered && !hordeOn);
+    // traffic for a companion at the wheel (#324): every other solid thing on
+    // the road as a box with its velocity — the other companions' rides, the
+    // local player's car, the remote players' cars from their poses, and
+    // everybody on foot. Parked cars, walls and furniture come through the
+    // collider probe instead (their boxes are already in terrain.colliders);
+    // the companions' own vehicle circles and the remote cars' boxes are
+    // excluded there, because they arrive here at their real size. Built from
+    // the same poses every client sees, so she brakes for the same car
+    // everywhere instead of overlapping it on one screen only.
+    const trafficBodies: NpcTrafficBody[] = [];
+    for (const x of companions) {
+      const b = x.brain;
+      if (b.dead) continue;
+      if ((b.vehicle === 'car' || b.vehicle === 'scooter') && b.tripPhase) {
+        const fx = -Math.sin(b.vehicleHeading), fz = -Math.cos(b.vehicleHeading);
+        trafficBodies.push(npcVehicleBody(b.vehicle, b.vehicleX, b.vehicleZ, b.vehicleHeading,
+          fx * b.vehicleSpeed, fz * b.vehicleSpeed, x.persona.id));
+      } else if (!b.seated && !b.rideSeat && !b.heliSeat && b.alt < 2)
+        trafficBodies.push({ id: x.persona.id, x: b.x, z: b.z, heading: b.heading, halfL: 0.35, halfW: 0.35, kind: 'person' });
+    }
+    if (driving.driving && driving.car) {
+      const [cx, cz] = driving.car.centre(), spec = driving.car.spec;
+      const fx = -Math.sin(driving.car.yaw), fz = -Math.cos(driving.car.yaw);
+      trafficBodies.push({ id: 'local-player-car', x: cx, z: cz, heading: driving.car.yaw,
+        halfL: spec.L / 2, halfW: spec.W / 2, vx: fx * driving.car.speed, vz: fz * driving.car.speed,
+        kind: spec.bike ? 'scooter' : 'car' });
+    } else if (!player.fly && !driving.ride)
+      trafficBodies.push({ id: 'local-player', x: player.pos.x, z: player.pos.z, heading: player.yaw, halfL: 0.35, halfW: 0.35, kind: 'person' });
+    if (sync) for (const p of sync.players.values()) {
+      if (p.dead) continue;
+      if (p.car) {
+        const spec = fleet.classOf(p.car.k)?.spec;
+        const fx = -Math.sin(p.car.yaw), fz = -Math.cos(p.car.yaw);
+        trafficBodies.push({ id: `remote:${p.id}`, x: p.car.x, z: p.car.z, heading: p.car.yaw,
+          halfL: (spec?.L ?? 4.02) / 2, halfW: (spec?.W ?? 1.72) / 2,
+          vx: fx * p.car.v, vz: fz * p.car.v, kind: spec?.bike ? 'scooter' : 'car' });
+      } else if (!p.fly && !p.ride && p.x !== undefined && p.z !== undefined)
+        trafficBodies.push({ id: `remote:${p.id}`, x: p.x, z: p.z, heading: p.h ?? 0, halfL: 0.35, halfW: 0.35, kind: 'person' });
+    }
+    const trafficPush = (x: number, z: number, r: number) =>
+      terrain.colliders.push(x, z, terrain.heightAt(x, z), r, (k) => k.startsWith('npc:') || k.startsWith('rcar:'));
     for (const c of hordeOn ? [] : companions) {
       // reserved by another player's mission (#313): on this client she walks to them
       if (c.brain.missionOwner && c.brain.missionOwner !== missionOwnerId() && c.brain.mode === 'mission') {
@@ -2136,7 +2179,8 @@ async function main() {
         ...(sync ? [...sync.players.values()].flatMap((p) => !p.dead && p.x !== undefined && p.z !== undefined && !p.fly
           ? [{ id: p.id, player: true, x: p.x, z: p.z, heading: p.h, speed: p.s }] : []) : []),
       ];
-      c.update(dt, player.pos.x, player.pos.z, entered && !hordeOn, prey && prey.x !== undefined && prey.z !== undefined ? { x: prey.x, z: prey.z } : null, peers);
+      c.update(dt, player.pos.x, player.pos.z, entered && !hordeOn, prey && prey.x !== undefined && prey.z !== undefined ? { x: prey.x, z: prey.z } : null, peers,
+        { bodies: trafficBodies.filter((b) => b.id !== c.persona.id), push: trafficPush });
       shotT.set(c.persona.id, (shotT.get(c.persona.id) ?? 0) - dt);
       if (c.brain.mode === 'hunt' && (!prey || prey.dead || prey.peace)) {
         // the shooter dead, peaceful or gone: she stops and never spawn-camps; a

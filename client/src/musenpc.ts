@@ -375,6 +375,74 @@ export function separationSteer(x: number, z: number, dx: number, dz: number,
   const m = Math.hypot(ax, az) || 1;
   return { dx: ax / m, dz: az / m, speedK };
 }
+/**
+ * Traffic around a companion at the wheel (#324): every other solid thing on the
+ * road as an oriented box — another companion's car/scooter, a player's car
+ * (local or remote, moving or stopped), somebody on foot — plus a push probe
+ * against the world's colliders (parked cars, walls, buildings, street
+ * furniture: colliders.ts). The list is built in main.ts from the same poses
+ * every client sees (sync poses for the players, the shared brains for the
+ * companions, the parked fleet in the colliders), so two clients brake for the
+ * same car in the same place instead of one seeing a ghost overlap.
+ */
+export interface NpcTrafficBody {
+  id: string; x: number; z: number; heading: number;
+  /** half length (along the nose) and half width, metres */
+  halfL: number; halfW: number;
+  /** world velocity, m/s (0 when stopped) */
+  vx?: number; vz?: number;
+  kind: 'car' | 'scooter' | 'person';
+}
+export interface NpcTrafficWorld {
+  bodies?: readonly NpcTrafficBody[];
+  /** push a circle of radius r at (x, z) out of the world colliders (parked
+   * cars and obstacles), as Colliders.push; null when it touches nothing.
+   * The caller excludes the companions' own vehicle circles and the remote
+   * cars' boxes: those arrive as bodies above, with their real size. */
+  push?: (x: number, z: number, r: number) => [number, number] | null;
+}
+/** a crash the ride just had: speed into the obstacle (m/s, damage.ts
+ * crashDamage decides the dent), where, and what was hit. Drained by npc.ts,
+ * which bends her car and the other one, as a player's crash does. */
+export interface NpcImpact { speed: number; x: number; z: number; other: string; zone: 'front' | 'rear' | 'left' | 'right' }
+/** her own ride's box: the utilitaria (4.02 x 1.72 m) and the scooter
+ * (1.88 x 0.74 m) of assets/cars/cars.json, the models npc.ts draws */
+export function npcVehicleBody(vehicle: 'car' | 'scooter', x: number, z: number, heading: number,
+  vx = 0, vz = 0, id = 'npc'): NpcTrafficBody {
+  return vehicle === 'car'
+    ? { id, x, z, heading, halfL: 2.01, halfW: 0.86, vx, vz, kind: 'car' }
+    : { id, x, z, heading, halfL: 0.94, halfW: 0.37, vx, vz, kind: 'scooter' };
+}
+/**
+ * How far box `a` must move to stop overlapping box `b` (separating axes on the
+ * two boxes' own axes), or null when they are apart. The push direction is the
+ * shallowest way out, as a rigid body's contact normal: a glancing touch
+ * slides along the flank, a head-on one stops the nose.
+ */
+export function trafficPenetration(a: NpcTrafficBody, b: NpcTrafficBody):
+  { depth: number; nx: number; nz: number } | null {
+  const axes: [number, number][] = [];
+  for (const h of [a.heading, b.heading]) {
+    axes.push([-Math.sin(h), -Math.cos(h)]);   // forward
+    axes.push([Math.cos(h), -Math.sin(h)]);    // right
+  }
+  const dx = a.x - b.x, dz = a.z - b.z;
+  let best: { depth: number; nx: number; nz: number } | null = null;
+  for (const [ax, az] of axes) {
+    const radius = (body: NpcTrafficBody) => {
+      const fx = -Math.sin(body.heading), fz = -Math.cos(body.heading);
+      const rx = Math.cos(body.heading), rz = -Math.sin(body.heading);
+      return body.halfL * Math.abs(ax * fx + az * fz) + body.halfW * Math.abs(ax * rx + az * rz);
+    };
+    const dist = dx * ax + dz * az, overlap = radius(a) + radius(b) - Math.abs(dist);
+    if (overlap <= 0) return null;
+    if (!best || overlap < best.depth) {
+      const s = dist >= 0 ? 1 : -1;
+      best = { depth: overlap, nx: ax * s, nz: az * s };
+    }
+  }
+  return best;
+}
 export class MuseBrain {
   x: number; z: number; heading = 0; speed = 0; fly = false; alt = 0;
   mode: MuseMode = 'wander'; prey = ''; hp = 100; dead = false;
@@ -409,8 +477,18 @@ export class MuseBrain {
   /** brake pedal now, 0..1, and the deceleration it is making (m/s²): brake lights and
    * skid marks in npc.ts, as a player's car shows them */
   vehicleBrake = 0; vehicleDecel = 0;
+  /** signed speed along the nose (negative reversing): the traffic body other
+   * companions brake for, and what a following driver matches */
+  vehicleSpeed = 0;
+  /** crashes of this ride not yet drawn as damage (npc.ts drains them) */
+  readonly impacts: NpcImpact[] = [];
+  private impactCool = new Map<string, number>();
   private emergencyStop = false;
   private obstacleHold = false;   // braking/holding for somebody in the road, until they clear it
+  /** traffic (#324): how long she has been held stopped by a vehicle/obstacle,
+   * which side she is steering round it (+1 right, -1 left, 0 not avoiding),
+   * and how many reverse-and-retry manoeuvres this blockage has already cost */
+  private trafficHoldT = 0; private avoidSide = 0; private avoidT = 0; private avoidLane = 0; private unstickTries = 0;
   tripPhase: 'board' | 'mount' | 'ride' | 'dismount' | null = null;
   private tripWp = 0; private tripT = 0; private trips = 0; private rideSpeed = 0;
   /** boarding watchdog: total time walking to the vehicle, the stillness
@@ -614,7 +692,7 @@ export class MuseBrain {
     this.vehicle = vehicle; this.tripPhase = 'board'; this.mode = 'trip'; this.fly = false;
     this.vehicleX = trip.board[0]; this.vehicleZ = trip.board[1];
     this.vehicleHeading = Math.atan2(-(trip.loop[0][0] - trip.board[0]), -(trip.loop[0][1] - trip.board[1]));
-    this.tripWp = 0; this.rideSpeed = 0; this.ridePath = null; this.rideCum = []; this.rideAlong = 0; this.vehicleSteer = 0; this.vehicleBrake = 0; this.vehicleDecel = 0; this.emergencyStop = false; this.obstacleHold = false; this.clearPath();
+    this.tripWp = 0; this.rideSpeed = 0; this.ridePath = null; this.rideCum = []; this.rideAlong = 0; this.vehicleSteer = 0; this.vehicleBrake = 0; this.vehicleDecel = 0; this.emergencyStop = false; this.obstacleHold = false; this.vehicleSpeed = 0; this.trafficHoldT = 0; this.avoidSide = 0; this.avoidT = 0; this.unstickTries = 0; this.clearPath();
     this.boardT = 0; this.boardRetries = 0;
     this.boardLimit = boardTimeoutS(Math.hypot(this.x - trip.board[0], this.z - trip.board[1]));
     this.boardAnchor = { x: this.x, z: this.z, t: 0 };
@@ -623,7 +701,7 @@ export class MuseBrain {
   private endTrip(interrupted = false) {
     if (!this.vehicle) return;
     if (interrupted && this.vehicle === 'boat' && this.seated) { this.x = NPC_TRIPS.boat.board[0]; this.z = NPC_TRIPS.boat.board[1]; }
-    this.vehicle = null; this.tripPhase = null; this.rideSpeed = 0; this.ridePath = null; this.rideCum = []; this.rideAlong = 0; this.vehicleSteer = 0; this.vehicleBrake = 0; this.vehicleDecel = 0; this.emergencyStop = false; this.obstacleHold = false; this.vehicleAlt = 0; this.alt = 0; this.rotor = 0;
+    this.vehicle = null; this.tripPhase = null; this.rideSpeed = 0; this.ridePath = null; this.rideCum = []; this.rideAlong = 0; this.vehicleSteer = 0; this.vehicleBrake = 0; this.vehicleDecel = 0; this.emergencyStop = false; this.obstacleHold = false; this.vehicleSpeed = 0; this.trafficHoldT = 0; this.avoidSide = 0; this.avoidT = 0; this.unstickTries = 0; this.vehicleAlt = 0; this.alt = 0; this.rotor = 0;
     this.nextTripIn = 90 + (this.trips++ % 4) * 30;
     if (this.mode === 'trip') this.mode = 'wander';
     // shot at while riding: the vehicle is stopped and she is off it, now the mitra
@@ -713,7 +791,242 @@ export class MuseBrain {
    * vehicle never drifts sideways or backwards while driving forwards, and it stays on
    * the road line it was planned on (corners are taken wide and slow, not cut).
    */
-  private driveRide(dt: number, me: { x: number; z: number } | null = null) {
+  /** her ride as a traffic box, with its signed velocity along the nose */
+  private ownBody(): NpcTrafficBody {
+    const fx = -Math.sin(this.vehicleHeading), fz = -Math.cos(this.vehicleHeading);
+    return npcVehicleBody(this.vehicle as 'car' | 'scooter', this.vehicleX, this.vehicleZ,
+      this.vehicleHeading, fx * this.vehicleSpeed, fz * this.vehicleSpeed, 'self');
+  }
+  private recordImpact(speed: number, x: number, z: number, other: string, nx: number, nz: number) {
+    if (!(speed > 1.2) || (this.impactCool.get(other) ?? 0) > 0) return;
+    this.impactCool.set(other, 1.2);
+    const fx = -Math.sin(this.vehicleHeading), fz = -Math.cos(this.vehicleHeading);
+    const rx = Math.cos(this.vehicleHeading), rz = -Math.sin(this.vehicleHeading);
+    const fwd = nx * fx + nz * fz, side = nx * rx + nz * rz;
+    const zone = fwd < -0.5 ? 'front' : fwd > 0.5 ? 'rear' : side < 0 ? 'right' : 'left';
+    this.impacts.push({ speed, x, z, other, zone });
+  }
+  /**
+   * Traffic sense for this frame (#324): a speed cap, an emergency brake, and a
+   * lateral offset to steer round whatever is in the way. Vehicles ahead are
+   * followed at a braking-profile distance (never driven through), a stopped
+   * or slow one is overtaken on the clear side at a creep, one coming the
+   * other way is given the right side of the road, somebody on foot is braked
+   * for hard and waited for, and the world colliders (parked cars, walls,
+   * furniture) are probed ahead of the nose so she slows for them too instead
+   * of arriving inside them. `hold` says what she is stopped behind, for the
+   * reverse-and-retry unstick in driveRide.
+   */
+  private assessTraffic(me: { x: number; z: number } | null, traffic: NpcTrafficWorld | undefined,
+    remaining: number, laneDev = 0, roadFwd: [number, number] = [0, -1], roadRight: [number, number] = [1, 0],
+  ): { cap: number; emergency: boolean; offset: number; steerBias: number; hold: 'person' | 'vehicle' | 'world' | null; behindClear: boolean } {
+    const own = this.ownBody();
+    const fx = -Math.sin(this.vehicleHeading), fz = -Math.cos(this.vehicleHeading);
+    const rx = Math.cos(this.vehicleHeading), rz = -Math.sin(this.vehicleHeading);
+    const bodies: NpcTrafficBody[] = [...(traffic?.bodies ?? [])];
+    // the player she can see (the old obstacleHold input), unless traffic already carries them
+    if (me && !bodies.some((b) => b.kind === 'person' && Math.hypot(b.x - me.x, b.z - me.z) < 0.5))
+      bodies.push({ id: 'local-player', x: me.x, z: me.z, heading: 0, halfL: 0.35, halfW: 0.35, kind: 'person' });
+    let cap = Infinity, emergency = false, offset = 0, steerBias = 0;
+    let hold: 'person' | 'vehicle' | 'world' | null = null;
+    let behindClear = true, personTrigger = false, personNear = false;
+    const laneClear = (laneOffset: number, aheadOf: number) => {
+      // nobody else in the lane she would move into, and no wall/parked car there.
+      // laneOffset is measured from the road line; from her seat it is that minus
+      // how far off the line she already is
+      const shift = laneOffset - laneDev;
+      for (const b of bodies) {
+        const relx = b.x - this.vehicleX, relz = b.z - this.vehicleZ;
+        const a = relx * roadFwd[0] + relz * roadFwd[1], s = relx * roadRight[0] + relz * roadRight[1];
+        if (a > -3 && a < aheadOf + 7 && Math.abs(s - shift) < own.halfW + b.halfW + 0.2) return false;
+      }
+      if (traffic?.push) for (const d of [2, 5, 8]) {
+        const px = this.vehicleX + roadFwd[0] * d + roadRight[0] * shift;
+        const pz = this.vehicleZ + roadFwd[1] * d + roadRight[1] * shift;
+        if (traffic.push(px, pz, own.halfW * 0.92)) return false;
+      }
+      return true;
+    };
+    // the lane that puts a body's flank a clear margin from hers, passing on `side`:
+    // her shift from here is the body's side plus the separation she needs, on top
+    // of however far off the road line she already is
+    const passLane = (side: number, bodyLane: number, corridor: number) =>
+      Math.max(-3.6, Math.min(3.6, bodyLane + side * (corridor + 0.6)));
+    const bodyLaneOf = (b: NpcTrafficBody) =>
+      laneDev + (b.x - this.vehicleX) * roadRight[0] + (b.z - this.vehicleZ) * roadRight[1];
+    for (const b of bodies) {
+      const relx = b.x - this.vehicleX, relz = b.z - this.vehicleZ;
+      const ahead = relx * fx + relz * fz, side = relx * rx + relz * rz;
+      const bfx = -Math.sin(b.heading), bfz = -Math.cos(b.heading);
+      const brx = Math.cos(b.heading), brz = -Math.sin(b.heading);
+      const extent = b.halfL * Math.abs(bfx * fx + bfz * fz) + b.halfW * Math.abs(brx * fx + brz * fz);
+      const gap = ahead - own.halfL - extent;         // bumper to bumper along her nose
+      const corridor = own.halfW + b.halfW;
+      const otherFwd = (b.vx ?? 0) * fx + (b.vz ?? 0) * fz;
+      const otherSide = (b.vx ?? 0) * rx + (b.vz ?? 0) * rz;
+      const otherSpeed = Math.hypot(b.vx ?? 0, b.vz ?? 0);
+      if (ahead < -own.halfL - extent) {              // behind her: only matters for reversing out
+        if (ahead > -10 && Math.abs(side) < corridor + 0.3) behindClear = false;
+        continue;
+      }
+      if (ahead > 30) continue;
+      const closing = this.rideSpeed - otherFwd;
+      const ttc = closing > 0.5 ? Math.max(0, Math.min(2, gap / closing)) : 0;
+      const sideAt = side + otherSide * ttc;          // where they will be across her path
+      const sideRoad = bodyLaneOf(b) - laneDev;
+      if (Math.abs(sideAt) > corridor + 0.35 && Math.abs(side) > corridor + 0.35
+        && Math.abs(sideRoad) > corridor + 0.35) continue;
+      if (b.kind === 'person') {
+        // somebody in the road: slam the brakes like a player and hold until clear
+        if (ahead > -1 && ahead < 18 && Math.abs(side) < 3) personNear = true;
+        const stopIn = this.rideSpeed * this.rideSpeed / (2 * NPC_HARD_DECEL) + 2.5;
+        if (this.rideSpeed > 1.5 && ahead > 0.5 && ahead < stopIn + 4 && Math.abs(side) < 1.7) personTrigger = true;
+        if (ahead > 0 && Math.abs(side) < 1.7) {
+          cap = Math.min(cap, Math.sqrt(4.4 * Math.max(0, gap - 1.2)));
+          if (gap < 8) hold = 'person';
+        }
+        continue;
+      }
+      // a vehicle in her corridor
+      const headOn = otherFwd < -1.5;
+      if (headOn) {
+        // coming the other way down the same line: keep right, slow right down,
+        // and stop if there is no room to pass
+        if (gap < 18 && Math.abs(side) < corridor + 0.6) {
+          const sideTry = this.avoidSide || 1;
+          const lane = passLane(sideTry, bodyLaneOf(b), corridor);
+          if (laneClear(lane, ahead)) { this.avoidSide = sideTry; this.avoidLane = lane; offset = lane; steerBias = -sideTry * 0.3; }
+          cap = Math.min(cap, Math.max(1.4, gap * 0.3));
+          if (gap < 5 && Math.abs(side) < corridor) { cap = Math.min(cap, Math.max(0, gap - 1.5)); hold = 'vehicle'; }
+        }
+      } else if (otherSpeed < 2.5 && gap > 3.2 && gap < 17) {
+        // stopped or crawling ahead: steer round it on the clear side at a creep,
+        // braking on the profile until the offset has her clear of its flank
+        const preferred = this.avoidSide || (side > 0.3 ? -1 : 1);
+        const chosen = laneClear(passLane(preferred, bodyLaneOf(b), corridor), ahead) ? preferred
+          : laneClear(passLane(-preferred, bodyLaneOf(b), corridor), ahead) ? -preferred : 0;
+        if (chosen) {
+          this.avoidSide = chosen; this.avoidT = 4;
+          offset = passLane(chosen, bodyLaneOf(b), corridor); this.avoidLane = offset;
+          // commit to the lane change (pure pursuit alone is too lazy), easing
+          // off as she reaches the lane so she does not overshoot across the road
+          steerBias = -chosen * 0.3 * Math.max(0, Math.min(1, (offset - laneDev) * chosen));
+          cap = Math.min(cap, Math.max(2.2, Math.min(4.2, Math.sqrt(4.4 * Math.max(0, gap - 2.4)))));
+        } else {
+          cap = Math.min(cap, Math.sqrt(4.4 * Math.max(0, gap - 2.4)));
+          if (gap < 7) hold = 'vehicle';
+        }
+      } else {
+        // same direction: follow at a braking-profile gap, matching their speed.
+        // Already half past a stopped car's flank: creep on past instead of
+        // stopping wedged beside its rear quarter
+        if (closing > -0.5 || gap < 2.4)
+          cap = Math.min(cap, Math.max(0, otherFwd) + Math.sqrt(4.4 * Math.max(0, gap - 2.4)));
+        if (otherSpeed < 2.5 && this.avoidSide && Math.abs(side) > corridor * 0.75)
+          cap = Math.max(cap, 1.8);
+        if (gap < 7 && otherSpeed < 0.6) hold = 'vehicle';
+      }
+      // cut in on her, or closing far too fast for the gap: emergency brake
+      if (gap > -0.5 && closing > 3 && gap < closing * closing / (2 * NPC_HARD_DECEL) + 0.8
+        && Math.abs(side) < corridor) emergency = true;
+    }
+    // latched: once she has slammed to a halt for somebody, she stays halted
+    // while they are still in the road in front of her, however slow she is
+    this.obstacleHold = personTrigger || (this.obstacleHold && personNear);
+    if (this.obstacleHold) { emergency = true; hold = 'person'; }
+    if (!offset && this.avoidT > 0) offset = this.avoidLane;   // finishing the manoeuvre in the lane she took
+    // the world ahead of the nose: parked cars, walls, buildings, furniture.
+    // Probed in the lane she means to take (the avoidance offset included), so
+    // steering round a stopped car does not aim her at a parked one.
+    if (traffic?.push && remaining > 4) {
+      for (const d of [own.halfL + 0.7, own.halfL + 1.9, own.halfL + 3.4, own.halfL + 5.2, own.halfL + 7.6, own.halfL + 10.2]) {
+        const px = this.vehicleX + roadFwd[0] * d + roadRight[0] * (offset - laneDev), pz = this.vehicleZ + roadFwd[1] * d + roadRight[1] * (offset - laneDev);
+        const corr = traffic.push(px, pz, own.halfW * 0.92);
+        if (!corr || Math.hypot(corr[0], corr[1]) < 0.03) continue;
+        const gap = d - own.halfL;
+        cap = Math.min(cap, Math.sqrt(4.4 * Math.max(0, gap - 0.9)));
+        if (gap < 6) hold = hold ?? 'world';
+        if (gap < 1.4 && this.rideSpeed > 3) emergency = true;
+        // room to go round it? Scan how wide it is at this distance (a parked
+        // car's flank, a planter, a wall with no end in reach) and take a lane
+        // beyond its edge, on the side the correction pushes her to if free
+        if (!offset && gap > 3.2) {
+          const corrSide = corr[0] * rx + corr[1] * rz;
+          const preferred = this.avoidSide || (corrSide > 0.05 ? 1 : corrSide < -0.05 ? -1 : 1);
+          const pushFn = traffic.push;
+          const blockedAt = (lane: number) => !!pushFn(
+            this.vehicleX + roadFwd[0] * d + roadRight[0] * (lane - laneDev),
+            this.vehicleZ + roadFwd[1] * d + roadRight[1] * (lane - laneDev), own.halfW * 0.92);
+          const laneOf = (sd: number): number | null => {
+            let edge = laneDev;
+            for (let lane = laneDev; Math.abs(lane) <= 3.8; lane += sd * 0.45) {
+              if (!blockedAt(lane)) { edge = lane; break; }
+              if (Math.abs(lane) > 3.4) return null;   // no end to it: a wall, not a parked car
+            }
+            const lane = Math.max(-3.8, Math.min(3.8, edge + sd * 0.95));
+            return laneClear(lane, d) ? lane : null;
+          };
+          const lane = laneOf(preferred) ?? laneOf(-preferred);
+          if (lane !== null) {
+            const chosen = lane >= laneDev ? 1 : -1;
+            this.avoidSide = chosen; this.avoidT = 4; offset = lane; this.avoidLane = lane;
+            steerBias = -chosen * 0.3 * Math.max(0, Math.min(1, (offset - laneDev) * chosen));
+            cap = Math.max(Math.min(cap, 4.2), 2.0);   // creep round it, not stop dead
+            if (hold === 'world') hold = null;
+          }
+        }
+        break;   // the nearest thing ahead is the one that matters
+      }
+    }
+    if (traffic?.push && behindClear) {
+      const bx = this.vehicleX - fx * (own.halfL + 2.2), bz = this.vehicleZ - fz * (own.halfL + 2.2);
+      if (traffic.push(bx, bz, own.halfW * 0.92)) behindClear = false;
+    }
+    return { cap, emergency, offset, steerBias, hold, behindClear };
+  }
+  /**
+   * Solid contact, resolved after the move (#324): her box is pushed out of
+   * every other vehicle/person box and out of the world colliders (three
+   * circles along the body, as the player's car physics does), the speed into
+   * the obstacle is killed, and a hard hit is recorded for the damage. Two
+   * companions meeting resolve the same overlap from both sides, so neither
+   * is left inside the other; a player's car is solid to her even though its
+   * own physics answers to her vehicle circle in the colliders.
+   */
+  private resolveRideContacts(traffic: NpcTrafficWorld | undefined) {
+    if (this.vehicle !== 'car' && this.vehicle !== 'scooter') return;
+    const fx = -Math.sin(this.vehicleHeading), fz = -Math.cos(this.vehicleHeading);
+    const vx = fx * this.vehicleSpeed, vz = fz * this.vehicleSpeed;
+    for (const b of traffic?.bodies ?? []) {
+      if (Math.hypot(b.x - this.vehicleX, b.z - this.vehicleZ) > 8) continue;
+      const pen = trafficPenetration(this.ownBody(), b);
+      if (!pen) continue;
+      this.vehicleX += pen.nx * (pen.depth + 0.01);
+      this.vehicleZ += pen.nz * (pen.depth + 0.01);
+      const into = -((vx - (b.vx ?? 0)) * pen.nx + (vz - (b.vz ?? 0)) * pen.nz);
+      this.recordImpact(into, this.vehicleX - fx * this.ownBody().halfL, this.vehicleZ - fz * this.ownBody().halfL,
+        b.id, pen.nx, pen.nz);
+      const otherFwd = (b.vx ?? 0) * fx + (b.vz ?? 0) * fz;
+      if (pen.nx * fx + pen.nz * fz < -0.4) this.rideSpeed = Math.min(this.rideSpeed, Math.max(0, otherFwd));
+      else this.rideSpeed *= 0.85;   // a glancing scrape along the flank
+    }
+    if (traffic?.push) {
+      const own = this.ownBody();
+      const circles = this.vehicle === 'car' ? [-1.45, -0.72, 0, 0.72, 1.45] : [-0.5, 0, 0.5];
+      for (let pass = 0; pass < 2; pass++) for (const along of circles) {
+        const cx = this.vehicleX + fx * along, cz = this.vehicleZ + fz * along;
+        const corr = traffic.push(cx, cz, own.halfW * 0.98);
+        if (!corr || Math.hypot(corr[0], corr[1]) < 0.005) continue;
+        const m = Math.hypot(corr[0], corr[1]), nx = corr[0] / m, nz = corr[1] / m;
+        this.vehicleX += corr[0]; this.vehicleZ += corr[1];
+        this.recordImpact(-(vx * nx + vz * nz), cx, cz, 'world', nx, nz);
+        if (nx * fx + nz * fz < -0.4) this.rideSpeed = Math.min(this.rideSpeed, 0.4);
+        else this.rideSpeed *= 0.9;
+      }
+    }
+    this.x = this.vehicleX; this.z = this.vehicleZ; this.heading = this.vehicleHeading;
+  }
+  private driveRide(dt: number, me: { x: number; z: number } | null = null, traffic?: NpcTrafficWorld) {
     const trip = NPC_TRIPS[this.vehicle!], path = this.ridePath!, cum = this.rideCum;
     const total = cum[cum.length - 1] ?? 0;
     // where we are along the line: the nearest stretch from the one we are on, onwards
@@ -733,7 +1046,7 @@ export class MuseBrain {
     // starts parked on that very point, so distance alone would end it at once)
     if (remaining < 0.45) {
       this.tripPhase = 'dismount'; this.tripT = 1.2; this.rideSpeed = 0; this.speed = 0; this.vehicleSteer = 0;
-      this.vehicleAlt = 0; this.alt = 0;
+      this.vehicleSpeed = 0; this.vehicleAlt = 0; this.alt = 0;
       this.x = this.vehicleX; this.z = this.vehicleZ; this.heading = this.vehicleHeading;
       return;
     }
@@ -749,18 +1062,43 @@ export class MuseBrain {
     // driving stuck (coordinates not changing though she means to drive): reverse a
     // little, straighten up, then drive on — no jumping cars
     if (this.reverseT > 0 && !boat && !heli) {
-      this.reverseT -= dt; this.rideSpeed = 0; this.speed = 1.2; this.vehicleBrake = 0; this.vehicleDecel = 0;
+      this.reverseT -= dt; this.rideSpeed = 0; this.speed = 1.2; this.vehicleSpeed = -1.2;
+      this.vehicleBrake = 0; this.vehicleDecel = 0;
+      // backing out with the wheel turned, so the nose swings towards the side
+      // she means to pass on, as a driver manoeuvring out of a blockage does
+      this.vehicleHeading = Math.atan2(Math.sin(this.vehicleHeading - (this.avoidSide || 1) * 0.3 * dt),
+        Math.cos(this.vehicleHeading - (this.avoidSide || 1) * 0.3 * dt));
       this.vehicleX += Math.sin(this.vehicleHeading) * 1.2 * dt;
       this.vehicleZ += Math.cos(this.vehicleHeading) * 1.2 * dt;
       this.vehicleSteer = 0.3;
       this.x = this.vehicleX; this.z = this.vehicleZ; this.heading = this.vehicleHeading;
+      this.resolveRideContacts(traffic);   // never reverse through a car or a wall either
       this.driveAnchor = { x: this.vehicleX, z: this.vehicleZ, t: 0 };
       return;
     }
     const look = heli ? 28 : boat ? 11 : scooter ? Math.max(2, Math.min(3.8, 1.5 + this.rideSpeed * 0.35))
       : Math.max(2.3, Math.min(4.6, 1.8 + this.rideSpeed * 0.42));
-    const tgt = pointAt(along + look);
-    let alpha = Math.atan2(-(tgt.x - this.vehicleX), -(tgt.z - this.vehicleZ)) - this.vehicleHeading;
+    // traffic (#324): brake, follow, steer round, or hold — assessed before the
+    // steering target, so the offset lane is what pure pursuit aims at
+    for (const [k, v] of this.impactCool) { if (v - dt <= 0) this.impactCool.delete(k); else this.impactCool.set(k, v - dt); }
+    this.avoidT = Math.max(0, this.avoidT - dt);
+    if (!this.avoidT) this.avoidSide = 0;
+    const herePt = pointAt(along), aheadPt = pointAt(along + 4);
+    const rdx = aheadPt.x - herePt.x, rdz = aheadPt.z - herePt.z, rdl = Math.hypot(rdx, rdz) || 1;
+    const laneDev = (this.vehicleX - herePt.x) * (-rdz / rdl) + (this.vehicleZ - herePt.z) * (rdx / rdl);
+    const trafficNow: ReturnType<MuseBrain['assessTraffic']> = !boat && !heli
+      ? this.assessTraffic(me, traffic, remaining, laneDev, [rdx / rdl, rdz / rdl], [-rdz / rdl, rdx / rdl])
+      : { cap: Infinity, emergency: false, offset: 0, steerBias: 0, hold: null, behindClear: true };
+    const tgt = pointAt(along + look + (trafficNow.offset ? Math.abs(trafficNow.offset - laneDev) * 2.2 : 0));
+    if (trafficNow.offset) {
+      // offset across the road's own direction, not her nose, so the lane she
+      // moves into stays parallel to the road while she straightens up
+      const here = pointAt(along), tx2 = tgt.x - here.x, tz2 = tgt.z - here.z, tl = Math.hypot(tx2, tz2) || 1;
+      tgt.x += (-tz2 / tl) * trafficNow.offset;   // right of the road direction
+      tgt.z += (tx2 / tl) * trafficNow.offset;
+    }
+    let alpha = Math.atan2(-(tgt.x - this.vehicleX), -(tgt.z - this.vehicleZ)) - this.vehicleHeading
+      + trafficNow.steerBias;
     alpha = Math.atan2(Math.sin(alpha), Math.cos(alpha));
     // bends ahead (heading change over the next stretches), braking in good time for
     // each so a junction is taken slow and wide, not cut across the pavement
@@ -778,21 +1116,33 @@ export class MuseBrain {
     want *= Math.max(0.18, 1 - Math.max(0, Math.abs(alpha) - 0.2) * 0.9);
     if (remaining < 14) want = Math.min(want, Math.max(0.85, remaining * 0.5));   // parking approach, forwards
     want = Math.max(want, Math.min(1.1, trip.pace * 0.2));                        // a creep, so the steering can work
-    // somebody in the road ahead (the player she can see), close enough that gentle
-    // braking would not stop in time, or a sudden "fermati": slam the brakes like a
-    // player, hard enough to leave skid marks, and hold still until the way is clear
-    let emergency = this.emergencyStop;
-    if (!boat && !heli && me) {
-      const fx = -Math.sin(this.vehicleHeading), fz = -Math.cos(this.vehicleHeading);
-      const rx = Math.cos(this.vehicleHeading), rz = -Math.sin(this.vehicleHeading);
-      const ahead = (me.x - this.vehicleX) * fx + (me.z - this.vehicleZ) * fz;
-      const side = Math.abs((me.x - this.vehicleX) * rx + (me.z - this.vehicleZ) * rz);
-      const stopIn = this.rideSpeed * this.rideSpeed / (2 * NPC_HARD_DECEL) + 2.5;
-      if (this.rideSpeed > 1.5 && ahead > 0.5 && ahead < stopIn + 4 && side < 1.7) this.obstacleHold = true;
-      if (ahead < 0 || side > 3 || ahead > 18) this.obstacleHold = false;   // they stepped out of the road
-      if (this.obstacleHold) emergency = true;
-    } else this.obstacleHold = false;
+    // traffic cap last, after the creep: stopped behind a car means stopped,
+    // however much the steering would like a creep. A person in the road (or a
+    // cut-in, or a sudden "fermati") is an emergency: slam the brakes like a
+    // player, hard enough to leave skid marks, and hold until the way is clear
+    let emergency = this.emergencyStop || trafficNow.emergency || this.obstacleHold;
+    if (boat || heli) this.obstacleHold = false;
+    want = Math.min(want, trafficNow.cap);
     if (emergency) want = 0;
+    // held stopped by a vehicle or an obstacle (never a person: she waits for
+    // people): reverse out and try the other side, and if the road stays
+    // blocked, park where she is and get off instead of pushing for ever
+    if (trafficNow.hold && trafficNow.hold !== 'person' && this.rideSpeed < 0.45
+      && remaining > 4 && !this.emergencyStop) {
+      this.trafficHoldT += dt;
+      if (this.trafficHoldT > 5) {
+        if (this.unstickTries >= 2) {
+          this.tripPhase = 'dismount'; this.tripT = 1.2; this.rideSpeed = 0; this.speed = 0;
+          this.vehicleSpeed = 0; this.vehicleSteer = 0; this.trafficHoldT = 0;
+          this.x = this.vehicleX; this.z = this.vehicleZ; this.heading = this.vehicleHeading;
+          return;
+        }
+        if (trafficNow.behindClear) {
+          this.reverseT = 1.5; this.unstickTries++; this.trafficHoldT = 0;
+          this.avoidSide = -(this.avoidSide || 1); this.avoidT = 8;   // try passing the other side
+        } else this.trafficHoldT = 3;   // somebody behind: wait, then look again
+      }
+    } else this.trafficHoldT = Math.max(0, this.trafficHoldT - dt * 2);
     const prevSpeed = this.rideSpeed;
     this.rideSpeed += Math.max(-(emergency ? NPC_HARD_DECEL : NPC_GENTLE_DECEL) * dt, Math.min(2 * dt, want - this.rideSpeed));
     this.rideSpeed = Math.max(0, this.rideSpeed);
@@ -811,17 +1161,23 @@ export class MuseBrain {
     this.vehicleZ += -Math.cos(mid) * this.rideSpeed * dt;
     this.vehicleSteer = boat || heli ? 0
       : Math.max(-0.55, Math.min(0.55, Math.atan((scooter ? 1.35 : 2.5) * rate / Math.max(0.8, this.rideSpeed))));
-    this.speed = this.rideSpeed;
+    this.speed = this.rideSpeed; this.vehicleSpeed = this.rideSpeed;
     this.x = this.vehicleX; this.z = this.vehicleZ; this.heading = this.vehicleHeading;
+    this.resolveRideContacts(traffic);   // solid bodies: no driving through anybody (#324)
+    this.speed = this.rideSpeed; this.vehicleSpeed = this.rideSpeed;
     if (this.emergencyStop && this.rideSpeed < 0.25) {   // slammed to a halt: get off here
       this.emergencyStop = false; this.tripPhase = 'dismount'; this.tripT = 1.2;
-      this.rideSpeed = 0; this.speed = 0; this.vehicleSteer = 0; this.vehicleBrake = 0; this.vehicleDecel = 0;
+      this.rideSpeed = 0; this.speed = 0; this.vehicleSpeed = 0; this.vehicleSteer = 0; this.vehicleBrake = 0; this.vehicleDecel = 0;
       return;
     }
     if (!boat && !heli && !emergency && remaining > 3) {
       if (Math.hypot(this.vehicleX - this.driveAnchor.x, this.vehicleZ - this.driveAnchor.z) > 1.5)
         this.driveAnchor = { x: this.vehicleX, z: this.vehicleZ, t: 0 };
-      else { this.driveAnchor.t += dt; if (this.driveAnchor.t > 4) { this.reverseT = 1.4; this.driveAnchor.t = 0; } }
+      else { this.driveAnchor.t += dt;
+        if (this.driveAnchor.t > 4 && trafficNow.behindClear && trafficNow.hold !== 'person' && !this.obstacleHold) {
+          this.reverseT = 1.4; this.driveAnchor.t = 0;
+          if (trafficNow.hold) this.unstickTries++;
+        } }
     } else this.driveAnchor = { x: this.vehicleX, z: this.vehicleZ, t: 0 };
     if (heli) {
       const frac = total > 0 ? Math.min(1, along / total) : 1;
@@ -866,7 +1222,7 @@ export class MuseBrain {
     collide?: (x: number, z: number, px: number, pz: number) => [number, number],
     routeTo?: (x: number, z: number, tx: number, tz: number) => { x: number; z: number }[] | null | undefined,
     routeCar?: (x: number, z: number, tx: number, tz: number) => { x: number; z: number }[] | null | undefined,
-    peers: readonly NpcPeer[] = []) {
+    peers: readonly NpcPeer[] = [], traffic?: NpcTrafficWorld) {
     if (this.dead) {
       this.speed = 0; this.deadT -= dt;
       if (this.knock.active) { this.knock.step(dt); this.x = this.knock.x; this.z = this.knock.z; }
@@ -994,7 +1350,7 @@ export class MuseBrain {
       }
       if (this.tripPhase === 'ride') {
         if (!this.planRide(routeCar)) { this.speed = 0; return; }   // road graph loading: wait parked, never cut across
-        this.driveRide(dt, me);
+        this.driveRide(dt, me, traffic);
         return;
       }
     }
