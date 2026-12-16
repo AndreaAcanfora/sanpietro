@@ -2,8 +2,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { Colliders } from '../src/colliders';
 import { Decks, surfaceY, onSurface } from '../src/decks';
-import { Ferry, berth } from '../src/ferry';
-import { CD, DA, DB, SUN, BR, HL, HB, L, RAMP } from '../src/ferry/ship';
+import { Ferry, berth, BOW_OFF, QUAY_TOP } from '../src/ferry';
+import { CD, DA, DB, SUN, BR, HL, HB, L, RAMP, BASE } from '../src/ferry/ship';
 import type { Player as PlayerT } from '../src/player';
 
 const g = globalThis as Record<string, unknown>;
@@ -15,17 +15,17 @@ beforeAll(async () => ({ Player } = await import('../src/player')));
 const SEA_FLOOR = -5.5;
 const EYE = 1.7;
 
-/** the ferry in its own frame (no berth rotation), on a sea 5.5 m deep, with a quay 1.3 m high beyond the bow ramp */
+/** the ferry in its own frame (no berth rotation), on a sea 5.5 m deep, with a quay QUAY_TOP high beyond the bow ramp */
 function world(at = { x: 0, z: 0, yaw: 0 }) {
   const ferry = new Ferry(false, at);
   const decks = new Decks();
   decks.set('ferry', ferry.floors);
   const colliders = new Colliders();
   colliders.set('ferry', [...ferry.walls, ...ferry.circles]);
-  const quayFrom = HL + 1.0;                       // the quay's edge, 1 m beyond the bow
+  const quayFrom = HL + BOW_OFF;                  // the quay's edge, BOW_OFF beyond the bow
   const heightAt = (x: number, z: number) => {
     const [, sz] = ferry.toShip(x, z);
-    return sz > quayFrom ? 1.3 : SEA_FLOOR;
+    return sz > quayFrom ? QUAY_TOP : SEA_FLOOR;
   };
   const ground = {
     heightAt,
@@ -82,7 +82,7 @@ describe('the ferry GB Conte', () => {
       // just before the bottom and just after the top: a flat floor (or the quay, for the bow ramp) at the same height
       for (const [px, pz, y] of [[ax - ux * 0.15, az - uz * 0.15, r.ya!], [bx + ux * 0.15, bz + uz * 0.15, r.yb!]]) {
         const onFlat = flats.some((f) => onSurface(f, px, pz) && Math.abs(surfaceY(f, px, pz) - y) < 0.06);
-        const onQuay = pz > HL + 1.0 && Math.abs(y - 1.36) < 0.1;
+        const onQuay = pz > HL + BOW_OFF && Math.abs(y - (QUAY_TOP + 0.06)) < 0.1;
         if (!onFlat && !onQuay) throw new Error(`flight ${JSON.stringify(r.a)}->${JSON.stringify(r.b)} ends in the air at (${px.toFixed(2)}, ${pz.toFixed(2)}, ${y})`);
       }
     }
@@ -91,7 +91,7 @@ describe('the ferry GB Conte', () => {
   it('can be walked from the quay up the ramp, through the car deck, up the stairs to both lounges, the sun deck and the bridge', () => {
     const w = world();
     const p = walker(w, 1.45, HL + RAMP.len + 3);
-    expect(p.pos.y - EYE).toBeCloseTo(1.3, 1);
+    expect(p.pos.y - EYE).toBeCloseTo(QUAY_TOP, 1);
     const route: [string, number, number, number][] = [
       ['up the bow ramp', 1.45, HL - 2, CD],
       ['along the free lane', 1.45, 8.5, CD],
@@ -165,6 +165,30 @@ describe('the ferry GB Conte', () => {
     const w = world();
     expect(w.decks.ray(0, 0, CD + 1.6, 0, 3, SUN + 4)).toBeLessThan(1);
     expect(w.decks.ray(0, 30, CD + 1.6, 0, 26, CD + 3)).toBe(1);     // in the open bow, nothing overhead
+  });
+
+  it('the ramp clears the quay wall and rests on the iron base (#340)', () => {
+    // the bow stands off the quay's edge and the ramp's tip lands just past it, on the base, not metres into the quay
+    expect(BOW_OFF).toBeGreaterThan(3);
+    const tipPastEdge = RAMP.len - BOW_OFF;
+    expect(tipPastEdge).toBeGreaterThan(0.5);
+    expect(tipPastEdge).toBeLessThan(2.5);
+    expect(Math.abs((QUAY_TOP + 0.06 - CD) / RAMP.len)).toBeLessThan(0.08);   // a gentle slope, not a wall
+    const w = world();
+    // the base is a walkable floor straddling the edge, its top just under the ramp's tip
+    const edge = HL + BOW_OFF;
+    for (const z of [edge - BASE.back + 0.3, edge, edge + BASE.front - 0.3])
+      expect(w.decks.floorAt(0, z, QUAY_TOP)).toBeCloseTo(QUAY_TOP + BASE.lift, 2);
+    // on foot: quay -> iron base -> ramp -> car deck, and back, without a jump or a block
+    const p = walker(w, 0, edge + BASE.front + 3);
+    expect(p.pos.y - EYE).toBeCloseTo(QUAY_TOP, 1);
+    let r = walkTo(p, 0, HL - 2);
+    expect(r.stuck).toBe(false); expect(r.feet).toBeCloseTo(CD, 1);
+    r = walkTo(p, 0, edge + BASE.front + 3);
+    expect(r.stuck).toBe(false); expect(r.feet).toBeCloseTo(QUAY_TOP, 1);
+    // the base's side railings stop a walker stepping off its edge into the water
+    const q = walker(w, 0, edge + 1, QUAY_TOP + BASE.lift);
+    expect(Math.abs(walkTo(q, BASE.half + 3, edge + 1, 6).x)).toBeLessThan(BASE.half);
   });
 
   it('lies at its berth at Carloforte: starboard to the pier, the ramp on the quay', () => {

@@ -91,6 +91,9 @@ function materials(): Record<string, THREE.Material> {
     orange: std(0xef6a1e, { roughness: 0.5 }),
     liferaft: std(0xf0f0ea, { roughness: 0.5 }),
     radar: std(0x2a2c30, { roughness: 0.5 }),
+    iron: std(0x4a4f55, { roughness: 0.55, metalness: 0.55 }),
+    ironDark: std(0x33373c, { roughness: 0.65, metalness: 0.5 }),
+    ironRail: std(0x8b9299, { roughness: 0.4, metalness: 0.7 }),
     ramp: std(0x2a52a8, { roughness: 0.6 }),
     rampBar: std(0x23468f, { roughness: 0.7 }),
     rampStripe: std(0xe2b21c, { roughness: 0.6 }),
@@ -142,7 +145,7 @@ function lettering(key: string): THREE.Texture | null {
 }
 
 /** inside materials do not cast shadows (the sun never reaches them): fewer objects in the shadow pass */
-const OUTSIDE = new Set(['antifoul', 'hullBlue', 'funnelBlue', 'white', 'rail', 'ramp', 'radar', 'liferaft', 'orange', 'black', 'chrome']);
+const OUTSIDE = new Set(['antifoul', 'hullBlue', 'funnelBlue', 'white', 'rail', 'ramp', 'radar', 'liferaft', 'orange', 'black', 'chrome', 'iron', 'ironDark', 'ironRail', 'yellow']);
 
 export function shipMesh(ship: Ship): THREE.Group {
   const mats = materials();

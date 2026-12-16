@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Circle, Segment } from '../colliders';
 import { inRing, type Pt, type Surface } from '../decks';
-import { buildShip, HB, HL, RAMP, type Ship } from './ship';
+import { BASE, buildShip, HB, HL, type Ship } from './ship';
 import type { V3 } from './geom';
 
 /**
@@ -14,8 +14,10 @@ import type { V3 } from './geom';
 const CORNER: Pt = [3450.35, -603.47];
 const PIER: Pt = [55.0, 12.2];               // direction of the pier's face, west -> east
 const GAP = 0.5;                             // fenders between the hull and the pier
-const BOW_OFF = 1.0;                         // the bow this far from the quay's edge, the ramp across the gap
-export const QUAY_TOP = 1.3;                 // the quay's top (pipeline/build_details.py, banchina)
+export const BOW_OFF = 4.6;                  // the bow this far from the quay's edge: the 6.3 m ramp then lands
+                                             // 1.7 m past the edge on the iron base, not 5.3 m into the quay (#340)
+export const QUAY_TOP = 1.45;                // the quay apron's top where the ramp lands, measured in the game
+                                             // (terrain 1.46-1.51 m there; at 1.3 the ramp's tip was buried, #340)
 
 export interface Berth { x: number; z: number; yaw: number }
 export function berth(): Berth {
@@ -36,7 +38,7 @@ export class Ferry {
 
   constructor(visual = true, at: Berth = berth()) {
     this.at = at;
-    this.ship = buildShip(visual, QUAY_TOP);
+    this.ship = buildShip(visual, QUAY_TOP, HL + BOW_OFF);
     const w = (p: Pt): Pt => this.toWorld(p[0], p[1]);
     this.floors = this.ship.floors.map((f) => ({ ...f, ring: f.ring.map(w), holes: f.holes?.map((h) => h.map(w)), a: f.a && w(f.a), b: f.b && w(f.b) }));
     this.walls = this.ship.walls.map((s) => { const [x0, z0] = w([s.x0, s.z0]), [x1, z1] = w([s.x1, s.z1]); return { ...s, x0, z0, x1, z1 }; });
@@ -65,7 +67,7 @@ export class Ferry {
   covers(x: number, z: number, pad = 0): boolean {
     const [sx, sz] = this.toShip(x, z);
     if (Math.abs(sz) <= HL && inRing(this.ship.outline, sx, sz)) return true;
-    if (sz > HL && sz <= HL + RAMP.len + pad && Math.abs(sx) <= RAMP.half + pad) return true;
+    if (sz > HL && sz <= HL + BOW_OFF + BASE.front + pad && Math.abs(sx) <= BASE.half + pad) return true;   // ramp and iron base
     return pad > 0 && Math.abs(sx) <= HB + pad && sz >= -HL - pad && sz <= HL + pad;
   }
 

@@ -35,6 +35,9 @@ const IN = 8.45;                // inner face of the superstructure's sides
 const STERN_SHEER = 3.8;
 /** where the bow ramp rests: its tip this far beyond the bow at this height (the quay) */
 export const RAMP = { len: 6.3, half: 3.8 };
+/** the iron base in front of the ramp, on the quay (#340): half width, how far it reaches seaward of the quay's
+ * edge and how far inland; its plate top sits this far above the quay, just under the ramp's tip */
+export const BASE = { half: 4.6, back: 1.4, front: 3.0, lift: 0.04 };
 
 export interface Decal { key: string; corners: [V3, V3, V3, V3] }
 export interface Ship {
@@ -57,7 +60,7 @@ const keel = (z: number) => KEEL + 2.1 * Math.pow(smooth((Math.abs(z) - 27) / (H
 const sheer = (z: number) => (z < SA - 0.25 ? STERN_SHEER : DA);
 const inner = (z: number) => hw(z) - 0.25;
 
-export function buildShip(visual = true, rampTipY = 1.3): Ship {
+export function buildShip(visual = true, rampTipY = 1.3, quayEdgeZ = HL + 4.6): Ship {
   const g = visual ? new Geom() : undefined;
   const floors: Surface[] = [], walls: Segment[] = [], circles: Circle[] = [], decals: Decal[] = [];
   const spots: Record<string, V3> = {};
@@ -255,6 +258,29 @@ export function buildShip(visual = true, rampTipY = 1.3): Ship {
     seg(s * (RAMP.half - 0.06), HL, s * (RAMP.half - 0.06), HL + RAMP.len, -5, rampTipY + 0.35);
     seg(s * (RAMP.half + 0.25), HL - 0.8, s * (RAMP.half + 0.95), HL - 0.8, undefined, 7.4);
   });
+
+  // the iron base in front of the ramp (#340): a steel plate on a frame of beams and legs, straddling the quay's
+  // edge, that the ramp's tip rests on; walkers and cars cross quay -> base -> ramp without a step worth the name
+  const baseZ0 = quayEdgeZ - BASE.back, baseZ1 = quayEdgeZ + BASE.front, baseTop = rampTipY + BASE.lift;
+  floor(rect(-BASE.half, BASE.half, baseZ0, baseZ1), baseTop);
+  if (g) {
+    g.box('iron', -BASE.half, BASE.half, baseTop - 0.14, baseTop, baseZ0, baseZ1);            // the plate
+    for (const x of [-BASE.half + 0.3, -1.55, 1.55, BASE.half - 0.3])                        // longitudinal beams
+      g.box('ironDark', x - 0.13, x + 0.13, baseTop - 0.58, baseTop - 0.14, baseZ0 + 0.1, baseZ1 - 0.1);
+    for (let z = baseZ0 + 0.35; z < baseZ1; z += 1.1)                                        // cross beams
+      g.box('ironDark', -BASE.half + 0.15, BASE.half - 0.15, baseTop - 0.5, baseTop - 0.14, z - 0.11, z + 0.11);
+    both((s) => {
+      for (const z of [baseZ0 + 0.35, quayEdgeZ + 0.4, baseZ1 - 0.35])                       // legs, into the water / on the quay
+        g.box('ironDark', s * (BASE.half - 0.45) - 0.14, s * (BASE.half - 0.45) + 0.14, -0.6, baseTop - 0.14, z - 0.14, z + 0.14);
+      g.tube('ironDark', [s * (BASE.half - 0.45), 0.05, baseZ0 + 0.35], [s * (BASE.half - 0.45), baseTop - 0.2, quayEdgeZ + 0.4], 0.055, 6);   // braces
+      g.tube('ironDark', [s * (BASE.half - 0.45), 0.05, quayEdgeZ + 0.4], [s * (BASE.half - 0.45), baseTop - 0.2, baseZ0 + 0.35], 0.055, 6);
+      g.box('iron', s * (BASE.half - 0.16), s * BASE.half, baseTop, baseTop + 0.18, baseZ0, baseZ1);   // kerbs
+      g.box('yellow', s * (BASE.half - 0.34), s * (BASE.half - 0.18), baseTop, baseTop + 0.012, baseZ0 + 0.1, baseZ1 - 0.1);
+    });
+    for (let z = baseZ0 + 0.4; z < baseZ1 - 0.2; z += 0.55)                                  // anti-skid bars, like the ramp's
+      g.box('ironDark', -RAMP.half + 0.2, RAMP.half - 0.2, baseTop, baseTop + 0.025, z - 0.03, z + 0.03);
+  }
+  both((s) => railing([[s * (BASE.half - 0.08), baseZ0 + 0.05], [s * (BASE.half - 0.08), baseZ1 - 0.05]], baseTop, 'ironRail'));
 
   // stern: the ramp raised, closing the car deck; a deckhouse and bollards
   solid('ramp', -RAMP.half, RAMP.half, CD, CD + 6.0, -HL - 0.45, -HL + 0.05, '', undefined);
