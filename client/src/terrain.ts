@@ -655,6 +655,10 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
           const x = x0 + col * step, z = zTop + row * step, i = row * n + col;
           const u = Math.min(1, Math.max(0, ((x - qx0) * ex + (z - qz0) * ez) / L2));
           if (Math.hypot(x - (qx0 + ex * u), z - (qz0 + ez * u)) > W) continue;
+          // quay edges run with the pier on their right (cross > 0 is the deck side): sink only the
+          // seaward side. Sinking the deck side too cut a notch under the paving edge, and the
+          // orthophoto triangles of that notch spilled over the water as dark flaps (#357).
+          if (ex * (z - qz0) - ez * (x - qx0) > 0) continue;
           if (t.heights[i] > -1.5) { t.heights[i] = -1.5; changed = true; }
         }
       }
