@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import type { Sky } from 'three/addons/objects/Sky.js';
+import { nodeMaterial, type GameRenderer } from './backend';
+/** The GLSL Sky and the node SkyMesh adapter share this uniform shape (webgpu.ts). */
+export type SkyLike = THREE.Mesh & { material: THREE.Material & { uniforms: Record<string, { value: any }> } };
 import { cycleAt, EL_DAY, EL_NIGHT, sunMarks, type Phase, type SunMarks } from './cycle';
 import { gameSun, romeNow } from './sun';
 import { gltfLoader } from './gltf';
@@ -61,8 +63,8 @@ export class DayNight {
   private stars: THREE.Points;
   private lighthouse?: { sprite: THREE.Sprite; mat: THREE.SpriteMaterial };
 
-  constructor(private scene: THREE.Scene, private sky: Sky, private sun: THREE.DirectionalLight, private hemi: THREE.HemisphereLight,
-    private renderer: THREE.WebGLRenderer, private fog: THREE.FogExp2, start?: Partial<Clock>) {
+  constructor(private scene: THREE.Scene, private sky: SkyLike, private sun: THREE.DirectionalLight, private hemi: THREE.HemisphereLight,
+    private renderer: GameRenderer, private fog: THREE.FogExp2, start?: Partial<Clock>) {
     this.clock = { ...romeNow(), ...start };
     if (start?.hours !== undefined) this.cycle = false;
     // stars: fixed random points on a big sphere that follows the camera
@@ -271,10 +273,12 @@ async function instancedAsset(name: string, n: number, night: { value: number })
   gltf.scene.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;
-    const mat = m.material as THREE.MeshStandardMaterial;
-    if (mat.name === 'lamp_light') {
-      mat.emissive = new THREE.Color(0xffc27a);
-      mat.onBeforeCompile = (sh) => {
+    const base = m.material as THREE.MeshStandardMaterial;
+    let mat: THREE.Material = base;
+    if (base.name === 'lamp_light') {
+      base.emissive = new THREE.Color(0xffc27a);
+      mat = nodeMaterial('lamp-glass', { base, night, gain: 4.0, tint: [1.0, 0.76, 0.48] }) ?? base;
+      if (mat === base) base.onBeforeCompile = (sh) => {
         sh.uniforms.uNight = night;
         sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;')
           .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance = vec3(1.0, 0.76, 0.48) * 4.0 * uNight;');
@@ -332,8 +336,9 @@ export async function loadLamps(lamps: { value: number }, exclusions: { x: numbe
   const headGeo = new THREE.BoxGeometry(0.5, 0.16, 0.28);
   headGeo.translate(0.25, 5.05, 0);
   const pole = new THREE.InstancedMesh(poleGeo, new THREE.MeshStandardMaterial({ color: 0x3b3d40, roughness: 0.6, metalness: 0.5 }), n);
-  const headMat = new THREE.MeshStandardMaterial({ color: 0x2c2c2c, emissive: 0xffc27a, emissiveIntensity: 0 });
-  headMat.onBeforeCompile = (sh) => {
+  const headBase = new THREE.MeshStandardMaterial({ color: 0x2c2c2c, emissive: 0xffc27a, emissiveIntensity: 0 });
+  const headMat = nodeMaterial('lamp-head', { base: headBase, night: lamps }) ?? headBase;
+  if (headMat === headBase) headBase.onBeforeCompile = (sh) => {
     sh.uniforms.uNight = lamps;
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform float uNight;')

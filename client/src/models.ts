@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { gltfLoader } from './gltf';
+import { nodeMaterial } from './backend';
 import { mergeByMaterial } from './merge';
 import { BASE, fetchJSON, worldUrl } from './world';
 import type { Segment } from './colliders';
@@ -84,19 +85,30 @@ export function tileModelTextures(root: THREE.Object3D) {
 
 /** Lamp glass (material `lamp_light`) glows with the lamps uniform, as the library lamps do. */
 export function glowLampGlass(root: THREE.Object3D, lamps: { value: number }) {
+  const swapped = new Map<THREE.Material, THREE.Material>();   // a shared lamp glass swaps once
   root.traverse((o) => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) return;
-    for (const mat of (Array.isArray(mesh.material) ? mesh.material : [mesh.material]) as THREE.MeshStandardMaterial[]) {
-      if (mat.name !== 'lamp_light') continue;
+    const mats = (Array.isArray(mesh.material) ? mesh.material : [mesh.material]) as THREE.MeshStandardMaterial[];
+    mats.forEach((mat, i) => {
+      if (mat.name !== 'lamp_light') return;
       mat.emissive = new THREE.Color(0xffc27a);
+      let node = swapped.get(mat);
+      if (!node) {
+        node = nodeMaterial('lamp-glass', { base: mat, night: lamps, gain: 2.4, tint: [1.0, 0.72, 0.42] });
+        if (node) swapped.set(mat, node);
+      }
+      if (node) {
+        if (Array.isArray(mesh.material)) mesh.material[i] = node; else mesh.material = node;
+        return;
+      }
       mat.onBeforeCompile = (sh) => {
         sh.uniforms.uNight = lamps;
         sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;')
           .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance = vec3(1.0, 0.72, 0.42) * 2.4 * uNight;');
       };
       mat.needsUpdate = true;
-    }
+    });
   });
 }
 

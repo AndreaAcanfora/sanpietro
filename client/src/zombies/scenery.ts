@@ -5,6 +5,7 @@ import { gltfLoader } from '../gltf';
 import { partsOf } from '../instances';
 import { libraryAsset } from '../props';
 import { cellOf, INF, type Barricade, type Grid } from './sim';
+import { nodeMaterial } from '../backend';
 import { inside } from './zone';
 
 /**
@@ -106,13 +107,16 @@ export class Scenery {
     const geo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
     // the atlas: four kinds in the quarters of one texture; each instance shows one through its uv offset
     const offs = new Float32Array(at.length * 2);
-    const mat = new THREE.MeshStandardMaterial({ map: decalAtlas(), transparent: true, depthWrite: false, roughness: 0.95,
+    const base = new THREE.MeshStandardMaterial({ map: decalAtlas(), transparent: true, depthWrite: false, roughness: 0.95,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-    mat.onBeforeCompile = (sh) => {
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aTile;')
-        .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = vMapUv * 0.5 + aTile;');
-    };
-    mat.customProgramCacheKey = () => 'zombie-decal';
+    const mat = nodeMaterial('zombie-decal', { base }) ?? base;
+    if (mat === base) {
+      base.onBeforeCompile = (sh) => {
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aTile;')
+          .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = vMapUv * 0.5 + aTile;');
+      };
+      base.customProgramCacheKey = () => 'zombie-decal';
+    }
     const M = new THREE.InstancedMesh(geo, mat, Math.max(1, at.length));
     const q = new THREE.Quaternion(), e = new THREE.Euler();
     at.forEach(([x, z], k) => {

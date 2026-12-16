@@ -1,4 +1,5 @@
 import { propCull } from './instances';
+import { nodeMaterial } from './backend';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { gltfLoader } from './gltf';
@@ -58,11 +59,13 @@ export function ficusLeaves(): THREE.Texture {
 const toNonIndexed = (gs: THREE.BufferGeometry[]) =>
   mergeGeometries(gs.map((g) => { if (g.getAttribute('uv')) g.deleteAttribute('uv'); return g.index ? g.toNonIndexed() : g; }));
 
-const barkCache = new Map<number, THREE.MeshStandardMaterial>();
-function barkMaterial(color: number): THREE.MeshStandardMaterial {
+const barkCache = new Map<number, THREE.Material>();
+function barkMaterial(color: number): THREE.Material {
   const cached = barkCache.get(color);
   if (cached) return cached;
   const bark = new THREE.MeshStandardMaterial({ color, roughness: 0.9 });
+  const node = nodeMaterial('bark', { base: bark });
+  if (node) { barkCache.set(color, node); return node; }
   bark.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBP;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBP = position;');
@@ -392,8 +395,9 @@ export function ringBench(radius = 3.3): THREE.Group {
     put(new THREE.BoxGeometry(0.04, 0.025, 0.52), a, radius - 0.01, 0.412, 0, 0.9);
     put(new THREE.BoxGeometry(0.035, 0.56, 0.025), a, radius - 0.04, 0.27, -1.02, 0.92);
   }
-  const metal = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.35 });
-  metal.onBeforeCompile = (sh) => {                  // slight paint wear: pale chips, mostly on top faces
+  const metalBase = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.35 });
+  const metal = nodeMaterial('hero-metal', { base: metalBase }) ?? metalBase;
+  if (metal === metalBase) metalBase.onBeforeCompile = (sh) => {                  // slight paint wear: pale chips, mostly on top faces
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBP; varying vec3 vBN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBP = position; vBN = normal;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
@@ -417,8 +421,9 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.5, 0.44), chip * 0.4);`);
   const soilGeo = new THREE.CircleGeometry(R, 64);
   soilGeo.rotateX(-Math.PI / 2);
   soilGeo.translate(0, 0.4, 0);
-  const soilMat = new THREE.MeshStandardMaterial({ color: 0x4f6a2c, roughness: 1 });
-  soilMat.onBeforeCompile = (sh) => {
+  const soilBase = new THREE.MeshStandardMaterial({ color: 0x4f6a2c, roughness: 1 });
+  const soilMat = nodeMaterial('hero-soil', { base: soilBase }) ?? soilBase;
+  if (soilMat === soilBase) soilBase.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vSP;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSP = position.xz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>

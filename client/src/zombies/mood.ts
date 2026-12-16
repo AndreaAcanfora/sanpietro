@@ -10,7 +10,7 @@ export interface Lights {
   fog: THREE.FogExp2;
   sun: THREE.DirectionalLight;
   hemi: THREE.HemisphereLight;
-  sky: { material: THREE.ShaderMaterial };
+  sky: { material: { uniforms: Record<string, { value: number }> } };
 }
 
 const PALE_SUN = new THREE.Color(0.86, 0.85, 0.78);

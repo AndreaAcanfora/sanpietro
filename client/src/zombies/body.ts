@@ -3,6 +3,7 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { armAngle, buildClip, restOf, type Pose } from '../anims';
 import type { CharacterTemplate } from '../characters';
+import { nodeMaterial } from '../backend';
 
 /**
  * The zombies' bodies, drawn all at once: the game's own characters (characters.ts), simplified to a few thousand
@@ -163,8 +164,10 @@ export async function bake(t: CharacterTemplate, tris: number): Promise<Baked> {
 }
 
 /** the material that skins each instance at its own frame (aFrame) and tints it (aTint: 0..1, how far gone) */
-export function hordeMaterial(b: Baked): THREE.MeshStandardMaterial {
+export function hordeMaterial(b: Baked): THREE.Material {
   const mat = new THREE.MeshStandardMaterial({ map: b.map, roughness: 0.85, metalness: 0 });
+  const node = nodeMaterial('zombie-horde', { base: mat, bones: b.bones });
+  if (node) return node;
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uBones = { value: b.bones };
     sh.vertexShader = sh.vertexShader

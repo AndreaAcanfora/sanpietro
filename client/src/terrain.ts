@@ -3,6 +3,7 @@ import { streamScore } from './stream';
 import { Colliders } from './colliders';
 import { Decks, driveGround } from './decks';
 import * as THREE from 'three';
+import { nodeMaterial, type GameRenderer } from './backend';
 import { loadTexture, uploaded } from './texload';
 import { BASE, fetchJSON, loadHeights, worldUrl, sampleGrid, type TileInfo, type World } from './world';
 import { PAV_CUT_GLSL, pavingCuts } from './cuts';
@@ -194,8 +195,10 @@ vec3 seabed(vec2 p, float y, vec3 photo, float detail) {
  */
 export function detailTerrainMaterial(map: THREE.Texture, mask: THREE.Texture, lights: THREE.Texture, night: { value: number },
   crossings: Crossing[] = [], beaches: Beach[] = BEACHES): THREE.MeshStandardMaterial {
-  const mat = new THREE.MeshStandardMaterial({ map, roughness: 1, metalness: 0 });
   const xs = crossings.slice(0, MAX_CROSSINGS);
+  const node = nodeMaterial('terrain-detail', { map, mask, lights, night, crossings: xs, beaches, cuts: pavingCuts });
+  if (node) return node as THREE.MeshStandardMaterial;
+  const mat = new THREE.MeshStandardMaterial({ map, roughness: 1, metalness: 0 });
   const uXA = Array.from({ length: MAX_CROSSINGS }, (_, i) => xs[i] ? new THREE.Vector4(xs[i].x, xs[i].z, xs[i].ux, xs[i].uz) : new THREE.Vector4());
   const uXB = Array.from({ length: MAX_CROSSINGS }, (_, i) => xs[i] ? new THREE.Vector4(xs[i].a, xs[i].d, xs[i].sk, 0) : new THREE.Vector4());
   let shader: { uniforms: Record<string, { value: number }> } | undefined;
@@ -356,8 +359,8 @@ export class Terrain {
   near = 380;       // full detail within this distance (m)
   radius = 900;     // tiles loaded within this distance (m); the far terrain covers the rest
 
-  constructor(private world: World, renderer: THREE.WebGLRenderer) {
-    this.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+  constructor(private world: World, renderer: GameRenderer) {
+    this.anisotropy = Math.min(4, (renderer as THREE.WebGLRenderer).capabilities?.getMaxAnisotropy?.() ?? 4);
     for (const t of world.tiles) this.infos.set(`${t.x}_${t.y}`, t);
     const xs = world.tiles.map((t) => t.x), ys = world.tiles.map((t) => t.y);
     this.maskOrigin = [Math.min(...xs), Math.min(...ys)];
@@ -390,9 +393,13 @@ export class Terrain {
     const geo = gridGeometry(this.farHeights, f.w, f.h, f.step, 1, -6);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = this.anisotropy;
-    const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 1, metalness: 0 });
     const tileSize = this.world.tile;
-    mat.onBeforeCompile = (sh) => {
+    const node = nodeMaterial('terrain-far', {
+      map: tex, lights: farLights, night: this.night, mask: this.mask,
+      maskOrigin: this.maskOrigin, maskSize: this.maskSize, tileSize, beaches: BEACHES,
+    });
+    const mat = (node ?? new THREE.MeshStandardMaterial({ map: tex, roughness: 1, metalness: 0 })) as THREE.MeshStandardMaterial;
+    if (!node) mat.onBeforeCompile = (sh) => {
       sh.uniforms.uFarLights = { value: farLights };
       sh.uniforms.uNight = this.night;
       sh.uniforms.uMask = { value: this.mask };

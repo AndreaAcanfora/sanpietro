@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { GameRenderer } from './backend';
 import { worldUrl } from './version';
 import { fetchBuffer } from './world';
 
@@ -44,7 +45,7 @@ export function uploaded(textures: THREE.Texture[]): Promise<void> {
 }
 
 /** the frame loop's share: upload waiting textures for about `budgetMs` (at least one) */
-export function pumpUploads(renderer: THREE.WebGLRenderer, budgetMs = 4): void {
+export function pumpUploads(renderer: GameRenderer, budgetMs = 4): void {
   const t0 = performance.now();
   while (queue.length && (performance.now() - t0 < budgetMs)) {
     const w = queue.shift()!;

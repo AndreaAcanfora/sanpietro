@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CELL, CELLS, CHUNK, PaintField, PAINT_SLOTS, ROCK_MAX, type PaintChunk, type Stroke } from './paint';
 import type { Circle, Segment } from './colliders';
 import type { Terrain } from './terrain';
+import { nodeMaterial } from './backend';
 
 /**
  * The painted ground in the scene (issue #337): one draped overlay mesh per
@@ -346,11 +347,12 @@ export class TerrainPaint {
     geo.computeVertexNormals();
 
     if (!v.mesh) {
-      const mat = new THREE.MeshStandardMaterial({
+      const node = nodeMaterial('terrain-paint', { weights: v.tex, rock: v.rockTex });
+      const mat = (node ?? new THREE.MeshStandardMaterial({
         roughness: 1, metalness: 0, transparent: true, depthWrite: false,
         polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
-      });
-      mat.onBeforeCompile = (sh) => {
+      })) as THREE.MeshStandardMaterial;
+      if (!node) mat.onBeforeCompile = (sh) => {
         sh.uniforms.uPaintW = { value: v.tex };
         sh.uniforms.uPaintR = { value: v.rockTex };
         sh.vertexShader = sh.vertexShader
