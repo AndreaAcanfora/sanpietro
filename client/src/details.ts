@@ -285,6 +285,17 @@ export const GUIDI_WALL_OPENING: HideRing = [
   [2272.7, 4193.7], [2269.8, 4199.0], [2268.4, 4198.2], [2271.3, 4192.9],
 ];
 
+/** The plastered wall whose end pokes into the Giunco road just east of the SP103 junction
+ * (3125, 1880), 17 m along Paolino's Giunco race: the wall runs south from the carriageway and
+ * its tip stands 0.7 m past the centreline, leaving a 1.86 m squeeze for a 1.89 m car (owner
+ * audit, 16 Dec 2026). Only the first ~3.2 m quad is trimmed — the ring covers its triangles'
+ * centroids (z ~1880.3 and ~1881.3) and not the next quad's (~1883.4) — so the wall now ends
+ * 2.3 m south of the centreline, in line with the fence further east, and stands as before
+ * behind it. Dropped drawn and solid, like the Guidi opening above. */
+export const GIUNCO_WALL_TRIM: HideRing = [
+  [3123.9, 1878.6], [3126.1, 1878.6], [3126.1, 1882.0], [3123.9, 1882.0],
+];
+
 export class Walls {
   readonly group = new THREE.Group();
   private loaded = new Map<string, THREE.Object3D | 'loading'>();

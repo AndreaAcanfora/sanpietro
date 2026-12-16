@@ -39,6 +39,18 @@ describe("Paolino's races: Giunco, Guidi, La Caletta, Faro, La Punta", () => {
     expect(RACES.find((r) => r.id === 'faro')!.route.at(-1)!.name).toContain('Faro');
     expect(RACES.find((r) => r.id === 'punta')!.route.at(-1)!.name).toBe('La Punta');
   });
+  it('La Punta stays on the main road, off the walled service road', () => {
+    const punta = RACES.find((r) => r.id === 'punta')!;
+    // the old service-road checkpoint and the walls across it at (3123,-2151): no checkpoint
+    // may send the navigator back down there
+    for (const cp of punta.route) {
+      expect(Math.hypot(cp.x - 2992.1, cp.z + 2260.1)).toBeGreaterThan(150);
+      expect(Math.hypot(cp.x - 3123, cp.z + 2151)).toBeGreaterThan(60);
+    }
+    // instead it follows the Strada Provinciale la Punta east of the service road
+    expect(punta.route.some((cp) => Math.hypot(cp.x - 3202.5, cp.z + 2250.4) < 1)).toBe(true);
+    expect(punta.km).toBe('5,4 km');
+  });
 });
 
 describe('back on the route', () => {

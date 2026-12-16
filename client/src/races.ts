@@ -52,9 +52,13 @@ export const RACES: Race[] = [
     [-2092.4,-1128.2],[-2383.5,-1245.3],[-2668.9,-1259.3],[-2925.8,-1236.8],[-3031.5,-1051.6],
     [-3212,-1278.6],[-3309.1,-1575.2],[-3462.2,-1516],[-3480.8,-1283.2],[-3601.1,-1075.1]]),
     { x: -3676.4, z: -901.7, name: 'Faro di Capo Sandalo' }] },
-  { id: 'punta', name: 'Statua → La Punta', dest: 'La Punta', km: '5,3 km', route: [...cps([
+  // La Punta stays on the main roads (Strada Provinciale la Punta, then della Caletta): the old
+  // checkpoint on the service road west of (3178.7,-2036.5) sent the race down a track where a
+  // dry-stone wall crosses the carriageway at (3123,-2151) and another runs down its middle for
+  // ~68 m, leaving less than a car's width either side (owner audit, 16 Dec 2026)
+  { id: 'punta', name: 'Statua → La Punta', dest: 'La Punta', km: '5,4 km', route: [...cps([
     [3541.8,-907.4],[3420.4,-1164.6],[3295.1,-1420.8],[3218.4,-1724.2],[3178.7,-2036.5],
-    [2992.1,-2260.1],[2945.8,-2471],[2814.8,-2723.7],[2730.6,-3012.8],[2804.4,-3298.3],
+    [3202.5,-2250.4],[3116.1,-2445.2],[2945.8,-2471],[2814.8,-2723.7],[2730.6,-3012.8],[2804.4,-3298.3],
     [2877.9,-3617.8],[2947.2,-3928.2],[3065.8,-4211.1],[3191.3,-4507.4],[3320.9,-4777],
     [3354.9,-5076.8]]), { x: 3508.3, z: -5141.6, name: 'La Punta' }] },
 ];

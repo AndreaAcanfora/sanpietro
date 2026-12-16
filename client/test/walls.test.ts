@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { GUIDI_WALL_OPENING, wallSegments } from '../src/details';
+import { GIUNCO_WALL_TRIM, GUIDI_WALL_OPENING, wallSegments } from '../src/details';
 import { hideTriangles, type HideRing } from '../src/buildings';
 import { Colliders } from '../src/colliders';
 
@@ -85,5 +85,18 @@ describe('the Guidi junction wall opening', () => {
     const cx = GUIDI_WALL_OPENING.reduce((t, p) => t + p[0], 0) / 4;
     const cz = GUIDI_WALL_OPENING.reduce((t, p) => t + p[1], 0) / 4;
     expect(Math.hypot(cx - 2270, cz - 4197)).toBeLessThan(1.5);   // the SP103 -> Guidi turn
+  });
+});
+
+describe('the Giunco wall trim', () => {
+  it('trims only the wall tip poking past the Giunco road centreline', () => {
+    const xs = GIUNCO_WALL_TRIM.map((p) => p[0]), zs = GIUNCO_WALL_TRIM.map((p) => p[1]);
+    // centred on the wall line x ~3125, over its first quad (z 1879.2..1882.4) and no further:
+    // the next quad's triangle centroids (z ~1883.4) stay outside, so the wall stands behind
+    expect(Math.min(...xs)).toBeLessThan(3124.7);
+    expect(Math.max(...xs)).toBeGreaterThan(3125.3);
+    expect(Math.min(...zs)).toBeLessThan(1879.2);
+    expect(Math.max(...zs)).toBeGreaterThan(1881.3);   // both triangle centroids of the first quad
+    expect(Math.max(...zs)).toBeLessThan(1883.4);      // and none of the next quad
   });
 });
