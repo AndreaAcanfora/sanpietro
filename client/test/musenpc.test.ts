@@ -664,6 +664,23 @@ describe('NPC fixes from the online tracks (bar rota, boarding, territory)', () 
     expect(b.tripPhase).toBe('ride');
   });
 
+  it('strolls pass through Via Garibaldi, Via Porcile and Via Venti Settembre (Andrea: the track map showed them empty)', () => {
+    // route points on the three old-town streets (foot-graph nodes, OSM names
+    // Via Giuseppe Garibaldi / Via Vittorio Porcile / Via Venti Settembre):
+    // a few companions each, so the streets see regular passages without
+    // every stroll being forced through them
+    const onStreet: Record<string, [number, number][]> = {
+      'Via Garibaldi': [[3418, -680], [3293, -685], [3212, -687], [3264, -686], [3354, -683], [3386, -682]],
+      'Via Porcile': [[3348, -712], [3413, -711]],
+      'Via Venti Settembre': [[3276, -608], [3331, -595], [3231, -619], [3158, -610]],
+    };
+    for (const [street, points] of Object.entries(onStreet)) {
+      const walkers = NPC_PERSONAS.filter((p) => p.route.some(([x, z]) =>
+        points.some(([px, pz]) => Math.hypot(x - px, z - pz) < 3)));
+      expect(walkers.length, street).toBeGreaterThanOrEqual(3);
+      expect(walkers.length, street).toBeLessThan(NPC_PERSONAS.length);
+    }
+  });
   it('stroll territory reaches about 100 m further: north, west and south', () => {
     const all = [MUSE_WANDER, ...NPC_PERSONAS.map((p) => p.route)].flat();
     const statua = { x: 3404, z: -631 };

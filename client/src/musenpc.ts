@@ -28,7 +28,7 @@ export const MUSE_PLACES: MusePlace[] = [
  * 3435,-535. The new points sit on foot-graph nodes, so the router walks
  * real streets to them, never across water or through blocks. */
 export const MUSE_WANDER: [number, number][] = [
-  [3404, -628], [3438, -665], [3442, -700], [3446, -730], [3450, -810],
+  [3404, -628], [3438, -665], [3418, -680], [3442, -700], [3446, -730], [3450, -810],
   [3446, -730], [3438, -665], [3418, -660], [3404, -628], [3350, -646],
   [3316, -650], [3210, -655], [3316, -650], [3350, -646], [3404, -628],
   [3435, -535], [3404, -628],
@@ -55,27 +55,37 @@ export interface NpcPersona { id: string; name: string; character: string; tint:
  * district of the widened roaming area — centre plus one far side of town (Piazza
  * Pegli, San Carlo, Via Roma, Santa Teresa, the Battellieri towards the salt pans) —
  * so with eleven of them the town is alive in more zones, not just round the statue.
- * Every route point sits on a foot-graph node, so the router walks real streets. */
+ * Every route point sits on a foot-graph node, so the router walks real streets.
+ * Some routes deliberately cut through the old-town streets parallel to the
+ * lungomare and the Tagliafico — Via Giuseppe Garibaldi (Lisanna, Valeria, Carla,
+ * Francesca), Via Vittorio Porcile (Sara, Giulia, Francesca) and Via Venti
+ * Settembre (Elena, Giada, Daniela): with no route point on them the shortest-path
+ * router never chose them, and the track map showed those three streets empty
+ * (Andrea). A few companions each, not all eleven, so it stays a stroll.
+ * Via Porcile's west half goes to Sara and Francesca: a moto and a scooter are
+ * parked on its centreline at 3397,-712, and companions whose lane offset takes
+ * them south of the centreline bump into them, get stuck and skip the waypoint
+ * (measured in game, all eleven tried) — the north-side lanes walk through. */
 export const NPC_PERSONAS: NpcPersona[] = [
   { id: 'lisanna', name: 'Lisanna', character: 'manager', tint: 0xffffff, colour: '#b03030', route: MUSE_WANDER, start: 0, trait: 'la ragazza che sistema le cose in paese', hello: 'Ciao! Che bello vederti in giro.', lines: ['Se vedi qualcosa da sistemare, dimmelo pure.', 'Carloforte è più bella a piedi, secondo me.', 'Oggi il lungomare è perfetto.'] },
   { id: 'valeria', name: 'Valeria', character: 'bagnante', tint: 0xffd9c2, colour: '#e8e4da', start: 0,
-    route: [[3438,-665],[3418,-660],[3404,-628],[3350,-646],[3316,-650],[3210,-655],[3316,-650],[3404,-628],[3435,-535],[3404,-628]], trait: 'sempre pronta per un tuffo al Giunco', hello: 'Ciao! Giornata da mare, eh?', lines: ['Io al Giunco ci andrei adesso.', 'Hai visto che acqua oggi?', 'Un gelato e poi si nuota, che dici?'] },
+    route: [[3438,-665],[3418,-660],[3404,-628],[3350,-646],[3316,-650],[3293,-685],[3212,-687],[3210,-655],[3316,-650],[3404,-628],[3435,-535],[3404,-628]], trait: 'sempre pronta per un tuffo al Giunco', hello: 'Ciao! Giornata da mare, eh?', lines: ['Io al Giunco ci andrei adesso.', 'Hai visto che acqua oggi?', 'Un gelato e poi si nuota, che dici?'] },
   { id: 'elena', name: 'Elena', character: 'escursionista', tint: 0xd7e8ff, colour: '#2a5a8a', start: 0,
     route: [[3316,-650],[3350,-646],[3404,-628],[3438,-665],[3404,-628],[3276,-608],[3210,-655],[3316,-650],[3350,-646]], trait: 'escursionista, conosce ogni sentiero', hello: 'Ciao, bella giornata per camminare.', lines: ['Dal faro di Capo Sandalo il tramonto è uno spettacolo.', 'Conosco una scorciatoia per Piazza Pegli.', 'Camminare fa bene, parola mia.'] },
-  { id: 'sara', name: 'Sara', character: 'meccanica', tint: 0xe2ffd7, colour: '#3a7a4a', start: 3,
-    route: [[3446,-730],[3442,-700],[3438,-665],[3418,-660],[3438,-665],[3442,-700],[3450,-810],[3446,-730]], trait: 'meccanica, aggiusta scooter e barche', hello: 'Ciao! Tutto a posto col mezzo?', lines: ['Se lo scooter fa un rumore strano, chiamami.', 'Le barche vanno ascoltate, come le persone.', 'Un giro in macchina sul lungomare ci sta sempre.'] },
+  { id: 'sara', name: 'Sara', character: 'meccanica', tint: 0xe2ffd7, colour: '#3a7a4a', start: 4,
+    route: [[3446,-730],[3348,-712],[3442,-700],[3438,-665],[3418,-660],[3438,-665],[3442,-700],[3450,-810],[3446,-730]], trait: 'meccanica, aggiusta scooter e barche', hello: 'Ciao! Tutto a posto col mezzo?', lines: ['Se lo scooter fa un rumore strano, chiamami.', 'Le barche vanno ascoltate, come le persone.', 'Un giro in macchina sul lungomare ci sta sempre.'] },
   { id: 'rossana', name: 'Rossana', character: 'manager', tint: 0xffc2d1, colour: '#d6336c', start: 0,
     route: [[3245,-335],[3316,-650],[3404,-628],[3438,-665],[3404,-628],[3316,-650],[3263,-658],[3245,-335]], trait: 'insegnante, conosce ogni bambino di Carloforte', hello: 'Ciao! Che bella giornata, vero?', lines: ['A Piazza Pegli i bambini giocano fino a tardi.', 'Un buon libro e il lungomare: non chiedo altro.', 'Carloforte si vive con calma, senza correre.'] },
   { id: 'carla', name: 'Carla', character: 'bagnante', tint: 0xffe3a3, colour: '#e8590c', start: 0,
-    route: [[3263,-658],[3316,-650],[3404,-628],[3435,-535],[3404,-628],[3350,-646],[3263,-658]], trait: 'panettiera, sveglia prima dell\'alba', hello: 'Ciao! Hai già fatto colazione?', lines: ['La focaccia calda la mattina è un\'altra cosa.', 'San Carlo la sera è la piazza più bella.', 'Chi dorme troppo si perde il paese vero.'] },
+    route: [[3263,-658],[3264,-686],[3354,-683],[3404,-628],[3435,-535],[3404,-628],[3350,-646],[3263,-658]], trait: 'panettiera, sveglia prima dell\'alba', hello: 'Ciao! Hai già fatto colazione?', lines: ['La focaccia calda la mattina è un\'altra cosa.', 'San Carlo la sera è la piazza più bella.', 'Chi dorme troppo si perde il paese vero.'] },
   { id: 'francesca', name: 'Francesca', character: 'escursionista', tint: 0xc2f2e0, colour: '#0ca678', start: 0,
-    route: [[3400,-969],[3450,-810],[3446,-730],[3438,-665],[3404,-628],[3438,-665],[3450,-810],[3400,-969]], trait: 'fotografa, sempre con la macchina al collo', hello: 'Ciao! Fermati, la luce è perfetta.', lines: ['Da Santa Teresa il paese è una cartolina.', 'Ogni vicolo ha la sua storia da fotografare.', 'Il tramonto sul porto non stanca mai.'] },
+    route: [[3400,-969],[3450,-810],[3446,-730],[3438,-665],[3404,-628],[3438,-665],[3386,-682],[3348,-712],[3446,-730],[3450,-810],[3400,-969]], trait: 'fotografa, sempre con la macchina al collo', hello: 'Ciao! Fermati, la luce è perfetta.', lines: ['Da Santa Teresa il paese è una cartolina.', 'Ogni vicolo ha la sua storia da fotografare.', 'Il tramonto sul porto non stanca mai.'] },
   { id: 'giada', name: 'Giada', character: 'meccanica', tint: 0xd0bfff, colour: '#7048e8', start: 0,
-    route: [[3467,-221],[3435,-535],[3404,-628],[3438,-665],[3404,-628],[3435,-535],[3467,-221]], trait: 'salinaia, lavora alle saline', hello: 'Ciao! Arrivo dalle saline.', lines: ['I fenicotteri alle saline sono tornati.', 'Il sale di Carloforte è il migliore, parola mia.', 'Verso le saline si cammina che è una meraviglia.'] },
+    route: [[3467,-221],[3435,-535],[3331,-595],[3404,-628],[3438,-665],[3404,-628],[3435,-535],[3467,-221]], trait: 'salinaia, lavora alle saline', hello: 'Ciao! Arrivo dalle saline.', lines: ['I fenicotteri alle saline sono tornati.', 'Il sale di Carloforte è il migliore, parola mia.', 'Verso le saline si cammina che è una meraviglia.'] },
   { id: 'daniela', name: 'Daniela', character: 'bagnante', tint: 0xa5d8ff, colour: '#1971c2', start: 0,
-    route: [[3128,-536],[3210,-655],[3316,-650],[3404,-628],[3350,-646],[3263,-658],[3128,-536]], trait: 'musicista, suona la chitarra in piazza', hello: 'Ciao! Vuoi sentire una canzone?', lines: ['Via Roma la sera profuma di cena.', 'Una chitarra e due amici: serata perfetta.', 'Carloforte ha il ritmo del mare.'] },
+    route: [[3128,-536],[3210,-655],[3316,-650],[3404,-628],[3350,-646],[3263,-658],[3231,-619],[3158,-610],[3128,-536]], trait: 'musicista, suona la chitarra in piazza', hello: 'Ciao! Vuoi sentire una canzone?', lines: ['Via Roma la sera profuma di cena.', 'Una chitarra e due amici: serata perfetta.', 'Carloforte ha il ritmo del mare.'] },
   { id: 'giulia', name: 'Giulia', character: 'manager', tint: 0xffd8a8, colour: '#f08c00', start: 0,
-    route: [[3446,-730],[3450,-810],[3442,-700],[3438,-665],[3418,-660],[3404,-628],[3438,-665],[3446,-730]], trait: 'barista, sa i gusti di tutti', hello: 'Ciao! Il solito?', lines: ['Al bar si sa tutto del paese, prima dei giornali.', 'Un caffè in piedi e via, come i veri carlofortini.', 'Il lungomare nord è il mio posto preferito.'] },
+    route: [[3446,-730],[3413,-711],[3442,-700],[3450,-810],[3442,-700],[3438,-665],[3418,-660],[3404,-628],[3438,-665],[3446,-730]], trait: 'barista, sa i gusti di tutti', hello: 'Ciao! Il solito?', lines: ['Al bar si sa tutto del paese, prima dei giornali.', 'Un caffè in piedi e via, come i veri carlofortini.', 'Il lungomare nord è il mio posto preferito.'] },
   { id: 'carolina', name: 'Carolina', character: 'escursionista', tint: 0xffc9c9, colour: '#c2255c', start: 0,
     route: [[3435,-535],[3404,-628],[3316,-650],[3245,-335],[3316,-650],[3404,-628],[3435,-535]], trait: 'marinaia, arriva e riparte col traghetto', hello: 'Ciao! Appena sbarcata.', lines: ['Il traghetto è casa mia, quasi.', 'Da Pegli al porto conosco ogni scorciatoia.', 'Il mare decide i miei orari.'] },
 ];
