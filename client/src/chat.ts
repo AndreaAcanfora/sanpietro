@@ -3,6 +3,8 @@
  *  on a computer and on a phone alike, so what was said before can be read while writing. */
 
 /** how many lines the history keeps (the session's, the server stores no chat) */
+import { CHAT_MAX } from './chattext';
+
 export const HISTORY_MAX = 50;
 
 /** how long a speech bubble stays over a head: longer messages take longer to read */
@@ -80,7 +82,7 @@ export class Chat {
     const row = document.createElement('div');
     row.id = 'chat-row';
     this.input.id = 'chat-input';
-    this.input.maxLength = 200;
+    this.input.maxLength = CHAT_MAX;
     this.input.placeholder = 'Scrivi e premi Invio';
     this.input.hidden = true;
     row.append(this.input);
@@ -170,7 +172,7 @@ export class Chat {
   }
 
   private send() {
-    const t = this.input.value.trim();
+    const t = this.input.value.trim().slice(0, CHAT_MAX);
     if (t) this.onSend?.(t);
     this.close();
   }
