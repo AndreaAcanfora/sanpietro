@@ -173,13 +173,18 @@ def test_the_mouth_on_piazza_carlo_emanuele_is_open():
     asphalt = unary_union([Polygon(s["polygon"]).buffer(0) for s in hero["surfaces"] if s["material"] == "asphalt"])
     paving = unary_union([Polygon(s["polygon"]).buffer(0) for s in hero["surfaces"]
                           if s["material"] in ("cubetti", "cubetti_arc", "gravel", "basalt", "granite_slabs")])
-    for t in (-6, -2, 2, 6, 9, 12, 16):                # continuous asphalt, square to carriageway
+    porphyry = unary_union([Polygon(s["polygon"]).buffer(0) for s in hero["surfaces"]
+                            if s["material"] == "porphyry_setts"])
+    for t in (-6, -2, 2, 6, 9):                        # the mouth in setts like the square/street, no dark rectangle
+        assert porphyry.contains(pt(t)), t
+    for t in (20,):                                 # meeting the carriageway asphalt at the kerb
         assert asphalt.contains(pt(t)), t
     for t in (-2, 2, 6, 9):                            # no pavement, bed or kerb strip left across it
         assert not paving.contains(pt(t)), t
     zebra = unary_union([Polygon(s["polygon"]).buffer(0) for s in hero["surfaces"] if s["material"] == "zebra"])
-    assert zebra.contains(pt(13))                       # the crossing forward of the kerb, clear of the trees
-    assert not zebra.contains(pt(9.1))
+    assert zebra.contains(pt(1))                        # the crossing forward into the street, west of the ficus row
+    assert not zebra.contains(pt(9.1))                  # not among the trees, and not east on the carriageway
+    assert not zebra.contains(pt(13))
     for t in hero["trees"]:                             # no trunk in the opening, flanks stay
         tt, dd = along((t["x"], t["z"]))
         assert not (-9 < tt < 19 and dd < 4.0), t
@@ -191,7 +196,7 @@ def test_the_mouth_on_piazza_carlo_emanuele_is_open():
     assert any(all(g.contains(Point(t["x"], t["z"])) for t in south) for g in gravel)   # both on one gravel bed
     # the mouth asphalt is drawn right after the carriageway asphalt, at its height: no raised step
     mats = [s_["material"] for s_ in hero["surfaces"]]
-    assert mats[mats.index("asphalt") + 1] == "asphalt"
+    assert mats[mats.index("asphalt") + 1] == "porphyry_setts"   # mouth setts at carriageway height, no step
     for p in hero["props"]:
         if "x" in p:
             tt, dd = along((p["x"], p["z"]))

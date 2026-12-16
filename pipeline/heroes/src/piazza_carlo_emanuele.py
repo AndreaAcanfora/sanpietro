@@ -212,19 +212,21 @@ surfaces.append({"material": "basalt", "color": "#4f4c4a", "polygon": [(road_e(z
 surfaces = _cut_xx_mouth(surfaces)
 # drawn right after the carriageway asphalt, at its height: appended at the end it sat ~12 cm above
 # the road (build_hero lifts each surface by its order), a raised step across the entrance (owner, 2026-12-16)
-_mouth_asphalt = {"material": "asphalt", "color": "#77797a",
+_mouth_asphalt = {"material": "porphyry_setts", "color": "#9a8782",  # setts like the square/street it joins, no dark asphalt rectangle (owner, 2026-12-16)
                   "polygon": [(round(x, 2), round(z, 2)) for x, z in xx_mouth().exterior.coords[:-1]]}
 _carriageway = next(i for i, s_ in enumerate(surfaces) if s_["material"] == "asphalt")
 surfaces.insert(_carriageway + 1, _mouth_asphalt)
 for d in (XX_W - 0.22, -XX_W + 0.07):               # solid white edge lines (not the zebra pattern: it cuts dashes)
     surfaces.append({"material": "granite_slabs", "color": "#e9e8e2",
                      "polygon": [xx_point(-6, d), xx_point(11, d), xx_point(11, d + 0.15), xx_point(-6, d + 0.15)]})
-# the crossing itself, forward of the kerb line on the carriageway, clear of the ficus row: one band,
-# the zebra pattern's stripes running along the street as normal parallel bars. (Five separate bar
+# the crossing itself, forward into the street (west, past the ficus row and between the house
+# fronts), not east on the waterfront carriageway: "più avanti" from the square looking into Via
+# XX Settembre (owner, 2026-12-16; moved to the carriageway side first, wrong side). One band, the
+# zebra pattern's stripes running along the street as normal parallel bars. (Five separate bar
 # polygons at the old angle were cut diagonally by the pattern into diamonds, owner 2026-12-16.)
 surfaces.append({"material": "zebra", "color": "#e9e8e2",
                  "angle": round(math.degrees(math.atan2(-XX_U[0], -XX_U[1])), 1),
-                 "polygon": [xx_point(11.5, -XX_W), xx_point(14.5, -XX_W), xx_point(14.5, XX_W), xx_point(11.5, XX_W)]})
+                 "polygon": [xx_point(-0.5, -XX_W), xx_point(2.5, -XX_W), xx_point(2.5, XX_W), xx_point(-0.5, XX_W)]})
 # (the ferry boarding apron is in lungomare.py: streets.ferry_apron, from the owner's photos)
 # zebra crossings, measured on the orthophoto
 surfaces.append({"material": "zebra", "color": "#e9e8e2", "polygon": [(curb(-630.4), -630.4), (3427.0, -630.4), (3427.0, -624.6), (curb(-624.6), -624.6)]})
