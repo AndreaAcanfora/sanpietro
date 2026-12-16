@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import type { GameRenderer } from './backend';
+import { isNodeBackend, type GameRenderer } from './backend';
+import { geometryUploaded } from './release';
 
 /**
  * The graphics card made ready for what has not been drawn yet, a few milliseconds a frame.
@@ -23,6 +24,16 @@ import type { GameRenderer } from './backend';
  * Lights that are shown and hidden as a whole (the street lamps', at dusk and dawn: `alternates`) change the shaders of
  * every lit material; each material is also compiled once for the other state (stand-ins of the scene's lights with
  * them added, or taken away), also the materials already drawn, so dusk and dawn find their shaders ready.
+ *
+ * On the node backend (?webgpu) renderer.compile is compileAsync: it builds the TSL graph on this thread, yielding
+ * after about 8 ms to the next frame, and its promise is the only sign it has finished. Starting a new batch every
+ * frame while the old ones are still yielding stacks their continuations into the same frames (each with its own
+ * 8 ms share), which is how the experimental WebGPU game became unplayable while the island streamed in: thousands
+ * of objects waiting, a fresh compile launched per frame, dozens resuming together. So compiles here are strictly
+ * one batch at a time, the stand-ins stay in the compile group until their batch resolves (compileAsync may not
+ * even look at the group until after its first yield), and the node budgets are smaller, because its texture and
+ * geometry uploads also return at once and queue on the GPU instead of stopping this thread where the debt below
+ * could pace them.
  */
 
 type Drawable = THREE.Mesh | THREE.Points | THREE.Line | THREE.Sprite;
@@ -222,10 +233,12 @@ export class Warmup {
   private compileGroup = new THREE.Group();
   private altScene = new THREE.Scene();
   /** totals, for the technical panel and the tests */
-  stats = { textures: 0, texBytes: 0, materials: 0, geometries: 0, geoBytes: 0, objects: 0 };
+  stats = { textures: 0, texBytes: 0, materials: 0, geometries: 0, geoBytes: 0, objects: 0, compileBatches: 0 };
   enabled = true;
   /** milliseconds spent past the frame's share (a big texture, a long compile): the next frames pay them back */
   private debt = 0;
+  /** the compile batch still running (compileAsync yields between frames): no new batch until it resolves */
+  private compiling: Promise<void> | undefined;
 
   constructor(private renderer: GameRenderer, private budget: WarmBudget = DESKTOP_BUDGET, private scanEvery = 0.5) {
     this.geoScene.overrideMaterial = this.plain;
@@ -234,7 +247,17 @@ export class Warmup {
     // without compiling in the background (KHR_parallel_shader_compile) each new shader stops the frame: fewer a frame
     const ext = (renderer as unknown as { extensions?: { has?: (n: string) => boolean } }).extensions;
     if (!ext?.has?.('KHR_parallel_shader_compile')) this.budget = { ...budget, materials: Math.min(budget.materials, 4) };
+    // the node backend queues its uploads on the GPU and returns at once, so the per-frame byte budgets above
+    // would flood it at frame rate (6 MB of textures and 4 MB of geometry a frame is 600 MB/s at 60 fps, all
+    // competing with the frame being drawn); a quarter of that still prepares the street ahead of the player
+    if (isNodeBackend()) {
+      this.budget = { ...this.budget, materials: Math.min(this.budget.materials, 2),
+        texBytes: Math.min(this.budget.texBytes, 1.5e6), geoBytes: Math.min(this.budget.geoBytes, 1e6) };
+    }
   }
+
+  /** a shader compile batch is still running in the background (tests, the technical panel) */
+  get compileInFlight(): boolean { return !!this.compiling; }
 
   /** prepare what is in this scene, and whatever arrives in it later */
   watch(scene: THREE.Scene, camera: () => THREE.Camera, o: WatchOptions = {}) {
@@ -292,9 +315,10 @@ export class Warmup {
     const push = (m: Map<Watched, Drawable[]>, w: Watched, o: Drawable) => { let l = m.get(w); if (!l) m.set(w, l = []); l.push(o); };
 
     // shaders: the materials that never had one (and are not in this frame's batch already); with alternates, every
-    // material once for the other state of the lights too
+    // material once for the other state of the lights too. While a compile batch is still running none are picked:
+    // they wait in the queue instead of launching a second compileAsync whose yields would stack into the frames
     let mats = 0;
-    for (let it = this.shaders.first; it && performance.now() - t0 < b.ms; it = this.shaders.first) {
+    for (let it = this.compiling ? undefined : this.shaders.first; it && performance.now() - t0 < b.ms; it = this.shaders.first) {
       const o = it.o;
       if (!this.attached(o, it.w.scene)) { this.shaders.next(); continue; }
       const ms = materialsOf(o);
@@ -346,28 +370,63 @@ export class Warmup {
     }
 
     const prev = r.getRenderTarget();
-    // compile under each scene's lights and fog, for the target the scene is drawn into
+    // Compile under each scene's lights and fog, for the target the scene is drawn into, and under the lights with
+    // the alternates in their other state: one batch, its parts run one after the other, and the next batch only
+    // once this one has resolved. The stand-ins and the alternate lights are put in place when their part starts
+    // and left there until it resolves, because compileAsync can yield before it ever looks at the group. A compile
+    // that finishes at once (WebGL's, which returns nothing) stays synchronous, as it always was: only a promise
+    // makes the batch, and the parts after it, wait.
+    const tasks: (() => Promise<unknown> | undefined)[] = [];
+    const compileTask = (w: Watched, list: Drawable[], scene: () => THREE.Scene | null, done: () => void) => () => {
+      const target = scene();
+      if (!target) { done(); return undefined; }
+      this.compileGroup.children = list.map(standIn);
+      r.setRenderTarget((w.offscreen() ? this.target : null) as never);
+      const finish = () => { r.setRenderTarget(prev as never); done(); };
+      let pending: Promise<unknown> | undefined;
+      try { pending = r.compile(this.compileGroup, w.camera(), target) as Promise<unknown> | undefined; }
+      catch (e) { finish(); throw e; }
+      if (pending && typeof pending.then === 'function') return pending.then(finish, (e) => { finish(); throw e; });
+      finish();
+      return undefined;
+    };
     for (const [w, list] of compile) {
-      this.compileGroup.children = list.map(standIn);
-      r.setRenderTarget((w.offscreen() ? this.target : null) as never);
-      try { void (r.compile(this.compileGroup, w.camera(), w.scene) as Promise<unknown> | undefined)?.catch?.((e) => console.warn('warmup compile', e)); } catch (e) { console.warn('warmup compile', e); }
+      // compiling also uploads the geometries' buffers: their CPU copies can go (release.ts)
+      tasks.push(compileTask(w, list, () => w.scene, () => {
+        for (const o of list) if (o.geometry) geometryUploaded(o.geometry as THREE.BufferGeometry);
+      }));
     }
-    // and under the scene's lights with the alternates in their other state
     for (const [w, list] of compileAlt) {
-      const alt = this.alternate(w);
-      if (!alt) continue;
-      this.compileGroup.children = list.map(standIn);
-      r.setRenderTarget((w.offscreen() ? this.target : null) as never);
-      try { void (r.compile(this.compileGroup, w.camera(), alt) as Promise<unknown> | undefined)?.catch?.((e) => console.warn('warmup compile', e)); } catch (e) { console.warn('warmup compile', e); }
-      for (const o of list) for (const m of materialsOf(o)) this.altDone.add(m);
+      tasks.push(compileTask(w, list, () => this.alternate(w), () => {
+        for (const o of list) for (const m of materialsOf(o)) this.altDone.add(m);
+      }));
+    }
+    if (tasks.length) {
+      this.stats.compileBatches++;
+      let next = 0;
+      const step = (): Promise<void> | undefined => {
+        while (next < tasks.length) {
+          let pending: Promise<unknown> | undefined;
+          try { pending = tasks[next++](); } catch (e) { console.warn('warmup compile', e); continue; }
+          if (pending) return pending.catch((e) => console.warn('warmup compile', e)).then(step);
+        }
+        this.compileGroup.children = [];
+        return undefined;
+      };
+      const running = step();
+      if (running) this.compiling = running.finally(() => { this.compiling = undefined; });
     }
     this.stats.materials += batched.size + altBatched.size;
-    this.compileGroup.children = [];
     // upload the geometry: the stand-ins drawn with one plain material into the 1x1 target
     for (const [w, list] of draw) {
       this.geoScene.children = list.map(standIn);
       r.setRenderTarget(this.target as never);
-      try { r.render(this.geoScene, w.camera()); } catch (e) { console.warn('warmup geometry', e); }
+      try {
+        r.render(this.geoScene, w.camera());
+        // drawn once, so the buffers are on the card: the CPU copies given up in release.ts can go now.
+        // (WebGL says so itself through onUploadCallback; the node backend never calls it.)
+        for (const o of list) if (o.geometry) geometryUploaded(o.geometry as THREE.BufferGeometry);
+      } catch (e) { console.warn('warmup geometry', e); }
       this.stats.geometries += list.length;
     }
     this.geoScene.children = [];

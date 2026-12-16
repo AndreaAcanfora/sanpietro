@@ -50,8 +50,12 @@ class NodePost implements PostLike {
     const color = this.scenePass.getTextureNode('output');
     const depth = this.scenePass.getTextureNode('depth');
     // metres, as post.ts: radius 4, thickness 6, scale 2, 12 samples, blended at 0.9. The node
-    // GTAO has no poisson denoise pass; its noise texture dithers the slices instead.
+    // GTAO has no poisson denoise pass; its noise texture dithers the slices instead. It runs at
+    // half resolution, unlike the WebGL pass: AO is a soft, low-frequency darkening, the composite
+    // upsamples it smoothly (which also hides the missing denoise), and at the high tier's pixel
+    // ratio on a retina screen full resolution is four times the fragments for no visible gain.
     this.aoNode = ao(depth, null as N, camera);
+    this.aoNode.resolutionScale = 0.5;
     this.aoNode.radius.value = 4;
     this.aoNode.thickness.value = 6;
     this.aoNode.scale.value = 2;

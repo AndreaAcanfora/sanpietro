@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { releaseGeometry, releaseTextures, setReleaseRenderer } from '../src/release';
+import { geometryUploaded, releaseGeometry, releaseTextures, setReleaseRenderer } from '../src/release';
 
 /** what WebGLAttributes does once a buffer is on the card */
 const upload = (g: THREE.BufferGeometry) => {
@@ -58,6 +58,14 @@ describe('static geometry gives up its copy once on the card', () => {
     upload(g);
     expect(data.array.length).toBe(0);
     expect(g.boundingBox!.max.z).toBe(1);
+  });
+
+  it('drops the copy when the warmup reports the upload (the node backend never calls onUploadCallback)', () => {
+    const g = box(), mesh = new THREE.Mesh(g);
+    releaseGeometry(mesh);
+    expect(g.getAttribute('position').array.length).toBeGreaterThan(0);
+    geometryUploaded(g);
+    expect(g.getAttribute('position').array.length).toBe(0);
   });
 });
 
