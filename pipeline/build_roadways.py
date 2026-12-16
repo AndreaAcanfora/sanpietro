@@ -58,6 +58,12 @@ TOWN_BUILDINGS = 6       # buildings within 40 m: in town
 LINE_W, DASH, PERIOD = 0.12, 4.5, 12.0
 EDGE_IN = 0.3            # the edge lines this far inside the asphalt's edge
 MARK_LIFT = 0.025        # m over the ground
+# The channel bridge and its roundabout arm draw their own stripes on the deck profile
+# (client/src/rotonda.ts PONTE_MARK_CORRIDOR): lines draped on the old ground floated
+# up to 0.67 m over the deck there, so none are painted inside this corridor.
+PONTE_MARK_CORRIDOR = [(3468.2, -205.7), (3490.5, -180.4), (3506.1, -165.9),
+                       (3521.6, -151.3), (3542.3, -126.0), (3552.7, -113.3)]
+PONTE_MARK_RADIUS = 4.2
 KERB_H, KERB_W = 0.12, 0.15
 N = 129                  # heights per tile side (build_terrain.py)
 VERSION = 1              # world.json "roadways": the ground already levelled (a new version needs a fresh world)
@@ -385,6 +391,16 @@ class Masks:
         return m[min(MASK_PX - 1, max(0, r)), min(MASK_PX - 1, max(0, c)), 0] > 127
 
 
+def on_ponte_deck(x: float, z: float) -> bool:
+    """inside the channel bridge corridor, where the deck paints its own stripes"""
+    for (ax, az), (bx, bz) in zip(PONTE_MARK_CORRIDOR, PONTE_MARK_CORRIDOR[1:]):
+        vx, vz = bx - ax, bz - az
+        t = min(1.0, max(0.0, ((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz)))
+        if math.hypot(x - ax - vx * t, z - az - vz * t) < PONTE_MARK_RADIUS:
+            return True
+    return False
+
+
 def marks(world: World, masks: Masks, roads) -> dict[tuple[int, int], list[float]]:
     """the painted lines as triangles (x, y, z per vertex), by tile"""
     out: dict[tuple[int, int], list[float]] = defaultdict(list)
@@ -403,6 +419,8 @@ def marks(world: World, masks: Masks, roads) -> dict[tuple[int, int], list[float
                 continue
             a, b = C[i], C[i + 1]
             mid = (a + b) / 2
+            if on_ponte_deck(*mid):
+                continue
             if not (masks.asphalt(*a) and masks.asphalt(*b)):
                 continue
             ga, gb = world.ground(*a), world.ground(*b)
