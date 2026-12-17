@@ -4,7 +4,7 @@
  * already wires (server, social, pad settings), so this module only decides which one is shown and
  * marks the body while the menu is open, which is how the HUD and the minimap step aside for it.
  */
-export const PAUSE_TABS = ['game', 'race', 'keys', 'pad', 'graphics', 'server', 'updates'] as const;
+export const PAUSE_TABS = ['game', 'race', 'keys', 'pad', 'audio', 'graphics', 'server', 'updates'] as const;
 export type PauseTab = (typeof PAUSE_TABS)[number];
 
 export function isPauseTab(value: string | null | undefined): value is PauseTab {

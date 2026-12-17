@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { NOISE_RANGE_M, behindGain, noiseGain } from './positional';
 import { Geom } from './ferry/geom';
 import { gltfLoader } from './gltf';
+import { audioOut } from './audiosettings';
 
 /**
  * The guns and what a shot looks and sounds like: a generic compact semi-automatic pistol (19 cm long, 13.5 cm
@@ -347,7 +348,7 @@ export class GunAudio {
     if (!c || !this.noise || dist >= NOISE_RANGE_M) return;
     const t = c.currentTime + dist / 343;                       // the sound comes late from far away
     const vol = (smg ? 0.62 : 0.9) * noiseGain(dist) * behindGain(behind);
-    const out = c.createStereoPanner(); out.pan.value = THREE.MathUtils.clamp(pan, -1, 1); out.connect(c.destination);
+    const out = c.createStereoPanner(); out.pan.value = THREE.MathUtils.clamp(pan, -1, 1); out.connect(audioOut(c, 'effects'));
     const src = c.createBufferSource(); src.buffer = this.noise;
     const f = c.createBiquadFilter(); f.type = 'lowpass';
     f.frequency.setValueAtTime((dist < 30 ? (smg ? 7500 : 6000) : 2500 / (1 + dist / 80)) * (1 - 0.45 * behind), t);
@@ -373,7 +374,7 @@ export class GunAudio {
     const src = c.createBufferSource(); src.buffer = this.noise;
     const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = spec[0]; f.Q.value = 6;
     const g = c.createGain(); g.gain.setValueAtTime(spec[1], t); g.gain.exponentialRampToValueAtTime(0.001, t + spec[2]);
-    src.connect(f); f.connect(g); g.connect(c.destination);
+    src.connect(f); f.connect(g); g.connect(audioOut(c, 'effects'));
     src.start(t); src.stop(t + spec[2] + 0.02);
   }
 
@@ -388,7 +389,7 @@ export class GunAudio {
     for (const [kind, at] of [['out', 0], ['in', 0.45], ['slide', 0.75]] as const) {
       const spec = { out: [1400, 0.3, 0.05], in: [1800, 0.4, 0.04], slide: [2400, 0.45, 0.09] }[kind];
       const t = t0 + at;
-      const out = c.createStereoPanner(); out.pan.value = THREE.MathUtils.clamp(pan, -1, 1); out.connect(c.destination);
+      const out = c.createStereoPanner(); out.pan.value = THREE.MathUtils.clamp(pan, -1, 1); out.connect(audioOut(c, 'effects'));
       const src = c.createBufferSource(); src.buffer = this.noise;
       const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = spec[0]; f.Q.value = 6;
       const g = c.createGain(); g.gain.setValueAtTime(spec[1] * vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + spec[2]);
@@ -407,7 +408,7 @@ export class GunAudio {
     const vol = noiseGain(dist, 1.2) * behindGain(behind);
     if (vol < 0.005) return;
     const t = c.currentTime + dist / 343;
-    const out = c.createStereoPanner(); out.pan.value = THREE.MathUtils.clamp(pan, -1, 1); out.connect(c.destination);
+    const out = c.createStereoPanner(); out.pan.value = THREE.MathUtils.clamp(pan, -1, 1); out.connect(audioOut(c, 'effects'));
     const src = c.createBufferSource(); src.buffer = this.noise; src.loop = true;
     const f = c.createBiquadFilter(); f.type = 'lowpass';
     f.frequency.setValueAtTime(900, t); f.frequency.exponentialRampToValueAtTime(90, t + 0.9);

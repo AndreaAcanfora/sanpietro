@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { NPC_PERSONAS, type MuseCommand, type NpcBar, type NpcPersona } from './musenpc';
+import { audioOut } from './audiosettings';
 
 /**
  * The first onboarding mission (#270): a guided first flight.
@@ -296,7 +297,7 @@ export class FlyMission {
         g.gain.setValueAtTime(0.0001, t);
         g.gain.exponentialRampToValueAtTime(0.16, t + 0.02);
         g.gain.exponentialRampToValueAtTime(0.0001, t + 0.4);
-        o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.45);
+        o.connect(g); g.connect(audioOut(c, 'ambience')); o.start(t); o.stop(t + 0.45);
       });
     } catch { /* no sound: the colour and the HUD still say it */ }
   }

@@ -3,7 +3,7 @@ import { isPauseTab, nextPauseTab, PAUSE_TABS } from '../src/pause-menu';
 
 describe('pause menu tabs', () => {
   it('keeps the topics in the order the tab row shows them, Gara after Partita', () => {
-    expect(PAUSE_TABS).toEqual(['game', 'race', 'keys', 'pad', 'graphics', 'server', 'updates']);
+    expect(PAUSE_TABS).toEqual(['game', 'race', 'keys', 'pad', 'audio', 'graphics', 'server', 'updates']);
   });
 
   it('recognises only the real tabs', () => {

@@ -15,6 +15,8 @@
  * alone (centred for both) cannot say.
  */
 
+import { audioOut } from './audiosettings';
+
 export const NOISE_RANGE_M = 50;
 
 /** volume multiplier for a remote noise `dist` metres away: 1 at the source, 0 at and beyond 50 m */
@@ -124,7 +126,7 @@ export class RemoteEngines {
     const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 500; lp.Q.value = 0.8;
     const gain = c.createGain(); gain.gain.value = 0;
     const pan = c.createStereoPanner();
-    osc.connect(lp); sub.connect(lp); lp.connect(gain); gain.connect(pan); pan.connect(c.destination);
+    osc.connect(lp); sub.connect(lp); lp.connect(gain); gain.connect(pan); pan.connect(audioOut(c, 'vehicles'));
     // road and tyre noise under the engine note, louder with speed (rotor wash for the helicopter)
     const src = c.createBufferSource(); src.buffer = this.noise!; src.loop = true;
     const rf = c.createBiquadFilter(); rf.type = 'lowpass'; rf.frequency.value = 400;

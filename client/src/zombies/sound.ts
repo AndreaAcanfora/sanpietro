@@ -9,6 +9,7 @@
  * their own distance curve, closed to silence at 50 m by noiseFade.
  */
 import { behindGain, noiseFade } from '../positional';
+import { audioOut } from '../audiosettings';
 export class HordeAudio {
   private ctx?: AudioContext;
   private out?: GainNode;
@@ -23,7 +24,7 @@ export class HordeAudio {
       this.ctx = new AC();
       this.out = this.ctx.createGain();
       this.out.gain.value = 0.8;
-      this.out.connect(this.ctx.destination);
+      this.out.connect(audioOut(this.ctx, 'effects'));
       const n = this.ctx.sampleRate * 2, b = this.ctx.createBuffer(1, n, this.ctx.sampleRate), d = b.getChannelData(0);
       for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
       this.noise = b;
@@ -60,7 +61,7 @@ export class HordeAudio {
       const lfo = c.createOscillator(), depth = c.createGain();
       lfo.frequency.value = 0.09; depth.gain.value = 220;
       lfo.connect(depth); depth.connect(lp.frequency); lfo.start();
-      src.connect(lp); lp.connect(gain); gain.connect(this.out!);
+      src.connect(lp); lp.connect(gain); gain.connect(audioOut(c, 'ambience'));
       src.start();
       this.wind = { src, gain };
     } else if (!on && this.wind) {

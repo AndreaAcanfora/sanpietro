@@ -1,6 +1,7 @@
 import type { PoseMsg, Sync } from './sync';
 import { decodePose, encodePose } from './posewire';
 import { STUN as ICE_STUN, hasRelay } from './ice';
+import { audioSettings } from './audiosettings';
 
 const VOLUME = 1;        // full volume by default, at any distance: the voice is global
 const STUN = ICE_STUN as RTCIceServer[];   // the public STUN pair (ice.ts), until the server's list arrives
@@ -18,6 +19,8 @@ export function voiceVolume(_d: number): number {
 }
 
 interface Peer {
+  /** who this is, for the per-player volume/mute of issue #361 */
+  id: string;
   pc: RTCPeerConnection; gain?: GainNode; audio?: HTMLAudioElement; src?: MediaStreamAudioSourceNode; sender?: RTCRtpSender;
   dc?: RTCDataChannel;
   /** ICE candidates that arrived before the remote description was set (they used to be dropped) */
@@ -84,6 +87,9 @@ export class Voice {
     };
     addEventListener('pointerdown', wake);
     addEventListener('keydown', wake);
+    // the Audio panel (issue #361): voices volume and per-player mute apply at once,
+    // also to a voice already speaking; listening only, the microphone is untouched
+    audioSettings.onChange(() => this.applyVolumes());
     // STUN, plus the TURN relay when the server has one configured (sync.iceServers)
     void this.refreshIce();
   }
@@ -259,7 +265,7 @@ export class Voice {
 
   private peer(id: string, answering = false): Peer {
     const pc = new RTCPeerConnection({ iceServers: this.ice });
-    const peer: Peer = { pc, pendingIce: [], queue: Promise.resolve(), retries: 0, told: false };
+    const peer: Peer = { id, pc, pendingIce: [], queue: Promise.resolve(), retries: 0, told: false };
     this.peers.set(id, peer);
     // One audio transceiver, negotiated sendrecv from the start even while just listening.
     // It used to be recvonly until the microphone went on, and replaceTrack on a recvonly
@@ -393,15 +399,25 @@ export class Voice {
       // iPhone/iPad: through the element, unmuted at full volume (WebAudio there is
       // silenced by the ring switch and a remote stream into WebAudio is unreliable)
       p.audio.muted = false;
-      p.audio.volume = VOLUME;
+      p.audio.volume = audioSettings.voiceFactor(this.name(p.id));
       p.audio.play().catch(() => this.onMessage?.('🎤 Tocca lo schermo per sentire le voci'));
       return;
     }
     p.audio.muted = true;                        // Chrome only feeds WebRTC audio to WebAudio if an element plays it
     p.audio.play().catch(() => { /* muted autoplay */ });
     p.src = this.ctx.createMediaStreamSource(stream);
-    p.gain = new GainNode(this.ctx, { gain: VOLUME });
+    p.gain = new GainNode(this.ctx, { gain: audioSettings.voiceFactor(this.name(p.id)) });
     p.src.connect(p.gain).connect(this.ctx.destination);
+  }
+
+  /** every remote voice at the volume the Audio panel says (issue #361), right now */
+  private applyVolumes() {
+    for (const p of this.peers.values()) {
+      const v = audioSettings.voiceFactor(this.name(p.id));
+      if (p.gain && this.ctx) p.gain.gain.setTargetAtTime(v, this.ctx.currentTime, 0.02);
+      // the iOS element path: volume only, never muted, so unmuting is instant
+      if (p.audio && !p.src) p.audio.volume = v;
+    }
   }
 
   private close(id: string, tell: boolean) {

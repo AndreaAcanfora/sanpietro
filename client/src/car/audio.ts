@@ -1,4 +1,5 @@
 import { behindGain, noiseGain } from '../positional';
+import { audioOut } from '../audiosettings';
 import { ASPHALT, type Surface } from './surface';
 
 /**
@@ -90,7 +91,7 @@ export class CarAudio {
       this.out.gain.value = 0.8;
       this.panNode = this.ctx.createStereoPanner();
       const comp = this.ctx.createDynamicsCompressor();
-      this.out.connect(this.panNode); this.panNode.connect(comp); comp.connect(this.ctx.destination);
+      this.out.connect(this.panNode); this.panNode.connect(comp); comp.connect(audioOut(this.ctx, 'vehicles'));
     }
     if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
   }

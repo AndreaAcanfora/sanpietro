@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { formatDelta, GhostRecorder, ghostAt, loadGhost, saveGhost, splitDelta, type GhostRun } from './ghost';
 import { RACE_CARS, RACE_START, RACES, type Checkpoint, type Race, type RaceCar } from './races';
 import { cleanRallyView, gridSpot, standings, type Boards, type RallyMember, type RallyView } from './racenet';
+import { audioOut } from './audiosettings';
 export { RACE_CARS, RACE_CHECKPOINTS, RACE_FINISH, RACE_ROUTE, RACE_START, RACES, type Checkpoint, type Race, type RaceCar } from './races';
 
 /**
@@ -585,7 +586,7 @@ export class RaceMission {
       const c = this.beeps, t = c.currentTime, o = c.createOscillator(), g = c.createGain();
       o.type = 'square'; o.frequency.value = f;
       g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.12, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + dur + 0.02);
+      o.connect(g); g.connect(audioOut(c, 'ambience')); o.start(t); o.stop(t + dur + 0.02);
     } catch { /* no sound: the numbers are on screen */ }
   }
 
