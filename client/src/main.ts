@@ -1,4 +1,4 @@
-import { propCull, propInstances } from './instances';
+import { propCell, propCull, propInstances } from './instances';
 import { pumpUploads } from './texload';
 import { DESKTOP_BUDGET, PHONE_BUDGET, Warmup } from './warmup';
 import { see } from './drawhook';
@@ -269,6 +269,7 @@ async function main() {
   useCascades(tierSpec(tier, coarse).cascades);
   relief.value = tierSpec(tier, coarse).relief ? 1 : 0;
   propCull.value = tierSpec(tier, coarse).detail;   // fewer far props on phones (instances.ts, hero.ts)
+  propCell.value = coarse ? 64 : 192;                 // bigger instancing cells where the CPU is the limit (instances.ts)
   if (params.has('speed')) { daynight.cycle = false; daynight.speed = Number(params.get('speed')); }
 
   const wallMat = wallMaterial();

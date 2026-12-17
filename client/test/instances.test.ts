@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { partsOf, PropInstances } from '../src/instances';
+import { partsOf, propCell, PropInstances } from '../src/instances';
 
 function template() {
   const hi = new THREE.Group(); hi.add(new THREE.Mesh(new THREE.BoxGeometry(1, 2, 1), new THREE.MeshBasicMaterial()));
@@ -31,5 +31,23 @@ describe('instanced library objects', () => {
     const hi = meshes[0];                                     // the full model level
     const m = new THREE.Matrix4(); hi.getMatrixAt(0, m);
     expect(new THREE.Vector3().setFromMatrixPosition(m).x).toBeCloseTo(11, 5);
+  });
+
+  it('groups copies in cells of propCell metres', () => {
+    const count = (cell: number) => {
+      propCell.value = cell;
+      const scene = new THREE.Scene(), inst = new PropInstances(), t = template();
+      scene.add(inst.group);
+      const a = inst.proxy('box', t), b = inst.proxy('box', t);
+      a.position.set(10, 0, 10); b.position.set(110, 0, 10);
+      scene.add(a, b);
+      scene.updateMatrixWorld(true);
+      inst.update(0.3, new THREE.Vector3(10, 1.6, 12));
+      return inst.stats.cells;
+    };
+    try {
+      expect(count(64)).toBe(2);
+      expect(count(192)).toBe(1);
+    } finally { propCell.value = 64; }
   });
 });
