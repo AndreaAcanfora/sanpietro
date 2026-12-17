@@ -687,12 +687,13 @@ for t in (14.0, 34.0, 54.0, 72.0):
     surfaces.append({"material": "steel_plate", "color": "#6b5546", "angle": 0,
                      "polygon": [(round(x + dx, 2), round(z + dz, 2)) for dx, dz in ((-0.4, -0.3), (0.4, -0.3), (0.4, 0.3), (-0.4, 0.3))]})
 
-# The two-lane road round the island (owner 2026-12-16, #357, satellite photo of the port): dark
-# asphalt distinct from the island's porphyry and the north walk, the turn round the east end and
-# zebra crossings where the walk meets the lanes. No white centre or edge stripes on either side:
-# the first pass drew them and they read as stopping halfway (owner, looking at the south then the
-# north side: "le strisce si fermano a metà", "anzì levale proprio le strisce da lì", "e anche
-# dall'altro lato") — the zebra crossings and the yellow kerbs stay. In the island frame (s along
+# The two-lane road round the island (owner 2026-12-16, #357, satellite photo of the port): asphalt
+# distinct from the island's porphyry and the north walk, the turn round the east end and
+# No zebra bars on the quay (owner 2026-12-16/17: "le strisce si fermano a metà", "levale
+# proprio", "e anche dall'altro lato", then still seeing the zebra bars from the west, and
+# "le strisce pedonali vanno levate anche dall'altra parte"); the final markings (below) are
+# the dashed centreline delimiting the lanes plus solid edge lines right and left of the
+# carriageway, all running the full road without stopping halfway, and the yellow kerbs stay. In the island frame (s along
 # the axis west->east, d towards the north edge): the north edge is at d ~ +14 and the island kerb
 # now at +4.9 (ISLAND_NORTH_D), so with the 2.3 m walk the north road is d 4.9..11.7: two 3.4 m
 # lanes; the south side is d -18..-7.6 (10.4 m: two queue lanes against the south edge). The road
@@ -712,10 +713,17 @@ def _rd(s, d):
 _walk_strip = _Poly([_edge(MOLO_N, t, 0.0)[:2] for t in (0.0, _edge(MOLO_N, 0, 0)[3])]
                     + [_edge(MOLO_N, t, 2.3)[:2] for t in (_edge(MOLO_N, 0, 0)[3], 0.0)])
 _road = _mp.buffer(-0.45).difference(_isl.buffer(0.15)).difference(_walk_strip)
-_road = _road.union(_Poly([_rd(-16, ISLAND_NORTH_D), _rd(2, ISLAND_NORTH_D), _rd(2, 11.7), _rd(-16, 11.7)]))
-_road = _road.union(_Poly([_rd(-16, -17.6), _rd(2, -17.6), _rd(2, -7.6), _rd(-16, -7.6)]))
+# Owner 2026-12-17, looking at the west view again: "vedo ancora le strisce e non è uniforme
+# l'asfalto, vedo uno scalino". The road polygons stopped at s=-16, so their straight west edge
+# crossed the foreground as a grey/dark break reading as a step, and the road colour (#626466)
+# differed from the forecourt/queue asphalt (#77797a) it joins. The road now runs west to
+# s=-34, past the approach ramp onto the forecourt carriageway, in the same asphalt colour as
+# the queue and the lungomare carriageway: one uniform surface, no edge, no step, across the
+# whole west join (the approach plane already carries feet and wheels flush there).
+_road = _road.union(_Poly([_rd(-34, ISLAND_NORTH_D), _rd(2, ISLAND_NORTH_D), _rd(2, 11.7), _rd(-34, 11.7)]))
+_road = _road.union(_Poly([_rd(-34, -17.6), _rd(2, -17.6), _rd(2, -7.6), _rd(-34, -7.6)]))
 for ring in simple_rings(_road):
-    surfaces.append({"material": "asphalt", "color": "#626466", "polygon": ring})
+    surfaces.append({"material": "asphalt", "color": "#77797a", "polygon": ring})
 # The island's own paving, drawn again here at the road's layer (owner 2026-12-16, looking at the
 # west view: "qua sembra ci sia tipo uno scalino, non è uniforme"): the porphyry under it is an
 # early surface, laid ~4 cm below the road asphalt by build_hero's per-layer lift, so the island
@@ -724,15 +732,68 @@ for ring in simple_rings(_road):
 # at the same height, and there is no granite kerb wall round the island any more: uniform.
 for ring in simple_rings(_isl.buffer(0.15)):
     surfaces.append({"material": "porphyry_setts", "color": "#9a8782", "polygon": ring})
-# no parking-bay markings on the south side: the eight comb bays drawn here in the first #357 pass
-# were removed again on the owner's look at that side (2026-12-16, photo by the ferry: "su questo
-# lato leva i segni dei parcheggi che hai messo"); the south lanes stay, without stripes either
-# zebra crossings where the north walk and the island meet the lanes, by the buildings
-_zang = round(math.degrees(math.atan2(-_iu0[0], -_iu0[1])), 1)
-for d0, d1 in ((5.1, 11.5), (-12.7, -7.8)):
-    surfaces.append({"material": "zebra", "color": "#e9e8e2", "angle": _zang,
-                     "polygon": [(round(x, 2), round(z, 2)) for x, z in
-                                 (_rd(6.5, d0), _rd(9.5, d0), _rd(9.5, d1), _rd(6.5, d1))]})
+# No parking-bay markings on the south side (owner 2026-12-16: "su questo lato leva i segni dei
+# parcheggi che hai messo") and no zebra crossings
+# on the quay road either (owner 2026-12-17, west view: "vedo ancora le strisce" -- the zebra
+# bars across the north lanes by the buildings were what he still saw; the Via XX Settembre
+# crossing, outside the quay, is untouched). The yellow rubber kerbs/line stay.
+# What does belong (owner 2026-12-17: "Anche la striscia di delimitazione delle corsie manca",
+# then "Se non ci sono metti anche le strisce a destra e sinistra della carreggiata"): the
+# lane-delimitation centreline, dashed, and solid edge lines right and left of the carriageway,
+# all continuous for the whole two-lane road -- none of them may stop halfway. The edge lines
+# run just inside the carriageway edges (north d 5.15 and 11.45, south d -7.85 and -17.35),
+# round the pier-head curve and out the west link with the centreline. One path: in from the west link along the north lanes' centre (d=8.3,
+# between the two 3.4 m lanes), round the pier-head manoeuvre curve east of the island, and
+# back west along the south lanes' centre (d=-11.6), ending only where the road merges into
+# the forecourt carriageway at the west (s=-32). Dashes 3 m on, 3 m off, 15 cm wide.
+_cl_path = [(-32.0, 8.3), (50.3, 8.3)]
+for _k in range(1, 12):                              # the turn round the island's east end
+    _a = math.radians(90 - _k * 15)
+    _cl_path.append((50.3 + 9.0 * math.cos(_a), (8.3 + (11.6 - 8.3) * _k / 12) * math.sin(_a)
+                     if _a >= 0 else -(8.3 + (11.6 - 8.3) * _k / 12) * abs(math.sin(_a))))
+_cl_path += [(50.3, -11.6), (-32.0, -11.6)]
+_cl_pts = [_rd(s, d) for s, d in _cl_path]
+_cl_seg = [math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(_cl_pts, _cl_pts[1:])]
+_cl_total = sum(_cl_seg)
+
+
+def _cl_point(dist):
+    for (a, b), L in zip(zip(_cl_pts, _cl_pts[1:]), _cl_seg):
+        if dist <= L:
+            t_ = dist / L if L else 0.0
+            return (a[0] + (b[0] - a[0]) * t_, a[1] + (b[1] - a[1]) * t_,
+                    (b[0] - a[0]) / L, (b[1] - a[1]) / L)
+        dist -= L
+    a, b = _cl_pts[-2], _cl_pts[-1]
+    L = _cl_seg[-1]
+    return (b[0], b[1], (b[0] - a[0]) / L, (b[1] - a[1]) / L)
+
+
+for _d_north, _d_south in ((5.15, -7.85), (11.45, -17.35)):   # inner and outer edge lines
+    _edge_path = [(-32.0, _d_north), (50.3, _d_north)]
+    for _k in range(1, 12):
+        _a = math.radians(90 - _k * 15)
+        _r = abs(_d_north) + (abs(_d_south) - abs(_d_north)) * _k / 12
+        _edge_path.append((50.3 + (9.0 + (_d_north - 8.3)) * math.cos(_a),
+                           _r * math.sin(_a) if _a >= 0 else -_r * abs(math.sin(_a))))
+    _edge_path += [(50.3, _d_south), (-32.0, _d_south)]
+    _edge_pts = [_rd(s, d) for s, d in _edge_path]
+    for _a_pt, _b_pt in zip(_edge_pts, _edge_pts[1:]):
+        _L = math.hypot(_b_pt[0] - _a_pt[0], _b_pt[1] - _a_pt[1])
+        _ux, _uz = (_b_pt[0] - _a_pt[0]) / _L, (_b_pt[1] - _a_pt[1]) / _L
+        surfaces.append({"material": "granite_slabs", "color": "#e9e8e2",
+                         "polygon": [(round(_a_pt[0] - _uz * 0.075, 2), round(_a_pt[1] + _ux * 0.075, 2)),
+                                     (round(_b_pt[0] - _uz * 0.075, 2), round(_b_pt[1] + _ux * 0.075, 2)),
+                                     (round(_b_pt[0] + _uz * 0.075, 2), round(_b_pt[1] - _ux * 0.075, 2)),
+                                     (round(_a_pt[0] + _uz * 0.075, 2), round(_a_pt[1] - _ux * 0.075, 2))]})
+_dash = 0.0
+while _dash + 3.0 <= _cl_total:
+    _quad = []
+    for _dist, _side in ((_dash, 0.075), (_dash + 3.0, 0.075), (_dash + 3.0, -0.075), (_dash, -0.075)):
+        _x, _z, _ux, _uz = _cl_point(_dist)
+        _quad.append((round(_x - _uz * _side, 2), round(_z + _ux * _side, 2)))
+    surfaces.append({"material": "granite_slabs", "color": "#e9e8e2", "polygon": _quad})
+    _dash += 6.0
 
 molo_props = []
 
