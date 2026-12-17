@@ -190,6 +190,24 @@ surfaces = [
      "polygons": _without_lungomare([(curb(z) + 0.05, z) for z in range(-735, -544, 5)]
                                    + [(road_e(z) + (8.0 if z <= -645 else -0.35), z) for z in range(-545, -736, -5)])},
 ]
+def _island_east_cut(rd):
+    """The island's east end, cut back to the inside of the pier-head curve (owner 2026-12-17,
+    photo at the curve: "nella corsia di sinistra deve essere asfaltato, c'è anche l'altra
+    texture nella curva"): the old round cap (radius 7.6 m about the axis end) bulged into the
+    left lane all round the turn, with the white edge line running inside the pink paving.
+    The paving now ends 0.25 m inside the inner edge line: an arc about the curve centre
+    (s 50.3, d -2.15 in the island frame -- midway between the north centreline d 8.3 and the
+    south d -12.6) whose radius runs 7.05 m at the north kerb (d 4.9) to 5.45 m at the south
+    face (d -7.6), tangent to both straight sides. rd(s, d) maps the island frame to world."""
+    from shapely.geometry import Polygon
+    pts = []
+    for k in range(25):
+        t = k / 24
+        r = 7.05 - 1.6 * t
+        pts.append(rd(50.3 + r * math.sin(math.pi * t), -2.15 + r * math.cos(math.pi * t)))
+    return Polygon(pts + [rd(90, -20), rd(90, 20), rd(50.3, 20)]).buffer(0)   # overshoot N/S: no spike along the kerb lines
+
+
 def ferry_queue():
     """The queue for the ferry on Molo Tagliafico is asphalt (owner, December 2026; 2022 orthophoto): from the road
     across the forecourt onto the pier, both lanes along the pier and the turn round its end. The island with the
@@ -205,6 +223,7 @@ def ferry_queue():
     _inn = (_iu[1], -_iu[0])
     _rd = lambda s, d: (_ia[0] + _iu[0] * s + _inn[0] * d, _ia[1] + _iu[1] * s + _inn[1] * d)  # noqa: E731
     island = island.intersection(Polygon([_rd(-30, 4.9), _rd(90, 4.9), _rd(90, -40), _rd(-30, -40)]))
+    island = island.difference(_island_east_cut(_rd))   # east cap cut to the curve: left lane asphalt
     south = lambda x: -605 + 0.23 * (x - 3452)      # the pier's south edge, carried west across the forecourt
     east_of_road = Polygon([(road_e(z) - 0.35, z) for z in range(-650, -575, 5)] + [(3600, -575), (3600, -650)])
     north_of_south = Polygon([(3400, south(3400)), (3600, south(3600)), (3600, -700), (3400, -700)])
@@ -600,8 +619,9 @@ def island_poly():
     a, b = ISLAND_AXIS
     south = Polygon([island_frame(-30, ISLAND_NORTH_D), island_frame(90, ISLAND_NORTH_D),
                      island_frame(90, -40), island_frame(-30, -40)])
-    return (LineString([a, b]).buffer(ISLAND_R, cap_style=2).union(Point(b).buffer(ISLAND_R, quad_segs=12))
-            .intersection(south).intersection(molo_poly()))
+    g = (LineString([a, b]).buffer(ISLAND_R, cap_style=2).union(Point(b).buffer(ISLAND_R, quad_segs=12))
+         .intersection(south).intersection(molo_poly()).difference(_island_east_cut(island_frame))).buffer(0)
+    return max(getattr(g, "geoms", [g]), key=lambda p: p.area)
 
 
 _pa, _pb = (3456.0, -612.0), (3531.0, -603.0)            # the pier's long axis, west to east
@@ -747,14 +767,26 @@ for ring in simple_rings(_isl.buffer(0.15)):
 # run just inside the carriageway edges (north d 5.15 and 11.45, south d -7.85 and -17.35),
 # round the pier-head curve and out the west link with the centreline. One path: in from the west link along the north lanes' centre (d=8.3,
 # between the two 3.4 m lanes), round the pier-head manoeuvre curve east of the island, and
-# back west along the south lanes' centre (d=-11.6), ending only where the road merges into
-# the forecourt carriageway at the west (s=-32). Dashes 3 m on, 3 m off, 15 cm wide.
-_cl_path = [(-32.0, 8.3), (50.3, 8.3)]
-for _k in range(1, 12):                              # the turn round the island's east end
-    _a = math.radians(90 - _k * 15)
-    _cl_path.append((50.3 + 9.0 * math.cos(_a), (8.3 + (11.6 - 8.3) * _k / 12) * math.sin(_a)
-                     if _a >= 0 else -(8.3 + (11.6 - 8.3) * _k / 12) * abs(math.sin(_a))))
-_cl_path += [(50.3, -11.6), (-32.0, -11.6)]
+# back west along the south lanes' centre. The south centre is d=-12.6, midway between its
+# edge lines (-7.85 and -17.35): it sat at -11.6, a metre off centre towards the buildings
+# (owner 2026-12-17, photo along the south road: "la striscia bianca al centro qua"). The
+# curve is one arc about (s 50.3, d -2.15), radius 10.45 m to both centrelines, so the dashes
+# stay centred and even round the turn. West end s=-22, at the junction mouth: the lines ran
+# to s=-32, across the lungomare carriageway and its zebra (owner, same evening: "le linee
+# vanno troppo avanti"). Dashes 3 m on, 3 m off, 15 cm wide.
+def _curve_path(d_north, d_south):
+    """west link -> north straight -> pier-head arc -> south straight, in the island frame;
+    the arc radius eases from the north offset to the south one (the south road is wider)"""
+    pts = [(-22.0, d_north), (50.3, d_north)]
+    for k in range(1, 24):
+        t = k / 24
+        r = (d_north + 2.15) + ((-2.15 - d_south) - (d_north + 2.15)) * t
+        pts.append((50.3 + r * math.sin(math.pi * t), -2.15 + r * math.cos(math.pi * t)))
+    pts += [(50.3, d_south), (-22.0, d_south)]
+    return pts
+
+
+_cl_path = _curve_path(8.3, -12.6)
 _cl_pts = [_rd(s, d) for s, d in _cl_path]
 _cl_seg = [math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(_cl_pts, _cl_pts[1:])]
 _cl_total = sum(_cl_seg)
@@ -773,13 +805,7 @@ def _cl_point(dist):
 
 
 for _d_north, _d_south in ((5.15, -7.85), (11.45, -17.35)):   # inner and outer edge lines
-    _edge_path = [(-32.0, _d_north), (50.3, _d_north)]
-    for _k in range(1, 12):
-        _a = math.radians(90 - _k * 15)
-        _r = abs(_d_north) + (abs(_d_south) - abs(_d_north)) * _k / 12
-        _edge_path.append((50.3 + (9.0 + (_d_north - 8.3)) * math.cos(_a),
-                           _r * math.sin(_a) if _a >= 0 else -_r * abs(math.sin(_a))))
-    _edge_path += [(50.3, _d_south), (-32.0, _d_south)]
+    _edge_path = _curve_path(_d_north, _d_south)
     _edge_pts = [_rd(s, d) for s, d in _edge_path]
     for _a_pt, _b_pt in zip(_edge_pts, _edge_pts[1:]):
         _L = math.hypot(_b_pt[0] - _a_pt[0], _b_pt[1] - _a_pt[1])
@@ -860,6 +886,14 @@ for e in (MOLO_N, MOLO_E, MOLO_S):
         x, z, _, _ = _edge(e, tt, 0.0)
         pts.append([round(x, 2), round(z, 2), -1.6, round(_plane_y(PIER_PLANE, x, z) + 0.03, 3)])
     props.append({"kind": "wall", "x": pts[0][0], "z": pts[0][1], "style": "granite", "pts": pts})
+# iron mooring bollards at the two west corners (owner 2026-12-17, photo of the north-west
+# corner: "l'angolo va sistemato. È sparito un pezzo del ferro a sinistra (anche lì
+# teoricamente potrebbe attraccare il traghetto)"): the bollard rows started 6-8 m in from
+# the corners, leaving both berthing corners bare. Appended last, indexes preserved.
+for e, t in ((MOLO_N, 1.2), (MOLO_S, _edge(MOLO_S, 0, 0)[3] - 1.2)):
+    x, z, yaw, _ = _edge(e, t, 0.75)
+    props.append({"asset": "bitta", "x": round(x, 2), "z": round(z, 2), "yaw": round(yaw, 3),
+                  "dy": round(_plane_y(PIER_PLANE, x, z) + 0.02 - ground(x, z), 3)})
 
 hero = {
     "id": "piazza_carlo_emanuele",

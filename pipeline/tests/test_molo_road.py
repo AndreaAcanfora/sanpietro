@@ -76,8 +76,8 @@ def test_north_lanes_are_asphalt_and_the_walk_stays_pedestrian():
 
 def test_centreline_and_edge_lines_full_length_no_zebras_no_parking_bays():
     # solid edge lines right and left of the carriageway, both roads, full length
-    for s, d in ((-26, 5.15), (10, 5.15), (40, 5.15), (-26, 11.45), (10, 11.45), (40, 11.45),
-                 (-26, -7.85), (10, -7.85), (40, -7.85), (-26, -17.35), (10, -17.35), (40, -17.35)):
+    for s, d in ((-20, 5.15), (10, 5.15), (40, 5.15), (-20, 11.45), (10, 11.45), (40, 11.45),
+                 (-20, -7.85), (10, -7.85), (40, -7.85), (-20, -17.35), (10, -17.35), (40, -17.35)):
         assert covering(rd(s, d), "granite_slabs", "#e9e8e2"), (s, d)
     for k in range(8):                                  # no bay markings left on the south side
         assert not covering(rd(4.25 + 2.5 * k, -15.2), "granite_slabs", "#e9e8e2")
@@ -89,7 +89,7 @@ def test_centreline_and_edge_lines_full_length_no_zebras_no_parking_bays():
               and s.get("color") == "#e9e8e2" and Polygon(s["polygon"]).area < 1.0
               and Polygon(s["polygon"]).centroid.x > 3415]
     assert len(dashes) >= 30
-    for s, d in ((-26, 8.3), (10, 8.3), (40, 8.3), (58, 0), (40, -11.6), (10, -11.6), (-26, -11.6)):
+    for s, d in ((-20, 8.3), (10, 8.3), (40, 8.3), (60.75, -2.15), (40, -12.6), (10, -12.6), (-20, -12.6)):
         near = [q for q in dashes if Polygon(q["polygon"]).distance(rd(s, d)) < 3.2]
         assert near, (s, d)                             # a dash within one dash-length: continuous
 
@@ -105,3 +105,28 @@ def test_island_paving_flush_and_lamp_out_of_the_lane():
     assert len(walls) == 3                              # no island kerb ring (the step face)
     assert [3501, -618, 3] in HERO["exclude_points"]    # mapped lamp out of the north lane
     assert [3510, -609, 3] in HERO["exclude_points"]    # and out of the pier-head manoeuvre area
+
+
+def test_south_centreline_centred_lines_stop_at_junction_curve_lane_asphalt():
+    # owner 2026-12-17, five photos of the result: south centre stripe off centre, island
+    # paving in the curve's left lane, lines overshooting the west junction, edge texture
+    # triangles, corner iron missing. South centreline midway between its edge lines:
+    assert abs((-7.85 + -17.35) / 2 - -12.6) < 0.01
+    dashes = [Polygon(s["polygon"]) for s in HERO["surfaces"] if s["material"] == "granite_slabs"
+              and s.get("color") == "#e9e8e2" and Polygon(s["polygon"]).area < 1.0
+              and Polygon(s["polygon"]).centroid.x > 3415]
+    south = [q for q in dashes if -13.2 < d_of(q.centroid) < -12.0]
+    assert len(south) >= 10                             # dashes on the true centre, not -11.6
+    assert not [q for q in dashes if -12.0 < d_of(q.centroid) < -11.0 and q.centroid.x < 3500]  # straight only; curve dashes pass through
+    # no quay marking west of the junction mouth (s=-22): nothing across the lungomare zebra
+    for d in (8.3, 5.15, 11.45, -12.6, -7.85, -17.35):
+        assert not covering(rd(-26, d), "granite_slabs", "#e9e8e2"), d
+    # the curve's left (inner) lane is asphalt, island paving cut back inside the edge line
+    island = Polygon(next(p for p in HERO["planes"] if p.get("name") == "molo_island")["ring"])
+    assert not island.contains(rd(57, -2.15))           # was round cap bulging into the lane
+    assert island.contains(rd(53.8, 0))                 # lamp base still on the island
+    assert covering(rd(57, -2.15), "asphalt", "#77797a")
+    # iron bollards restored at both west berthing corners
+    bittas = [Point(p["x"], p["z"]) for p in HERO["props"] if p.get("asset") == "bitta"]
+    assert any(q.distance(Point(3455.2, -635.9)) < 2.0 for q in bittas)
+    assert any(q.distance(Point(3451.5, -603.4)) < 2.0 for q in bittas)

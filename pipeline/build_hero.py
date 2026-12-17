@@ -388,7 +388,10 @@ def quay_seaward(heroes):
     clipped to the land, but the land the tiles/DBGT show includes the terrain flap and deck slab
     spilling past the quay profile, so paving drawn on them hung over the water as pink/grey patches.
     Subtracting this strip (4 m seaward of each edge, deck on the segment's right) from the land
-    keeps every paving surface inside the quay profile."""
+    keeps every paving surface inside the quay profile. The strip ends flush with the segment:
+    extending it past the ends cut triangular holes in the forecourt paving at the pier's west
+    corners, where the edge line carried on over land (owner 2026-12-17, photos of the ferry-side
+    edge and the north-west corner: white/teal triangles across the corner and the road)."""
     from shapely.geometry import Polygon
     from shapely.ops import unary_union
     strips = []
@@ -396,13 +399,22 @@ def quay_seaward(heroes):
         for pl in hero.get("planes", []):
             for x0, z0, x1, z1 in pl.get("quay", []):
                 ex, ez = x1 - x0, z1 - z0
-                length = math.hypot(ex, ez) or 1.0
-                ux, uz = ex / length, ez / length
-                nx, nz = ez / length, -ex / length      # seaward: cross(e, n) < 0
-                strips.append(Polygon([(x0 - ux * 2, z0 - uz * 2), (x1 + ux * 2, z1 + uz * 2),
-                                       (x1 + ux * 2 + nx * 4, z1 + uz * 2 + nz * 4),
-                                       (x0 - ux * 2 + nx * 4, z0 - uz * 2 + nz * 4)]))
+                nx, nz = ez / (math.hypot(ex, ez) or 1.0), -ex / (math.hypot(ex, ez) or 1.0)  # seaward
+                strips.append(Polygon([(x0, z0), (x1, z1), (x1 + nx * 4, z1 + nz * 4), (x0 + nx * 4, z0 + nz * 4)]))
     return unary_union(strips) if strips else Polygon()
+
+
+def quay_land(heroes):
+    """The deck outlines a hero area draws itself (deck_cut_extra: Molo Tagliafico) as land.
+    The tiles/DBGT land stops metres inside the true quay profile on the ferry (south) and
+    pier-head edges, so paving clipped to it ended in a sawtooth of white triangles with the
+    water showing through into the asphalt (owner 2026-12-17: "in due bordi su 3 la texture
+    non è messa bene"). The pier outline is the profile: union it into the land, then
+    quay_seaward still cuts everything past the edge lines."""
+    from shapely.geometry import Polygon
+    from shapely.ops import unary_union
+    rings = [Polygon(ring).buffer(0) for hero in heroes for ring in hero.get("deck_cut_extra", [])]
+    return unary_union(rings) if rings else Polygon()
 
 
 def top_lift(hero: dict, ring) -> float:
@@ -547,7 +559,8 @@ def main():
     for g, p in dbgt_layer("02_opera_portuale_plg"):
         if p.get("tipo") in ("banchina/pontile", "molo"):
             quays_local.append((affine_transform(g, to_local).buffer(0), PORT[p.get("tipo")][0]))
-    land_local = unary_union([affine_transform(island, to_local).buffer(0)] + [q for q, _ in quays_local])
+    land_local = unary_union([affine_transform(island, to_local).buffer(0)] + [q for q, _ in quays_local]
+                             + [quay_land(load_heroes())])
     land_local = land_local.difference(quay_seaward(load_heroes()))   # no paving past a quay profile (#357)
     out_dir = OUT / "hero"
     out_dir.mkdir(parents=True, exist_ok=True)
