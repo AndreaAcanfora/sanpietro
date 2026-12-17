@@ -88,6 +88,9 @@ interface Loaded {
   marks?: THREE.Mesh[];
   /** what the ground is (car/surface.ts), read from the mask the first time a car asks; null: it could not be read */
   surface?: Uint8Array | null;
+  /** the heights as loaded, before any carve: a skirt's lowering is computed from them, so carving again
+   * (every addPlanes/addRaises call carves the ready tiles) does not sink the terrain a little more each time */
+  base?: Float32Array;
   state: 'loading' | 'ready';
 }
 
@@ -599,10 +602,30 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
     for (const p of ps) {
       const xs = p.ring.map((q) => q[0]), zs = p.ring.map((q) => q[1]);
       const box: [number, number, number, number] = [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];
-      Terrain.gridAdd(this.planeGrid, box, this.planes.length);
+      const k = p.skirt ?? 0;     // the grid covers the skirt too; box stays the ring's (planeAt tests it)
+      Terrain.gridAdd(this.planeGrid, [box[0] - k, box[1] - k, box[2] + k, box[3] + k], this.planes.length);
       this.planes.push({ ...p, box });
     }
     for (const t of this.tiles.values()) if (t.state === 'ready' && this.carve(t)) this.rebuild(t, t.stride);
+  }
+
+  /** The ground y outside every plane, pulled towards the edge of a plane with a skirt: the paving round it
+   * meets its edge over the skirt instead of a step (build_hero.py skirt_heights draws it the same way:
+   * fully at the edge, linearly less with the distance), so walker and wheels stay on the paving drawn. */
+  private skirtAt(x: number, z: number, y: number): number {
+    // blended from the terrain as loaded, like the paving (the pipeline drapes it on the published tiles):
+    // the carved terrain under a skirt is already lowered towards it
+    let s: number | undefined;
+    for (const i of this.planeGrid.get(`${Math.floor(x / 64)},${Math.floor(z / 64)}`) ?? []) {
+      const p = this.planes[i];
+      const k = p.skirt;
+      if (!k || x < p.box[0] - k || x > p.box[2] + k || z < p.box[1] - k || z > p.box[3] + k) continue;
+      const [d, ex, ez] = ringNearest(p.ring, x, z);
+      if (d >= k || inRing(p.ring, x, z)) continue;
+      s ??= this.terrainAt(x, z, true);
+      s += (1 - d / k) * (planeY(p, ex, ez) + (p.lift ?? 0) - s);
+    }
+    return s ?? y;
   }
 
   private planeAt(x: number, z: number): number | undefined {
@@ -636,6 +659,7 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
     const n = this.world.n, T = this.world.tile, step = T / (n - 1);
     const x0 = t.info.x * T, zTop = -(t.info.y + 1) * T;
     let changed = false;
+    const base = (t.base ??= t.heights.slice());
     if (this.basins.length) {
       for (let row = 0; row < n; row++) for (let col = 0; col < n; col++) {
         const i = row * n + col, y = this.basinAt(x0 + col * step, zTop + row * step, t.heights[i]);
@@ -674,14 +698,20 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
     }
     for (const pl of this.planes) {
       const xs = pl.ring.map((p) => p[0]), zs = pl.ring.map((p) => p[1]);
-      const pad = step * 1.5;
+      const pad = Math.max(step * 1.5, pl.skirt ?? 0);   // a skirt pulls the paving down too: the terrain goes under it
       const c0 = Math.max(0, Math.floor((Math.min(...xs) - pad - x0) / step)), c1 = Math.min(n - 1, Math.ceil((Math.max(...xs) + pad - x0) / step));
       const r0 = Math.max(0, Math.floor((Math.min(...zs) - pad - zTop) / step)), r1 = Math.min(n - 1, Math.ceil((Math.max(...zs) + pad - zTop) / step));
       for (let row = r0; row <= r1; row++) for (let col = c0; col <= c1; col++) {
         const x = x0 + col * step, z = zTop + row * step;
-        if (!inRing(pl.ring, x, z) && ringDistance(pl.ring, x, z) > pad) continue;
-        const y = planeY(pl, x, z) - 0.1;
         const i = row * n + col;
+        let y: number;
+        if (inRing(pl.ring, x, z)) y = planeY(pl, x, z) - 0.1;
+        else {
+          const [d, ex, ez] = ringNearest(pl.ring, x, z);
+          if (d > pad) continue;
+          // the skirt's paving over this point, or (no skirt) the plane's own height near its edge
+          y = (pl.skirt ? base[i] + (1 - d / pl.skirt) * (planeY(pl, ex, ez) - base[i]) : planeY(pl, x, z)) - 0.1;
+        }
         if (t.heights[i] > y) { t.heights[i] = y; changed = true; }
       }
     }
@@ -701,7 +731,7 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
     }
     const p = this.planeAt(x, z);
     if (p !== undefined) return p;
-    const y = this.terrainAt(x, z);
+    const y = this.skirtAt(x, z, this.terrainAt(x, z));
     const near = this.raiseGrid.get(`${Math.floor(x / 64)},${Math.floor(z / 64)}`);
     const base = near ? y + raiseAt(near.map((i) => this.raises[i]), x, z, y) : y;
     // painted rock only where the ground itself is the floor: not stacked on a
@@ -713,19 +743,20 @@ totalEmissiveRadiance += vec3(1.0, 0.6, 0.3) * pow(texture2D(uFarLights, vMapUv)
   baseHeightAt(x: number, z: number): number {
     const p = this.planeAt(x, z);
     if (p !== undefined) return p;
-    const y = this.terrainAt(x, z);
+    const y = this.skirtAt(x, z, this.terrainAt(x, z));
     const near = this.raiseGrid.get(`${Math.floor(x / 64)},${Math.floor(z / 64)}`);
     return near ? y + raiseAt(near.map((i) => this.raises[i]), x, z, y) : y;
   }
 
-  private terrainAt(x: number, z: number): number {
+  /** asLoaded: the tile's heights before any carve (skirtAt) */
+  private terrainAt(x: number, z: number, asLoaded = false): number {
     const T = this.world.tile;
     const ix = Math.floor(x / T), iy = Math.floor(-z / T);
     const t = this.tiles.get(`${ix}_${iy}`);
     if (t && t.state === 'ready') {
       const n = this.world.n;
       const step = T / (n - 1);
-      return sampleGrid(t.heights, n, n, (x - ix * T) / step, ((-(iy + 1) * T) - z) / -step);
+      return sampleGrid(asLoaded ? t.base ?? t.heights : t.heights, n, n, (x - ix * T) / step, ((-(iy + 1) * T) - z) / -step);
     }
     const f = this.world.far;
     const north = f.miny + (f.h - 1) * f.step;
@@ -878,6 +909,19 @@ function ringDistance(ring: [number, number][], x: number, z: number): number {
     d = Math.min(d, Math.hypot(x - x0 - dx * t, z - z0 - dz * t));
   }
   return d;
+}
+
+/** distance from (x, z) to a ring's outline, and the nearest point on it */
+function ringNearest(ring: [number, number][], x: number, z: number): [number, number, number] {
+  let best: [number, number, number] = [Infinity, x, z];
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [x0, z0] = ring[j], [x1, z1] = ring[i];
+    const dx = x1 - x0, dz = z1 - z0, L2 = dx * dx + dz * dz || 1e-9;
+    const t = Math.min(1, Math.max(0, ((x - x0) * dx + (z - z0) * dz) / L2));
+    const px = x0 + dx * t, pz = z0 + dz * t, d = Math.hypot(x - px, z - pz);
+    if (d < best[0]) best = [d, px, pz];
+  }
+  return best;
 }
 
 function planeY(p: RampPlane, x: number, z: number): number {

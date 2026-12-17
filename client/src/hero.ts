@@ -25,7 +25,10 @@ export interface Raise { ring: [number, number][]; a: [number, number]; b: [numb
 export interface RampPlane { ring: [number, number][]; a: [number, number]; b: [number, number]; ya: number; yb: number; cut?: boolean; lift?: number;
   /** quay edges [x0, z0, x1, z1] over deep water: the terrain within 2.5 m of them is sunk below the sea, so the slope
    * between the pier's top and the sea floor stays under water and under the paving (Molo Tagliafico) */
-  quay?: [number, number, number, number][] }
+  quay?: [number, number, number, number][];
+  /** metres round the ring over which the ground outside meets the plane's edge instead of a step
+   * (pipeline/build_hero.py skirt_heights draws the paving the same way) */
+  skirt?: number }
 
 export interface Hero {
   id: string; name: string; x: number; z: number; exclude: number; excl?: [number, number, number][]; glb: string | null; trees: (HeroTree & { species?: string })[];
