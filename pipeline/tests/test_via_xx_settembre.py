@@ -177,13 +177,15 @@ def test_the_mouth_on_piazza_carlo_emanuele_is_open():
                           if s["material"] in ("cubetti", "cubetti_arc", "gravel", "basalt", "granite_slabs")])
     porphyry = unary_union([Polygon(s["polygon"]).buffer(0) for s in hero["surfaces"]
                             if s["material"] == "porphyry_setts"])
-    for t in (-6, -2, 2, 6, 9):                        # the mouth is asphalt, not setts
+    for t in (-11.5, -6, -2, 2, 6, 9):                 # the mouth is asphalt, not setts, right up to the
+        # line of the palazzi corners at t=-12 (owner photo 2026-12-17: no sanpietrini strip before them)
         assert asphalt.contains(pt(t)), t
         assert not porphyry.contains(pt(t)), t
     assert asphalt.contains(pt(20))                     # continuous with the carriageway
     # wall to wall precisely: asphalt reaches both palazzo fronts inside the street, no further
     assert asphalt.contains(pt(0, -3.5)) and not asphalt.contains(pt(0, -3.8))
     assert asphalt.contains(pt(0, 5.6)) and not asphalt.contains(pt(0, 5.9))
+    assert asphalt.contains(pt(-11.9, -3.5)) and asphalt.contains(pt(-11.9, 5.6))   # both corners reached
     # and it tapers back at the kerb, clear of the south ficus and its gravel bed
     assert not asphalt.contains(pt(9.26, 5.45))
     for t in (-2, 2, 6, 9):                            # no pavement, bed or kerb strip left across it
@@ -194,7 +196,7 @@ def test_the_mouth_on_piazza_carlo_emanuele_is_open():
     assert not zebra.contains(pt(13))
     for t in hero["trees"]:                             # no trunk in the opening, flanks stay
         tt, dd = along((t["x"], t["z"]))
-        assert not (-9 < tt < 19 and dd < 4.0 and not (abs(t["z"] + 572.4) < 0.1)), t
+        assert not (-12 < tt < 19 and dd < 4.0 and not (abs(t["z"] + 572.4) < 0.1)), t
     assert any(abs(t["z"] + 572.4) < 0.1 for t in hero["trees"])       # south ficus, 2 m further south (owner)
     assert any(abs(t["z"] + 566.6) < 0.1 for t in hero["trees"])
     assert any(abs(t["z"] + 586.0) < 0.1 for t in hero["trees"])       # and the row resumes north
@@ -209,7 +211,7 @@ def test_the_mouth_on_piazza_carlo_emanuele_is_open():
     for p in hero["props"]:
         if "x" in p:
             tt, dd = along((p["x"], p["z"]))
-            assert not (-9 < tt < 19 and dd < 4.0), p
+            assert not (-12 < tt < 19 and dd < 4.0), p
     cubes = [p["z"] for p in hero["props"] if p.get("asset") == "granite_cube"]
     assert any(abs(z + 584.0) < 0.1 for z in cubes) and any(abs(z + 567.0) < 0.1 for z in cubes)
     # the car graph already routes in through the mouth (one-way west, OSM): navigator and NPC cars

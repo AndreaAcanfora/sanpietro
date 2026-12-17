@@ -151,9 +151,12 @@ def xx_mouth():
     from shapely.geometry import Polygon
     # wall to wall between the palazzi in the street, tapering back to the kerb opening east of
     # the crossing so it does not eat the ficus gravel bed south of the mouth
-    return Polygon([xx_point(-9, XX_D_NORTH), xx_point(11, XX_D_NORTH), xx_point(19, -XX_W - 0.9),
+    # west end at t=-12, exactly the line of the two palazzi corners (north (3382.1,-586.3),
+    # red (3380.0,-577.2)): at t=-9 the asphalt stopped 3 m short of both buildings and a strip
+    # of sanpietrini showed between it and them (owner photo, 2026-12-17)
+    return Polygon([xx_point(-12, XX_D_NORTH), xx_point(11, XX_D_NORTH), xx_point(19, -XX_W - 0.9),
                     xx_point(19, XX_W + 0.9), xx_point(11, XX_W), xx_point(2.5, XX_D_SOUTH),
-                    xx_point(-9, XX_D_SOUTH)])
+                    xx_point(-12, XX_D_SOUTH)])
 
 
 def _cut_xx_mouth(srfs):
@@ -244,8 +247,8 @@ for d0, d1 in ((XX_D_NORTH + 0.07, XX_D_NORTH + 0.07), (XX_D_SOUTH - 0.22, XX_W 
     # solid white edge lines along the asphalt edges (not the zebra pattern: it cuts dashes);
     # the south line follows the taper back to the kerb opening
     surfaces.append({"material": "granite_slabs", "color": "#e9e8e2",
-                     "polygon": [xx_point(-6, d0), xx_point(2.5, d0), xx_point(11, d1),
-                                 xx_point(11, d1 + 0.15), xx_point(2.5, d0 + 0.15), xx_point(-6, d0 + 0.15)]})
+                     "polygon": [xx_point(-12, d0), xx_point(2.5, d0), xx_point(11, d1),
+                                 xx_point(11, d1 + 0.15), xx_point(2.5, d0 + 0.15), xx_point(-12, d0 + 0.15)]})
 # the crossing itself, forward into the street (west, past the ficus row and between the house
 # fronts), not east on the waterfront carriageway: "più avanti" from the square looking into Via
 # XX Settembre (owner, 2026-12-16; moved to the carriageway side first, wrong side). One band, the
