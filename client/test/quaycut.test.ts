@@ -43,3 +43,23 @@ describe('quayFlap (#357 quay-edge texture spill)', () => {
     expect(quayFlap(mx - uz * 1.0, 1.45, mz + ux * 1.0, SEGS)).toBe(false); // deck side
   });
 });
+
+describe('quayFlap south of the ferry (owner photo 2026-12-17)', () => {
+  // the forecourt's east edge from the pier corner south past the ferry, as molo_apron carries it
+  const SOUTH: [number, number, number, number][] = [
+    [3450.35, -603.47, 3446.53, -585.88],
+    [3446.53, -585.88, 3440.9, -560.0],
+    [3440.9, -560.0, 3437.25, -544.0],
+    [3437.25, -544.0, 3434.5, -526.75],
+  ];
+  it('cuts porphyry triangles spilling east of the edge all the way south', () => {
+    for (const z of [-595, -575, -552, -535]) {
+      // the edge x at z, by the segments; 1 m east of it is over the water
+      const seg = SOUTH.find(([, z0, , z1]) => z >= z0 && z <= z1) ?? SOUTH[SOUTH.length - 1];
+      const t = (z - seg[1]) / (seg[3] - seg[1]);
+      const ex = seg[0] + (seg[2] - seg[0]) * t;
+      expect(quayFlap(ex + 1.0, 0.8, z, SOUTH)).toBe(true);    // triangle over the water: cut
+      expect(quayFlap(ex - 1.0, 1.1, z, SOUTH)).toBe(false);   // the quay itself: kept
+    }
+  });
+});

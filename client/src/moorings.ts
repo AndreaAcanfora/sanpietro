@@ -10,8 +10,9 @@
  * QUAY_EDGES: walls along every quay edge over the sea between x 3360..3800 and z -1250..-400 (the town's port, the
  * ferry quays and the marina to the north), traced on the game's ground heights (terrain, hero planes, the big pier's
  * quay deck): on the quay's top edge (0.9 m) where the sea is within 2.5 m, and at 0.45 m where the quay is lower, so
- * walkers stay on the quays instead of stepping into the sea. Open where the ferry's bow ramp comes down; the game opens
- * them under each passerella lying on a quay (cutEdges). [x0, z0, x1, z1].
+ * NPCs and cars stay on the quays instead of stepping/driving into the sea. Open where the ferry's bow ramp comes down; the game opens
+ * them under each passerella lying on a quay (cutEdges). [x0, z0, x1, z1]. They wall the NPCs
+ * and the cars, not the human walker, who steps off the edge and swims (main.ts playerGround).
  */
 export type BoatType = 'gozzo' | 'peschereccio' | 'vela' | 'motoscafo' | 'console';
 export interface Mooring { type: BoatType; x: number; z: number; yaw: number; quay: number }

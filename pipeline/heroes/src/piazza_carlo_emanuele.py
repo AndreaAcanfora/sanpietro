@@ -657,11 +657,18 @@ APPROACH_PLANE = {"ring": [[round(x, 2), round(z, 2)] for x, z in
 # plate (the corner where the pier's south face meets it, measured for the ferry berth in
 # client/src/ferry/index.ts), so the terrain flap seaward of it is cut and the granite wall
 # added below stands there instead, continuous with the pier's south wall round the corner.
-APRON_RING_SD = ((-16, -17.4), (3, -17.4), (3, -23), (-1, -33), (-16, -33))
+# The ring stops on the forecourt's east edge (s ~0.6 in this frame, the corner line to
+# (3440.9, -560)): at s=3 the plane hung 2.4 m over the water east of the corner and the
+# walker stood on air there (owner photo 2026-12-17), the paving being clipped to land.
+APRON_RING_SD = ((-16, -17.4), (0.5, -17.4), (0.6, -23), (-1, -33), (-16, -33))
 APRON_PLANE = {"ring": [[round(x, 2), round(z, 2)] for x, z in (island_frame(s, d) for s, d in APRON_RING_SD)],
                "a": [round(v, 2) for v in island_frame(-16, 0)], "b": [round(v, 2) for v in island_frame(-4, 0)],
                "ya": 1.0, "yb": 1.43, "hard": True, "name": "molo_apron",
-               "quay": [[3450.35, -603.47, 3446.53, -585.88]]}
+               # the quay cut runs on south along the forecourt's east edge past the ferry (owner photo
+               # 2026-12-17: porphyry triangles spilling into the water all along it, the cut having
+               # stopped where the granite wall ends): straight segments on the edge line
+               "quay": [[3450.35, -603.47, 3446.53, -585.88], [3446.53, -585.88, 3440.9, -560.0],
+                        [3440.9, -560.0, 3437.25, -544.0], [3437.25, -544.0, 3434.5, -526.75]]}
 
 
 def _plane_y(pl, x, z):

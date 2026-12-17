@@ -502,7 +502,18 @@ async function main() {
     sky.scale.setScalar(0.9 * camera.far);               // the sky dome inside the shorter view
     camera.updateProjectionMatrix();
   }
-  const player = new Player(camera, terrain, canvas);
+  // the human walker is not stopped by the quay-edge walls (owner 2026-12-17: walking to the
+  // edge of the quay he must fall in and swim, not block against an invisible wall): those
+  // walls stay for the NPCs and the cars, which must not wander/drive into the sea
+  const playerGround = {
+    heightAt: (x: number, z: number) => terrain.heightAt(x, z),
+    floorAt: (x: number, z: number, feet: number) => terrain.floorAt(x, z, feet),
+    topAt: (x: number, z: number) => terrain.topAt(x, z),
+    collide: (x: number, z: number, feet: number, px: number, pz: number) =>
+      terrain.collide(x, z, feet, px, pz, 0.3, (k) => k === 'quay-edges'),
+    ray: (x0: number, z0: number, y0: number, x1: number, z1: number, y1: number) => terrain.ray(x0, z0, y0, x1, z1, y1),
+  };
+  const player = new Player(camera, playerGround, canvas);
   player.flyLocked = () => !zombieRules.canFly() || !!mission2Ref?.active;   // no free flight during mission 2
   player.onFlyRefused = () => ruleSay(FLY_REFUSED);
   player.seaAt = (x, z) => water.heightAt(x, z);       // swimmers ride the swell
