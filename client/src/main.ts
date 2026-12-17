@@ -78,9 +78,11 @@ import { CANAL, canalBasins, canalColliders, canalDecks, canalMesh, canalPlanes 
 import { rotondaColliders, rotondaDecks, rotondaMesh, rotondaPlanes } from './rotonda';
 import { onSurface, surfaceY } from './decks';
 import { patches } from './car/surface';
-import { Fleet } from './car/fleet';
+import { Fleet, carToWorld } from './car/fleet';
+import { RecoveryQueue, repairCodeAt, repairGlassAt, unseenReset, REPAIR_SECONDS } from './car/recovery';
 import { Driving } from './car/drive';
-import { blastDamage, crashDamage } from './car/damage';
+import { blastDamage, cleanDamage, crashDamage, FRESH_DAMAGE_CODE } from './car/damage';
+import { STILL } from './car/model';
 import { Helicopter, HELIPAD } from './helicopter';
 import { damRamps, onDamRoad } from './dam';
 import { SupGuidi } from './sup';
@@ -1367,7 +1369,262 @@ async function main() {
   others.onExplode = (id, at) => carExploded(id, at);
   for (const c of allNpcs) c.onExplode = (at, inside) => carExploded(`npc-car:${c.persona.id}`, at, false, false, inside ? c.persona.id : undefined);
   // a companion crashed (#324): the parked/left car she hit bends too, as in a player's crash
-  for (const c of allNpcs) c.onImpact = (impact) => { fleet.hurtNear(impact.x, impact.z, crashDamage(impact.speed) * 0.8); };
+  for (const c of allNpcs) c.onImpact = (impact) => { c.brain.recoveryCar ? fleet.hurtCar(c.brain.recoveryCar, impact.zone, crashDamage(impact.speed))
+      : fleet.hurtNear(impact.x, impact.z, crashDamage(impact.speed) * 0.8); };
+  // Broken abandoned cars (#339): outside town a wreck nobody is near quietly returns
+  // new to its bay; in town the nearest free companion walks to it, hammers it back to
+  // new over a minute, then drives the real fleet car home and parks it in its bay.
+  // The host decides (npcAuthority, #338); guests repair/move the same car from the
+  // snapshot fields. One job at a time, so the town never empties for a wreck.
+  const recoveryQueue = new RecoveryQueue();
+  let recoveryNow = 0, recoveryScanT = 0;
+  interface RecoveryJob {
+    npc: MuseNpc; carId: string; phase: 'go' | 'hammer' | 'waitHome' | 'drive' | 'park'; skipHammer?: boolean; parkFrom?: { x: number; y: number; z: number; yaw: number }; spin: number;
+    t: number; hammerT: number; startDm: number; startGlass: number;
+    stand: { x: number; z: number }; carAt: { x: number; z: number }; strike: number; lastDm: number;
+  }
+  let recoveryJob: RecoveryJob | null = null;
+  /** repaired but not yet home (drive aborted): still owed a return trip (#339) */
+  const pendingReturn = new Set<string>();
+  const recoveryPlayers = () => [
+    { x: player.pos.x, z: player.pos.z },
+    ...(sync ? [...sync.players.values()].filter((pl) => pl.x !== undefined && pl.z !== undefined)
+      .map((pl) => ({ x: pl.x!, z: pl.z! })) : []),
+  ];
+  const recoveryTaken = () => {
+    const taken = new Set<string>();
+    if (driving.parked && driving.busy) taken.add(driving.parked.id);
+    if (driving.ride) taken.add(driving.ride.car);
+    if (sync) for (const pl of sync.players.values()) {
+      if (pl.car) taken.add(pl.car.id);
+      if (pl.ride) taken.add(pl.ride.id);
+    }
+    return taken;
+  };
+  const recoverySyncHome = (carId: string) => {
+    const home = fleet.homeOf(carId);
+    if (!home) return;
+    sync?.leftCar({ id: carId, x: +home.x.toFixed(2), y: +home.y.toFixed(2), z: +home.z.toFixed(2),
+      yaw: +home.yaw.toFixed(4), dm: FRESH_DAMAGE_CODE });
+  };
+  const recoveryAbort = (cool = 30) => {
+    const job = recoveryJob;
+    if (!job) return;
+    recoveryJob = null;
+    if (job.hammerT >= REPAIR_SECONDS || job.phase === 'drive' || job.phase === 'park' || job.phase === 'waitHome')
+      pendingReturn.add(job.carId);
+    fleet.reserve(job.carId, false);
+    job.npc.recoveryModel = undefined;
+    // leave the car as it stands now, for everybody, then she resumes her routine
+    const at = fleet.where(job.carId);
+    if (at && !fleet.isTaken(job.carId))
+      sync?.leftCar({ id: job.carId, x: +at.x.toFixed(2), y: +at.y.toFixed(2), z: +at.z.toFixed(2),
+        yaw: +at.yaw.toFixed(4), g: at.glass ?? 0, ...(at.dm ? { dm: at.dm } : {}) });
+    if (job.npc.brain.recoveryCar === job.carId) job.npc.brain.clearRecovery();
+    recoveryQueue.cool(job.carId, recoveryNow, cool);
+  };
+  const recoveryFinish = () => {
+    const job = recoveryJob;
+    if (!job) return;
+    recoveryJob = null;
+    pendingReturn.delete(job.carId);
+    fleet.restoreHome(job.carId);
+    recoverySyncHome(job.carId);
+    job.npc.recoveryModel = undefined;
+    job.npc.brain.clearRecovery();
+  };
+  /** guests (and the host's own view): the car follows the snapshot — hammered back
+   *  to new in step, then moved with her while she drives it home */
+  const guestReserved = new Set<string>();
+  const guestStrike = new Map<string, number>();
+  const recoveryGuestFrame = () => {
+    const active = new Set(companions.map((c) => c.brain.recoveryCar).filter(Boolean));
+    for (const id of [...guestReserved]) if (!active.has(id)) { fleet.reserve(id, false); guestReserved.delete(id); }
+    for (const c of companions) {
+      const b = c.brain;
+      if (!b.recoveryCar) { if (c.recoveryModel) c.recoveryModel = undefined; continue; }
+      fleet.ensureLoose(b.recoveryCar);
+      c.recoveryModel = fleet.modelOf(b.recoveryCar);
+      if (b.recoveryPhase === 2) {
+        fleet.setRepair(b.recoveryCar, repairCodeAt(b.recoveryDm, b.recoveryP), repairGlassAt(b.recoveryGlass, b.recoveryP));
+        const strike = Math.floor(b.recoveryP * REPAIR_SECONDS / 0.9);
+        if (guestStrike.get(c.persona.id) !== strike) {
+          guestStrike.set(c.persona.id, strike);
+          const at = fleet.where(b.recoveryCar);
+          if (at) gunAudio.hammerAt(Math.hypot(player.pos.x - at.x, player.pos.z - at.z),
+            noisePan(player.yaw, at.x - player.pos.x, at.z - player.pos.z),
+            noiseBehind(player.yaw, at.x - player.pos.x, at.z - player.pos.z));
+        }
+      }
+      else if (b.recoveryPhase === 3 && b.seated) {
+        fleet.reserve(b.recoveryCar, true); guestReserved.add(b.recoveryCar);
+        fleet.moveLoose(b.recoveryCar,
+          { x: b.vehicleX, y: terrain.driveAt(b.vehicleX, b.vehicleZ, terrain.heightAt(b.vehicleX, b.vehicleZ)), z: b.vehicleZ, yaw: b.vehicleHeading },
+          { ...STILL, brake: b.vehicleBrake > 0.08, steer: b.vehicleSteer, wheel: b.vehicleSteer * 2.4 });
+      }
+    }
+  };
+  const updateRecovery = (dt: number) => {
+    if (!entered || zombieRef?.active || !fleet.ready) return;
+    recoveryNow += dt;
+    if (!npcAuthority()) { recoveryGuestFrame(); return; }
+    // adopt a job a previous host started (handover mid-repair, #338/#339)
+    if (!recoveryJob) {
+      const c = companions.find((x) => x.brain.recoveryCar);
+      const at = c && fleet.where(c.brain.recoveryCar);
+      if (c && at) {
+        const spec = fleet.classOf(fleet.get(c.brain.recoveryCar)?.kind ?? '')?.spec;
+        const [sx, sz] = carToWorld(at.x, at.z, at.yaw, -((spec?.W ?? 1.8) / 2 + 0.8), -(spec?.L ?? 4.2) * 0.28);
+        recoveryJob = { npc: c, carId: c.brain.recoveryCar,
+          phase: c.brain.recoveryPhase === 3 ? 'drive' : c.brain.recoveryPhase === 2 ? 'hammer' : 'go',
+          t: 0, hammerT: c.brain.recoveryP * REPAIR_SECONDS, startDm: c.brain.recoveryDm,
+          startGlass: c.brain.recoveryGlass, stand: { x: sx, z: sz }, carAt: { x: at.x, z: at.z }, strike: 0, spin: 0, lastDm: c.brain.recoveryDm };
+        if (recoveryJob.phase === 'drive') {
+          const home = fleet.homeOf(recoveryJob.carId);
+          if (!home) recoveryAbort(5);
+          else { fleet.reserve(recoveryJob.carId, true);
+            c.brain.driveRecovery({ vehicle: 'car', label: 'la macchina riparata',
+              board: [c.brain.vehicleX, c.brain.vehicleZ], loop: [[home.x, home.z]], pace: 6.5,
+              returnToBoard: false }, c.brain.vehicleHeading); }
+        }
+      }
+    }
+    recoveryScanT -= dt;
+    if (recoveryScanT <= 0) {
+      recoveryScanT = 2;
+      const broken = fleet.brokenCars();
+      const taken = recoveryTaken();
+      // outside town: unseen by everybody, it is simply back new in its bay
+      for (const car of broken) {
+        if (recoveryJob?.carId === car.id || taken.has(car.id)) continue;
+        const home = fleet.homeOf(car.id);
+        if (home && unseenReset(car, home, recoveryPlayers())) {
+          fleet.restoreHome(car.id);
+          recoverySyncHome(car.id);
+        }
+      }
+      const owed = [...pendingReturn].filter((id) => recoveryJob?.carId !== id && !taken.has(id))
+        .flatMap((id) => { const at = fleet.where(id); return at ? [{ id, x: at.x, z: at.z, dm: at.dm, glass: at.glass ?? 0 }] : []; });
+      recoveryQueue.observe([...broken, ...owed], taken, recoveryNow);
+      if (!recoveryJob) {
+        const next = recoveryQueue.next(undefined, recoveryNow);
+        if (next) {
+          const at = fleet.where(next.id);
+          const free = companions.filter((c) => c.brain.missionEligible)
+            .sort((a, b) => (a.brain.mode === 'bar' ? 1 : 0) - (b.brain.mode === 'bar' ? 1 : 0)
+              || Math.hypot(a.brain.x - next.x, a.brain.z - next.z) - Math.hypot(b.brain.x - next.x, b.brain.z - next.z));
+          const npc = free[0];
+          if (at && npc) {
+            const partner = npc.brain.startRecovery(next.id, next.dm ?? 0, next.glass);
+            if (partner !== null) {
+              if (partner) companions.find((c) => c.persona.id === partner)?.brain.leaveBarPair();
+              fleet.ensureLoose(next.id);
+              const spec = fleet.classOf(fleet.get(next.id)?.kind ?? '')?.spec;
+              const [sx, sz] = carToWorld(at.x, at.z, at.yaw, -((spec?.W ?? 1.8) / 2 + 0.8), -(spec?.L ?? 4.2) * 0.28);
+              recoveryJob = { npc, carId: next.id, phase: 'go', t: 0,
+                hammerT: pendingReturn.has(next.id) ? REPAIR_SECONDS : 0,
+                skipHammer: pendingReturn.has(next.id),
+                startDm: next.dm ?? 0, startGlass: next.glass, stand: { x: sx, z: sz },
+                carAt: { x: at.x, z: at.z }, strike: 0, spin: 0, lastDm: next.dm ?? 0 };
+              npcChat('Quella macchina è distrutta: vado a ripararla e la riporto al suo parcheggio.', npc);
+            }
+          }
+        }
+      }
+    }
+    const job = recoveryJob;
+    if (!job) return;
+    const b = job.npc.brain;
+    job.t += dt;
+    // she was taken from the job (command, mitra, death, mission) or the car was
+    // taken/damaged again by a player: abandon cleanly, the queue retries later
+    const at = fleet.where(job.carId);
+    const taken = recoveryTaken();
+    if (b.recoveryCar !== job.carId || b.dead || b.mitra || b.missionOwner || !at
+        || taken.has(job.carId) || fleet.isTaken(job.carId)) { recoveryAbort(); return; }
+    if (job.phase === 'go' || job.phase === 'hammer' || job.phase === 'waitHome') {
+      const moved = Math.hypot(at.x - job.carAt.x, at.z - job.carAt.z);
+      // worse than the state her hammering last left it in (not than this frame's
+      // target: at the burnt-shell transition the target jumps a stage ahead)
+      const worse = at.dm !== job.lastDm
+        && ((cleanDamage(at.dm)?.hp ?? 100) < (cleanDamage(job.lastDm)?.hp ?? 100) - 2
+          || (cleanDamage(at.dm)?.stage ?? 0) > (cleanDamage(job.lastDm)?.stage ?? 0));
+      if (moved > 2.5 || worse) { recoveryAbort(); return; }
+    }
+    if (job.phase === 'go') {
+      if (b.mode === 'bar') return;   // standing up from the table first
+      b.goTo(job.stand.x, job.stand.z, 3.9);
+      if (Math.hypot(b.x - job.stand.x, b.z - job.stand.z) < 0.9) {
+        job.t = 0;
+        if (job.skipHammer) { job.phase = 'waitHome'; b.recoveryPhase = 2; b.recoveryP = 1; }
+        else { job.phase = 'hammer'; b.hammerAt(at.x, at.z); }
+      } else if (job.t > 150) recoveryAbort(60);   // unreachable: try again later
+      return;
+    }
+    if (job.phase === 'hammer') {
+      b.hammerAt(at.x, at.z);
+      job.hammerT += dt;
+      const p = Math.min(1, job.hammerT / REPAIR_SECONDS);
+      b.recoveryP = p;
+      job.lastDm = repairCodeAt(job.startDm, p);
+      fleet.setRepair(job.carId, job.lastDm, repairGlassAt(job.startGlass, p));
+      const strike = Math.floor(job.hammerT / 0.9);
+      if (strike !== job.strike) {
+        job.strike = strike;
+        gunAudio.hammerAt(Math.hypot(player.pos.x - at.x, player.pos.z - at.z),
+          noisePan(player.yaw, at.x - player.pos.x, at.z - player.pos.z),
+          noiseBehind(player.yaw, at.x - player.pos.x, at.z - player.pos.z));
+      }
+      if (p >= 1) {
+        fleet.setRepair(job.carId, undefined, 0);
+        job.phase = 'waitHome'; job.t = 0;
+        b.emote = null;
+      }
+      return;
+    }
+    if (job.phase === 'waitHome') {
+      b.face(at.x, at.z);
+      if (!fleet.homeOccupied(job.carId)) {
+        const home = fleet.homeOf(job.carId)!;
+        fleet.reserve(job.carId, true);
+        job.phase = 'drive'; job.t = 0;
+        b.driveRecovery({ vehicle: 'car', label: 'la macchina riparata',
+          board: [at.x, at.z], loop: [[home.x, home.z]], pace: 6.5, returnToBoard: false }, at.yaw);
+      } else if (job.t > 90) recoveryAbort(60);   // bay blocked: leave it repaired, retry later
+      return;
+    }
+    if (job.phase === 'park') {
+      const home = fleet.homeOf(job.carId)!;
+      const from = job.parkFrom ?? at;
+      const k = Math.min(1, job.t / 2.5), e = k * k * (3 - 2 * k);
+      let dyaw = home.yaw - from.yaw;
+      dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
+      fleet.moveLoose(job.carId, {
+        x: from.x + (home.x - from.x) * e, y: from.y + (home.y - from.y) * e,
+        z: from.z + (home.z - from.z) * e, yaw: from.yaw + dyaw * e,
+      }, { ...STILL, steer: Math.sign(dyaw) * 0.4 * (1 - k), wheel: Math.sign(dyaw) * (1 - k) });
+      b.face(home.x, home.z);
+      if (k >= 1) recoveryFinish();
+      return;
+    }
+    // drive: the real fleet car moves with her; parked in its bay, job done
+    job.npc.recoveryModel = fleet.modelOf(job.carId);
+    if (b.seated) {
+      fleet.moveLoose(job.carId,
+        { x: b.vehicleX, y: terrain.driveAt(b.vehicleX, b.vehicleZ, terrain.heightAt(b.vehicleX, b.vehicleZ)), z: b.vehicleZ, yaw: b.vehicleHeading },
+        { ...STILL, brake: b.vehicleBrake > 0.08, steer: b.vehicleSteer, wheel: b.vehicleSteer * 2.4,
+          spinF: job.spin += b.vehicleSpeed * dt / 0.32, spinR: job.spin });
+    }
+    const home = fleet.homeOf(job.carId)!;
+    if (!b.vehicle && job.t > 2) {
+      // trip ended near home: she manoeuvres it the last metres into its exact
+      // bay (park phase below); given up far from home: never teleport the car
+      if (Math.hypot(at.x - home.x, at.z - home.z) < 7) {
+        job.phase = 'park'; job.t = 0; job.parkFrom = { ...at };
+      } else recoveryAbort(45);
+    } else if (job.t > 420) { b.stopRideAndExit(); recoveryAbort(60); }
+  };
+
   // the yellow helicopter on the dam helipad (helicopter.ts): F gets in/out, V cockpit/chase
   heli = new Helicopter({ player, character, camera, scene, touch,
     heightAt: (x, z) => terrain.topAt(x, z), seaAt: (x, z) => water.heightAt(x, z),   // lands on decks too (the dam top)
@@ -2441,7 +2698,8 @@ async function main() {
         trafficBodies.push({ id: `remote:${p.id}`, x: p.x, z: p.z, heading: p.h ?? 0, halfL: 0.35, halfW: 0.35, kind: 'person' });
     }
     const trafficPush = (x: number, z: number, r: number) =>
-      terrain.colliders.push(x, z, terrain.heightAt(x, z), r, (k) => k.startsWith('npc:') || k.startsWith('rcar:'));
+      terrain.colliders.push(x, z, terrain.heightAt(x, z), r,
+        (k) => k.startsWith('npc:') || k.startsWith('rcar:') || (!!recoveryJob && k === `car:${recoveryJob.carId}`));
     const npcSim = npcAuthority();
     // the Carabinieri patrol (#349): host decides, guests see the snapshot. Armed
     // means weapon in hand (not peaceful, not in a vehicle seat); sight needs a
@@ -2573,6 +2831,7 @@ async function main() {
         }
       }
     }
+    if (!hordeOn) updateRecovery(dt);
     for (const c of allNpcs) { if (zombieRef?.active) { terrain.colliders.set(`npc:${c.persona.id}`, []); continue; } const s = c.spot; terrain.colliders.set(`npc:${c.persona.id}`, [{ x: c.brain.vehicle ? c.brain.vehicleX : s.x, z: c.brain.vehicle ? c.brain.vehicleZ : s.z, r: c.brain.vehicle === 'boat' ? 2.2 : c.brain.vehicle === 'car' ? 1.6 : c.brain.vehicle ? 0.8 : 0.35, top: s.y + 1.8 }]); }
     if (!hordeOn) race.update(dt);   // Paolino is not there during the horde
     if (!hordeOn) flyMission.update(Math.min(rawDt, 0.5));   // real seconds: the 2 minutes are real even on a slow frame
@@ -2778,7 +3037,7 @@ async function main() {
   (window as unknown as { __game: unknown }).__game = {
     // the dynamic resolution's state, for the performance checks (gputime.ts, perf.ts)
     drs: () => ({ scale: drs.scale, cpuBound: drs.cpuBound, gpuMs: gpuTimer?.ms, tier }),
-    zombies: () => zombieRef, post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, warmup, backend: backendMode(), fleet, drive: driving, boatDrive, gozzo, editor, drivable, gamepads, navigator: nav, bigmap, npcs, balconyGuy, muse, companions, patrol, patrolNpc, applyArrest: () => applyArrest(), updateBarOutings, npcNavReady, sync, npcAuthority, museCommand: (t: string) => { const a = addressedToNpc(t); museDo(parseMuseCommand(a?.rest ?? t), { x: player.pos.x, z: player.pos.z }, 'Andrea', true, a?.id ?? 'lisanna', sync?.id ?? 'local'); }, race, heli, flyMission, mission2, sup, sandFx, breakables, paint, brush, zombieRules, chat: () => chat, thinking, knockMe, myKnock, noiseGain, noiseBehind, gunAudio };
+    zombies: () => zombieRef, post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, warmup, backend: backendMode(), fleet, drive: driving, boatDrive, gozzo, editor, drivable, gamepads, navigator: nav, bigmap, npcs, balconyGuy, muse, companions, patrol, patrolNpc, applyArrest: () => applyArrest(), updateBarOutings, npcNavReady, sync, npcAuthority, museCommand: (t: string) => { const a = addressedToNpc(t); museDo(parseMuseCommand(a?.rest ?? t), { x: player.pos.x, z: player.pos.z }, 'Andrea', true, a?.id ?? 'lisanna', sync?.id ?? 'local'); }, race, heli, flyMission, mission2, sup, sandFx, breakables, paint, brush, zombieRules, chat: () => chat, thinking, knockMe, myKnock, noiseGain, noiseBehind, gunAudio, recovery: () => recoveryJob, updateRecovery };
 }
 
 main().catch((e) => {

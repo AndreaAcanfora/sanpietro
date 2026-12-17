@@ -27,7 +27,7 @@ const MODES: MuseMode[] = ['wander', 'follow', 'goto', 'stop', 'emote', 'hunt', 
 const VEHICLES: (NpcVehicle | null)[] = [null, 'scooter', 'car', 'boat', 'helicopter'];
 const TRIP = [null, 'board', 'mount', 'ride', 'dismount'] as const;
 const BARPHASE = [null, 'go', 'settle', 'sit', 'stand'] as const;
-const EMOTE = [null, 'wave', 'dance', 'sit'] as const;
+const EMOTE = [null, 'wave', 'dance', 'sit', 'hammer'] as const;
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -52,6 +52,10 @@ export function encodeNpc(b: MuseBrain): NpcWire {
     b.heliSeat ? r3(b.heliSeat.heading) : null, b.heliSeat ? r3(b.heliSeat.pitch) : null,
     b.heliSeat ? r3(b.heliSeat.roll) : null, b.heliSeat ? r2(b.heliSeat.alt) : null,
     b.barTable || null,   // appended (#356): which table of a multi-table venue
+    // appended (#339): broken-car recovery — car id, phase, hammer progress,
+    // and the damage/glass it started with, so guests repair the same car in step
+    b.recoveryCar || null, b.recoveryPhase || null, b.recoveryCar ? r3(b.recoveryP) : null,
+    b.recoveryCar ? b.recoveryDm : null, b.recoveryCar ? b.recoveryGlass : null,
   ];
   while (w.length && w[w.length - 1] === null) w.pop();   // trailing defaults ride free
   return w;
@@ -60,7 +64,7 @@ export function encodeNpc(b: MuseBrain): NpcWire {
 export interface NpcShared {
   x: number; z: number; heading: number; speed: number; mode: MuseMode;
   hp: number; dead: boolean; mitra: boolean; fly: boolean; alt: number;
-  emote: 'wave' | 'dance' | 'sit' | null; emoteSeq: number;
+  emote: 'wave' | 'dance' | 'sit' | 'hammer' | null; emoteSeq: number;
   vehicle: NpcVehicle | null; vehicleX: number; vehicleZ: number; vehicleHeading: number;
   vehicleAlt: number; vehicleSteer: number; vehicleBrake: number; vehicleDecel: number;
   vehicleSpeed: number; rotor: number; tripPhase: typeof TRIP[number];
@@ -69,6 +73,7 @@ export interface NpcShared {
   prey: string; missionOwner: string; barPartner: string;
   missionTarget: { x: number; z: number } | null;
   rideSeat: MuseBrain['rideSeat']; heliSeat: MuseBrain['heliSeat'];
+  recoveryCar: string; recoveryPhase: number; recoveryP: number; recoveryDm: number; recoveryGlass: number;
 }
 
 const num = (v: unknown, lim: number, dflt = 0): number =>
@@ -108,6 +113,10 @@ export function decodeNpc(raw: unknown): NpcShared | null {
     hop: num(w[27], 5), knock: w[28] === 1, scooterPassenger: w[29] === 1, missionFailed: w[30] === 1,
     prey: str(w[31]), missionOwner: str(w[32]), barPartner: str(w[33]),
     missionTarget: mt, rideSeat, heliSeat,
+    recoveryCar: str(w[50]), recoveryPhase: [0, 1, 2, 3].includes(w[51] as number) ? w[51] as number : 0,
+    recoveryP: Math.max(0, Math.min(1, num(w[52], 1))),
+    recoveryDm: Math.max(0, Math.min(100000, num(w[53], 100000))),
+    recoveryGlass: Math.max(0, Math.min(63, num(w[54], 63))),
   };
 }
 
@@ -150,6 +159,8 @@ export class NpcReplica {
     b.barSeat = s.barSeat; b.barTable = s.barTable; b.barPhase = s.barPhase; b.barSeq = s.barSeq; b.barPartner = s.barPartner;
     b.missionOwner = s.missionOwner; b.missionTarget = s.missionTarget; b.missionFailed = s.missionFailed;
     b.scooterPassenger = s.scooterPassenger; b.rideSeat = s.rideSeat; b.heliSeat = s.heliSeat;
+    b.recoveryCar = s.recoveryCar; b.recoveryPhase = s.recoveryPhase; b.recoveryP = s.recoveryP;
+    b.recoveryDm = s.recoveryDm; b.recoveryGlass = s.recoveryGlass;
     b.speed = s.speed; b.vehicleSpeed = s.vehicleSpeed; b.vehicleSteer = s.vehicleSteer;
     b.vehicleBrake = s.vehicleBrake; b.vehicleDecel = s.vehicleDecel; b.rotor = s.rotor;
     b.hop = s.hop;

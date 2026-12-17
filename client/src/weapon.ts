@@ -399,6 +399,30 @@ export class GunAudio {
     }
   }
 
+  /** a hammer blow on bodywork (#339): a bright metallic clank, positional on the
+   * same strict 50 m curve as every other noise (issue #314) */
+  hammerAt(dist: number, pan: number, behind = 0) {
+    const c = this.ctx;
+    if (!c || !this.noise || dist >= NOISE_RANGE_M) return;
+    const vol = noiseGain(dist) * behindGain(behind);
+    if (vol < 0.01) return;
+    const t = c.currentTime + dist / 343;
+    const out = c.createStereoPanner(); out.pan.value = THREE.MathUtils.clamp(pan, -1, 1);
+    out.connect(audioOut(c, 'effects'));
+    for (const [freq, gain, dur] of [[2100, 0.5, 0.09], [3400, 0.3, 0.06], [900, 0.35, 0.12]] as const) {
+      const o = c.createOscillator(); o.type = 'triangle'; o.frequency.value = freq * (0.94 + Math.random() * 0.12);
+      const g = c.createGain(); g.gain.setValueAtTime(gain * vol, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      o.connect(g); g.connect(out); o.start(t); o.stop(t + dur + 0.02);
+    }
+    const src = c.createBufferSource(); src.buffer = this.noise;
+    const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2600; f.Q.value = 1.2;
+    const g = c.createGain(); g.gain.setValueAtTime(0.4 * vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+    src.connect(f); f.connect(g); g.connect(out); src.start(t); src.stop(t + 0.08);
+    src.onended = () => out.disconnect();
+  }
+
   /** a car exploding dist metres away (0: the one we are in), panned. It had no sound at all before
    * issue #314; it follows the same strict 50 m curve as every other user noise — no exception for
    * explosions, by decision: beyond 50 m the fireball is seen, not heard. */

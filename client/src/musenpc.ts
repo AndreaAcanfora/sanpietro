@@ -540,7 +540,7 @@ export class MuseBrain {
   mitra = false; private pendingAggro = '';
   /** set by the game while the shooter is behind cover: she closes right in on them
    * instead of holding her strafing ring, so a statue or a corner is not safety */
-  closeIn = false; private deadT = 0; private sinceHurt = Infinity; emote: 'wave' | 'dance' | 'sit' | null = null; emoteSeq = 0;
+  closeIn = false; private deadT = 0; private sinceHurt = Infinity; emote: 'wave' | 'dance' | 'sit' | 'hammer' | null = null; emoteSeq = 0;
   private wp: number; private pause = 0; private target: { x: number; z: number } | null = null; private emoteT = 0;
   /** the foot path being followed (nav graph points), and what it was planned for */
   private path: { x: number; z: number }[] = [];
@@ -617,6 +617,11 @@ export class MuseBrain {
    * reserved she is the same roaming companion everybody sees — never a spawned copy —
    * and nobody else (another mission, a chat command, a bar outing) can take her. */
   missionOwner = ''; missionTarget: { x: number; z: number } | null = null; missionFailed = false;
+  /** broken-car recovery (#339): the fleet car she is fetching, the phase
+   * (1 walk to it, 2 hammer it back to new, 3 drive it home), how far the
+   * minute of hammering has got, and the damage/glass it started with — shared
+   * in the snapshot (npcnet.ts) so every client repairs the same car in step */
+  recoveryCar = ''; recoveryPhase = 0; recoveryP = 0; recoveryDm = 0; recoveryGlass = 0;
   /** anti-stuck watchdog (coordinates): a window anchor + the goal distance when it was
    * set, and the escalation stage; hop = jump height now. The window only resets on
    * real progress towards the goal, never on mere shuffling movement (that is how a
@@ -656,6 +661,7 @@ export class MuseBrain {
       this.dead = true; this.deadT = 5; this.speed = 0; this.prey = ''; this.emote = null;
       this.mitra = false; this.pendingAggro = '';   // the dead do not retaliate
       this.missionOwner = ''; this.missionTarget = null;   // nor keep a mission reservation (#313)
+      this.recoveryCar = ''; this.recoveryPhase = 0; this.recoveryP = 0;
       this.rideSeat = null; this.scooterPassenger = false; this.heliSeat = null;   // nor a seat (#317)
       this.endTrip(true); this.mode = 'stop';
       return true;
@@ -664,6 +670,7 @@ export class MuseBrain {
   }
   command(cmd: MuseCommand, me: { x: number; z: number }) {
     if (this.dead || this.missionOwner) return;   // reserved by a mission (#313): not stealable
+    this.recoveryCar = ''; this.recoveryPhase = 0; this.recoveryP = 0;   // told to do something else: the car waits (#339)
     // "fermati" while riding a car/scooter: slam the brakes and stop where she is
     // (skid marks and all), not vanish off the vehicle mid-road
     if (cmd.k === 'stop' && this.tripPhase === 'ride' && (this.vehicle === 'car' || this.vehicle === 'scooter') && this.rideSpeed > 1) {
@@ -749,7 +756,7 @@ export class MuseBrain {
    * or already reserved by another player/mission. */
   get missionEligible(): boolean {
     return !this.dead && !this.vehicle && !this.seated && !this.scooterPassenger && !this.heliSeat
-      && !this.fly && this.alt < 2 && !this.knock.active && !this.missionOwner
+      && !this.fly && this.alt < 2 && !this.knock.active && !this.missionOwner && !this.recoveryCar
       && (this.mode === 'wander' || this.mode === 'stop' || this.mode === 'emote' || this.mode === 'bar');
   }
   /**
@@ -788,6 +795,52 @@ export class MuseBrain {
     // seated at the mission's bar table (mission 2 finale): stand, then stroll
     else if (this.mode === 'bar' && this.bar && this.sitting) { this.barPartner = ''; this.barPhase = 'stand'; this.barT = 0.9; }
     return true;
+  }
+  /**
+   * Take a broken-car job (#339): interrupt an interruptible activity exactly as a
+   * mission does (a bar partner is freed), then walk to the car. Returns the bar
+   * partner left behind, '' for none, null when she is not eligible.
+   */
+  startRecovery(carId: string, dm: number, glass: number): string | null {
+    if (!carId || !this.missionEligible) return null;
+    const partner = this.mode === 'bar' ? this.barPartner : '';
+    this.recoveryCar = carId; this.recoveryPhase = 1; this.recoveryP = 0;
+    this.recoveryDm = dm; this.recoveryGlass = glass;
+    this.emote = null; this.prey = ''; this.pause = 0; this.detour = null;
+    this.blocks = 0; this.blockedT = 0; this.anchorGoal = Infinity; this.anchor.t = 0; this.stuckStage = 0;
+    this.clearPath();
+    if (this.mode === 'bar' && this.bar && (this.sitting || this.barPhase === 'stand')) {
+      this.barPartner = '';
+      if (this.barPhase !== 'stand') { this.barPhase = 'stand'; this.barT = 0.9; }
+    } else {
+      this.bar = null; this.barPhase = null; this.barPartner = '';
+      this.mode = 'stop';
+    }
+    return partner;
+  }
+  /** beside the car, facing it, hammering (the controller times the minute) */
+  hammerAt(x: number, z: number) {
+    this.recoveryPhase = 2; this.mode = 'stop'; this.speed = 0; this.clearPath();
+    this.face(x, z);
+    if (this.emote !== 'hammer') { this.emote = 'hammer'; this.emoteSeq++; }
+    this.emoteT = 5;   // refreshed by the controller; never expires mid-job
+  }
+  /** drive the repaired car home: a caller trip from where it stands to its bay.
+   *  keepParked stays off — the fleet car itself is what parks there, no generic
+   *  copy is left standing in the bay beside it. */
+  driveRecovery(spec: NpcTrip, heading: number) {
+    this.recoveryPhase = 3; this.emote = null;
+    this.startCustomTrip(spec);
+    this.keepParked = false;
+    this.vehicleHeading = heading;
+  }
+  /** job over or abandoned: back to her routine where she stands */
+  clearRecovery() {
+    this.recoveryCar = ''; this.recoveryPhase = 0; this.recoveryP = 0;
+    if (this.emote === 'hammer') this.emote = null;
+    if (!this.dead && (this.mode === 'goto' || this.mode === 'stop' || this.mode === 'emote')) {
+      this.mode = 'wander'; this.pause = 1; this.clearPath();
+    }
   }
   /** her bar partner was taken by a mission: the outing is over for her too — stand if
    * seated, otherwise just stroll again; never left sitting alone at the fixed table */
@@ -860,6 +913,7 @@ export class MuseBrain {
   retaliate(target: string, at?: { x: number; z: number }): boolean {
     if (this.dead || !target) return false;
     this.missionOwner = ''; this.missionTarget = null;   // shot at: the mission lets her go (#313)
+    this.recoveryCar = ''; this.recoveryPhase = 0; this.recoveryP = 0;   // and the broken car too (#339)
     this.emote = null; this.fly = false; this.clearPath(); this.blocks = 0; this.blockedT = 0; this.pause = 0;
     if (this.tripPhase === 'ride' && (this.vehicle === 'car' || this.vehicle === 'scooter') && this.rideSpeed > 1) {
       this.pendingAggro = target; this.emergencyStop = true;   // endTrip starts the hunt once she is off
@@ -1356,7 +1410,7 @@ export class MuseBrain {
       this.alt = this.vehicleAlt; this.rotor = Math.min(1, this.rotor + dt * 0.4);
     }
   }
-  private face(x: number, z: number) { this.heading = Math.atan2(-(x - this.x), -(z - this.z)); }
+  face(x: number, z: number) { this.heading = Math.atan2(-(x - this.x), -(z - this.z)); }
   /** is the straight line to (tx, tz) free of walls? sampled with the collider resolver */
   private lineClear(tx: number, tz: number, collide: (x: number, z: number, px: number, pz: number) => [number, number]): boolean {
     const d = Math.hypot(tx - this.x, tz - this.z), n = Math.max(1, Math.ceil(d / 0.5));
@@ -1430,12 +1484,12 @@ export class MuseBrain {
     if (this.hopT > 0 && this.mode === 'bar' && this.barPhase !== 'go') { this.hopT = 0; this.hop = 0; }
     if (this.hp < 100 && this.sinceHurt > 5) this.hp = Math.min(100, this.hp + 4 * dt);   // regen, as players (combat.ts)
     this.alt += ((this.fly ? 12 : 0) - this.alt) * Math.min(1, dt * 1.5);
-    if (this.emote) { this.emoteT -= dt; if (this.emoteT <= 0) { this.emote = null; if (!this.missionOwner) { this.mode = 'wander'; this.clearPath(); } } }
+    if (this.emote) { this.emoteT -= dt; if (this.emoteT <= 0) { this.emote = null; if (!this.missionOwner && !this.recoveryCar) { this.mode = 'wander'; this.clearPath(); } } }
     // never stay inside a building: checked a few times a second, and after teleports
     if (collide && this.alt < 2 && !this.seated) { this.freeT -= dt; if (this.freeT <= 0) { this.freeT = 0.4; this.unstuck(collide); } }
     // transport: now and then a stroll turns into a ride (scooter/car round the lungomare,
     // boat round the harbour), then parked/moored and back on foot where they started
-    if (this.mode === 'wander' && !this.fly && !this.keepParked) {
+    if (this.mode === 'wander' && !this.fly && !this.keepParked && !this.recoveryCar) {
       this.nextTripIn -= dt;
       if (this.nextTripIn <= 0) {
         const vehicle = (['scooter', 'car', 'boat', 'helicopter'] as NpcVehicle[])[this.trips % 4];
@@ -1488,7 +1542,7 @@ export class MuseBrain {
       }
     }
     // routine: while strolling she sometimes stops, looks around, waves or sits a moment
-    if (this.mode === 'wander' && !this.emote && !this.fly && !this.keepParked) {
+    if (this.mode === 'wander' && !this.emote && !this.fly && !this.keepParked && !this.recoveryCar) {
       this.routineT -= dt;
       if (this.routineT <= 0) {
         this.routineT = 35 + (this.wp % 5) * 12;
@@ -1517,7 +1571,11 @@ export class MuseBrain {
         if (this.tripT <= 0) {
           if (this.tripPhase === 'mount') { if (this.vehicle === 'helicopter') this.rotor = Math.min(1, this.rotor + dt * 0.35); this.tripPhase = 'ride'; this.tripWp = 0; }
           else {   // parked at the board point, or halted mid-road by an emergency stop: step off beside it either way
-            if (Math.hypot(this.vehicleX - trip.board[0], this.vehicleZ - trip.board[1]) < 3) { this.x = trip.board[0] - 2; this.z = trip.board[1]; }
+            if (this.recoveryCar) {   // out of the driver's door, beside the parked car (#339)
+              this.x = this.vehicleX - Math.cos(this.vehicleHeading) * 1.7;
+              this.z = this.vehicleZ + Math.sin(this.vehicleHeading) * 1.7;
+            }
+            else if (Math.hypot(this.vehicleX - trip.board[0], this.vehicleZ - trip.board[1]) < 3) { this.x = trip.board[0] - 2; this.z = trip.board[1]; }
             else { this.x = this.vehicleX - 2; this.z = this.vehicleZ; }
             this.endTrip(); this.pause = 3;
           }

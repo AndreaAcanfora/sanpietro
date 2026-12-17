@@ -194,6 +194,21 @@ export class MuseNpc {
   /** her hips in the model standing (characters.ts), for seating her in/on a vehicle */
   private hips: [number, number, number] = [0, 0.95, 0];
   private gun = pistol();
+  /** her hammer (#339): out only while she is mending a broken car */
+  private hammer = (() => {
+    const g = new THREE.Group(); g.name = 'hammer';
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.02, 0.34, 8),
+      new THREE.MeshStandardMaterial({ color: 0x8a5a33, roughness: 0.8 }));
+    handle.position.y = 0.1;
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.045, 0.045),
+      new THREE.MeshStandardMaterial({ color: 0x565d63, roughness: 0.35, metalness: 0.85 }));
+    head.position.y = 0.28;
+    g.add(handle, head);
+    return g;
+  })();
+  /** the real fleet car she is driving home (#339, set by main.ts): drawn by the
+   * fleet, not by her generic ride; her seat and hands follow its spec */
+  recoveryModel?: VehicleModel;
   /** her mitra (aggro.ts): the submachine gun, out only while retaliating on a shooter */
   private smg = new Smg();
   private wasMitra = false;
@@ -229,9 +244,11 @@ export class MuseNpc {
       if (hand && t.grip) {
         this.gun.matrixAutoUpdate = false; this.gun.matrix.copy(t.grip); hand.add(this.gun);
         this.smg.group.matrixAutoUpdate = false; this.smg.group.matrix.copy(t.grip); hand.add(this.smg.group);
+        this.hammer.matrixAutoUpdate = false; this.hammer.matrix.copy(t.grip); hand.add(this.hammer);
       }
       this.gun.visible = false;
       this.smg.group.visible = false;
+      this.hammer.visible = false;
     }).catch((e) => console.warn('npc', persona.id, e));
     this.place();
   }
@@ -272,7 +289,7 @@ export class MuseNpc {
   /** a shot at her car while she drives it: glass breaks, the body bends and loses health */
   shootCar(o: readonly number[], d: readonly number[], maxT: number): (CarShot & { breakIt(remote?: boolean, weapon?: string): void }) | null {
     const b = this.brain, m = this.rides.get('car')?.model;
-    if (!b.vehicle || b.vehicle !== 'car' || !m) return null;
+    if (!b.vehicle || b.vehicle !== 'car' || !m || b.recoveryCar) return null;
     const hit = carShot(m.spec, { x: b.vehicleX, y: this.groundAt(b.vehicleX, b.vehicleZ), z: b.vehicleZ, yaw: b.vehicleHeading }, o, d, maxT, m.glassMask);
     if (!hit) return null;
     const pane = hit.pane, local = hit.local;
@@ -379,13 +396,16 @@ export class MuseNpc {
       const seat: [number, number, number] = !b.seated ? [0, 0, 0]
         : b.vehicle === 'boat' ? [0.75, 0.35, 0.55]
         : b.vehicle === 'helicopter' ? heliSeatRoot(0, this.hips)
-        : npcSeatRoot(b.vehicle as 'car' | 'scooter', this.rides.get(b.vehicle!)?.model?.spec, this.hips);
+        : npcSeatRoot(b.vehicle as 'car' | 'scooter', (b.recoveryCar ? this.recoveryModel?.spec : undefined) ?? this.rides.get(b.vehicle!)?.model?.spec, this.hips);
       const fx = -Math.sin(b.heading), fz = -Math.cos(b.heading), rx = Math.cos(b.heading), rz = -Math.sin(b.heading);
       this.model.position.set(rx * seat[0] - fx * seat[2], seat[1], rz * seat[0] - fz * seat[2]);
       }
     }
     for (const [kind, r] of this.rides) r.root.visible = b.vehicle === kind;
-    if (b.vehicle) {
+    // driving a recovered car home (#339): the fleet draws the real car, so her
+    // generic utilitaria must not appear inside it
+    if (b.recoveryCar && b.vehicle === 'car') { const r = this.rides.get('car'); if (r) r.root.visible = false; }
+    if (b.vehicle && !(b.recoveryCar && b.vehicle === 'car')) {
       const r = this.ride(b.vehicle);
       r.root.visible = true;
       const { dx, dz, yaw } = npcRidePose(b);
@@ -442,7 +462,7 @@ export class MuseNpc {
     // crashes (#324): a hard hit bends her car where it struck, smoke and fire
     // included (damage.ts), exactly as a player's crash; parking taps do nothing
     for (const impact of this.brain.impacts.splice(0)) {
-      const ride = this.brain.vehicle === 'car' || this.brain.vehicle === 'scooter'
+      const ride = !this.brain.recoveryCar && (this.brain.vehicle === 'car' || this.brain.vehicle === 'scooter')
         ? this.rides.get(this.brain.vehicle)?.model : undefined;
       ride?.hurt(impact.zone, crashDamage(impact.speed));
       this.onImpact?.(impact);
@@ -484,15 +504,18 @@ export class MuseNpc {
       this.wasMitra = mitra;
       this.gun.visible = this.armed && !mitra;
       this.smg.group.visible = mitra;
+      this.hammer.visible = this.brain.emote === 'hammer' && !this.brain.dead;
       this.smg.update(dt);
       Object.assign(this.anim.combat, { gun: this.armed, aim: this.armed ? 1 : 0, pitch: this.recoilT > 0 ? (mitra ? 0.06 : 0.12) : 0, dead: this.brain.dead });
       this.anim.knock = this.brain.dead ? 0 : this.brain.knock.pose;
       this.anim.car = this.brain.rideSeat ? { clip: this.brain.rideSeat.clip, t: this.brain.speed > 0.5 ? 1 : 0.15 } : this.brain.scooterPassenger ? { clip: 'scooter_passenger', t: 0 } : (this.brain.mode === 'passenger' && (this.brain.heliSeat || this.brain.speed < 0.5)) ? { clip: 'car_sit', t: 0.15 } : this.brain.seated && this.brain.vehicle !== 'boat'
         ? { clip: this.brain.vehicle === 'scooter' ? 'scooter_ride' : 'car_sit', t: this.brain.speed > 0.5 ? 1 : 0.15 } : null;
       // hands on the steering wheel / handlebar grips, as the players' (players.ts)
-      const rideModel = this.brain.seated && this.brain.vehicle !== 'boat' && this.brain.vehicle !== 'helicopter' ? this.rides.get(this.brain.vehicle!)?.model : undefined;
+      const rideModel = this.brain.seated && this.brain.vehicle !== 'boat' && this.brain.vehicle !== 'helicopter'
+        ? (this.brain.recoveryCar ? this.recoveryModel : this.rides.get(this.brain.vehicle!)?.model) : undefined;
       if (rideModel) {
         this.root.updateMatrixWorld(true);   // the ride hangs under her root: hands need world places
+        rideModel.root.updateWorldMatrix(true, false);
         const wheel = this.brain.vehicleSteer * 2.4;
         this.anim.hands = { left: rideModel.hold('wheel', 'l', wheel), right: rideModel.hold('wheel', 'r', wheel), wl: 1, wr: 1 };
         this.anim.grip = { l: 1, r: 1 };

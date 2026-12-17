@@ -7,6 +7,7 @@ import type { LeftCar, Side } from './steal';
 import { fetchJSON, worldUrl } from '../world';
 import { carShot, PANE_BIT, type CarShot } from './glass';
 import { cleanDamage, encodeDamage, mergeDamage, shotDamage, zoneAt, FRESH_DAMAGE_CODE } from './damage';
+import { carsOverlap, isBrokenDamage, type BrokenCar } from './recovery';
 
 /** a parked car (world/cars/parked.json: pipeline/survey_parking.py and the photographed ones) */
 export interface Parked { id: string; kind: string; colour: string; x: number; y: number; z: number; yaw: number }
@@ -44,6 +45,13 @@ export class Fleet {
   private inst = new Map<string, Record<'near' | 'far', Record<Part, THREE.InstancedMesh>>>();
   /** taken: drawn by whoever drives it */
   private taken = new Set<string>();
+  /** where each car was parked originally (#339): never mutated, however far it travels */
+  private home = new Map<string, Parked>();
+  /** a car away from home (or damaged at home): its state even when drawn instanced again,
+   *  so its place and damage survive the loose-model cap */
+  private state = new Map<string, Moved>();
+  /** a car a companion is driving home (#339): nobody else gets in */
+  private reserved = new Set<string>();
   /** left somewhere: a full model */
   private loose = new Map<string, { model: VehicleModel; moved: Moved; at: number }>();
   private lastX = Infinity; private lastZ = Infinity; private lastY = 0; private dirty = true; private t = 0;
@@ -69,7 +77,7 @@ export class Fleet {
     // went straight across the lungomare, hit the wall and ended in the water, every
     // time. Park them along the lungomare instead, facing north up the road.
     for (const c of this.cars) if (c.id.startsWith('napoleone')) c.yaw = 0.12;
-    for (const c of this.cars) this.byId.set(c.id, c);
+    for (const c of this.cars) { this.byId.set(c.id, c); this.home.set(c.id, { ...c }); }
     const load = async (k: string) => {
       try { const c = await carClass(k); this.cls.set(k, c); if (!this.inst.has(k)) this.build(k, c); } catch (e) { console.warn('car class', k, e); }
     };
@@ -157,6 +165,7 @@ export class Fleet {
           l.model.hurt(zoneAt(local, cls.spec), shotDamage(zoneAt(local, cls.spec), weapon));
           l.moved.dm = l.model.damageCode;
         }
+        this.state.set(c.id, { ...l.moved });
         if (!remote) this.onShotGlass?.({ id: c.id, x: +l.moved.x.toFixed(2), y: +l.moved.y.toFixed(2),
           z: +l.moved.z.toFixed(2), yaw: +l.moved.yaw.toFixed(4), g: l.model.glassMask, s: 1,
           ...(l.model.damageCode ? { dm: l.model.damageCode } : {}) });
@@ -184,9 +193,18 @@ export class Fleet {
     const local: [number, number, number] = [dx * co - dz * sn, cls.spec.H * 0.45, dx * sn + dz * co];
     l.model.hurt(zoneAt(local, cls.spec), amount);
     l.moved.dm = l.model.damageCode;
+    this.state.set(best.id, { ...l.moved });
     this.onShotGlass?.({ id: best.id, x: +l.moved.x.toFixed(2), y: +l.moved.y.toFixed(2), z: +l.moved.z.toFixed(2),
       yaw: +l.moved.yaw.toFixed(4), g: l.model.glassMask, s: 1, ...(l.model.damageCode ? { dm: l.model.damageCode } : {}) });
     return true;
+  }
+  /** bend one named car (a companion crashed the car she is driving home, #339) */
+  hurtCar(id: string, zone: Parameters<VehicleModel['hurt']>[0], amount: number) {
+    if (!this.ensureLoose(id)) return;
+    const l = this.loose.get(id)!;
+    l.model.hurt(zone, amount);
+    l.moved.dm = l.model.damageCode;
+    this.state.set(id, { ...l.moved });
   }
   /** draw a left car's explosion (the server told us it went up) */
   burstVisual(id: string) { this.loose.get(id)?.model.burstVisual(); }
@@ -194,8 +212,84 @@ export class Fleet {
   where(id: string): Moved | undefined {
     const l = this.loose.get(id);
     if (l) return l.moved;
+    const st = this.state.get(id);
+    if (st) return { ...st };
     const p = this.byId.get(id);
     return p && { x: p.x, y: p.y, z: p.z, yaw: p.yaw, broken: false, hot: false };
+  }
+  /** the original parking place (#339), undefined for a car parked nowhere (race cars) */
+  homeOf(id: string): Parked | undefined { return this.home.get(id); }
+  isTaken(id: string) { return this.taken.has(id); }
+  isReserved(id: string) { return this.reserved.has(id); }
+  reserve(id: string, on: boolean) { if (on) this.reserved.add(id); else this.reserved.delete(id); }
+  /** broken abandoned cars (#339): not taken, not a race car, not a two-wheeler */
+  brokenCars(): BrokenCar[] {
+    const out: BrokenCar[] = [];
+    for (const c of this.cars) {
+      if (this.taken.has(c.id) || this.nowhere.has(c.id) || !this.home.has(c.id)) continue;
+      if (this.cls.get(c.kind)?.spec.bike) continue;
+      const at = this.where(c.id);
+      if (at && isBrokenDamage(at.dm))
+        out.push({ id: c.id, x: at.x, z: at.z, dm: at.dm, glass: at.glass ?? (at.broken ? 1 : 0) });
+    }
+    return out;
+  }
+  /** the full model of a loose car, if it is drawn in full */
+  modelOf(id: string) { return this.loose.get(id)?.model; }
+  /** make sure a car is drawn in full (the recovery moves/repairs the real model) */
+  ensureLoose(id: string): boolean {
+    if (this.loose.has(id)) return true;
+    const at = this.where(id);
+    if (!at || this.taken.has(id)) return false;
+    this.leave(id, { ...at });
+    return this.loose.has(id);
+  }
+  /** move a loose car (a companion driving it home, #339): model, collider and state follow */
+  moveLoose(id: string, at: { x: number; y: number; z: number; yaw: number }, look?: Parameters<VehicleModel['look']>[0]) {
+    if (!this.ensureLoose(id)) return;
+    const l = this.loose.get(id)!;
+    Object.assign(l.moved, at);
+    this.placeLoose(l.model, l.moved);
+    if (look) l.model.look(look);
+    this.collide(id, l.moved);
+    this.state.set(id, { ...l.moved });
+  }
+  /** set a loose car's damage and glass exactly (the hammering repair, #339: damage goes
+   *  down here, which leave()'s merge would refuse) */
+  setRepair(id: string, dm: number | undefined, glass: number) {
+    if (!this.ensureLoose(id)) return;
+    const l = this.loose.get(id)!;
+    if (dm === undefined) l.model.repair(); else l.model.setDamage(dm);
+    l.model.smashed = glass;
+    l.moved.dm = dm; l.moved.glass = glass; l.moved.broken = !!(glass & 3);
+    this.state.set(id, { ...l.moved });
+  }
+  /** back new to the original parking place (#339): instanced again, damage and glass gone */
+  restoreHome(id: string) {
+    const home = this.home.get(id);
+    if (!home) return;
+    const l = this.loose.get(id);
+    if (l) { this.loose.delete(id); l.model.dispose(); }
+    this.state.delete(id); this.reserved.delete(id); this.taken.delete(id);
+    const p = this.byId.get(id);
+    if (p) Object.assign(p, { x: home.x, y: home.y, z: home.z, yaw: home.yaw });
+    this.collide(id, home);
+    this.dirty = true;
+  }
+  /** is another car standing in this car's home bay? */
+  homeOccupied(id: string): boolean {
+    const home = this.home.get(id);
+    if (!home) return false;
+    const hs = this.cls.get(home.kind)?.spec;
+    const a = { x: home.x, z: home.z, yaw: home.yaw, W: hs?.W ?? 1.8, L: hs?.L ?? 4.2 };
+    for (const c of this.cars) {
+      if (c.id === id || this.taken.has(c.id)) continue;
+      const at = this.where(c.id);
+      if (!at || Math.hypot(at.x - home.x, at.z - home.z) > 8) continue;
+      const s = this.cls.get(c.kind)?.spec;
+      if (carsOverlap(a, { x: at.x, z: at.z, yaw: at.yaw, W: s?.W ?? 1.8, L: s?.L ?? 4.2 })) return true;
+    }
+    return false;
   }
 
   /** the car to steal or get into: the nearest with a front door (where one stands to open it: the driver's on the
@@ -204,7 +298,7 @@ export class Fleet {
   nearest(x: number, z: number, r: number, ok?: (car: Parked, at: Moved, side: Side) => boolean): { car: Parked; at: Moved; side: Side } | undefined {
     let best: { car: Parked; at: Moved; side: Side } | undefined, bd = r;
     for (const c of this.cars) {
-      if (this.taken.has(c.id)) continue;
+      if (this.taken.has(c.id) || this.reserved.has(c.id)) continue;
       const at = this.where(c.id)!;
       if (cleanDamage(at.dm)?.stage === 2) continue;    // a burnt wreck cannot be driven
       if (Math.abs(at.x - x) > r + 4 || Math.abs(at.z - z) > r + 4) continue;
@@ -222,6 +316,7 @@ export class Fleet {
   /** a car is taken (by us or another player): not drawn here, no obstacle; its full model if it was loose */
   take(id: string): VehicleModel | undefined {
     this.taken.add(id);
+    this.state.delete(id); this.reserved.delete(id);
     this.colliders.remove(`car:${id}`);
     const l = this.loose.get(id);
     this.loose.delete(id);
@@ -235,6 +330,15 @@ export class Fleet {
     const c = this.byId.get(id);
     this.taken.delete(id);
     if (!c) { model?.dispose(); return; }
+    // a fresh car put back exactly in its own bay (#339, and any reset that lands there):
+    // it is simply a parked car again, instanced, not a loose model standing at home
+    const home = this.home.get(id);
+    if (m.dm === FRESH_DAMAGE_CODE && home && !this.nowhere.has(id) &&
+        Math.hypot(m.x - home.x, m.z - home.z) < 0.6) {
+      model?.dispose();
+      this.restoreHome(id);
+      return;
+    }
     const old = this.loose.get(id);
     if (old && model && old.model !== model) old.model.dispose();
     const cls = this.cls.get(c.kind);
@@ -249,17 +353,19 @@ export class Fleet {
     this.placeLoose(mdl, m);
     this.group.add(mdl.root);
     this.loose.set(id, { model: mdl, moved: { ...m }, at: performance.now() });
+    this.state.set(id, { ...m });
     this.collide(id, m, c.kind);
     // too many full models about: the oldest goes back to the instanced ones, where it was left
     if (this.loose.size > Fleet.LOOSE) {
       // (not a car parked nowhere, such as Paolino's race cars: it has no instanced copy to go back to)
-      const [oid, o] = [...this.loose].filter(([i]) => !this.nowhere.has(i) && this.inst.has(this.byId.get(i)?.kind ?? ''))
+      const [oid, o] = [...this.loose].filter(([i]) => !this.nowhere.has(i) && !this.reserved.has(i) && this.inst.has(this.byId.get(i)?.kind ?? ''))
         .sort((a, b) => (((a[1].model.glassMask || a[1].moved.dm) ? 1 : 0) - ((b[1].model.glassMask || b[1].moved.dm) ? 1 : 0)) || a[1].at - b[1].at)[0] ?? [];
       if (!oid || !o) { this.dirty = true; return; }
       this.loose.delete(oid);
       o.model.dispose();
-      const p = this.byId.get(oid)!;
-      Object.assign(p, { x: o.moved.x, y: o.moved.y, z: o.moved.z, yaw: o.moved.yaw });
+      // its place and damage stay in `state` (the parked record keeps the home bay, #339)
+      this.state.set(oid, { ...o.moved });
+      this.collide(oid, o.moved);
     }
     this.dirty = true;
   }
@@ -283,8 +389,12 @@ export class Fleet {
       if (keep.has(id) || this.taken.has(id)) continue;
       this.loose.delete(id);
       l.model.dispose();
-      const p = this.byId.get(id);
-      if (p) this.collide(id, p);
+    }
+    for (const id of [...this.state.keys()]) {
+      if (keep.has(id) || this.taken.has(id)) continue;
+      this.state.delete(id);
+      const home = this.home.get(id), p = this.byId.get(id);
+      if (home && p) { Object.assign(p, { x: home.x, y: home.y, z: home.z, yaw: home.yaw }); this.collide(id, home); }
     }
     this.dirty = true;
     this.placeLeft(list);
@@ -302,8 +412,8 @@ export class Fleet {
   /** a taken car given back where it was (another player left the game in it) */
   release(id: string) {
     if (!this.taken.delete(id)) return;
-    const c = this.byId.get(id);
-    if (c) this.collide(id, c);
+    const at = this.where(id);
+    if (at) this.collide(id, at);
     this.dirty = true;
   }
 
@@ -370,6 +480,7 @@ export class Fleet {
     for (const [id, l] of this.loose) {
       if (l.model.tickDamage(dt) === 'explode') {
         l.moved.dm = l.model.damageCode;
+        this.state.set(id, { ...l.moved });
         this.onExplode?.(id, { x: l.moved.x, y: l.moved.y, z: l.moved.z });
       }
     }
@@ -385,15 +496,16 @@ export class Fleet {
       if (this.taken.has(c.id) || this.loose.has(c.id) || this.nowhere.has(c.id)) continue;
       const set = this.inst.get(c.kind), n = counts.get(c.kind);
       if (!set || !n) continue;
-      const d = Math.hypot(c.x - x, c.z - z, y === undefined ? 0 : y - c.y);
+      const at = this.state.get(c.id) ?? c;
+      const d = Math.hypot(at.x - x, at.z - z, y === undefined ? 0 : y - at.y);
       if (d > this.far) continue;
       const lod = d < this.near ? 'near' : 'far';
       const s = this.cls.get(c.kind)!.spec;
       let pitch = 0, roll = 0;
-      if (lod === 'near') [pitch, roll] = this.slopeAt(c.x, c.z, c.yaw, s.wheelbase, s.track, s.L / 2 - s.front_overhang, c.y);
+      if (lod === 'near') [pitch, roll] = this.slopeAt(at.x, at.z, at.yaw, s.wheelbase, s.track, s.L / 2 - s.front_overhang, at.y);
       // a two-wheeler leans to its left on the side stand (the model is built upright with the stand down)
       if (s.bike) roll = -(s.lean ?? 0);
-      m4.compose(p.set(c.x, c.y, c.z), q.setFromEuler(e.set(pitch, c.yaw, -roll, 'YXZ')), one);
+      m4.compose(p.set(at.x, at.y, at.z), q.setFromEuler(e.set(pitch, at.yaw, -roll, 'YXZ')), one);
       const i = n[lod]++;
       for (const part of PARTS) set[lod][part].setMatrixAt(i, m4);
       set[lod].paint.setColorAt(i, col.set(c.colour));

@@ -383,6 +383,21 @@ export function extraClips(model: THREE.Object3D): THREE.AnimationClip[] {
     // over the chest; pressing is the reverse, arm extension only
     return lie(-92 + 132 * d, 30 + 8 * d, -10 - 78 * d);
   }), 2.0));
+  // hammer (#339): mending a broken car — right arm raised overhead then struck down
+  // at the bodywork, trunk bending into the blow, left hand braced on the car; one
+  // strike a cycle, the sound in main.ts lands with the down-swing
+  clips.push(buildClip(rest, 'emote_hammer', cycle(0.9, 12, (u) => {
+    const strike = Math.pow(Math.max(0, Math.sin(u * Math.PI * 2 - 0.6)), 1.5);   // 0 raised, 1 struck
+    return {
+      Spine01: [['x', 6 + 14 * strike]], Spine02: [['x', 8 + 16 * strike]],
+      neck: [['x', -4 - 8 * strike]], Head: [['x', -2 - 6 * strike]],
+      ...arms(-52, -128 + 78 * strike, 16, 10),
+      LeftForeArm: [['x', -18]], RightForeArm: [['x', -72 + 58 * strike]],
+      LeftHand: [['x', 10]], RightHand: [['x', -24 + 30 * strike]],
+      LeftUpLeg: [['x', -6], ['z', 5]], RightUpLeg: [['x', 4], ['z', -5]],
+      LeftLeg: [['x', 10]], RightLeg: [['x', 8]],
+    };
+  }, (u) => [0, -0.03 * Math.max(0, Math.sin(u * Math.PI * 2 - 0.6)), 0]), 0.9));
   clips.push(...carClips(rest, A), ...bikeClips(rest, A), ...supClips(rest, A));
   return clips;
 }
@@ -770,7 +785,7 @@ const MAX_CYCLES = 4.5;
 /** lift of the body when it lies flat in the water (m), so the back is at the surface */
 export const SWIM_LIFT = 0.38;
 /** emotes a player can strike (setEmote): wave and point play once, sit and sitGround hold, dance loops */
-export const EMOTES = { wave: 1, point: 2, sit: 3, dance: 4, sitGround: 5, pedal: 6, squat: 7, unrack: 8, hang: 9, pullup: 10, bench: 11, benchHold: 12 } as const;
+export const EMOTES = { wave: 1, point: 2, sit: 3, dance: 4, sitGround: 5, pedal: 6, squat: 7, unrack: 8, hang: 9, pullup: 10, bench: 11, benchHold: 12, hammer: 13 } as const;
 export type EmoteId = typeof EMOTES[keyof typeof EMOTES];
 /** how long the one-shot emotes last (s); the holds and the loop are absent, they run until cleared */
 export const EMOTE_DURATIONS: Partial<Record<EmoteId, number>> = { 1: 2.0, 2: 1.9 };
@@ -779,7 +794,7 @@ const EMOTE_CLIPS: Record<EmoteId, string> = {
   [EMOTES.dance]: 'emote_dance', [EMOTES.sitGround]: 'emote_sit_ground',
   [EMOTES.pedal]: 'emote_pedal', [EMOTES.squat]: 'emote_squat', [EMOTES.unrack]: 'emote_unrack',
   [EMOTES.hang]: 'emote_hang', [EMOTES.pullup]: 'emote_pullup',
-  [EMOTES.bench]: 'emote_bench', [EMOTES.benchHold]: 'emote_bench_hold',
+  [EMOTES.bench]: 'emote_bench', [EMOTES.benchHold]: 'emote_bench_hold', [EMOTES.hammer]: 'emote_hammer',
 };
 const ONCE = new Set(['land', 'die', 'emote_wave', 'emote_point', 'emote_sit', 'emote_sit_ground', 'emote_unrack', 'emote_hang', 'emote_bench_hold']);
 /** where a hand goes on a car's control (world): the wrist; or, holding a bar (the steering wheel's rim), the bar's
