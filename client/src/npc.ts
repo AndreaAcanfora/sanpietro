@@ -46,8 +46,8 @@ export const NPCS: NpcDef[] = [PAOLINO];
 /** where an NPC stands in the world, and the heading they face (the players' heading: forward is
  * (-sin h, -cos h), character.ts) */
 export function npcSpot(def: NpcDef, ferry: Ferry): { x: number; y: number; z: number; heading: number } {
-  const [x, z] = ferry.toWorld(def.shipX, def.shipZ);
-  const [lx, lz] = ferry.toWorld(def.lookX, def.lookZ);
+  const [x, z] = ferry.homeWorld(def.shipX, def.shipZ);
+  const [lx, lz] = ferry.homeWorld(def.lookX, def.lookZ);
   return { x, y: QUAY_TOP, z, heading: Math.atan2(-(lx - x), -(lz - z)) };
 }
 

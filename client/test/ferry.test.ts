@@ -20,8 +20,10 @@ function world(at = { x: 0, z: 0, yaw: 0 }) {
   const ferry = new Ferry(false, at);
   const decks = new Decks();
   decks.set('ferry', ferry.floors);
+  decks.set('ferry-base', ferry.baseFloors);
   const colliders = new Colliders();
   colliders.set('ferry', [...ferry.walls, ...ferry.circles]);
+  colliders.set('ferry-base', ferry.baseWalls);
   const quayFrom = HL + BOW_OFF;                  // the quay's edge, BOW_OFF beyond the bow
   const heightAt = (x: number, z: number) => {
     const [, sz] = ferry.toShip(x, z);

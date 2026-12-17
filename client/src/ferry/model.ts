@@ -147,7 +147,7 @@ function lettering(key: string): THREE.Texture | null {
 /** inside materials do not cast shadows (the sun never reaches them): fewer objects in the shadow pass */
 const OUTSIDE = new Set(['antifoul', 'hullBlue', 'funnelBlue', 'white', 'rail', 'ramp', 'radar', 'liferaft', 'orange', 'black', 'chrome', 'iron', 'ironDark', 'ironRail', 'yellow']);
 
-export function shipMesh(ship: Ship): THREE.Group {
+export function shipMesh(ship: Ship): { ship: THREE.Group; ramp: THREE.Group; base: THREE.Group } {
   const mats = materials();
   const group = ship.geom!.build(mats, (k) => ({ cast: OUTSIDE.has(k), receive: true }));
   // one picture per kind of decal, shared by its copies (the name on both sides, the logo on both funnel faces):
@@ -169,5 +169,9 @@ export function shipMesh(ship: Ship): THREE.Group {
     mesh.receiveShadow = true;
     group.add(mesh);
   }
-  return group;
+  const ramp = ship.rampGeom!.build(mats, (k) => ({ cast: OUTSIDE.has(k), receive: true }));
+  ramp.name = 'ferry-ramp';
+  const base = ship.baseGeom!.build(mats, (k) => ({ cast: OUTSIDE.has(k), receive: true }));
+  base.name = 'ferry-base';
+  return { ship: group, ramp, base };
 }

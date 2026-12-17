@@ -46,6 +46,12 @@ export interface Ship {
   circles: Circle[];
   decals: Decal[];
   geom?: Geom;
+  /** the bow ramp on its own, in hinge coordinates (0, CD, HL is the origin): it raises and lowers (#363) */
+  rampGeom?: Geom;
+  /** the iron base on its own, in the ship's frame at the south berth: it stays on the quay when she sails */
+  baseGeom?: Geom;
+  baseFloors: Surface[];
+  baseWalls: Segment[];
   /** outline of the hull at the waterline (for the berth and the boats kept away) */
   outline: Pt[];
   /** named places on board (local x, y = floor, z), for tests and the start position */
@@ -62,6 +68,9 @@ const inner = (z: number) => hw(z) - 0.25;
 
 export function buildShip(visual = true, rampTipY = 1.3, quayEdgeZ = HL + 4.6): Ship {
   const g = visual ? new Geom() : undefined;
+  const rg = visual ? new Geom() : undefined;   // bow ramp, hinge frame
+  const bg = visual ? new Geom() : undefined;   // iron base, stays ashore
+  const baseFloors: Surface[] = [], baseWalls: Segment[] = [];
   const floors: Surface[] = [], walls: Segment[] = [], circles: Circle[] = [], decals: Decal[] = [];
   const spots: Record<string, V3> = {};
 
@@ -114,7 +123,7 @@ export function buildShip(visual = true, rampTipY = 1.3, quayEdgeZ = HL + 4.6): 
   };
 
   /** a railing along a polyline at floor y: posts, top rail, two lower rails; walkers stop at it */
-  const railing = (pts: Pt[], y: number, mat = 'rail', h = 1.05, collide = true) => {
+  const railing = (pts: Pt[], y: number, mat = 'rail', h = 1.05, collide = true, into: Geom | undefined = g) => { const g = into;
     for (let i = 1; i < pts.length; i++) {
       const [ax, az] = pts[i - 1], [bx, bz] = pts[i];
       if (g) {
@@ -231,39 +240,38 @@ export function buildShip(visual = true, rampTipY = 1.3, quayEdgeZ = HL + 4.6): 
     g?.box('black', s * (hw(33) + 0.0), s * (hw(33) + 0.02), 3.95, 4.45, 35.4, 35.9);
   });
   floor(rect(-RAMP.half, RAMP.half, HL - 0.31, HL + 0.01), CD);
-  ramp(-RAMP.half, RAMP.half, HL, HL + RAMP.len, CD, rampTipY + 0.06);
-  if (g) {
-    const yA = CD, yB = rampTipY + 0.06, zA = HL, zB = HL + RAMP.len;
-    g.quadFacing('ramp', [-RAMP.half, yA, zA], [RAMP.half, yA, zA], [RAMP.half, yB, zB], [-RAMP.half, yB, zB], [0, 1, 0]);
-    g.quadFacing('ramp', [-RAMP.half, yA - 0.3, zA], [RAMP.half, yA - 0.3, zA], [RAMP.half, yB - 0.25, zB], [-RAMP.half, yB - 0.25, zB], [0, -1, 0]);
-    both((s) => g.quadFacing('ramp', [s * RAMP.half, yA - 0.3, zA], [s * RAMP.half, yB - 0.25, zB], [s * RAMP.half, yB + 0.2, zB], [s * RAMP.half, yA + 0.2, zA], [s, 0, 0]));
-    g.quadFacing('ramp', [-RAMP.half, yB - 0.25, zB], [RAMP.half, yB - 0.25, zB], [RAMP.half, yB, zB], [-RAMP.half, yB, zB], [0, 0, 1]);
+  // the ramp's walkable surface is made by Ferry at its current angle (index.ts); here only what is drawn,
+  // in hinge coordinates so the whole ramp can pitch about (0, CD, HL)
+  if (g && rg) {
+    const yA = 0, yB = 0, zA = 0, zB = RAMP.len;   // flat in hinge frame; Ferry pitches it (down angle rests the tip on the quay)
+    rg.quadFacing('ramp', [-RAMP.half, yA, zA], [RAMP.half, yA, zA], [RAMP.half, yB, zB], [-RAMP.half, yB, zB], [0, 1, 0]);
+    rg.quadFacing('ramp', [-RAMP.half, yA - 0.3, zA], [RAMP.half, yA - 0.3, zA], [RAMP.half, yB - 0.25, zB], [-RAMP.half, yB - 0.25, zB], [0, -1, 0]);
+    both((s) => rg.quadFacing('ramp', [s * RAMP.half, yA - 0.3, zA], [s * RAMP.half, yB - 0.25, zB], [s * RAMP.half, yB + 0.2, zB], [s * RAMP.half, yA + 0.2, zA], [s, 0, 0]));
+    rg.quadFacing('ramp', [-RAMP.half, yB - 0.25, zB], [RAMP.half, yB - 0.25, zB], [RAMP.half, yB, zB], [-RAMP.half, yB, zB], [0, 0, 1]);
     for (let k = 1; k < 16; k++) {      // anti-skid bars
       const t = k / 16, y = yA + (yB - yA) * t, z = zA + (zB - zA) * t;
-      g.box('rampBar', -RAMP.half + 0.2, RAMP.half - 0.2, y, y + 0.025, z - 0.03, z + 0.03);
+      rg.box('rampBar', -RAMP.half + 0.2, RAMP.half - 0.2, y, y + 0.025, z - 0.03, z + 0.03);
     }
-    g.quadFacing('rampStripe', [-0.45, yA + 0.004, zA], [0.45, yA + 0.004, zA], [0.45, yB + 0.004, zB], [-0.45, yB + 0.004, zB], [0, 1, 0]);
+    rg.quadFacing('rampStripe', [-0.45, yA + 0.004, zA], [0.45, yA + 0.004, zA], [0.45, yB + 0.004, zB], [-0.45, yB + 0.004, zB], [0, 1, 0]);
     both((s) => {   // curbs
-      g.box('ramp', s * (RAMP.half - 0.12), s * RAMP.half, yA, yA + 0.2, zA, zA + 0.05);
+      rg.box('ramp', s * (RAMP.half - 0.12), s * RAMP.half, yA, yA + 0.2, zA, zA + 0.05);
       const cs = (k: number): V3 => [s * (RAMP.half - 0.06), yA + (yB - yA) * k + 0.1, zA + (zB - zA) * k];
-      g.tube('ramp', cs(0), cs(1), 0.09, 4);
+      rg.tube('ramp', cs(0), cs(1), 0.09, 4);
       // hydraulic posts and rams
       g.box('white', s * (RAMP.half + 0.25), s * (RAMP.half + 0.95), CD, 7.4, HL - 0.8, HL - 0.05);
       g.box('hullBlue', s * (RAMP.half + 0.2), s * (RAMP.half + 1.0), 7.4, 7.6, HL - 0.85, HL);
-      g.tube('chrome', [s * (RAMP.half + 0.5), 6.9, HL - 0.1], [s * (RAMP.half + 0.1), yA + (yB - yA) * 0.55 + 0.25, zA + (zB - zA) * 0.55], 0.09, 8);
+      g.tube('chrome', [s * (RAMP.half + 0.5), 6.9, HL - 0.1], [s * (RAMP.half + 0.1), CD + (rampTipY + 0.06 - CD) * 0.55 + 0.25, HL + RAMP.len * 0.55], 0.09, 8);
       g.box('yellow', s * (RAMP.half + 0.25), s * (RAMP.half + 0.95), 7.6, 7.75, HL - 0.6, HL - 0.25);
     });
   }
-  both((s) => {
-    seg(s * (RAMP.half - 0.06), HL, s * (RAMP.half - 0.06), HL + RAMP.len, -5, rampTipY + 0.35);
-    seg(s * (RAMP.half + 0.25), HL - 0.8, s * (RAMP.half + 0.95), HL - 0.8, undefined, 7.4);
-  });
+  both((s) => seg(s * (RAMP.half + 0.25), HL - 0.8, s * (RAMP.half + 0.95), HL - 0.8, undefined, 7.4));
 
   // the iron base in front of the ramp (#340): a steel plate on a frame of beams and legs, straddling the quay's
   // edge, that the ramp's tip rests on; walkers and cars cross quay -> base -> ramp without a step worth the name
   const baseZ0 = quayEdgeZ - BASE.back, baseZ1 = quayEdgeZ + BASE.front, baseTop = rampTipY + BASE.lift;
+  const floorsBeforeBase = floors.length, wallsBeforeBase = walls.length;
   floor(rect(-BASE.half, BASE.half, baseZ0, baseZ1), baseTop);
-  if (g) {
+  if (bg) { const g = bg;
     g.box('iron', -BASE.half, BASE.half, baseTop - 0.14, baseTop, baseZ0, baseZ1);            // the plate
     for (const x of [-BASE.half + 0.3, -1.55, 1.55, BASE.half - 0.3])                        // longitudinal beams
       g.box('ironDark', x - 0.13, x + 0.13, baseTop - 0.58, baseTop - 0.14, baseZ0 + 0.1, baseZ1 - 0.1);
@@ -280,7 +288,9 @@ export function buildShip(visual = true, rampTipY = 1.3, quayEdgeZ = HL + 4.6): 
     for (let z = baseZ0 + 0.4; z < baseZ1 - 0.2; z += 0.55)                                  // anti-skid bars, like the ramp's
       g.box('ironDark', -RAMP.half + 0.2, RAMP.half - 0.2, baseTop, baseTop + 0.025, z - 0.03, z + 0.03);
   }
-  both((s) => railing([[s * (BASE.half - 0.08), baseZ0 + 0.05], [s * (BASE.half - 0.08), baseZ1 - 0.05]], baseTop, 'ironRail'));
+  both((s) => railing([[s * (BASE.half - 0.08), baseZ0 + 0.05], [s * (BASE.half - 0.08), baseZ1 - 0.05]], baseTop, 'ironRail', 1.05, true, bg));
+  baseFloors.push(...floors.splice(floorsBeforeBase));
+  baseWalls.push(...walls.splice(wallsBeforeBase));
 
   // stern: the ramp raised, closing the car deck; a deckhouse and bollards
   solid('ramp', -RAMP.half, RAMP.half, CD, CD + 6.0, -HL - 0.45, -HL + 0.05, '', undefined);
@@ -820,5 +830,5 @@ export function buildShip(visual = true, rampTipY = 1.3, quayEdgeZ = HL + 4.6): 
   });
   decals.push({ key: 'bar', corners: [[-1.15, DB - SLAB - 0.5, -1.93], [1.15, DB - SLAB - 0.5, -1.93], [1.15, DB - SLAB - 0.2, -1.93], [-1.15, DB - SLAB - 0.2, -1.93]] });
 
-  return { floors, walls, circles, decals, geom: g, outline, spots };
+  return { floors, walls, circles, decals, geom: g, rampGeom: rg, baseGeom: bg, baseFloors, baseWalls, outline, spots };
 }

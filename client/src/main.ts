@@ -51,7 +51,7 @@ import { damageFor, hitPlayer, pickSpawn, SPAWNS } from './combat';
 import { carHitsPerson, Knockdown, runOverDamage } from './runover';
 import { aggroExpired, AGGRO_ESCAPE_M, mitraHitChance, MITRA_DAMAGE, MITRA_RANGE, MitraFire, shotThreatensNpc } from './aggro';
 import { Voice } from './voice';
-import { audioSettings, mountAudioSettings } from './audiosettings';
+import { audioOut, audioSettings, mountAudioSettings } from './audiosettings';
 import { loadingScreen } from './loading';
 import { previewAsset } from './preview';
 import { Mode, Player } from './player';
@@ -72,6 +72,7 @@ import { cycleAt, sunMarks } from './cycle';
 import { Terrain } from './terrain';
 import { createWater } from './water';
 import { Ferry } from './ferry';
+import { BERTHS, FADE_FAR_M, FADE_NEAR_M, ferryPoseAt, routeBasins, type FerryPose } from './ferry/loop';
 import { Gozzo, GozzoDrive, ExternalBoat, quayWall, quayBasin, pierQuay, type DrivableBoat } from './boat';
 import { MOORINGS, QUAY_EDGES, cutEdges, type BoatType } from './moorings';
 import { CANAL, canalBasins, canalColliders, canalDecks, canalMesh, canalPlanes } from './canale-saline';
@@ -313,11 +314,39 @@ async function main() {
   // no small boats moored where it lies
   const ferry = new Ferry();
   const ferryMesh = ferry.mesh(shipMesh);
-  scene.add(ferryMesh);
+  scene.add(ferryMesh, ferry.baseGroup!);
+  // the ship's own materials, with their base opacity: far offshore she fades into the haze as seen
+  // from the quay and disappears (#363), while whoever is aboard, close to her, sees her solid
+  const ferryMats: { mat: THREE.Material; opacity: number; transparent: boolean; depthWrite: boolean }[] = [];
+  ferryMesh.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    for (const mat of Array.isArray(mesh.material) ? mesh.material : [mesh.material])
+      if (!ferryMats.some((m) => m.mat === mat))
+        ferryMats.push({ mat, opacity: mat.opacity, transparent: mat.transparent, depthWrite: mat.depthWrite });
+  });
   releaseGeometry(ferryMesh);              // built once, never read again (its decks and walls are its own data)
+  // the crossing loop (#363): a pure function of the wall clock, the same for everybody; ?dev&ferry=<s>
+  // starts the cycle at that second and ?ferryspeed=<n> runs it faster, for checks and screenshots
+  const ferryDev = devMode && params.has('ferry') ? Number(params.get('ferry')) : null;
+  const ferrySpeed = devMode && params.has('ferryspeed') ? Number(params.get('ferryspeed')) : 1;
+  let ferryJump: { cycle: number; elapsed: number } | null = null;
+  let ferryElapsed = 0;
+  const ferryClock = (elapsed: number) => {
+    ferryElapsed = elapsed;
+    if (ferryJump) return ferryJump.cycle + (elapsed - ferryJump.elapsed) * ferrySpeed;
+    return ferryDev !== null ? ferryDev + elapsed * ferrySpeed : Date.now() / 1000;
+  };
+  let ferryPose: FerryPose = ferryPoseAt(ferryClock(0));
+  let ferryDeckKey = '';
+  ferry.setPose(ferryPose.x, ferryPose.z, ferryPose.yaw, ferryPose.rampUp);
   terrain.decks.set('ferry', ferry.floors);
   terrain.colliders.set('ferry', [...ferry.walls, ...ferry.circles]);
+  terrain.decks.set('ferry-base', ferry.baseFloors);          // the iron base stays on the south quay
+  terrain.colliders.set('ferry-base', ferry.baseWalls);
   terrain.addBasin(ferry.basin(), -5.5, 10);
+  terrain.addBasin(ferry.basinAt(BERTHS[1]), -5.5, 10);
+  for (const leg of [0, 1] as const) for (const ring of routeBasins(leg)) terrain.addBasin(ring, -5.5, 18);
   // the drivable boats at their berths round the port (moorings.ts: where the survey's boats lie, stern to the quay),
   // each with a passerella to the quay; the quays' edges are walls, open where the passerellas and the ferry's ramp land
   let boatDrive: GozzoDrive | undefined;
@@ -385,7 +414,7 @@ async function main() {
     terrain.colliders.set(`hero:${h.id}`, []);
   }
   for (const h of heroes.heroes) places.unshift({ name: h.name, x: h.x, z: h.z, y: 0, kind: 'piazza' });
-  { const [x, , z] = ferry.spot('quay'); places.unshift({ name: 'Traghetto GB Conte', x, z, y: 0, kind: 'traghetto', yaw: ferry.at.yaw }); }
+  { const [x, , z] = ferry.homeSpot('quay'); places.unshift({ name: 'Traghetto GB Conte', x, z, y: 0, kind: 'traghetto', yaw: BERTHS[0].yaw }); }
   // a model that replaces a generated building hides it in the client too, until a world release rebuilds
   // the buildings without it (the published world still has the old textured building under the model)
   buildingStream.hideBoxes = community.models.flatMap(modelHideBoxes);
@@ -2554,6 +2583,84 @@ async function main() {
     updateEmote();
     gunplay.actionMode = interior.actionActive;
     gunplay.update(dt);
+    // the ferry loop (#363): pose from the wall clock (the same for everybody), decks and walls follow,
+    // and whoever is aboard (on foot, driving, or a car left on the car deck) travels with her
+    {
+      const pose = ferryPoseAt(ferryClock(t));
+      const prev = ferryPose;
+      const moved = Math.hypot(pose.x - prev.x, pose.z - prev.z) + Math.abs(pose.yaw - prev.yaw) * 40
+        + Math.abs(pose.rampUp - prev.rampUp);
+      if (moved > 0.001) {
+        const carry = (x: number, z: number): [number, number] => {
+          const dx = x - prev.x, dz = z - prev.z, c0 = Math.cos(prev.yaw), s0 = Math.sin(prev.yaw);
+          const lx = dx * c0 - dz * s0, lz = dx * s0 + dz * c0;
+          const c1 = Math.cos(pose.yaw), s1 = Math.sin(pose.yaw);
+          return [pose.x + lx * c1 + lz * s1, pose.z - lx * s1 + lz * c1];
+        };
+        const aboard = (x: number, z: number, y: number) => {
+          const dx = x - prev.x, dz = z - prev.z, c0 = Math.cos(prev.yaw), s0 = Math.sin(prev.yaw);
+          const lx = dx * c0 - dz * s0, lz = dx * s0 + dz * c0;
+          return Math.abs(lx) <= 9.2 && lz >= -40 && lz <= 45 && y > -0.6 && y < 18;
+        };
+        const dyaw = pose.yaw - prev.yaw;
+        if (!player.fly && aboard(player.pos.x, player.pos.z, player.pos.y - 1.7) && !driving.driving) {
+          [player.pos.x, player.pos.z] = carry(player.pos.x, player.pos.z);
+          player.yaw += dyaw;
+        }
+        if (driving.driving && driving.car) {
+          const [cx, cz] = driving.car.centre();
+          if (aboard(cx, cz, driving.car.y)) {
+            [driving.car.x, driving.car.z] = carry(driving.car.x, driving.car.z);
+            driving.car.yaw += dyaw;
+          }
+        }
+        for (const c of fleet.cars) {
+          if (driving.driving && driving.parked?.id === c.id) continue;
+          const at = fleet.where(c.id);
+          if (!at || !aboard(at.x, at.z, at.y)) continue;
+          const [nx, nz] = carry(at.x, at.z);
+          fleet.leave(c.id, { ...at, x: nx, z: nz, yaw: at.yaw + dyaw });
+          if (pose.phase === 'docked' && prev.phase !== 'docked')
+            sync?.leftCar({ id: c.id, x: nx, y: at.y, z: nz, yaw: at.yaw + dyaw, g: at.glass, dm: at.dm });
+        }
+        ferry.setPose(pose.x, pose.z, pose.yaw, pose.rampUp);
+      }
+      // floors and walls are only needed near her: rebuilding their grids every frame while she
+      // crosses the bay would cost phones for nothing (they refresh again as you approach)
+      const deckKey = `${pose.x.toFixed(1)},${pose.z.toFixed(1)},${pose.yaw.toFixed(3)},${pose.rampUp.toFixed(3)}`;
+      if (deckKey !== ferryDeckKey && Math.hypot(player.pos.x - pose.x, player.pos.z - pose.z) < 320) {
+        ferryDeckKey = deckKey;
+        ferry.setPose(pose.x, pose.z, pose.yaw, pose.rampUp);
+        terrain.decks.set('ferry', ferry.floors);
+        terrain.colliders.set('ferry', [...ferry.walls, ...ferry.circles]);
+      }
+      if (pose.phase !== prev.phase && Math.hypot(player.pos.x - pose.x, player.pos.z - pose.z) < 400) {
+        const berthName = pose.berth === 0 ? 'sud' : 'nord';
+        if (pose.phase === 'warning') chat?.add(`⛴️ Il traghetto parte tra un minuto dalla banchina ${berthName}: il portellone si sta per chiudere`);
+        if (pose.phase === 'departing') chat?.add('⛴️ Il traghetto è partito verso Calasetta/Portoscuso: si allontanerà fino a sparire, tra una ventina di minuti un traghetto attracca all\'altra banchina');
+        if (pose.phase === 'docked') chat?.add(`⛴️ Il traghetto è attraccato alla banchina ${berthName}: portellone in apertura`);
+        if (pose.phase === 'warning' || pose.phase === 'departing' || pose.phase === 'docked') {
+          // the ship's horn, two low notes, quieter with distance (effects volume, #361)
+          try {
+            const ctx = new AudioContext();
+            const dist = Math.hypot(player.pos.x - pose.x, player.pos.z - pose.z);
+            const gain = ctx.createGain();
+            gain.gain.setValueAtTime(Math.min(0.16, 14 / Math.max(30, dist)), ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 1.6);
+            gain.connect(audioOut(ctx, 'effects'));
+            for (const f of [98, 147]) {
+              const osc = ctx.createOscillator();
+              osc.type = 'sawtooth'; osc.frequency.value = f;
+              const filter = ctx.createBiquadFilter();
+              filter.type = 'lowpass'; filter.frequency.value = 420;
+              osc.connect(filter).connect(gain);
+              osc.start(); osc.stop(ctx.currentTime + 1.6);
+            }
+          } catch { /* no audio yet: the chat message already said it */ }
+        }
+      }
+      ferryPose = pose;
+    }
     player.update(dt);
     interior.update();
     heli?.update(dt);
@@ -2913,7 +3020,17 @@ async function main() {
         streamPill.hidden = false;
         streamPill.textContent = `Carico il resto dell'isola… ${Math.min(99, Math.floor(100 * (totAll - pendAll) / totAll))}%`;
       } else streamPill.hidden = true;
-      ferryMesh.visible = Math.hypot(player.pos.x - ferry.at.x, player.pos.z - ferry.at.z) < 1800;
+      { // haze fade with the viewer's distance: gone beyond FADE_FAR_M, solid aboard or alongside
+        const dist = Math.hypot(player.pos.x - ferry.at.x, player.pos.z - ferry.at.z);
+        const k = Math.min(1, Math.max(0, (dist - FADE_NEAR_M) / (FADE_FAR_M - FADE_NEAR_M)));
+        const opacity = 1 - k * k * (3 - 2 * k);
+        ferryMesh.visible = opacity > 0.01;
+        for (const m of ferryMats) {
+          m.mat.opacity = m.opacity * opacity;
+          m.mat.transparent = m.transparent || opacity < 0.999;
+          m.mat.depthWrite = opacity < 0.999 ? false : m.depthWrite;
+        }
+      }
       // depth of the sea around the player (colour, foam, calm shallows): again when the terrain tiles change
       const pend = terrain.pending;
       water.depthAround(player.pos.x, player.pos.z, pend !== lastPending && pend === 0);
@@ -3037,7 +3154,7 @@ async function main() {
   (window as unknown as { __game: unknown }).__game = {
     // the dynamic resolution's state, for the performance checks (gputime.ts, perf.ts)
     drs: () => ({ scale: drs.scale, cpuBound: drs.cpuBound, gpuMs: gpuTimer?.ms, tier }),
-    zombies: () => zombieRef, post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, warmup, backend: backendMode(), fleet, drive: driving, boatDrive, gozzo, editor, drivable, gamepads, navigator: nav, bigmap, npcs, balconyGuy, muse, companions, patrol, patrolNpc, applyArrest: () => applyArrest(), updateBarOutings, npcNavReady, sync, npcAuthority, museCommand: (t: string) => { const a = addressedToNpc(t); museDo(parseMuseCommand(a?.rest ?? t), { x: player.pos.x, z: player.pos.z }, 'Andrea', true, a?.id ?? 'lisanna', sync?.id ?? 'local'); }, race, heli, flyMission, mission2, sup, sandFx, breakables, paint, brush, zombieRules, chat: () => chat, thinking, knockMe, myKnock, noiseGain, noiseBehind, gunAudio, recovery: () => recoveryJob, updateRecovery };
+    zombies: () => zombieRef, post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, ferryPose: () => ferryPose, ferryJump: (cycle: number) => { if (devMode) ferryJump = { cycle, elapsed: ferryElapsed }; }, gunplay, others, shotFx, warmup, backend: backendMode(), fleet, drive: driving, boatDrive, gozzo, editor, drivable, gamepads, navigator: nav, bigmap, npcs, balconyGuy, muse, companions, patrol, patrolNpc, applyArrest: () => applyArrest(), updateBarOutings, npcNavReady, sync, npcAuthority, museCommand: (t: string) => { const a = addressedToNpc(t); museDo(parseMuseCommand(a?.rest ?? t), { x: player.pos.x, z: player.pos.z }, 'Andrea', true, a?.id ?? 'lisanna', sync?.id ?? 'local'); }, race, heli, flyMission, mission2, sup, sandFx, breakables, paint, brush, zombieRules, chat: () => chat, thinking, knockMe, myKnock, noiseGain, noiseBehind, gunAudio, recovery: () => recoveryJob, updateRecovery };
 }
 
 main().catch((e) => {

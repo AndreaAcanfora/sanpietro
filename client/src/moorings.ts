@@ -4,8 +4,8 @@
  * MOORINGS: 17 berths picked among the boats of the survey (world/boats.json, LiDAR 2008, which match the 2022
  * orthophoto) that lie stern to a quay with open water at the bow, spread over every quay of the port by farthest-point
  * sampling and given the boat whose length fits: each stern 1 m off the quay's edge (Mediterranean mooring), the
- * passerella across the gap (boat.ts). `quay` is the height of the quay where the passerella lands. The GB Conte's berth
- * is kept clear. yaw: the boat's heading (bow at -z in its own frame).
+ * passerella across the gap (boat.ts). `quay` is the height of the quay where the passerella lands. Both GB Conte berths (#363 loop)
+ * are kept clear. yaw: the boat's heading (bow at -z in its own frame).
  *
  * QUAY_EDGES: walls along every quay edge over the sea between x 3360..3800 and z -1250..-400 (the town's port, the
  * ferry quays and the marina to the north), traced on the game's ground heights (terrain, hero planes, the big pier's
@@ -18,14 +18,14 @@ export type BoatType = 'gozzo' | 'peschereccio' | 'vela' | 'motoscafo' | 'consol
 export interface Mooring { type: BoatType; x: number; z: number; yaw: number; quay: number }
 
 export const MOORINGS: Mooring[] = [
-  { type: 'peschereccio', x: 3501.51, z: -632.77, yaw: -0.224, quay: 1.45 },
+  { type: 'peschereccio', x: 3530.03, z: -786.87, yaw: -1.995, quay: 1.35 },   // was on the ferry's north berth (#363)
   { type: 'peschereccio', x: 3488.21, z: -694.72, yaw: -1.995, quay: 1.35 },
   { type: 'gozzo', x: 3515.3, z: -754.9, yaw: -1.995, quay: 1.35 },
   { type: 'gozzo', x: 3495.37, z: -710.8, yaw: -1.995, quay: 1.35 },
   { type: 'gozzo', x: 3455.3, z: -432.17, yaw: -1.08, quay: 0.94 },
   { type: 'gozzo', x: 3502.62, z: -726.83, yaw: -1.995, quay: 1.35 },
   { type: 'gozzo', x: 3467.31, z: -408.65, yaw: -1.08, quay: 1.08 },
-  { type: 'gozzo', x: 3527.12, z: -626.32, yaw: -0.224, quay: 1.45 },
+  { type: 'gozzo', x: 3545.75, z: -823.22, yaw: -1.995, quay: 1.35 },   // was on the ferry's north berth (#363)
   { type: 'gozzo', x: 3427.37, z: -453.5, yaw: -0.038, quay: 1.26 },
   { type: 'gozzo', x: 3439.26, z: -532.4, yaw: -0.219, quay: 0.94 },
   { type: 'gozzo', x: 3448.37, z: -562.55, yaw: -1.786, quay: 0.98 },
