@@ -210,8 +210,13 @@ def _island_east_cut(rd):
 
 def ferry_queue():
     """The queue for the ferry on Molo Tagliafico is asphalt (owner, December 2026; 2022 orthophoto): from the road
-    across the forecourt onto the pier, both lanes along the pier and the turn round its end. The island with the
-    ticket buildings, rounded at its east end, stays paved. Clipped to the coastline by build_hero.py; rings."""
+    across the forecourt onto the pier, both lanes along the pier and the turn round its end. The whole forecourt
+    in front of the ferry, south of the south lanes down to this hero's south edge, is the same asphalt too, road
+    to road against the lungomare carriageway (owner photo 2026-12-17: the porphyry left there read as a huge
+    light triangle between the two roads, with light strips intruding into the asphalt on its west edge; the
+    road in front of the ferry must reach the road, continuous asphalt with no paving triangle between). The
+    island with the ticket buildings, rounded at its east end, stays paved. Clipped to the coastline by
+    build_hero.py; rings."""
     from shapely.geometry import LineString, Point, Polygon, box
     from streets import ferry_apron, lungomare_area
     island = LineString([(3454, -621.8), (3503, -610.5)]).buffer(7.6, cap_style=2).union(Point(3503, -610.5).buffer(7.6))
@@ -224,10 +229,11 @@ def ferry_queue():
     _rd = lambda s, d: (_ia[0] + _iu[0] * s + _inn[0] * d, _ia[1] + _iu[1] * s + _inn[1] * d)  # noqa: E731
     island = island.intersection(Polygon([_rd(-30, 4.9), _rd(90, 4.9), _rd(90, -40), _rd(-30, -40)]))
     island = island.difference(_island_east_cut(_rd))   # east cap cut to the curve: left lane asphalt
-    south = lambda x: -605 + 0.23 * (x - 3452)      # the pier's south edge, carried west across the forecourt
-    east_of_road = Polygon([(road_e(z) - 0.35, z) for z in range(-650, -575, 5)] + [(3600, -575), (3600, -650)])
-    north_of_south = Polygon([(3400, south(3400)), (3600, south(3600)), (3600, -700), (3400, -700)])
-    g = (east_of_road.intersection(north_of_south).intersection(box(3400, -645, 3600, -560)).difference(island)
+    # east of the lungomare carriageway's edge line, the full forecourt to z=-545 (this hero's south edge,
+    # a straight boundary): no diagonal cut along the pier's south edge carried west, which is what left the
+    # light paving triangle south of it
+    east_of_road = Polygon([(road_e(z) - 0.35, z) for z in range(-650, -540, 5)] + [(3600, -545), (3600, -650)])
+    g = (east_of_road.intersection(box(3400, -645, 3600, -545)).difference(island)
          .difference(lungomare_area(60.0).buffer(0.05)).difference(ferry_apron().buffer(0.05)))   # the apron itself only:
     # its band out to sea (as cut from the porphyry) would leave a strip of the pier unpaved
     return simple_rings(g)
@@ -250,9 +256,9 @@ while z < -562:
     z = z1 + 2.6
 # zebra crossings (orthophoto)
 surfaces.append({"material": "granite_slabs", "color": "#c9c7c2", "angle": 0, "polygon": strip(-0.25, 0.05, -735, -548)})
-# dark kerb between the carriageway and the ferry forecourt (orthophoto)
-surfaces.append({"material": "basalt", "color": "#4f4c4a", "polygon": [(road_e(z) - 0.35, z) for z in range(-649, -544, 5)] +
-                 [(road_e(z), z) for z in range(-545, -650, -5)]})
+# no dark kerb strip between the carriageway and the ferry forecourt any more: the forecourt asphalt meets
+# the carriageway asphalt road to road (owner photo 2026-12-17), and the strip read as a different-texture
+# band with light triangles along it
 # the Via XX Settembre opening itself: asphalt continuous with the carriageway, white edge lines
 # along the cut pavement, and the pedestrian crossing over the mouth just inside the kerb line
 surfaces = _cut_xx_mouth(surfaces)

@@ -231,3 +231,14 @@ def test_berth_frontage_one_height_homogeneous_road():
     paint = [s for s in HERO["surfaces"][63:] if s["material"] == "granite_slabs"
              and s.get("color") == "#e9e8e2"]
     assert paint and all(s.get("layer") == 63 for s in paint)   # lines/dashes flush, not raised
+
+
+def test_forecourt_asphalt_road_to_road_no_paving_triangle():
+    # owner photo 2026-12-17: a huge light porphyry triangle between the ferry road and the
+    # lungomare carriageway, light strips intruding into the asphalt on its west edge; the
+    # road in front of the ferry must reach the road, continuous asphalt road to road
+    for x, z in ((3435, -590), (3435, -575), (3430, -560), (3440, -555), (3425, -580)):
+        top = covering(Point(x, z))[-1]                 # last drawn wins
+        assert top["material"] == "asphalt" and top.get("color") == "#77797a", (x, z, top)
+    # no dark kerb strip left between the two asphalts
+    assert not [s for s in HERO["surfaces"] if s["material"] == "basalt" and s.get("color") == "#4f4c4a"]
