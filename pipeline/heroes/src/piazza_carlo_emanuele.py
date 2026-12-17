@@ -210,13 +210,12 @@ def _island_east_cut(rd):
 
 def ferry_queue():
     """The queue for the ferry on Molo Tagliafico is asphalt (owner, December 2026; 2022 orthophoto): from the road
-    across the forecourt onto the pier, both lanes along the pier and the turn round its end. The whole forecourt
-    in front of the ferry, south of the south lanes down to this hero's south edge, is the same asphalt too, road
-    to road against the lungomare carriageway (owner photo 2026-12-17: the porphyry left there read as a huge
-    light triangle between the two roads, with light strips intruding into the asphalt on its west edge; the
-    road in front of the ferry must reach the road, continuous asphalt with no paving triangle between). The
-    island with the ticket buildings, rounded at its east end, stays paved. Clipped to the coastline by
-    build_hero.py; rings."""
+    across the forecourt onto the pier, both lanes along the pier and the turn round its end. South of the
+    south lane the forecourt stays porphyry (owner 2026-12-17: the piece to asphalt was small,
+    only a few metres, not the whole forecourt): the existing ferry-front asphalt -- the apron
+    south of the south lanes, APRON_RING_SD below -- is lengthened west to the carriageway
+    instead of adding a separate piece. The island with the ticket buildings, rounded at its
+    east end, stays paved. Clipped to the coastline by build_hero.py; rings."""
     from shapely.geometry import LineString, Point, Polygon, box
     from streets import ferry_apron, lungomare_area
     island = LineString([(3454, -621.8), (3503, -610.5)]).buffer(7.6, cap_style=2).union(Point(3503, -610.5).buffer(7.6))
@@ -229,11 +228,10 @@ def ferry_queue():
     _rd = lambda s, d: (_ia[0] + _iu[0] * s + _inn[0] * d, _ia[1] + _iu[1] * s + _inn[1] * d)  # noqa: E731
     island = island.intersection(Polygon([_rd(-30, 4.9), _rd(90, 4.9), _rd(90, -40), _rd(-30, -40)]))
     island = island.difference(_island_east_cut(_rd))   # east cap cut to the curve: left lane asphalt
-    # east of the lungomare carriageway's edge line, the full forecourt to z=-545 (this hero's south edge,
-    # a straight boundary): no diagonal cut along the pier's south edge carried west, which is what left the
-    # light paving triangle south of it
-    east_of_road = Polygon([(road_e(z) - 0.35, z) for z in range(-650, -540, 5)] + [(3600, -545), (3600, -650)])
-    g = (east_of_road.intersection(box(3400, -645, 3600, -545)).difference(island)
+    south = lambda x: -605 + 0.23 * (x - 3452)      # the pier's south edge, carried west across the forecourt
+    east_of_road = Polygon([(road_e(z) - 0.35, z) for z in range(-650, -575, 5)] + [(3600, -575), (3600, -650)])
+    north_of_south = Polygon([(3400, south(3400)), (3600, south(3600)), (3600, -700), (3400, -700)])
+    g = (east_of_road.intersection(north_of_south).intersection(box(3400, -645, 3600, -560)).difference(island)
          .difference(lungomare_area(60.0).buffer(0.05)).difference(ferry_apron().buffer(0.05)))   # the apron itself only:
     # its band out to sea (as cut from the porphyry) would leave a strip of the pier unpaved
     return simple_rings(g)
@@ -256,9 +254,13 @@ while z < -562:
     z = z1 + 2.6
 # zebra crossings (orthophoto)
 surfaces.append({"material": "granite_slabs", "color": "#c9c7c2", "angle": 0, "polygon": strip(-0.25, 0.05, -735, -548)})
-# no dark kerb strip between the carriageway and the ferry forecourt any more: the forecourt asphalt meets
-# the carriageway asphalt road to road (owner photo 2026-12-17), and the strip read as a different-texture
-# band with light triangles along it
+# dark kerb between the carriageway and the ferry forecourt (orthophoto), interrupted only where the
+# lengthened ferry-front asphalt meets the carriageway (z=-610..-595, owner 2026-12-17), so there
+# the two asphalts meet road to road flush, with no different-texture band or step between
+for _z0, _z1 in ((-649, -610), (-595, -545)):
+    surfaces.append({"material": "basalt", "color": "#4f4c4a",
+                     "polygon": [(road_e(z) - 0.35, z) for z in range(_z0, _z1 + 1, 5)]
+                     + [(road_e(z), z) for z in range(_z1, _z0 - 1, -5)]})
 # the Via XX Settembre opening itself: asphalt continuous with the carriageway, white edge lines
 # along the cut pavement, and the pedestrian crossing over the mouth just inside the kerb line
 surfaces = _cut_xx_mouth(surfaces)
@@ -669,7 +671,12 @@ APPROACH_PLANE = {"ring": [[round(x, 2), round(z, 2)] for x, z in
 # The ring stops on the forecourt's east edge (s ~0.6 in this frame, the corner line to
 # (3440.9, -560)): at s=3 the plane hung 2.4 m over the water east of the corner and the
 # walker stood on air there (owner photo 2026-12-17), the paving being clipped to land.
-APRON_RING_SD = ((-16, -17.4), (0.5, -17.4), (0.6, -23), (-1, -33), (-16, -33))
+# Lengthened west to the carriageway (owner 2026-12-17, red on the map then "non devi aggiungere
+# un pezzo, devi allungare l'asfalto davanti al traghetto per farlo arrivare alla strada"): the
+# apron's own west edge, which stopped at s=-16 leaving a porphyry gap against the lungomare
+# road, now follows the carriageway edge line road_e(z)-0.35 (s -24.5 at the south lanes to
+# s -22.8 at the south side). No separate piece; the porphyry stays everywhere south and east.
+APRON_RING_SD = ((-24.5, -17.4), (0.5, -17.4), (0.6, -23), (-1, -33), (-22.8, -33), (-23.5, -25))
 # The plane's gradient is diagonal (owner 2026-12-17, after the first apron fix: "qua c'è
 # ancora uno scalino"): a gradient along s alone capped at quay level from s=-4, so along
 # the apron's north edge it stood 9-17 cm above the south road (the approach plane) as a
@@ -679,8 +686,10 @@ APRON_RING_SD = ((-16, -17.4), (0.5, -17.4), (0.6, -23), (-1, -33), (-16, -33))
 # (gradient: the approach ramp's own, plus 0.3% southward to the iron base, capped there --
 # a plain diagonal to the base fell 5-10 cm below the steeper approach along the north edge)
 APRON_PLANE = {"ring": [[round(x, 2), round(z, 2)] for x, z in (island_frame(s, d) for s, d in APRON_RING_SD)],
-               "a": [3434.50, -608.44], "b": [3448.88, -603.11],
-               "ya": 1.085, "yb": 1.444, "hard": True, "name": "molo_apron",
+               # gradient starts at the carriageway edge, at the approach ramp's height there
+               # (s=-24.5: 0.888 m), so the lengthened apron meets the road flush, no step
+               "a": [3426.22, -610.35], "b": [3448.88, -603.11],
+               "ya": 0.888, "yb": 1.444, "hard": True, "name": "molo_apron",
                # the quay cut runs on south along the forecourt's east edge past the ferry (owner photo
                # 2026-12-17: porphyry triangles spilling into the water all along it, the cut having
                # stopped where the granite wall ends): straight segments on the edge line

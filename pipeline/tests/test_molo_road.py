@@ -233,12 +233,33 @@ def test_berth_frontage_one_height_homogeneous_road():
     assert paint and all(s.get("layer") == 63 for s in paint)   # lines/dashes flush, not raised
 
 
-def test_forecourt_asphalt_road_to_road_no_paving_triangle():
-    # owner photo 2026-12-17: a huge light porphyry triangle between the ferry road and the
-    # lungomare carriageway, light strips intruding into the asphalt on its west edge; the
-    # road in front of the ferry must reach the road, continuous asphalt road to road
-    for x, z in ((3435, -590), (3435, -575), (3430, -560), (3440, -555), (3425, -580)):
+
+def test_ferry_front_asphalt_lengthened_to_road_porphyry_restored():
+    # owner correction 2026-12-17: the piece to asphalt was small, not the whole forecourt;
+    # he marked the porphyry gap west of the ferry-front asphalt in red, then corrected the
+    # first attempt: "non devi aggiungere un pezzo, devi allungare l'asfalto davanti al
+    # traghetto per farlo arrivare alla strada", flush, no step. So the apron polygon itself
+    # (surface + plane, one ring) now reaches the carriageway edge; no separate piece south
+    # of it, and the porphyry stays south/east and where the wrong piece sat (z -590..-573)
+    for x, z in ((3436, -580), (3430, -580), (3430, -568), (3440, -575), (3435, -560),
+                 (3450, -555), (3445, -585), (3430, -588)):
         top = covering(Point(x, z))[-1]                 # last drawn wins
+        assert top["material"] == "porphyry_setts", (x, z, top)
+    # the lengthened apron covers the marked gap, same asphalt, one polygon with the old apron
+    apron = next(p for p in HERO["planes"] if p.get("name") == "molo_apron")
+    ring = Polygon(apron["ring"])
+    for x, z in ((3430, -600), (3428, -605), (3427, -597), (3440, -600)):
+        assert ring.contains(Point(x, z)), (x, z)
+        top = covering(Point(x, z))[-1]
         assert top["material"] == "asphalt" and top.get("color") == "#77797a", (x, z, top)
-    # no dark kerb strip left between the two asphalts
-    assert not [s for s in HERO["surfaces"] if s["material"] == "basalt" and s.get("color") == "#4f4c4a"]
+    assert Polygon(next(s for s in HERO["surfaces"]
+                        if s["material"] == "asphalt" and s["polygon"] == apron["ring"])["polygon"]) == ring
+    # it reaches the carriageway flush: west edge on the road edge line, no dark kerb band
+    # across it, kerb present again north and south; plane starts at the approach height
+    assert covering(Point(3425.9, -602))[-1]["material"] == "asphalt"
+    assert not covering(Point(3425.9, -602), "basalt")   # no kerb band across the join
+    assert covering(Point(3427.3, -620), "basalt")       # kerb still there north of it
+    assert covering(Point(3422.5, -580))[-1]["material"] == "basalt"
+    approach = next(p for p in HERO["planes"] if p.get("name") == "molo_approach")
+    for s in (-24.5, -20, -16, -12, -8):
+        assert abs(_plane_y(apron, rd(s, -17.4)) - _plane_y(approach, rd(s, -17.4))) < 0.02, s
