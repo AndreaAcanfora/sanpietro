@@ -6,6 +6,7 @@
 // their node equivalent without importing the lazy chunk themselves.
 import type * as THREE from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
+import type { GpuTimer } from './gputime';
 
 export type GameRenderer = THREE.WebGLRenderer | WebGPURenderer;
 export type BackendMode = 'webgl' | 'webgpu' | 'webgl2-node';
@@ -22,6 +23,8 @@ export interface WebgpuHooks {
   warmup?(renderer: GameRenderer, scene: THREE.Scene): void;
   /** editor inventory fallback thumbnail on the game renderer (no second WebGL context) */
   renderThumb?(scene: THREE.Scene, camera: THREE.Camera, size: number): Promise<string>;
+  /** the GPU time of each frame, from the renderer's timestamps (gputime.ts); undefined without the feature */
+  createGpuTimer?(renderer: GameRenderer): GpuTimer | undefined;
   /** the adapter's name for quality detection (quality.ts detectTier), '' when masked or unknown */
   gpuName?: string;
 }

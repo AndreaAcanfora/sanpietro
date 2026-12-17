@@ -9,6 +9,7 @@
 import * as THREE from 'three/webgpu';
 import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
 import { setWebgpuHooks, type GameRenderer } from './backend';
+import { ResolvingGpuTimer } from './gputime';
 import { nodeMaterialFactory } from './webgpu-materials';
 import { createNodePost } from './webgpu-post';
 import { createNodeCascades, createNodeSkyEnvironment } from './webgpu-sky';
@@ -70,6 +71,9 @@ async function createRenderer(canvas: HTMLCanvasElement, params: URLSearchParams
     canvas, antialias: true, alpha: false, forceWebGL: forceGl, powerPreference: 'high-performance',
     reversedDepthBuffer: !params.has('logdepth'),
     logarithmicDepthBuffer: params.has('logdepth'),
+    // GPU time per frame for the dynamic resolution (gputime.ts, perf.ts): timestamp queries where the adapter has
+    // them (WebGPU's timestamp-query, WebGL 2's EXT_disjoint_timer_query_webgl2), nothing otherwise
+    trackTimestamp: !params.has('nogputime'),
   });
   try {
     await renderer.init();
@@ -92,6 +96,11 @@ async function createRenderer(canvas: HTMLCanvasElement, params: URLSearchParams
     createCascades: createNodeCascades,
     createSkyEnvironment: createNodeSkyEnvironment,
     material: nodeMaterialFactory,
+    createGpuTimer: (r) => {
+      const node = r as THREE.WebGPURenderer;
+      return (node.backend as { trackTimestamp?: boolean }).trackTimestamp
+        ? new ResolvingGpuTimer(() => node.resolveTimestampsAsync('render')) : undefined;
+    },
     renderThumb: async (scene, camera, size) => {
       const rt = new THREE.RenderTarget(size, size, { samples: 4 });
       rt.texture.colorSpace = THREE.SRGBColorSpace;
