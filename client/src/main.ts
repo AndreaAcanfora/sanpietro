@@ -13,6 +13,7 @@ import { Heroes } from './hero';
 import { Models, modelGroundCuts, modelHideBoxes, modelShapes } from './models';
 import { setPavingCuts } from './cuts';
 import { CapreraInterior } from './interior';
+import { CapreraBalconyGuy } from './caprera-balcony';
 import { enterLandscape, isTouch, setupTouch, toSettings } from './touch';
 import { Character } from './character';
 import { characterById, characterThumb, characterUrl, loadTemplate } from './characters';
@@ -909,6 +910,9 @@ async function main() {
   // the NPCs (npc.ts): Paolino in front of the ferry, the same for everybody; solid, like a person standing there
   const npcs = new Npcs(ferry, (x, z) => terrain.heightAt(x, z));
   scene.add(npcs.group);
+  // the young man leaning from the upper-left balcony of Via Caprera 51a, rifle towards the street
+  const balconyGuy = new CapreraBalconyGuy();
+  scene.add(balconyGuy.group);
   // Muse, the free mixed NPC (musenpc.ts): strolls while somebody is online, obeys chat
   // commands at once, and forwards what it cannot parse to the server inbox for Andrea's Muse
   const companions = NPC_PERSONAS.map((persona) => new MuseNpc((x, z) => terrain.heightAt(x, z), persona,
@@ -2390,7 +2394,8 @@ async function main() {
     const hordeOn = !!zombieRef?.active;
     npcs.group.visible = !hordeOn;
     for (const c of allNpcs) c.root.visible = !hordeOn;   // Lisanna & co. are gone too, not standing frozen
-    if (!hordeOn) npcs.update(dt, player.pos.x, player.pos.z);
+    if (!hordeOn) { npcs.update(dt, player.pos.x, player.pos.z); balconyGuy.update(dt, player.pos.x, player.pos.y, player.pos.z); }
+    else balconyGuy.group.visible = false;
     zombieRef?.update(dt);
     updateBarOutings(companions, dt, entered && !hordeOn && npcAuthority());
     // traffic for a companion at the wheel (#324): every other solid thing on
@@ -2773,7 +2778,7 @@ async function main() {
   (window as unknown as { __game: unknown }).__game = {
     // the dynamic resolution's state, for the performance checks (gputime.ts, perf.ts)
     drs: () => ({ scale: drs.scale, cpuBound: drs.cpuBound, gpuMs: gpuTimer?.ms, tier }),
-    zombies: () => zombieRef, post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, warmup, backend: backendMode(), fleet, drive: driving, boatDrive, gozzo, editor, drivable, gamepads, navigator: nav, bigmap, npcs, muse, companions, patrol, patrolNpc, applyArrest: () => applyArrest(), updateBarOutings, npcNavReady, sync, npcAuthority, museCommand: (t: string) => { const a = addressedToNpc(t); museDo(parseMuseCommand(a?.rest ?? t), { x: player.pos.x, z: player.pos.z }, 'Andrea', true, a?.id ?? 'lisanna', sync?.id ?? 'local'); }, race, heli, flyMission, mission2, sup, sandFx, breakables, paint, brush, zombieRules, chat: () => chat, thinking, knockMe, myKnock, noiseGain, noiseBehind, gunAudio };
+    zombies: () => zombieRef, post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, warmup, backend: backendMode(), fleet, drive: driving, boatDrive, gozzo, editor, drivable, gamepads, navigator: nav, bigmap, npcs, balconyGuy, muse, companions, patrol, patrolNpc, applyArrest: () => applyArrest(), updateBarOutings, npcNavReady, sync, npcAuthority, museCommand: (t: string) => { const a = addressedToNpc(t); museDo(parseMuseCommand(a?.rest ?? t), { x: player.pos.x, z: player.pos.z }, 'Andrea', true, a?.id ?? 'lisanna', sync?.id ?? 'local'); }, race, heli, flyMission, mission2, sup, sandFx, breakables, paint, brush, zombieRules, chat: () => chat, thinking, knockMe, myKnock, noiseGain, noiseBehind, gunAudio };
 }
 
 main().catch((e) => {
