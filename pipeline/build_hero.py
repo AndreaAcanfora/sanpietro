@@ -677,7 +677,9 @@ def main():
         props = []
         for p in hero.get("props", []):
             px, py = to_utm(p["x"], p["z"])
-            q = {**p, "y": round(float(R.ground_at([px], [py])[0]) + p.get("dy", 0.0), 3)}
+            # y_abs: a prop standing on a plane at a known height (the quay bollards, #357):
+            # dy against the DTM/tiles sinks it where the ground falls to the sea at the edge
+            q = {**p, "y": round(p["y_abs"] if "y_abs" in p else float(R.ground_at([px], [py])[0]) + p.get("dy", 0.0), 3)}
             if "x2" in p:   # cables: ground under the far end too
                 ex, ey = to_utm(p["x2"], p["z2"])
                 q["y2"] = round(float(R.ground_at([ex], [ey])[0]), 3)

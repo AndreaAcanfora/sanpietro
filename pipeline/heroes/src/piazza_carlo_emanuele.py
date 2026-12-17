@@ -648,6 +648,20 @@ APPROACH_PLANE = {"ring": [[round(x, 2), round(z, 2)] for x, z in
                             island_frame(18, 12.5), island_frame(-30, 12.5))],
                   "a": [round(v, 2) for v in island_frame(-30, 0)], "b": [round(v, 2) for v in island_frame(4, 0)],
                   "ya": 0.76, "yb": 1.42, "hard": True, "name": "molo_approach"}
+# The ferry apron south of the south lanes, where the bow ramp's iron base stands (owner
+# 2026-12-17, photos from the apron: the wall under the iron plate had gone, "c'è ancora lo
+# scalino lì" and the bollards were half sunk): no plane covered it, so its paving draped the
+# smoothed terrain (1.0-1.3 m by the plate) and met the south road and the base (1.49 m) as a
+# step. This plane carries it from the forecourt up to quay level at the plate, flush with the
+# south road along its north edge; its quay segment is the forecourt's east edge under the
+# plate (the corner where the pier's south face meets it, measured for the ferry berth in
+# client/src/ferry/index.ts), so the terrain flap seaward of it is cut and the granite wall
+# added below stands there instead, continuous with the pier's south wall round the corner.
+APRON_RING_SD = ((-16, -17.4), (3, -17.4), (3, -23), (-1, -33), (-16, -33))
+APRON_PLANE = {"ring": [[round(x, 2), round(z, 2)] for x, z in (island_frame(s, d) for s, d in APRON_RING_SD)],
+               "a": [round(v, 2) for v in island_frame(-16, 0)], "b": [round(v, 2) for v in island_frame(-4, 0)],
+               "ya": 1.0, "yb": 1.43, "hard": True, "name": "molo_apron",
+               "quay": [[3450.35, -603.47, 3446.53, -585.88]]}
 
 
 def _plane_y(pl, x, z):
@@ -755,6 +769,10 @@ for ring in simple_rings(_road):
 # at the same height, and there is no granite kerb wall round the island any more: uniform.
 for ring in simple_rings(_isl.buffer(0.15)):
     surfaces.append({"material": "porphyry_setts", "color": "#9a8782", "polygon": ring})
+# the ferry apron in the same asphalt, at the road's layer on its plane (above): one uniform
+# surface from the south lanes to the iron base, no step and no pale slab in between
+surfaces.append({"material": "asphalt", "color": "#77797a",
+                 "polygon": [(round(x, 2), round(z, 2)) for x, z in (island_frame(s, d) for s, d in APRON_RING_SD)]})
 # No parking-bay markings on the south side (owner 2026-12-16: "su questo lato leva i segni dei
 # parcheggi che hai messo") and no zebra crossings
 # on the quay road either (owner 2026-12-17, west view: "vedo ancora le strisce" -- the zebra
@@ -830,8 +848,12 @@ molo_props = []
 def _pput(asset, x, z, yaw=0.0, top=None, **kw):
     pl = ISLAND_PLANE if _isl.contains(_Pt(x, z)) else PIER_PLANE
     y = top if top is not None else _plane_y(pl, x, z)
+    # y_abs: the base sits on the paving drawn over the plane (plane + its lift, ~5-7 cm), at an
+    # absolute height. dy alone is measured against the DTM here but applied to the terrain
+    # tiles at publish time, and the tiles sink to the seabed at the quay edges: every bollard
+    # on the edges came out half sunk in the asphalt, the east ones buried (owner 2026-12-17).
     molo_props.append({"asset": asset, "x": round(x, 2), "z": round(z, 2), "yaw": round(yaw, 3),
-                       "dy": round(y + 0.02 - ground(x, z), 3), **kw})
+                       "dy": round(y + 0.02 - ground(x, z), 3), "y_abs": round(y + 0.055, 3), **kw})
 
 
 # the crane at the north-east corner, its boom over the end
@@ -893,7 +915,18 @@ for e in (MOLO_N, MOLO_E, MOLO_S):
 for e, t in ((MOLO_N, 1.2), (MOLO_S, _edge(MOLO_S, 0, 0)[3] - 1.2)):
     x, z, yaw, _ = _edge(e, t, 0.75)
     props.append({"asset": "bitta", "x": round(x, 2), "z": round(z, 2), "yaw": round(yaw, 3),
-                  "dy": round(_plane_y(PIER_PLANE, x, z) + 0.02 - ground(x, z), 3)})
+                  "dy": round(_plane_y(PIER_PLANE, x, z) + 0.02 - ground(x, z), 3),
+                  "y_abs": round(_plane_y(PIER_PLANE, x, z) + 0.055, 3)})
+# the quay wall under the ferry ramp's iron plate (owner 2026-12-17: "si è [sparito] il muro
+# sotto la lastra di ferro"): the plate straddles the forecourt's east edge south of the pier's
+# south-west corner, where no wall was drawn -- the generic deck face there is cut away under
+# the paving and the terrain flap with it, so the plate hung over a void. A granite face on
+# that edge, from the corner south past the plate, continuous with the pier's south wall.
+_wall_pts = []
+for k in range(10):
+    t = k * 2.0
+    _wall_pts.append([round(3450.35 - 0.2124 * t, 2), round(-603.47 + 0.9772 * t, 2), -1.6, 1.5])
+props.append({"kind": "wall", "x": _wall_pts[0][0], "z": _wall_pts[0][1], "style": "granite", "pts": _wall_pts})
 
 hero = {
     "id": "piazza_carlo_emanuele",
@@ -913,7 +946,7 @@ hero = {
     "trees": trees,
     "props": props,
     "surfaces": surfaces,
-    "planes": [MEDIAN_PLANE, NAP_PLANE, APPROACH_PLANE, ISLAND_PLANE, PIER_PLANE],
+    "planes": [MEDIAN_PLANE, NAP_PLANE, APPROACH_PLANE, APRON_PLANE, ISLAND_PLANE, PIER_PLANE],
     "deck_cut_extra": [MOLO],
     "sources": SRC,
 }

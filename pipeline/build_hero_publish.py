@@ -108,7 +108,9 @@ def main(root=OUT):
                      "planes": [{**pl, "lift": top_lift(hero, pl["ring"])} for pl in hero.get("planes", [])]})
         props = []
         for p in hero.get("props", []):
-            q = {**p, "y": round(ground.height(p["x"], p["z"]) + p.get("dy", 0.0), 3)}
+            # y_abs: a prop standing on a plane at a known height (the quay bollards, #357):
+            # dy against the tiles sinks it where they fall to the seabed at the quay edge
+            q = {**p, "y": round(p["y_abs"] if "y_abs" in p else ground.height(p["x"], p["z"]) + p.get("dy", 0.0), 3)}
             if "x2" in p:   # cables: ground under the far end too
                 q["y2"] = round(ground.height(p["x2"], p["z2"]), 3)
             props.append(q)

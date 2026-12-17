@@ -101,8 +101,8 @@ def test_island_paving_flush_and_lamp_out_of_the_lane():
               if s["material"] == "porphyry_setts" and Polygon(s["polygon"]).contains(rd(25, 0))]
     assert paving and max(paving) > road                # island paving at/after the road's layer: no step face
     walls = [p for p in HERO["props"] if p.get("kind") == "wall" and p.get("style") == "granite"
-             and p["x"] > 3450]                         # on the pier: the three quay walls only
-    assert len(walls) == 3                              # no island kerb ring (the step face)
+             and p["x"] > 3450]                         # on the pier: the three quay walls, plus
+    assert len(walls) == 4                              # the wall under the iron plate (below); no island kerb ring
     assert [3501, -618, 3] in HERO["exclude_points"]    # mapped lamp out of the north lane
     assert [3510, -609, 3] in HERO["exclude_points"]    # and out of the pier-head manoeuvre area
 
@@ -130,3 +130,22 @@ def test_south_centreline_centred_lines_stop_at_junction_curve_lane_asphalt():
     bittas = [Point(p["x"], p["z"]) for p in HERO["props"] if p.get("asset") == "bitta"]
     assert any(q.distance(Point(3455.2, -635.9)) < 2.0 for q in bittas)
     assert any(q.distance(Point(3451.5, -603.4)) < 2.0 for q in bittas)
+
+
+def test_apron_flush_wall_under_plate_bollards_at_level():
+    # owner 2026-12-17, photos on the ferry apron: wall gone under the iron plate, a step
+    # there, bollards half sunk in the asphalt
+    apron = next(p for p in HERO["planes"] if p.get("name") == "molo_apron")
+    ring = Polygon(apron["ring"])
+    assert ring.contains(rd(0, -25)) and ring.contains(rd(-8, -28))   # south road -> iron base
+    assert apron["yb"] >= 1.42                     # quay level at the plate (top 1.49), no step
+    assert covering(rd(0, -25), "asphalt", "#77797a")   # uniform asphalt, no pale slab
+    assert apron["quay"] == [[3450.35, -603.47, 3446.53, -585.88]]    # east edge under the plate
+    wall = next(p for p in HERO["props"] if p.get("kind") == "wall"
+                and abs(p["x"] - 3450.35) < 0.01 and abs(p["z"] + 603.47) < 0.01)
+    assert wall["pts"][0][2] <= -1.5 and wall["pts"][-1][3] >= 1.49   # water -> plate underside
+    assert LineString([(q[0], q[1]) for q in wall["pts"]]).length >= 17.0   # past the plate
+    pier = next(p for p in HERO["planes"] if p.get("name") == "molo_tagliafico")
+    for p in HERO["props"]:
+        if p.get("asset") == "bitta":              # base on the paving, full 0.42 m above it
+            assert pier["ya"] + 0.03 < p["y_abs"] < pier["yb"] + 0.08, p
