@@ -408,6 +408,38 @@ def quay_seaward(heroes):
     return unary_union(strips) if strips else Polygon()
 
 
+def quay_walls(heroes, height):
+    """(land, sea) along every quay face an area draws (a "wall" prop going below the sea, like the
+    lungomare's granite face on the coastline): the paving reaches the face and stops there. The land
+    the paving is clipped to comes from the published terrain tiles on their 2 m grid, which runs in
+    and out of the face by 0.3-0.45 m: past it the paving hung over the water (owner photo
+    2026-12-17, the porphyry past the white quay edge), short of it the paving's edge floated over a
+    slit of water in front of the face (pipeline/check_ground.py "over_water"). So the 3 m behind
+    each face are land and the 4 m in front of it sea. The sea side of each segment is the lower
+    ground 2 m out (height(x, z) in local metres)."""
+    from shapely.geometry import Polygon
+    from shapely.ops import unary_union
+    land, sea = [], []
+    for hero in heroes:
+        for p in hero.get("props", []):
+            pts = p.get("pts") or []
+            if p.get("kind") != "wall" or not pts or min(q[2] for q in pts) > -0.3:
+                continue
+            for (x0, z0, *_), (x1, z1, *_) in zip(pts[:-1], pts[1:]):
+                L = math.hypot(x1 - x0, z1 - z0)
+                if L < 0.05:
+                    continue
+                nx, nz = (z1 - z0) / L, -(x1 - x0) / L
+                mx, mz = (x0 + x1) / 2, (z0 + z1) / 2
+                if height(mx - nx * 2, mz - nz * 2) < height(mx + nx * 2, mz + nz * 2):
+                    nx, nz = -nx, -nz
+                sea.append(Polygon([(x0, z0), (x1, z1), (x1 + nx * 4, z1 + nz * 4), (x0 + nx * 4, z0 + nz * 4)]))
+                land.append(Polygon([(x0, z0), (x1, z1), (x1 - nx * 3, z1 - nz * 3), (x0 - nx * 3, z0 - nz * 3)]))
+    # the sea wins where the strips cross (the outside of a corner)
+    sea_u = unary_union(sea) if sea else Polygon()
+    return (unary_union(land).difference(sea_u) if land else Polygon()), sea_u
+
+
 def quay_land(heroes):
     """The deck outlines a hero area draws itself (deck_cut_extra: Molo Tagliafico) as land.
     The tiles/DBGT land stops metres inside the true quay profile on the ferry (south) and
@@ -434,6 +466,49 @@ def top_lift(hero: dict, ring) -> float:
         if Polygon(srf["polygon"]).buffer(0).intersection(zone).area > need:
             order = max(order, layer_of(hero, i))
     return round(0.02 + 0.0008 * order, 4)
+
+
+def plane_y(pl: dict, x, z):
+    """a ramp plane's height at (x, z): ya at a to yb at b, constant across a-b and beyond the ends"""
+    (ax, az), (bx, bz) = pl["a"], pl["b"]
+    t = np.clip(((np.asarray(x) - ax) * (bx - ax) + (np.asarray(z) - az) * (bz - az))
+                / ((bx - ax) ** 2 + (bz - az) ** 2), 0, 1)
+    return pl["ya"] + (pl["yb"] - pl["ya"]) * t
+
+
+_SKIRT_POLYS: dict = {}   # plane outlines by ring, kept out of the plane dicts (they are published)
+
+
+def skirt_heights(ring: np.ndarray, y: np.ndarray, skip: np.ndarray, planes, lift: float) -> np.ndarray:
+    """Paving round a plane with a "skirt" (metres) meets the plane's edge instead of stopping under or
+    over it as a step (owner 2026-12-17: a step is wanted only where something vertical is drawn on
+    it, pipeline/check_ground.py). Outside the ring, within the skirt, the paving is pulled towards
+    the plane's height at the nearest point of its edge, all the way at the edge and less with the
+    distance (linear: a 25 cm difference over a 4 m skirt is a 6% slope). Vertices already on a plane
+    (skip) keep it. The client does the same for the walker and the wheels (terrain.ts skirtAt)."""
+    from shapely.geometry import Polygon
+    for pl, _ in planes:
+        k = pl.get("skirt")
+        if not k:
+            continue
+        poly = _SKIRT_POLYS.get(key := tuple(map(tuple, pl["ring"])))
+        if poly is None:
+            poly = _SKIRT_POLYS[key] = Polygon(pl["ring"]).buffer(0)
+        minx, minz, maxx, maxz = poly.bounds
+        if (ring[:, 0].max() < minx - k or ring[:, 0].min() > maxx + k
+                or ring[:, 1].max() < minz - k or ring[:, 1].min() > maxz + k):
+            continue
+        edge = poly.exterior
+        for i, (x, z) in enumerate(ring):
+            if skip[i]:
+                continue
+            q = Point(x, z)
+            d = edge.distance(q)
+            if d >= k or (d > 1e-6 and poly.contains(q)):
+                continue
+            e = edge.interpolate(edge.project(q))
+            y[i] = y[i] + (1.0 - d / k) * (float(plane_y(pl, e.x, e.y)) + lift - y[i])
+    return y
 
 
 def build_surfaces(hero: dict, R: Rasters, path, land=None, quays=None, planes=()):
@@ -504,6 +579,7 @@ def build_surfaces(hero: dict, R: Rasters, path, land=None, quays=None, planes=(
                                 y = np.where(y < 0.4 + lift, np.maximum(y, top + lift), y)
                     # planes last (all heroes': a ramp or the road at the foot of a wall may cross another
                     # hero's paving): they go below the quay deck height and the smoothed DTM
+                    on_plane = np.zeros(len(ring), bool)
                     for pl, hp in planes:
                         if pl.get("hard") or (rise and "floor" in rise) or not hp.intersects(part):
                             # (a flat quay's paving is never pulled down by the road plane at the foot of its wall)
@@ -514,6 +590,9 @@ def build_surfaces(hero: dict, R: Rasters, path, land=None, quays=None, planes=(
                         inside = np.array([hp.contains(Point(x_, z_)) for x_, z_ in ring])
                         if inside.any():   # noqa: E501
                             y = np.where(inside, pl["ya"] + (pl["yb"] - pl["ya"]) * pt + lift, y)
+                            on_plane |= inside
+                    if own is None and not (rise and "floor" in rise):
+                        y = skirt_heights(ring, y, on_plane, planes, lift)
                     if own is not None:      # a piece of a hard-edged plane: all of it on the plane
                         (pax, paz), (pbx, pbz) = own["a"], own["b"]
                         pt = np.clip(((ring[:, 0] - pax) * (pbx - pax) + (ring[:, 1] - paz) * (pbz - paz))
@@ -566,6 +645,8 @@ def main():
     land_local = unary_union([affine_transform(island, to_local).buffer(0)] + [q for q, _ in quays_local]
                              + [quay_land(load_heroes())])
     land_local = land_local.difference(quay_seaward(load_heroes()))   # no paving past a quay profile (#357)
+    wl, ws = quay_walls(load_heroes(), lambda x, z: float(R.ground_at([ORIGIN[0] + x], [ORIGIN[1] - z])[0]))
+    land_local = land_local.union(wl).difference(ws)      # up to the quay faces an area draws, not past them
     out_dir = OUT / "hero"
     out_dir.mkdir(parents=True, exist_ok=True)
     index = []

@@ -11172,7 +11172,8 @@
    "ya": 0.76,
    "yb": 1.41,
    "hard": true,
-   "name": "molo_approach"
+   "name": "molo_approach",
+   "skirt": 4.0
   },
   {
    "ring": [
@@ -11213,6 +11214,7 @@
    "yb": 1.444,
    "hard": true,
    "name": "molo_apron",
+   "skirt": 4.0,
    "quay": [
     [
      3450.35,

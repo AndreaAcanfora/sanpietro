@@ -104,10 +104,13 @@ BERTH_YA, BERTH_YB = 0.76, 1.41
 FRONTAGE = [[3439.01, -652.33], [3459.68, -643.08], [3456.42, -635.78], [3455.2, -635.9], [3456.63, -633.2], [3433.24, -638.59], [3435.74, -645.03]]
 STRIP = [[3433.24, -638.59], [3456.63, -633.2], [3455.2, -635.9], [3456.42, -635.78], [3435.74, -645.03]]
 PIER_Y = 1.05
+# skirt: the road paving round the strip meets its edge over 4 m instead of a 10-14 cm step with
+# nothing drawn on it (build_hero.skirt_heights, pipeline/check_ground.py); not on the raised
+# apron above, whose step is wanted
 PIER_PLANE = {"ring": STRIP, "a": BERTH_A, "b": BERTH_B,
-              "ya": BERTH_YA, "yb": BERTH_YB, "hard": True, "cut": True}
+              "ya": BERTH_YA, "yb": BERTH_YB, "hard": True, "cut": True, "skirt": 4.0}
 WEDGE_PLANE = {"ring": STRIP, "a": BERTH_A, "b": BERTH_B,
-               "ya": BERTH_YA, "yb": BERTH_YB, "hard": True, "cut": True}
+               "ya": BERTH_YA, "yb": BERTH_YB, "hard": True, "cut": True, "skirt": 4.0}
 
 
 def _grad_y(a, b, ya, yb, x, z):

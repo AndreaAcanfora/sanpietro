@@ -658,7 +658,10 @@ APPROACH_PLANE = {"ring": [[round(x, 2), round(z, 2)] for x, z in
                            (island_frame(-30, -17.8), island_frame(18, -17.8),
                             island_frame(18, 12.5), island_frame(-30, 12.5))],
                   "a": [round(v, 2) for v in island_frame(-30, 0)], "b": [round(v, 2) for v in island_frame(-2, 0)],
-                  "ya": 0.76, "yb": 1.41, "hard": True, "name": "molo_approach"}
+                  "ya": 0.76, "yb": 1.41, "hard": True, "name": "molo_approach",
+                  # the paving round it meets its edge over 4 m instead of a step (build_hero.skirt_heights,
+                  # pipeline/check_ground.py: 51 m of step with nothing drawn on it along this edge)
+                  "skirt": 4.0}
 # The ferry apron south of the south lanes, where the bow ramp's iron base stands (owner
 # 2026-12-17, photos from the apron: the wall under the iron plate had gone, "c'è ancora lo
 # scalino lì" and the bollards were half sunk): no plane covered it, so its paving draped the
@@ -690,6 +693,10 @@ APRON_PLANE = {"ring": [[round(x, 2), round(z, 2)] for x, z in (island_frame(s, 
                # (s=-24.5: 0.888 m), so the lengthened apron meets the road flush, no step
                "a": [3426.22, -610.35], "b": [3448.88, -603.11],
                "ya": 0.888, "yb": 1.444, "hard": True, "name": "molo_apron",
+               # the lungomare road west of it and the porphyry south of it are draped on the
+               # 0.75-0.8 m forecourt: they meet the apron's edge over 4 m instead of a 20-30 cm
+               # step with nothing drawn on it (pipeline/check_ground.py, 130 m of it)
+               "skirt": 4.0,
                # the quay cut runs on south along the forecourt's east edge past the ferry (owner photo
                # 2026-12-17: porphyry triangles spilling into the water all along it, the cut having
                # stopped where the granite wall ends): straight segments on the edge line

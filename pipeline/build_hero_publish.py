@@ -22,7 +22,7 @@ import numpy as np
 from shapely.geometry import Polygon, box
 from shapely.ops import unary_union
 
-from build_hero import build_surfaces, load_heroes, quay_land, quay_seaward, top_lift
+from build_hero import build_surfaces, load_heroes, quay_land, quay_seaward, top_lift, quay_walls
 from common import ORIGIN, OUT, TILE, tile_bounds, tile_key, write_json
 
 N = 129     # heights per tile side (build_terrain.py)
@@ -90,6 +90,7 @@ def main(root=OUT):
     heroes = load_heroes()
     planes = [(pl, Polygon(pl["ring"]).buffer(0.01)) for h in heroes for pl in h.get("planes", [])]
     ground = TileGround(root)
+    walls_land, walls_sea = quay_walls(heroes, ground.height)
     index = []
     for hero in heroes:
         area = dict(published.get(hero["id"], {"glb": None, "lanterns": [], "raises": [], "deck_cut": []}))
@@ -122,6 +123,7 @@ def main(root=OUT):
             # the pier outline itself is land (quay_land): the tiles' land stops inside the
             # south/pier-head profile and left sawtooth holes in the paving (#357)
             land = ground.land(bounds).union(quay_land(heroes)).difference(quay_seaward(heroes))
+            land = land.union(walls_land).difference(walls_sea)   # up to the quay faces an area draws, not past them
             # on the quay the tiles smooth the deck edge into the water: paving there
             # keeps the deck height, as build_hero does with the DBGT quay polygons
             if build_surfaces(hero, ground, out, land, [(land, 1.0)], planes):

@@ -7469,7 +7469,8 @@
    "ya": 0.76,
    "yb": 1.41,
    "hard": true,
-   "cut": true
+   "cut": true,
+   "skirt": 4.0
   },
   {
    "ring": [
@@ -7505,7 +7506,8 @@
    "ya": 0.76,
    "yb": 1.41,
    "hard": true,
-   "cut": true
+   "cut": true,
+   "skirt": 4.0
   },
   {
    "ring": [

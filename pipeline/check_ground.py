@@ -177,7 +177,14 @@ def cluster(hits: list[tuple]) -> list[dict]:
     return out
 
 
-def check_area(world: Path, hero: dict, faces: Faces, ground) -> dict:
+def paving_grid(world: Path, heroes: list[dict]) -> TriGrid:
+    """every area's paving together: areas overlap (the lungomare strip under the piazza's approach), and
+    a step one area hides under another's paving is not seen"""
+    tris = [load_mesh(world / h["ground"], (h["x"], h["z"])) for h in heroes if h.get("ground")]
+    return TriGrid(np.concatenate([V[F] for V, F in tris]))
+
+
+def check_area(world: Path, hero: dict, faces: Faces, ground, everyone: TriGrid) -> dict:
     V, F = load_mesh(world / hero["ground"], (hero["x"], hero["z"]))
     # one vertex per position (colour and pattern split them): open edges are then the paving's real borders
     _, first, inv = np.unique(np.round(V * 1000).astype(np.int64), axis=0, return_index=True, return_inverse=True)
@@ -194,13 +201,15 @@ def check_area(world: Path, hero: dict, faces: Faces, ground) -> dict:
             continue
         nx, nz = (b[2] - a[2]) / L, -(b[0] - a[0]) / L
         mx, my, mz = (a + b) / 2
+        if any(h > my + STEP for h in everyone.heights(mx, mz)):
+            continue                             # under another area's paving: not seen
         for s in (1.0, -1.0):
             px, pz = mx + s * nx * PROBE, mz + s * nz * PROBE
-            hs = grid.heights(px, pz)
+            hs = everyone.heights(px, pz)
             if hs:
                 if any(abs(h - my) <= STEP for h in hs):
                     continue                     # paving goes on at this height (another layer, the next cell)
-                h = min(hs, key=lambda h: abs(h - my))
+                h = max(hs)                      # what is seen past the edge: the top paving there
                 if not faces.covers(mx, mz, min(h, my), max(h, my)):
                     steps.append((mx, mz, my, h - my, L))
             elif ground(px, pz) < 0.0 and not faces.covers(mx, mz, min(0.0, my), my):
@@ -260,7 +269,8 @@ def main(argv=None) -> int:
 
     faces = all_faces(args.world, heroes, near)
     ground = terrain(args.world)
-    report = {h["id"]: check_area(args.world, h, faces, ground) for h in heroes}
+    everyone = paving_grid(args.world, json.loads((args.world / "hero.json").read_text()))
+    report = {h["id"]: check_area(args.world, h, faces, ground, everyone) for h in heroes}
 
     names = {"step": "scalini senza faccia", "over_water": "bordi sospesi sul mare", "past_quay": "oltre il bordo banchina"}
     for area, r in report.items():

@@ -20,14 +20,14 @@
   "step": 0
  },
  "lungomare": {
-  "over_water": 14.4,
+  "over_water": 1.1,
   "past_quay": 2.1,
-  "step": 27.5
+  "step": 6.5
  },
  "piazza_carlo_emanuele": {
-  "over_water": 9.1,
-  "past_quay": 0.3,
-  "step": 219.6
+  "over_water": 4.9,
+  "past_quay": 0,
+  "step": 5.3
  },
  "piazza_pegli": {
   "over_water": 0,
