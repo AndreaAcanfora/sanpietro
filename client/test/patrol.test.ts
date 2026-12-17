@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { MuseBrain } from '../src/musenpc';
 import { ARREST_RESPAWN, BARRACKS, Patrol, patrolLoop, PATROL_ANCHORS, type PatrolPlayer } from '../src/patrol';
 import { decodePatrol, encodePatrol } from '../src/npcnet';
+import { NavGraph, type NavData } from '../src/nav';
+import * as fs from 'node:fs';
 
 const player = (over: Partial<PatrolPlayer> = {}): PatrolPlayer => ({
   id: 'p1', name: 'Andrea', x: 3324, y: 0, z: -1112, armed: true, peace: false,
@@ -18,13 +20,53 @@ function onDuty() {
 }
 
 describe('carabinieri patrol (#349)', () => {
-  it('loop goes walls to Pegli and back, turning round at both ends', () => {
+  it('giro is one continuous cycle: walls, barracks, lungomare, Pegli, Porta Leone', () => {
     const loop = patrolLoop();
-    expect(loop[0]).toEqual(PATROL_ANCHORS[0].at);
-    expect(loop).toContainEqual(PATROL_ANCHORS.at(-1)!.at);
-    expect(loop.at(-1)).toEqual(PATROL_ANCHORS[0].at);
-    expect(loop.length).toBe(PATROL_ANCHORS.length * 2 - 1);
-    expect(PATROL_ANCHORS.map((a) => a.name).join()).toMatch(/mura.*Carabinieri.*Porta Leone.*Cavour.*Battellieri.*Pegli/);
+    expect(loop).toEqual(PATROL_ANCHORS.map((a) => a.at));
+    const names = PATROL_ANCHORS.map((a) => a.name).join(' | ');
+    // the walls U-turn crosses the piazzale both ways, then barracks, then the
+    // lungomare south to Pegli and back north, Porta Leone, barracks again —
+    // no leg reverses down the narrow street it came from (the old ping-pong
+    // crawled round the Porta Leone hairpin and never reached the lungomare)
+    expect(names).toMatch(/mura.*mura.*mura.*Carabinieri.*Cavour.*Battellieri.*Pegli.*Battellieri.*Cavour.*Porta Leone.*Carabinieri/);
+  });
+
+  it('drives the whole giro on the real road graph, lungomare included, without crawling', () => {
+    const data = JSON.parse(fs.readFileSync(
+      new URL('../../pipeline/overrides/nav.json', import.meta.url), 'utf8')) as NavData;
+    const nav = new NavGraph(data);
+    const routeCar = (x: number, z: number, tx: number, tz: number) => {
+      const r = nav.route(x, z, tx, tz, 'car');
+      return r ? r.points : null;
+    };
+    const brain = new MuseBrain(PATROL_ANCHORS.map((a) => a.at), 1);
+    const patrol = new Patrol(brain);
+    const dt = 0.1;
+    const places: [string, [number, number]][] = [
+      ['mura', [3318, -955]], ['Carabinieri', [3324, -1092]],
+      ['lungomare', [3423, -636]], ['Pegli', [3219, -357]], ['Porta Leone', [3370, -875]],
+    ];
+    const seen = new Map<string, number>();
+    let slowStretch = 0, maxSlow = 0, wallsTurn = 0;
+    for (let t = 0; t < 900; t += dt) {
+      patrol.update(dt, [], los, false);
+      brain.step(dt, null, null, undefined, undefined, routeCar, [], undefined);
+      for (const [name, at] of places)
+        if (!seen.has(name) && Math.hypot(brain.vehicleX - at[0], brain.vehicleZ - at[1]) < 25)
+          seen.set(name, t);
+      // time spent crawling in the piazzale by the walls (the U-turn)
+      if (Math.hypot(brain.vehicleX - 3318, brain.vehicleZ + 955) < 45 && brain.vehicleSpeed < 3.5)
+        wallsTurn += dt;
+      if (brain.tripPhase === 'ride' && brain.vehicleSpeed < 2) {
+        slowStretch += dt; maxSlow = Math.max(maxSlow, slowStretch);
+      } else slowStretch = 0;
+      if (seen.size === places.length && t > (seen.get('Porta Leone') ?? 0) + 60) break;
+    }
+    // every named place reached, lungomare before Pegli, Porta Leone on the way back
+    expect([...seen.keys()]).toEqual(['Carabinieri', 'lungomare', 'Pegli', 'Porta Leone', 'mura']);
+    expect(seen.get('Pegli')!).toBeLessThan(480);
+    expect(maxSlow).toBeLessThan(20);        // no minutes-long hairpin crawl
+    expect(wallsTurn).toBeLessThan(60);      // the U-turn is a manoeuvre, not a siege
   });
 
   it('arrest respawn is on the street in front of the barracks, not indoors', () => {

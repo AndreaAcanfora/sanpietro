@@ -583,6 +583,9 @@ export class MuseBrain {
    * chasing / retaliating): endTrip keeps it instead of making it vanish */
   keepParked = false;
   private tripWp = 0; private tripT = 0; private trips = 0; private rideSpeed = 0;
+  /** latched U-turn direction while the road doubles back on itself (alpha ~ pi,
+   * where the steering sign flips every frame and the car circles for minutes) */
+  private hairpinSide = 0;
   /** boarding watchdog: total time walking to the vehicle, the stillness
    * anchor/window, and whether the one clear-point detour was already spent */
   private boardT = 0; private boardLimit = 25; private boardRetries = 0;
@@ -1228,8 +1231,18 @@ export class MuseBrain {
       this.driveAnchor = { x: this.vehicleX, z: this.vehicleZ, t: 0 };
       return;
     }
-    const look = heli ? 28 : boat ? 11 : scooter ? Math.max(2, Math.min(3.8, 1.5 + this.rideSpeed * 0.35))
+    let hairpinAhead = false;
+    let look = heli ? 28 : boat ? 11 : scooter ? Math.max(2, Math.min(3.8, 1.5 + this.rideSpeed * 0.35))
       : Math.max(2.3, Math.min(4.6, 1.8 + this.rideSpeed * 0.42));
+    if (!boat && !heli && remaining > 20) {
+      // the road doubles back on itself just ahead (a U-turn at a piazzale): aim
+      // well past the vertex, or pure pursuit orbits the near point for minutes
+      // while the projection along the line stays stuck at the turn
+      const a0 = pointAt(along), a1 = pointAt(along + 3), b1 = pointAt(along + 15);
+      const d1x = a1.x - a0.x, d1z = a1.z - a0.z, d2x = b1.x - a1.x, d2z = b1.z - a1.z;
+      const l1 = Math.hypot(d1x, d1z), l2 = Math.hypot(d2x, d2z);
+      if (l1 > 0.5 && l2 > 3 && (d1x * d2x + d1z * d2z) / (l1 * l2) < -0.45) { look = Math.max(look, 11); hairpinAhead = true; }
+    }
     // traffic (#324): brake, follow, steer round, or hold — assessed before the
     // steering target, so the offset lane is what pure pursuit aims at
     for (const [k, v] of this.impactCool) { if (v - dt <= 0) this.impactCool.delete(k); else this.impactCool.set(k, v - dt); }
@@ -1265,9 +1278,9 @@ export class MuseBrain {
         want = Math.min(want, Math.sqrt(cap * cap + 4.4 * Math.max(0, d - 8)));
       }
     }
-    want *= Math.max(0.18, 1 - Math.max(0, Math.abs(alpha) - 0.2) * 0.9);
+    want *= Math.max(hairpinAhead ? 0.38 : 0.18, 1 - Math.max(0, Math.abs(alpha) - 0.2) * 0.9);
     if (remaining < 14) want = Math.min(want, Math.max(0.85, remaining * 0.5));   // parking approach, forwards
-    want = Math.max(want, Math.min(1.1, trip.pace * 0.2));                        // a creep, so the steering can work
+    want = Math.max(want, Math.min(hairpinAhead && remaining > 16 ? 2.4 : 1.1, trip.pace * 0.35));   // manoeuvre pace at a U-turn, a creep elsewhere
     // traffic cap last, after the creep: stopped behind a car means stopped,
     // however much the steering would like a creep. A person in the road (or a
     // cut-in, or a sudden "fermati") is an emergency: slam the brakes like a
@@ -1301,10 +1314,16 @@ export class MuseBrain {
     this.vehicleDecel = dt > 0 ? Math.max(0, (prevSpeed - this.rideSpeed) / dt) : 0;
     this.vehicleBrake = this.vehicleDecel > 0.4 ? Math.min(1, this.vehicleDecel / NPC_HARD_DECEL + 0.15) : 0;
     const maxRate = heli ? 0.45 : boat ? 0.32 : scooter ? Math.min(1.05, Math.max(0.55, this.rideSpeed / 5.5))
-      : Math.min(0.75, Math.max(0.42, this.rideSpeed / 6));
+      : hairpinAhead ? Math.min(0.85, Math.max(0.6, this.rideSpeed / 5)) : Math.min(0.75, Math.max(0.42, this.rideSpeed / 6));
     let rate = 2 * this.rideSpeed * Math.sin(alpha) / look;                       // pure-pursuit yaw rate
-    if (Math.abs(alpha) > 0.5)                                                    // badly misaligned: full lock at a creep
-      rate = Math.sign(alpha) * Math.max(Math.abs(rate), Math.min(maxRate, Math.abs(alpha) * 0.9));
+    if (!boat && !heli && Math.abs(alpha) > 1.9) {                                // road doubles back: a real U-turn,
+      if (!this.hairpinSide) this.hairpinSide = Math.sign(alpha) || 1;            // one latched direction, full lock,
+      rate = this.hairpinSide * maxRate;                                          // until the nose comes round
+    } else {
+      if (Math.abs(alpha) < 1.0) this.hairpinSide = 0;
+      if (Math.abs(alpha) > 0.5)                                                  // badly misaligned: full lock
+        rate = Math.sign(alpha) * Math.max(Math.abs(rate), Math.min(maxRate, Math.abs(alpha) * 0.9));
+    }
     rate = Math.max(-maxRate, Math.min(maxRate, rate));
     if (Math.abs(alpha) < 0.2 && Math.abs(rate * dt) > Math.abs(alpha)) rate = alpha / dt;
     const mid = this.vehicleHeading + rate * dt / 2;                              // the arc actually travelled

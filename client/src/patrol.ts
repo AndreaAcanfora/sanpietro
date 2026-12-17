@@ -2,13 +2,19 @@ import type { MuseBrain, NpcPersona } from './musenpc';
 
 /**
  * The Carabinieri patrol (#349): one officer, no name over his head, driving a
- * liveried car round Carloforte for ever — parking by the walls (Piazzale
- * Giuseppe Vallebona) → past the barracks (Via Salvo D'Acquisto) → Porta Leone
- * → down Corso Cavour and the lungomare → Piazza Pegli, turn round there and
- * drive it all back, turning round again by the walls. The legs are planned on
- * the car road graph like every companion ride (musenpc.ts planRide, one-ways
- * included, traffic sense #324), so the exact streets differ a little by
- * direction where the one-ways demand it.
+ * liveried car round Carloforte for ever in one continuous giro — across the
+ * parking by the walls (Piazzale Giuseppe Vallebona, the wide U-turn), past
+ * the barracks (Via Salvo D'Acquisto), out Via Sandro Pertini and down the
+ * lungomare (Corso Cavour, Corso Battellieri) to Piazza Pegli, back up the
+ * lungomare, in through Porta Leone and past the barracks again. The legs are
+ * planned on the car road graph like every companion ride (musenpc.ts
+ * planRide, one-ways included, traffic sense #324).
+ *
+ * The giro is a cycle, not a ping-pong: the old anchor list reversed at Porta
+ * Leone, where the only road back is the narrow street he came down, so he
+ * crawled round the hairpin for minutes and in practice looped between the
+ * barracks and the walls without ever reaching the lungomare. Every leg here
+ * flows forwards on real streets; the only U-turn is across the piazzale.
  *
  * If he sees a player with a weapon in hand (not peaceful) inside his field of
  * view and line of sight, he stops, gets out and runs at them ordering them to
@@ -38,20 +44,28 @@ export const BARRACKS = { x: 3323.8, z: -1087.4, yaw: 0 };
 /** where an arrested player respawns: the same stretch of street in front of
  * the barracks, facing the station (west), free to walk away */
 export const ARREST_RESPAWN = { x: BARRACKS.x, z: BARRACKS.z, yaw: Math.PI / 2 };
-/** the turn-round points and the anchors between them, in driving order one way.
- * Every anchor sits on a car road; the router joins them on real streets. */
+/**
+ * The giro, in driving order, as anchors on car roads (the router joins them
+ * on real streets). Places appear twice where the cycle passes them twice —
+ * the piazzale crossed both ways is the walls U-turn, the lungomare and the
+ * barracks are passed going and returning.
+ */
 export const PATROL_ANCHORS: { name: string; at: [number, number] }[] = [
-  { name: 'parcheggio davanti alle mura', at: [3318, -955] },
+  { name: 'parcheggio davanti alle mura, lato est', at: [3344, -972] },
+  { name: 'parcheggio davanti alle mura, inversione', at: [3311, -950] },
+  { name: 'parcheggio davanti alle mura, lato est', at: [3344, -972] },
   { name: 'Carabinieri, Via Salvo D’Acquisto', at: [3324, -1092] },
-  { name: 'Porta Leone', at: [3370, -875] },
-  { name: 'Corso Cavour / lungomare', at: [3423, -636] },
+  { name: 'lungomare, Corso Cavour', at: [3423, -636] },
   { name: 'lungomare sud, Corso Battellieri', at: [3407, -576] },
   { name: 'Piazza Pegli', at: [3219, -357] },
+  { name: 'lungomare sud, Corso Battellieri', at: [3407, -576] },
+  { name: 'lungomare, Corso Cavour', at: [3423, -636] },
+  { name: 'Porta Leone', at: [3370, -875] },
+  { name: 'Carabinieri, Via Salvo D’Acquisto', at: [3324, -1092] },
 ];
-/** the full ping-pong: walls → … → Pegli → … → walls (turn round at both ends) */
+/** the full cycle of anchor points, in driving order */
 export function patrolLoop(): [number, number][] {
-  const fwd = PATROL_ANCHORS.map((a) => a.at);
-  return [...fwd, ...fwd.slice(1, -1).reverse(), fwd[0]];
+  return PATROL_ANCHORS.map((a) => a.at);
 }
 export const PATROL_PACE = 7.5;          // m/s cruising, a patrol not a race
 export const PATROL_SEE_M = 42;          // sees an armed player this far…
@@ -83,6 +97,8 @@ export class Patrol {
   private downT = 0;
   private turnT = 0;
   private started = false;
+  /** index into PATROL_ANCHORS of the next anchor he is heading for */
+  private nextAnchor = 4;
   /** the car was destroyed: restore the whole patrol, not just the officer */
   carDestroyed = false;
   onSay?: (text: string) => void;
@@ -91,7 +107,7 @@ export class Patrol {
 
   constructor(readonly brain: MuseBrain) {
     brain.keepParked = true;
-    brain.restoreAt(PATROL_ANCHORS[1].at[0], PATROL_ANCHORS[1].at[1], 0);
+    brain.restoreAt(BARRACKS.x, BARRACKS.z, BARRACKS.yaw);
   }
 
   private say(text: string) {
@@ -110,19 +126,30 @@ export class Patrol {
     if (dot < Math.cos(PATROL_FOV)) return false;
     return los(p.x, p.z);
   }
-  /** start (or resume) the loop from where the car stands now */
-  private drive() {
+  /**
+   * Start (or resume) the giro from where the car stands. With `rejoin` the
+   * next anchor is worked out from the car's place and heading (after an
+   * arrest, a fight, a restore); a plain restart after a completed cycle
+   * keeps the stored next anchor, so he drives straight on round instead of
+   * pausing and re-deciding — the old nearest-anchor resume kept sending him
+   * back between the barracks and the walls.
+   */
+  private drive(rejoin = false) {
     const b = this.brain;
-    const loop = patrolLoop();
-    // resume at the anchor nearest ahead of the car, so an interruption mid-loop
-    // rejoins the giro instead of restarting it from the walls every time
-    let best = 1, bestD = Infinity;
-    loop.forEach(([x, z], i) => {
-      if (i === 0) return;
-      const d = Math.hypot(x - b.vehicleX, z - b.vehicleZ);
-      if (d < bestD) { bestD = d; best = i; }
-    });
-    const rest = [...loop.slice(best), ...loop.slice(1, best + 1)];
+    const cycle = patrolLoop();
+    if (rejoin) {
+      const fx = -Math.sin(b.vehicleHeading), fz = -Math.cos(b.vehicleHeading);
+      let best = 0, bestScore = Infinity;
+      cycle.forEach(([x, z], i) => {
+        const dx = x - b.vehicleX, dz = z - b.vehicleZ, d = Math.hypot(dx, dz);
+        const ahead = d < 1 || (dx * fx + dz * fz) / d > -0.2;
+        const score = d + (ahead ? 0 : 80);
+        if (score < bestScore) { bestScore = score; best = i; }
+      });
+      this.nextAnchor = (best + 1) % cycle.length;
+    }
+    const i = this.nextAnchor;
+    const rest = [...cycle.slice(i), ...cycle.slice(0, i)];
     b.startCustomTrip({
       vehicle: 'car', label: 'la pattuglia', pace: PATROL_PACE, returnToBoard: false,
       board: [b.vehicleX, b.vehicleZ], loop: rest,
@@ -160,11 +187,11 @@ export class Patrol {
         this.carDestroyed = false; this.downT = 0;
         b.restoreAt(BARRACKS.x, BARRACKS.z, BARRACKS.yaw);
         this.onRestore?.();
-        this.drive();
+        this.drive(true);
       }
       return;
     }
-    if (!this.started) { this.started = true; this.drive(); return; }
+    if (!this.started) { this.started = true; this.drive(true); return; }
     const target = players.find((p) => p.id === this.target);
 
     if (this.state === 'fight') {
@@ -174,12 +201,17 @@ export class Patrol {
       return;
     }
     if (this.state === 'patrol') {
-      // the loop finished (back by the walls): pause a moment — the inversion —
-      // then drive it again. A trip that ended early (blocked, watchdog) also
-      // restarts from where the car stands, never leaving him on foot for ever.
+      // track the giro: passing an anchor advances to the next one, so an
+      // interruption rejoins where he actually is in the cycle
+      const [ax, az] = PATROL_ANCHORS[this.nextAnchor].at;
+      if (Math.hypot(b.vehicleX - ax, b.vehicleZ - az) < 15)
+        this.nextAnchor = (this.nextAnchor + 1) % PATROL_ANCHORS.length;
+      // the cycle finished: drive straight on round, no pause. A trip that
+      // ended early (blocked, watchdog) rejoins from where the car stands,
+      // never leaving him on foot for ever.
       if (b.mode !== 'trip') {
         this.turnT += dt;
-        if (this.turnT > 2.5) { this.turnT = 0; this.drive(); }
+        if (this.turnT > 0.6) { const stuck = this.turnT > 30; this.turnT = 0; this.drive(stuck); }
       } else this.turnT = 0;
       const seen = players.filter((p) => this.sees(p, los))
         .sort((a, c) => Math.hypot(a.x - b.x, a.z - b.z) - Math.hypot(c.x - b.x, c.z - b.z))[0];
@@ -223,7 +255,7 @@ export class Patrol {
     }
     if (this.state === 'return') {
       const d = Math.hypot(b.vehicleX - b.x, b.vehicleZ - b.z);
-      if (d < 2.2) { this.drive(); return; }
+      if (d < 2.2) { this.drive(true); return; }
       b.goTo(b.vehicleX, b.vehicleZ, 4.5);
     }
   }
