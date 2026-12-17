@@ -379,8 +379,12 @@ def terrain_mesh_height(R: Rasters, e, n):
 
 def layer_of(hero: dict, i: int) -> int:
     """the drawing order of a hero's surface i: later surfaces are drawn a little higher, over the earlier ones;
-    a hero with "one_layer" (surfaces side by side that never overlap, thousands of them) draws all at one height"""
-    return 0 if hero.get("one_layer") else i
+    a hero with "one_layer" (surfaces side by side that never overlap, thousands of them) draws all at one height.
+    A surface may pin its own "layer": road paint (edge lines, dashes) appended after the road would otherwise
+    climb centimetres above the asphalt segment by segment -- a raised white strip across the road (#357)."""
+    if hero.get("one_layer"):
+        return 0
+    return hero["surfaces"][i].get("layer", i)
 
 
 def quay_seaward(heroes):

@@ -140,7 +140,10 @@ def test_apron_flush_wall_under_plate_bollards_at_level():
     assert ring.contains(rd(0, -25)) and ring.contains(rd(-8, -28))   # south road -> iron base
     assert apron["yb"] >= 1.42                     # quay level at the plate (top 1.49), no step
     assert covering(rd(0, -25), "asphalt", "#77797a")   # uniform asphalt, no pale slab
-    assert apron["quay"] == [[3450.35, -603.47, 3446.53, -585.88]]    # east edge under the plate
+    # east edge under the plate, and the cut runs on south past the ferry (owner 2026-12-17:
+    # porphyry triangles spilling into the water all along the forecourt's east edge)
+    assert apron["quay"] == [[3450.35, -603.47, 3446.53, -585.88], [3446.53, -585.88, 3440.9, -560.0],
+                             [3440.9, -560.0, 3437.25, -544.0], [3437.25, -544.0, 3434.5, -526.75]]
     wall = next(p for p in HERO["props"] if p.get("kind") == "wall"
                 and abs(p["x"] - 3450.35) < 0.01 and abs(p["z"] + 603.47) < 0.01)
     assert wall["pts"][0][2] <= -1.5 and wall["pts"][-1][3] >= 1.49   # water -> plate underside
@@ -149,3 +152,82 @@ def test_apron_flush_wall_under_plate_bollards_at_level():
     for p in HERO["props"]:
         if p.get("asset") == "bitta":              # base on the paving, full 0.42 m above it
             assert pier["ya"] + 0.03 < p["y_abs"] < pier["yb"] + 0.08, p
+
+
+def _plane_y(pl, point):
+    (ax, az), (bx, bz) = pl["a"], pl["b"]
+    t = min(1.0, max(0.0, ((point.x - ax) * (bx - ax) + (point.y - az) * (bz - az))
+                     / ((bx - ax) ** 2 + (bz - az) ** 2)))
+    return pl["ya"] + (pl["yb"] - pl["ya"]) * t
+
+
+def test_other_side_north_berth_and_no_step_or_pink_strip():
+    # owner 2026-12-17, after the south fix: "era l'altro lato" (the north berth's steel
+    # plate: wall gone under it, a step there, bollards half sunk), then "qua c'è ancora
+    # uno scalino" at the south yard and the pink strip between the roads. No revert: the
+    # south wall/apron stay, the same three fixes land on the north side too.
+    apron = next(p for p in HERO["planes"] if p.get("name") == "molo_apron")
+    approach = next(p for p in HERO["planes"] if p.get("name") == "molo_approach")
+    for s in (-12, -8, -4):                        # apron north edge flush with the south road
+        assert abs(_plane_y(apron, rd(s, -17.4)) - _plane_y(approach, rd(s, -17.4))) < 0.02, s
+    assert abs(_plane_y(apron, rd(0, -17.4)) - _plane_y(approach, rd(0, -17.4))) < 0.04
+    assert _plane_y(apron, rd(0, -30)) > 1.42      # and up to quay level at the iron base
+    # asphalt road to road west of the island, at/after the island paving's layer
+    west = [i for i, s in enumerate(HERO["surfaces"]) if s["material"] == "asphalt"
+            and Polygon(s["polygon"]).contains(rd(-20, 0))]
+    pink = [i for i, s in enumerate(HERO["surfaces"]) if s["material"] == "porphyry_setts"
+            and Polygon(s["polygon"]).contains(rd(-20, 0))]
+    assert west and max(west) > max(pink)
+    lung = json.loads((ROOT / "pipeline/heroes/lungomare.json").read_text())
+    napron = lung["planes"][2]
+    assert napron["yb"] == 1.58                    # the raised boarding quay, as before
+    wedge = lung["planes"][4]                      # strip south of the plate:
+    assert Polygon(wedge["ring"]).contains(Point(3452, -635))
+    wall = next(p for p in lung["props"] if p.get("kind") == "wall"
+                and abs(p["x"] - 3457.82) < 0.01 and abs(p["z"] + 644.19) < 0.01
+                and p["pts"][0][2] <= -1.5)        # not the coast wall north from the corner
+    assert wall["pts"][0][2] <= -1.5 and wall["pts"][-1][3] >= 1.6    # water -> raised plate top
+    assert LineString([(q[0], q[1]) for q in wall["pts"]]).length >= 8.0   # whole east edge
+    for p in lung["props"]:
+        if p.get("asset") == "bitta":              # base on the granite edge strip / berth paving
+            assert p["y_abs"] >= 1.38, p
+    conn = [s for s in lung["surfaces"] if s["material"] == "asphalt"
+            and Polygon(s["polygon"]).contains(rd(-26, 18))]
+    assert conn                                    # asphalt across the pink strip, road to road
+
+
+def test_berth_frontage_one_height_homogeneous_road():
+    # owner 2026-12-17, in front of the boat docking: "si vede ancora lo scalino sulla
+    # destra", "non è omogenea la strada", "i pavimenti sono ad altezze diverse", plus a
+    # water slit between the plate and the quay. Then the owner's correction: the right
+    # side is right at one height, but the LEFT boarding quay is raised and was not to be
+    # touched -- "lì deve esserci come prima lo scalino, perché la banchina è rialzata".
+    # So: one plane for strip/road/approach on the right, the apron restored raised.
+    lung = json.loads((ROOT / "pipeline/heroes/lungomare.json").read_text())
+    approach = next(p for p in HERO["planes"] if p.get("name") == "molo_approach")
+    berth = [lung["planes"][i] for i in (3, 4)] + [approach]   # right side only
+    for pl in berth:                               # identical gradient: drawn = stood on
+        assert (pl["a"], pl["b"], pl["ya"], pl["yb"]) == \
+            (approach["a"], approach["b"], approach["ya"], approach["yb"]), pl
+    assert approach["yb"] == 1.41                  # quay level at the molo corner
+    for s in (-14, -8, -2):                        # transect right side: road, strip, quay strip
+        hs = [_plane_y(approach, rd(s, d)) for d in (8.3, 11.45, 14.3)]
+        assert max(hs) - min(hs) < 0.005, (s, hs)
+    napron = lung["planes"][2]                     # left: raised boarding quay, untouched
+    assert (napron["a"], napron["b"], napron["ya"], napron["yb"]) == \
+        ([3437.42, -648.66], [3450.29, -642.9], 0.813, 1.58)
+    plate = Point(3454, -640)                      # on the steel plate
+    assert _plane_y(napron, plate) - _plane_y(approach, plate) > 0.15   # the scalino stays
+    strip = Polygon(lung["planes"][3]["ring"])     # road-side strip stops at the step face
+    assert not strip.contains(plate) and strip.contains(Point(3452, -636))
+    front = Polygon(lung["deck_cut_extra"][0])     # frontage is land: no water slit
+    assert front.contains(Point(3454.9, -635.2)) and front.contains(Point(3452, -636))
+    top = [s for s in lung["surfaces"] if s.get("layer", 0) >= 62
+           and Polygon(s["polygon"]).buffer(0).contains(Point(3452, -636))]
+    assert not any(s["material"] == "asphalt" and s.get("color") == "#77797a"
+                   and Polygon(s["polygon"]).buffer(0).contains(plate) for s in lung["surfaces"])
+    assert top and all(s["material"] in ("asphalt", "steel_plate") for s in top)
+    assert any(s["material"] == "asphalt" and s["color"] == "#77797a" for s in top)
+    paint = [s for s in HERO["surfaces"][63:] if s["material"] == "granite_slabs"
+             and s.get("color") == "#e9e8e2"]
+    assert paint and all(s.get("layer") == 63 for s in paint)   # lines/dashes flush, not raised
