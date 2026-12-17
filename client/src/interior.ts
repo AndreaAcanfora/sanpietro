@@ -4,6 +4,7 @@ import type { Colliders } from './colliders';
 import type { Decks } from './decks';
 import type { Player } from './player';
 import type { CarHands } from './anims';
+import { audioOut } from './audiosettings';
 
 /**
  * Entering a house: Via Caprera 51a (Danilo's ochre house). The two granite-framed doors by the
@@ -519,7 +520,7 @@ class RoomAudio {
       this.ctx = ctx;
       this.master = ctx.createGain();
       this.master.gain.value = 0;
-      this.master.connect(ctx.destination);
+      this.master.connect(audioOut(ctx, 'ambience'));
       // room tone: filtered noise, very low
       const len = ctx.sampleRate * 2;
       const buf = ctx.createBuffer(1, len, ctx.sampleRate);

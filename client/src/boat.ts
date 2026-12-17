@@ -5,6 +5,7 @@ import type { Circle, Segment } from './colliders';
 import type { Pt, Surface } from './decks';
 import { gltfLoader } from './gltf';
 import { fetchBuffer, worldUrl } from './world';
+import { audioOut } from './audiosettings';
 
 /**
  * A Mediterranean gozzo (11.2 m x 3.7 m, the proportions of the classic Sorrento gozzo) moored on the
@@ -497,7 +498,7 @@ export class GozzoDrive {
       const osc = ctx.createOscillator(); osc.type = 'sawtooth'; osc.frequency.value = 55;
       const filter = ctx.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = 320;
       const gain = ctx.createGain(); gain.gain.value = 0;
-      osc.connect(filter).connect(gain).connect(ctx.destination); osc.start();
+      osc.connect(filter).connect(gain).connect(audioOut(ctx, 'vehicles')); osc.start();
       this.audio = { ctx, osc, gain };
     }
     if (this.audio) {

@@ -50,6 +50,7 @@ import { damageFor, hitPlayer, pickSpawn, SPAWNS } from './combat';
 import { carHitsPerson, Knockdown, runOverDamage } from './runover';
 import { aggroExpired, AGGRO_ESCAPE_M, mitraHitChance, MITRA_DAMAGE, MITRA_RANGE, MitraFire, shotThreatensNpc } from './aggro';
 import { Voice } from './voice';
+import { audioSettings, mountAudioSettings } from './audiosettings';
 import { loadingScreen } from './loading';
 import { previewAsset } from './preview';
 import { Mode, Player } from './player';
@@ -751,11 +752,19 @@ async function main() {
             return `<div class="prow"><span class="dot" style="background:${playerColor(p.id)}">${esc(initials(p.name))}</span>` +
               `<span class="pname">${esc(p.name)}${p.peace ? ' 🕊' : ''}${p.dead ? ' 💀' : ''}</span>` +
               `<span class="pdist">${Number.isFinite(d) ? formatDistance(d) : '…'}</span>` +
+              `<button type="button" class="pmute${audioSettings.isPlayerMuted(p.name) ? ' on' : ''}" data-mute-player="${esc(p.name)}" title="${audioSettings.isPlayerMuted(p.name) ? 'Riattiva la voce di' : 'Silenzia la voce di'} ${esc(p.name)}" aria-label="${audioSettings.isPlayerMuted(p.name) ? 'Riattiva la voce di' : 'Silenzia la voce di'} ${esc(p.name)}" aria-pressed="${audioSettings.isPlayerMuted(p.name)}">${audioSettings.isPlayerMuted(p.name) ? '🔇' : '🔊'}</button>` +
               `<button type="button" data-player="${esc(p.id)}" ${can ? '' : 'disabled'}>Raggiungi</button></div>`;
           }).join(''));
   };
   playersEl.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest('button');
+    // silence one player's voice only (issue #361): listening only, they still hear us
+    if (b?.dataset.mutePlayer) {
+      const muted = audioSettings.togglePlayerMuted(b.dataset.mutePlayer);
+      chat?.add(muted ? `🔇 Voce di ${b.dataset.mutePlayer} silenziata (solo per te)` : `🔊 Voce di ${b.dataset.mutePlayer} riattivata`);
+      renderPlayers();
+      return;
+    }
     const p = b?.dataset.player ? sync?.players.get(b.dataset.player) : undefined;
     if (!p || p.x === undefined || p.z === undefined || p.dead) return;
     const h = p.h ?? 0;
@@ -2106,6 +2115,7 @@ async function main() {
     },
   });
   mountPadSettings($('pad-settings'), gamepads);
+  mountAudioSettings($('p-audio'));
   let poseT = 0, lastPose = '', npcLogT = 0;
   const minimap = params.has('top') || params.has('nomap') ? undefined : new Minimap(orthoTiles, touch, openMap);
   if (minimap && zombieRef) minimap.enemies = zombieRef.eachZombie;   // the horde's red dots

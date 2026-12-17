@@ -7,6 +7,7 @@ import type { Colliders } from './colliders';
 import type { Trees } from './details';
 import type { Editor } from './editor';
 import { noiseBehind, noiseGain, noisePan, behindGain } from './positional';
+import { audioOut } from './audiosettings';
 
 /**
  * The world side of issue #342: signs, black lamp posts and small trees fall
@@ -67,7 +68,7 @@ class BreakableAudio {
     const t = c.currentTime, out = c.createGain();
     out.gain.value = Math.min(0.5, 0.12 + strength * 0.3) * gain * behindGain(behind);
     const p = c.createStereoPanner(); p.pan.value = pan;
-    out.connect(p); p.connect(c.destination);
+    out.connect(p); p.connect(audioOut(c, 'effects'));
     const burst = (freq: number, q: number, dur: number, level: number, type: BiquadFilterType = 'bandpass') => {
       const src = c.createBufferSource(); src.buffer = this.noise!;
       const f = c.createBiquadFilter(); f.type = type; f.frequency.value = freq * (1 - 0.4 * behind); f.Q.value = q;
@@ -102,7 +103,7 @@ class BreakableAudio {
     const t = c.currentTime, out = c.createGain();
     out.gain.value = 0.3 * gain * behindGain(behind);
     const p = c.createStereoPanner(); p.pan.value = pan;
-    out.connect(p); p.connect(c.destination);
+    out.connect(p); p.connect(audioOut(c, 'effects'));
     const src = c.createBufferSource(); src.buffer = this.noise!;
     const f = c.createBiquadFilter(); f.type = 'lowpass';
     f.frequency.value = (kind === 'tree' ? 500 : 300) * (1 - 0.4 * behind);
