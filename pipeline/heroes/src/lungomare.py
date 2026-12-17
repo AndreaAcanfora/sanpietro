@@ -358,6 +358,22 @@ for g, mat, col, lay in ((APRON.difference(_plate), "asphalt", "#6f7173", 62),
                          (APRON.intersection(_plate), "steel_plate", "#7a4a30", 63)):
     for poly in coords(g):
         surfaces.append({"material": mat, "color": col, "angle": A0 + 90.0, "layer": lay, "polygon": poly})
+# the plate's east corner: APRON is clipped to the mapped land, which cuts the steel short of the
+# frontage edge the apron plane itself runs to, leaving a bare strip along the plate's east side
+# (owner photo 2026-12-17: "riempire lo spazio vuoto dove manca la texture del ferro"). Same steel,
+# only that strip, out to the frontage edge; the wall under it stays as it is. "deck": the strip is
+# the plate itself, so build_surfaces must not clip it to the land/wall face that cut the plate short.
+surfaces.append({"material": "steel_plate", "color": "#7a4a30", "angle": A0 + 90.0, "layer": 63, "deck": True,
+                 "polygon": [[3456.42, -635.78], [3459.68, -643.08], [3457.74, -643.95],
+                             [3457.28, -642.5], [3456.6, -636.19]]})
+# the bare beige patch inside the plate's south-east (owner photo 2026-12-17): the plate
+# surface is clipped there, showing the apron under it. Fill only the plate's own
+# rectangle with the plate's exact steel (same material, colour, angle, layer; world UVs
+# in build_surfaces keep the rust continuous), flat at the plate's height.
+surfaces.append({"material": "steel_plate", "color": "#7a4a30", "angle": A0 + 90.0, "layer": 63,
+                 "deck": True, "deck_y": APRON_TOP + 0.01,
+                 "polygon": [[3448.66, -639.25], [3456.42, -635.78], [3459.68, -643.08],
+                             [3451.93, -646.55]]})
 # one homogeneous asphalt over the road-side strip (bridge to the molo corner included),
 # at the road's own layer and colour: no granite/concrete strip and no water slit in front
 # of the docking. The raised apron left of it keeps its own surfaces above.

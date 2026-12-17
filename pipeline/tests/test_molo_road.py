@@ -263,3 +263,18 @@ def test_ferry_front_asphalt_lengthened_to_road_porphyry_restored():
     approach = next(p for p in HERO["planes"] if p.get("name") == "molo_approach")
     for s in (-24.5, -20, -16, -12, -8):
         assert abs(_plane_y(apron, rd(s, -17.4)) - _plane_y(approach, rd(s, -17.4))) < 0.02, s
+
+
+def test_ferry_plate_east_corner_filled_with_same_steel():
+    # owner photo 2026-12-17: a bare strip along the steel plate's east side, where the
+    # land clip cut the plate short of the frontage edge. Fill only that strip, with the
+    # plate's own material/colour/angle/layer (same rusty texture, continuous UV), marked
+    # "deck" so build_surfaces does not clip it away again; the wall below stays.
+    lung = json.loads((ROOT / "pipeline/heroes/lungomare.json").read_text())
+    steel = [s for s in lung["surfaces"] if s["material"] == "steel_plate"]
+    plate, fill = steel[0], steel[1]
+    assert (fill["color"], fill["angle"], fill["layer"]) == \
+        (plate["color"], plate["angle"], plate["layer"])
+    assert fill.get("deck") is True
+    assert Polygon(fill["polygon"]).contains(Point(3458.5, -642.5))   # the bare corner
+    assert Polygon(fill["polygon"]).area < 12                          # only the strip

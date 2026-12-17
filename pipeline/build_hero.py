@@ -523,8 +523,9 @@ def build_surfaces(hero: dict, R: Rasters, path, land=None, quays=None, planes=(
     for i_srf, srf in enumerate(hero.get("surfaces", [])):
         order = layer_of(hero, i_srf)
         poly = Polygon(srf["polygon"]).buffer(0)
-        if land is not None:          # never pave the sea: clip to the coastline (quays included)
-            poly = poly.intersection(land)
+        if land is not None and not srf.get("deck"):  # never pave the sea: clip to the coastline (quays included);
+            poly = poly.intersection(land)            # a "deck" surface is the deck itself (the ferry plate's
+                                                      # east corner, past the quay wall face below it)
             if poly.is_empty:
                 continue
         code = SURFACE_CODES[srf["material"]]
@@ -598,6 +599,8 @@ def build_surfaces(hero: dict, R: Rasters, path, land=None, quays=None, planes=(
                         pt = np.clip(((ring[:, 0] - pax) * (pbx - pax) + (ring[:, 1] - paz) * (pbz - paz))
                                      / ((pbx - pax) ** 2 + (pbz - paz) ** 2), 0, 1)
                         y = own["ya"] + (own["yb"] - own["ya"]) * pt + 0.02 + 0.0008 * order   # small lift: no step at the edge
+                    if "deck_y" in srf:      # a flat deck surface at its own height (the ferry plate)
+                        y = np.full(len(ring), srf["deck_y"] + lift)
                     for (x, z), yy in zip(ring, y):
                         pos.append((x - cx, yy, z - cz))
                         u = x * math.cos(ang) - z * math.sin(ang)
