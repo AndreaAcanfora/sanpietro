@@ -33,6 +33,8 @@ export interface PostLike {
 }
 export interface CascadesLike {
   update(sun: THREE.DirectionalLight, dir: THREE.Vector3, camera: THREE.Camera): void;
+  /** draw this frame's cascade again (shadowsched.ts), or every cascade without a frame (new maps, a new size) */
+  refresh(frame?: number): void;
   resize(size: number): void;
   dispose(sun: THREE.DirectionalLight): void;
 }

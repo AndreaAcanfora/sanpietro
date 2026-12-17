@@ -5,6 +5,7 @@ import { PMREMGenerator } from 'three/webgpu';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import { onDraw } from './drawhook';
 import type { CascadesLike, GameRenderer, SkyEnvironmentLike } from './backend';
+import { cascadeForFrame } from './shadowsched';
 
 type N = any;
 
@@ -62,14 +63,21 @@ class NodeCascades implements CascadesLike {
   /** the shadow map size (the tier's); applied to the cascade maps in update, once they exist */
   resize(size: number) { this.size = size; }
 
+  /** mark this frame's cascade to be drawn again (shadowsched.ts), or all of them (before the first build: in update) */
+  refresh(frame?: number) {
+    const lights = this.node?.lights;
+    if (!lights?.length) { if (this.sun) this.sun.shadow.needsUpdate = true; return; }
+    lights.forEach((l, i) => { if (frame === undefined || i === cascadeForFrame(frame)) l.shadow!.needsUpdate = true; });
+  }
+
   /**
    * Every frame, before drawing. The sun stays visible and lit (unlike the WebGL CSM, which hides
    * it and lights from three clone lights): here the cascades are only its shadow. What does not
    * follow the sun by itself is synced: CSMShadowNode clones the shadow at first build, so the
-   * day/night shadow fade (intensity), the bias and the every-second-frame refresh main.ts asks
-   * for on sun.shadow are copied to the clones. The refresh flag is consumed here, because the
-   * sun's own shadow node never runs to clear it and it would otherwise stay set every frame;
-   * main.ts sets it after this call, so a refresh lands on the next frame, still every second one.
+   * day/night shadow fade (intensity) and the bias are copied to the clones. A refresh asked on
+   * sun.shadow (a new tier, a new map size) redraws every cascade; it is consumed here, because the
+   * sun's own shadow node never runs to clear it and it would otherwise stay set every frame. The
+   * per-frame redraw is refresh(frame), one cascade a frame (shadowsched.ts).
    */
   update(sun: THREE.DirectionalLight, _dir: THREE.Vector3, camera: THREE.Camera) {
     if (!this.node || sun !== this.sun) this.attach(sun);
@@ -96,7 +104,7 @@ class NodeCascades implements CascadesLike {
       const cam = sh.camera;
       if (cam.near !== 1 || cam.far !== 3000) { cam.near = 1; cam.far = 3000; cam.updateProjectionMatrix(); }
       sh.normalBias = ((cam.right - cam.left) / this.size) * 1.5;   // about a texel and a half, as cascades.ts
-      if (sh.mapSize.x !== this.size) sh.mapSize.setScalar(this.size);
+      if (sh.mapSize.x !== this.size) { sh.mapSize.setScalar(this.size); sh.needsUpdate = true; }
       if (refresh) sh.needsUpdate = true;
     });
   }
