@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CSM } from 'three/addons/csm/CSM.js';
 import { onDraw } from './drawhook';
+import { cascadeForFrame } from './shadowsched';
 
 /**
  * Cascaded shadow maps (high quality tier): instead of one shadow map around the player, three, each covering a
@@ -39,7 +40,7 @@ export class Cascades {
       lightMargin: 300, lightNear: 1, lightFar: 3000 });
     this.csm.fade = true;
     this.uniforms = { CSM_cascades: { value: this.breaks }, cameraNear: { value: camera.near }, shadowFar: { value: Math.min(camera.far, FAR) } };
-    this.refresh();
+    this.syncBreaks();
     this.unwatch = onDraw(scene, (m) => this.setup(m));
   }
 
@@ -48,6 +49,18 @@ export class Cascades {
     if (size === this.size) return;
     this.size = size;
     for (const l of this.csm.lights) { l.shadow.mapSize.setScalar(size); l.shadow.map?.dispose(); l.shadow.map = null; }
+    this.refresh();
+  }
+
+  /**
+   * Mark this frame's cascade to be drawn again (shadowsched.ts), or all of them. Each cascade's shadow only redraws
+   * when marked; main.ts still asks the renderer for a shadow pass, which then draws just the marked ones.
+   */
+  refresh(frame?: number) {
+    this.csm.lights.forEach((l, i) => {
+      l.shadow.autoUpdate = false;
+      if (frame === undefined || i === cascadeForFrame(frame)) l.shadow.needsUpdate = true;
+    });
   }
 
   /** a material drawn in the scene for the first time: the cascades' define and uniforms, its own code kept */
@@ -65,7 +78,7 @@ export class Cascades {
     m.needsUpdate = true;
   }
 
-  private refresh() {
+  private syncBreaks() {
     const b = this.csm.breaks;
     while (this.breaks.length < CASCADES) this.breaks.push(new THREE.Vector2());
     for (let i = 0; i < CASCADES; i++) this.breaks[i].set(b[i - 1] ?? 0, b[i]);
@@ -78,7 +91,7 @@ export class Cascades {
    * cascades take its place, the sun itself is hidden meanwhile), towards `lightDir` (from the ground to the sun).
    */
   update(sun: THREE.DirectionalLight, lightDir: THREE.Vector3, camera: THREE.PerspectiveCamera | THREE.OrthographicCamera) {
-    if (camera !== this.camera) { this.camera = camera; this.csm.camera = camera; this.csm.updateFrustums(); this.refresh(); }
+    if (camera !== this.camera) { this.camera = camera; this.csm.camera = camera; this.csm.updateFrustums(); this.syncBreaks(); }
     sun.visible = false;
     this.csm.lightDirection.copy(lightDir).negate().normalize();
     this.csm.lights.forEach((l) => {

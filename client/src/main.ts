@@ -262,6 +262,7 @@ async function main() {
     if (on && !cascades && renderer.shadowMap.enabled) cascades = isNodeBackend() ? webgpuHooks()?.createCascades?.(scene, camera, tierSpec(tier, coarse).shadowMap) : new Cascades(scene, camera, tierSpec(tier, coarse).shadowMap);
     else if (!on && cascades) { cascades.dispose(sun); cascades = undefined; }
     cascades?.resize(tierSpec(tier, coarse).shadowMap);
+    cascades?.refresh();
     if (!isNodeBackend()) (renderer as THREE.WebGLRenderer).shadowMap.needsUpdate = true; else sun.shadow.needsUpdate = true;
   };
   useCascades(tierSpec(tier, coarse).cascades);
@@ -2687,7 +2688,12 @@ async function main() {
     shadowReach.update(dt, (topCam ?? camera).position);
     frameNo++;
     cascades?.update(sun, daynight.lightDir, topCam ?? camera);
-    if (renderer.shadowMap.enabled && sun.shadow.intensity > 0 && frameNo % 2 === 0) { if (!isNodeBackend()) (renderer as THREE.WebGLRenderer).shadowMap.needsUpdate = true; else sun.shadow.needsUpdate = true; }
+    // the shadow maps drawn again: on the high tier one cascade every frame (shadowsched.ts), else the single map every
+    // second frame (moving shadows lag 16 ms, which nobody sees; it cannot be split over two frames)
+    if (renderer.shadowMap.enabled && sun.shadow.intensity > 0) {
+      if (cascades) cascades.refresh(frameNo);
+      if (cascades || frameNo % 2 === 0) { if (!isNodeBackend()) (renderer as THREE.WebGLRenderer).shadowMap.needsUpdate = true; else if (!cascades) sun.shadow.needsUpdate = true; }
+    }
     if (post) post.draw(topCam ?? camera, daynight.night.value);
     else renderer.render(scene, topCam ?? camera);
     if (drsOn && entered) {
