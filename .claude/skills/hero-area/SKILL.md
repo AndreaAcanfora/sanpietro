@@ -49,5 +49,10 @@ building outlines, then place by the photos.
 2. Look at the area in the game from the photos' viewpoints and walk through it (skill `check-in-game`): props on
    the ground (not floating or sunk), facing the right way, nothing doubled with the generic lamps or trees,
    walkable where it should be.
-3. `make test`, `.venv/bin/python scripts/check_contribution.py`, then the skill `prepare-pr` (list any prop indexes that
+3. `cd pipeline && ../.venv/bin/python check_ground.py --area <id>`: steps between pieces of paving with no
+   vertical face drawn on them (a wall, a kerb, a quay face: a step is wanted only there), paving edges hanging
+   over the sea, paving past a quay edge. Each spot is printed with x/z: look at it in the game and fix the plane
+   or the surface. CI runs it on every pull request and fails when an area gets worse than
+   `pipeline/ground_baseline.json`; after a fix, record the lower numbers with `--write-baseline`.
+4. `make test`, `.venv/bin/python scripts/check_contribution.py`, then the skill `prepare-pr` (list any prop indexes that
    changed).

@@ -1,0 +1,57 @@
+{
+ "centro_storico_centro": {
+  "over_water": 0,
+  "past_quay": 0,
+  "step": 0
+ },
+ "centro_storico_nord": {
+  "over_water": 0,
+  "past_quay": 0,
+  "step": 6.8
+ },
+ "centro_storico_sud": {
+  "over_water": 0,
+  "past_quay": 0,
+  "step": 0
+ },
+ "corso_tagliafico": {
+  "over_water": 0,
+  "past_quay": 0,
+  "step": 0
+ },
+ "lungomare": {
+  "over_water": 14.4,
+  "past_quay": 2.1,
+  "step": 27.5
+ },
+ "piazza_carlo_emanuele": {
+  "over_water": 9.1,
+  "past_quay": 0.3,
+  "step": 219.6
+ },
+ "piazza_pegli": {
+  "over_water": 0,
+  "past_quay": 0,
+  "step": 0
+ },
+ "piazza_repubblica": {
+  "over_water": 0,
+  "past_quay": 0,
+  "step": 0
+ },
+ "piazza_san_carlo": {
+  "over_water": 0,
+  "past_quay": 0,
+  "step": 0
+ },
+ "via_vittorio_emanuele": {
+  "over_water": 0,
+  "past_quay": 0,
+  "step": 0
+ },
+ "via_xx_settembre": {
+  "over_water": 0,
+  "past_quay": 0,
+  "step": 0
+ }
+}

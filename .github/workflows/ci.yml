@@ -74,3 +74,33 @@ jobs:
           cache-dependency-path: pipeline/requirements.txt
       - run: pip install -r pipeline/requirements.txt
       - run: python -m pytest -q pipeline/tests
+
+  # The hero paving of this commit laid over the published world, as the Pages deploy does, then checked:
+  # no step without a vertical face on it, no paving edge hanging over the sea, no paving past a quay edge
+  # (pipeline/check_ground.py). Fails when an area gets worse than pipeline/ground_baseline.json.
+  ground:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: pipeline/requirements.txt
+      - run: pip install -r pipeline/requirements.txt
+      - name: World data
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(sed -n 's/^ *WORLD_TAG: *//p' .github/workflows/pages.yml)
+          gh release download "$tag" -R AndreaAcanfora/sanpietro -p world.tar -D /tmp
+          tar xf /tmp/world.tar -C client/public
+      - name: Ground check
+        working-directory: pipeline
+        run: python check_ground.py --publish --baseline --json ground.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ground-report
+          path: pipeline/ground.json
+          if-no-files-found: ignore
