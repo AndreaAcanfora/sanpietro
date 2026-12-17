@@ -65,8 +65,10 @@ export class WebGLGpuTimer implements GpuTimer {
 }
 
 /**
- * The node renderer's own timestamps (trackTimestamp, webgpu.ts): `resolve` returns the GPU time of every render
- * pass since the previous call, so it is divided by the frames in between. One resolve at a time.
+ * The node renderer's own timestamps on its WebGL 2 backend (trackTimestamp, webgpu.ts): `resolve` returns the GPU
+ * time of every render pass since the previous call, so it is divided by the frames in between. One resolve at a
+ * time. (Not on the WebGPU backend: there three returns the passes of the last frame only, summed, and on Apple GPUs
+ * their spans overlap.)
  */
 export class ResolvingGpuTimer implements GpuTimer {
   ms: number | undefined;
