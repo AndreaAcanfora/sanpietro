@@ -210,8 +210,12 @@ def _island_east_cut(rd):
 
 def ferry_queue():
     """The queue for the ferry on Molo Tagliafico is asphalt (owner, December 2026; 2022 orthophoto): from the road
-    across the forecourt onto the pier, both lanes along the pier and the turn round its end. The island with the
-    ticket buildings, rounded at its east end, stays paved. Clipped to the coastline by build_hero.py; rings."""
+    across the forecourt onto the pier, both lanes along the pier and the turn round its end. South of the
+    south lane the forecourt stays porphyry (owner 2026-12-17: the piece to asphalt was small,
+    only a few metres, not the whole forecourt): the existing ferry-front asphalt -- the apron
+    south of the south lanes, APRON_RING_SD below -- is lengthened west to the carriageway
+    instead of adding a separate piece. The island with the ticket buildings, rounded at its
+    east end, stays paved. Clipped to the coastline by build_hero.py; rings."""
     from shapely.geometry import LineString, Point, Polygon, box
     from streets import ferry_apron, lungomare_area
     island = LineString([(3454, -621.8), (3503, -610.5)]).buffer(7.6, cap_style=2).union(Point(3503, -610.5).buffer(7.6))
@@ -250,9 +254,13 @@ while z < -562:
     z = z1 + 2.6
 # zebra crossings (orthophoto)
 surfaces.append({"material": "granite_slabs", "color": "#c9c7c2", "angle": 0, "polygon": strip(-0.25, 0.05, -735, -548)})
-# dark kerb between the carriageway and the ferry forecourt (orthophoto)
-surfaces.append({"material": "basalt", "color": "#4f4c4a", "polygon": [(road_e(z) - 0.35, z) for z in range(-649, -544, 5)] +
-                 [(road_e(z), z) for z in range(-545, -650, -5)]})
+# dark kerb between the carriageway and the ferry forecourt (orthophoto), interrupted only where the
+# lengthened ferry-front asphalt meets the carriageway (z=-610..-595, owner 2026-12-17), so there
+# the two asphalts meet road to road flush, with no different-texture band or step between
+for _z0, _z1 in ((-649, -610), (-595, -545)):
+    surfaces.append({"material": "basalt", "color": "#4f4c4a",
+                     "polygon": [(road_e(z) - 0.35, z) for z in range(_z0, _z1 + 1, 5)]
+                     + [(road_e(z), z) for z in range(_z1, _z0 - 1, -5)]})
 # the Via XX Settembre opening itself: asphalt continuous with the carriageway, white edge lines
 # along the cut pavement, and the pedestrian crossing over the mouth just inside the kerb line
 surfaces = _cut_xx_mouth(surfaces)
@@ -638,16 +646,19 @@ ISLAND_PLANE = {"ring": [[round(x, 2), round(z, 2)] for x, z in _isl.exterior.co
 # The west approach (owner 2026-12-16, photos from the west and from the south side: "c'è uno scalino
 # prima della banchina, deve essere uniforme"): the forecourt DTM is 0.85-1.05 m where the pier plane
 # is 1.41 m, so the paving met the quay as a raised slab with a step face at the island's west end
-# and along the south-west edge. A gentle ramp plane (s -30..4 in the island frame, the whole width
-# from the north lanes to the south lanes, 0.76 -> 1.42 m, ~1.9%) carries paving, walker and car up
+# and along the south-west edge. A gentle ramp plane (s -30..-2 in the island frame, the whole width
+# from the north lanes to the south lanes, 0.76 -> 1.41 m, ~2.3%) carries paving, walker and car up
 # to quay level with no step anywhere across the path; it starts far enough west to meet the
 # forecourt at its own level -- ending at s -16 left a 16 cm lip there that launched a car entering
-# on the south side (drive check 2026-12-16, #357).
+# on the south side (drive check 2026-12-16, #357). Quay level is reached at s=-2, the plate /
+# molo west corner, and the lungomare berth planes (apron, strip) are this same plane, so in
+# front of the docking plate, quay, sidewalk and road are one height at every section (owner
+# 2026-12-17: "i pavimenti sono ad altezze diverse", "non è omogenea la strada").
 APPROACH_PLANE = {"ring": [[round(x, 2), round(z, 2)] for x, z in
                            (island_frame(-30, -17.8), island_frame(18, -17.8),
                             island_frame(18, 12.5), island_frame(-30, 12.5))],
-                  "a": [round(v, 2) for v in island_frame(-30, 0)], "b": [round(v, 2) for v in island_frame(4, 0)],
-                  "ya": 0.76, "yb": 1.42, "hard": True, "name": "molo_approach"}
+                  "a": [round(v, 2) for v in island_frame(-30, 0)], "b": [round(v, 2) for v in island_frame(-2, 0)],
+                  "ya": 0.76, "yb": 1.41, "hard": True, "name": "molo_approach"}
 # The ferry apron south of the south lanes, where the bow ramp's iron base stands (owner
 # 2026-12-17, photos from the apron: the wall under the iron plate had gone, "c'è ancora lo
 # scalino lì" and the bollards were half sunk): no plane covered it, so its paving draped the
@@ -660,10 +671,25 @@ APPROACH_PLANE = {"ring": [[round(x, 2), round(z, 2)] for x, z in
 # The ring stops on the forecourt's east edge (s ~0.6 in this frame, the corner line to
 # (3440.9, -560)): at s=3 the plane hung 2.4 m over the water east of the corner and the
 # walker stood on air there (owner photo 2026-12-17), the paving being clipped to land.
-APRON_RING_SD = ((-16, -17.4), (0.5, -17.4), (0.6, -23), (-1, -33), (-16, -33))
+# Lengthened west to the carriageway (owner 2026-12-17, red on the map then "non devi aggiungere
+# un pezzo, devi allungare l'asfalto davanti al traghetto per farlo arrivare alla strada"): the
+# apron's own west edge, which stopped at s=-16 leaving a porphyry gap against the lungomare
+# road, now follows the carriageway edge line road_e(z)-0.35 (s -24.5 at the south lanes to
+# s -22.8 at the south side). No separate piece; the porphyry stays everywhere south and east.
+APRON_RING_SD = ((-24.5, -17.4), (0.5, -17.4), (0.6, -23), (-1, -33), (-22.8, -33), (-23.5, -25))
+# The plane's gradient is diagonal (owner 2026-12-17, after the first apron fix: "qua c'è
+# ancora uno scalino"): a gradient along s alone capped at quay level from s=-4, so along
+# the apron's north edge it stood 9-17 cm above the south road (the approach plane) as a
+# step face under the edge line. Now the height along that edge is the approach plane's
+# own height at every s, rising gently southwards to quay level at the iron base: one
+# uniform slope, no step and no crease across the yard.
+# (gradient: the approach ramp's own, plus 0.3% southward to the iron base, capped there --
+# a plain diagonal to the base fell 5-10 cm below the steeper approach along the north edge)
 APRON_PLANE = {"ring": [[round(x, 2), round(z, 2)] for x, z in (island_frame(s, d) for s, d in APRON_RING_SD)],
-               "a": [round(v, 2) for v in island_frame(-16, 0)], "b": [round(v, 2) for v in island_frame(-4, 0)],
-               "ya": 1.0, "yb": 1.43, "hard": True, "name": "molo_apron",
+               # gradient starts at the carriageway edge, at the approach ramp's height there
+               # (s=-24.5: 0.888 m), so the lengthened apron meets the road flush, no step
+               "a": [3426.22, -610.35], "b": [3448.88, -603.11],
+               "ya": 0.888, "yb": 1.444, "hard": True, "name": "molo_apron",
                # the quay cut runs on south along the forecourt's east edge past the ferry (owner photo
                # 2026-12-17: porphyry triangles spilling into the water all along it, the cut having
                # stopped where the granite wall ends): straight segments on the edge line
@@ -780,6 +806,13 @@ for ring in simple_rings(_isl.buffer(0.15)):
 # surface from the south lanes to the iron base, no step and no pale slab in between
 surfaces.append({"material": "asphalt", "color": "#77797a",
                  "polygon": [(round(x, 2), round(z, 2)) for x, z in (island_frame(s, d) for s, d in APRON_RING_SD)]})
+# west of the island the carriageway runs road to road (owner 2026-12-17, photo of the pink
+# strip between the two roads: "la strada arrivi fino alla strada, non deve esserci nessuna
+# striscia di texture diversa in mezzo"): the whole west link between the north and south
+# lanes is asphalt at the road's layer, up to the island's west front, no porphyry strip
+surfaces.append({"material": "asphalt", "color": "#77797a",
+                 "polygon": [(round(x, 2), round(z, 2)) for x, z in
+                             (_rd(-34, -17.6), _rd(0, -17.6), _rd(0, 11.7), _rd(-34, 11.7))]})
 # No parking-bay markings on the south side (owner 2026-12-16: "su questo lato leva i segni dei
 # parcheggi che hai messo") and no zebra crossings
 # on the quay road either (owner 2026-12-17, west view: "vedo ancora le strisce" -- the zebra
@@ -835,7 +868,7 @@ for _d_north, _d_south in ((5.15, -7.85), (11.45, -17.35)):   # inner and outer 
     for _a_pt, _b_pt in zip(_edge_pts, _edge_pts[1:]):
         _L = math.hypot(_b_pt[0] - _a_pt[0], _b_pt[1] - _a_pt[1])
         _ux, _uz = (_b_pt[0] - _a_pt[0]) / _L, (_b_pt[1] - _a_pt[1]) / _L
-        surfaces.append({"material": "granite_slabs", "color": "#e9e8e2",
+        surfaces.append({"material": "granite_slabs", "color": "#e9e8e2", "layer": 63,   # paint, flush with the road
                          "polygon": [(round(_a_pt[0] - _uz * 0.075, 2), round(_a_pt[1] + _ux * 0.075, 2)),
                                      (round(_b_pt[0] - _uz * 0.075, 2), round(_b_pt[1] + _ux * 0.075, 2)),
                                      (round(_b_pt[0] + _uz * 0.075, 2), round(_b_pt[1] - _ux * 0.075, 2)),
@@ -846,7 +879,7 @@ while _dash + 3.0 <= _cl_total:
     for _dist, _side in ((_dash, 0.075), (_dash + 3.0, 0.075), (_dash + 3.0, -0.075), (_dash, -0.075)):
         _x, _z, _ux, _uz = _cl_point(_dist)
         _quad.append((round(_x - _uz * _side, 2), round(_z + _ux * _side, 2)))
-    surfaces.append({"material": "granite_slabs", "color": "#e9e8e2", "polygon": _quad})
+    surfaces.append({"material": "granite_slabs", "color": "#e9e8e2", "layer": 63, "polygon": _quad})
     _dash += 6.0
 
 molo_props = []
@@ -923,7 +956,7 @@ for e, t in ((MOLO_N, 1.2), (MOLO_S, _edge(MOLO_S, 0, 0)[3] - 1.2)):
     x, z, yaw, _ = _edge(e, t, 0.75)
     props.append({"asset": "bitta", "x": round(x, 2), "z": round(z, 2), "yaw": round(yaw, 3),
                   "dy": round(_plane_y(PIER_PLANE, x, z) + 0.02 - ground(x, z), 3),
-                  "y_abs": round(_plane_y(PIER_PLANE, x, z) + 0.055, 3)})
+                  "y_abs": round(_plane_y(PIER_PLANE, x, z) + 0.072, 3)})   # base on the drawn paving top
 # the quay wall under the ferry ramp's iron plate (owner 2026-12-17: "si è [sparito] il muro
 # sotto la lastra di ferro"): the plate straddles the forecourt's east edge south of the pier's
 # south-west corner, where no wall was drawn -- the generic deck face there is cut away under

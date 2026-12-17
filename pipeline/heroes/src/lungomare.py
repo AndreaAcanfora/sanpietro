@@ -80,26 +80,47 @@ for z0, z1 in zip(_zs, _zs[1:]):
 _notch = Polygon(NOTCH)
 
 
+# The boarding apron on the LEFT of the owner's screenshot is a RAISED quay and was not to
+# be touched (owner 2026-12-17, after the one-height pass flattened it: "a sinistra dove
+# c'è la banchina per salire sul traghetto lì l'hai modificato invece lì non andava toccato.
+# Lì deve esserci come prima lo scalino. Perché la banchina è rialzata"): restored exactly
+# as before 6e5d696 -- tilted plane from the road at the kerb up to the steel plate at
+# 1.58 m, step faces on both sides. The RIGHT side (strip south of the plate + north lanes
+# + approach) keeps the one-height homogeneous road from ba535c9.
 _az = (APRON_Z[0] + APRON_Z[1]) / 2
 _pa, _pb = lm_point(_az, -KERB_OFF), lm_point(_az, APRON_TOP_V)
 APRON_TOP = 1.58
 APRON_PLANE = {"ring": [[round(x, 2), round(z, 2)] for x, z in ferry_apron().exterior.coords[:-1]],
                "a": [round(_pa[0], 2), round(_pa[1], 2)], "b": [round(_pb[0], 2), round(_pb[1], 2)],
                "ya": road_y(_az), "yb": APRON_TOP, "hard": True, "cut": True}
-
-# the pier road just south of the apron: flat (the DTM has a mound there, the old berth), the quay deck not drawn
+# one height field on the road side only: the approach ramp's gradient (piazza
+# APPROACH_PLANE, s -30 -> -2, 0.76 -> 1.41 m), so strip, sidewalk and road are flush and
+# homogeneous in front of the docking. Keep a/b/ya/yb in step with APPROACH_PLANE.
+BERTH_A, BERTH_B = [3424.77, -628.54], [3452.05, -622.25]
+BERTH_YA, BERTH_YB = 0.76, 1.41
+# the frontage outline: apron + strip south of it + the bridge east to the molo's west
+# corner (there was a water slit between the plate and the quay there); the strip alone is
+# the frontage minus the raised apron, sharing its south edge (the step face)
+FRONTAGE = [[3439.01, -652.33], [3459.68, -643.08], [3456.42, -635.78], [3455.2, -635.9], [3456.63, -633.2], [3433.24, -638.59], [3435.74, -645.03]]
+STRIP = [[3433.24, -638.59], [3456.63, -633.2], [3455.2, -635.9], [3456.42, -635.78], [3435.74, -645.03]]
 PIER_Y = 1.05
-_pr = [lm_point(APRON_Z[1], -KERB_OFF - 0.05), lm_point(APRON_Z[1], 14), lm_point(APRON_Z[1] + 5.0, 14),
-       lm_point(APRON_Z[1] + 5.0, -KERB_OFF - 0.05)]
-PIER_PLANE = {"ring": [[round(x, 2), round(z, 2)] for x, z in _pr], "a": APRON_PLANE["a"], "b": APRON_PLANE["b"],
-              "ya": PIER_Y, "yb": PIER_Y, "hard": True, "cut": True}
+PIER_PLANE = {"ring": STRIP, "a": BERTH_A, "b": BERTH_B,
+              "ya": BERTH_YA, "yb": BERTH_YB, "hard": True, "cut": True}
+WEDGE_PLANE = {"ring": STRIP, "a": BERTH_A, "b": BERTH_B,
+               "ya": BERTH_YA, "yb": BERTH_YB, "hard": True, "cut": True}
+
+
+def _grad_y(a, b, ya, yb, x, z):
+    t = ((x - a[0]) * (b[0] - a[0]) + (z - a[1]) * (b[1] - a[1])) / ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2)
+    return ya + (yb - ya) * min(1.0, max(0.0, t))
 
 
 def apron_y(x, z):
-    (ax, az), (bx, bz) = APRON_PLANE["a"], APRON_PLANE["b"]
-    t = ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2)
-    return APRON_PLANE["ya"] + (APRON_PLANE["yb"] - APRON_PLANE["ya"]) * min(1.0, max(0.0, t))
+    return _grad_y(APRON_PLANE["a"], APRON_PLANE["b"], APRON_PLANE["ya"], APRON_PLANE["yb"], x, z)
 
+
+def berth_y(x, z):
+    return _grad_y(BERTH_A, BERTH_B, BERTH_YA, BERTH_YB, x, z)
 
 
 def plane_y(x, z):
@@ -233,8 +254,12 @@ for ln in getattr(_coast, "geoms", [_coast]):
         for sgn in (1, -1):                       # inland side of the edge
             bx, bz = q.x - tz * sgn * 0.45, q.y + tx * sgn * 0.45
             if land.buffer(-0.2).contains(Point(bx, bz)):
+                # y_abs: base on the granite edge strip (FLOOR + its lift) at an absolute
+                # height; dy against the terrain tiles sinks the bollard where the tiles
+                # fall to the seabed at the quay edge (owner 2026-12-17: half sunk)
+                _front = Polygon(STRIP).contains(Point(bx, bz))
                 props.append({"asset": "bitta", "x": round(bx, 2), "z": round(bz, 2), "yaw": round(math.atan2(-tz, tx), 3),
-                              "dy": 0.05})          # on the granite edge strip, the top paving layer
+                              "dy": 0.05, "y_abs": round(berth_y(bx, bz) + 0.07, 3) if _front else FLOOR + 0.05})
                 break
 
 # no generic island trees or street lamps on the promenade
@@ -326,9 +351,15 @@ for ln in getattr(coast_lines, "geoms", [coast_lines]):
 # the boarding apron of the ferry berth (streets.ferry_apron): a tilted plane from the road at the kerb to the top
 # of the slope, flat on the steel plate to the water; asphalt, the plate rusty steel (IMG_4224, 4225)
 _plate = Polygon([lm_point(APRON_Z[0], APRON_TOP_V), lm_point(APRON_Z[0], 14), lm_point(APRON_Z[1], 14), lm_point(APRON_Z[1], APRON_TOP_V)])
-for g, mat, col in ((APRON.difference(_plate), "asphalt", "#6f7173"), (APRON.intersection(_plate), "steel_plate", "#7a4a30")):
+for g, mat, col, lay in ((APRON.difference(_plate), "asphalt", "#6f7173", 62),
+                         (APRON.intersection(_plate), "steel_plate", "#7a4a30", 63)):
     for poly in coords(g):
-        surfaces.append({"material": mat, "color": col, "angle": A0 + 90.0, "polygon": poly})
+        surfaces.append({"material": mat, "color": col, "angle": A0 + 90.0, "layer": lay, "polygon": poly})
+# one homogeneous asphalt over the road-side strip (bridge to the molo corner included),
+# at the road's own layer and colour: no granite/concrete strip and no water slit in front
+# of the docking. The raised apron left of it keeps its own surfaces above.
+surfaces.append({"material": "asphalt", "color": "#77797a", "angle": A0 + 90.0, "layer": 62,
+                 "polygon": STRIP})
 # its sides: towards the promenade (north, east of the column square) and the pier road (south), where they differ
 for zz, side in ((APRON_Z[0], -1.0), (APRON_Z[1], 1.0)):
     pts = []
@@ -338,7 +369,9 @@ for zz, side in ((APRON_Z[0], -1.0), (APRON_Z[1], 1.0)):
         if not land.buffer(-0.3).contains(Point(x, z)):
             break
         t = lm_frame(zz)[1]
-        other = PIER_Y if side > 0 else FLOOR + 0.02          # the flat pier road / the flat quay
+        # step faces both sides of the raised apron, as before: north against the flat
+        # quay, south against the flush road-side strip (the scalino the owner wants kept)
+        other = berth_y(x, z) if side > 0 else FLOOR + 0.02
         ay = apron_y(x, z) + 0.03
         pts.append([round(x, 2), round(z, 2), round(min(ay, other), 2), round(max(ay, other) + 0.02, 2)])
     if len(pts) > 1:
@@ -355,6 +388,31 @@ for zz in (-646.6, -643.6):
     t = lm_frame(zz)[1]
     props.append({"asset": "barrier_yellow", "x": round(p[0], 2), "z": round(p[1], 2), "yaw": round(math.atan2(-t[1], t[0]), 3),
                   "dy": round(apron_y(*p) - ground(*p) + 0.03, 3)})
+# the quay wall under the steel plate's east edge (owner 2026-12-17: "si è [sparito] il muro
+# sotto la lastra di ferro", on this north berth): the coast wall above starts at the
+# plate's north-east corner and runs north, so under the plate itself there was a void and
+# the plate hung over the water. A granite face along the plate's east profile, from that
+# corner to its south-east corner, down into the water. Appended last, indexes preserved.
+_plate_edge = [(3457.82, -644.19), (3457.74, -643.95), (3457.28, -642.5),
+               (3456.6, -636.19), (3456.42, -635.78)]
+_wall_pts = []
+for (x0, z0), (x1, z1) in zip(_plate_edge, _plate_edge[1:]):
+    n = max(1, int(math.hypot(x1 - x0, z1 - z0) // 2.0))
+    for k in range(n):
+        _wx, _wz = round(x0 + (x1 - x0) * k / n, 2), round(z0 + (z1 - z0) * k / n, 2)
+        _wall_pts.append([_wx, _wz, -1.6, round(apron_y(_wx, _wz) + 0.03, 2)])
+_wall_pts.append([_plate_edge[-1][0], _plate_edge[-1][1], -1.6,
+                  round(apron_y(*_plate_edge[-1]) + 0.03, 2)])
+props.append({"kind": "wall", "x": _wall_pts[0][0], "z": _wall_pts[0][1], "style": "granite",
+              "pts": _wall_pts})
+# the carriageway reaches the carriageway on this side too (owner 2026-12-17, photo of the
+# pink strip between the quay road and the lungomare road: "la strada arrivi fino alla
+# strada, non deve esserci nessuna striscia di texture diversa in mezzo"): asphalt over the
+# porphyry strip west of the apron, from the quay road's west link to the lungomare
+# carriageway, at the promenade floor like the paving it covers
+surfaces.append({"material": "asphalt", "color": "#77797a", "angle": A0 + 90.0, "layer": 62, "rise": RISE_SPEC,
+                 "polygon": [[3423.5, -640.84], [3437.14, -637.7], [3440.35, -651.63],
+                             [3426.71, -654.78]]})
 
 hero = {
     "id": "lungomare",
@@ -370,7 +428,8 @@ hero = {
     "trees": trees,
     "props": props,
     "surfaces": surfaces,
-    "planes": [PLANE, STATUE_PLANE, APRON_PLANE, PIER_PLANE] + ROAD_PLANES,     # tilted/flat planes the paving and the walker follow, terrain lowered under
+    "planes": [PLANE, STATUE_PLANE, APRON_PLANE, PIER_PLANE, WEDGE_PLANE] + ROAD_PLANES,     # tilted/flat planes the paving and the walker follow, terrain lowered under
+    "deck_cut_extra": [FRONTAGE],   # the berth frontage is land the area draws itself: no water slit by the plate
     "sources": [
         {"photo": "ortho:Regione Sardegna, volo costa 2022", "note": "palm planters, kerb, zebra crossings, quay edge, granite bands (8 px/m)"},
         {"photo": "survey:photos by the repository owner, Lungomare di Carloforte, December 2026 (IMG_4153-4159)",
