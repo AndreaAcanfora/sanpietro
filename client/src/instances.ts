@@ -7,7 +7,7 @@ import { farCopy } from './merge';
  *
  * Every placed object stays an Object3D of its own (a "proxy" holding the editor key, the position and the
  * rotation, with an invisible box of the asset's size for the editor's colliders and highlight), but its meshes are
- * drawn by shared InstancedMeshes: one per asset, part (geometry + material) and level of detail, in cells of 64 m
+ * drawn by shared InstancedMeshes: one per asset, part (geometry + material) and level of detail, in cells (propCell)
  * so that frustum culling still works. Hundreds of copies of a model cost a handful of draw calls instead of
  * hundreds.
  *
@@ -19,7 +19,13 @@ import { farCopy } from './merge';
 export interface InstancedPart { geometry: THREE.BufferGeometry; material: THREE.Material | THREE.Material[]; matrix: THREE.Matrix4; shadow: boolean }
 export interface InstancedTemplate { hi: InstancedPart[]; lo: InstancedPart[]; box: THREE.Box3 }
 
-const CELL = 64;
+/**
+ * The side of the cells (m), set once before the first objects are placed (main.ts). 64 m on phones, where the GPU is
+ * the limit and finer culling saves it work; 192 m on desktop, where the main thread is: on the lungomare the props
+ * were ~700 of the frame's ~1300 draw calls with 64 m cells, a few hundred fewer with 192 m, for no measurable GPU
+ * time (WebGL 41 -> 44 fps, ?webgpu 28 -> 32 fps on an M1 Pro, #194).
+ */
+export const propCell = { value: 64 };
 const LOD_FAR = 35;
 /** a share of every object's cullR, set by the graphics tier (quality.ts detail): fewer far props on phones */
 export const propCull = { value: 1 };
@@ -238,8 +244,9 @@ export class PropInstances {
       if (!visibleInScene(q.proxy) && !q.proxy.parent) { left.push(q); continue; }
       q.proxy.updateWorldMatrix(true, false);
       const e = q.proxy.matrixWorld.elements;
-      const cx = Math.floor(e[12] / CELL), cz = Math.floor(e[14] / CELL);
-      const key = `${q.key}|${cx}|${cz}`;
+      const size = propCell.value;
+      const cx = Math.floor(e[12] / size), cz = Math.floor(e[14] / size);
+      const key = `${q.key}|${size}|${cx}|${cz}`;
       let cell = this.cells.get(key);
       if (!cell) { cell = new Cell(q.t, this.group, cx, cz); this.cells.set(key, cell); }
       cell.add({ proxy: q.proxy, seen: new Float32Array(16), lod: -1, index: 0, cullR: (q.proxy.userData.cullR as number | undefined) ?? 400, far: -1 });
