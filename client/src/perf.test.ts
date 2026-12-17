@@ -48,4 +48,39 @@ describe('DynamicResolution', () => {
     run(d, 0.018, 45 * 10);         // just under the down threshold
     expect(d.scale).toBe(1);
   });
+
+  it('follows the GPU time when it is known: a slow CPU does not lower the resolution', () => {
+    const d = new DynamicResolution();
+    for (let i = 0; i < 45 * 10; i++) expect(d.frame(1 / 30, 0.008)).toBeUndefined();
+    expect(d.scale).toBe(1);
+    expect(d.cpuBound).toBe(true);
+  });
+
+  it('lowers the resolution for a slow GPU even when the frame time alone would not tell', () => {
+    const d = new DynamicResolution();
+    run2(d, 1 / 30, 0.03, 45);
+    expect(d.scale).toBeCloseTo(0.85);
+    expect(d.cpuBound).toBe(false);
+  });
+
+  it('raises the resolution while CPU bound when the GPU has headroom', () => {
+    const d = new DynamicResolution();
+    run(d, 1 / 30, 90);                   // no GPU time yet: the frame time lowered it
+    const low = d.scale;
+    expect(low).toBeLessThan(1);
+    run2(d, 1 / 30, 0.006, 45 * 20);
+    expect(d.scale).toBe(1);
+  });
+
+  it('falls back to the frame time when the GPU timer answers too rarely', () => {
+    const d = new DynamicResolution();
+    for (let i = 0; i < 45; i++) d.frame(1 / 30, i % 4 === 0 ? 0.005 : undefined);
+    expect(d.scale).toBeCloseTo(0.85);
+    expect(d.cpuBound).toBe(false);
+  });
 });
+
+function run2(d: DynamicResolution, dt: number, gpu: number, frames: number) {
+  for (let i = 0; i < frames; i++) d.frame(dt, gpu);
+}
+

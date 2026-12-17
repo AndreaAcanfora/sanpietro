@@ -55,6 +55,7 @@ import { previewAsset } from './preview';
 import { Mode, Player } from './player';
 import { Gamepads, mountPadSettings, type PadAction } from './gamepad';
 import { DynamicResolution } from './perf';
+import { WebGLGpuTimer, type GpuTimer } from './gputime';
 import { detectTier, gpuName, storeChoice, storedChoice, TIER_NAMES, TierGuard, TIERS, tierSpec, type Choice, type Tier } from './quality';
 import { Post } from './post';
 import { SkyEnvironment } from './skyenv';
@@ -2147,6 +2148,10 @@ async function main() {
   // and menus are DOM, so they stay sharp; only the 3D view softens, briefly.
   const drs = new DynamicResolution();
   const drsOn = !params.has('nodrs') && !params.has('near') && !params.has('top');
+  // the GPU time of each frame, so the scale only follows the card (gputime.ts); ?nogputime for the old way
+  const gpuTimer: GpuTimer | undefined = params.has('nogputime') ? undefined
+    : isNodeBackend() ? webgpuHooks()?.createGpuTimer?.(renderer)
+    : WebGLGpuTimer.create((renderer as THREE.WebGLRenderer).getContext() as WebGL2RenderingContext);
   // a quality tier at work: pixel ratio, shadow map, post-processing, all changed in place
   const applyTier = (t: Tier) => {
     tier = t;
@@ -2246,6 +2251,7 @@ async function main() {
   underwater.id = 'underwater'; underwater.hidden = true;
   document.body.appendChild(underwater);
   function frame() {
+    gpuTimer?.begin();
     fit();
     timer.update();
     const rawDt = timer.getDelta();
@@ -2691,14 +2697,16 @@ async function main() {
     if (post) post.draw(topCam ?? camera, daynight.night.value);
     else renderer.render(scene, topCam ?? camera);
     if (drsOn && entered) {
-      const scale = drs.frame(dt);
+      const gpuMs = gpuTimer?.ms;
+      const scale = drs.frame(dt, gpuMs === undefined ? undefined : gpuMs / 1000);
       if (scale !== undefined) { renderer.setPixelRatio(basePixelRatio * scale); fit(true); }
-      if (quality === 'auto' && tier !== 'low' && tierGuard.frame(rawDt, drs.atMin)) {
+      if (quality === 'auto' && tier !== 'low' && tierGuard.frame(rawDt, drs.atMin || drs.cpuBound)) {
         applyTier(TIERS[TIERS.indexOf(tier) - 1]);
         chat?.add(`Grafica ridotta a ${TIER_NAMES[tier].toLowerCase()} per restare fluida`);
       }
     }
     if (!topCam) gunplay.drawViewModel(renderer, 1 - daynight.night.value);
+    gpuTimer?.end();
 
     fpsCounter.frame(rawDt, !hud.hidden);   // the technical panel shows the same reading
     if (!hud.hidden) {
@@ -2707,7 +2715,7 @@ async function main() {
       const info = renderer.info;
       hud.textContent = [
         `${fps.toFixed(0)} fps   ${(1000 / Math.max(fps, 1)).toFixed(1)} ms   scala ${(drs.scale * 100).toFixed(0)}%   grafica ${TIER_NAMES[tier].toLowerCase()}${quality === 'auto' ? ` (auto: ${detected.why})` : ''}`,
-        `draw ${info.render.calls}   tris ${(info.render.triangles / 1e3).toFixed(0)}k`,
+        `draw ${info.render.calls}   tris ${(info.render.triangles / 1e3).toFixed(0)}k${gpuTimer?.ms !== undefined ? `   gpu ${gpuTimer.ms.toFixed(1)} ms${drs.cpuBound ? ' (limite cpu)' : ''}` : ''}`,
         `tiles ${terrain.loadedCount} (+${terrain.pending})   tex ${info.memory.textures}   alberi ${trees.drawn}`,
         `UTM ${e.toFixed(0)} E ${n.toFixed(0)} N   h ${player.pos.y.toFixed(1)} m`,
         player.fly ? 'volo libero' : driving.busy ? `in auto ${driving.car ? driving.car.kmh.toFixed(0) + ' km/h' : ''}` : 'a piedi',
@@ -2751,7 +2759,10 @@ async function main() {
     readyToEnter();
   }
   frame();
-  (window as unknown as { __game: unknown }).__game = { zombies: () => zombieRef, post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, warmup, backend: backendMode(), fleet, drive: driving, boatDrive, gozzo, editor, drivable, gamepads, navigator: nav, bigmap, npcs, muse, companions, patrol, patrolNpc, applyArrest: () => applyArrest(), updateBarOutings, npcNavReady, sync, npcAuthority, museCommand: (t: string) => { const a = addressedToNpc(t); museDo(parseMuseCommand(a?.rest ?? t), { x: player.pos.x, z: player.pos.z }, 'Andrea', true, a?.id ?? 'lisanna', sync?.id ?? 'local'); }, race, heli, flyMission, mission2, sup, sandFx, breakables, paint, brush, zombieRules, chat: () => chat, thinking, knockMe, myKnock, noiseGain, noiseBehind, gunAudio };
+  (window as unknown as { __game: unknown }).__game = {
+    // the dynamic resolution's state, for the performance checks (gputime.ts, perf.ts)
+    drs: () => ({ scale: drs.scale, cpuBound: drs.cpuBound, gpuMs: gpuTimer?.ms, tier }),
+    zombies: () => zombieRef, post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, gunplay, others, shotFx, warmup, backend: backendMode(), fleet, drive: driving, boatDrive, gozzo, editor, drivable, gamepads, navigator: nav, bigmap, npcs, muse, companions, patrol, patrolNpc, applyArrest: () => applyArrest(), updateBarOutings, npcNavReady, sync, npcAuthority, museCommand: (t: string) => { const a = addressedToNpc(t); museDo(parseMuseCommand(a?.rest ?? t), { x: player.pos.x, z: player.pos.z }, 'Andrea', true, a?.id ?? 'lisanna', sync?.id ?? 'local'); }, race, heli, flyMission, mission2, sup, sandFx, breakables, paint, brush, zombieRules, chat: () => chat, thinking, knockMe, myKnock, noiseGain, noiseBehind, gunAudio };
 }
 
 main().catch((e) => {
