@@ -71,9 +71,12 @@ async function createRenderer(canvas: HTMLCanvasElement, params: URLSearchParams
     canvas, antialias: true, alpha: false, forceWebGL: forceGl, powerPreference: 'high-performance',
     reversedDepthBuffer: !params.has('logdepth'),
     logarithmicDepthBuffer: params.has('logdepth'),
-    // GPU time per frame for the dynamic resolution (gputime.ts, perf.ts): timestamp queries where the adapter has
-    // them (WebGPU's timestamp-query, WebGL 2's EXT_disjoint_timer_query_webgl2), nothing otherwise
-    trackTimestamp: !params.has('nogputime'),
+    // GPU time per frame for the dynamic resolution (gputime.ts, perf.ts), on the WebGL 2 backend only
+    // (?webgpu=gl, or no WebGPU adapter): EXT_disjoint_timer_query_webgl2 times the frame. On the WebGPU
+    // backend three sums the timestamps of each pass, and on Apple GPUs those spans overlap (every pass of
+    // a frame reports about the whole frame): 200 ms a frame at 25 fps. There the scale keeps following
+    // the frame time.
+    trackTimestamp: !params.has('nogputime') && (forceGl || !adapter),
   });
   try {
     await renderer.init();
@@ -98,7 +101,8 @@ async function createRenderer(canvas: HTMLCanvasElement, params: URLSearchParams
     material: nodeMaterialFactory,
     createGpuTimer: (r) => {
       const node = r as THREE.WebGPURenderer;
-      return (node.backend as { trackTimestamp?: boolean }).trackTimestamp
+      const b = node.backend as { trackTimestamp?: boolean; isWebGLBackend?: boolean };
+      return b.trackTimestamp && b.isWebGLBackend
         ? new ResolvingGpuTimer(() => node.resolveTimestampsAsync('render')) : undefined;
     },
     renderThumb: async (scene, camera, size) => {
