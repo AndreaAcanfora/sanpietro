@@ -642,6 +642,14 @@ export class Driving {
     this.d.camera.fov = this.baseFov; this.d.camera.updateProjectionMatrix();
   }
 
+  /** arrested (#349): out of the car at once, the car stays where it stopped */
+  arrestedExit() {
+    if (this.ride) { this.leaveRide(false); return; }
+    this.approach = undefined; this.queue = []; this.stopping = false;
+    if (this.car) this.bail();
+    this.d.player.frozen = false;
+  }
+
   /** out at once (shot dead, the car sunk): no animation */
   private bail() {
     if (!this.car) return;

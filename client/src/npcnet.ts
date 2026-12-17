@@ -20,6 +20,8 @@ import { NPC_BARS, NPC_PERSONAS, barAt, type MuseBrain, type MuseMode, type NpcV
  * Strings only where a state needs one (prey/owner/partner ids), absent = default.
  */
 export type NpcWire = (number | string | null)[];
+/** companions in every snapshot; the patrol (#349) is appended after them */
+export const NPC_PERSONAS_COUNT = NPC_PERSONAS.length;
 
 const MODES: MuseMode[] = ['wander', 'follow', 'goto', 'stop', 'emote', 'hunt', 'trip', 'passenger', 'manual', 'bar', 'mission'];
 const VEHICLES: (NpcVehicle | null)[] = [null, 'scooter', 'car', 'boat', 'helicopter'];
@@ -204,4 +206,31 @@ export function npcSnapshotEvery(states: readonly Pick<NpcShared, 'speed' | 'dea
   const moving = states.some((s) => !s.dead && s.speed > 0.3);
   if (!moving) return 1;
   return nearestPlayerM < 80 ? 0.2 : nearestPlayerM < 250 ? 0.4 : 0.8;
+}
+
+/** the Carabinieri patrol (#349) rides the same snapshot, appended after the
+ * eleven companions: an older server relays the list untouched (it validates
+ * the companions it knows), so sharing needs no deploy. The arrest and speech
+ * sequence numbers ride along: the arrested player's own client applies the
+ * arrest when the sequence moves, and every client shows the line once. */
+export interface PatrolShared {
+  state: string; target: string; arrestSeq: number; arrestTarget: string;
+  saySeq: number; sayText: string;
+}
+export function encodePatrol(b: MuseBrain, p: PatrolShared): NpcWire {
+  const w = encodeNpc(b);
+  while (w.length < 50) w.push(null);
+  w.push(p.state, p.target || null, p.arrestSeq, p.arrestTarget || null, p.saySeq, p.sayText || null);
+  return w;
+}
+export function decodePatrol(raw: unknown): { npc: NpcShared; patrol: PatrolShared } | null {
+  const npc = decodeNpc(raw);
+  if (!npc || !Array.isArray(raw)) return null;
+  const w = raw as unknown[];
+  return { npc, patrol: {
+    state: typeof w[50] === 'string' ? w[50].slice(0, 16) : 'patrol',
+    target: str(w[51]), arrestSeq: Math.max(0, Math.min(1_000_000, num(w[52], 1_000_000))),
+    arrestTarget: str(w[53]), saySeq: Math.max(0, Math.min(1_000_000, num(w[54], 1_000_000))),
+    sayText: typeof w[55] === 'string' ? w[55].slice(0, 200) : '',
+  } };
 }

@@ -199,7 +199,9 @@ export class MuseNpc {
   private wasMitra = false;
   private recoilT = 0;
   constructor(private groundAt: (x: number, z: number) => number, readonly persona: NpcPersona = NPC_PERSONAS[0],
-    private collide?: (x: number, z: number, px: number, pz: number) => [number, number]) {
+    private collide?: (x: number, z: number, px: number, pz: number) => [number, number],
+    /** the Carabinieri patrol (#349): no name/health over his head, liveried car */
+    private patrolLook = false) {
     this.brain = new MuseBrain(persona.route, persona.start, Math.max(0, NPC_PERSONAS.indexOf(persona)));
     this.root.name = `npc:${persona.id}`;
     for (const o of [...this.root.children]) if (o.name === 'npc-label') this.root.remove(o);
@@ -290,6 +292,43 @@ export class MuseNpc {
       : MUZZLE.clone().applyMatrix4(this.gun.matrixWorld);
   }
   get armed() { return this.brain.mode === 'hunt' && !this.brain.dead; }
+  /** back to a whole car (patrol restore after destruction, #349) */
+  resetRideDamage() { this.rides.get('car')?.model?.setDamage(undefined); }
+  private lightBar?: { red: THREE.MeshStandardMaterial; blue: THREE.MeshStandardMaterial };
+  /** Carabinieri livery on the utilitaria: dark blue body (persona colour), white
+   * side stripe with CARABINIERI lettering, red/blue light bar on the roof.
+   * Drawn geometry only, no image assets. Car frame: nose -z, sides ±x. */
+  private dressPatrolCar(root: THREE.Object3D, spec: CarSpec) {
+    const g = new THREE.Group(); g.name = 'carabinieri-livery';
+    const white = new THREE.MeshStandardMaterial({ color: 0xf2f4f6, roughness: 0.5 });
+    const canvas = document.createElement('canvas'); canvas.width = 512; canvas.height = 64;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#f2f4f6'; ctx.fillRect(0, 0, 512, 64);
+    ctx.fillStyle = '#10243e'; ctx.font = 'bold 40px sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('CARABINIERI', 256, 34);
+    const tex = new THREE.CanvasTexture(canvas);
+    const lettered = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5 });
+    for (const side of [-1, 1]) {
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.34, spec.L * 0.82), lettered);
+      stripe.position.set(side * (spec.W / 2 + 0.012), 0.78, 0.1);
+      if (side < 0) stripe.rotation.y = Math.PI;
+      g.add(stripe);
+      const band = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.1, spec.L * 0.9), white);
+      band.position.set(side * (spec.W / 2 + 0.012), 0.52, 0.05);
+      g.add(band);
+    }
+    const barBase = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.07, 0.34),
+      new THREE.MeshStandardMaterial({ color: 0x14181d, roughness: 0.6 }));
+    barBase.position.set(0, spec.H + 0.05, -0.1); g.add(barBase);
+    const mk = (color: number, x: number) => {
+      const m = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.4, roughness: 0.3 });
+      const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.13, 0.3), m);
+      lamp.position.set(x, spec.H + 0.15, -0.1); g.add(lamp); return m;
+    };
+    this.lightBar = { blue: mk(0x1c4fd8, -0.27), red: mk(0xd81c1c, 0.27) };
+    root.add(g);
+  }
   private ride(kind: NpcVehicle) {
     let r = this.rides.get(kind);
     if (r) return r;
@@ -304,7 +343,8 @@ export class MuseNpc {
       r.root.add(r.boat.group);
     } else {
       carClass(kind === 'scooter' ? 'scooter' : 'utilitaria')
-        .then((cls) => { r!.model = makeModel(cls, this.persona.colour, { value: 0 }); r!.root.add(r!.model.root); })
+        .then((cls) => { r!.model = makeModel(cls, this.persona.colour, { value: 0 }); r!.root.add(r!.model.root);
+          if (this.patrolLook && kind === 'car') this.dressPatrolCar(r!.model.root, r!.model.spec); })
         .catch((e) => console.warn('npc ride', kind, e));
     }
     return r;
@@ -410,7 +450,7 @@ export class MuseNpc {
     // mounted beside/behind the player her name and health bar loom over the chase camera
     // and cover the objective pill: she is right there, they say nothing (bubble stays)
     const mounted = !!this.brain.rideSeat;
-    this.label.visible = !mounted; this.bar.visible = !mounted;
+    this.label.visible = !mounted && !this.patrolLook; this.bar.visible = !mounted && !this.patrolLook;
     const lk = bubbleScale(Math.hypot(this.brain.x - px, this.brain.z - pz));
     this.label.scale.set(1.05 * lk, 0.26 * lk, 1);
     this.bar.scale.set(0.55 * lk, 0.055 * lk, 1);
@@ -428,6 +468,12 @@ export class MuseNpc {
         this.brain.seated && this.brain.vehicle === 'car');
     this.place(Math.min(dt, 0.1));
     this.fx.update(dt);
+    if (this.lightBar) {   // patrol light bar: blue/red alternating, brighter in a chase
+      const t = performance.now() / 1000, chase = this.brain.mode === 'hunt' || this.brain.mode === 'goto';
+      const ph = Math.sin(t * (chase ? 14 : 5)) > 0;
+      this.lightBar.blue.emissiveIntensity = ph ? 2.2 : 0.25;
+      this.lightBar.red.emissiveIntensity = ph ? 0.25 : 2.2;
+    }
     if (Math.round(this.barDrawn) !== Math.round(this.brain.hp)) { drawHealthBar(this.bar, this.brain.hp); this.barDrawn = this.brain.hp; }
     const d = Math.hypot(this.brain.x - px, this.brain.z - pz);
     if (d < 220 && this.anim) {

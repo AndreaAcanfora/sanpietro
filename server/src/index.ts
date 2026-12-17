@@ -195,7 +195,7 @@ const NPC_LOG_LEASE_MS = 10_000; // the island's one NPC reporter keeps the leas
 const NPC_LOG_KEEP = 80_000;     // batches kept (one row = the eleven companions): ~2 days of one stream, then the oldest go
 /** the eleven companions (#311), from the shared roster: admin replies/commands, npc-shot
  * and run-over relays accept exactly these ids, nobody can invent a twelfth */
-const NPC_IDS: readonly string[] = NPC_LOG_IDS;
+const NPC_IDS: readonly string[] = [...NPC_LOG_IDS, 'carabinieri'];   // + the patrol (#349): shot/run-over relays name him too
 const cleanNpcId = (raw: unknown): string => typeof raw === 'string' && NPC_IDS.includes(raw.toLowerCase()) ? raw.toLowerCase() : 'lisanna';
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET,POST,PUT,OPTIONS',
   'Access-Control-Allow-Headers': 'Authorization, Content-Type' };

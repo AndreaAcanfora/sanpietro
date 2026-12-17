@@ -11,7 +11,7 @@ import { cleanSupPose, type SupPoseInfo } from './supsave';
 import { cleanRunOver } from './runover';
 import type { NpcSample } from './npclog';
 import { cleanFallen, type FallenState } from './breakable';
-import { decodeNpcs, type NpcShared, type NpcWire } from './npcnet';
+import { decodeNpcs, decodePatrol, NPC_PERSONAS_COUNT, type NpcShared, type NpcWire, type PatrolShared } from './npcnet';
 
 /** what a player shows to the others: feet position, heading, speed (animation), flying, carried object, voice on,
  * character picked (c), what they are doing (m: 0 ground, 1 air, 2 swimming, 3 under water), the pistol aimed
@@ -124,7 +124,7 @@ export class Sync {
   /** the server speaks shared NPCs (#338): once true, no host means freeze, not simulate */
   npcShared = false;
   onNpcHost?: (host: string | null) => void;
-  onNpcs?: (list: (NpcShared | null)[], host: string) => void;
+  onNpcs?: (list: (NpcShared | null)[], host: string, patrol?: { npc: NpcShared; patrol: PatrolShared } | null) => void;
   /** the host companion said a line (command replies): shown in everybody's chat */
   onNpcSay?: (npc: string, text: string) => void;
   onTime?: (mode: 'real' | 'fixed', hours?: number) => void;
@@ -306,7 +306,8 @@ export class Sync {
         case 'sup': this.onSup?.(m); break;
         case 'mission-npc': this.onMissionNpc?.(m); break;
         case 'npc-host': this.npcShared = true; this.npcHost = typeof m.host === 'string' ? m.host : null; this.onNpcHost?.(this.npcHost); break;
-        case 'npcs': { const list = decodeNpcs(m.list); if (list) this.onNpcs?.(list, typeof m.host === 'string' ? m.host : ''); break; }
+        case 'npcs': { const list = decodeNpcs(m.list); if (list) this.onNpcs?.(list, typeof m.host === 'string' ? m.host : '',
+          Array.isArray(m.list) ? decodePatrol(m.list[NPC_PERSONAS_COUNT]) : null); break; }
         case 'npc-say': if (typeof m.npc === 'string' && typeof m.text === 'string') this.onNpcSay?.(m.npc, m.text.slice(0, 300)); break;
         case 'ice': { const list = cleanIce(m.iceServers); for (const f of this.icePending.splice(0)) f(list); break; }
         case 'boards': this.onBoards?.(cleanBoards(m.boards)); break;

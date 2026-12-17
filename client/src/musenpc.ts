@@ -95,7 +95,9 @@ export const NPC_PERSONAS: NpcPersona[] = [
  * leg by leg on the car road graph (nav.ts, one-ways included) and followed point to point, so
  * they never leave the roads. The boat is the exception: its loop is harbour water. */
 export type NpcVehicle = 'scooter' | 'car' | 'boat' | 'helicopter';
-export interface NpcTrip { vehicle: NpcVehicle; board: [number, number]; loop: [number, number][]; pace: number; label: string }
+export interface NpcTrip { vehicle: NpcVehicle; board: [number, number]; loop: [number, number][]; pace: number; label: string;
+  /** false: the loop already ends at the destination, do not drive back to board (patrol) */
+  returnToBoard?: boolean }
 export const NPC_TRIPS: Record<NpcVehicle, NpcTrip> = {
   scooter: { vehicle: 'scooter', label: 'lo scooter', board: [3453.2, -698.6], pace: 8,
     loop: [[3435, -610]] },
@@ -574,6 +576,12 @@ export class MuseBrain {
    * and how many reverse-and-retry manoeuvres this blockage has already cost */
   private trafficHoldT = 0; private avoidSide = 0; private avoidT = 0; private avoidLane = 0; private unstickTries = 0;
   tripPhase: 'board' | 'mount' | 'ride' | 'dismount' | null = null;
+  /** a caller-supplied ride instead of NPC_TRIPS (the Carabinieri patrol, #349):
+   * its board point is where the car stands now, its loop the anchors still to drive */
+  private tripSpec: NpcTrip | null = null;
+  /** the vehicle stays parked in the world while she is on foot (patrol officer
+   * chasing / retaliating): endTrip keeps it instead of making it vanish */
+  keepParked = false;
   private tripWp = 0; private tripT = 0; private trips = 0; private rideSpeed = 0;
   /** boarding watchdog: total time walking to the vehicle, the stillness
    * anchor/window, and whether the one clear-point detour was already spent */
@@ -687,6 +695,38 @@ export class MuseBrain {
   }
   /** seated on/in the vehicle right now (the body is drawn on it, npc.ts) */
   get seated() { return this.tripPhase === 'mount' || this.tripPhase === 'ride' || this.tripPhase === 'dismount'; }
+  private activeTrip(): NpcTrip { return this.tripSpec ?? NPC_TRIPS[this.vehicle!]; }
+  /** drive a caller-supplied loop (patrol #349) from where the vehicle stands */
+  startCustomTrip(spec: NpcTrip) {
+    if (this.dead) return;
+    this.keepParked = true;
+    this.startTrip(spec.vehicle, spec);
+  }
+  /** slam the brakes and get off, the car staying parked where it stopped */
+  stopRideAndExit() {
+    if (this.tripPhase === 'ride' && this.rideSpeed > 0.5) { this.emergencyStop = true; return; }
+    if (this.vehicle) { this.x = this.vehicleX + Math.cos(this.vehicleHeading) * 1.7;
+      this.z = this.vehicleZ - Math.sin(this.vehicleHeading) * 1.7; this.endTrip(true); this.mode = 'stop'; }
+  }
+  /** walk/run to a point that keeps moving (patrol chase): goto with a fresh target */
+  private gotoPace = 3.9;
+  goTo(x: number, z: number, pace = 3.9) {
+    this.gotoPace = pace;
+    if (this.dead) return;
+    if (this.mode !== 'goto' || !this.target || Math.hypot(this.target.x - x, this.target.z - z) > 4) this.clearPath();
+    this.mode = 'goto'; this.target = { x, z }; this.pause = 0;
+  }
+  /** stay dead a while longer (patrol restore waits until nobody is watching) */
+  holdDead() { if (this.dead) this.deadT = Math.max(this.deadT, 2); }
+  /** back on duty at a place, whole, with the car parked beside her (#349 restore) */
+  restoreAt(x: number, z: number, heading: number) {
+    this.x = x; this.z = z; this.heading = heading; this.hp = 100; this.dead = false;
+    this.deadT = 0; this.sinceHurt = Infinity; this.knock.clear(); this.speed = 0;
+    this.mode = 'stop'; this.prey = ''; this.mitra = false; this.pendingAggro = ''; this.emote = null;
+    this.vehicle = 'car'; this.tripPhase = null; this.vehicleX = x; this.vehicleZ = z;
+    this.vehicleHeading = heading; this.vehicleSpeed = 0; this.rideSpeed = 0; this.ridePath = null;
+    this.keepParked = true; this.clearPath(); this.pause = 0;
+  }
   /** what the route/activity monitor records of her (npclog.ts): her own state
    * only, never who she is hunting or following */
   monitorFields(): NpcBrainFields {
@@ -779,8 +819,9 @@ export class MuseBrain {
     this.anchor = { x: this.x, z: this.z, t: 0 }; this.anchorGoal = Infinity; this.stuckStage = 0; this.detour = null;
     return true;
   }
-  private startTrip(vehicle: NpcVehicle) {
-    const trip = NPC_TRIPS[vehicle];
+  private startTrip(vehicle: NpcVehicle, spec?: NpcTrip) {
+    const trip = spec ?? NPC_TRIPS[vehicle];
+    this.tripSpec = spec ?? null;
     this.vehicle = vehicle; this.tripPhase = 'board'; this.mode = 'trip'; this.fly = false;
     this.vehicleX = trip.board[0]; this.vehicleZ = trip.board[1];
     this.vehicleHeading = Math.atan2(-(trip.loop[0][0] - trip.board[0]), -(trip.loop[0][1] - trip.board[1]));
@@ -793,9 +834,12 @@ export class MuseBrain {
   private endTrip(interrupted = false) {
     if (!this.vehicle) return;
     if (interrupted && this.vehicle === 'boat' && this.seated) { this.x = NPC_TRIPS.boat.board[0]; this.z = NPC_TRIPS.boat.board[1]; }
-    this.vehicle = null; this.tripPhase = null; this.rideSpeed = 0; this.ridePath = null; this.rideCum = []; this.rideAlong = 0; this.vehicleSteer = 0; this.vehicleBrake = 0; this.vehicleDecel = 0; this.emergencyStop = false; this.obstacleHold = false; this.vehicleSpeed = 0; this.trafficHoldT = 0; this.avoidSide = 0; this.avoidT = 0; this.unstickTries = 0; this.vehicleAlt = 0; this.alt = 0; this.rotor = 0;
+    const parked = this.keepParked && this.vehicle === 'car'
+      ? { x: this.vehicleX, z: this.vehicleZ, h: this.vehicleHeading } : null;
+    this.vehicle = null; this.tripPhase = null; this.tripSpec = null; this.rideSpeed = 0; this.ridePath = null; this.rideCum = []; this.rideAlong = 0; this.vehicleSteer = 0; this.vehicleBrake = 0; this.vehicleDecel = 0; this.emergencyStop = false; this.obstacleHold = false; this.vehicleSpeed = 0; this.trafficHoldT = 0; this.avoidSide = 0; this.avoidT = 0; this.unstickTries = 0; this.vehicleAlt = 0; this.alt = 0; this.rotor = 0;
     this.nextTripIn = 150 + (this.trips++ % 4) * 45;   // eleven companions: rides stay occasional, not a fleet
-    if (this.mode === 'trip') this.mode = 'wander';
+    if (parked) { this.vehicle = 'car'; this.vehicleX = parked.x; this.vehicleZ = parked.z; this.vehicleHeading = parked.h; }
+    if (this.mode === 'trip') this.mode = parked ? 'stop' : 'wander';
     // shot at while riding: the vehicle is stopped and she is off it, now the mitra
     if (this.pendingAggro && !this.dead) {
       this.mode = 'hunt'; this.prey = this.pendingAggro; this.mitra = true; this.pendingAggro = '';
@@ -846,7 +890,7 @@ export class MuseBrain {
   private planRide(routeCar?: (x: number, z: number, tx: number, tz: number) => { x: number; z: number }[] | null | undefined): boolean {
     if (this.ridePath) return true;
     if (!this.vehicle) return false;
-    const trip = NPC_TRIPS[this.vehicle];
+    const trip = this.activeTrip();
     if (this.vehicle === 'boat' || this.vehicle === 'helicopter') {
       this.ridePath = trip.loop.map(([x, z]) => ({ x, z }));
       const last = this.ridePath[this.ridePath.length - 1];
@@ -856,7 +900,7 @@ export class MuseBrain {
       if (!routeCar) return false;
       const pts: { x: number; z: number }[] = [];
       let [cx, cz] = trip.board;
-      for (const [ax, az] of [...trip.loop, trip.board]) {
+      for (const [ax, az] of trip.returnToBoard === false ? trip.loop : [...trip.loop, trip.board]) {
         const leg = routeCar(cx, cz, ax, az);
         if (leg === undefined) return false;
         if (!leg || leg.length < 2) { this.endTrip(); this.pause = 3; return false; }
@@ -1135,7 +1179,7 @@ export class MuseBrain {
     this.x = this.vehicleX; this.z = this.vehicleZ; this.heading = this.vehicleHeading;
   }
   private driveRide(dt: number, me: { x: number; z: number } | null = null, traffic?: NpcTrafficWorld) {
-    const trip = NPC_TRIPS[this.vehicle!], path = this.ridePath!, cum = this.rideCum;
+    const trip = this.activeTrip(), path = this.ridePath!, cum = this.rideCum;
     const total = cum[cum.length - 1] ?? 0;
     // where we are along the line: the nearest stretch from the one we are on, onwards
     // (monotonic, so one-ways and the way back along the same road cannot confuse it)
@@ -1334,6 +1378,7 @@ export class MuseBrain {
     if (this.dead) {
       this.speed = 0; this.deadT -= dt;
       if (this.knock.active) { this.knock.step(dt); this.x = this.knock.x; this.z = this.knock.z; }
+      if (this.deadT <= 0 && this.keepParked) { this.deadT = 2; return; }   // patrol: restoreAt brings her back
       if (this.deadT <= 0) {
         // born again at a random spawn point, like the players (combat.ts SPAWNS), with
         // whatever she was doing before (hunt, trip, follow, emote) forgotten: she strolls
@@ -1371,7 +1416,7 @@ export class MuseBrain {
     if (collide && this.alt < 2 && !this.seated) { this.freeT -= dt; if (this.freeT <= 0) { this.freeT = 0.4; this.unstuck(collide); } }
     // transport: now and then a stroll turns into a ride (scooter/car round the lungomare,
     // boat round the harbour), then parked/moored and back on foot where they started
-    if (this.mode === 'wander' && !this.fly) {
+    if (this.mode === 'wander' && !this.fly && !this.keepParked) {
       this.nextTripIn -= dt;
       if (this.nextTripIn <= 0) {
         const vehicle = (['scooter', 'car', 'boat', 'helicopter'] as NpcVehicle[])[this.trips % 4];
@@ -1424,7 +1469,7 @@ export class MuseBrain {
       }
     }
     // routine: while strolling she sometimes stops, looks around, waves or sits a moment
-    if (this.mode === 'wander' && !this.emote && !this.fly) {
+    if (this.mode === 'wander' && !this.emote && !this.fly && !this.keepParked) {
       this.routineT -= dt;
       if (this.routineT <= 0) {
         this.routineT = 35 + (this.wp % 5) * 12;
@@ -1433,7 +1478,7 @@ export class MuseBrain {
       }
     }
     if (this.mode === 'trip' && this.vehicle) {
-      const trip = NPC_TRIPS[this.vehicle];
+      const trip = this.activeTrip();
       if (this.tripPhase === 'board') this.planRide(routeCar);   // parked aligned with the road it will leave on
       if (this.tripPhase === 'mount' || this.tripPhase === 'dismount') {
         this.speed = 0; this.vehicleSteer = 0;
@@ -1496,7 +1541,7 @@ export class MuseBrain {
       [tx, tz] = this.route[this.wp % this.route.length];
     } else if (this.mode === 'follow' && me) { tx = me.x; tz = me.z; pace = 3.9; keep = 2.2; }
     else if (this.mode === 'passenger' && me) { tx = me.x; tz = me.z; keep = 1.1; pace = Math.min(14, 3.9 + Math.hypot(me.x - this.x, me.z - this.z)); }
-    else if (this.mode === 'goto' && this.target) { tx = this.target.x; tz = this.target.z; pace = 3.9; }
+    else if (this.mode === 'goto' && this.target) { tx = this.target.x; tz = this.target.z; pace = this.gotoPace; }
     else if (this.mode === 'mission' && this.missionTarget) { tx = this.missionTarget.x; tz = this.missionTarget.z;
       pace = Math.min(8, 3.6 + Math.hypot(tx - this.x, tz - this.z) * 0.12); keep = 0.5; }   // hurries from afar, walks in close
     else if (this.mode === 'hunt' && prey) {
