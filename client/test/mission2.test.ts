@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { M2, VOICES, driveRating, mission2Done, mission2HidesNavPanel, mission2NextAsk, saveMission2Done, saveMission2NextAsk, voiceOf } from '../src/mission2';
+import { M2, VOICES, driveRating, objectiveLabel, mission2Done, mission2HidesNavPanel, mission2NextAsk, saveMission2Done, saveMission2NextAsk, voiceOf } from '../src/mission2';
 
 const store = () => {
   const m = new Map<string, string>();
@@ -85,5 +85,16 @@ describe('mission 2 passenger seat + speeding line', () => {
       expect(fastLine(v, 'evidence')).toBe(v.fast);
       expect(fastLine(v, 'copy')).toBe(v.fast);
     }
+  });
+});
+
+describe('mission 2 objective label on touch', () => {
+  it('phones tap the pill instead of pressing E', () => {
+    expect(objectiveLabel('Vai a Piazza Pegli e prendi il pacco (E)', true))
+      .toBe('Vai a Piazza Pegli e prendi il pacco — tocca qui');
+    expect(objectiveLabel('Vai a Piazza Pegli e prendi il pacco (E)', false))
+      .toBe('Vai a Piazza Pegli e prendi il pacco (E)');
+    expect(objectiveLabel('Porta il pacco ai Carabinieri', true))
+      .toBe('Porta il pacco ai Carabinieri');
   });
 });

@@ -43,7 +43,7 @@ describe('first flight mission (#270)', () => {
   it('the real fly command per platform', () => {
     expect(flyCommand(false, false)).toContain('F');
     expect(flyCommand(false, true)).toContain('R3');
-    expect(flyCommand(true, false)).toContain('✈ Volo');
+    expect(flyCommand(true, false)).toContain('✈ Attiva volo');
   });
 
   it('a fast segment through the ring counts, a miss does not', () => {

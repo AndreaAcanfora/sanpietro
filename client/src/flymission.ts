@@ -58,11 +58,11 @@ export const LATER_MS = 10 * 60_000;  // "Più tardi": not offered again for ten
 
 /** the real fly command for this platform (player.ts KeyF, touch.ts #t-fly, gamepad.ts R3) */
 export function flyCommand(touch: boolean, pad: boolean): string {
-  if (touch) return 'il pulsante ✈ Volo nelle impostazioni (⚙)';
+  if (touch) return 'il pulsante ✈ Attiva volo qui sotto';
   return pad ? 'F sulla tastiera (o R3 sul controller)' : 'F sulla tastiera';
 }
 export function flyControls(touch: boolean, pad: boolean): string {
-  if (touch) return 'poi muoviti col joystick, sali con ⬆ e scendi con ⤓';
+  if (touch) return 'poi muoviti col joystick, sali tenendo premuto ⤒ e scendi con ⤓';
   return pad
     ? 'poi W/A/S/D o lo stick sinistro, Spazio per salire, C per scendere (controller: A sale, B scende)'
     : 'poi W/A/S/D per muoverti, Spazio per salire, C per scendere, Maiusc per andare più veloce';
@@ -168,6 +168,8 @@ export interface FlyDeps {
   /** mission over/deferred/failed: she stays where she is and resumes her routine */
   release: (npc: MissionNpc) => void;
   touch: boolean;
+  /** touch: the HUD's own ✈ button turns fly mode on (no trip into ⚙ settings mid-mission) */
+  enableFly?: () => void;
   padConnected: () => boolean;
   profileName: () => string;
   say: (msg: string, npcName: string) => void;
@@ -203,6 +205,11 @@ export class FlyMission {
   private readonly flash: THREE.Mesh;
   private readonly panel: HTMLDivElement;
   private readonly hud: HTMLDivElement;
+  private readonly hudTextEl: HTMLSpanElement;
+  private readonly hudArrow: HTMLSpanElement;
+  private readonly hudDist: HTMLSpanElement;
+  private readonly hudGo: HTMLButtonElement;
+  private readonly hudCancel: HTMLButtonElement;
   private audio?: AudioContext;
 
   constructor(private d: FlyDeps) {
@@ -225,6 +232,22 @@ export class FlyMission {
     document.body.appendChild(this.panel);
     this.hud = document.createElement('div');
     this.hud.id = 'fly-hud'; this.hud.hidden = true;
+    // Built once, updated in place: rewriting innerHTML every frame destroyed the
+    // touch buttons between touchstart and touchend, so taps on them never landed.
+    this.hudTextEl = document.createElement('span');
+    this.hudArrow = document.createElement('span');
+    this.hudArrow.className = 'fly-arrow'; this.hudArrow.textContent = '➤';
+    this.hudDist = document.createElement('span');
+    this.hudGo = document.createElement('button');
+    this.hudGo.id = 'fly-go'; this.hudGo.type = 'button'; this.hudGo.textContent = '✈ Attiva volo';
+    this.hudGo.hidden = true;
+    this.hudGo.addEventListener('click', () => this.d.enableFly?.());
+    this.hudCancel = document.createElement('button');
+    this.hudCancel.id = 'fly-cancel'; this.hudCancel.type = 'button';
+    this.hudCancel.title = 'Annulla la missione'; this.hudCancel.textContent = '✕';
+    this.hudCancel.hidden = !d.touch;
+    this.hudCancel.addEventListener('click', () => this.cancel());
+    this.hud.append(this.hudTextEl, this.hudArrow, this.hudDist, this.hudGo, this.hudCancel);
     document.body.appendChild(this.hud);
     addEventListener('keydown', (e) => {
       if (this.panel.hidden) return;
@@ -359,9 +382,11 @@ export class FlyMission {
       (again
         ? `<p>«Vuoi <b>rifare la prima missione</b> per controllare che sia tutto a posto? Volentieri!»</p>`
         : `<p>«Sei pronto a fare la tua <b>prima missione</b>? Vediamo se sai volare!»</p>`) +
-      `<p>«Prova la modalità volo: premi <b>${cmd}</b>, ${flyControls(this.d.touch, this.d.padConnected())}. ` +
-      `Poi passa dentro i <b>cerchi nel cielo</b>, uno alla volta: dalla statua a Piazza Pegli, poi sopra le scuole elementari e le mura, lungo il lungomare e ritorno alla statua. ` +
-      `Hai <b>40 secondi</b> dal primo cerchio attraversato, quindi vai veloce: la freccia in alto ti dice dov'è il prossimo cerchio.»</p>` +
+      (this.d.touch
+        ? `<p>«Tocca <b>Avvia</b>, poi <b>✈ Attiva volo</b> in alto. Joystick per muoverti, <b>⤒</b> sali, <b>⤓</b> scendi. Passa nei <b>cerchi</b> seguendo la freccia: <b>40 secondi</b> dal primo cerchio!»</p>`
+        : `<p>«Prova la modalità volo: premi <b>${cmd}</b>, ${flyControls(this.d.touch, this.d.padConnected())}. ` +
+          `Poi passa dentro i <b>cerchi nel cielo</b>, uno alla volta: dalla statua a Piazza Pegli, poi sopra le scuole elementari e le mura, lungo il lungomare e ritorno alla statua. ` +
+          `Hai <b>40 secondi</b> dal primo cerchio attraversato, quindi vai veloce: la freccia in alto ti dice dov'è il prossimo cerchio.»</p>`) +
       `<div class="row"><button data-fly="start">✈ Avvia</button>` +
       `<button data-fly="later" class="later">Più tardi</button></div>`);
     this.d.say(again ? 'Rifacciamo la prima missione? Vediamo se sai ancora volare!' : 'Sei pronto a fare la tua prima missione? Vediamo se sai volare!', name);
@@ -472,15 +497,14 @@ export class FlyMission {
     const t = Math.max(0, Math.ceil(this.timeLeft));
     const vert = c.y - p.y > 9 ? ' ↑' : c.y - p.y < -9 ? ' ↓' : '';
     const deg = Math.round(arrowDeg(p.yaw, p, c));
-    this.hud.innerHTML =
-      `✈ ⏱️ <b>${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}</b>${this.next === 0 ? ' (parte al 1° cerchio)' : ''} · cerchio <b>${this.next + 1}/${FLY_RINGS.length}</b> (${FLY_RINGS[this.next].name}) · ` +
-      `<span class="fly-arrow" style="transform:rotate(${deg - 90}deg)">➤</span> ${dist} m${vert}` +
-      (p.fly ? '' : ` · attiva il volo: <b>${flyCommand(this.d.touch, this.d.padConnected())}</b>`) +
-      (this.d.touch ? ' <button id="fly-cancel" title="Annulla la missione">✕</button>' : '');
-    this.hud.querySelector('#fly-cancel')?.addEventListener('click', () => this.cancel());
+    this.hudTextEl.textContent =
+      `✈ ⏱️ ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}${this.next === 0 ? ' (parte al 1° cerchio)' : ''} · cerchio ${this.next + 1}/${FLY_RINGS.length} (${FLY_RINGS[this.next].name}) · `;
+    this.hudArrow.style.transform = `rotate(${deg - 90}deg)`;
+    this.hudDist.textContent = ` ${dist} m${vert}`;
+    this.hudGo.hidden = !(this.d.touch && !p.fly);
     this.hud.classList.toggle('low', this.timeLeft < 20);
+    this.hud.classList.toggle('needs-fly', this.d.touch && !p.fly);
   }
-
   update(dt: number) {
     const p = this.d.player();
     if (this.flashT > 0 && (this.flashT -= dt) <= 0) this.flash.visible = false;

@@ -1381,6 +1381,7 @@ async function main() {
     reserve: reserveMissionNpc('volo'),
     release: releaseMissionNpc('volo'),
     touch,
+    enableFly: () => { if (!player.fly) player.toggleFly(); },
     padConnected: () => [...(navigator.getGamepads?.() ?? [])].some((g) => !!g?.connected),
     profileName: () => startScreen.profile?.name ?? '',
     say: (msg, name) => chat?.add(msg, name),

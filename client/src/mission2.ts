@@ -224,6 +224,10 @@ const OBJECTIVES: Partial<Record<M2Phase, { x: number; z: number; label: string 
   toBar: { ...M2.bar, label: 'Vai al Bar Napoleone' },
   barSit: { ...M2.bar, label: 'Siediti al tavolo con lei (E)' },
 };
+/** phones have no E key: the objective pill itself is tapped to interact */
+export function objectiveLabel(label: string, touch: boolean): string {
+  return touch ? label.replace(' (E)', ' — tocca qui') : label;
+}
 
 export interface M2Deps {
   scene: THREE.Scene;
@@ -392,6 +396,10 @@ export class Mission2 {
   private approachT = 0;
   private readonly panel: HTMLDivElement;
   private readonly hud: HTMLDivElement;
+  private readonly hudTextEl: HTMLSpanElement;
+  private readonly hudArrow: HTMLSpanElement;
+  private readonly hudDist: HTMLSpanElement;
+  private readonly hudOpen: HTMLButtonElement;
   private readonly pkg = makePackage(false);
   private readonly pkgCopy = makePackage(true);
   private readonly sign = makeCarabinieriSign();
@@ -413,7 +421,6 @@ export class Mission2 {
   private splash: THREE.Group | null = null;
   private splashT = 0;
   private startedAt = 0;
-  private hudHtml = '';
   private replayArmed = false;
   private playerSeatedAtBar = false;
   /** dev/screenshot time scale: substeps keep brain dt caps honest on slow headless frames */
@@ -436,6 +443,17 @@ export class Mission2 {
     document.body.appendChild(this.panel);
     this.hud = document.createElement('div');
     this.hud.id = 'm2-hud'; this.hud.className = 'fly-hud'; this.hud.hidden = true;
+    // Built once, updated in place, like the flight HUD: rewriting innerHTML as the
+    // distance/arrow changed destroyed the open button between touchstart and
+    // touchend, so taps on it never landed.
+    this.hudTextEl = document.createElement('span');
+    this.hudArrow = document.createElement('span');
+    this.hudArrow.className = 'fly-arrow'; this.hudArrow.textContent = '➤';
+    this.hudDist = document.createElement('span');
+    this.hudOpen = document.createElement('button');
+    this.hudOpen.id = 'm2-open'; this.hudOpen.type = 'button'; this.hudOpen.hidden = true;
+    this.hudOpen.addEventListener('click', (e) => { e.stopPropagation(); this.tryOpen(); });
+    this.hud.append(this.hudTextEl, this.hudArrow, this.hudDist, this.hudOpen);
     document.body.appendChild(this.hud);
     this.hud.addEventListener('click', () => this.interact());   // touch: tap the objective pill
     addEventListener('keydown', (e) => {
@@ -1002,15 +1020,12 @@ export class Mission2 {
     // the navigator card is gone for the whole mission, so the pill sits in its place
     this.hud.classList.add('driving');
     this.hud.hidden = false;
-    const html = `🛵 ${obj.label} · <span class="fly-arrow" style="transform:rotate(${deg - 90}deg)">➤</span> ${dist} m` +
-      // desktop is pointer-locked (no clicking): the O key is the way, and says so;
-      // on touch the button itself is tapped
-      (this.carrying !== 'none' ? ` · 📦 <button id="m2-open">Apri il pacco${this.d.touch ? '' : ' (O)'}</button>` : '');
-    // hudText runs every frame: rewriting innerHTML each time churns layout on a
-    // tablet for a pill whose text changes once a metre, so only write on change
-    if (html === this.hudHtml) return;
-    this.hudHtml = html;
-    this.hud.innerHTML = html;
-    this.hud.querySelector('#m2-open')?.addEventListener('click', () => this.tryOpen());
+    this.hudTextEl.textContent = `🛵 ${objectiveLabel(obj.label, this.d.touch)} · `;
+    this.hudArrow.style.transform = `rotate(${deg - 90}deg)`;
+    this.hudDist.textContent = ` ${dist} m`;
+    // desktop is pointer-locked (no clicking): the O key is the way, and says so;
+    // on touch the button itself is tapped
+    this.hudOpen.hidden = this.carrying === 'none';
+    this.hudOpen.textContent = `📦 Apri il pacco${this.d.touch ? '' : ' (O)'}`;
   }
 }
