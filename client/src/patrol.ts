@@ -29,9 +29,15 @@ export const PATROL_PERSONA: NpcPersona = {
   colour: '#10243e', route: [[3318, -955]], start: 0,
   trait: 'pattuglia Carloforte', hello: '', lines: [],
 };
-/** in front of the barracks, Via Salvo D'Acquisto 54 (mission2.ts M2.carabinieri):
- * where an arrested player respawns, and where the patrol is restored */
-export const BARRACKS = { x: 3313.9, z: -1087.4, yaw: 0 };
+/** On Viale Salvo D'Acquisto in front of the barracks, where the patrol is
+ * restored. The station's own coordinates (3313.9, -1087.4, mission2.ts
+ * M2.carabinieri) fall inside the building outline (its east wall reaches
+ * x≈3314.8), so nobody may be placed there: the road centreline runs about
+ * 9 m farther east, clear of the fence and the building. */
+export const BARRACKS = { x: 3323.8, z: -1087.4, yaw: 0 };
+/** where an arrested player respawns: the same stretch of street in front of
+ * the barracks, facing the station (west), free to walk away */
+export const ARREST_RESPAWN = { x: BARRACKS.x, z: BARRACKS.z, yaw: Math.PI / 2 };
 /** the turn-round points and the anchors between them, in driving order one way.
  * Every anchor sits on a car road; the router joins them on real streets. */
 export const PATROL_ANCHORS: { name: string; at: [number, number] }[] = [

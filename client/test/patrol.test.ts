@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MuseBrain } from '../src/musenpc';
-import { BARRACKS, Patrol, patrolLoop, PATROL_ANCHORS, type PatrolPlayer } from '../src/patrol';
+import { ARREST_RESPAWN, BARRACKS, Patrol, patrolLoop, PATROL_ANCHORS, type PatrolPlayer } from '../src/patrol';
 import { decodePatrol, encodePatrol } from '../src/npcnet';
 
 const player = (over: Partial<PatrolPlayer> = {}): PatrolPlayer => ({
@@ -25,6 +25,20 @@ describe('carabinieri patrol (#349)', () => {
     expect(loop.at(-1)).toEqual(PATROL_ANCHORS[0].at);
     expect(loop.length).toBe(PATROL_ANCHORS.length * 2 - 1);
     expect(PATROL_ANCHORS.map((a) => a.name).join()).toMatch(/mura.*Carabinieri.*Porta Leone.*Cavour.*Battellieri.*Pegli/);
+  });
+
+  it('arrest respawn is on the street in front of the barracks, not indoors', () => {
+    // the station outline's east wall reaches x≈3314.8 at this z (collide
+    // chunk 3_1); its own coordinates 3313.9,-1087.4 are inside the building
+    expect(ARREST_RESPAWN.x).toBeGreaterThan(3314.8 + 5);
+    // on the Viale Salvo D'Acquisto centreline (nav segment
+    // 3323.5,-1082.9 → 3324.7,-1100.7), in front of the station
+    expect(Math.abs(ARREST_RESPAWN.x - 3323.8)).toBeLessThan(1.5);
+    expect(ARREST_RESPAWN.z).toBeCloseTo(-1087.4, 0);
+    expect(ARREST_RESPAWN.yaw).toBeCloseTo(Math.PI / 2);   // facing the station, west
+    // the patrol itself is restored on the same street, nose north
+    expect([BARRACKS.x, BARRACKS.z]).toEqual([ARREST_RESPAWN.x, ARREST_RESPAWN.z]);
+    expect(BARRACKS.yaw).toBe(0);
   });
 
   it('sees only armed, non-peaceful players in front, in range, in sight', () => {

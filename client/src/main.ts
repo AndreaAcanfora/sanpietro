@@ -33,7 +33,7 @@ import { MuseNpc, Npcs, npcNavReady, startBarPair, updateBarOutings } from './np
 import { addressedToNpc, barTableCount, MUSE_PLACES, museReply, norm, NPC_BARS, NPC_PERSONAS, npcVehicleBody, NpcThinking, parseMuseCommand, type MuseCommand, type NpcTrafficBody } from './musenpc';
 import { npcSample, type NpcLogId } from './npclog';
 import { encodeNpc, encodePatrol, npcSnapshotEvery, NpcReplica } from './npcnet';
-import { BARRACKS, Patrol, PATROL_ID, PATROL_PERSONA, type PatrolPlayer } from './patrol';
+import { ARREST_RESPAWN, Patrol, PATROL_ID, PATROL_PERSONA, type PatrolPlayer } from './patrol';
 import { loadRaceCar, RaceMission } from './mission';
 import { ZombieMode } from './zombies/mode';
 import { FLY_REFUSED, PEACE_REFUSED, ZombieRules } from './zombies/rules';
@@ -1219,13 +1219,14 @@ async function main() {
     online: sync ? () => sync.connected : undefined,
   });
   const driving = drive;
-  // arrested (#349): out of the car, weapon away (peaceful), respawn at the barracks
+  // arrested (#349): out of the car, weapon away (peaceful), respawn on the
+  // street in front of the barracks (the station's own point is indoors)
   applyArrest = () => {
     driving.arrestedExit();
     player.fly = false;
     applyPeaceful(true, true);
     gunplay.hp = 100; gunplay.dead = false;
-    player.place(BARRACKS.x, BARRACKS.z, BARRACKS.yaw);
+    player.place(ARREST_RESPAWN.x, ARREST_RESPAWN.z, ARREST_RESPAWN.yaw);
     chat?.add('🚔 Sei stato arrestato! Rilasciato davanti ai Carabinieri, in modalità pacifica.');
   };
   breakables.listener = () => ({ x: player.pos.x, z: player.pos.z, yaw: player.yaw });
