@@ -398,7 +398,7 @@ GENERATED_MODELS = {"fontana_piazza", "faro_capo_sandalo", "via_solferino_palazz
                     "hotel_riviera", "istituto_nautico", "bar_garibaldi_sud", "mura_porta_leone",
                     "mura_porta_leone_sudovest", "mura_porta_leone_sud", "scuola_pagani",
                     "via_xx_settembre_nord", "via_xx_settembre_sud",
-                    "edicola_giurnoli"}   # built from code/photos at publish time
+                    "edicola_giurnoli", "via_garibaldi_caritas"}   # built from code/photos at publish time
 
 
 def build_generated_models() -> None:
@@ -506,6 +506,13 @@ def build_generated_models() -> None:
     giurnoli = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(giurnoli)
     giurnoli.main()
+    # Via Garibaldi at the corner of Via Portcile, the Centro Caritas house, in the Via XX Settembre style
+    # (assets/src/via_garibaldi_caritas.py writes model.glb and model.json)
+    caritas_src = MODELS.parent / "src" / "via_garibaldi_caritas.py"
+    spec = importlib.util.spec_from_file_location("via_garibaldi_caritas", caritas_src)
+    caritas = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(caritas)
+    caritas.main()
 
 
 def validate_parking(o: dict) -> list[str]:

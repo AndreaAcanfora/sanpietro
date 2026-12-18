@@ -87,7 +87,7 @@ error that shows (GPS along the street, a roof only seen from above), *low* = as
 | POR-ORA, POR-WHITE2, POR-PINK2, POR-PINK3, POR-YEL | Houses of Via Solferino and the corner of Via San Martino | 4259-4267 | **done** (above); POR-PINK3 is the southern end of POR-PINK2 |
 | POR-WHITE2B | Taller white house with balconies and the pizzeria sign, Via Solferino | 4264, 4265 | partial data: both photos see it at a grazing angle (the vanishing points found are those of the houses across the street) |
 | POR-ORA2 | Orange corner house south of Via Garibaldi | 4270, 4271 | not in this area (beyond Via Garibaldi) |
-| GAR-W1, GAR-RED, GAR-CREAM, GAR-YEL, GAR-GG | Houses at the west end of Via Garibaldi | 4272-4279 | GAR-W1 (4273) and GAR-RED (4276) planned |
+| GAR-W1, GAR-RED, GAR-CREAM, GAR-YEL, GAR-GG | Houses at the west end of Via Garibaldi | 4272-4279 | GAR-W1 **done** (`via_garibaldi_caritas`, the Centro Caritas house, 4270-4277, and the square side from 4099, 4108, 4109); GAR-RED (4276) planned |
 | GAR-ORA, GAR-WHITE, GAR-PINK, GAR-BLUE, GAR-SAL | Via Garibaldi, north side, west | 4280-4285 | GAR-BLUE **done** (above) |
 | GAR-WB1 … WB3 | White houses with blue/brown doors | 4286-4289 | GAR-WB2 **done** (above); GAR-WB3 (4288) planned |
 | GAR-PAL1, GAR-MUN, GAR-RED2 | Pink palazzo and Mun Giardin bar | 4290-4293, 4325 | GAR-PAL1 and GAR-MUN **done** (above); GAR-RED2 planned |
