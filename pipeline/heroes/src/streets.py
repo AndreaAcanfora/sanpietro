@@ -88,9 +88,9 @@ def lungomare_area(width=32.0):
 # from the road at the kerb (0.83 m) to the quay edge (~1.6 m), asphalt, the last stretch a steel plate. In the
 # promenade frame: from the south side of the column square to the pier road, from the kerb
 # to the water (clipped by the coastline). Owner 2026-12-18: the whole boarding apron (passerella
-# del traghetto) shifted 2 m to the left/north with the square's south side and the statue, like
-# the ramp before it: both edges 1.83 of station north of the original -648.8 / -641.5, same width.
-APRON_Z = (-650.63, -643.33)
+# del traghetto) shifted to the left/north with the square and the statue, twice by 2 m
+# (owner 2026-12-18): both edges 3.66 of station north of the original -648.8 / -641.5, same width.
+APRON_Z = (-652.46, -645.16)
 APRON_TOP_V = 5.5           # end of the slope; the steel plate from here to the water
 
 

@@ -15,10 +15,10 @@ import { berth, type Berth } from './index';
  * 20 minutes away, five of them beyond sight of the port; the full cycle, both berths, is 52 minutes.
  */
 
-/** the north berth: ramp tip on the steel plate at (3458.32, -646.13), heading as at the south berth */
+/** the north berth: ramp tip on the steel plate at (3459.14, -647.96), heading as at the south berth */
 export function northBerth(): Berth {
   const south = berth();
-  const tip: [number, number] = [3458.32, -646.13];   // plate shifted 2 m north with the apron (owner 2026-12-18)
+  const tip: [number, number] = [3459.14, -647.96];   // plate shifted north with the apron, twice (owner 2026-12-18)
   const back = 38.525 + 6.3;                       // hinge to centre plus the ramp (HL + RAMP.len)
   return { x: tip[0] - Math.sin(south.yaw) * back, z: tip[1] - Math.cos(south.yaw) * back, yaw: south.yaw };
 }
@@ -76,9 +76,9 @@ const ROUTES: [number, number][][] = [
   // south berth -> north berth
   [[3490, -585], [3560, -556], [3660, -540], [3840, -562], [4040, -590], [4240, -618],
    ...OFFSHORE,
-   [4040, -578], [3840, -596], [3660, -618], [3560, -630], [3501.82, -636.83]],
+   [4040, -578], [3840, -596], [3660, -618], [3560, -630], [3502.64, -638.66]],
   // north berth -> south berth
-  [[3501.82, -636.83], [3575, -632], [3680, -628], [3860, -618], [4040, -612], [4240, -618],
+  [[3502.64, -638.66], [3575, -632], [3680, -628], [3860, -618], [4040, -612], [4240, -618],
    ...OFFSHORE,
    [4040, -568], [3840, -564], [3660, -572], [3565, -580], [3490, -585]],
 ];
