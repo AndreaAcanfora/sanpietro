@@ -26,8 +26,14 @@ from build_buildings import Rasters  # noqa: E402
 # goes down sideways to the road: a tilted plane ~10 m wide along the kerb (z -656 .. -666, where the DTM has it),
 # from the granite band 2.3 m off the palm row (its top, IMG_4158 foreground) down to the road at the kerb;
 # a wall with the railing on top runs along its north side, tapering to nothing at the top.
+# Owner 2026-12-18 (photo from the zebra west of the ramp): first the north edge -- the left in his photo, the
+# bench side -- moved 2 m north ("Perfetto questa va bene"), then the south edge, the right in his photo, moved
+# 2 m towards the left as well. Net: the ramp keeps its original width and is shifted 2 m to the left/north;
+# the Stella Maris square grows by the same 2 m on its ramp side. Stations are z, not metres along the curved
+# kerb (1 m of station is ~1.10 m along it here), so each edge moves 1.83 of station for a true 2.00 m along
+# the kerb. Walls and railings on both sides follow RAMP_Z.
 RISE, FLOOR = 0.0, 1.33     # FLOOR: the quay top in the DTM; the paving is never lower (the DTM smooths the step)
-RAMP_Z = (-666.0, -656.0)   # north, south edge
+RAMP_Z = (-667.83, -657.83)  # north, south edge (both 2 m north of the original -666 / -656)
 RAMP_TOP = -2.05            # v of the top of the ramp (inner side of the granite band at -2.3)
 
 R = Rasters()
@@ -63,7 +69,7 @@ RISE_SPEC = {"a": [round(_a[0], 2), round(_a[1], 2)], "b": [round(_b[0], 2), rou
 # 3.5 m from the kerb), in 8 m pieces, meets the wall at a right angle.
 STRIP_W = 3.0
 ROAD_PLANES = []
-_zs = [STATUE_Z[1]] + [RAMP_Z[1] - 8.0 * k for k in range(int((RAMP_Z[1] - Z_NORTH) / 8.0) + 1)] + [Z_NORTH]
+_zs = [STATUE_Z[1]] + [-656.0 - 8.0 * k for k in range(int((-656.0 - Z_NORTH) / 8.0) + 1)] + [Z_NORTH]  # anchored at the old ramp edge: road pieces do not move with the ramp
 
 
 def road_y(z):
@@ -193,12 +199,15 @@ for i, (x, z) in enumerate(PALMS):
     trees.append({"x": x, "z": z, "r": 2.4, "h": 6.8 + (i * 7 % 5) * 0.35, "species": "washingtonia", "dy": 0.48})
 
 # railing on the promenade side of the kerb, 2.4 m segments, open at the two zebra crossings (orthophoto)
-def railing_run(p0, p1, step=2.4):
-    """segments from p0 to p1 end to end; the last one ends exactly at p1 (overlapping the previous one)"""
+def railing_run(p0, p1, step=2.4, count=None):
+    """segments from p0 to p1 end to end; the last one ends exactly at p1 (overlapping the previous one).
+    count fixes how many segments the run is made of, spread evenly over it: the shared map keys the props
+    of an area by their index, so a run that got shorter must not drop a segment and shift every later prop"""
     L = math.hypot(p1[0] - p0[0], p1[1] - p0[1])
     ux, uz = (p1[0] - p0[0]) / L, (p1[1] - p0[1]) / L
-    n = max(1, math.ceil(L / step - 0.05))
-    starts = [k * step for k in range(n - 1)] + [max(0.0, L - step)]
+    n = count or max(1, math.ceil(L / step - 0.05))
+    starts = ([(L - step) * k / (n - 1) for k in range(n)] if count
+              else [k * step for k in range(n - 1)] + [max(0.0, L - step)])
     yaw = round(math.atan2(-uz, ux), 4)
     return [{"asset": "railing_segment", "x": round(p0[0] + ux * d, 3), "z": round(p0[1] + uz * d, 3), "yaw": yaw} for d in starts]
 
@@ -210,9 +219,11 @@ _runs, _z = [], RAMP_Z[0] - 0.25
 for g0, g1 in sorted(gaps, reverse=True):          # stations go north = more negative
     _runs.append((_z, g1)); _z = g0
 _runs.append((_z, Z_NORTH))
-for z0, z1 in _runs:
+for i, (z0, z1) in enumerate(_runs):
     if z0 - z1 > 1.0:
-        props += railing_run(lm_point(z0, -KERB_OFF + 0.25), lm_point(z1, -KERB_OFF + 0.25))
+        # the first run starts at the widened ramp: it keeps its 22 segments (see railing_run)
+        props += railing_run(lm_point(z0, -KERB_OFF + 0.25), lm_point(z1, -KERB_OFF + 0.25),
+                             count=22 if i == 0 else None)
 
 # railing on the wall along the north side of the ramp (IMG_4158)
 side = LineString([lm_point(RAMP_Z[0] - 0.25, -KERB_OFF + 0.25), lm_point(RAMP_Z[0] - 0.25, RAMP_TOP - 0.3)])
@@ -329,13 +340,17 @@ for w in props[-3:]:
 
 _rk = -KERB_OFF + 0.25
 _zn = STATUE_Z[0] + 0.25
-# the kerb run is exactly three segments (7.2 m): the south railing goes where it ends (~0.1 m from the edge)
+# the kerb run ends where it always ended, ~0.1 m from the square's south edge; with the ramp side moved
+# 2 m north it is four segments instead of three. The fourth is appended after every other prop (below,
+# just before the hero dict) so no existing prop index shifts: the shared map keys props by index.
 _k = math.dist(lm_point(_zn, _rk), lm_point(STATUE_Z[1] - 0.25, _rk)) / abs(STATUE_Z[1] - 0.25 - _zn)
-_zsq = _zn + 7.2 / _k
+_zsq = STATUE_Z[0] + 0.25 + 9.2 / _k
 props += railing_run(lm_point(_zn, -3.45), lm_point(_zn, _rk))           # ramp side, from the opening to the kerb
 print("railing runs (m):", [round(math.dist(a, b), 2) for a, b in [(lm_point(_zn, -3.45), lm_point(_zn, _rk)),
       (lm_point(_zn, _rk), lm_point(_zsq, _rk)), (lm_point(_zsq, _rk), lm_point(_zsq, STATUE_V))]])
-props += railing_run(lm_point(_zn, _rk), lm_point(_zsq, _rk))            # along the kerb
+_kerb_run = railing_run(lm_point(_zn, _rk), lm_point(_zsq, _rk))         # along the kerb
+props += _kerb_run[:3]
+_extra_kerb_railing = _kerb_run[3:]
 # owner 2026-12-15: no posts-and-chain barrier on the south side towards
 # the ferry apron either (the bollard_quay row, IMG_4223) -- chain and
 # posts both go, like the row in front of the Stazione Marittima doors
@@ -436,6 +451,10 @@ props.append({"kind": "wall", "x": _wall_pts[0][0], "z": _wall_pts[0][1], "style
 surfaces.append({"material": "asphalt", "color": "#77797a", "angle": A0 + 90.0, "layer": 62, "rise": RISE_SPEC,
                  "polygon": [[3423.5, -640.84], [3437.14, -637.7], [3440.35, -651.63],
                              [3426.71, -654.78]]})
+
+for p in _extra_kerb_railing:   # appended last, see the square railing above
+    p["dy"] = round(rise(p["x"], p["z"]), 3)
+    props.append(p)
 
 hero = {
     "id": "lungomare",
