@@ -53,22 +53,34 @@ const smooth = (t: number) => { t = Math.min(1, Math.max(0, t)); return t * t * 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /**
- * The route of one leg in pier coordinates: s metres east along the pier from the south berth's centre,
- * d metres south of it (the north berth is s ~ 0, d ~ -50.5). Written for the south -> north leg; the
- * other leg mirrors d about the mid-line between the berths. She reverses out stern-first clear of the
- * pier, turns her bow east and sails straight away until she disappears; the turn back west happens
- * out of sight, she reappears far offshore on the other lane, comes in straight and parks bow-first,
- * aligned with the pier well before the berth.
+ * The route of one leg in world coordinates, one explicit route per leg (south -> north and
+ * north -> south). Both legs, out and back, go through the harbour mouth: the passage between
+ * the tip of the long breakwater (4214, -674) and the tip of the south breakwater (4242, -516),
+ * as in water-zones.ts HARBOUR_MOUTHS. The old mirrored route cut across the south-east
+ * breakwater on one direction of each leg (Andrea's photo, 18 Dec 2026: the hull over the rocks);
+ * now the departure lane crosses the mouth on its north side (z ~ -618) and the arrival lane on
+ * its south side (z ~ -570), each more than 50 m from the nearer tip, so the 17.2 m beam clears
+ * the rocks with room to spare. Inside the port she keeps to the open basin south of the pier;
+ * offshore she sails east-south-east towards Calasetta/Portoscuso until she disappears, turns
+ * back out of sight and reappears heading west for the mouth, then parks bow-first, aligned
+ * with the pier well before the berth.
  */
-const ROUTE: [number, number][] = [
-  [0, 0], [70, 14], [145, 30],                 // reversing out, easing away from the pier face
-  [195, 62], [265, 88],                        // the turn: bow swings east
-  [520, 112], [1000, 142], [1800, 182],        // straight east, shrinking from the quay
-  [2600, 218], [3200, 245],                    // into the haze: gone from the port's sight
-  [3850, 205], [4320, 30], [4420, -260],       // absent: the wide turn back west, out of sight
-  [4080, -540], [3350, -640],                  // reappearing far offshore, heading west-northwest
-  [2300, -505], [1400, -345], [800, -205],     // straight in towards the port
-  [420, -112], [170, -57], [80, -51.5], [0, -50.5], // aligned, parking bow-first into the north berth
+export const HARBOUR_MOUTH: [[number, number], [number, number]] = [[4214, -674], [4242, -516]];
+const OFFSHORE: [number, number][] = [
+  [4550, -640], [5450, -430], [6500, -120], [7450, 220],   // straight away east-south-east, shrinking
+  [8000, 620], [7750, 1020],                                // absent: the wide turn back west, out of sight
+  [6800, 720], [5750, 260], [4900, -260], [4520, -500],    // reappearing far offshore, heading west
+  [4360, -558], [4240, -570],                               // in through the mouth, arrival lane
+];
+const ROUTES: [number, number][][] = [
+  // south berth -> north berth
+  [[3490, -585], [3560, -556], [3660, -540], [3840, -562], [4040, -590], [4240, -618],
+   ...OFFSHORE,
+   [4040, -578], [3840, -596], [3660, -618], [3560, -630], [3501, -635]],
+  // north berth -> south berth
+  [[3501, -635], [3575, -632], [3680, -628], [3860, -618], [4040, -612], [4240, -618],
+   ...OFFSHORE,
+   [4040, -568], [3840, -564], [3660, -572], [3565, -580], [3490, -585]],
 ];
 /** speed along the route (m/s) by leg time: slow astern, up to ~11 m/s at sea, creeping into the berth.
  *  Roughly symmetric, so the spell beyond FADE_FAR_M from the berth lasts about ABSENT_S. */
@@ -79,11 +91,12 @@ const SPEED: [number, number][] = [
   [DOCK_S + 1165, 1.6], [LEG_S, 0.55],
 ];
 
-/** Catmull-Rom through ROUTE, sampled once with cumulative length */
-const SAMPLES: { s: number; d: number; len: number }[] = (() => {
+/** Catmull-Rom through a route, sampled once with cumulative length */
+type Sample = { x: number; z: number; len: number };
+function sampleRoute(route: [number, number][]): Sample[] {
   const pts: [number, number][] = [];
-  const at = (i: number) => ROUTE[Math.min(ROUTE.length - 1, Math.max(0, i))];
-  for (let i = 0; i < ROUTE.length - 1; i++) {
+  const at = (i: number) => route[Math.min(route.length - 1, Math.max(0, i))];
+  for (let i = 0; i < route.length - 1; i++) {
     const [x0, y0] = at(i - 1), [x1, y1] = at(i), [x2, y2] = at(i + 1), [x3, y3] = at(i + 2);
     const seg = Math.hypot(x2 - x1, y2 - y1), n = Math.max(4, Math.round(seg / 4));
     for (let k = i === 0 ? 0 : 1; k <= n; k++) {
@@ -95,15 +108,22 @@ const SAMPLES: { s: number; d: number; len: number }[] = (() => {
     }
   }
   let len = 0;
-  return pts.map(([s, d], i) => {
-    if (i) len += Math.hypot(s - pts[i - 1][0], d - pts[i - 1][1]);
-    return { s, d, len };
+  return pts.map(([x, z], i) => {
+    if (i) len += Math.hypot(x - pts[i - 1][0], z - pts[i - 1][1]);
+    return { x, z, len };
   });
-})();
-export const ROUTE_LEN = SAMPLES[SAMPLES.length - 1].len;
+}
+const SAMPLES = ROUTES.map(sampleRoute);
+export const ROUTE_LEN = SAMPLES[0][SAMPLES[0].length - 1].len;
 
-/** distance along the route at leg time t, integrating SPEED and scaled so she docks exactly at LEG_S */
-const DIST: number[] = (() => {
+/**
+ * Distance along the route at leg time t, integrating SPEED and scaled so she docks exactly at
+ * LEG_S, as a continuous function of t. The first version read a table indexed by whole seconds
+ * (Math.floor), so she stood still for a second and then jumped up to 11 m (Andrea: "va un po'
+ * a scatti"); now the table is interpolated with a Hermite spline whose endpoint slopes are the
+ * neighbouring seconds' speeds, so the pose moves every frame, in proportion to the frame time.
+ */
+const DIST: number[][] = SAMPLES.map((samples) => {
   const speedAt = (t: number) => {
     for (let i = 1; i < SPEED.length; i++) {
       if (t <= SPEED[i][0]) {
@@ -115,25 +135,50 @@ const DIST: number[] = (() => {
   };
   const raw: number[] = [0];
   for (let t = DOCK_S + 1; t <= LEG_S; t++) raw.push(raw[raw.length - 1] + speedAt(t - 0.5));
-  const scale = ROUTE_LEN / raw[raw.length - 1];
+  const scale = samples[samples.length - 1].len / raw[raw.length - 1];
   return raw.map((d) => d * scale);
-})();
-
-function routeAt(dist: number): [number, number] {
-  let lo = 0, hi = SAMPLES.length - 1;
-  while (lo < hi) { const mid = (lo + hi) >> 1; if (SAMPLES[mid].len < dist) lo = mid + 1; else hi = mid; }
-  const b = SAMPLES[lo], a = SAMPLES[Math.max(0, lo - 1)];
-  const t = b.len > a.len ? (dist - a.len) / (b.len - a.len) : 0;
-  return [lerp(a.s, b.s, t), lerp(a.d, b.d, t)];
+});
+function distAt(leg: number, away: number): number {
+  const table = DIST[leg];
+  const i = Math.min(table.length - 2, Math.max(0, Math.floor(away)));
+  const f = Math.min(1, Math.max(0, away - i));
+  const d0 = table[i], d1 = table[i + 1];
+  const v0 = (table[Math.min(table.length - 1, i + 1)] - table[Math.max(0, i - 1)]) / (i === 0 ? 1 : 2);
+  const v1 = (table[Math.min(table.length - 1, i + 2)] - table[i]) / 2;
+  const f2 = f * f, f3 = f2 * f;
+  return (2 * f3 - 3 * f2 + 1) * d0 + (f3 - 2 * f2 + f) * v0 + (-2 * f3 + 3 * f2) * d1 + (f3 - f2) * v1;
 }
 
-/** pier frame (s east along the pier, d south) to world, from the south berth's centre */
-const U: [number, number] = [0.9763, 0.2166];       // along the pier, west -> east
-const N: [number, number] = [-0.2166, 0.9763];      // across, towards the south berth's water
+/** point on a leg's route at a distance along it, cubic between the 4 m samples so the
+ *  direction does not kink at every sample */
+function routeAt(leg: number, dist: number): [number, number] {
+  const samples = SAMPLES[leg];
+  let lo = 0, hi = samples.length - 1;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (samples[mid].len < dist) lo = mid + 1; else hi = mid; }
+  const b = samples[lo], a = samples[Math.max(0, lo - 1)];
+  const span = b.len - a.len;
+  if (span <= 0) return [b.x, b.z];
+  const t = (dist - a.len) / span, t2 = t * t, t3 = t2 * t;
+  const pa = samples[Math.max(0, lo - 2)], pb = samples[Math.min(samples.length - 1, lo + 1)];
+  const hermite = (p0: number, p1: number, m0: number, m1: number) =>
+    (2 * t3 - 3 * t2 + 1) * p0 + (t3 - 2 * t2 + t) * m0 * span + (-2 * t3 + 3 * t2) * p1 + (t3 - t2) * m1 * span;
+  const mx0 = (b.x - pa.x) / Math.max(1, b.len - pa.len), mz0 = (b.z - pa.z) / Math.max(1, b.len - pa.len);
+  const mx1 = (pb.x - a.x) / Math.max(1, pb.len - a.len), mz1 = (pb.z - a.z) / Math.max(1, pb.len - a.len);
+  return [hermite(a.x, b.x, mx0, mx1), hermite(a.z, b.z, mz0, mz1)];
+}
+
+/** shortest-arc blend between two headings */
+function blendYaw(a: number, b: number, t: number): number {
+  let d = (b - a) % (2 * Math.PI);
+  if (d > Math.PI) d -= 2 * Math.PI;
+  if (d < -Math.PI) d += 2 * Math.PI;
+  return a + d * t;
+}
 
 /**
- * Her pose at a wall-clock second (any epoch; the cycle repeats every CYCLE_S). Pure: two clients
- * calling this with the same second get the same ship.
+ * Her pose at a wall-clock moment (any epoch, fractional seconds included; the cycle repeats
+ * every CYCLE_S). Pure: two clients calling this with the same moment get the same ship, and
+ * the pose is continuous in time, so she glides frame by frame instead of stepping each second.
  */
 export function ferryPoseAt(epochS: number): FerryPose {
   const cycle = ((epochS % CYCLE_S) + CYCLE_S) % CYCLE_S;
@@ -147,24 +192,21 @@ export function ferryPoseAt(epochS: number): FerryPose {
       phase: t < WARN_S ? 'docked' : t < RAMP_UP_S ? 'warning' : 'ramp-up',
       berth: leg as 0 | 1, eta: DOCK_S - t };
   }
-  const dist = DIST[Math.min(DIST.length - 1, Math.floor(t - DOCK_S))];
-  const [s, dRoute] = routeAt(dist);
-  // mirror the route for the north -> south leg about the mid-line between the berths
-  const dMid = (0 + -50.5) / 2;
-  const d = leg === 0 ? dRoute : 2 * dMid - dRoute;
-  const origin = BERTHS[0];
-  let x = origin.x + U[0] * s + N[0] * d;
-  let z = origin.z + U[1] * s + N[1] * d;
-  // the route is drawn in round pier coordinates; blend the last metres onto the exact berth
-  const settle = smooth((t - (LEG_S - 30)) / 30), cast = 1 - smooth((t - DOCK_S) / 25);
+  const away = t - DOCK_S;
+  const dist = distAt(leg, away);
+  let [x, z] = routeAt(leg, dist);
+  // the route ends are drawn in round coordinates; blend the last metres onto the exact berths
+  const settle = smooth((t - (LEG_S - 30)) / 30), cast = 1 - smooth(away / 25);
   x = lerp(lerp(x, from.x, cast), to.x, settle);
   z = lerp(lerp(z, from.z, cast), to.z, settle);
-  // heading: bow west-northwest while reversing out and while parking; east at sea; the turns between
-  const away = t - DOCK_S;
-  const turnEast = smooth((away - 90) / 100);       // bow swings from west to east
-  const turnWest = smooth((away - 540) / 225);      // and back west during the absent spell
-  const swing = (leg === 0 ? 1 : -1) * Math.PI * (turnEast - turnWest);
-  const yaw = from.yaw + swing;
+  // heading: bow west-northwest (the berth heading) while reversing out, swinging round to follow
+  // the route east through the mouth and back west on the return, then onto the berth heading to
+  // park. The route direction is read over a 60 m chord so the bow turns smoothly, never in steps.
+  const [ax, az] = routeAt(leg, Math.max(0, dist - 30));
+  const [bx, bz] = routeAt(leg, dist + 30);
+  const routeYaw = Math.atan2(bx - ax, bz - az);
+  const turnEast = smooth((away - 90) / 100);       // bow swings from west to the route's east
+  const yaw = blendYaw(blendYaw(from.yaw, routeYaw, turnEast), to.yaw, settle);
   const phase: FerryPhase = away < 130 ? 'departing' : away < 455 ? 'sailing'
     : away < 750 ? 'absent' : away < 1060 ? 'returning' : 'docking';
   return { x, z, yaw, rampUp: 1, phase, berth: leg as 0 | 1, eta: LEG_S - t };
