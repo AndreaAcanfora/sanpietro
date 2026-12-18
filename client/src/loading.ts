@@ -5,7 +5,10 @@
  */
 import { worldUrl } from './version';
 
-export const IMAGES = ['loading/sanpietro-1.jpg', 'loading/sanpietro-2.jpg', 'loading/sanpietro-3.jpg', 'loading/sanpietro-4.jpg'];
+// Posters 5-8 (Danilo's sunset series, signed CF) are committed base64-encoded like the boats and the
+// editor atlas, and decoded to plain .jpg by the loading-posters plugin in vite.config.ts, so the
+// rotation below only ever asks for .jpg files.
+export const IMAGES = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `loading/sanpietro-${n}.jpg`);
 const EVERY = 6000;   // ms per image
 
 export function loadingScreen() {

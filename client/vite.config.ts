@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'fs';
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { resolve } from 'path';
 import { defineConfig, type Plugin } from 'vite';
 
@@ -70,6 +70,40 @@ function compressedModels(): Plugin {
   };
 }
 
+// Loading posters 5-8 are committed base64-encoded (public/loading/*.jpg.b64, like the boats and the
+// editor atlas) because the contributor tooling pushes text; the game only ever asks for .jpg, so decode
+// them into dist at build time (before the fingerprints below, which hash the published .jpg) and serve
+// them decoded in dev, where public/ would otherwise hand out the .b64 text.
+let postersDecoded: Promise<void> = Promise.resolve();
+function loadingPosters(): Plugin {
+  let outDir = ''; let configRoot = '';
+  const decode = (b64: string) => Buffer.from(b64.replace(/\s+/g, ''), 'base64');
+  return {
+    name: 'loading-posters',
+    configResolved(config) { outDir = resolve(config.root, config.build.outDir); configRoot = config.root; },
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const m = req.url?.match(/\/loading\/(sanpietro-\d+)\.jpg(?:\?.*)?$/);
+        const b64 = m ? resolve(configRoot, 'public/loading', `${m[1]}.jpg.b64`) : '';
+        if (!m || !existsSync(b64)) return next();
+        res.setHeader('Content-Type', 'image/jpeg');
+        res.end(decode(readFileSync(b64, 'utf8')));
+      });
+    },
+    closeBundle() {
+      postersDecoded = (async () => {
+        const dir = resolve(outDir, 'loading');
+        if (!existsSync(dir)) return;
+        for (const f of readdirSync(dir).filter((f) => f.endsWith('.jpg.b64'))) {
+          writeFileSync(resolve(dir, f.slice(0, -4)), decode(readFileSync(resolve(dir, f), 'utf8')));
+          rmSync(resolve(dir, f));
+        }
+      })();
+      return postersDecoded;
+    },
+  };
+}
+
 // The fingerprint of every published file of the world, the characters, the textures, the boats, the weapons and the
 // loading screen, in dist/hashes.json (scripts/file_hashes.mjs): the game asks for each file by it (src/version.ts
 // worldUrl) and its service worker (public/sw.js) keeps it, so after a deploy a returning player downloads only the
@@ -83,6 +117,7 @@ function fileHashes(): Plugin {
     configResolved(config) { outDir = resolve(config.root, config.build.outDir); },
     async closeBundle() {
       await compressed;
+      await postersDecoded;
       // @ts-expect-error plain .mjs helper at the repository root, no types
       const { fileHashes: hash } = await import('../scripts/file_hashes.mjs');
       await simplified;
@@ -128,5 +163,5 @@ export default defineConfig({
   server: { host: true },
   define: { 'import.meta.env.VITE_BUILD_ID': JSON.stringify(BUILD_ID) },
   build: { target: 'es2022', chunkSizeWarningLimit: 1500 },
-  plugins: [desktopCharacter(), compressedModels(), fileHashes(), versionFile(), stampedManifest()],
+  plugins: [desktopCharacter(), compressedModels(), loadingPosters(), fileHashes(), versionFile(), stampedManifest()],
 });
