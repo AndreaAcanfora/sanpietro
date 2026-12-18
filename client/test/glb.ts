@@ -1,12 +1,16 @@
 import * as THREE from 'three';
-import { readFileSync } from 'fs';
+import { existsSync, readFileSync } from 'fs';
 
 /**
  * A character GLB read in Node without GLTFLoader (no images, no DOM): the node tree with its transforms and the
  * skinned meshes (positions, triangles, joints, weights, bind matrices). Enough for tests on the rig.
  */
 export function loadGlb(url: URL): THREE.Object3D {
-  const b = readFileSync(url);
+  // Cittadino is committed base64-encoded (vite.config.ts decodes it for the game)
+  const parts = [1, 2, 3, 4].filter((k) => existsSync(new URL(`${url.pathname}.b64.${k}`, url)))
+    .map((k) => readFileSync(new URL(`${url.pathname}.b64.${k}`, url), 'utf8')).join('');
+  const b = existsSync(url) ? readFileSync(url)
+    : Buffer.from(parts || readFileSync(new URL(`${url.pathname}.b64`, url), 'utf8'), 'base64');
   const jl = b.readUInt32LE(12);
   const j = JSON.parse(b.subarray(20, 20 + jl).toString());
   const binOff = 20 + jl + 8, bin = b.subarray(binOff, binOff + b.readUInt32LE(20 + jl));

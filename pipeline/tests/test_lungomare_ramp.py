@@ -37,10 +37,20 @@ def test_ramp_shorter_after_whole_piece_shifted_again():
 
 def test_walls_and_railings_follow_both_edges():
     props = HERO["props"]
-    # segments added at the very end (the square kerb run, then the four step/quay
-    # faces of the ground fix), so every existing prop keeps its index: the shared
-    # map keys them by index
-    assert len(props) == 169
+    # segments added at the very end (the square kerb run, then the quay face north
+    # of the plate), so every existing prop keeps its index: the shared map keys
+    # them by index. The three porphyry step faces round the asphalt west of the
+    # apron are gone (owner photo 2026-12-18: two little walls and an extra texture
+    # in the middle of the road), and that asphalt lies flush on the road gradient
+    assert len(props) == 166
+    assert props[-1]["style"] == "granite"
+    assert not any(p.get("kind") == "wall" and p.get("style") == "porphyry"
+                   and p["pts"][0][0] < 3440 and -659 < p["pts"][0][1] < -644
+                   for p in props)
+    patch = HERO["surfaces"][-1]
+    assert patch["material"] == "asphalt" and "rise" not in patch
+    assert HERO["planes"][-1]["ring"] == patch["polygon"]
+    assert HERO["planes"][-1]["ya"] == 0.76 and HERO["planes"][-1]["yb"] == 1.41
     assert sum(p.get("asset") == "railing_segment" for p in props) == 94
     # north side, as approved
     first, last = props[19], props[40]

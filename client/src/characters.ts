@@ -17,6 +17,7 @@ export const CHARACTERS: CharacterDef[] = [
   { id: 'manager', name: 'Manager', lite: 'manager.glb', hd: 'manager_hd.glb', source: 'Business Woman' },
   { id: 'escursionista', name: 'Escursionista', lite: 'escursionista.glb', hd: 'escursionista_hd.glb', source: 'Hiker' },
   { id: 'meccanica', name: 'Meccanica', lite: 'meccanica.glb', hd: 'meccanica_hd.glb', source: 'Female Mechanic' },
+  { id: 'cittadino', name: 'Cittadino', lite: 'cittadino.glb', hd: 'cittadino_hd.glb', source: 'Andrea' },
 ];
 export const DEFAULT_CHARACTER = CHARACTERS[0].id;
 

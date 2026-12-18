@@ -1,8 +1,8 @@
 # Character sources
 
-All characters are by Grab3D (https://grab3d.com), licence CC0 (no attribution required, commercial use
-allowed), downloaded in their rigged version (24-bone rig, clips "walk" and "run"). The game lists them in
-`client/src/characters.ts`.
+All characters except Cittadino are by Grab3D (https://grab3d.com), licence CC0 (no attribution required,
+commercial use allowed), downloaded in their rigged version (24-bone rig, clips "walk" and "run"). The game
+lists them in `client/src/characters.ts`.
 
 | id | file (phones / desktop) | Grab3D model |
 |---|---|---|
@@ -12,6 +12,7 @@ allowed), downloaded in their rigged version (24-bone rig, clips "walk" and "run
 | manager | `manager.glb` / `manager_hd.glb` | "Business Woman", https://grab3d.com/models/characters/business-woman/ |
 | escursionista | `escursionista.glb` / `escursionista_hd.glb` | "Hiker", https://grab3d.com/models/characters/hiker/ |
 | meccanica | `meccanica.glb` / `meccanica_hd.glb` | "Female Mechanic", https://grab3d.com/models/characters/female-mechanic/ |
+| cittadino | `cittadino.glb` / `cittadino_hd.glb` | model supplied by Andrea Acanfora (2026-12-18), unrigged; rigged here on the shared 24-bone skeleton with the walk/run clips retargeted from ragazzo, so `anims.ts` makes its idle/jump/swim/sit clips like the others. |
 
 Processing with `scripts/optimize_glb.py`:
 - phones: `<id>.glb`, default options (300k → ~36k triangles, 1024 px textures)

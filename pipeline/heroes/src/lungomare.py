@@ -455,29 +455,28 @@ props.append({"kind": "wall", "x": _wall_pts[0][0], "z": _wall_pts[0][1], "style
 # pink strip between the quay road and the lungomare road: "la strada arrivi fino alla
 # strada, non deve esserci nessuna striscia di texture diversa in mezzo"): asphalt over the
 # porphyry strip west of the apron, from the quay road's west link to the lungomare
-# carriageway, at the promenade floor like the paving it covers
-surfaces.append({"material": "asphalt", "color": "#77797a", "angle": A0 + 90.0, "layer": 62, "rise": RISE_SPEC,
-                 "polygon": [[3423.5, -640.84], [3437.14, -637.7], [3441.99, -655.29],
-                             [3428.35, -658.44]]})   # north edge north with the square, twice (2026-12-18)
+# carriageway. It lies on the road's own gradient (the berth approach plane), flush with
+# the carriageway around it: raised to the promenade floor it stood in the middle of the
+# road as an extra slab with step walls round it (owner photo 2026-12-18: "due muretti e
+# una texture di troppo che vanno levati perché sono in mezzo").
+PATCH = [[3423.5, -640.84], [3437.14, -637.7], [3441.99, -655.29],
+         [3428.35, -658.44]]   # north edge north with the square, twice (2026-12-18)
+surfaces.append({"material": "asphalt", "color": "#77797a", "angle": A0 + 90.0, "layer": 62,
+                 "polygon": PATCH})
+PATCH_PLANE = {"ring": PATCH, "a": BERTH_A, "b": BERTH_B,
+               "ya": BERTH_YA, "yb": BERTH_YB, "hard": True, "cut": True, "skirt": 4.0}
 
 for p in _extra_kerb_railing:   # appended last, see the square railing above
     p["dy"] = round(rise(p["x"], p["z"]), 3)
     props.append(p)
 
-# step faces where the shifted piece now meets the road (pipeline/check_ground.py,
-# 2026-12-18): the asphalt west of the apron stands at the promenade floor over the
-# carriageway along its north edge, and the apron's west edge and the strip's west
-# edge drop to the approach road with nothing drawn on the drop. Porphyry faces on
-# those edges, appended last so no prop index shifts.
+# No step walls round the asphalt west of the apron: with the patch flush on the road
+# gradient there is no drop to face, and the porphyry faces added for the raised slab
+# stood in the middle of the carriageway (owner photo 2026-12-18, above). Only the quay
+# face north of the plate stays, along the piazza paving's east edge: with the plate
+# wall on the fill's outer edge that edge hung over the sea.
 for _edge, _lo, _hi, _style in (
-        ([(3428.35, -658.44), (3441.99, -655.29)], 0.82, 1.43, "porphyry"),   # asphalt north edge
-        ([(3438.41, -651.0), (3439.0, -652.31), (3439.76, -654.0),
-          (3440.49, -655.64)], 0.82, 1.43, "porphyry"),                       # apron west edge
-        ([(3435.7, -645.05), (3436.57, -647.0), (3437.46, -649.0),
-          (3438.0, -650.2)], 0.80, 1.02, "porphyry"),                         # strip west edge
-        # the quay face north of the plate, along the piazza paving's east edge: with
-        # the plate wall on the fill's outer edge that edge hung over the sea
-        ([(3457.9, -639.5), (3457.7, -637.5), (3457.5, -635.9)], -1.6, 1.45, "granite")):
+        ([(3457.9, -639.5), (3457.7, -637.5), (3457.5, -635.9)], -1.6, 1.45, "granite"),):
     _pts = []
     for (x0, z0), (x1, z1) in zip(_edge, _edge[1:]):
         _n = max(1, int(math.hypot(x1 - x0, z1 - z0) // 1.0))
@@ -502,7 +501,7 @@ hero = {
     "trees": trees,
     "props": props,
     "surfaces": surfaces,
-    "planes": [PLANE, STATUE_PLANE, APRON_PLANE, PIER_PLANE, WEDGE_PLANE] + ROAD_PLANES,     # tilted/flat planes the paving and the walker follow, terrain lowered under
+    "planes": [PLANE, STATUE_PLANE, APRON_PLANE, PIER_PLANE, WEDGE_PLANE] + ROAD_PLANES + [PATCH_PLANE],     # tilted/flat planes the paving and the walker follow, terrain lowered under
     "deck_cut_extra": [FRONTAGE],   # the berth frontage is land the area draws itself: no water slit by the plate
     "sources": [
         {"photo": "ortho:Regione Sardegna, volo costa 2022", "note": "palm planters, kerb, zebra crossings, quay edge, granite bands (8 px/m)"},
