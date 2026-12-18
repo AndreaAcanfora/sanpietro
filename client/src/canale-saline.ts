@@ -26,9 +26,12 @@ import { pavingMaterial } from './props';
  * cycle path on the far (salt-pan) bank, beyond the wooden fence, not between
  * the sidewalk and the road. The strip it vacated on the town side is split
  * between a wider stone sidewalk and a wider asphalt road, so the road keeps
- * its OSM position and the section keeps its total width. Openings in the
- * fence let a walker (or a swimmer who climbed out on the gravel bank) reach
- * the cycle path.
+ * its OSM position and the section keeps its total width. The fence runs
+ * unbroken the whole way (owner 2026-12-18, photo of the old gate: the
+ * interruptions in it and its two concrete pillars go); the cycle path is
+ * reached by the broad graded slope down from the bridge road (rotonda.ts SLOPE)
+ * and round the
+ * ends of the fence.
  *
  * Levels (the owner's spec, and what the ground already says): the road beside
  * the channel stands at about 0.8-1.0 m in the DTM, so the quay/road deck is
@@ -92,7 +95,45 @@ function stripQuads(a: number, b: number): Pt[][] {
 
 /** the quads the terrain is carved inside: the channel bed, under both decks' edges */
 export function canalBasins(): Pt[][] {
-  return stripQuads(-CANAL.basinHalf, CANAL.basinHalf);
+  return [...stripQuads(-CANAL.basinHalf, CANAL.basinHalf), mouthBasin()];
+}
+
+/**
+ * The mouth under the bridge (owner 2026-12-18, photo: a mound of earth under
+ * the bridge, "teoricamente devo poterci passare nuotando"): the centreline
+ * bends back on itself there, so the per-segment basin quads left the inside
+ * of the bend and the stretch under the span uncarved, and the DTM
+ * embankment poked through the water as a green mound across the channel.
+ * One ring round the whole bend and out under the bridge to the harbour
+ * water, carved to the same bed: the water runs continuous round the bend
+ * and a swimmer passes under the span. The ring stays inside the channel
+ * walls (basinHalf), so neither bank is touched.
+ */
+export function mouthBasin(): Pt[] {
+  const f = CANAL_FRAMES;
+  const out: Pt = [f[0].x - f[0].dx * 20, f[0].z - f[0].dz * 20];   // out to the harbour water
+  const side = (c: Pt, o: number): Pt => [c[0] + f[0].nx * o, c[1] + f[0].nz * o];
+  return [
+    canalPoint(f[6], -CANAL.basinHalf), canalPoint(f[4], -CANAL.basinHalf),
+    canalPoint(f[3], -CANAL.basinHalf), canalPoint(f[1], -CANAL.basinHalf),
+    canalPoint(f[0], -CANAL.basinHalf), side(out, -CANAL.basinHalf),
+    side(out, CANAL.basinHalf), canalPoint(f[0], CANAL.basinHalf),
+    canalPoint(f[2], CANAL.basinHalf), canalPoint(f[3], CANAL.basinHalf),
+    canalPoint(f[4], CANAL.basinHalf), canalPoint(f[6], CANAL.basinHalf),
+  ];
+}
+
+/**
+ * The town-side wedge inside the mouth bend, between the two arms: the
+ * per-segment strips left a notch there with no plane, deck or paving, so
+ * the raw terrain showed as part of the same mound. One bent strip at quay
+ * height (sidewalk then road, as everywhere along the channel) fills it
+ * flush with the strips either side.
+ */
+export function mouthWedge(a: number, b: number): Pt[] {
+  const f = CANAL_FRAMES;
+  return [6, 4, 3, 2, 0].map((i) => canalPoint(f[i], a))
+    .concat([0, 2, 3, 4, 6].map((i) => canalPoint(f[i], b)));
 }
 
 /**
@@ -110,6 +151,7 @@ export function canalPlanes(): RampPlane[] {
   const flat = (ring: Pt[], y: number): RampPlane => ({ ring, a: ring[0], b: ring[1], ya: y, yb: y });
   return [
     ...stripQuads(CANAL.halfWidth - 0.4, CANAL.road[1]).map((ring) => flat(ring, CANAL.quayY)),
+    flat(mouthWedge(CANAL.halfWidth - 0.4, CANAL.road[1]), CANAL.quayY),
     ...stripQuads(CANAL.verge[0], -CANAL.halfWidth + 0.4).map((ring) => flat(ring, CANAL.bankY)),
   ];
 }
@@ -118,6 +160,7 @@ export function canalPlanes(): RampPlane[] {
 export function canalDecks(): Surface[] {
   return [
     ...stripQuads(CANAL.sidewalk[0], CANAL.road[1]).map((ring) => ({ ring, y: CANAL.quayY })),
+    { ring: mouthWedge(CANAL.sidewalk[0], CANAL.road[1]), y: CANAL.quayY },
     ...stripQuads(CANAL.verge[0], CANAL.bank[1]).map((ring) => ({ ring, y: CANAL.bankY })),
   ];
 }
@@ -149,11 +192,14 @@ export function canalColliders(): Segment[] {
   return out;
 }
 
-/** fence openings: the harbour/bridge end, then a crossing every ~160 m to the cycle path */
+/** where the fence does not run: only the harbour mouth under the bridge,
+ *  where its line would cross the bridge deck and the harbour road, and
+ *  where the broad graded slope from the road meets the cycle path
+ *  (rotonda.ts SLOPE). Every other interruption (the old gate with its two
+ *  concrete pillars and the crossings every ~160 m) is closed: the fence is
+ *  continuous, gate segment included. */
 export function fenceGap(i: number): boolean {
-  if (i <= 3) return true;                       // the bridge and roundabout at the harbour end
-  if (i === 8) return true;                      // the open gate where the cycle path starts (rotonda.ts)
-  return i % 20 === 0;                           // frames are 8 m apart
+  return i <= 3;
 }
 
 // ------------------------------------------------------------------ geometry
@@ -255,7 +301,7 @@ function slat(a: Pt, b: Pt, ya: number, yb: number, into: THREE.BufferGeometry[]
 /**
  * The wooden fence (muretto di legno) on the salt-pan bank, between the gravel
  * bank and the cycle path: posts, two rails and crossed diagonal lattice
- * slats, about 1.1 m high, as in IMG_4206, with the openings of fenceGap.
+ * slats, about 1.1 m high, as in IMG_4206, continuous (see fenceGap).
  */
 function fence(offset: number, groundY: number): THREE.Group {
   const posts: THREE.BufferGeometry[] = [], rails: THREE.BufferGeometry[] = [];
@@ -267,12 +313,14 @@ function fence(offset: number, groundY: number): THREE.Group {
   }
   for (let i = 1; i < CANAL_FRAMES.length; i++) {
     if (fenceGap(i)) continue;
-    const a = canalPoint(CANAL_FRAMES[i - 1], offset), b = canalPoint(CANAL_FRAMES[i], offset);
+    const a0 = canalPoint(CANAL_FRAMES[i - 1], offset), b0 = canalPoint(CANAL_FRAMES[i], offset);
+    const pieces: [Pt, Pt][] = [[a0, b0]];
+    for (const [a, b] of pieces) {
     beam(a, b, top - 0.09, top, 0.05, rails);
     beam(a, b, groundY + 0.45, groundY + 0.54, 0.05, rails);
     {
       // crossed lattice slats, one pair per metre
-      const steps = 8;
+      const steps = Math.max(2, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1])));
       for (let j = 0; j < steps; j++) {
         const t0 = j / steps, t1 = (j + 1) / steps;
         const p0: Pt = [a[0] + (b[0] - a[0]) * t0, a[1] + (b[1] - a[1]) * t0];
@@ -280,6 +328,7 @@ function fence(offset: number, groundY: number): THREE.Group {
         if (j % 2 === 0) slat(p0, p1, groundY + 0.08, top - 0.12, rails);
         else slat(p0, p1, top - 0.12, groundY + 0.08, rails);
       }
+    }
     }
   }
   const group = new THREE.Group();
@@ -291,6 +340,26 @@ function fence(offset: number, groundY: number): THREE.Group {
     group.add(mesh);
   }
   return group;
+}
+
+/** a flat paving ring (the mouth wedge), triangulated, paving-material textured */
+function flatRing(ring: Pt[], y: number, k: number, color: [number, number, number]): THREE.BufferGeometry {
+  const contour = ring.map(([x, z]) => new THREE.Vector2(x, z));
+  const tris = THREE.ShapeUtils.triangulateShape(contour, []);
+  const pos: number[] = [], uv: number[] = [], col: number[] = [], idx: number[] = [];
+  for (const [x, z] of ring) {
+    pos.push(x, y, z);
+    uv.push(x, z);
+    col.push(color[0], color[1], color[2], k);
+  }
+  for (const t of tris) idx.push(t[0], t[2], t[1]);   // wound facing up in (x east, z south)
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
 }
 
 /** the whole channel: bed, vertical quay walls, sidewalk, road, wooden fence, cycle path */
@@ -334,6 +403,9 @@ export function canalMesh(): THREE.Group {
       { y: CANAL.bankY + 0.015, k: 0.55, color: [0.85, 0.85, 0.82] }),
     ribbon(CANAL.verge[0], CANAL.verge[1],
       { y: CANAL.bankY - 0.02, k: 0.31, color: [0.45, 0.47, 0.32] }),
+    // the town-side wedge inside the mouth bend, flush with the strips
+    flatRing(mouthWedge(CANAL.sidewalk[0], CANAL.sidewalk[1]), CANAL.quayY, 66 / 255, [0.561, 0.545, 0.525]),
+    flatRing(mouthWedge(CANAL.road[0], CANAL.road[1]), CANAL.quayY, 0.59, [0.47, 0.47, 0.46]),
   ];
   const ground = new THREE.Mesh(mergeGeometries(paving), pavingMaterial());
   ground.receiveShadow = true;
