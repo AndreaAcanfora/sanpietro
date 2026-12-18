@@ -79,10 +79,10 @@ describe('roundabout at the harbour end of the channel', () => {
   });
 });
 
-import { PONTE, PONTE_APPROACH_FROM, PONTE_ASPHALT_LIFT, PONTE_AXIS, PONTE_DASH, PONTE_EDGE_OFFSET, PONTE_STRIPE_LIFT, PONTE_STRIPE_W, cancelloCentre, ponteColliders, ponteDecks, pontePlanes, ponteStripes, ponteY } from './rotonda';
-import { CANAL_FRAMES, canalPoint, fenceGap } from './canale-saline';
+import { PONTE, PONTE_APPROACH_FROM, PONTE_ASPHALT_LIFT, PONTE_AXIS, PONTE_DASH, PONTE_EDGE_OFFSET, PONTE_STRIPE_LIFT, PONTE_STRIPE_W, SLOPE, SLOPE_ROUTE, cancelloCentre, ponteColliders, ponteDecks, pontePlanes, ponteStripes, ponteY, slopeDecks, slopePlanes, slopePointAt } from './rotonda';
+import { CANAL_FRAMES, fenceGap } from './canale-saline';
 
-describe('bridge over the channel mouth and open cycle gate', () => {
+describe('bridge over the channel mouth and ramp to the cycle path', () => {
   it('deck curves through the OSM centreline nodes, tangent never kinks (#343)', () => {
     // the axis passes on the road nodes it joins, not metres east of them
     for (const node of [[3490.5, -180.4], [3506.1, -165.9], [3521.6, -151.3], [3542.3, -126]])
@@ -149,15 +149,63 @@ describe('bridge over the channel mouth and open cycle gate', () => {
       expect(colliders.push(sm.p[0], sm.p[1], sm.y, 0.9)).toBeNull();
   });
 
-  it('gate stands open in a fence gap at the cycle path start', () => {
-    expect(fenceGap(PONTE.gateFrame)).toBe(true);
+  it('no gate pillars, fence continuous; broad graded slope in the red area to the cycle path', () => {
+    expect(fenceGap(PONTE.gateFrame)).toBe(false);   // old gate segment fenced again, pillars gone
     const c = cancelloCentre();
-    const cycle = canalPoint(CANAL_FRAMES[PONTE.gateFrame], -8.85);
     const colliders = new Colliders();
     colliders.set('ponte', ponteColliders());
-    // walking through the gate centre and onto the cycle path: no push
-    expect(colliders.push(c[0], c[1], 0.9, 0.35)).toBeNull();
-    expect(colliders.push(cycle[0], cycle[1], 0.9, 0.35)).toBeNull();
+    // where the two concrete pillars stood (±1.7 m along the fence): no push
+    // from the bridge (the fence itself is canale-saline's, tested there)
+    const f = CANAL_FRAMES[PONTE.gateFrame];
+    for (const along of [-1.7, 1.7])
+      expect(colliders.push(c[0] + f.dx * along, c[1] + f.dz * along, 0.9, 0.35)).toBeNull();
+
+    // the red-marked apron south of the road descends slowly: centre route
+    // flush with the sidewalk at the top, flush with the cycle path at the
+    // foot, monotonic, never steep, walkable deck the whole way
+    const decks = new Decks();
+    decks.set('slope', slopeDecks());
+    expect(SLOPE_ROUTE[0].y).toBeCloseTo(ponteY(53));
+    expect(SLOPE_ROUTE[SLOPE_ROUTE.length - 1].y).toBeCloseTo(SLOPE.bottomY);
+    for (let i = 1; i < SLOPE_ROUTE.length; i++) {
+      const a = SLOPE_ROUTE[i - 1], b = SLOPE_ROUTE[i];
+      expect(b.y).toBeLessThanOrEqual(a.y + 1e-9);
+      const run = Math.hypot(b.p[0] - a.p[0], b.p[1] - a.p[1]);
+      expect((a.y - b.y) / run).toBeLessThan(0.08);   // gentle, "scendere lentamente"
+      const mid: [number, number] = [(a.p[0] + b.p[0]) / 2, (a.p[1] + b.p[1]) / 2];
+      expect(decks.floorAt(mid[0], mid[1], (a.y + b.y) / 2 + 0.1)).toBeCloseTo((a.y + b.y) / 2, 1);
+    }
+    // ground planes take the same heights, so terrain and walker agree
+    expect(slopePlanes().length).toBe(slopeDecks().length);
+    // foot of the slope is on the cycle-path verge at the bend, and the
+    // fence opening (mouth segments) is aligned with the slope
+    const foot = slopePointAt(SLOPE.s0, 1).p;
+    const f3 = CANAL_FRAMES[3];
+    expect(Math.hypot(foot[0] - f3.x, foot[1] - f3.z)).toBeLessThan(14);
+    expect([1, 2, 3].every((i) => fenceGap(i))).toBe(true);
+
+    // no part of the slope is over the carriageway: every grid point is at
+    // or outside the deck edge (5.5 m from the axis), and cars pass both
+    // lane centres the whole bridge with no collider push
+    const distAxis = (p: [number, number]) => Math.min(...PONTE_AXIS.slice(1).map((sm, i) => {
+      const a = PONTE_AXIS[i].p, b = sm.p;
+      const dx = b[0] - a[0], dz = b[1] - a[1];
+      const t = Math.min(1, Math.max(0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz)));
+      return Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dz * t);
+    }));
+    for (let s = SLOPE.s0; s <= SLOPE.s1; s += 2)
+      for (let v = 0; v <= 1.001; v += 0.1)
+        expect(distAxis(slopePointAt(s, Math.min(1, v)).p)).toBeGreaterThan(5.4);
+    for (const sm of PONTE_AXIS)
+      for (const o of [-1.75, 0, 1.75])
+        expect(colliders.push(sm.p[0] + sm.n[0] * o, sm.p[1] + sm.n[1] * o, sm.y, 0.9)).toBeNull();
+    // railing opening only over the slope centre: open at s=53, shut at s=40
+    const at = (s: number) => {
+      const q = slopePointAt(s, 0).p;
+      return colliders.push(q[0], q[1], ponteY(s), 0.35);
+    };
+    expect(at(53)).toBeNull();
+    expect(at(40)).not.toBeNull();
   });
 });
 
