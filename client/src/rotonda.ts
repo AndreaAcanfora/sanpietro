@@ -77,7 +77,7 @@ export function rotondaArmQuad(a: RotondaArm): Pt[] {
 export function rotondaPlanes(): RampPlane[] {
   const flat = (ring: Pt[]): RampPlane => ({ ring, a: ring[0], b: ring[1], ya: ROTONDA.y, yb: ROTONDA.y });
   return [flat(rotondaRing(ROTONDA.outerR + 0.6)), ...ROTONDA_ARMS.map((a) => flat(rotondaArmQuad(a))),
-    ...pontePlanes()];
+    ...pontePlanes(), ...slopePlanes()];
 }
 
 /** walkable/drivable decks: the ring (island cut out) and the arm aprons */
@@ -86,6 +86,7 @@ export function rotondaDecks(): Surface[] {
     { ring: rotondaRing(ROTONDA.outerR + 0.6), holes: [rotondaRing(ROTONDA.islandR + 0.3)], y: ROTONDA.y },
     ...ROTONDA_ARMS.map((a) => ({ ring: rotondaArmQuad(a), y: ROTONDA.y })),
     ...ponteDecks(),
+    ...slopeDecks(),
   ];
 }
 
@@ -337,7 +338,7 @@ export function rotondaMesh(): THREE.Group {
 
   for (const s of ROTONDA_SIGNS) group.add(signMesh(s));
   group.add(ponteMesh());
-  group.add(cancelloMesh());
+  group.add(slopeMesh());
   return group;
 }
 
@@ -377,7 +378,7 @@ export const PONTE = {
   deckY: 1.9,                 // flat span height over the water (y = 0)
   flatY: 1.58,                // level road height after the bridge
   clearance: 1.55,            // underside of the span beams, boats pass under
-  gateFrame: 8,               // canal frame where the cycle path starts, behind its gate
+  gateFrame: 8,               // canal frame where the cycle path starts (the old gate stood here)
 };
 
 /** OSM centreline nodes the deck axis curves through (issue #343) */
@@ -606,6 +607,7 @@ export function ponteColliders(): Segment[] {
   for (const seg of PONTE_SEGS) {
     if (seg.from.s >= PONTE_RAIL_TO) continue;
     for (const o of [-PONTE.width / 2 + 0.2, PONTE.width / 2 - 0.2]) {
+      if (o > 0 && seg.from.s >= SLOPE.open0 && seg.to.s <= SLOPE.open1) continue;   // graded slope entrance, SW sidewalk only
       const [x0, z0] = pontePoint(seg.from, o);
       const [x1, z1] = pontePoint(seg.to, o);
       out.push({
@@ -615,21 +617,16 @@ export function ponteColliders(): Segment[] {
       });
     }
   }
-  // concrete abutment blocks at the four span corners, turned with the curve
+  // concrete abutment blocks at the span corners, turned with the curve;
+  // bottom at the blocks' own base, so a swimmer passes under the span
   for (const { c, dir } of abutments()) {
     const hw = 1.7, hd = 1.3;
     const corners: Pt[] = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]]
       .map(([u, v]) => [c[0] + dir[0] * u - dir[1] * v, c[1] + dir[1] * u + dir[0] * v]);
     for (let i = 0; i < 4; i++) {
       const [x0, z0] = corners[i], [x1, z1] = corners[(i + 1) % 4];
-      out.push({ x0, z0, x1, z1, top: 2.7 });
+      out.push({ x0, z0, x1, z1, top: 2.7, bottom: 0.4 });
     }
-  }
-  // gate pillars only: the gate itself stands OPEN, nothing blocks the cycle path
-  const f = CANAL_FRAMES[PONTE.gateFrame];
-  for (const along of [-1.7, 1.7]) {
-    const x = cancelloCentre()[0] + f.dx * along, z = cancelloCentre()[1] + f.dz * along;
-    out.push({ x0: x - 0.25, z0: z, x1: x + 0.25, z1: z, top: 2.6 });
   }
   return out;
 }
@@ -638,8 +635,12 @@ export function ponteColliders(): Segment[] {
 function abutments(): { c: Pt; dir: Pt }[] {
   const out: { c: Pt; dir: Pt }[] = [];
   for (const sm of [ponteAt(PONTE_RISE), ponteAt(PONTE_SPAN_END)])
-    for (const o of [-PONTE.width / 2 - 1.4, PONTE.width / 2 + 1.4])
+    for (const o of [-PONTE.width / 2 - 1.4, PONTE.width / 2 + 1.4]) {
+      // the north-west block at the start of the span is gone (owner
+      // 2026-12-18, photo: "un cubo, levalo")
+      if (sm.s < PONTE_SPAN_END && o < 0) continue;
       out.push({ c: pontePoint(sm, o), dir: sm.dir });
+    }
   return out;
 }
 
@@ -725,6 +726,24 @@ export function ponteMesh(): THREE.Group {
   group.add(boxAt([3505, -167], -0.5, 1.7, 17, 0.9, canalYaw, stone));
   group.add(boxAt([3523, -152], -0.5, 1.7, 17, 0.9, canalYaw, stone));
 
+  // stone wall under both edges of the approach deck, down to the bank: the
+  // deck's stone sidewalk strip hung in the air over the verge there (owner
+  // 2026-12-18, photo: "una texture galleggiante, levala"), with the concrete
+  // cube beside it. The cube stays gone (see abutments) and the wall carries
+  // the edge; the graded slope south of the bridge does not restore either.
+  const wallGeos: THREE.BufferGeometry[] = [];
+  for (const seg of PONTE_SEGS) {
+    if (seg.from.s >= 22) continue;
+    for (const o of [-PONTE.width / 2, PONTE.width / 2]) {
+      const a = pontePoint(seg.from, o), b = pontePoint(seg.to, o);
+      wallGeos.push(quadY([[a, seg.from.y - 0.02], [b, seg.to.y - 0.02], [b, 0.72], [a, 0.72]],
+        0.55, [0.55, 0.52, 0.46]));
+    }
+  }
+  const edgeWall = new THREE.Mesh(mergeGeometries(wallGeos), pavingMaterial());
+  edgeWall.receiveShadow = true;
+  group.add(edgeWall);
+
   // metal railings: posts and two rails, dark steel with rusty patches in the photos
   const railMat = new THREE.MeshStandardMaterial({ color: 0x4a4d4f, roughness: 0.55, metalness: 0.7 });
   const rails: THREE.BufferGeometry[] = [];
@@ -740,6 +759,7 @@ export function ponteMesh(): THREE.Group {
   for (const seg of PONTE_SEGS) {
     if (seg.from.s >= PONTE_RAIL_TO) continue;
     for (const o of [-PONTE.width / 2 + 0.2, PONTE.width / 2 - 0.2]) {
+      if (o > 0 && seg.from.s >= SLOPE.open0 && seg.to.s <= SLOPE.open1) continue;   // graded slope entrance, SW sidewalk only
       const a = pontePoint(seg.from, o), b = pontePoint(seg.to, o);
       beam(a, seg.from.y + 1.05, b, seg.to.y + 1.05, 0.07);
       beam(a, seg.from.y + 0.55, b, seg.to.y + 0.55, 0.05);
@@ -753,51 +773,112 @@ export function ponteMesh(): THREE.Group {
 }
 
 /**
- * The gate at the start of the cycle path, standing OPEN as the owner asked:
- * two concrete pillars in the wooden fence line and the mesh leaves swung
- * back against the fence, so a walker or rider goes straight through onto
- * the red path along the far bank.
+ * The broad graded slope south of the bridge road down to the cycle path
+ * (owner 2026-12-18, red-marked top-down photo: "qua dove è evidenziato di
+ * rosso deve scendere lentamente in modo che dalla strada si possa arrivare
+ * alla pista ciclabile").
+ *
+ * This is the red apron itself, not a narrow passerella elsewhere: a wide
+ * stone-paved ground slope whose top edge is the south-west bridge sidewalk
+ * (asphalt offsets -3.5..3.5, sidewalk 3.5..5.5, slope from 5.5 outwards, so
+ * the carriageway and both car lanes stay completely clear), descending with
+ * a smoothstep over about 20 m to the cycle-path/verge height. The centre is
+ * flush with the deck at the top and flush with the cycle path at the foot;
+ * the sides feather down to the existing apron, with a low stone fascia so
+ * nothing floats. The only opening in the bridge railing is over the flat
+ * centre of the slope. The wooden fence already has its mouth opening here
+ * (canale-saline.ts fenceGap segments 1-3) and otherwise runs continuous to
+ * both sides of the slope; the old gate pillars, the concrete cube and the
+ * floating sidewalk texture stay removed. The slope is south-east of the
+ * canal bend, so the water passage under the bridge stays open for swimmers.
  */
-export function cancelloMesh(): THREE.Group {
-  const group = new THREE.Group();
-  group.name = 'cancello-ciclabile';
-  const f = CANAL_FRAMES[PONTE.gateFrame];
-  const c = cancelloCentre();
-  const concrete = new THREE.MeshStandardMaterial({ color: 0xa79c8a, roughness: 0.95 });
-  const yaw = -Math.atan2(f.dz, f.dx);
-  for (const along of [-1.7, 1.7]) {
-    const p: Pt = [c[0] + f.dx * along, c[1] + f.dz * along];
-    group.add(boxAt(p, 0.5, 2.6, 0.55, 0.55, yaw, concrete));
-    group.add(boxAt(p, 2.6, 2.75, 0.75, 0.75, yaw, concrete));   // pillar cap
-  }
-  // mesh leaves, open flat back along the fence on both sides
-  const meshTex = (() => {
-    const cv = document.createElement('canvas');
-    cv.width = cv.height = 128;
-    const g = cv.getContext('2d')!;
-    g.strokeStyle = 'rgba(90,95,98,1)';
-    g.lineWidth = 3;
-    for (let i = 0; i <= 128; i += 16) {
-      g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 128); g.stroke();
-      g.beginPath(); g.moveTo(0, i); g.lineTo(128, i); g.stroke();
+export const SLOPE = {
+  s0: 40, s1: 66,          // arc-length extent along the bridge axis
+  open0: 46, open1: 60,    // railing opening / flat centre, SW sidewalk
+  bottomY: 0.9,            // cycle path / verge height (CANAL.bankY)
+  ds: 2, dv: 0.1,          // grid steps along the bridge / down the slope
+};
+const SLOPE_BOTTOM: [Pt, Pt] = [
+  canalPoint(CANAL_FRAMES[3], -13),   // west foot on the cycle-path verge at the bend
+  [3520, -118.5],                     // east foot on the apron south of the road
+];
+
+export interface SlopePoint { p: Pt; y: number; s: number; v: number }
+
+/** point of the graded slope: s along the bridge, v 0 at the sidewalk, 1 at the foot */
+export function slopePointAt(s: number, v: number): SlopePoint {
+  const top = pontePoint(ponteSampleAt(s), PONTE.width / 2);
+  const u = (s - SLOPE.s0) / (SLOPE.s1 - SLOPE.s0);
+  const bottom: Pt = [
+    SLOPE_BOTTOM[0][0] + (SLOPE_BOTTOM[1][0] - SLOPE_BOTTOM[0][0]) * u,
+    SLOPE_BOTTOM[0][1] + (SLOPE_BOTTOM[1][1] - SLOPE_BOTTOM[0][1]) * u,
+  ];
+  const lateral = smoothstep((s - SLOPE.s0) / (SLOPE.open0 - SLOPE.s0)) *
+    smoothstep((SLOPE.s1 - s) / (SLOPE.s1 - SLOPE.open1));
+  return {
+    p: [top[0] + (bottom[0] - top[0]) * v, top[1] + (bottom[1] - top[1]) * v],
+    y: SLOPE.bottomY + (ponteY(s) - SLOPE.bottomY) * (1 - smoothstep(v)) * lateral,
+    s, v,
+  };
+}
+
+/** centre pedestrian route, sidewalk to cycle path, for tests and checks */
+export const SLOPE_ROUTE: SlopePoint[] =
+  Array.from({ length: 11 }, (_, i) => slopePointAt(53, i / 10));
+
+interface SlopeCell { ring: Pt[]; a: Pt; b: Pt; ya: number; yb: number }
+function slopeCells(): SlopeCell[] {
+  const out: SlopeCell[] = [];
+  for (let s = SLOPE.s0; s < SLOPE.s1; s += SLOPE.ds)
+    for (let v = 0; v < 1; v += SLOPE.dv) {
+      const q = [slopePointAt(s, v), slopePointAt(s, v + SLOPE.dv),
+                 slopePointAt(s + SLOPE.ds, v + SLOPE.dv), slopePointAt(s + SLOPE.ds, v)];
+      out.push({
+        ring: q.map((x) => x.p),
+        a: [(q[0].p[0] + q[3].p[0]) / 2, (q[0].p[1] + q[3].p[1]) / 2],
+        b: [(q[1].p[0] + q[2].p[0]) / 2, (q[1].p[1] + q[2].p[1]) / 2],
+        ya: (q[0].y + q[3].y) / 2, yb: (q[1].y + q[2].y) / 2,
+      });
     }
-    const t = new THREE.CanvasTexture(cv);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(3, 2);
-    return t;
-  })();
-  const leafMat = new THREE.MeshStandardMaterial({
-    map: meshTex, transparent: true, alphaTest: 0.3, side: THREE.DoubleSide,
-    color: 0xb8bcbe, roughness: 0.6, metalness: 0.5,
-  });
-  for (const side of [-1, 1]) {
-    const leaf = new THREE.Mesh(new THREE.PlaneGeometry(1.55, 1.5), leafMat);
-    // hinged on the pillar, swung open back along the fence line
-    const hinge: Pt = [c[0] + f.dx * side * 1.7, c[1] + f.dz * side * 1.7];
-    leaf.position.set(hinge[0] + f.dx * side * 0.8, 1.75, hinge[1] + f.dz * side * 0.8);
-    leaf.rotation.y = yaw + Math.PI / 2;
-    leaf.castShadow = true;
-    group.add(leaf);
+  return out;
+}
+
+/** the slope as walkable ground, flush at the sidewalk and at the cycle path */
+export function slopeDecks(): Surface[] {
+  return slopeCells().map((c) => ({ ...c, ceiling: false }));
+}
+
+/** ground planes: the terrain under the slope takes the slope height */
+export function slopePlanes(): RampPlane[] {
+  return slopeCells().map((c) => ({ ring: c.ring, a: c.a, b: c.b, ya: c.ya, yb: c.yb }));
+}
+
+export function slopeMesh(): THREE.Group {
+  const group = new THREE.Group();
+  group.name = 'discesa-ciclabile';
+  const paving: THREE.BufferGeometry[] = [];
+  const stone: [number, number, number] = [0.561, 0.545, 0.525];
+  const fascia: [number, number, number] = [0.55, 0.52, 0.46];
+  for (let s = SLOPE.s0; s < SLOPE.s1; s += SLOPE.ds)
+    for (let v = 0; v < 1; v += SLOPE.dv) {
+      const q = [slopePointAt(s, v), slopePointAt(s, v + SLOPE.dv),
+                 slopePointAt(s + SLOPE.ds, v + SLOPE.dv), slopePointAt(s + SLOPE.ds, v)];
+      paving.push(quadY(q.map((x) => [x.p, x.y] as [Pt, number]), 66 / 255, stone));
+    }
+  // low stone fascia round the sides and under the top edge: graded ground
+  // with a body, feathered to the apron, never a floating slab
+  for (const s of [SLOPE.s0, SLOPE.s1])
+    for (let v = 0; v < 1; v += SLOPE.dv) {
+      const a = slopePointAt(s, v), b = slopePointAt(s, v + SLOPE.dv);
+      paving.push(quadY([[a.p, a.y], [b.p, b.y], [b.p, 0.72], [a.p, 0.72]], 0.55, fascia));
+    }
+  for (let s = SLOPE.s0; s < SLOPE.s1; s += SLOPE.ds) {
+    const a = slopePointAt(s, 0), b = slopePointAt(s + SLOPE.ds, 0);
+    paving.push(quadY([[a.p, a.y], [b.p, b.y], [b.p, 0.72], [a.p, 0.72]], 0.55, fascia));
   }
+  const mesh = new THREE.Mesh(mergeGeometries(paving), pavingMaterial());
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  group.add(mesh);
   return group;
 }

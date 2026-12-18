@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CANAL, CANAL_FRAMES, canalBasins, canalColliders, canalDecks, canalPlanes, canalPoint, fenceGap } from './canale-saline';
+import { CANAL, CANAL_FRAMES, canalBasins, canalColliders, canalDecks, canalPlanes, canalPoint, fenceGap, mouthBasin, mouthWedge } from './canale-saline';
 import { Colliders } from './colliders';
 import { Decks } from './decks';
 import { waterTints } from './water';
@@ -63,7 +63,7 @@ describe('salt-pan channel cross-section', () => {
   });
 
   it('basin ring covers the channel and a little under both decks', () => {
-    expect(canalBasins().length).toBe(CANAL_FRAMES.length - 1);
+    expect(canalBasins().length).toBe(CANAL_FRAMES.length);   // per-segment quads + the mouth ring
     // the carve must end well before the fence, or its slope traps a swimmer
     // between the far wall and the fence, below the bank deck
     expect(CANAL.basinHalf).toBeLessThan(-CANAL.fenceSalt - 1.5);
@@ -107,7 +107,34 @@ describe('salt-pan channel edge collisions', () => {
     expect(CANAL.quayY - CANAL.waterY).toBeLessThanOrEqual(1.6);   // player CLIMB
   });
 
-  it('the wooden fence cannot be walked through, and has crossings to the cycle path', () => {
+  it('the wooden fence is continuous: no gate, no crossings every ~160 m', () => {
+    // only the harbour mouth under the bridge, where the graded slope from
+    // the road meets the cycle path; the old gate segment is fenced again
+    const gaps = CANAL_FRAMES.map((_, i) => i).filter((i) => i > 0 && fenceGap(i));
+    expect(gaps).toEqual([1, 2, 3]);
+    for (const i of [8, 20, 40, 60, 100]) {
+      const a = canalPoint(CANAL_FRAMES[i - 1], CANAL.fenceSalt), b = canalPoint(CANAL_FRAMES[i], CANAL.fenceSalt);
+      const mid: [number, number] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      expect(colliders.push(mid[0] + 0.15, mid[1], CANAL.bankY, 0.3)).not.toBeNull();
+    }
+  });
+
+  it('the mouth under the bridge is carved water, wedge flush at quay height', () => {
+    // the basin ring covers the bend and runs out under the span
+    const ring = mouthBasin();
+    expect(canalBasins()).toContainEqual(ring);
+    expect(ring.length).toBeGreaterThan(8);
+    // town-side wedge inside the bend: deck and plane at quay height, no mound notch
+    const decks2 = new Decks();
+    decks2.set('canal', canalDecks());
+    const wedge = mouthWedge(CANAL.sidewalk[0], CANAL.road[1]);
+    const cx = wedge.reduce((a, p) => a + p[0], 0) / wedge.length;
+    const cz = wedge.reduce((a, p) => a + p[1], 0) / wedge.length;
+    expect(decks2.floorAt(cx, cz, CANAL.quayY)).toBeCloseTo(CANAL.quayY);
+    expect(canalPlanes().some((pl) => pl.ring.length === wedge.length && pl.ya === CANAL.quayY)).toBe(true);
+  });
+
+  it('the wooden fence cannot be walked through', () => {
     const inside = canalPoint(f, CANAL.fenceSalt + 0.4);    // on the gravel bank
     const outside = canalPoint(f, CANAL.fenceSalt - 0.4);   // on the cycle path
     let [x, z] = inside;
@@ -118,10 +145,5 @@ describe('salt-pan channel edge collisions', () => {
     }
     // stopped on the bank side of the fence: the cycle path is not reached here
     expect(Math.hypot(x - f.x, z - f.z)).toBeLessThan(-CANAL.fenceSalt);
-    // but openings exist, and at an opening there is no fence collider
-    const gap = CANAL_FRAMES.findIndex((_, i) => i > 3 && fenceGap(i));
-    expect(gap).toBeGreaterThan(3);
-    const mid = canalPoint(CANAL_FRAMES[gap], CANAL.fenceSalt);
-    expect(colliders.push(mid[0], mid[1], CANAL.bankY, 0.3)).toBeNull();
   });
 });

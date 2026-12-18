@@ -363,12 +363,15 @@ async function main() {
   // painted boats), vertical quay walls 1 m from the road down to the water, stone sidewalk,
   // asphalt road, wooden fence and cycle path on the far bank (canale-saline.ts)
   scene.add(canalMesh());
-  for (const quad of canalBasins()) terrain.addBasin(quad, CANAL.bedY, 0.5, CANAL.quayY + 0.2);
+  // upTo well over the quay: inside the channel ring the terrain is the bed, whatever
+  // the DTM embankment under the bridge says (the mound across the mouth, 2026-12-18);
+  // outside the ring a basin never touches ground at or over the waterline
+  for (const quad of canalBasins()) terrain.addBasin(quad, CANAL.bedY, 0.5, 3.2);
   terrain.addPlanes(canalPlanes());
   terrain.decks.set('canale-saline', canalDecks());
   terrain.colliders.set('canale-saline', canalColliders());
   // the roundabout where the channel road meets Viale Osservatorio Astronomico, the bridge over
-  // the channel mouth (boats pass underneath) and the open gate at the cycle path start (rotonda.ts)
+  // the channel mouth (boats and swimmers pass underneath) and the ramp down to the cycle path (rotonda.ts)
   scene.add(rotondaMesh());
   terrain.addPlanes(rotondaPlanes());
   terrain.decks.set('rotonda-canale', rotondaDecks());
