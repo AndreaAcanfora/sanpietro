@@ -487,6 +487,28 @@ for _edge, _lo, _hi, _style in (
     props.append({"kind": "wall", "x": _pts[0][0], "z": _pts[0][1],
                   "style": _style, "pts": _pts})
 
+# The raised apron starts low on its west edge (APRON_PLANE ya, 0.82 m), and the paving west of
+# it (the asphalt flush on the road's gradient since 2026-12-18, above, and the promenade's own
+# floor a few cm over it) stands 12-15 cm higher along that edge with nothing drawn on the drop
+# (pipeline/check_ground.py: 0.87 -> 1.01-1.03 m). A face the height of that drop at each point,
+# from the apron's edge up to the paving: the road's kerb onto the ramp, not one of the old
+# porphyry walls that stood above the road (the plane formulas only, no terrain: appended last
+# so no prop index shifts).
+KERB_OVER = 0.08   # the promenade's floor over the road's gradient there (the ground check's upper paving)
+_apron_west = [(3437.46, -649.0), (3438.0, -650.2), (3438.41, -651.0), (3439.0, -652.31),
+               (3439.76, -654.0), (3440.49, -655.64)]
+_pts = []
+for (x0, z0), (x1, z1) in zip(_apron_west, _apron_west[1:]):
+    _n = max(1, int(math.hypot(x1 - x0, z1 - z0) // 0.5))
+    for _k in range(_n):
+        _x, _z = x0 + (x1 - x0) * _k / _n, z0 + (z1 - z0) * _k / _n
+        _pts.append([round(_x, 2), round(_z, 2), round(min(berth_y(_x, _z), apron_y(_x, _z)) - 0.03, 3),
+                     round(max(berth_y(_x, _z), apron_y(_x, _z)) + KERB_OVER, 3)])
+_x, _z = _apron_west[-1]
+_pts.append([_x, _z, round(min(berth_y(_x, _z), apron_y(_x, _z)) - 0.03, 3),
+             round(max(berth_y(_x, _z), apron_y(_x, _z)) + KERB_OVER, 3)])
+props.append({"kind": "wall", "x": _pts[0][0], "z": _pts[0][1], "style": "granite", "pts": _pts})
+
 hero = {
     "id": "lungomare",
     "name": "Lungomare",
