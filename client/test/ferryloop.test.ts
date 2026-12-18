@@ -8,8 +8,8 @@ describe('the ferry loop (#363)', () => {
     expect(BERTHS[1].yaw).toBeCloseTo(BERTHS[0].yaw);
     const tipX = BERTHS[1].x + Math.sin(BERTHS[1].yaw) * (38.525 + 6.3);
     const tipZ = BERTHS[1].z + Math.cos(BERTHS[1].yaw) * (38.525 + 6.3);
-    expect(tipX).toBeCloseTo(3457.5, 1);
-    expect(tipZ).toBeCloseTo(-644.3, 1);
+    expect(tipX).toBeCloseTo(3458.32, 1);   // plate shifted 2 m north with the apron (2026-12-18)
+    expect(tipZ).toBeCloseTo(-646.13, 1);
     // the hulls do not overlap: centres a pier apart
     expect(Math.hypot(BERTHS[1].x - BERTHS[0].x, BERTHS[1].z - BERTHS[0].z)).toBeGreaterThan(45);
   });

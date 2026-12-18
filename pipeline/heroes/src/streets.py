@@ -86,9 +86,11 @@ def lungomare_area(width=32.0):
 
 # the ferry berth south of the Stella Maris column (owner's photos IMG_4223-4226, LiDAR): the boarding apron climbs
 # from the road at the kerb (0.83 m) to the quay edge (~1.6 m), asphalt, the last stretch a steel plate. In the
-# promenade frame: from the south side of the column square (z -648.8) to the pier road (z -641.5), from the kerb
-# to the water (clipped by the coastline).
-APRON_Z = (-648.8, -641.5)
+# promenade frame: from the south side of the column square to the pier road, from the kerb
+# to the water (clipped by the coastline). Owner 2026-12-18: the whole boarding apron (passerella
+# del traghetto) shifted 2 m to the left/north with the square's south side and the statue, like
+# the ramp before it: both edges 1.83 of station north of the original -648.8 / -641.5, same width.
+APRON_Z = (-650.63, -643.33)
 APRON_TOP_V = 5.5           # end of the slope; the steel plate from here to the water
 
 

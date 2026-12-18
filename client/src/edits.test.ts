@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyOp, emptyEdits, invalid, inverse, medianNoseAdded, type Added, type Op } from './edits';
+import { applyOp, emptyEdits, invalid, inverse, medianNoseAdded, statueSideAdded, type Added, type Op } from './edits';
 
 describe('shared edits', () => {
   it('applies and undoes every operation', () => {
@@ -49,6 +49,20 @@ describe('duplicating an object keeps its exact appearance', () => {
     const out = medianNoseAdded(added);
     expect(out.map((a) => a.id)).toEqual(['new:a', 'new:e', 'new:f']);
     expect(out[0]).toMatchObject({ x: 3438.56, y: 1.03, z: -676.2, yaw: 33.8999 });
+  });
+
+  it('shifts the statue and her south railings 2 m north with the square side', () => {
+    const added: Added[] = [
+      { id: 'new:a', asset: 'madonna_stella_maris', x: 3443.556, y: 1.37, z: -654.848, yaw: 4.3404 },
+      { id: 'new:b', asset: 'railing_segment', x: 3441.641, y: 1.384, z: -651.605, yaw: -0.4222 },
+      { id: 'new:c', asset: 'bollard_ornate', x: 3454.741, y: 1.48, z: -645.596, yaw: 25.4735 },
+      { id: 'new:d', asset: 'railing_segment', x: 3400, y: 1, z: -600, yaw: 0 },
+    ];
+    const out = statueSideAdded(added);
+    expect(out[0]).toMatchObject({ x: 3444.376, z: -656.678 });
+    expect(out[1]).toMatchObject({ x: 3442.461, z: -653.435 });
+    expect(out[2]).toMatchObject({ x: 3455.561, z: -647.426 });
+    expect(out[3]).toEqual(added[3]);   // moved elsewhere: left alone
   });
 
   it('a removed generated bush is a plain removed key, restorable by undo', () => {

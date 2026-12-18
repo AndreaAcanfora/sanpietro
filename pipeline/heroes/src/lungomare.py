@@ -54,7 +54,10 @@ PLANE["hard"] = True       # its edges are steps (walls), the paving is split on
 # the Stella Maris column stands on a raised square south of the ramp (LiDAR: 1.3 m; the owner drew its railings
 # with the editor on 04/12): from the ramp to z -648.8, from the kerb to 1.25 m seaward of the palm row, railings on
 # the ramp side (up to 3.45 m off the palm row: open towards the top of the ramp), on the kerb and on the south side
-STATUE_Z = (RAMP_Z[1], -648.8)       # north (ramp side), south edge
+STATUE_Z = (RAMP_Z[1], -650.63)      # north (ramp side), south edge: the south side moved 2 m
+# to the left/north too (owner 2026-12-18, photo from the ferry forecourt), with the statue itself
+# and the whole ferry apron south of it (streets.APRON_Z); the square gives back the 2 m it had
+# grown on the ramp side, the apron keeps its width and the road strip south of it grows by 2 m
 STATUE_V = 1.25                      # seaward end of the south railing
 _sq = [lm_point(STATUE_Z[0], -KERB_OFF - 0.05), lm_point(STATUE_Z[0], STATUE_V), lm_point(STATUE_Z[1], STATUE_V),
        lm_point(STATUE_Z[1], -KERB_OFF - 0.05)]
@@ -107,8 +110,8 @@ BERTH_YA, BERTH_YB = 0.76, 1.41
 # the frontage outline: apron + strip south of it + the bridge east to the molo's west
 # corner (there was a water slit between the plate and the quay there); the strip alone is
 # the frontage minus the raised apron, sharing its south edge (the step face)
-FRONTAGE = [[3439.01, -652.33], [3459.68, -643.08], [3456.42, -635.78], [3455.2, -635.9], [3456.63, -633.2], [3433.24, -638.59], [3435.74, -645.03]]
-STRIP = [[3433.24, -638.59], [3456.63, -633.2], [3455.2, -635.9], [3456.42, -635.78], [3435.74, -645.03]]
+FRONTAGE = [[3439.83, -654.16], [3460.5, -644.91], [3457.24, -637.61], [3455.2, -635.9], [3456.63, -633.2], [3433.24, -638.59], [3436.56, -646.86]]
+STRIP = [[3433.24, -638.59], [3456.63, -633.2], [3455.2, -635.9], [3457.24, -637.61], [3436.56, -646.86]]
 PIER_Y = 1.05
 # skirt: the road paving round the strip meets its edge over 4 m instead of a 10-14 cm step with
 # nothing drawn on it (build_hero.skirt_heights, pipeline/check_ground.py); not on the raised
@@ -340,15 +343,15 @@ for w in props[-3:]:
 
 _rk = -KERB_OFF + 0.25
 _zn = STATUE_Z[0] + 0.25
-# the kerb run ends where it always ended, ~0.1 m from the square's south edge; with the ramp side moved
-# 2 m north it is four segments instead of three. The fourth is appended after every other prop (below,
-# just before the hero dict) so no existing prop index shifts: the shared map keys props by index.
-_k = math.dist(lm_point(_zn, _rk), lm_point(STATUE_Z[1] - 0.25, _rk)) / abs(STATUE_Z[1] - 0.25 - _zn)
-_zsq = STATUE_Z[0] + 0.25 + 9.2 / _k
+# the kerb run ends ~0.1 m from the square's south edge. It is four segments (the fourth appended
+# after every other prop, below, just before the hero dict) so no existing prop index shifts: the
+# shared map keys props by index. With the south side moved 2 m north (owner 2026-12-18) the run is
+# shorter, so the four segments spread evenly over it instead of dropping one.
+_zsq = STATUE_Z[1] - 0.38
 props += railing_run(lm_point(_zn, -3.45), lm_point(_zn, _rk))           # ramp side, from the opening to the kerb
 print("railing runs (m):", [round(math.dist(a, b), 2) for a, b in [(lm_point(_zn, -3.45), lm_point(_zn, _rk)),
       (lm_point(_zn, _rk), lm_point(_zsq, _rk)), (lm_point(_zsq, _rk), lm_point(_zsq, STATUE_V))]])
-_kerb_run = railing_run(lm_point(_zn, _rk), lm_point(_zsq, _rk))         # along the kerb
+_kerb_run = railing_run(lm_point(_zn, _rk), lm_point(_zsq, _rk), count=4)   # along the kerb
 props += _kerb_run[:3]
 _extra_kerb_railing = _kerb_run[3:]
 # owner 2026-12-15: no posts-and-chain barrier on the south side towards
@@ -383,16 +386,16 @@ for g, mat, col, lay in ((APRON.difference(_plate), "asphalt", "#6f7173", 62),
 # with nothing drawn on it (pipeline/check_ground.py, 2026-12-18).
 surfaces.append({"material": "steel_plate", "color": "#7a4a30", "angle": A0 + 90.0, "layer": 63, "deck": True,
                  "deck_y": APRON_TOP + 0.01,
-                 "polygon": [[3456.42, -635.78], [3459.68, -643.08], [3457.74, -643.95],
-                             [3457.28, -642.5], [3456.6, -636.19]]})
+                 "polygon": [[3457.24, -637.61], [3460.5, -644.91], [3458.56, -645.78],
+                             [3458.1, -644.33], [3457.42, -638.02]]})
 # the bare beige patch inside the plate's south-east (owner photo 2026-12-17): the plate
 # surface is clipped there, showing the apron under it. Fill only the plate's own
 # rectangle with the plate's exact steel (same material, colour, angle, layer; world UVs
 # in build_surfaces keep the rust continuous), flat at the plate's height.
 surfaces.append({"material": "steel_plate", "color": "#7a4a30", "angle": A0 + 90.0, "layer": 63,
                  "deck": True, "deck_y": APRON_TOP + 0.01,
-                 "polygon": [[3448.66, -639.25], [3456.42, -635.78], [3459.68, -643.08],
-                             [3451.93, -646.55]]})
+                 "polygon": [[3449.48, -641.08], [3457.24, -637.61], [3460.5, -644.91],
+                             [3452.75, -648.38]]})
 # one homogeneous asphalt over the road-side strip (bridge to the molo corner included),
 # at the road's own layer and colour: no granite/concrete strip and no water slit in front
 # of the docking. The raised apron left of it keeps its own surfaces above.
@@ -421,7 +424,7 @@ _bt = lm_frame(APRON_Z[0])[1]
 props.append({"asset": "barrier_arm", "x": round(_bp[0], 2), "z": round(_bp[1], 2),
               "yaw": round(math.atan2(_bt[1], -_bt[0]), 3), "dy": round(apron_y(*_bp) - ground(*_bp) + 0.03, 3)})
 # two yellow barriers on the apron (IMG_4226), along the road
-for zz in (-646.6, -643.6):
+for zz in (-648.43, -645.43):   # on the apron, shifted 2 m north with it (owner 2026-12-18)
     p = lm_point(zz, -4.0)
     t = lm_frame(zz)[1]
     props.append({"asset": "barrier_yellow", "x": round(p[0], 2), "z": round(p[1], 2), "yaw": round(math.atan2(-t[1], t[0]), 3),
@@ -431,8 +434,8 @@ for zz in (-646.6, -643.6):
 # plate's north-east corner and runs north, so under the plate itself there was a void and
 # the plate hung over the water. A granite face along the plate's east profile, from that
 # corner to its south-east corner, down into the water. Appended last, indexes preserved.
-_plate_edge = [(3457.82, -644.19), (3457.74, -643.95), (3457.28, -642.5),
-               (3456.6, -636.19), (3456.42, -635.78)]
+_plate_edge = [(3458.64, -646.02), (3458.56, -645.78), (3458.1, -644.33),
+               (3457.42, -638.02), (3457.24, -637.61)]   # shifted 2 m north with the plate
 _wall_pts = []
 for (x0, z0), (x1, z1) in zip(_plate_edge, _plate_edge[1:]):
     n = max(1, int(math.hypot(x1 - x0, z1 - z0) // 2.0))
@@ -449,8 +452,8 @@ props.append({"kind": "wall", "x": _wall_pts[0][0], "z": _wall_pts[0][1], "style
 # porphyry strip west of the apron, from the quay road's west link to the lungomare
 # carriageway, at the promenade floor like the paving it covers
 surfaces.append({"material": "asphalt", "color": "#77797a", "angle": A0 + 90.0, "layer": 62, "rise": RISE_SPEC,
-                 "polygon": [[3423.5, -640.84], [3437.14, -637.7], [3440.35, -651.63],
-                             [3426.71, -654.78]]})
+                 "polygon": [[3423.5, -640.84], [3437.14, -637.7], [3441.17, -653.46],
+                             [3427.53, -656.61]]})   # north edge 2 m north with the square (2026-12-18)
 
 for p in _extra_kerb_railing:   # appended last, see the square railing above
     p["dy"] = round(rise(p["x"], p["z"]), 3)

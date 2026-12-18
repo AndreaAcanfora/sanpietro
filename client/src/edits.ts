@@ -77,6 +77,31 @@ export function medianNoseAdded(added: Added[]): Added[] {
   return out;
 }
 
+/**
+ * The Stella Maris statue and the railings/bollards the owner placed along the
+ * south side of her square and the north edge of the ferry apron (shared-editor
+ * additions): on 2026-12-18 he moved that side, the statue and the whole ferry
+ * walkway (passerella del traghetto) 2 m to the left/north, like the lungomare
+ * ramp before them, so these additions shift by the same vector along the kerb
+ * (+0.82, -1.83) or they would stay behind on the old line. Anything later
+ * moved away from its old spot is left alone.
+ */
+const STATUE_SIDE_OLD: [string, number, number][] = [
+  ['madonna_stella_maris', 3443.556, -654.848],
+  ['railing_segment', 3439.452, -652.588],
+  ['railing_segment', 3441.641, -651.605],
+  ['railing_segment', 3443.83, -650.622],
+  ['bollard_ornate', 3446.023, -649.597],
+  ['railing_segment', 3452.597, -646.708],
+  ['bollard_ornate', 3454.741, -645.596],
+];
+export function statueSideAdded(added: Added[]): Added[] {
+  return added.map((a) => STATUE_SIDE_OLD.some(([asset, x, z]) =>
+    a.asset === asset && Math.hypot(a.x - x, a.z - z) < 1.5)
+    ? { ...a, x: +(a.x + 0.82).toFixed(3), z: +(a.z - 1.83).toFixed(3) }
+    : a);
+}
+
 export const emptyEdits = (): Edits => ({ removed: [], moved: {}, added: [], paint: [] });
 
 const KEY = /^[\w:.,\-]{1,80}$/;
