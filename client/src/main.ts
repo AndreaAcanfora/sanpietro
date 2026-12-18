@@ -73,6 +73,7 @@ import { Terrain } from './terrain';
 import { createWater } from './water';
 import { Ferry } from './ferry';
 import { BERTHS, FADE_FAR_M, FADE_NEAR_M, ferryPoseAt, routeBasins, type FerryPose } from './ferry/loop';
+import { FerryWake } from './ferry/wake';
 import { Gozzo, GozzoDrive, ExternalBoat, quayWall, quayBasin, pierQuay, type DrivableBoat } from './boat';
 import { MOORINGS, QUAY_EDGES, cutEdges, type BoatType } from './moorings';
 import { CANAL, canalBasins, canalColliders, canalDecks, canalMesh, canalPlanes } from './canale-saline';
@@ -340,6 +341,9 @@ async function main() {
   let ferryPose: FerryPose = ferryPoseAt(ferryClock(0));
   let ferryDeckKey = '';
   ferry.setPose(ferryPose.x, ferryPose.z, ferryPose.yaw, ferryPose.rampUp);
+  const ferryWake = new FerryWake();   // foam trail and bow wave, from the same clock pose
+  scene.add(ferryWake.mesh);
+  ferryWake.update(ferryClock(0), ferryPose.x, ferryPose.z, daynight.night.value);
   terrain.decks.set('ferry', ferry.floors);
   terrain.colliders.set('ferry', [...ferry.walls, ...ferry.circles]);
   terrain.decks.set('ferry-base', ferry.baseFloors);          // the iron base stays on the south quay
@@ -2586,7 +2590,9 @@ async function main() {
     // the ferry loop (#363): pose from the wall clock (the same for everybody), decks and walls follow,
     // and whoever is aboard (on foot, driving, or a car left on the car deck) travels with her
     {
-      const pose = ferryPoseAt(ferryClock(t));
+      const epoch = ferryClock(t);
+      const pose = ferryPoseAt(epoch);
+      ferryWake.update(epoch, player.pos.x, player.pos.z, daynight.night.value);
       const prev = ferryPose;
       const moved = Math.hypot(pose.x - prev.x, pose.z - prev.z) + Math.abs(pose.yaw - prev.yaw) * 40
         + Math.abs(pose.rampUp - prev.rampUp);
@@ -3154,7 +3160,7 @@ async function main() {
   (window as unknown as { __game: unknown }).__game = {
     // the dynamic resolution's state, for the performance checks (gputime.ts, perf.ts)
     drs: () => ({ scale: drs.scale, cpuBound: drs.cpuBound, gpuMs: gpuTimer?.ms, tier }),
-    zombies: () => zombieRef, post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, ferryPose: () => ferryPose, ferryJump: (cycle: number) => { if (devMode) ferryJump = { cycle, elapsed: ferryElapsed }; }, gunplay, others, shotFx, warmup, backend: backendMode(), fleet, drive: driving, boatDrive, gozzo, editor, drivable, gamepads, navigator: nav, bigmap, npcs, balconyGuy, muse, companions, patrol, patrolNpc, applyArrest: () => applyArrest(), updateBarOutings, npcNavReady, sync, npcAuthority, museCommand: (t: string) => { const a = addressedToNpc(t); museDo(parseMuseCommand(a?.rest ?? t), { x: player.pos.x, z: player.pos.z }, 'Andrea', true, a?.id ?? 'lisanna', sync?.id ?? 'local'); }, race, heli, flyMission, mission2, sup, sandFx, breakables, paint, brush, zombieRules, chat: () => chat, thinking, knockMe, myKnock, noiseGain, noiseBehind, gunAudio, recovery: () => recoveryJob, updateRecovery };
+    zombies: () => zombieRef, post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, ferryWake, ferryPose: () => ferryPose, ferryJump: (cycle: number) => { if (devMode) ferryJump = { cycle, elapsed: ferryElapsed }; }, gunplay, others, shotFx, warmup, backend: backendMode(), fleet, drive: driving, boatDrive, gozzo, editor, drivable, gamepads, navigator: nav, bigmap, npcs, balconyGuy, muse, companions, patrol, patrolNpc, applyArrest: () => applyArrest(), updateBarOutings, npcNavReady, sync, npcAuthority, museCommand: (t: string) => { const a = addressedToNpc(t); museDo(parseMuseCommand(a?.rest ?? t), { x: player.pos.x, z: player.pos.z }, 'Andrea', true, a?.id ?? 'lisanna', sync?.id ?? 'local'); }, race, heli, flyMission, mission2, sup, sandFx, breakables, paint, brush, zombieRules, chat: () => chat, thinking, knockMe, myKnock, noiseGain, noiseBehind, gunAudio, recovery: () => recoveryJob, updateRecovery };
 }
 
 main().catch((e) => {
