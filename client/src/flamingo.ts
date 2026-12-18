@@ -47,6 +47,9 @@ export const SHOT_SCARE_PASS = 14;
 /** the flock returns after this many in-game hours (cycle.ts clock) */
 export const RETURN_GAME_HOURS = 1;
 
+/** how far a feeding flock is drawn (m): the birds are 1.4 m tall, a few pixels beyond */
+export const FLOCK_VIEW = 320;
+
 export function fleeRadius(driving: boolean, speed: number): number {
   return driving || Math.abs(speed) > 7 ? FLEE_DRIVING : FLEE_ON_FOOT;
 }
@@ -593,9 +596,14 @@ export class FlamingoMission {
       const c = this.centre(flock);
       const othersClose = this.d.others().some((o) =>
         Math.hypot(o.x - c.x, o.z - c.z) < FLEE_ON_FOOT);
+      // a flock seen from across the town (the lungomare looks over the pans) is a pink speck: beyond FLOCK_VIEW its
+      // birds, a dozen parts each and each a draw call (170 for the two flocks), are not drawn nor posed
+      const seen = dist < FLOCK_VIEW;
       if (!p.dead && (shouldFlee(dist, p.driving, p.speed) || othersClose)) this.flee(flock);
       else for (const b of flock.birds) {
         if (b.dead) continue;
+        b.parts.root.visible = seen;
+        if (!seen) continue;
         // slow drift while feeding, a step here and there
         b.heading += Math.sin(now * 0.11 + b.phase) * dt * 0.05;
         b.parts.root.rotation.y = b.heading;

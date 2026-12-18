@@ -950,9 +950,11 @@ async function main() {
   scene.add(npcs.group);
   // the young man leaning from the upper-left balcony of Via Caprera 51a, rifle towards the street
   const balconyGuy = new CapreraBalconyGuy();
+  balconyGuy.bake();
   scene.add(balconyGuy.group);
   // the young man leaning on the door of Via Garibaldi 47, hands in his pockets
   const garibaldiGuy = new Garibaldi47Guy();
+  garibaldiGuy.bake();
   scene.add(garibaldiGuy.group);
   // Muse, the free mixed NPC (musenpc.ts): strolls while somebody is online, obeys chat
   // commands at once, and forwards what it cannot parse to the server inbox for Andrea's Muse

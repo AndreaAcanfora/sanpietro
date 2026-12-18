@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeByMaterial } from './merge';
 import type { Player } from './player';
 import type { Character } from './character';
 import { gltfLoader } from './gltf';
@@ -486,6 +487,9 @@ export class Helicopter {
 
   constructor(private d: HeliDeps) {
     d.scene.add(makeHelipad());
+    // its 150 parts merged per material, the rotors and the cockpit (they turn, or show alone) apart: until the
+    // sightseeing model below arrives (or when it cannot), this one is drawn, and each part was a draw call
+    mergeByMaterial(this.model.group, { keep: [this.model.rotor, this.model.tailRotor, this.model.cockpit] });
     d.scene.add(this.model.group);
     this.cockpit.visible = false; d.scene.add(this.cockpit);
     this.syncModel(0);

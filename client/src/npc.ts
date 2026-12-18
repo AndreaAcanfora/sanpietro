@@ -6,6 +6,9 @@ import { QUAY_TOP, type Ferry } from './ferry';
 import { HL, RAMP } from './ferry/ship';
 import { Mode } from './player';
 import { bubbleSprite, drawHealthBar, fitBubble, healthBarSprite, nameSprite } from './players';
+
+/** how far a person of the town is drawn (m): beyond it, a few pixels for a full skinned body */
+const NPC_VIEW = 220;
 import { bubbleScale, bubbleSeconds } from './chat';
 
 /**
@@ -99,7 +102,7 @@ class Npc {
 
   update(dt: number, px: number, pz: number) {
     const d = Math.hypot(this.at.x - px, this.at.z - pz);
-    this.root.visible = d < 400;
+    this.root.visible = d < NPC_VIEW;
     if (this.root.visible && d < 160) this.anim?.update(dt, 0, Mode.Ground, 0);   // standing idle
   }
 }
@@ -478,6 +481,9 @@ export class MuseNpc {
   update(dt: number, px: number, pz: number, active: boolean, prey: { x: number; z: number } | null = null, peers: readonly NpcPeer[] = [], traffic?: NpcTrafficWorld, simulate = true) {
     this.root.visible = active;
     if (!active) return;
+    // beyond NPC_VIEW she is a few pixels: her skinned body (some 30,000 triangles) is not drawn; she still lives
+    // and moves (below), and shows again on the way back
+    this.root.visible = Math.hypot(this.brain.x - px, this.brain.z - pz) < NPC_VIEW;
     // shared NPCs (#338): only the room's host steps the brain; everybody else
     // renders the host's state (npcnet.ts NpcReplica) and never simulates
     if (simulate) this.brain.step(Math.min(dt, 0.1), { x: px, z: pz }, prey, this.collide, routeFoot, routeCar, peers, traffic);

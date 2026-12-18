@@ -456,7 +456,10 @@ export class Fleet {
     const out = { near: {} as Record<Part, THREE.InstancedMesh>, far: {} as Record<Part, THREE.InstancedMesh> };
     for (const lod of ['near', 'far'] as const) {
       for (const part of PARTS) {
-        const g = lod === 'near' ? geos[part] : cluster(geos[part], part === 'rest' ? 0.11 : 0.16);
+        // the light copy, drawn from 60 m (35 on phones): its vertices clustered in cells of 20-25 cm. At that
+        // distance a car is a few dozen pixels; the finer cells it had (11-16 cm) kept 1,500-2,500 triangles a car,
+        // and with some 500 parked cars in reach that was half a million triangles every frame
+        const g = lod === 'near' ? geos[part] : cluster(geos[part], part === 'rest' ? 0.2 : 0.25);
         const m = new THREE.InstancedMesh(g, mats[part], Math.max(1, n));
         m.count = 0;
         m.frustumCulled = false;
@@ -498,9 +501,10 @@ export class Fleet {
       if (!set || !n) continue;
       const at = this.state.get(c.id) ?? c;
       const d = Math.hypot(at.x - x, at.z - z, y === undefined ? 0 : y - at.y);
-      if (d > this.far) continue;
-      const lod = d < this.near ? 'near' : 'far';
       const s = this.cls.get(c.kind)!.spec;
+      // a scooter or a motorcycle is a few pixels long well before a car is: not drawn beyond half the distance
+      if (d > (s.bike ? this.far * BIKE_FAR : this.far)) continue;
+      const lod = d < this.near ? 'near' : 'far';
       let pitch = 0, roll = 0;
       if (lod === 'near') [pitch, roll] = this.slopeAt(at.x, at.z, at.yaw, s.wheelbase, s.track, s.L / 2 - s.front_overhang, at.y);
       // a two-wheeler leans to its left on the side stand (the model is built upright with the stand down)
@@ -563,6 +567,9 @@ function mergedParts(scene: THREE.Object3D): Record<Part, THREE.BufferGeometry> 
  * A coarse copy of a mesh for far away: its vertices merged within cells of `cell` metres (vertex clustering),
  * triangles that collapse dropped, colours averaged, normals made again.
  */
+/** the share of the cars' drawing distance the two-wheelers are drawn to (update) */
+const BIKE_FAR = 0.5;
+
 export function cluster(g: THREE.BufferGeometry, cell: number): THREE.BufferGeometry {
   const pos = g.attributes.position, col = g.attributes.color;
   if (!pos) return new THREE.BufferGeometry();

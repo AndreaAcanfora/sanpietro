@@ -615,8 +615,8 @@ def _n(v, lo):
     return max(lo, int(round(v * LOD)))
 
 
-def lathe(profile, seg=32, mod=None, cap_top=True, cap_bottom=True) -> trimesh.Trimesh:
-    seg = _n(seg, 6)
+def lathe(profile, seg=32, mod=None, cap_top=True, cap_bottom=True, fixed=False) -> trimesh.Trimesh:
+    seg = seg if fixed else _n(seg, 6)
     """Surface of revolution around +Y. profile: [(radius, y), ...] bottom to top.
     mod(theta, y) -> radius multiplier (flutes, lobes)."""
     prof = np.asarray(profile, float)
@@ -833,7 +833,10 @@ def ornate_base(m: Model, kind="round"):
 
 
 def fluted_shaft(m: Model, y0, y1, r0=0.085, r1=0.065, rings=()):
-    m.add("cast_iron", lathe([(r0, y0), (r1, y1)], seg=40, mod=flutes(16, 0.06), cap_top=False, cap_bottom=False))
+    # the flutes need two segments each to show: kept in the full model (a shaft is two rings, few triangles), the
+    # light copy plain
+    m.add("cast_iron", lathe([(r0, y0), (r1, y1)], seg=32 if LOD >= 0.4 else _n(40, 6), mod=flutes(16, 0.06),
+                             cap_top=False, cap_bottom=False, fixed=True))
     for y in rings:
         m.add("cast_iron", lathe([(r1 * 1.05, y - 0.05), (r1 * 1.45, y - 0.02), (r1 * 1.45, y + 0.03), (r1 * 1.05, y + 0.06)], seg=24))
 
@@ -2366,11 +2369,33 @@ ASSETS = {
 }
 
 
+# The full model's level of detail for the assets that were far heavier than they look: the cast-iron lamps (the
+# four-armed piazza lamp was 14,600 triangles, a third of them in the acanthus ripples and the scroll tubes, smaller
+# on screen than a pixel), the gazebo's frieze. Each repeats dozens of times in the squares and along the lungomare, and
+# up close the shading of the round parts carries the shape. Their light copies come down in proportion.
+DETAIL = {
+    "lamp_piazza_four": 0.45,
+    "lamp_lungomare_double": 0.5,
+    "lamp_double_bell_grey": 0.5,
+    "lamp_lungomare_swan": 0.55,
+    "lamp_three_lanterns": 0.55,
+    "lamp_quay_lantern": 0.6,
+    "lamp_wall_lantern": 0.6,
+    "lamp_wall_bracket": 0.6,
+    "gazebo": 0.6,
+    "monument_carlo_emanuele": 0.65,
+    "bin_cast_iron": 0.6,
+}
+
+
 if __name__ == "__main__":
     import json
-    index = [fn().save(name) for name, fn in ASSETS.items()]
-    LOD = 0.3                                   # light copies for distance
+    index = []
     for name, fn in ASSETS.items():
+        LOD = DETAIL.get(name, 1.0)
+        index.append(fn().save(name))
+    for name, fn in ASSETS.items():
+        LOD = max(0.12, 0.3 * DETAIL.get(name, 1.0))   # light copies for distance
         fn().save(name + "_lo")
     LOD = 1.0
     (OUT / "index.json").write_text(json.dumps(index, indent=1) + "\n")

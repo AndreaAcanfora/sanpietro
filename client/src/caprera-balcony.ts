@@ -1,4 +1,19 @@
 import * as THREE from 'three';
+import { mergeByMaterial } from './merge';
+
+/** beyond this (m) the figure is a few pixels: not drawn (before: up to 260 m, every one of its parts a draw call) */
+const VIEW = 90;
+
+/**
+ * The figure's parts merged per material, each moving piece on its own: the body under the root, the upper body
+ * under its sway pivot, the head under its turning pivot. Some eighty parts, built from primitives, were each a draw
+ * call; now a few per piece.
+ */
+function mergeParts(root: THREE.Object3D, upper: THREE.Object3D, head: THREE.Object3D) {
+  mergeByMaterial(head);
+  mergeByMaterial(upper, { keep: [head] });
+  mergeByMaterial(root, { keep: [upper] });
+}
 
 /**
  * The young man leaning from the upper-left balcony of Via Caprera 51a (Danilo's
@@ -237,11 +252,15 @@ export class CapreraBalconyGuy {
     H(ball(0.09, HAIR, 'hair-nape', 0, -0.16, -0.15, 1.05, 1.15, 0.75));
   }
 
+  /** the parts merged for drawing (main.ts, once): a few draw calls instead of some eighty; the named parts are
+   * gone after it, so the tests, which look them up by name, do not call it */
+  bake() { mergeParts(this.group, this.upper, this.head); }
+
   /** idle sway and head tracking; px/py/pz is the player's eye position */
   update(dt: number, px: number, py: number, pz: number) {
     const c = this.group.position;
     const d = Math.hypot(px - c.x, pz - c.z);
-    this.group.visible = d < 260;
+    this.group.visible = d < VIEW;
     if (!this.group.visible) return;
     this.phase += dt;
     this.upper.rotation.x = Math.sin(this.phase * 0.9) * 0.012;
