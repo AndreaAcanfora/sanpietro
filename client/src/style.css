@@ -170,6 +170,9 @@ body.touch #place { font-size: 14px; top: 10px; max-width: 46vw; white-space: no
 @keyframes kb2 { from { transform: scale(1.12) translate(-1%, 1%); } to { transform: scale(1.03) translate(0, 0); } }
 @keyframes kb3 { from { transform: scale(1.03) translate(1%, 0); } to { transform: scale(1.13) translate(-1%, 1%); } }
 #loading img.shown { opacity: 1; }
+/* a portrait phone would crop the sides of the 16:9 posters, cutting the title and the CF signature:
+   show the whole poster letterboxed instead, without the zoom that would crop it again */
+@media (max-aspect-ratio: 1/1) { #loading img { object-fit: contain; animation: none; } }
 #loading .bottom { position: absolute; left: 0; right: 0; bottom: 0; padding: 40px 5vw calc(22px + env(safe-area-inset-bottom));
   background: linear-gradient(transparent, rgba(10,5,20,.82)); color: #fff; text-shadow: 0 2px 6px #000; }
 #loading .label { font: 800 italic clamp(20px, 3.2vw, 34px)/1 system-ui, sans-serif; letter-spacing: .02em; }
