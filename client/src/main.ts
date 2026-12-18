@@ -1865,8 +1865,6 @@ async function main() {
     canTalk: () => entered && pause.hidden && menu.hidden && !chat?.open && !editor.inventoryOpen && !zombieRules.active,
     profileName: () => startScreen.profile?.name ?? '',
     say: (msg, name) => chat?.add(msg, name),
-    navigate: (x, z, name) => { void nav?.setDestination(x, z, name); },
-    clearNav: () => nav?.cancel(),
     touch,
     force: params.has('missione3'),
     onDialogChange: (open, backToGame = true) => {

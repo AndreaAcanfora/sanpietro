@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  FLAMINGO_SPOTS, FLEE_DRIVING, FLEE_ON_FOOT, RETURN_GAME_HOURS,
-  flamingoCount, gameHoursDelta, initialSpot, nextSpot, saveFlamingoCount,
-  segmentDistance, segmentSphere, shouldFlee,
+  FLAMINGO_SPOTS, FLEE_DRIVING, FLEE_ON_FOOT, FLOCK_COUNT, RETURN_GAME_HOURS, TORE,
+  flamingoCount, freeSpot, gameHoursDelta, initialSpot, initialSpots, nextSpot,
+  saveFlamingoCount, segmentDistance, segmentSphere, shouldFlee,
 } from '../src/flamingo';
+import { CANAL, CANAL_FRAMES } from '../src/canale-saline';
 
 describe('the shy flock (#247)', () => {
   it('flees a walker who comes too close, and a vehicle from further off', () => {
@@ -21,6 +22,34 @@ describe('the shy flock (#247)', () => {
     expect(initialSpot(20000, 10.2)).toBe(initialSpot(20000, 10.9));
     expect(initialSpot(20000, 10)).toBeGreaterThanOrEqual(0);
     expect(initialSpot(20000, 10)).toBeLessThan(3);
+  });
+
+  it('keeps two flocks out at once, in two different zones', () => {
+    expect(FLOCK_COUNT).toBe(2);
+    for (let day = 0; day < 30; day++) for (let hour = 0; hour < 24; hour += 5) {
+      const spots = initialSpots(day, hour);
+      expect(spots).toHaveLength(2);
+      expect(spots[0]).not.toBe(spots[1]);
+    }
+    // a returning flock lands in the zone neither flock is using
+    expect(freeSpot([0, 1])).toBe(2);
+    expect(freeSpot([2, 0])).toBe(1);
+    expect(freeSpot([1, 2])).toBe(0);
+  });
+
+  it('stands Tore in front of the canal, on the quay sidewalk', () => {
+    // nearest centreline frame: Tore is town-side of it, on the stone sidewalk
+    // strip, with the channel water just behind him
+    let best = Infinity, offset = 0;
+    for (const f of CANAL_FRAMES) {
+      const d = Math.hypot(TORE.x - f.x, TORE.z - f.z);
+      if (d < best) {
+        best = d;
+        offset = (TORE.x - f.x) * f.nx + (TORE.z - f.z) * f.nz;
+      }
+    }
+    expect(offset).toBeGreaterThanOrEqual(CANAL.sidewalk[0]);
+    expect(offset).toBeLessThanOrEqual(CANAL.sidewalk[1]);
   });
 
   it('comes back after one in-game hour, across midnight', () => {

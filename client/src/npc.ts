@@ -46,11 +46,12 @@ export const PAOLINO: NpcDef = {
 };
 
 export const NPCS: NpcDef[] = [PAOLINO, {
-  // Tore the salt worker (#247): on the canal bank by the north salt pans, where
-  // Giada's route passes, looking over the pans he sends you into
+  // Tore the salt worker (#247): on the stone sidewalk in front of the canal
+  // (canale-saline.ts, 6.5 m town-side of the centreline), the water right behind
+  // him, facing the road; flamingo.ts TORE is the same place for the mission
   id: 'tore', name: 'Tore', character: 'pescatore', tint: 0xd8e6c3,
   shipX: 0, shipZ: 0, lookX: 0, lookZ: 0,
-  fixed: { x: 3467, z: -221, heading: 0.9 },
+  fixed: { x: 3452.4, z: -200.8, heading: -0.78 },
 }];
 
 /** where an NPC stands in the world, and the heading they face (the players' heading: forward is

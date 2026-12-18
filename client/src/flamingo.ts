@@ -3,14 +3,17 @@ import { arrowDeg } from './flymission';
 import { objectiveLabel } from './mission2';
 
 /**
- * Mission 3, "Il fenicottero delle saline" (#247). Tore the salt worker stands on the
- * canal bank by the Saline di Carloforte (npc.ts) and asks for a flamingo: the flock
- * (nine greater flamingos, Phoenicopterus roseus — pink body, black flight feathers,
- * modelled procedurally here, no external asset) feeds in the shallow pans at one of
- * three spots, north/centre/south, so it has to be searched for. Flamingos are shy:
- * come within ~26 m on foot (more in a vehicle, or fire a shot nearby) and the whole
- * flock takes off and is gone; it comes back after one in-game hour (the day/night
- * cycle clock, cycle.ts), at a different spot. So the hunt is a shot from a distance
+ * Mission 3, "Il fenicottero delle saline" (#247). Tore the salt worker stands in
+ * front of the canal by the Saline di Carloforte (npc.ts) and asks for a flamingo:
+ * two flocks of greater flamingos (Phoenicopterus roseus — pink body, black flight
+ * feathers, modelled procedurally here, no external asset) feed in the shallow pans
+ * in two of the three spots, north/centre/south, at the same time. There is no
+ * navigator and Tore names no zone: the player has to search the pans and find
+ * them. Flamingos are shy: come within ~26 m on foot (more in a vehicle, or fire a
+ * shot nearby) and that flock takes off and is gone — the other flock is still out
+ * there to be found. A fled flock comes back after one in-game hour (the day/night
+ * cycle clock, cycle.ts; the game never tells the player how long), at the spot
+ * neither flock is using. So the hunt is a shot from a distance
  * (pistol or submachine gun, never in peaceful mode): kill one, pick the body up
  * (carried on the shoulder, hands full — no weapons while carrying, dropped where
  * you die), and bring it back to Tore. Personal like the other missions (the flock
@@ -18,17 +21,21 @@ import { objectiveLabel } from './mission2';
  * repeatable: Tore always has another cousin who wants one.
  */
 
-export interface FlamingoSpot { x: number; z: number; zone: string; gate: { x: number; z: number } }
+export interface FlamingoSpot { x: number; z: number; zone: string }
 /** the three feeding spots, inside the Saline salt_pond polygon (water-zones.ts),
  *  in water shallow enough to wade to a body (bed -0.2..-0.5, swim depth is 1.35) */
 export const FLAMINGO_SPOTS: FlamingoSpot[] = [
-  { x: 3300, z: -240, zone: 'le saline del canale, a nord', gate: { x: 3467, z: -221 } },
-  { x: 3150, z: 420, zone: 'le saline di mezzo', gate: { x: 3380, z: 420 } },
-  { x: 3150, z: 900, zone: 'le saline del sud', gate: { x: 3400, z: 850 } },
+  { x: 3300, z: -240, zone: 'le saline del canale, a nord' },
+  { x: 3150, z: 420, zone: 'le saline di mezzo' },
+  { x: 3150, z: 900, zone: 'le saline del sud' },
 ];
-/** where Tore stands: the canal bank at the north pans, on Giada's salt-works route */
-export const TORE = { x: 3467, z: -221, heading: 0.9 };
-export const FLOCK_SIZE = 9;
+/** where Tore stands: on the stone sidewalk in front of the canal (canale-saline.ts:
+ *  6.5 m town-side of the centreline point 3447.8,-196.2, so the water is right
+ *  behind him), facing the road and the people who come to talk to him */
+export const TORE = { x: 3452.4, z: -200.8, heading: -0.78 };
+/** birds per flock; two flocks are out at once, in two different zones */
+export const FLOCK_SIZE = 6;
+export const FLOCK_COUNT = 2;
 /** shy: inside this the flock is gone (metres from the flock centre) */
 export const FLEE_ON_FOOT = 26;
 export const FLEE_DRIVING = 42;
@@ -52,9 +59,21 @@ export function initialSpot(daySeed: number, gameHours: number): number {
   const n = Math.abs(Math.floor(daySeed) * 24 + Math.floor(gameHours));
   return n % FLAMINGO_SPOTS.length;
 }
+/** the two spots the two flocks start in: seeded as above, always different */
+export function initialSpots(daySeed: number, gameHours: number): number[] {
+  const first = initialSpot(daySeed, gameHours);
+  return [first, (first + 1) % FLAMINGO_SPOTS.length];
+}
 /** after a scare the flock returns somewhere else: the next spot along */
 export function nextSpot(current: number): number {
   return (current + 1) % FLAMINGO_SPOTS.length;
+}
+/** the spot a returning flock lands in: neither its old one nor the other
+ *  flock's, so the two flocks are never in the same zone */
+export function freeSpot(occupied: readonly number[]): number {
+  for (let i = 0; i < FLAMINGO_SPOTS.length; i++)
+    if (!occupied.includes(i)) return i;
+  return 0;
 }
 /** game hours between two clock readings, across midnight (the cycle clock wraps) */
 export function gameHoursDelta(prev: number, now: number): number {
@@ -228,8 +247,7 @@ export interface FlamingoDeps {
   canTalk: () => boolean;
   profileName: () => string;
   say: (msg: string, npcName: string) => void;
-  navigate: (x: number, z: number, name: string) => void;
-  clearNav?: () => void;
+  /** no navigator for this mission: the player searches the pans (owner, #247) */
   touch: boolean;
   force?: boolean;
   onDialogChange?: (open: boolean, backToGame?: boolean) => void;
@@ -246,17 +264,23 @@ interface Bird {
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
+/** one flock in one zone: its own spot, state and return timer, so scaring one
+ *  flock away leaves the other standing in its pans to be found */
+interface Flock {
+  spot: number;
+  state: FlockState;
+  birds: Bird[];
+  goneGameHours: number;
+  flightT: number;
+  alert: boolean;
+  saidFled: boolean;
+}
+
 export class FlamingoMission {
   private phase: FlamingoPhase = 'idle';
-  private flock: FlockState = 'present';
-  private spot: number;
-  private birds: Bird[] = [];
+  private flocks: Flock[] = [];
   private body: Bird | null = null;         // the dead one, on the ground or carried
-  private goneGameHours = 0;
   private lastGameHours: number;
-  private flightT = 0;
-  private alert = false;
-  private saidFled = false;
   private startedAt = 0;
   private readonly panel: HTMLDivElement;
   private readonly hud: HTMLDivElement;
@@ -268,17 +292,23 @@ export class FlamingoMission {
   timeScale = 1;
 
   constructor(private d: FlamingoDeps) {
-    this.spot = initialSpot(d.daySeed(), d.gameHours());
     this.lastGameHours = d.gameHours();
-    for (let i = 0; i < FLOCK_SIZE; i++) {
-      const parts = makeFlamingo();
-      d.scene.add(parts.root);
-      // a loose feeding group, deterministic so every client sees the same shape
-      const a = i * 2.39996, r = i === 0 ? 0 : 2.2 + (i % 4) * 1.7;
-      this.birds.push({ parts, ox: Math.cos(a) * r, oz: Math.sin(a) * r * 0.7,
-        heading: a + 1.2, phase: i * 1.37, dead: false, x: 0, y: 0, z: 0, vx: 0, vz: 0 });
+    const spots = initialSpots(d.daySeed(), d.gameHours());
+    for (let f = 0; f < FLOCK_COUNT; f++) {
+      const flock: Flock = { spot: spots[f], state: 'present', birds: [],
+        goneGameHours: 0, flightT: 0, alert: false, saidFled: false };
+      for (let i = 0; i < FLOCK_SIZE; i++) {
+        const parts = makeFlamingo();
+        d.scene.add(parts.root);
+        // a loose feeding group, deterministic so every client sees the same shape
+        const a = i * 2.39996 + f * 1.1, r = i === 0 ? 0 : 2.2 + (i % 4) * 1.7;
+        flock.birds.push({ parts, ox: Math.cos(a) * r, oz: Math.sin(a) * r * 0.7,
+          heading: a + 1.2, phase: i * 1.37 + f * 2.3, dead: false,
+          x: 0, y: 0, z: 0, vx: 0, vz: 0 });
+      }
+      this.flocks.push(flock);
+      this.placeFlock(flock);
     }
-    this.placeFlock();
     this.panel = document.createElement('div');
     this.panel.id = 'flamingo-panel'; this.panel.className = 'fly-panel'; this.panel.hidden = true;
     document.body.appendChild(this.panel);
@@ -313,40 +343,51 @@ export class FlamingoMission {
       || (this.phase === 'carry' && this.distToTore() < 6);
   }
   get state() {
-    const s = FLAMINGO_SPOTS[this.spot];
-    return { phase: this.phase, flock: this.flock, spot: this.spot, zone: s.zone,
-      flockAt: { x: s.x, z: s.z }, alert: this.alert,
-      goneGameMinutes: Math.round(this.goneGameHours * 60),
+    const flocks = this.flocks.map((f) => {
+      const s = FLAMINGO_SPOTS[f.spot];
+      return { flock: f.state, spot: f.spot, zone: s.zone,
+        flockAt: { x: s.x, z: s.z }, alert: f.alert,
+        goneGameMinutes: Math.round(f.goneGameHours * 60),
+        birds: f.birds.filter((b) => !b.dead).length };
+    });
+    const first = flocks[0];
+    return { phase: this.phase, flock: first.flock, spot: first.spot, zone: first.zone,
+      flockAt: first.flockAt, alert: flocks.some((f) => f.alert),
+      goneGameMinutes: first.goneGameMinutes, flocks,
+      presentZones: flocks.filter((f) => f.flock === 'present').map((f) => f.zone),
       bodyAt: this.body ? { x: +this.body.x.toFixed(1), z: +this.body.z.toFixed(1) } : null,
       delivered: flamingoCount(this.d.profileName()) };
   }
 
-  private centre() { return FLAMINGO_SPOTS[this.spot]; }
+  private centre(flock: Flock) { return FLAMINGO_SPOTS[flock.spot]; }
   private distToTore() {
     const p = this.d.player();
     return Math.hypot(p.x - TORE.x, p.z - TORE.z);
   }
   nearTore() { return this.distToTore() < 5.5 && !this.d.player().driving; }
-  private flockDist() {
-    const p = this.d.player(), c = this.centre();
+  private flockDist(flock: Flock) {
+    const p = this.d.player(), c = this.centre(flock);
     return Math.hypot(p.x - c.x, p.z - c.z);
   }
+  private anyPresent() { return this.flocks.some((f) => f.state === 'present'); }
   private groundY(x: number, z: number) {
     // stand in the shallow pan water, feet on the bed, never sunk under the surface
     return Math.max(this.d.heightAt(x, z), -0.35);
   }
-  private placeFlock() {
-    const c = this.centre();
-    for (const b of this.birds) {
+  private placeFlock(flock: Flock) {
+    const c = this.centre(flock);
+    for (const b of flock.birds) {
       if (b.dead) continue;
       b.x = c.x + b.ox; b.z = c.z + b.oz; b.y = this.groundY(b.x, b.z);
       b.parts.root.position.set(b.x, b.y, b.z);
       b.parts.root.rotation.set(0, b.heading, 0);
-      b.parts.root.visible = this.flock !== 'gone';
+      b.parts.root.visible = flock.state !== 'gone';
     }
   }
 
   // -------------------------------------------------------------- dialogue
+  // Tore never names a zone and never says when a fled flock comes back: the
+  // pans are searched on foot, with no navigator (owner's rules, #247).
   private showPanel(html: string) {
     this.panel.innerHTML = html;
     this.panel.hidden = false;
@@ -365,10 +406,9 @@ export class FlamingoMission {
     const name = esc(this.d.profileName() || 'amico');
     if (this.phase === 'carry') { this.deliver(); return; }
     if (this.phase === 'hunt' || this.phase === 'pickup') {
-      const gone = this.flock === 'gone' || this.flock === 'fleeing';
-      this.showPanel(`<h3>🦩 Tore</h3><p>${gone
-        ? 'Volati via, eh? Non ti preoccupare: tra un’ora di gioco tornano alle saline, magari da un’altra parte. Aspetta e riprova, piano piano.'
-        : `Lo stormo è verso <b>${this.centre().zone}</b>. Avvicinati piano e spara da lontano: se ti vedono da vicino, volano via tutti.`}</p>` +
+      this.showPanel(`<h3>🦩 Tore</h3><p>${this.anyPresent()
+        ? 'I fenicotteri stanno nelle vasche delle saline: cercali piano, senza farti vedere da vicino, e spara da lontano. Se uno stormo vola via, cercane un altro.'
+        : 'Volati via tutti, eh? Succede, sono timidi. Fai un giro e riprova più tardi, piano piano.'}</p>` +
         `<div class="row"><button data-fl="close">Va bene</button><button data-fl="cancel" class="later">Lascia perdere</button></div>`);
       return;
     }
@@ -381,20 +421,21 @@ export class FlamingoMission {
     this.showPanel(`<h3>🦩 Il fenicottero delle saline</h3>` +
       `<p>${done > 0 ? `Ciao ${name}, bentornato. Un altro fenicottero?` : `Ciao ${name}, sono Tore, lavoro qui alle saline.`} ` +
       `Mio cugino fa una cena e vuole un fenicottero vero, di quelli rosa che stanno nelle vasche. ` +
-      `Lo stormo ora è verso <b>${this.centre().zone}</b>, ma cambia posto: dovrai cercarlo.</p>` +
-      `<p>Sono timidi: <b>se ti avvicini troppo volano via</b> e tornano dopo un’ora di gioco, da un’altra parte. ` +
-      `Quindi spara da lontano, poi raccogli il corpo e portamelo qui. In cambio: un sacchetto del nostro sale, quello buono.</p>` +
+      `Dovrai cercarli tu nelle saline: io non ti indico niente, altrimenti che gusto c'è?</p>` +
+      `<p>Sono timidi: <b>se ti avvicini troppo volano via</b>. Ma gli stormi sono più d'uno: ` +
+      `se uno scappa, cercane un altro da un'altra parte. Spara da lontano, poi raccogli il corpo ` +
+      `e portamelo qui. In cambio: un sacchetto del nostro sale, quello buono.</p>` +
       `<div class="row"><button data-fl="start">🦩 Ci penso io</button><button data-fl="later" class="later">Più tardi</button></div>`);
   }
   private panelAction(act: string) {
     if (act === 'start') {
-      this.phase = 'hunt'; this.startedAt = performance.now(); this.saidFled = false;
+      this.phase = 'hunt'; this.startedAt = performance.now();
+      for (const f of this.flocks) f.saidFled = false;
       this.closePanel();
-      this.d.say(`Verso ${this.centre().zone}. Piano, eh: da lontano.`, 'Tore');
-      this.d.navigate(this.centre().gate.x, this.centre().gate.z, 'Le saline');
+      this.d.say('Cercali nelle vasche, piano. Da lontano, eh.', 'Tore');
     } else if (act === 'cancel') {
       if (this.body) { this.body.parts.root.visible = false; this.body = null; }
-      this.phase = 'idle'; this.hud.hidden = true; this.d.clearNav?.();
+      this.phase = 'idle'; this.hud.hidden = true;
       this.closePanel();
       this.d.say('Va bene, i fenicotteri ringraziano.', 'Tore');
     } else this.closePanel();
@@ -403,12 +444,12 @@ export class FlamingoMission {
     const n = flamingoCount(this.d.profileName()) + 1;
     saveFlamingoCount(this.d.profileName(), n);
     if (this.body) { this.body.parts.root.visible = false; this.body = null; }
-    this.phase = 'idle'; this.hud.hidden = true; this.d.clearNav?.();
+    this.phase = 'idle'; this.hud.hidden = true;
     const mins = Math.max(1, Math.round((performance.now() - this.startedAt) / 60000));
     this.showPanel(`<h3>🦩 Fenicottero consegnato</h3>` +
       `<p>«Eccolo qui, rosa come deve essere. Mio cugino sarà contento. Ecco il sale promesso, ${esc(this.d.profileName() || 'amico')}: quello di Carloforte, parola di Tore.»</p>` +
       `<p><b>Missione completata</b> in circa ${mins} min · fenicotteri portati a Tore: ${n}. ` +
-      `Lo stormo torna alle saline tra un’ora di gioco, se vuoi riprovarci.</p>` +
+      `Se vuoi riprovarci, sai dove trovarmi.</p>` +
       `<div class="row"><button data-fl="close">🧂 Grazie!</button></div>`);
   }
 
@@ -419,7 +460,6 @@ export class FlamingoMission {
       && Math.hypot(p.x - this.body.x, p.z - this.body.z) < 3.5) {
       this.phase = 'carry';
       this.d.say('Preso. Ora portamelo qui, prima che si raffreddi.', 'Tore');
-      this.d.navigate(TORE.x, TORE.z, 'Tore, alle saline');
       return true;
     }
     if (this.phase === 'carry' && this.nearTore()) { this.talk(); return true; }
@@ -437,35 +477,39 @@ export class FlamingoMission {
     this.phase = 'pickup';
   }
 
-  // -------------------------------------------------------------- the flock
-  /** a shot was fired (ours, or another player's): hit a bird, or scare the flock */
+  // -------------------------------------------------------------- the flocks
+  /** a shot was fired (ours, or another player's): hit a bird, or scare its flock */
   onShot(o: readonly number[], e: readonly number[], mine: boolean) {
-    if (this.flock !== 'present' && this.flock !== 'fleeing') return;
-    const c = this.centre();
-    if (mine && !this.body) {
-      for (const b of this.birds) {
-        if (b.dead) continue;
-        const centre = [b.x, b.y + 0.95, b.z];
-        if (segmentSphere(o, e, centre, 0.55) !== null) { this.kill(b); return; }
+    for (const flock of this.flocks) {
+      if (flock.state !== 'present' && flock.state !== 'fleeing') continue;
+      if (mine && !this.body) {
+        for (const b of flock.birds) {
+          if (b.dead) continue;
+          const centre = [b.x, b.y + 0.95, b.z];
+          if (segmentSphere(o, e, centre, 0.55) !== null) { this.kill(flock, b); return; }
+        }
       }
     }
-    const nearPass = segmentDistance(o, e, [c.x, 1, c.z]) < SHOT_SCARE_PASS;
-    const nearOrigin = Math.hypot(o[0] - c.x, o[2] - c.z) < SHOT_SCARE_ORIGIN;
-    if (this.flock === 'present' && (nearPass || nearOrigin)) this.flee();
+    for (const flock of this.flocks) {
+      if (flock.state !== 'present') continue;
+      const c = this.centre(flock);
+      const nearPass = segmentDistance(o, e, [c.x, 1, c.z]) < SHOT_SCARE_PASS;
+      const nearOrigin = Math.hypot(o[0] - c.x, o[2] - c.z) < SHOT_SCARE_ORIGIN;
+      if (nearPass || nearOrigin) this.flee(flock);
+    }
   }
-  private kill(b: Bird) {
+  private kill(flock: Flock, b: Bird) {
     b.dead = true;
     this.body = b;
     if (this.phase === 'idle') this.startedAt = performance.now();   // shot first, mission after: still counts
     this.phase = 'pickup';
     this.d.say('Preso! Ora raccoglilo e portamelo qui.', 'Tore');
-    this.flee();   // the rest of the flock is gone in a flap of wings
+    this.flee(flock);   // the rest of its flock is gone in a flap of wings
   }
-  private flee() {
-    if (this.flock !== 'present') return;
-    this.flock = 'fleeing'; this.flightT = 0; this.goneGameHours = 0;
-    const c = this.centre();
-    for (const b of this.birds) {
+  private flee(flock: Flock) {
+    if (flock.state !== 'present') return;
+    flock.state = 'fleeing'; flock.flightT = 0; flock.goneGameHours = 0;
+    for (const b of flock.birds) {
       if (b.dead) continue;
       // away from the player, fanning out into a loose V
       const p = this.d.player();
@@ -473,19 +517,29 @@ export class FlamingoMission {
       const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d;
       b.vx = dx * 11 + b.ox * 0.35; b.vz = dz * 11 + b.oz * 0.35;
       b.parts.root.visible = true;
-      void c;
     }
-    if (this.phase === 'hunt' && !this.saidFled) {
-      this.saidFled = true;
-      this.d.say('Volati via! Tornano tra un’ora di gioco, magari da un’altra parte delle saline.', 'Tore');
+    if (this.phase === 'hunt' && !flock.saidFled) {
+      flock.saidFled = true;
+      this.d.say(this.anyPresent()
+        ? 'Volati via! Ma ce n’è un altro stormo nelle saline: cercalo.'
+        : 'Volati via tutti! Riprova più tardi, piano piano.', 'Tore');
     }
   }
-  /** dev/checks: scare them off, or bring them back now */
+  /** dev/checks: scare a flock off, or bring the flocks back now */
   gotoStage(stage: 'hunt' | 'flee' | 'return' | 'kill' | 'carry') {
     if (stage === 'hunt') { this.phase = 'hunt'; this.startedAt = performance.now(); }
-    if (stage === 'flee') { this.phase = 'hunt'; this.flee(); }
-    if (stage === 'return') { this.goneGameHours = RETURN_GAME_HOURS; }
-    if (stage === 'kill') { const b = this.birds.find((x) => !x.dead); if (b) this.kill(b); }
+    if (stage === 'flee') {
+      this.phase = 'hunt';
+      const flock = this.flocks.find((f) => f.state === 'present');
+      if (flock) this.flee(flock);
+    }
+    if (stage === 'return') for (const f of this.flocks) f.goneGameHours = RETURN_GAME_HOURS;
+    if (stage === 'kill') {
+      for (const flock of this.flocks) {
+        const b = flock.birds.find((x) => !x.dead);
+        if (b && flock.state === 'present') { this.kill(flock, b); break; }
+      }
+    }
     if (stage === 'carry') { this.gotoStage('kill'); this.phase = 'carry'; }
   }
 
@@ -497,78 +551,16 @@ export class FlamingoMission {
   private step(dt: number) {
     const p = this.d.player();
     const now = performance.now() / 1000;
-    // the return timer runs on the game clock, whatever the phase
+    // the return timers run on the game clock, whatever the phase
     const hours = this.d.gameHours();
-    if (this.flock === 'gone' || this.flock === 'fleeing')
-      this.goneGameHours += Math.max(0, gameHoursDelta(this.lastGameHours, hours));
+    const delta = Math.max(0, gameHoursDelta(this.lastGameHours, hours));
+    for (const flock of this.flocks)
+      if (flock.state === 'gone' || flock.state === 'fleeing')
+        flock.goneGameHours += delta;
     this.lastGameHours = hours;
 
     this.prompt.hidden = !(this.nearTore() && this.panel.hidden && this.d.canTalk());
-
-    if (this.flock === 'present') {
-      const dist = this.flockDist();
-      this.alert = dist < ALERT_RANGE;
-      const othersClose = this.d.others().some((o) =>
-        Math.hypot(o.x - this.centre().x, o.z - this.centre().z) < FLEE_ON_FOOT);
-      if (!p.dead && (shouldFlee(dist, p.driving, p.speed) || othersClose)) this.flee();
-      else for (const b of this.birds) {
-        if (b.dead) continue;
-        // slow drift while feeding, a step here and there
-        b.heading += Math.sin(now * 0.11 + b.phase) * dt * 0.05;
-        b.parts.root.rotation.y = b.heading;
-        poseFlamingo(b.parts, this.alert ? 'alert' : 'feed', now, b.phase);
-      }
-    } else if (this.flock === 'fleeing') {
-      this.flightT += dt;
-      let allFar = true;
-      for (const b of this.birds) {
-        if (b.dead) continue;
-        b.x += b.vx * dt; b.z += b.vz * dt;
-        b.y += Math.min(6, this.flightT * 2.2) * dt;
-        b.parts.root.position.set(b.x, b.y, b.z);
-        b.parts.root.rotation.y = Math.atan2(-b.vx, -b.vz);
-        poseFlamingo(b.parts, 'fly', now, b.phase);
-        if (this.flightT < 14) allFar = false;
-      }
-      if (allFar) {
-        this.flock = 'gone';
-        for (const b of this.birds) if (!b.dead) b.parts.root.visible = false;
-      }
-    } else if (this.flock === 'gone') {
-      if (this.goneGameHours >= RETURN_GAME_HOURS) {
-        this.spot = nextSpot(this.spot);
-        this.flock = 'returning'; this.flightT = 0; this.saidFled = false;
-        const c = this.centre();
-        for (const b of this.birds) {
-          if (b.dead && this.body !== b) b.dead = false;   // a replacement joins; a pending body stays put
-          if (b.dead) continue;
-          b.x = c.x + b.ox * 6; b.z = c.z + b.oz * 6 - 160; b.y = 42;
-          b.parts.root.visible = true;
-        }
-        if (this.phase === 'hunt')
-          this.d.say(`Sono tornati, verso ${c.zone}. Piano stavolta.`, 'Tore');
-      }
-    } else if (this.flock === 'returning') {
-      // glide in and land, unless the player is camping the spot: then they circle
-      const camping = this.flockDist() < FLEE_DRIVING;
-      this.flightT += dt * (camping ? 0.15 : 1);
-      const t = Math.min(1, this.flightT / 13);
-      const ease = t * t * (3 - 2 * t);
-      const c = this.centre();
-      for (const b of this.birds) {
-        if (b.dead) continue;
-        const tx = c.x + b.ox, tz = c.z + b.oz, ty = this.groundY(tx, tz);
-        const sx = c.x + b.ox * 6, sz = c.z + b.oz * 6 - 160;
-        const x = sx + (tx - sx) * ease, z = sz + (tz - sz) * ease;
-        const y = 42 + (ty - 42) * ease + Math.sin(ease * Math.PI) * 4;
-        b.x = x; b.y = y; b.z = z;
-        b.parts.root.position.set(x, y, z);
-        b.parts.root.rotation.y = Math.atan2(-(tx - sx), -(tz - sz)) + (camping ? now * 0.4 : 0);
-        poseFlamingo(b.parts, t >= 1 ? 'feed' : 'fly', now, b.phase);
-        if (t >= 1) { b.x = tx; b.z = tz; b.y = ty; }
-      }
-      if (t >= 1) { this.flock = 'present'; this.placeFlock(); }
-    }
+    for (const flock of this.flocks) this.stepFlock(flock, dt, now);
 
     // the dead bird: lying where it fell, or on the player's shoulder
     if (this.body) {
@@ -593,19 +585,86 @@ export class FlamingoMission {
     this.hudText();
   }
 
+  private stepFlock(flock: Flock, dt: number, now: number) {
+    const p = this.d.player();
+    if (flock.state === 'present') {
+      const dist = this.flockDist(flock);
+      flock.alert = dist < ALERT_RANGE;
+      const c = this.centre(flock);
+      const othersClose = this.d.others().some((o) =>
+        Math.hypot(o.x - c.x, o.z - c.z) < FLEE_ON_FOOT);
+      if (!p.dead && (shouldFlee(dist, p.driving, p.speed) || othersClose)) this.flee(flock);
+      else for (const b of flock.birds) {
+        if (b.dead) continue;
+        // slow drift while feeding, a step here and there
+        b.heading += Math.sin(now * 0.11 + b.phase) * dt * 0.05;
+        b.parts.root.rotation.y = b.heading;
+        poseFlamingo(b.parts, flock.alert ? 'alert' : 'feed', now, b.phase);
+      }
+    } else if (flock.state === 'fleeing') {
+      flock.flightT += dt;
+      for (const b of flock.birds) {
+        if (b.dead) continue;
+        b.x += b.vx * dt; b.z += b.vz * dt;
+        b.y += Math.min(6, flock.flightT * 2.2) * dt;
+        b.parts.root.position.set(b.x, b.y, b.z);
+        b.parts.root.rotation.y = Math.atan2(-b.vx, -b.vz);
+        poseFlamingo(b.parts, 'fly', now, b.phase);
+      }
+      if (flock.flightT >= 14) {
+        flock.state = 'gone';
+        for (const b of flock.birds) if (!b.dead) b.parts.root.visible = false;
+      }
+    } else if (flock.state === 'gone') {
+      if (flock.goneGameHours >= RETURN_GAME_HOURS) {
+        // land in the one zone neither flock is using (its old one included)
+        flock.spot = freeSpot(this.flocks.map((f) => f.spot));
+        flock.state = 'returning'; flock.flightT = 0; flock.saidFled = false;
+        const c = this.centre(flock);
+        for (const b of flock.birds) {
+          if (b.dead && this.body !== b) b.dead = false;   // a replacement joins; a pending body stays put
+          if (b.dead) continue;
+          b.x = c.x + b.ox * 6; b.z = c.z + b.oz * 6 - 160; b.y = 42;
+          b.parts.root.visible = true;
+        }
+        if (this.phase === 'hunt')
+          this.d.say('Sono tornati nelle saline. Piano stavolta.', 'Tore');
+      }
+    } else if (flock.state === 'returning') {
+      // glide in and land, unless the player is camping the spot: then they circle
+      const camping = this.flockDist(flock) < FLEE_DRIVING;
+      flock.flightT += dt * (camping ? 0.15 : 1);
+      const t = Math.min(1, flock.flightT / 13);
+      const ease = t * t * (3 - 2 * t);
+      const c = this.centre(flock);
+      for (const b of flock.birds) {
+        if (b.dead) continue;
+        const tx = c.x + b.ox, tz = c.z + b.oz, ty = this.groundY(tx, tz);
+        const sx = c.x + b.ox * 6, sz = c.z + b.oz * 6 - 160;
+        const x = sx + (tx - sx) * ease, z = sz + (tz - sz) * ease;
+        const y = 42 + (ty - 42) * ease + Math.sin(ease * Math.PI) * 4;
+        b.x = x; b.y = y; b.z = z;
+        b.parts.root.position.set(x, y, z);
+        b.parts.root.rotation.y = Math.atan2(-(tx - sx), -(tz - sz)) + (camping ? now * 0.4 : 0);
+        poseFlamingo(b.parts, t >= 1 ? 'feed' : 'fly', now, b.phase);
+        if (t >= 1) { b.x = tx; b.z = tz; b.y = ty; }
+      }
+      if (t >= 1) { flock.state = 'present'; this.placeFlock(flock); }
+    }
+  }
+
   private hudText() {
     if (this.phase === 'idle') { this.hud.hidden = true; return; }
     const p = this.d.player();
     let label: string, target: { x: number; z: number } | null = null;
     if (this.phase === 'hunt') {
-      if (this.flock === 'gone' || this.flock === 'fleeing') {
-        const left = Math.max(0, Math.ceil(RETURN_GAME_HOURS * 60 - this.goneGameHours * 60));
-        label = `🦩 Volati via: tornano tra circa ${left} minuti di gioco`;
-      } else if (this.alert) {
+      // no arrow, no distance, no zone: the pans are searched, not navigated to
+      if (!this.anyPresent()) {
+        label = '🦩 Stormi volati via: riprova più tardi';
+      } else if (this.flocks.some((f) => f.state === 'present' && f.alert)) {
         label = '🦩 Stormo vicino: piano, spara da lontano';
       } else {
-        label = `🦩 Cerca lo stormo verso ${this.centre().zone}`;
-        target = this.centre();
+        label = '🦩 Cerca i fenicotteri nelle saline';
       }
     } else if (this.phase === 'pickup' && this.body) {
       label = objectiveLabel('🦩 Raccogli il fenicottero (E)', this.d.touch);
