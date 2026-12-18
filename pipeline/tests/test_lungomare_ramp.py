@@ -41,8 +41,9 @@ def test_walls_and_railings_follow_both_edges():
     # of the plate), so every existing prop keeps its index: the shared map keys
     # them by index. The three porphyry step faces round the asphalt west of the
     # apron are gone (owner photo 2026-12-18: two little walls and an extra texture
-    # in the middle of the road), and that asphalt lies flush on the road gradient
-    assert len(props) == 166
+    # in the middle of the road), and that asphalt lies flush on the road gradient;
+    # last, a granite kerb face along the apron's west edge, the height of the drop there
+    assert len(props) == 167
     assert props[-1]["style"] == "granite"
     assert not any(p.get("kind") == "wall" and p.get("style") == "porphyry"
                    and p["pts"][0][0] < 3440 and -659 < p["pts"][0][1] < -644
