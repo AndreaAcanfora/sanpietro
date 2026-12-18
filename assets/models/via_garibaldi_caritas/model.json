@@ -1,0 +1,80 @@
+{
+ "name": "Via Garibaldi angolo Via Portcile, casa del Centro Caritas",
+ "x": 3310.0,
+ "z": -675.0,
+ "y": 1.6,
+ "yaw": 0.0,
+ "replaces": [
+  "osmw1571752594"
+ ],
+ "hide": [
+  [
+   -8.3,
+   -7.15,
+   7.95,
+   4.9
+  ],
+  [
+   -2.3,
+   4.5,
+   6.2,
+   8.25
+  ],
+  [
+   -8.3,
+   4.3,
+   -1.6,
+   5.95
+  ]
+ ],
+ "collide": [
+  {
+   "poly": [
+    [
+     -7.54,
+     -6.85
+    ],
+    [
+     7.68,
+     -6.59
+    ],
+    [
+     5.63,
+     7.93
+    ],
+    [
+     -2.04,
+     6.81
+    ],
+    [
+     -1.92,
+     5.62
+    ],
+    [
+     -8.0,
+     4.66
+    ]
+   ],
+   "top": 13.4
+  }
+ ],
+ "license": "CC BY-SA 4.0",
+ "author": "Andrea",
+ "sources": [
+  {
+   "photo": "survey:photos by the repository owner, Via Portcile and Via Garibaldi, December 2026 (reference/to-generate-3d-models/archiotto-via-portcile-via-garibaldi, IMG_4270, 4272, 4273, 4274, 4277)",
+   "note": "the salmon plaster and its white string courses, the gable on Via Portcile and its small window, the ground floors (cream render worn to cement, grey render on Via Garibaldi), the Centro Caritas plank door, the garage of four leaves with its glazed transom, the window with lace curtains, the roller shutters, the balconies with white bars and the grilled window by the corner. The western part of the Via Garibaldi front is hidden by bins and cars: its windows follow the same rhythm; the west and south walls are not in the photos (plain plaster)"
+  },
+  {
+   "photo": "lidar:Regione Sardegna, LiDAR 2008 DSM/DTM 1 m",
+   "note": "the ridge (about 13 m, east-west, 5 m from the Via Garibaldi front) and the eaves (11-11.6 m)"
+  },
+  {
+   "photo": "ortho:Regione Sardegna, volo costa 2022",
+   "note": "the light roof"
+  },
+  {
+   "photo": "osm:OpenStreetMap contributors (ODbL): the outline (way 1571752594) as the published world has it"
+  }
+ ]
+}
