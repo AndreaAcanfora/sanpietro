@@ -39,7 +39,7 @@ import { loadRaceCar, RaceMission } from './mission';
 import { ZombieMode } from './zombies/mode';
 import { FLY_REFUSED, PEACE_REFUSED, ZombieRules } from './zombies/rules';
 import { grimTown } from './zombies/mood';
-import { FlyMission, flightDone, type MissionNpc } from './flymission';
+import { anchoredFrontSpot, FlyMission, flightDone, type AnchoredSpot, type MissionNpc } from './flymission';
 import { Mission2, mission2HidesNavPanel } from './mission2';
 import { bugPanel } from './bugreport';
 import { Chat } from './chat';
@@ -1028,6 +1028,23 @@ async function main() {
   // everybody sees her come, take part, and afterwards resume her routine where she
   // stands. Offline (or a server too old to answer) the reservation is local.
   const missionOwnerId = () => sync?.id || 'local';
+  // Where the host walks a mission companion to: a spot in FRONT of the owner,
+  // anchored until the owner actually moves (anchoredFrontSpot). Targeting the
+  // owner's exact position every frame made her orbit them for ever — personal
+  // space pushes her off the target, she never reaches the dialogue spot, and
+  // the mission is never proposed (Andrea, phone: "l'npc mi gira intorno").
+  const missionSpots = new Map<string, AnchoredSpot>();
+  const missionSafeSpot = (x: number, z: number) => {
+    const y = terrain.heightAt(x, z);
+    if (y < 0.4) return null;
+    const [cx, cz] = terrain.collide(x, z, y, x, z, 0.45, (k) => k.startsWith('npc:'));
+    return Math.hypot(cx - x, cz - z) < 0.35 ? { x, z } : null;
+  };
+  const missionSpotFor = (npcId: string, at: { x: number; z: number; yaw: number }) => {
+    const next = anchoredFrontSpot(missionSpots.get(npcId) ?? null, at, missionSafeSpot);
+    if (next) missionSpots.set(npcId, next);
+    return next?.spot ?? null;
+  };
   const applyMissionReserve = (npc: MissionNpc, owner: string, spot: { x: number; z: number }): boolean => {
     if (!npcAuthority()) return true;   // the host walks her over; her state arrives by snapshot (#338)
     const partner = npc.brain.reserveMission(owner, spot.x, spot.z);
@@ -1054,6 +1071,7 @@ async function main() {
     });
   };
   const releaseMissionNpc = (mission: string) => (npc: MissionNpc) => {
+    missionSpots.delete(npc.persona.id);
     sync?.missionNpc(npc.persona.id, 'release', mission);
     if (npcAuthority()) npc.brain.releaseMission(missionOwnerId());
   };
@@ -1063,7 +1081,9 @@ async function main() {
       const npc = companions.find((c) => c.persona.id === npcId);
       if (!npc || owner === missionOwnerId()) return;
       const at = sync.players.get(owner);
-      applyMissionReserve(npc, owner, at?.x !== undefined && at.z !== undefined ? { x: at.x, z: at.z } : { x: npc.brain.x, z: npc.brain.z });
+      const spot = at?.x !== undefined && at.z !== undefined
+        ? missionSpotFor(npcId, { x: at.x, z: at.z, yaw: at.h ?? 0 }) : null;
+      applyMissionReserve(npc, owner, spot ?? { x: npc.brain.x, z: npc.brain.z });
     };
     if (m.act === 'list' && Array.isArray(m.list)) {
       for (const r of m.list as { npc?: unknown; owner?: unknown }[])
@@ -2840,9 +2860,13 @@ async function main() {
     for (const c of hordeOn ? [] : allNpcs) {
       // reserved by a mission (#313): the host walks her to the owner, wherever they are
       if (npcSim && c.brain.missionOwner && c.brain.mode === 'mission') {
-        const at = c.brain.missionOwner === missionOwnerId() ? player.pos : sync?.players.get(c.brain.missionOwner);
-        if (at?.x !== undefined && at.z !== undefined) c.brain.missionTo(at.x, at.z);
-      }
+        const mine = c.brain.missionOwner === missionOwnerId();
+        const at = mine ? { x: player.pos.x, z: player.pos.z, yaw: player.yaw }
+          : (() => { const o = sync?.players.get(c.brain.missionOwner);
+              return o?.x !== undefined && o.z !== undefined ? { x: o.x, z: o.z, yaw: o.h ?? 0 } : null; })();
+        const spot = at ? missionSpotFor(c.persona.id, at) : null;
+        if (spot) c.brain.missionTo(spot.x, spot.z);
+      } else if (!c.brain.missionOwner) missionSpots.delete(c.persona.id);
       const prey = c.brain.mode === 'hunt' ? preyOf(c) : null;
       // personal space: the other companions on foot, the local player and the other
       // players online, so nobody walks through / on top of anybody (musenpc.ts)

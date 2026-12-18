@@ -131,6 +131,33 @@ export function frontSpot(p: { x: number; z: number; yaw: number },
   }
   return null;
 }
+/** A front spot anchored to where the player stood when it was chosen. It is only
+ *  re-chosen once the player has actually moved (>2.5 m): recomputing it from the
+ *  player's yaw every frame makes the spot swing round them as they turn (on the
+ *  phone, looking at her), and she chases it in circles without ever arriving —
+ *  and targeting the player's exact position is worse: her personal-space
+ *  separation (2.6 m) pushes her off it for ever, so she orbits and the mission
+ *  dialogue never fires. The host walking her over (#338) must use this, exactly
+ *  like the mission itself does. */
+export interface AnchoredSpot { spot: { x: number; z: number }; anchor: { x: number; z: number } }
+export function anchoredFrontSpot(prev: AnchoredSpot | null,
+  p: { x: number; z: number; yaw: number },
+  safe: (x: number, z: number) => { x: number; z: number } | null): AnchoredSpot | null {
+  if (prev && Math.hypot(p.x - prev.anchor.x, p.z - prev.anchor.z) <= 2.5) return prev;
+  const spot = frontSpot(p, safe);
+  return spot ? { spot, anchor: { x: p.x, z: p.z } } : prev;
+}
+/** She has arrived to propose the mission: on the chosen spot, or — when the host
+ *  chose the spot from the owner's synced heading, which can differ a little from
+ *  the owner's own yaw — stopped at talking distance from the player. Circling
+ *  her (speed > 0) never counts, and neither does standing inside personal space. */
+export function missionArrived(b: { x: number; z: number; speed: number },
+  spot: { x: number; z: number }, p: { x: number; z: number }): boolean {
+  const far = Math.hypot(p.x - b.x, p.z - b.z);
+  if (far >= 7) return false;
+  if (Math.hypot(b.x - spot.x, b.z - spot.z) < 1.1) return true;
+  return far >= 1.6 && far <= 4.6 && b.speed < 0.05;
+}
 
 /** the local companion copy (npc.ts MuseNpc, structurally: no import cycle, testable) */
 export interface LocalNpc {
@@ -559,7 +586,7 @@ export class FlyMission {
         if (spot) { this.spot = spot; this.spotAnchor = { x: p.x, z: p.z }; b.missionTo(spot.x, spot.z); }
       }
       // dialogue only once she has actually arrived in front of the player
-      if (this.spot && Math.hypot(b.x - this.spot.x, b.z - this.spot.z) < 1.1 && far < 7 && this.d.free()) {
+      if (this.spot && missionArrived(b, this.spot, p) && this.d.free()) {
         this.wave();
         this.propose();
       }

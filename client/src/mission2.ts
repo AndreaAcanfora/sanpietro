@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { barApproach, NPC_BARS, NPC_PERSONAS, type NpcPersona } from './musenpc';
-import { arrowDeg, frontSpot, missionCandidates, type LocalNpc, type MissionNpc } from './flymission';
+import { arrowDeg, frontSpot, missionArrived, missionCandidates, type LocalNpc, type MissionNpc } from './flymission';
 
 /**
  * The second mission, "Il pacco di Piazza Pegli" (design: docs/missione-2-pacco-pegli.md).
@@ -895,7 +895,7 @@ export class Mission2 {
           if (spot) { this.spot = spot; this.spotAnchor = { x: p.x, z: p.z }; b.missionTo(spot.x, spot.z); }
         }
         // dialogue only once she has actually arrived in front of the player
-        if (this.spot && Math.hypot(b.x - this.spot.x, b.z - this.spot.z) < 1.1 && far < 7 && this.d.free()) {
+        if (this.spot && missionArrived(b, this.spot, p) && this.d.free()) {
           b.emote = 'wave'; b.emoteSeq++;
           this.propose();
         }
