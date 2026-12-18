@@ -41,6 +41,7 @@ import { FLY_REFUSED, PEACE_REFUSED, ZombieRules } from './zombies/rules';
 import { grimTown } from './zombies/mood';
 import { anchoredFrontSpot, FlyMission, flightDone, type AnchoredSpot, type MissionNpc } from './flymission';
 import { Mission2, mission2HidesNavPanel } from './mission2';
+import { FlamingoMission } from './flamingo';
 import { bugPanel } from './bugreport';
 import { Chat } from './chat';
 import { Gunplay, worldHit } from './gunplay';
@@ -137,6 +138,7 @@ async function main() {
   let zombieRef: ZombieMode | undefined;
   let flyRef: FlyMission | undefined;
   let mission2Ref: Mission2 | undefined;
+  let flamingoRef: FlamingoMission | undefined;
   const serverSay = (msg: string) => { startScreen.status(msg); chat?.add(msg); };
   const chooseRoom = (room: string | null) => {
     if (room === roomChoice) return;
@@ -554,7 +556,7 @@ async function main() {
     ray: (x0: number, z0: number, y0: number, x1: number, z1: number, y1: number) => terrain.ray(x0, z0, y0, x1, z1, y1),
   };
   const player = new Player(camera, playerGround, canvas);
-  player.flyLocked = () => !zombieRules.canFly() || !!mission2Ref?.active;   // no free flight during mission 2
+  player.flyLocked = () => !zombieRules.canFly() || !!mission2Ref?.active || !!flamingoRef?.carrying;   // no free flight during mission 2
   player.onFlyRefused = () => ruleSay(FLY_REFUSED);
   player.seaAt = (x, z) => water.heightAt(x, z);       // swimmers ride the swell
   // start: one of the five spawn points in Carloforte (combat.ts), at random among those with nobody near (or
@@ -723,7 +725,7 @@ async function main() {
     if (document.pointerLockElement && editorRef?.inventoryOpen) editorRef.closeInventory(false);
     // the chat releases the pointer to let the player type, and Paolino's panel to click a
     // race: neither is a pause, and the pause card would cover the field / the races
-    pause.hidden = !entered || !!document.pointerLockElement || !menu.hidden || !!chat?.open || !!raceRef?.dialogOpen || !!flyRef?.dialogOpen || !!mission2Ref?.dialogOpen || !!zombieRef?.dialogOpen || !!editorRef?.inventoryOpen;
+    pause.hidden = !entered || !!document.pointerLockElement || !menu.hidden || !!chat?.open || !!raceRef?.dialogOpen || !!flyRef?.dialogOpen || !!mission2Ref?.dialogOpen || !!flamingoRef?.dialogOpen || !!zombieRef?.dialogOpen || !!editorRef?.inventoryOpen;
     // Escape in a race lands on the Gara tab: its actions used to be HUD icons the locked
     // pointer could never click, and this card hid them anyway
     if (!pause.hidden) { if (raceRef?.active || flyRef?.active) pauseMenu.show('race'); renderPause(); }
@@ -1266,11 +1268,12 @@ async function main() {
       ...allNpcs.map((c) => c.shootCar(o, d, maxT))].filter(Boolean).sort((a, b) => a!.t - b!.t)[0] ?? null },
     onGlass: (at, dir) => drive?.glassFx(at, dir),
     onShot: (o, e, npcHitId) => {
+      flamingoRef?.onShot(o, e, true);
       for (const c of allNpcs)
         if (npcHitId === c.persona.id || shotThreatensNpc(o, e, c.targetPos()))
           triggerAggro(c, sync?.id ?? 'local', player.pos, startScreen.profile?.name ?? '');
     },
-    busy: () => editor.active || !menu.hidden || !!editor.carryInfo() || !!drive?.busy || !!caprera?.actionActive || !!heli?.busy || !!sup?.busy,
+    busy: () => editor.active || !menu.hidden || !!flamingoRef?.carrying || !!editor.carryInfo() || !!drive?.busy || !!caprera?.actionActive || !!heli?.busy || !!sup?.busy,
     onUse: () => cancelEmote(true),
     onAction: () => caprera?.action() ?? false,
     net: sync ? {
@@ -1750,7 +1753,7 @@ async function main() {
     },
     player: () => ({ x: player.pos.x, y: player.pos.y, z: player.pos.z, yaw: player.yaw, fly: player.fly }),
     free: () => entered && pause.hidden && menu.hidden && !chat?.open && !race.active && !race.dialogOpen
-      && !mission2Ref?.active && !mission2Ref?.dialogOpen
+      && !mission2Ref?.active && !mission2Ref?.dialogOpen && !flamingoRef?.active && !flamingoRef?.dialogOpen
       && !editor.active && !editor.inventoryOpen && !driving.busy && !heli?.busy && !gunplay.dead
       && !player.fly && player.mode === 0 && !player.seated && !bigmap.isOpen && !interior.actionActive
       && !zombieRef?.active && !zombieRef?.dialogOpen,   // not in the middle of the zombie horde
@@ -1777,7 +1780,7 @@ async function main() {
   flyRef = flyMission;
   // dying cancels the race/mission on (#331): any cause passes through Gunplay.die once; the
   // respawn is the normal free-play one, the interrupted run records nothing (mission.ts)
-  gunplay.onDeath = () => { race.onDeath(); flyMission.onDeath(); };
+  gunplay.onDeath = () => { race.onDeath(); flyMission.onDeath(); flamingoRef?.onDeath(); };
   // the second mission (mission2.ts): the sealed package of Piazza Pegli, personal like the first
   const mission2 = new Mission2({
     scene,
@@ -1801,7 +1804,7 @@ async function main() {
         carSeat: driving.model?.spec.seat ?? null };
     },
     free: () => entered && pause.hidden && menu.hidden && !chat?.open && !race.active && !race.dialogOpen
-      && !flyMission.active && !flyMission.dialogOpen
+      && !flyMission.active && !flyMission.dialogOpen && !flamingoRef?.active && !flamingoRef?.dialogOpen
       && !editor.active && !editor.inventoryOpen && !driving.busy && !heli?.busy && !gunplay.dead
       && !player.fly && player.mode === 0 && !player.seated && !bigmap.isOpen && !interior.actionActive
       && !zombieRef?.active && !zombieRef?.dialogOpen,
@@ -1846,8 +1849,36 @@ async function main() {
     },
   });
   mission2Ref = mission2;
+  // mission 3 (#247, flamingo.ts): Tore at the saline, the shy flock in the pans
+  const flamingo = new FlamingoMission({
+    scene,
+    heightAt: (x, z) => terrain.heightAt(x, z),
+    player: () => ({ x: player.pos.x, y: player.pos.y, z: player.pos.z, yaw: player.yaw,
+      fly: player.fly, dead: gunplay.dead, driving: driving.driving,
+      speed: driving.car?.speed ?? 0 }),
+    others: () => sync ? [...sync.players.values()]
+      .filter((pl) => pl.x !== undefined && pl.z !== undefined && !pl.dead)
+      .map((pl) => ({ x: pl.x!, z: pl.z! })) : [],
+    gameHours: () => daynight.clock.hours,
+    daySeed: () => Math.floor(Date.now() / 86400000),
+    peaceful: () => peaceful,
+    canTalk: () => entered && pause.hidden && menu.hidden && !chat?.open && !editor.inventoryOpen && !zombieRules.active,
+    profileName: () => startScreen.profile?.name ?? '',
+    say: (msg, name) => chat?.add(msg, name),
+    navigate: (x, z, name) => { void nav?.setDestination(x, z, name); },
+    clearNav: () => nav?.cancel(),
+    touch,
+    force: params.has('missione3'),
+    onDialogChange: (open, backToGame = true) => {
+      if (open) { pause.hidden = true; if (editor.active) editor.toggle(false);
+        if (document.pointerLockElement) document.exitPointerLock(); return; }
+      if (backToGame && entered && !touch)
+        void lock().then((ok) => { if (!ok && !chat?.open && menu.hidden && !raceRef?.dialogOpen && !flyRef?.dialogOpen && !flamingoRef?.dialogOpen) pause.hidden = false; });
+    },
+  });
+  flamingoRef = flamingo;
   // here E talks to Paolino; the editor keeps E everywhere else
-  editor.canToggle = () => !race.dialogOpen && !race.nearPaolino && !flyMission.dialogOpen && !mission2.active && !zombieRef?.dialogOpen && !zombieRef?.ownsE;   // editor off for the whole mission: E is the mission's
+  editor.canToggle = () => !race.dialogOpen && !race.nearPaolino && !flyMission.dialogOpen && !mission2.active && !flamingo.ownsE && !flamingo.dialogOpen && !zombieRef?.dialogOpen && !zombieRef?.ownsE;   // editor off for the whole mission: E is the mission's
   // setPeaceful is defined with the pause menu below; the horde needs it from its first click
   let applyPeaceful: (on: boolean, save: boolean) => void = () => {};
   // the zombie horde: Agente Sanna by Piazza Carlo Emanuele starts it (zombies/mode.ts)
@@ -2013,6 +2044,7 @@ async function main() {
     };
     // the others' shots: recoil, flash and tracer from their gun, the bang (later and duller far away)
     sync.onShot = (id, o, e, hit, weapon, npcHitId, npcDmg) => {
+      flamingoRef?.onShot(o, e, false);
       const from = others.fired(id) ?? new THREE.Vector3(...o), to = new THREE.Vector3(...e);
       // their shot through a car window breaks it here too, as on their screen
       const dir = to.clone().sub(new THREE.Vector3(...o)), len = dir.length();
@@ -2393,6 +2425,7 @@ async function main() {
     gunAudio.resume(); driving.audio.resume(); others.engines.resume();
     if (a === 'interact') {
       if (mission2Ref?.interact()) return;
+      if (flamingoRef?.interact()) return;
       if (heli?.interact()) return;
       if (sup?.interact()) return;
       void interior.interact().then((took) => {
@@ -2975,6 +3008,7 @@ async function main() {
     if (mission2.active && player.fly) { player.fly = false; player.vy = 0; player.mode = Mode.Ground; }
     if (mission2.active && editor.active) editor.toggle(false);
     if (!hordeOn) mission2.update(Math.min(rawDt, 0.5));
+    if (!hordeOn) flamingo.update(Math.min(rawDt, 0.5));
     if (ownBubble) {
       const left = ownBubble.until - performance.now();
       if (left <= 0) { scene.remove(ownBubble.sprite); ownBubble.sprite.material.map?.dispose(); ownBubble.sprite.material.dispose(); ownBubble = undefined; }
@@ -3184,7 +3218,7 @@ async function main() {
   (window as unknown as { __game: unknown }).__game = {
     // the dynamic resolution's state, for the performance checks (gputime.ts, perf.ts)
     drs: () => ({ scale: drs.scale, cpuBound: drs.cpuBound, gpuMs: gpuTimer?.ms, tier }),
-    zombies: () => zombieRef, post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, ferryWake, ferryPose: () => ferryPose, ferryJump: (cycle: number) => { if (devMode) ferryJump = { cycle, elapsed: ferryElapsed }; }, gunplay, others, shotFx, warmup, backend: backendMode(), fleet, drive: driving, boatDrive, gozzo, editor, drivable, gamepads, navigator: nav, bigmap, npcs, balconyGuy, muse, companions, patrol, patrolNpc, applyArrest: () => applyArrest(), updateBarOutings, npcNavReady, sync, npcAuthority, museCommand: (t: string) => { const a = addressedToNpc(t); museDo(parseMuseCommand(a?.rest ?? t), { x: player.pos.x, z: player.pos.z }, 'Andrea', true, a?.id ?? 'lisanna', sync?.id ?? 'local'); }, race, heli, flyMission, mission2, sup, sandFx, breakables, paint, brush, zombieRules, chat: () => chat, thinking, knockMe, myKnock, noiseGain, noiseBehind, gunAudio, recovery: () => recoveryJob, updateRecovery };
+    zombies: () => zombieRef, post: () => post, cascades: () => cascades, relief, dn: daynight, propInstances, player, character, water, terrain, renderer, camera, trees, walls, boats, scene, THREE, ferry, ferryWake, ferryPose: () => ferryPose, ferryJump: (cycle: number) => { if (devMode) ferryJump = { cycle, elapsed: ferryElapsed }; }, gunplay, others, shotFx, warmup, backend: backendMode(), fleet, drive: driving, boatDrive, gozzo, editor, drivable, gamepads, navigator: nav, bigmap, npcs, balconyGuy, muse, companions, patrol, patrolNpc, applyArrest: () => applyArrest(), updateBarOutings, npcNavReady, sync, npcAuthority, museCommand: (t: string) => { const a = addressedToNpc(t); museDo(parseMuseCommand(a?.rest ?? t), { x: player.pos.x, z: player.pos.z }, 'Andrea', true, a?.id ?? 'lisanna', sync?.id ?? 'local'); }, race, heli, flyMission, mission2, flamingo, sup, sandFx, breakables, paint, brush, zombieRules, chat: () => chat, thinking, knockMe, myKnock, noiseGain, noiseBehind, gunAudio, recovery: () => recoveryJob, updateRecovery };
 }
 
 main().catch((e) => {

@@ -429,7 +429,7 @@ body.touch #pause .go, body.touch #p-keys { display: none; }
 body.touch #p-social .hint2, body.touch #p-social button[data-soc="peace"] { display: none; }   /* peaceful is a settings row above */
 
 /* Paolino's race mission (mission.ts) */
-#npc-prompt { position: fixed; left: 50%; bottom: 176px; transform: translateX(-50%); z-index: 26; padding: 10px 18px; border: 0; border-radius: 999px; background: rgba(10,25,40,.88); color: #fff; font: 600 15px system-ui; cursor: pointer; box-shadow: 0 4px 18px rgba(0,0,0,.35); }
+#npc-prompt, #flamingo-prompt { position: fixed; left: 50%; bottom: 176px; transform: translateX(-50%); z-index: 26; padding: 10px 18px; border: 0; border-radius: 999px; background: rgba(10,25,40,.88); color: #fff; font: 600 15px system-ui; cursor: pointer; box-shadow: 0 4px 18px rgba(0,0,0,.35); }
 /* interior prompts: several can show at once (sbarra + cyclette), each its own button */
 #interior-prompt { position: fixed; left: 50%; bottom: 176px; transform: translateX(-50%); z-index: 26; display: flex; flex-direction: column; align-items: center; gap: 8px; }
 #interior-prompt[hidden] { display: none; }
@@ -544,7 +544,7 @@ body.touch #fly-hud { top: calc(56px + env(safe-area-inset-top)); box-sizing: bo
 body.pause-open #minimap, body.pause-open #clock, body.pause-open #place, body.pause-open #fps,
 body.pause-open #hud, body.pause-open #chat, body.pause-open #chat-hint, body.pause-open #chat-panel,
 body.pause-open #nav-hud, body.pause-open #car-hud, body.pause-open #car-hint, body.pause-open .key-hint, body.pause-open #gun-hud,
-body.pause-open #editor, body.pause-open #npc-prompt, body.pause-open #interior-prompt, body.pause-open #exercise-hud, body.pause-open #m2-hud,
+body.pause-open #editor, body.pause-open #npc-prompt, body.pause-open #flamingo-prompt, body.pause-open #interior-prompt, body.pause-open #exercise-hud, body.pause-open #m2-hud,
 body.pause-open #race-hud, body.pause-open #emote-menu { display: none !important; }
 #pause .p-card { width: min(80vw, 1560px); height: min(calc(var(--app-h, 100vh) * .84), 980px); max-height: none;
   display: flex; flex-direction: column; box-sizing: border-box; padding: 0; overflow: hidden;
@@ -701,8 +701,8 @@ body.touch #t-down { right: calc(186px + env(safe-area-inset-right)); bottom: 80
 body.touch #t-car { right: calc(18px + env(safe-area-inset-right)); bottom: 112px; width: 62px; height: 62px; font-size: 28px; }
 body.touch #car-hint { left: auto; right: calc(88px + env(safe-area-inset-right)); bottom: 128px; transform: none; max-width: 40vw; padding: 5px 10px; font-size: 13px; }
 body.touch #interior-prompt { left: auto; right: calc(18px + env(safe-area-inset-right)); bottom: 128px; transform: none; align-items: flex-end; gap: 6px; }
-body.touch #interior-prompt button, body.touch #npc-prompt { padding: 9px 14px; font-size: 14px; }
-body.touch #npc-prompt { left: auto; right: calc(18px + env(safe-area-inset-right)); bottom: 128px; transform: none; }
+body.touch #interior-prompt button, body.touch #npc-prompt, body.touch #flamingo-prompt { padding: 9px 14px; font-size: 14px; }
+body.touch #npc-prompt, body.touch #flamingo-prompt { left: auto; right: calc(18px + env(safe-area-inset-right)); bottom: 128px; transform: none; }
 #boat-prompt { position: fixed; left: 50%; bottom: 176px; transform: translateX(-50%); }
 body.touch #boat-prompt { left: auto; right: calc(18px + env(safe-area-inset-right)); bottom: 128px; transform: none; font-size: 14px !important; }
 /* driving (and riding): the pedals under the right thumb, the handbrake above, the horn beside; the speedometer at the

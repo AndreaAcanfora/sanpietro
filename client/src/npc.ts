@@ -23,12 +23,16 @@ export interface NpcDef {
   name: string;
   /** a character of characters.ts */
   character: string;
-  /** where they stand, in the ferry's frame (m) */
+  /** a colour multiplied into the model, to tell two of the same character apart */
+  tint?: number;
+  /** where they stand, in the ferry's frame (m) — or, with `fixed`, in the world */
   shipX: number;
   shipZ: number;
   /** the point of the ferry's frame they look towards */
   lookX: number;
   lookZ: number;
+  /** a fixed world place and heading instead of the ferry's frame (Tore at the saline) */
+  fixed?: { x: number; z: number; heading: number };
 }
 
 export const PAOLINO: NpcDef = {
@@ -41,11 +45,18 @@ export const PAOLINO: NpcDef = {
   lookZ: HL + RAMP.len - 1,
 };
 
-export const NPCS: NpcDef[] = [PAOLINO];
+export const NPCS: NpcDef[] = [PAOLINO, {
+  // Tore the salt worker (#247): on the canal bank by the north salt pans, where
+  // Giada's route passes, looking over the pans he sends you into
+  id: 'tore', name: 'Tore', character: 'pescatore', tint: 0xd8e6c3,
+  shipX: 0, shipZ: 0, lookX: 0, lookZ: 0,
+  fixed: { x: 3467, z: -221, heading: 0.9 },
+}];
 
 /** where an NPC stands in the world, and the heading they face (the players' heading: forward is
  * (-sin h, -cos h), character.ts) */
 export function npcSpot(def: NpcDef, ferry: Ferry): { x: number; y: number; z: number; heading: number } {
+  if (def.fixed) return { x: def.fixed.x, y: 1, z: def.fixed.z, heading: def.fixed.heading };
   const [x, z] = ferry.homeWorld(def.shipX, def.shipZ);
   const [lx, lz] = ferry.homeWorld(def.lookX, def.lookZ);
   return { x, y: QUAY_TOP, z, heading: Math.atan2(-(lx - x), -(lz - z)) };
@@ -67,6 +78,16 @@ class Npc {
     const c = characterById(def.character);
     loadTemplate(characterUrl(c.lite)).then((t) => {
       const model = cloneSkinned(t.scene);
+      if (def.tint !== undefined) model.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.isMesh) {
+          const tint = (mm: THREE.Material) => {
+            const c2 = mm.clone() as THREE.MeshStandardMaterial;
+            c2.color?.multiply(new THREE.Color(def.tint)); return c2;
+          };
+          m.material = Array.isArray(m.material) ? m.material.map(tint) : tint(m.material);
+        }
+      });
       model.rotation.y = this.at.heading + Math.PI;   // glTF models face +z (character.ts)
       this.root.add(model);
       this.anim = new Animator(new THREE.AnimationMixer(model), t);
