@@ -48,6 +48,35 @@ export function napoleoneRoadLamp(asset: string, x: number, z: number): boolean 
   return napoleoneScooterBay(x, z);
 }
 
+/**
+ * The keep-right sign pole and the yellow-black striped kerb arc standing at
+ * the OLD south nose of the Napoleone spartitraffico (owner photo 2026-12-18,
+ * after the island was shortened to his red lines): both are shared-editor
+ * additions at (3435.9, -670.2) / (3436.5, -671.4) -- five copies of the sign
+ * stacked on the same spot -- so they stayed behind in the carriageway when
+ * the island moved. The sign belongs on the new south (left) nose, just
+ * inside its tip at (3438.6, -676.2) on the island top; the old striped arc
+ * goes (the shortened island already carries its own striped nose), and so
+ * do the stacked duplicate signs. Anything the owner later moves away from
+ * the old nose is left alone.
+ */
+export function medianNoseAdded(added: Added[]): Added[] {
+  const atOldNose = (a: Added) => Math.hypot(a.x - 3436.2, a.z + 670.8) < 3;
+  let signPlaced = false;
+  const out: Added[] = [];
+  for (const a of added) {
+    if (a.asset === 'kerb_nose_striped' && atOldNose(a)) continue;
+    if (a.asset === 'sign_keep_right' && atOldNose(a)) {
+      if (signPlaced) continue;
+      signPlaced = true;
+      out.push({ ...a, x: 3438.56, y: 1.03, z: -676.2 });
+      continue;
+    }
+    out.push(a);
+  }
+  return out;
+}
+
 export const emptyEdits = (): Edits => ({ removed: [], moved: {}, added: [], paint: [] });
 
 const KEY = /^[\w:.,\-]{1,80}$/;

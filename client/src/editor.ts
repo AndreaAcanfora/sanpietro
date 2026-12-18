@@ -5,7 +5,7 @@ import { libraryAsset } from './props';
 import { BASE, fetchJSON, worldUrl } from './world';
 import { lampLight, type IslandLamps } from './daynight';
 import type { Ground } from './player';
-import { applyOp, emptyEdits, inverse, napoleoneRoadLamp, napoleoneScooterBay, type Edits, type Op, type Pose } from './edits';
+import { applyOp, emptyEdits, inverse, medianNoseAdded, napoleoneRoadLamp, napoleoneScooterBay, type Edits, type Op, type Pose } from './edits';
 import { esc, type Carry, type Sync } from './sync';
 import { buildCatalog, CATEGORIES, duplicatePose, filterCatalog, labelOf, type CatalogEntry, type CategoryId } from './editor-catalog';
 import { assetThumb } from './editor-thumbs';
@@ -468,7 +468,7 @@ export class Editor {
     this.trees?.setMoved(this.movedTrees());
     const removed = new Set(this.edits.removed);
     for (const it of this.items.values()) this.applyItem(it, removed);
-    const added = this.edits.added.filter((a) => !napoleoneRoadLamp(a.asset, a.x, a.z));
+    const added = medianNoseAdded(this.edits.added).filter((a) => !napoleoneRoadLamp(a.asset, a.x, a.z));
     const want = new Set(added.map((a) => a.id));
     for (const it of [...this.items.values()]) {
       if (it.added && !want.has(it.key)) { this.group.remove(it.obj!); this.items.delete(it.key); this.shown.delete(it.key);

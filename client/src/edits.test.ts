@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyOp, emptyEdits, invalid, inverse, type Op } from './edits';
+import { applyOp, emptyEdits, invalid, inverse, medianNoseAdded, type Added, type Op } from './edits';
 
 describe('shared edits', () => {
   it('applies and undoes every operation', () => {
@@ -38,6 +38,17 @@ describe('duplicating an object keeps its exact appearance', () => {
     for (const o of inv) applyOp(e, o);
     expect(e.added).toEqual([]);
     expect(invalid({ k: 'add', a: { id: 'new:x', asset: 'cafe_table', src: 'bad key!', x: 0, y: 0, z: 0, yaw: 0 } })).toBe('bad add');
+  });
+
+  it('moves the old median-nose sign to the new nose and drops the old striped arc', () => {
+    const sign = (id: string): Added => ({ id, asset: 'sign_keep_right', x: 3435.909, y: 1.021, z: -670.179, yaw: 33.8999 });
+    const added: Added[] = [sign('new:a'), sign('new:b'), sign('new:c'),
+      { id: 'new:d', asset: 'kerb_nose_striped', x: 3436.466, y: 1.022, z: -671.4, yaw: 8.9091 },
+      { id: 'new:e', asset: 'sign_keep_right', x: 3400, y: 1, z: -600, yaw: 0 },
+      { id: 'new:f', asset: 'kerb_nose_striped', x: 3439.05, y: 1, z: -677.3, yaw: 2.726 }];
+    const out = medianNoseAdded(added);
+    expect(out.map((a) => a.id)).toEqual(['new:a', 'new:e', 'new:f']);
+    expect(out[0]).toMatchObject({ x: 3438.56, y: 1.03, z: -676.2, yaw: 33.8999 });
   });
 
   it('a removed generated bush is a plain removed key, restorable by undo', () => {
