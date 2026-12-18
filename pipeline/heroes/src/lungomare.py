@@ -363,7 +363,11 @@ for g, mat, col, lay in ((APRON.difference(_plate), "asphalt", "#6f7173", 62),
 # (owner photo 2026-12-17: "riempire lo spazio vuoto dove manca la texture del ferro"). Same steel,
 # only that strip, out to the frontage edge; the wall under it stays as it is. "deck": the strip is
 # the plate itself, so build_surfaces must not clip it to the land/wall face that cut the plate short.
+# deck_y: flat at the plate's height, as the plate's rectangle below. Without it the strip followed the
+# terrain, which the quay edge sinks to -1.5 m: part of the plate lay under the water, a 3-4 m step
+# with nothing drawn on it (pipeline/check_ground.py, 2026-12-18).
 surfaces.append({"material": "steel_plate", "color": "#7a4a30", "angle": A0 + 90.0, "layer": 63, "deck": True,
+                 "deck_y": APRON_TOP + 0.01,
                  "polygon": [[3456.42, -635.78], [3459.68, -643.08], [3457.74, -643.95],
                              [3457.28, -642.5], [3456.6, -636.19]]})
 # the bare beige patch inside the plate's south-east (owner photo 2026-12-17): the plate
