@@ -436,16 +436,19 @@ for zz in (-650.26, -647.26):   # on the apron, shifted north with it twice (own
 # plate's north-east corner and runs north, so under the plate itself there was a void and
 # the plate hung over the water. A granite face along the plate's east profile, from that
 # corner to its south-east corner, down into the water. Appended last, indexes preserved.
-_plate_edge = [(3459.46, -647.85), (3459.38, -647.61), (3458.92, -646.16),
-               (3458.24, -639.85), (3458.06, -639.44)]   # shifted north with the plate, twice
+# the face follows the plate's outer edge, fill strip included: with the piece shifted
+# north twice the fill runs past the old profile, and the plate hung over the water
+# east of its wall (pipeline/check_ground.py over_water/past_quay, 2026-12-18)
+_plate_edge = [(3459.46, -647.85), (3459.38, -647.61), (3461.32, -646.74),
+               (3458.06, -639.44), (3457.0, -639.59)]   # shifted north with the plate, twice
 _wall_pts = []
 for (x0, z0), (x1, z1) in zip(_plate_edge, _plate_edge[1:]):
     n = max(1, int(math.hypot(x1 - x0, z1 - z0) // 2.0))
     for k in range(n):
         _wx, _wz = round(x0 + (x1 - x0) * k / n, 2), round(z0 + (z1 - z0) * k / n, 2)
-        _wall_pts.append([_wx, _wz, -1.6, round(apron_y(_wx, _wz) + 0.03, 2)])
+        _wall_pts.append([_wx, _wz, -1.6, round(apron_y(_wx, _wz) + 0.12, 2)])
 _wall_pts.append([_plate_edge[-1][0], _plate_edge[-1][1], -1.6,
-                  round(apron_y(*_plate_edge[-1]) + 0.03, 2)])
+                  round(apron_y(*_plate_edge[-1]) + 0.12, 2)])
 props.append({"kind": "wall", "x": _wall_pts[0][0], "z": _wall_pts[0][1], "style": "granite",
               "pts": _wall_pts})
 # the carriageway reaches the carriageway on this side too (owner 2026-12-17, photo of the
@@ -460,6 +463,30 @@ surfaces.append({"material": "asphalt", "color": "#77797a", "angle": A0 + 90.0, 
 for p in _extra_kerb_railing:   # appended last, see the square railing above
     p["dy"] = round(rise(p["x"], p["z"]), 3)
     props.append(p)
+
+# step faces where the shifted piece now meets the road (pipeline/check_ground.py,
+# 2026-12-18): the asphalt west of the apron stands at the promenade floor over the
+# carriageway along its north edge, and the apron's west edge and the strip's west
+# edge drop to the approach road with nothing drawn on the drop. Porphyry faces on
+# those edges, appended last so no prop index shifts.
+for _edge, _lo, _hi, _style in (
+        ([(3428.35, -658.44), (3441.99, -655.29)], 0.82, 1.43, "porphyry"),   # asphalt north edge
+        ([(3438.41, -651.0), (3439.0, -652.31), (3439.76, -654.0),
+          (3440.49, -655.64)], 0.82, 1.43, "porphyry"),                       # apron west edge
+        ([(3435.7, -645.05), (3436.57, -647.0), (3437.46, -649.0),
+          (3438.0, -650.2)], 0.80, 1.02, "porphyry"),                         # strip west edge
+        # the quay face north of the plate, along the piazza paving's east edge: with
+        # the plate wall on the fill's outer edge that edge hung over the sea
+        ([(3457.9, -639.5), (3457.7, -637.5), (3457.5, -635.9)], -1.6, 1.45, "granite")):
+    _pts = []
+    for (x0, z0), (x1, z1) in zip(_edge, _edge[1:]):
+        _n = max(1, int(math.hypot(x1 - x0, z1 - z0) // 1.0))
+        for _k in range(_n):
+            _pts.append([round(x0 + (x1 - x0) * _k / _n, 2),
+                         round(z0 + (z1 - z0) * _k / _n, 2), _lo, _hi])
+    _pts.append([_edge[-1][0], _edge[-1][1], _lo, _hi])
+    props.append({"kind": "wall", "x": _pts[0][0], "z": _pts[0][1],
+                  "style": _style, "pts": _pts})
 
 hero = {
     "id": "lungomare",
