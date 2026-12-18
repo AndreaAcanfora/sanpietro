@@ -90,6 +90,44 @@ export function pedalInput(o: { up: boolean; down: boolean; stickY: number; touc
   };
 }
 
+/**
+ * The controls already held when the player boards (#374): walking to the mission scooter with W
+ * (or the joystick, or a trigger) still down used to carry straight into the saddle — key repeats
+ * during the mounting steps filled the driving keys, so the scooter set off by itself the moment
+ * the engine caught and would not answer until the key happened to be released and pressed again.
+ * A control held at boarding is dead until it is released (key up, stick centred, trigger let go)
+ * and pressed afresh: the vehicle starts from a standstill under nobody's foot but the driver's,
+ * from the first frame aboard.
+ */
+export class StaleInput {
+  private keys = new Set<string>();
+  private stick = false;
+  private pad = false;
+  /** boarding: remember what is held now (the walking keys, the stick, a controller's pedals) */
+  arm(heldKeys: Iterable<string>, stickHeld: boolean, padHeld: boolean) {
+    this.keys = new Set(heldKeys);
+    this.stick = stickHeld;
+    this.pad = padHeld;
+  }
+  clear() { this.keys.clear(); this.stick = false; this.pad = false; }
+  /** a key let go: from now on pressing it drives again */
+  release(code: string) { this.keys.delete(code); }
+  /** is this driving key live (down now, and not one held since before boarding)? */
+  key(code: string, down: boolean): boolean { return down && !this.keys.has(code); }
+  /** the joystick, zeroed while the thumb that walked here is still pushed; centred, it is live */
+  stickValue(v: { x: number; y: number }): { x: number; y: number } {
+    if (!this.stick) return v;
+    if (Math.hypot(v.x, v.y) < 0.08) { this.stick = false; return v; }
+    return { x: 0, y: 0 };
+  }
+  /** a controller/wheel's pedals and steering, likewise dead until they come back to rest */
+  padValue<T extends { accel: number; brake: number; steer: number }>(p: T | null): T | null {
+    if (!this.pad) return p;
+    if (!p || (p.accel < 0.05 && p.brake < 0.05 && Math.abs(p.steer) < 0.08)) { this.pad = false; return p; }
+    return null;
+  }
+}
+
 /** a phone has no lights button: the dipped beams follow the dusk, on above 0.35 of night and off below 0.25 */
 export function autoLights(on: boolean, night: number): boolean {
   return on ? night > 0.25 : night > 0.35;
@@ -172,6 +210,8 @@ export class Driving {
   /** passengers in our own car last frame (to say when one gets in or out) */
   private ownPassengers = -1;
   private keys = new Set<string>();
+  /** controls held since before boarding, dead until released (#374) */
+  private stale = new StaleInput();
   private steerIn = 0;
   private gyro = false;
   private gyroTilt = 0;
@@ -231,8 +271,8 @@ export class Driving {
       if (k === 'KeyR' && this.step === STEP.drive) this.d.onRespawnKey?.();
       if (k === 'KeyB' && this.seated) this.horn = true;
     }, true);
-    addEventListener('keyup', (e) => { this.keys.delete(e.code); if (e.code === 'KeyB') this.horn = false; }, true);
-    addEventListener('blur', () => { this.keys.clear(); this.horn = false; });
+    addEventListener('keyup', (e) => { this.keys.delete(e.code); this.stale.release(e.code); if (e.code === 'KeyB') this.horn = false; }, true);
+    addEventListener('blur', () => { this.keys.clear(); this.stale.clear(); this.pedal.gas = this.pedal.brake = false; this.handHeld = false; this.horn = false; });
     if (d.touch) this.touchUi();
   }
 
@@ -496,9 +536,9 @@ export class Driving {
   /** the pedals, the steering and the handbrake from the keys or the joystick */
   /** the pedals, the steering and the handbrake from the keys, the joystick or a controller/wheel */
   private controls(dt: number): Controls {
-    const k = (c: string) => this.keys.has(c);
-    const st = this.d.player.stick;
-    const pad = this.padInput;
+    const k = (c: string) => this.stale.key(c, this.keys.has(c));
+    const st = this.stale.stickValue(this.d.player.stick);
+    const pad = this.stale.padValue(this.padInput);
     // analogue pedals stay separate (RT/LT, wheel pedals): holding the brake at a standstill
     // engages reverse in physics.ts, exactly as with S
     const { accel, brake } = pedalInput({ up: k('KeyW') || k('ArrowUp'), down: k('KeyS') || k('ArrowDown'), stickY: st.y,
@@ -544,6 +584,15 @@ export class Driving {
     this.audio.cylinders = cls.spec.cylinders ?? 4;
     this.queue = stepsIn(this.broken, this.hot, side, bike);
     this.stopping = false;
+    // a clean handover (#374): nothing held from walking here drives the vehicle — the keys,
+    // the stick and a controller's pedals must be released and pressed afresh once aboard
+    this.keys.clear(); this.pedal.gas = this.pedal.brake = false; this.handHeld = false; this.horn = false;
+    this.steerIn = 0;
+    const p = this.d.player;
+    this.stale.arm(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space']
+      .filter((c) => p.held(c)),
+      Math.hypot(p.stick.x, p.stick.y) > 0.08,
+      !!this.padInput && (this.padInput.accel > 0.05 || this.padInput.brake > 0.05 || Math.abs(this.padInput.steer) > 0.08));
     this.hud.say(null);
     if (this.ui.car) this.ui.car.hidden = true;
     this.d.player.riding = true;
@@ -635,6 +684,7 @@ export class Driving {
     // facing the car's door; beside a two-wheeler as its last step left the body
     character.heading = car.yaw + (m.spec.bike ? rider(this.spec(m.spec), this.hips(), STEP.outClose, BIKE_STEP_TIME[STEP.outClose]!).yaw - Math.PI : -sg * Math.PI / 2);
     this.step = 0; this.car = undefined; this.model = undefined; this.parked = undefined; this.ownPassengers = -1;
+    this.keys.clear(); this.stale.clear(); this.pedal.gas = this.pedal.brake = false; this.handHeld = false; this.steerIn = 0;
     this.hud.show(false); this.hud.say(null);
     document.body.classList.remove('driving');
     this.audio.hush();
@@ -1148,6 +1198,14 @@ export class Driving {
     b('t-brake', '▼', () => { this.pedal.brake = true; }, () => { this.pedal.brake = false; });
     b('t-hb', 'Ⓟ', () => { this.handHeld = true; }, () => { this.handHeld = false; });
     b('t-horn', '📯', () => { this.horn = true; }, () => { this.horn = false; });
+    // a pedal touch whose end Safari never delivered must not hold the throttle for ever (#374):
+    // when no finger is down any more, every pedal is up, whatever the buttons last heard
+    const allUp = (e: TouchEvent) => {
+      if (e.touches.length > 0) return;
+      this.pedal.gas = this.pedal.brake = false; this.handHeld = false; this.horn = false;
+      for (const id of ['gas', 'brake', 'hb', 'horn']) this.ui[id]?.classList.remove('down');
+    };
+    addEventListener('touchend', allUp); addEventListener('touchcancel', allUp);
     const gyroBtn = document.createElement('button');
     gyroBtn.id = 't-gyro'; gyroBtn.type = 'button';
     gyroBtn.addEventListener('click', () => { this.audio.resume(); void this.toggleGyro(gyroBtn); });

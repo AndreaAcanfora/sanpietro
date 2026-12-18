@@ -7278,6 +7278,9 @@
    "material": "steel_plate",
    "color": "#7a4a30",
    "angle": 155.82244060451197,
+   "layer": 63,
+   "deck": true,
+   "deck_y": 1.59,
    "polygon": [
     [
      3456.42,
@@ -7299,9 +7302,7 @@
      3456.6,
      -636.19
     ]
-   ],
-   "layer": 63,
-   "deck": true
+   ]
   },
   {
    "material": "steel_plate",
