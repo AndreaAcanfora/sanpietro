@@ -374,11 +374,15 @@ for gx in (3397.9, 3402.3):
 
 # the spartitraffico in front of Bar Napoleone, between Via Porcile and Via Garibaldi (owner's video IMG_4345,
 # December 2026; its light paving and the dots of its planters on the 2022 orthophoto, between the two dark lanes): a
-# raised island 3.4 m wide from z -703 to -670 (its benches are OSM nodes 14204740403-05), a kerb step of 15 cm along its sides, light stone setts on top. On
+# raised island 3.4 m wide, shortened 2026-12-18 to the owner's two red lines on his top-down
+# screenshot ("ridurre lo spartitraffico, deve essere grande come l'isolato"): the tips now fall
+# at d 4.1 and 27.6 m along the old axis (z about -697.3 and -675.7), so it is about 23.6 m
+# long instead of 35.6 m and no longer reaches towards Via Garibaldi or Via Porcile. A kerb
+# step of 15 cm along its sides, light stone setts on top. On
 # it: at the north nose a yellow-black painted kerb (the south nose too), the keep-right sign with its yellow panel,
 # two round concrete planters with dwarf fan palms and the double lamp of the waterfront; then stone block benches
 # and planters in turn, a second lamp half way. Props are appended at the end (the shared map keys them by index).
-MEDIAN_Z = (-701.0, -671.5)        # centres of its rounded ends (north: the first bench, OSM 14204740403, 3.4 m in)
+MEDIAN_Z = (-695.7, -677.3)        # centres of its rounded ends, between the owner's red lines (see above)
 MEDIAN_W, MEDIAN_H = 3.4, 0.15
 
 
@@ -438,11 +442,12 @@ def _median_kerbs():
 
 def _along(d):
     """the point d m along the island's axis from the centre of its north end, and the axis yaw (game convention)"""
-    p = _m_line.interpolate(d)
-    q = _m_line.interpolate(min(d + 0.5, _m_line.length))
-    p0 = _m_line.interpolate(max(d - 0.5, 0.0))
-    yaw = math.atan2(-(q.x - p0.x), -(q.y - p0.y))
-    return p.x, p.y, yaw
+    # interpolate() wraps negative distances to the far end, so extrapolate by hand
+    # for the planter pair just behind the north nose (d < 0)
+    (ax, az), (bx, bz) = _m_line.coords
+    ux, uz = (bx - ax) / _m_line.length, (bz - az) / _m_line.length
+    yaw = math.atan2(-ux, -uz)
+    return ax + ux * d, az + uz * d, yaw
 
 
 _x, _z, _yaw = _along(0.0)
@@ -451,17 +456,20 @@ median_props = [
     # owner 2026-12-13: the keep-right sign pole on the median nose still read
     # as a lamp pole in the middle of the road; removed, island furniture stays
 ]
-for d, off in ((0.6, -0.8), (0.6, 0.8)):              # the two planters either side behind the sign
+for d, off in ((-0.5, -0.8), (-0.5, 0.8)):            # the two planters either side behind the north nose
     x, z, yaw = _along(d)
     median_props.append({"asset": "planter_round_palm", "x": round(x + off * math.cos(yaw), 2), "z": round(z - off * math.sin(yaw), 2),
                          "yaw": 0.0, "dy": MEDIAN_H})
 # owner 2026-12-12: the two double lamps on the spartitraffico read as lamp
 # posts in the middle of the road in front of Napoleone/Partenope; removed,
 # benches and planters on the island stay
-for d, asset in ((3.4, "bench_stone_block"), (6.3, "planter_round_palm"),
-                 (9.3, "bench_stone_block"), (12.2, "planter_round_palm"), (15.2, "bench_stone_block"),
-                 (20.6, "planter_round_palm"), (24.0, "bench_stone_block"),
-                 (27.4, "planter_round_palm")):
+# benches and planters redistributed over the shortened island, keeping the rounded
+# ends, the two planters at the north (right in the owner's photo) nose and the striped
+# nose at the south (left) end; the central bench and planter are removed to fit
+# (owner, 2026-12-18), so prop indexes after them shift by two
+for d, asset in ((2.9, "bench_stone_block"), (6.3, "planter_round_palm"),
+                 (9.7, "bench_stone_block"), (13.1, "planter_round_palm"),
+                 (16.5, "bench_stone_block"), (19.9, "planter_round_palm")):
     x, z, yaw = _along(d)
     median_props.append({"asset": asset, "x": round(x, 2), "z": round(z, 2),
                          "yaw": round(yaw + (math.pi / 2 if asset == "bench_stone_block" else 0.0), 3), "dy": MEDIAN_H})
@@ -974,6 +982,12 @@ for k in range(10):
     t = k * 2.0
     _wall_pts.append([round(3450.35 - 0.2124 * t, 2), round(-603.47 + 0.9772 * t, 2), -1.6, 1.5])
 props.append({"kind": "wall", "x": _wall_pts[0][0], "z": _wall_pts[0][1], "style": "granite", "pts": _wall_pts})
+
+# the south nose of the shortened spartitraffico gets the same yellow-black striped kerb
+# as the north one (appended last, indexes preserved)
+_x, _z, _yaw = _along(_m_line.length)
+props.append({"asset": "kerb_nose_striped", "x": round(_x, 2), "z": round(_z, 2),
+              "yaw": round(_yaw, 3), "dy": 0.0})
 
 hero = {
     "id": "piazza_carlo_emanuele",

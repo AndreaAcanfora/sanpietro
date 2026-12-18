@@ -285,3 +285,20 @@ def test_napoleone_furniture_editable_310(tmp_path, monkeypatch):
     assert len(chairs) == 36 and len(tables) == 12
     assert len(chains) == len(bollards) - 1 >= 7
     assert len(roots) >= 95
+
+
+def test_median_shortened_to_the_block():
+    # owner 2026-12-18, red lines on his top-down screenshot: same shape, smaller --
+    # rounded ends between the lines, two planters at the north nose, striped nose at
+    # both ends, central bench and planter removed (3 benches, 5 planters)
+    hero = json.loads((ROOT / "pipeline" / "heroes" / "piazza_carlo_emanuele.json").read_text())
+    plane = hero["planes"][0]
+    zs = [p[1] for p in plane["ring"]]
+    assert -697.6 < min(zs) and max(zs) < -675.4          # tips inside the red lines
+    props = [p for p in hero["props"] if 3435 < p.get("x", 0) < 3452 and -700 < p.get("z", 0) < -673]
+    assets = [p.get("asset") for p in props]
+    assert assets.count("bench_stone_block") == 3
+    assert assets.count("planter_round_palm") == 5
+    assert assets.count("kerb_nose_striped") == 2
+    pair = [p for p in props if p.get("asset") == "planter_round_palm" and p["z"] < -695]
+    assert len(pair) == 2                                  # the two bushes at the north end
