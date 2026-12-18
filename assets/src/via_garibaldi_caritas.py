@@ -14,7 +14,14 @@ taken from the street east and north-east of the house):
 - Via Garibaldi (north) front: the ground floor rendered grey, a small window with an iron grille by the corner;
   balconies on the first and second floors near the corner (white railing of plain bars); windows with roller
   shutters. Its western part is hidden by the bins and the parked cars: the windows there follow the same rhythm.
-- The west and south walls face a lane and a garden the photos do not show: plain plaster.
+- The square (south) side, from the owner's three photos sent on 2026-12-18 (IMG_4099, 4108, 4109, from the square
+  under the ficus): the eastern part, flush with the corner on Via Portcile, has the AMARSI shop's wide door of dark
+  brown planks with its oval sign beside it, a long cantilevered slab over the ground floor (no railing) onto which
+  two white French windows open, a balcony with a railing and a roller-shuttered French window on the second floor,
+  and a deep slab at the eave with an air-conditioning unit on it; electricity meter boxes at the foot of the
+  corner on Via Portcile. The western part stands 1.2 m back and holds a cafe's glazed door and a window with a
+  brown louvred shutter; its upper floors are behind the ficus, so their windows follow the house's rhythm.
+- The west wall faces a lane the photos do not show: plain plaster.
 
 Heights: LiDAR 2008 (Regione Sardegna, DSM - DTM 1 m): ridge about 13 m above the ground, running east-west 5 m from
 the Via Garibaldi front, the eaves 11-11.6 m. The street falls about 0.7 m along Via Portcile from Via Garibaldi to
@@ -77,7 +84,8 @@ def to_world(x, z):
 # The windows and doors of this house that Via XX Settembre does not have, drawn into free slots of its atlas (this
 # model's own copy: the Via XX Settembre models are not touched)
 NEW_SLOTS = {"win_roller": 17, "fr_roller": 18, "win_lace": 19, "garage_cream": 20, "door_planks": 22,
-             "win_grill": 23}
+             "win_grill": 23, "door_brown_planks": 24}
+vx.ATLAS_H = 2048                # one more row of slots (24-31) under the Via XX Settembre ones
 vx.SLOT.update(NEW_SLOTS)
 _slot_box = vx.slot_box
 
@@ -182,6 +190,31 @@ def draw_new_slots(img: Image.Image):
         d.rectangle([x0, yy - 4, x1, yy + 4], fill=(36, 36, 36))
 
 
+def draw_square_slots(img: Image.Image):
+    # the AMARSI door on the square (IMG_4108): one wide leaf of dark brown vertical planks, a small white notice
+    sl = slot_box("door_brown_planks")
+    x0, y0, x1, y1 = sl
+    d = ImageDraw.Draw(img)
+    d.rectangle(sl, fill=(70, 38, 28))
+    for k, xx in enumerate(range(x0 + 10, x1 - 10, 30)):
+        shade = 98 - (k % 3) * 6
+        d.rectangle([xx, y0 + 10, xx + 26, y1], fill=(shade, shade // 2 + 4, shade // 3 + 4))
+    d.rectangle([x0 + 108, y0 + 150, x0 + 120, y0 + 162], fill=(226, 224, 216))
+
+
+def tex_amarsi() -> Image.Image:
+    """the AMARSI shop's oval sign (IMG_4108, 4099): a dark grey oval board, a light rim, the name in capitals"""
+    w, h = 256, 128
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.ellipse([2, 2, w - 3, h - 3], fill=(196, 196, 190, 255))
+    d.ellipse([10, 10, w - 11, h - 11], fill=(52, 54, 56, 255))
+    f = vx._sans(44)
+    tw = d.textlength("AMARSI", font=f)
+    d.text(((w - tw) / 2, h / 2 - 26), "AMARSI", font=f, fill=(222, 222, 214, 255))
+    return img
+
+
 def tex_bars() -> Image.Image:
     """the balconies' railing (IMG_4277): white plain bars every 10 cm between a handrail and a foot bar, alpha
     mask, 0.5 m along x 1.0 m up (256 x 512) as the Via XX Settembre railings"""
@@ -205,6 +238,7 @@ def materials() -> dict:
     m = vx._m
     atlas = vx.tex_atlas()
     draw_new_slots(atlas)
+    draw_square_slots(atlas)
     return {
         # the upper floors' faded salmon plaster, peeled in patches (IMG_4273, 4274)
         "w_rosa": m("w_rosa", None, 0.92, tex=vx.tex_plaster(COL["rosa"], 211, amount=0.022, blotch=0.04,
@@ -220,6 +254,8 @@ def materials() -> dict:
         "roof": m("roof", None, 0.9, tex=vx.tex_plaster(COL["tetto"], 214, amount=0.05, blotch=0.06), double=True),
         "stone": m("stone", (214, 208, 194), 0.8),
         "dark": m("dark", (40, 40, 42), 0.5, 0.5),
+        "sign": m("sign", None, 0.6, tex=tex_amarsi(), double=True, mask=True),
+        "ac": m("ac", (222, 222, 216), 0.6),
     }
 
 
@@ -235,6 +271,9 @@ class Front(vx.Front):
     def layout(self):
         super().layout()
         sp = self.sp
+        # French windows that open onto a slab drawn by the house itself (the square's cantilever): no balcony
+        skip = [sp["floors"][k] for k in sp.get("no_balcony", [])]
+        self.balconies = [bl for bl in self.balconies if bl[1] not in skip]
         s0, s1 = sp.get("street", (0.0, 0.0))
         for o in self.ops:
             level = "gf" if o.y1 <= sp["gf"] else next(k for k in range(len(sp["floors"]) - 1, -1, -1)
@@ -261,6 +300,40 @@ NORTH = S(gf=4.3, floors=[4.5, 7.5], eave=11.6, bays=[2.6, 6.4, 10.0, 13.4], upp
           gfo=[(1.2, 0.8, "win"), (6.4, 1.0, "door_brown"), (10.0, 1.0, "win")],
           slots=[(1.2, "gf", "win_grill"), (10.0, "gf", "win_grill")],
           gfw=[(0.0, 99.0, "grigio")], lesene=(False, False), cornice=0.12, plinth=False, street=STREET["north"])
+
+
+# the square, south: the eastern part (x from its west end, as seen from the square) and the western part, 1.2 m
+# back (x from the lane on the west)
+SOUTH_E = S(gf=4.3, floors=[4.5, 7.5], eave=11.0, bays=[1.6, 5.4], upper=["bb", "wb"], no_balcony=[0],
+            gfo=[(4.1, 1.4, "door_brown")],
+            slots=[(4.1, "gf", "door_brown_planks"), (1.6, 0, "fr_white"), (5.4, 0, "fr_white")],
+            gfw=[(0.0, 99.0, "crema")], lesene=(False, False), string=False, cornice=0.12, plinth=False,
+            street=(0.05, 0.0))
+SOUTH_W = S(gf=4.3, floors=[4.5, 7.5], eave=11.6, bays=[1.6, 4.5], upper=["ww", "ww"],
+            gfo=[(1.9, 1.4, "cafe"), (4.5, 0.9, "win")], slots=[(4.5, "gf", "win_brown")],
+            gfw=[(0.0, 99.0, "crema")], lesene=(False, False), string=False, cornice=0.12, plinth=False,
+            street=(0.26, 0.05))
+
+
+def square_extras(b: vx.B, a, c, L):
+    """on the square's eastern front (frame of the face a-c): the long slab over the ground floor, the deep slab at
+    the eave with the air-conditioning unit, and the AMARSI sign beside the door (IMG_4099, 4108)"""
+    M, _ = vx.front_matrix(a, c, 0.0)
+    w = vx.B()
+    w.box("t_bianco", -0.25, L, 4.3, 4.48, 0.0, 1.25)          # the cantilever over the ground floor
+    w.box("t_bianco", 3.2, L, 10.78, 10.96, 0.0, 0.9)          # the deep slab at the eave
+    w.box("ac", 5.9, 6.75, 10.96, 11.5, 0.08, 0.38)            # the air-conditioning unit on it
+    w.quad("sign", 5.4, 6.4, 1.95, 2.45, 0.03, (0, 0, 1, 1))
+    b.place(w, M)
+
+
+def meter_boxes(b: vx.B, a, c):
+    """the white electricity meter boxes at the foot of the Via Portcile front's south end (IMG_4099)"""
+    M, _ = vx.front_matrix(a, c, 0.0)
+    w = vx.B()
+    w.box("t_bianco", 0.25, 0.75, 0.3, 1.0, 0.0, 0.22)
+    w.box("t_bianco", 0.25, 0.75, 1.05, 1.6, 0.0, 0.22)
+    b.place(w, M)
 
 
 def sloped_wall(b: vx.B, a, c, y_foot, mat):
@@ -337,6 +410,12 @@ SOURCES = [
              "shutters, the balconies with white bars and the grilled window by the corner. The western part of the "
              "Via Garibaldi front is hidden by bins and cars: its windows follow the same rhythm; the west and "
              "south walls are not in the photos (plain plaster)"},
+    {"photo": "survey:photos by the repository owner from the square south of the house, December 2026 (IMG_4099, "
+              "4108, 4109, sent in the chat; not added to reference/ because people sit at the cafe tables in them)",
+     "note": "the square side: the AMARSI door and its oval sign, the cantilevered slab over the ground floor and the "
+             "white French windows on it, the second-floor balcony, the deep slab at the eave with the air "
+             "conditioner, the meter boxes at the corner, the cafe's glazed door and the window with a brown shutter "
+             "in the western part, set back"},
     {"photo": "lidar:Regione Sardegna, LiDAR 2008 DSM/DTM 1 m",
      "note": "the ridge (about 13 m, east-west, 5 m from the Via Garibaldi front) and the eaves (11-11.6 m)"},
     {"photo": "ortho:Regione Sardegna, volo costa 2022", "note": "the light roof"},
@@ -349,18 +428,23 @@ def build(out: Path = OUT):
     b = vx.B()
     fp = Polygon([to_model(*p) for p in RING]).buffer(0)
     ring = [to_model(*p) for p in RING]
-    fronts = {("east"): ((3315.63, -667.07), (3317.68, -681.59), EAST),
-              ("north"): ((3317.68, -681.59), (3302.46, -681.85), NORTH)}
+    fronts = {"east": ((3315.63, -667.07), (3317.68, -681.59), EAST),
+              "north": ((3317.68, -681.59), (3302.46, -681.85), NORTH),
+              "south_e": ((3307.96, -668.19), (3315.63, -667.07), SOUTH_E),
+              "south_w": ((3302.0, -670.34), (3308.08, -669.38), SOUTH_W)}
     done = []
     for name, (A, C, sp) in fronts.items():
         a, c = vx.outward(to_model(*A), to_model(*C), fp)
         M, L = vx.front_matrix(a, c, 0.0)
-        fr = Front(L, sp, "w_rosa", "t_bianco", 7 if name == "east" else 8)
+        fr = Front(L, sp, "w_rosa", "t_bianco", 7 + list(fronts).index(name))
         b.place(fr.build(), M)
         done.append(LineString([a, c]))
         gable(b, a, c, sp["eave"], "w_rosa")
         if name == "east":
             attic_window(b, a, c, 7.0, 11.55)
+            meter_boxes(b, a, c)
+        if name == "south_e":
+            square_extras(b, a, c, L)
     for p, q in zip(ring, ring[1:] + ring[:1]):
         mid = Point((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)
         if any(d.distance(mid) < 0.25 for d in done):
