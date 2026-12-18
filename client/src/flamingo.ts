@@ -48,7 +48,7 @@ export const SHOT_SCARE_PASS = 14;
 export const RETURN_GAME_HOURS = 1;
 
 /** how far a feeding flock is drawn (m): the birds are 1.4 m tall, a few pixels beyond */
-export const FLOCK_VIEW = 320;
+export const FLOCK_VIEW = 200;
 
 export function fleeRadius(driving: boolean, speed: number): number {
   return driving || Math.abs(speed) > 7 ? FLEE_DRIVING : FLEE_ON_FOOT;

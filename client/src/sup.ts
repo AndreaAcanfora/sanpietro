@@ -333,6 +333,9 @@ const COLOURS: [number, number][] = [
 
 const freshRider = (): RiderAnim => ({ pose: 'stand', phase: 1, side: 1 });
 
+/** how far an idle board is drawn (m) */
+const SUP_VIEW = 180;
+
 export class SupGuidi {
   /** the board the local player is on, and their slot on it */
   active: Board | null = null;
@@ -778,6 +781,12 @@ export class SupGuidi {
     if (!this.d.touch) this.info.style.display = this.active ? 'block' : 'none';
     this.keysHint.update(dt);
     this.poseBlend = Math.min(1, this.poseBlend + dt / 0.45);
+    // a board of a dozen parts beyond SUP_VIEW is a stroke of colour: not drawn unless someone is on it
+    const pp = this.d.player.pos;
+    for (const b of this.boards) {
+      b.group.visible = b === this.active || this.crew(b) > 0
+        || Math.hypot(b.group.position.x - pp.x, b.group.position.z - pp.z) < SUP_VIEW;
+    }
 
     // idle boards settle on the detailed terrain once its tile has streamed in
     this.refreshT -= dt;
