@@ -72,23 +72,27 @@ function compressedModels(): Plugin {
 
 // Loading posters 5-8 and the Cittadino character are committed base64-encoded (public/loading/*.jpg.b64,
 // public/characters/cittadino*.b64, like the boats and the editor atlas) because the contributor tooling pushes
-// text; the game only ever asks for .jpg/.glb, so decode them into dist at build time (before the fingerprints
-// below, which hash the published files, and before the characters' KTX2 pass) and serve them decoded in dev,
-// where public/ would otherwise hand out the .b64 text.
+// text (the desktop model in three .b64.1/.2/.3 parts, each under its size limit); the game only ever asks for
+// .jpg/.glb, so decode them into dist at build time (before the fingerprints below, which hash the published
+// files, and before the characters' KTX2 pass) and serve them decoded in dev, where public/ would otherwise
+// hand out the .b64 text.
 let postersDecoded: Promise<void> = Promise.resolve();
 function loadingPosters(): Plugin {
   let outDir = ''; let configRoot = '';
   const decode = (b64: string) => Buffer.from(b64.replace(/\s+/g, ''), 'base64');
+  // one file's base64, in one piece or in numbered parts (.b64.1, .b64.2, ...)
+  const encoded = (path: string) => existsSync(path) ? readFileSync(path, 'utf8')
+    : [1, 2, 3, 4].filter((k) => existsSync(`${path}.${k}`)).map((k) => readFileSync(`${path}.${k}`, 'utf8')).join('');
   return {
     name: 'loading-posters',
     configResolved(config) { outDir = resolve(config.root, config.build.outDir); configRoot = config.root; },
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         const m = req.url?.match(/\/(loading\/sanpietro-\d+\.jpg|characters\/cittadino(?:_hd)?\.(?:glb|jpg))(?:\?.*)?$/);
-        const b64 = m ? resolve(configRoot, 'public', `${m[1]}.b64`) : '';
-        if (!m || !existsSync(b64)) return next();
+        const b64 = m ? encoded(resolve(configRoot, 'public', `${m[1]}.b64`)) : '';
+        if (!m || !b64) return next();
         res.setHeader('Content-Type', m[1].endsWith('.glb') ? 'model/gltf-binary' : 'image/jpeg');
-        res.end(decode(readFileSync(b64, 'utf8')));
+        res.end(decode(b64));
       });
     },
     closeBundle() {
@@ -96,9 +100,10 @@ function loadingPosters(): Plugin {
         for (const sub of ['loading', 'characters']) {
           const dir = resolve(outDir, sub);
           if (!existsSync(dir)) continue;
-          for (const f of readdirSync(dir).filter((f) => f.endsWith('.b64'))) {
-            writeFileSync(resolve(dir, f.slice(0, -4)), decode(readFileSync(resolve(dir, f), 'utf8')));
-            rmSync(resolve(dir, f));
+          const bases = new Set(readdirSync(dir).map((f) => f.match(/^(.*\.b64)(?:\.\d+)?$/)?.[1]).filter(Boolean) as string[]);
+          for (const f of bases) {
+            writeFileSync(resolve(dir, f.slice(0, -4)), decode(encoded(resolve(dir, f))));
+            for (const part of readdirSync(dir).filter((x) => x === f || x.startsWith(`${f}.`))) rmSync(resolve(dir, part));
           }
         }
       })();

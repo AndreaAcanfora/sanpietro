@@ -7,8 +7,10 @@ import { existsSync, readFileSync } from 'fs';
  */
 export function loadGlb(url: URL): THREE.Object3D {
   // Cittadino is committed base64-encoded (vite.config.ts decodes it for the game)
+  const parts = [1, 2, 3, 4].filter((k) => existsSync(new URL(`${url.pathname}.b64.${k}`, url)))
+    .map((k) => readFileSync(new URL(`${url.pathname}.b64.${k}`, url), 'utf8')).join('');
   const b = existsSync(url) ? readFileSync(url)
-    : Buffer.from(readFileSync(new URL(`${url.pathname}.b64`, url), 'utf8').replace(/\s+/g, ''), 'base64');
+    : Buffer.from(parts || readFileSync(new URL(`${url.pathname}.b64`, url), 'utf8'), 'base64');
   const jl = b.readUInt32LE(12);
   const j = JSON.parse(b.subarray(20, 20 + jl).toString());
   const binOff = 20 + jl + 8, bin = b.subarray(binOff, binOff + b.readUInt32LE(20 + jl));
