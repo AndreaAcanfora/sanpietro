@@ -178,7 +178,11 @@ export class Navigator {
   driveControls(manual: AutoControls, dt: number): AutoControls | null {
     if (this.autopilotBlocked || !this.autopilot.active || !this.route) return null;
     const ctx = this.d.context();
-    if (ctx.seat !== 'driver') { this.autopilot.disengage(); return null; }
+    // engaged on foot ("Cammina per me"), it must never start driving the vehicle the player
+    // just boarded (#374): only an autopilot engaged at the wheel drives, anything else ends here
+    if (ctx.seat !== 'driver' || this.engagedSeat !== 'driver') {
+      this.autopilot.disengage(); this.engagedSeat = null; this.d.walk(null); return null;
+    }
     this.engageGrace = Math.max(0, this.engageGrace - dt);
     const touched = manual.handbrake || manual.brake > 0.18 || manual.accel > 0.18 || Math.abs(manual.steer) > 0.24;
     const isManual = touched && (this.engageGrace === 0 || manual.handbrake || manual.brake > 0.4);
