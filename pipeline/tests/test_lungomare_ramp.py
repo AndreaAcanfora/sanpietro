@@ -37,9 +37,10 @@ def test_ramp_shorter_after_whole_piece_shifted_again():
 
 def test_walls_and_railings_follow_both_edges():
     props = HERO["props"]
-    # one segment added at the very end (the square kerb run), so every
-    # existing prop keeps its index: the shared map keys them by index
-    assert len(props) == 165
+    # segments added at the very end (the square kerb run, then the four step/quay
+    # faces of the ground fix), so every existing prop keeps its index: the shared
+    # map keys them by index
+    assert len(props) == 169
     assert sum(p.get("asset") == "railing_segment" for p in props) == 94
     # north side, as approved
     first, last = props[19], props[40]
