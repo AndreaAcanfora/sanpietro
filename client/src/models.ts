@@ -203,6 +203,26 @@ export function modelShapes(m: PlacedModel): { segments: Segment[]; raises: Rais
  * or looks up by name goes here (the interiors never are merged). */
 export const KEEP_PARTS = new Set<string>([]);
 
+/** the parts of an interior the game finds by name (interior.ts), left unmerged */
+export const INTERIOR_PARTS = [/^D0[23]_/, /^C03_(volano|pedivella|pedale)/];
+
+/** an interior merged per kind of surface, but for its named parts (shown or hidden as it is, so it merges even
+ * while hidden) */
+export function mergeInterior(scene: THREE.Object3D): number {
+  const shown = scene.visible;
+  scene.visible = true;
+  const n = mergeByMaterial(scene, { keep: namedParts(scene, INTERIOR_PARTS), dedupe: true });
+  scene.visible = shown;
+  return n;
+}
+
+/** the objects under root whose names match one of the patterns (each with its subtree) */
+export function namedParts(root: THREE.Object3D, patterns: RegExp[]): THREE.Object3D[] {
+  const found: THREE.Object3D[] = [];
+  root.traverse((o) => { if (patterns.some((p) => p.test(o.name))) found.push(o); });
+  return found;
+}
+
 /** Furniture a generator built as one named node (`edit__<asset>__<key>`, houses.py Builder.editable):
  * the player can move or delete it in the object editor, so it is taken out of the model before the
  * rest is merged per material and handed to the editor with its world pose baked in. The building,
@@ -325,6 +345,9 @@ export class Models {
         // a draw call per material instead of one per part (merge.ts); not the interiors, whose parts the game moves
         // and finds by name (interior.ts), nor the models listed in KEEP_PARTS
         if (!m.interior && !KEEP_PARTS.has(m.slug)) mergeByMaterial(g.scene);
+        // an interior too, all but the parts the game moves or hides by name (interior.ts: the bench's barbell,
+        // the bike's flywheel, cranks and pedals): Danilo's room was 2,230 parts, 2,230 draw calls while inside
+        else if (m.interior) mergeInterior(g.scene);
         entry.lights = modelLights(m);
         this.lights.push(...entry.lights);
         entry.obj = g.scene;
