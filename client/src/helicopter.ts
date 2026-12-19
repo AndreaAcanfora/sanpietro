@@ -476,7 +476,7 @@ export class Helicopter {
   private boardT = 0; private boardFrom = new THREE.Vector3();
   private keys = new Set<string>();
   private touchFlags = { up: false, down: false };
-  private prompt: HTMLDivElement;
+  private prompt: HTMLButtonElement;
   private hud: HTMLDivElement;
   private camPos = new THREE.Vector3();
   private shareT = 0; private remote?: HeliShared;
@@ -501,8 +501,11 @@ export class Helicopter {
       this.tourRotor = tour.rotor;
       this.syncModel(0);
     }).catch((e) => console.warn('tour helicopter', e));
-    this.prompt = document.createElement('div');
-    this.prompt.style.cssText = 'position:fixed;left:50%;bottom:18%;transform:translateX(-50%);background:rgba(10,14,20,.78);color:#fff;padding:10px 16px;border-radius:999px;font:600 15px system-ui;z-index:40;display:none;pointer-events:none';
+    // a real button, like the boat/SUP prompts: as a plain div the touch layer claimed the tap
+    // as camera ground and preventDefault killed the click, so on tablet/phone it never boarded
+    this.prompt = document.createElement('button');
+    this.prompt.id = 'heli-prompt'; this.prompt.type = 'button';
+    this.prompt.style.cssText = 'position:fixed;left:50%;bottom:18%;transform:translateX(-50%);background:rgba(10,14,20,.85);color:#fff;padding:14px 22px;min-height:52px;border:2px solid rgba(255,255,255,.55);border-radius:999px;font:600 16px system-ui;z-index:40;display:none;pointer-events:none;touch-action:none';
     document.body.appendChild(this.prompt);
     this.hud = document.createElement('div'); this.hud.id = 'heli-hud';
     this.hud.style.cssText = 'position:fixed;right:14px;top:50%;transform:translateY(-50%);display:none;flex-direction:column;gap:10px;z-index:41;align-items:center';
