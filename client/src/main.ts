@@ -7,7 +7,7 @@ import { useRenderer } from './gltf';
 import { releaseGeometry, setReleaseRenderer } from './release';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { buildingMaterial, Buildings } from './buildings';
-import { Boats, CARABINIERI_FENCE_OPENING, GIUNCO_WALL_TRIM, GUIDI_WALL_OPENING, PASSERELLA_FENCE_OPENING, Trees, Walls, setDeckCuts, setWallCuts, wallMaterial, type DetailsIndex } from './details';
+import { Boats, GIUNCO_WALL_TRIM, GUIDI_WALL_OPENING, PASSERELLA_FENCE_OPENING, Trees, Walls, setDeckCuts, setWallCuts, wallMaterial, type DetailsIndex } from './details';
 import { DayNight, loadLamps, NAPOLEONE_LAMP_EXCLUSIONS } from './daynight';
 import { Heroes } from './hero';
 import { Models, modelGroundCuts, modelHideBoxes, modelShapes } from './models';
@@ -429,7 +429,7 @@ async function main() {
   // the buildings without it (the published world still has the old textured building under the model)
   buildingStream.hideBoxes = community.models.flatMap(modelHideBoxes);
   heroes.hideBoxes = buildingStream.hideBoxes;   // and the hero facade-detail meshes over the same buildings
-  walls.hideBoxes = [...buildingStream.hideBoxes, GUIDI_WALL_OPENING, GIUNCO_WALL_TRIM, PASSERELLA_FENCE_OPENING, CARABINIERI_FENCE_OPENING];   // model-rebuilt walls, the Guidi junction, the Giunco trim, the passerella and the Carabinieri gate
+  walls.hideBoxes = [...buildingStream.hideBoxes, GUIDI_WALL_OPENING, GIUNCO_WALL_TRIM, PASSERELLA_FENCE_OPENING];   // model-rebuilt walls, the Guidi junction opening and the Giunco wall trim
   // a model that laid its own paving (Partenope's lungomare slab) cuts the hero ground paving under
   // it: that mesh follows the DTM and its asphalt poked through the flat slab in dark blotches.
   // The grass bank down to the cycle path cuts the old-town sanpietrini laid over its apron the
@@ -1309,6 +1309,7 @@ async function main() {
     onExplode: (id, at, inside) => carExploded(id, at, inside),
     onRespawnKey: () => { race.respawn(); },
     autopilot: (manual, dt) => nav?.driveControls(manual, dt) ?? null,
+    heldOnGrid: () => !!raceRef?.countdown,   // Paolino's countdown: rev all you like, the car leaves at VIA
     left: sync ? (c) => sync.leftCar(c) : undefined,
     // passengers (car/seats.ts): who drives what, and the server assigns the seats
     others: sync ? () => [...sync.players.values()] : undefined,

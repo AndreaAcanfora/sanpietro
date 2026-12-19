@@ -197,6 +197,8 @@ export class RaceMission {
   get nearPaolino() { return this.nearNpc; }
   /** a race is on (going to the start, countdown or racing): the pause menu shows its Gara tab */
   get active() { return this.phase === 'toStart' || this.phase === 'countdown' || this.phase === 'racing'; }
+  /** the 3, 2, 1 before VIA: main.ts holds the car on the grid (car/physics.ts heldOnGrid), alone or in a group */
+  get countdown() { return this.phase === 'countdown'; }
   /** what the pause menu's Gara tab says about the race on, or null when there is none */
   get raceInfo(): { name: string; phase: Phase; grouped: boolean } | null {
     return this.active ? { name: this.race.name, phase: this.phase, grouped: this.grouped } : null;
