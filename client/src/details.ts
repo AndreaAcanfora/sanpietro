@@ -349,6 +349,16 @@ export const PASSERELLA_FENCE_OPENING: HideRing = [
   [3497.0, -128.0], [3522.0, -147.0], [3527.0, -139.0], [3507.0, -121.0],
 ];
 
+/** The Carabinieri station fence (mission 2, owner photo 19 Dec 2026): the generated
+ * wire fence ran unbroken across the gate, so the officer had no way out and the
+ * package exchange never happened. Only the one ~3 m quad at the gate (z -1088.5 to
+ * -1085.5, centroids z -1087.5/-1086.5; the neighbouring quads' centroids fall
+ * outside) is opened, drawn and solid; the fence stands either side and the swung-
+ * open gate panel (mission2.ts makeGate) sits in the gap. */
+export const CARABINIERI_FENCE_OPENING: HideRing = [
+  [3316.8, -1088.7], [3319.2, -1088.7], [3319.2, -1085.3], [3316.8, -1085.3],
+];
+
 export class Walls {
   readonly group = new THREE.Group();
   private loaded = new Map<string, THREE.Object3D | 'loading'>();

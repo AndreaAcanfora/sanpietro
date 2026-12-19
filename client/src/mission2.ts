@@ -25,9 +25,10 @@ export const M2 = {
   sea: { x: 3798, z: -828, name: 'la diga, vicino all’eliporto' },
   seaDrop: { x: 3819, z: -814 },
   bar: { x: 3426, z: -699, name: 'il Bar Napoleone' },
-  /** the fence line west of the station (probed: colliders stop at x≈3317.7 here) and its gate */
-  gate: { x: 3317.7, z: -1087.4 },
-  officerInside: { x: 3323, z: -1087.4 },
+  /** the fence line west of the station and its gate: the generated fence quad at
+   *  x≈3318, z -1088.5..-1085.5 is opened in details.ts (CARABINIERI_FENCE_OPENING) */
+  gate: { x: 3318.0, z: -1087.0 },
+  officerInside: { x: 3323, z: -1087.0 },
 } as const;
 export const M2_LATER_MS = 10 * 60_000;
 
@@ -474,6 +475,7 @@ export class Mission2 {
       npcSitting: !!this.npc?.brain.sitting, npcBarPhase: this.npc?.brain.barPhase ?? null, granted: this.granted,
       npcDist: this.npc ? Math.round(Math.hypot(this.npc.brain.x - this.d.player().x, this.npc.brain.z - this.d.player().z)) : null,
       officerPos: this.officer ? { x: this.officer.brain.x, z: this.officer.brain.z } : null,
+      officerCarrying: this.officerCarrying, officerWalk: this.officerWalk.map((w) => ({ x: w.x, z: w.z })), gateOpened: this.gateOpened,
       playerSeatedAtBar: this.playerSeatedAtBar, rideSeat: this.npc?.brain.rideSeat ?? null };
   }
   /** admin replay, like the flight mission */
@@ -555,6 +557,7 @@ export class Mission2 {
     this.cupA.visible = this.cupB.visible = false;
     if (this.cafeSet) this.cafeSet.visible = false;
     this.carrying = 'none'; this.mounted = false; this.seq = []; this.throwAnim = null;
+    this.officerWalk = []; this.officerCarrying = 'none';
     if (this.npc) { this.npc.brain.scooterPassenger = false; this.npc.brain.rideSeat = null; }
   }
   /** deferred/cancelled: she stays where she is and resumes her routine (#313) */
@@ -603,7 +606,10 @@ export class Mission2 {
     const v = this.voice();
     this.ensureOfficer();
     const p = this.d.player();
-    const front = { x: p.x - 1.7, z: p.z };   // he comes out to the player, west of the gate
+    // he comes out through the gate to the player, always west of the fence and
+    // near the gate, wherever exactly the player stopped
+    const front = { x: Math.min(p.x - 1.7, M2.gate.x - 2.4),
+      z: Math.max(M2.gate.z - 3, Math.min(M2.gate.z + 3, p.z)) };
     this.officerSay('Un momento, vengo io.');
     this.officerWalk = [
       { x: M2.gate.x, z: M2.gate.z },
@@ -611,8 +617,10 @@ export class Mission2 {
         this.officerSay('Buongiorno. Cosa avete lì?');
         this.after(2.5, () => this.say('Un pacco trovato sotto una panchina a Piazza Pegli. Sigillato, non l’abbiamo aperto. Pensavamo… ai soldi del porto.'));
         this.after(6, () => {
-          this.officerSay('Datelo a me. Aspettate qui.');
+          this.officerSay('Datelo a me.');
+          this.after(1.4, () => {
           this.carrying = 'none'; this.officerCarrying = 'evidence';   // he takes it, visibly
+          this.officerSay('Aspetta un attimo.');
           this.officerWalk = [
             { x: M2.gate.x, z: M2.gate.z },
             { x: M2.officerInside.x, z: M2.officerInside.z, then: () => {
@@ -620,9 +628,11 @@ export class Mission2 {
               this.after(4, () => {
                 this.officerCarrying = 'copy'; this.pkgCopy.visible = true;   // back with the other one
                 const p2 = this.d.player();
+                const front2 = { x: Math.min(p2.x - 1.7, M2.gate.x - 2.4),
+                  z: Math.max(M2.gate.z - 3, Math.min(M2.gate.z + 3, p2.z)) };
                 this.officerWalk = [
                   { x: M2.gate.x, z: M2.gate.z },
-                  { x: p2.x - 1.7, z: p2.z, then: () => {
+                  { x: front2.x, z: front2.z, then: () => {
                     this.officerSay('Questo non è quello che stavamo aspettando.');
                     this.after(2.5, () => {
                       this.officerCarrying = 'none'; this.carrying = 'copy';   // handed over
@@ -637,6 +647,7 @@ export class Mission2 {
               });
             } },
           ];
+          });
         });
       } },
     ];
@@ -804,7 +815,10 @@ export class Mission2 {
     const p = this.d.player();
     this.stageT += dt;
     for (const s of this.seq.filter((x) => this.stageT >= x.at)) { this.seq.splice(this.seq.indexOf(s), 1); s.fn(); }
-    if (this.officer?.root.visible) {
+    // step him whether drawn or not: MuseNpc.update hides the root beyond 220 m,
+    // and gating on root.visible froze him forever once hidden on the way here —
+    // he said "Un momento, vengo io" and never came (Andrea, 19 Dec 2026)
+    if (this.officer) {
       const b = this.officer.brain, target = this.officerWalk[0];
       if (target) {
         const dx = target.x - b.x, dz = target.z - b.z, d = Math.hypot(dx, dz);
