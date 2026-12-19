@@ -12,7 +12,7 @@ lists them in `client/src/characters.ts`.
 | manager | `manager.glb` / `manager_hd.glb` | "Business Woman", https://grab3d.com/models/characters/business-woman/ |
 | escursionista | `escursionista.glb` / `escursionista_hd.glb` | "Hiker", https://grab3d.com/models/characters/hiker/ |
 | meccanica | `meccanica.glb` / `meccanica_hd.glb` | "Female Mechanic", https://grab3d.com/models/characters/female-mechanic/ |
-| cittadino | `cittadino.glb` / `cittadino_hd.glb` | model supplied by Andrea Acanfora (2026-12-18), unrigged; rigged here on the shared 24-bone skeleton with the walk/run clips retargeted from ragazzo, so `anims.ts` makes its idle/jump/swim/sit clips like the others. |
+| cittadino | `cittadino.glb` / `cittadino_hd.glb` | model supplied by Andrea Acanfora (2026-12-19, branch `animation-idle-12`, `Animation_Idle_12_withSkin.glb`), already rigged on the shared 24-bone skeleton; wrists rotated 90 degrees so the palms face the thighs, walk/run retargeted from ragazzo, so `anims.ts` makes its idle/jump/swim/sit clips like the others. |
 
 Processing with `scripts/optimize_glb.py`:
 - phones: `<id>.glb`, default options (300k → ~36k triangles, 1024 px textures)
