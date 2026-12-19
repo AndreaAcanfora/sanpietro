@@ -26,13 +26,39 @@ def test_ramp_shorter_after_whole_piece_shifted_again():
     # the column square shifted whole another 2 m north, same size
     sq = HERO["planes"][1]["ring"]
     assert sq[0] == ring[0] and sq[2] == [3449.68, -651.95] and sq[3] == [3440.65, -655.99]
-    # the whole ferry apron shifted another 2 m north at its original width, its
-    # north edge on the square's south side, the strip south of it 2 m wider again
+    # the ferry apron rotated in line with the ferry (owner 2026-12-18, top-down
+    # photo): axis along the pier face (55, 12.2), centreline on the ship's own,
+    # same length and width, then ship and apron 3.5 m closer to the lateral pier
+    # (hull ~0.5 m off its north face, owner 2026-12-18)
     apron = HERO["planes"][2]["ring"]
-    assert apron == [[3440.65, -655.99], [3461.32, -646.74], [3458.06, -639.44], [3437.38, -648.69]]
+    assert apron == [[3439.09, -652.71], [3461.2, -647.8], [3459.47, -639.99], [3437.35, -644.89]]
     assert abs(math.dist(apron[0], apron[3]) - 8.0) < 0.05
+    axis = (apron[1][0] - apron[0][0], apron[1][1] - apron[0][1])
+    assert abs(math.degrees(math.atan2(axis[1], axis[0])) - math.degrees(math.atan2(12.2, 55))) < 0.1
+    # the bow ramp tip lands on the plate, its north edge in line with the
+    # platform's north edge after the owner's 0.12 m south shift (2026-12-18):
+    # tip 0.20 m north of the apron centreline, ramp half width 3.8, apron 4.0
+    a, b = HERO["planes"][2]["a"], HERO["planes"][2]["b"]
+    ux, uz = (b[0] - a[0]), (b[1] - a[1])
+    ln = math.hypot(ux, uz); ux, uz = ux / ln, uz / ln
+    tip = (3458.38, -644.54)
+    assert abs(abs((tip[0] - a[0]) * -uz + (tip[1] - a[1]) * ux) - 0.2) < 0.05
+    # the iron plate itself (owner 2026-12-18: "Non si vede la pedana di
+    # ferro"): steel_plate surfaces covering the apron's last 8.5 m, flat at
+    # the plate height, so the bow ramp rests on visible iron, not on asphalt
+    steel = [s for s in HERO["surfaces"] if s["material"] == "steel_plate"]
+    assert len(steel) == 3
+    assert all(s["color"] == "#7a4a30" and s["layer"] == 63 for s in steel)
+    deck = [s for s in steel if s.get("deck")]
+    assert len(deck) == 2 and all(s["deck_y"] == 1.59 for s in deck)
+    plate = max(deck, key=lambda s: abs(
+        (s["polygon"][1][0] - s["polygon"][0][0]) * (s["polygon"][3][1] - s["polygon"][0][1])
+        - (s["polygon"][3][0] - s["polygon"][0][0]) * (s["polygon"][1][1] - s["polygon"][0][1])))
+    assert plate["polygon"] == [[3451.17, -641.83], [3459.47, -639.99],
+                                 [3461.2, -647.8], [3452.9, -649.64]]
     strip = HERO["planes"][3]["ring"]
     assert strip[3] == apron[2] and strip[4] == apron[3] and strip[0] == [3433.24, -638.59]
+    assert "apron_point" in (ROOT / "pipeline" / "heroes" / "src" / "streets.py").read_text()
 
 
 def test_walls_and_railings_follow_both_edges():
@@ -76,7 +102,8 @@ def test_walls_and_railings_follow_both_edges():
     for a, b in zip(starts, starts[1:]):
         assert math.dist(a, b) < 2.45, (a, b)
     assert math.dist(starts[-1], (3442.07, -658.44)) < 0.1
-    # apron furniture follows it north again: barrier, yellow barriers, plate wall
-    assert math.dist((props[160]["x"], props[160]["z"]), (3452.72, -650.05)) < 0.1
-    assert math.dist((props[161]["x"], props[161]["z"]), (3443.91, -651.89)) < 0.1
-    assert math.dist(props[163]["pts"][0][:2], (3459.46, -647.85)) < 0.1
+    # apron furniture rotated with the apron: barrier, yellow barriers, plate wall
+    assert math.dist((props[160]["x"], props[160]["z"]), (3452.12, -649.35)) < 0.1
+    assert math.dist((props[161]["x"], props[161]["z"]), (3443.10, -649.35)) < 0.1
+    assert math.dist(props[163]["pts"][0][:2], (3461.2, -647.8)) < 0.1
+    assert math.dist(props[163]["pts"][-1][:2], (3459.47, -639.99)) < 0.1

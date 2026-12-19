@@ -91,10 +91,35 @@ def lungomare_area(width=32.0):
 # del traghetto) shifted to the left/north with the square and the statue, twice by 2 m
 # (owner 2026-12-18): both edges 3.66 of station north of the original -648.8 / -641.5, same width.
 APRON_Z = (-652.46, -645.16)
-APRON_TOP_V = 5.5           # end of the slope; the steel plate from here to the water
+APRON_TOP_V = 5.5           # end of the slope in the old promenade frame (kept for reference)
+# Owner 2026-12-18 (top-down photo, the ferry's berth circled): rotate the whole boarding
+# ramp so it is in line with the ferry. The apron used to run along the promenade normal
+# (24.1 deg south of east); the ship lies along the pier face (55, 12.2), 12.5 deg south of
+# east, so the apron turns 11.6 deg towards the pier. It pivots on its road-side centre,
+# which already sits on the ship's centreline extended, so the centreline becomes the
+# ship's own: the bow ramp tip lands centred on the plate. Same length and width; the
+# wedge north of the plate becomes quay paving again and the road strip south of the
+# apron narrows towards the pier corner. Owner 2026-12-18, later: berth her closer to
+# the lateral pier ("piu vicino al bordo") -- ship and apron together 3.5 m south across
+# the axis, so the hull lies ~0.5 m off the pier's north face (fenders, as at the south
+# berth) instead of ~4 m off it; tip now (3458.38, -644.54), still centred on the plate.
+# Owner 2026-12-18, on the close screenshots: shift the platform a little so it is
+# aligned -- 0.12 m south across the axis, which puts its north edge exactly in
+# line with the bow ramp's north edge (the ramp is 7.6 m wide, the apron 8.0 m).
+APRON_W = (3438.22, -648.80)          # road-side centre, 0.12 m south of the ship centreline
+APRON_U = (0.97627, 0.21655)          # unit axis towards the water: the pier face direction
+APRON_LEN = 22.65                     # road edge to plate east edge, as before
+APRON_HALF = 4.0                      # half width (8.0 m), as before
+APRON_TOP_S = 14.15                   # end of the slope along the axis; steel plate from here
 
 
-def ferry_apron(v_far=14.0):
+def apron_point(s, o):
+    """point s m along the rotated apron axis from its road-side centre, o m to the south"""
+    return (APRON_W[0] + APRON_U[0] * s - APRON_U[1] * o,
+            APRON_W[1] + APRON_U[1] * s + APRON_U[0] * o)
+
+
+def ferry_apron():
     from shapely.geometry import Polygon
-    k = -KERB_OFF - 0.05
-    return Polygon([lm_point(APRON_Z[0], k), lm_point(APRON_Z[0], v_far), lm_point(APRON_Z[1], v_far), lm_point(APRON_Z[1], k)])
+    return Polygon([apron_point(0, -APRON_HALF), apron_point(APRON_LEN, -APRON_HALF),
+                    apron_point(APRON_LEN, APRON_HALF), apron_point(0, APRON_HALF)])

@@ -221,12 +221,16 @@ diffuseColor.a = 1.0;
     if (fract(p.x / 1.0) > 0.5) discard;
     tone = 0.95 + 0.05 * pn(p * 6.0);
   } else if (k > 0.325) {    // steel plate of the ferry ramp: the owner's photo IMG_4224, rusty steel with scratches and
-    // worn grey steel where the wheels run (2.4 x 1.2 m tiles, blended by a slow noise), welded seams every 2.4 m
+    // worn grey steel where the wheels run (2.4 x 1.2 m tiles, blended by a slow noise), welded seams every 2.4 m.
+    // Rust stays dominant and dark (owner 2026-12-18, twice: "Non si vede la lastra di ferro"): the grey worn
+    // steel only lightens patches, never takes over, and a warm tint keeps the plate clearly apart from the
+    // pale porphyry square and the asphalt around it, in sun glare as well as in shade
     vec3 rust = texture2D(uLamieraR, p / vec2(2.4, 1.2)).rgb;
     vec3 grey = texture2D(uLamieraG, (p + vec2(0.7, 0.3)) / vec2(2.4, 1.2)).rgb;
-    diffuseColor.rgb = mix(rust, grey, smoothstep(0.42, 0.68, pn(p * 0.3)));
+    diffuseColor.rgb = mix(rust, grey, 0.45 * smoothstep(0.55, 0.85, pn(p * 0.3))) * vec3(1.1, 0.65, 0.45);
+    gPhoto = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)) / 0.16;
     vec2 sq = abs(fract(p / vec2(2.4, 1.2) + 0.5) - 0.5) * vec2(2.4, 1.2);
-    if (sq.x < 0.012) diffuseColor.rgb *= 0.55;
+    if (min(sq.x, sq.y) < 0.018) diffuseColor.rgb *= 0.45;
   } else if (k > 0.28) {     // grass
     tone = 0.75 + 0.35 * pn(p * 2.5) + 0.2 * ph(floor(p * 40.0)) * fine;
   } else if (k > 0.13) {     // terrazzo slabs 40 x 40: the owner's photo IMG_4125 (3 x 3 slabs = 1.2 m), tinted by the
