@@ -74,10 +74,22 @@ def test_walls_and_railings_follow_both_edges():
     assert not any(p.get("kind") == "wall" and p.get("style") == "porphyry"
                    and p["pts"][0][0] < 3440 and -659 < p["pts"][0][1] < -644
                    for p in props)
-    patch = HERO["surfaces"][-1]
+    patch = HERO["surfaces"][-2]
     assert patch["material"] == "asphalt" and "rise" not in patch
-    assert HERO["planes"][-1]["ring"] == patch["polygon"]
-    assert HERO["planes"][-1]["ya"] == 0.76 and HERO["planes"][-1]["yb"] == 1.41
+    assert HERO["planes"][-2]["ring"] == patch["polygon"]
+    assert HERO["planes"][-2]["ya"] == 0.76 and HERO["planes"][-2]["yb"] == 1.41
+    # the wedge between the square's south side and the rotated apron's north
+    # edge (owner photo 2026-12-19, red outline): sloping asphalt, the
+    # continuation of the apron on its right, on the apron's own plane
+    wedge = HERO["surfaces"][-1]
+    assert wedge["material"] == "asphalt" and wedge["layer"] == 62
+    assert wedge["polygon"] == [[3440.65, -655.99], [3449.68, -651.95],
+                                 [3449.34, -650.43], [3439.09, -652.71]]
+    wplane = HERO["planes"][-1]
+    assert wplane["ring"] == wedge["polygon"]
+    apron_plane = HERO["planes"][2]
+    assert (wplane["a"], wplane["b"], wplane["ya"], wplane["yb"]) == \
+        (apron_plane["a"], apron_plane["b"], apron_plane["ya"], apron_plane["yb"])
     assert sum(p.get("asset") == "railing_segment" for p in props) == 94
     # north side, as approved
     first, last = props[19], props[40]

@@ -15,7 +15,7 @@ from shapely.ops import unary_union
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent.parent))
-from streets import (APRON_HALF, APRON_LEN, APRON_TOP_S, APRON_U, APRON_Z, KERB_OFF, PALMS, Z_NORTH, Z_SOUTH,  # noqa: E402
+from streets import (APRON_HALF, APRON_LEN, APRON_TOP_S, APRON_U, APRON_W, APRON_Z, KERB_OFF, PALMS, Z_NORTH, Z_SOUTH,  # noqa: E402
                      apron_point, ferry_apron, lm_frame, lm_line,
                      lm_point, lungomare_area)
 from common import ORIGIN, WORK  # noqa: E402
@@ -472,6 +472,26 @@ surfaces.append({"material": "asphalt", "color": "#77797a", "angle": A0 + 90.0, 
 PATCH_PLANE = {"ring": PATCH, "a": BERTH_A, "b": BERTH_B,
                "ya": BERTH_YA, "yb": BERTH_YB, "hard": True, "cut": True, "skirt": 4.0}
 
+# the wedge between the square's south side and the rotated apron's north edge
+# (owner photo 2026-12-19, red outline: "deve essere in salita e di asfalto, il
+# continuo di quello che c'e' sulla destra"): it was flat porphyry at the square's
+# floor with a step down to the asphalt, left behind when the apron rotated away
+# from the square. Now it is asphalt on the apron's own slope, extended west:
+# same plane anchors as APRON_PLANE, so it rises from the road at its west corner
+# to the square's floor at the plate side, flush with the apron along their
+# shared edge and meeting the square's south wall at its foot.
+_sq_sw = lm_point(STATUE_Z[1], -KERB_OFF - 0.05)
+_sq_se = lm_point(STATUE_Z[1], STATUE_V)
+_s_east = ((_sq_se[0] - APRON_W[0]) * APRON_U[0]
+           + (_sq_se[1] - APRON_W[1]) * APRON_U[1])   # square SE corner along the apron axis
+WEDGE = [[round(x, 2), round(z, 2)] for x, z in
+         (_sq_sw, _sq_se, apron_point(_s_east, -APRON_HALF), apron_point(0, -APRON_HALF))]
+surfaces.append({"material": "asphalt", "color": "#6f7173", "angle": A0 + 90.0, "layer": 62,
+                 "polygon": WEDGE})
+WEDGE_ASPHALT_PLANE = {"ring": WEDGE, "a": APRON_PLANE["a"], "b": APRON_PLANE["b"],
+                       "ya": APRON_PLANE["ya"], "yb": APRON_PLANE["yb"],
+                       "hard": True, "cut": True, "skirt": 4.0}
+
 for p in _extra_kerb_railing:   # appended last, see the square railing above
     p["dy"] = round(rise(p["x"], p["z"]), 3)
     props.append(p)
@@ -528,7 +548,7 @@ hero = {
     "trees": trees,
     "props": props,
     "surfaces": surfaces,
-    "planes": [PLANE, STATUE_PLANE, APRON_PLANE, PIER_PLANE, WEDGE_PLANE] + ROAD_PLANES + [PATCH_PLANE],     # tilted/flat planes the paving and the walker follow, terrain lowered under
+    "planes": [PLANE, STATUE_PLANE, APRON_PLANE, PIER_PLANE, WEDGE_PLANE] + ROAD_PLANES + [PATCH_PLANE, WEDGE_ASPHALT_PLANE],     # tilted/flat planes the paving and the walker follow, terrain lowered under
     "deck_cut_extra": [FRONTAGE],   # the berth frontage is land the area draws itself: no water slit by the plate
     "sources": [
         {"photo": "ortho:Regione Sardegna, volo costa 2022", "note": "palm planters, kerb, zebra crossings, quay edge, granite bands (8 px/m)"},
