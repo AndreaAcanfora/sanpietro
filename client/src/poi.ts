@@ -6,17 +6,19 @@
  * - the statue: the monument to Carlo Emanuele III in his square, pipeline/heroes/piazza_carlo_emanuele.json
  *   (prop monument_carlo_emanuele).
  */
-export type PoiIcon = 'monumento' | 'alberi' | 'statua';
+export type PoiIcon = 'monumento' | 'alberi' | 'statua' | 'zombie';
 export interface Poi { id: string; name: string; note: string; icon: PoiIcon; x: number; z: number }
 
 export const POIS: Poi[] = [
   { id: 'piazza-pegli', name: 'Piazza Pegli', note: 'il monumento con l’aquila', icon: 'monumento', x: 3241.5, z: -342.5 },
   { id: 'piazza-4-alberi', name: 'Piazza dei 4 alberi', note: 'Piazza della Repubblica', icon: 'alberi', x: 3314.6, z: -648.8 },
   { id: 'statua', name: 'Statua di Carlo Emanuele III', note: 'Piazza Carlo Emanuele III', icon: 'statua', x: 3404.3, z: -631.5 },
+  // Agente Sanna, who starts the zombie horde (zombies/zone.ts POLICE): the map shows where to go
+  { id: 'zombie', name: 'Agente Sanna', note: 'qui parte la missione zombie', icon: 'zombie', x: 3434, z: -640 },
 ];
 
 /** the colour of each icon's disc */
-export const POI_COLOR: Record<PoiIcon, string> = { monumento: '#d0703f', alberi: '#3d9a4f', statua: '#b8912a' };
+export const POI_COLOR: Record<PoiIcon, string> = { monumento: '#d0703f', alberi: '#3d9a4f', statua: '#b8912a', zombie: '#8f1d1d' };
 
 /**
  * A point of interest's icon: a coloured disc with a white glyph (an arch with its eagle, four trees, a figure on a
@@ -45,6 +47,16 @@ export function drawPoi(c: CanvasRenderingContext2D, icon: PoiIcon, x: number, y
       c.beginPath(); c.arc(dx, dy - 0.6, 2.4, 0, Math.PI * 2); c.fill();
       c.fillRect(dx - 0.5, dy + 1, 1, 1.8);
     }
+  } else if (icon === 'zombie') {
+    // a head with two hollow eyes and a mouth, one arm stretched forward
+    c.beginPath(); c.arc(-1, -2, 5.2, 0, Math.PI * 2); c.fill();
+    c.fillStyle = POI_COLOR.zombie;
+    c.beginPath(); c.arc(-2.9, -2.8, 1.1, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.arc(0.9, -2.8, 1.1, 0, Math.PI * 2); c.fill();
+    c.fillRect(-3, 0.2, 4, 1);
+    c.fillStyle = '#fff';
+    c.fillRect(3.6, -1.6, 5, 1.7);
+    c.fillRect(-4, 3.6, 6, 3);
   } else {
     // a standing figure with a raised arm on a pedestal
     c.beginPath(); c.arc(0, -6, 1.6, 0, Math.PI * 2); c.fill();

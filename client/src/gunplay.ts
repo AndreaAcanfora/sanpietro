@@ -467,10 +467,12 @@ export class Gunplay {
         const x = document.createElement('button'); x.id = id; x.className = 'tb'; x.textContent = label;
         x.addEventListener('touchstart', (e) => { e.preventDefault(); this.d.audio.resume(); on(); x.classList.add('down'); }, { passive: false });
         x.addEventListener('touchend', (e) => { e.preventDefault(); off?.(); x.classList.remove('down'); });
+        x.addEventListener('touchcancel', () => { off?.(); x.classList.remove('down'); });
         document.body.appendChild(x);
         return x;
       };
-      this.btns.fire = b('t-fire', '◎', () => this.trigger());
+      // held, the submachine gun and the Gatling keep firing (the burst in update), as the mouse button does
+      this.btns.fire = b('t-fire', '◎', () => { this.mouseHeld = true; this.trigger(); }, () => { this.mouseHeld = false; });
       const aim = this.btns.aim = b('t-aim', '🎯', () => { this.aimHeld = !this.aimHeld; aim.classList.toggle('active', this.aimHeld); });
       this.btns.reload = b('t-reload', '⟳', () => this.reload());
     }

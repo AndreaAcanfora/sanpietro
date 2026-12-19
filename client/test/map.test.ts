@@ -10,7 +10,7 @@ const near = (p: { x: number; z: number }, x: number, z: number, m = 1) => Math.
 
 describe('points of interest', () => {
   it('Piazza Pegli, the piazza of the 4 trees and the statue, where the project puts them', () => {
-    expect(POIS.map((p) => p.name)).toEqual(['Piazza Pegli', 'Piazza dei 4 alberi', 'Statua di Carlo Emanuele III']);
+    expect(POIS.map((p) => p.name)).toEqual(['Piazza Pegli', 'Piazza dei 4 alberi', 'Statua di Carlo Emanuele III', 'Agente Sanna']);
     const pegli = json('assets/models/monumento_pegli/model.json');
     expect(near(poi('piazza-pegli'), pegli.x, pegli.z)).toBe(true);
     const rep = json('pipeline/heroes/piazza_repubblica.json');
