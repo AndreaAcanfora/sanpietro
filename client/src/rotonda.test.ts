@@ -79,7 +79,7 @@ describe('roundabout at the harbour end of the channel', () => {
   });
 });
 
-import { PONTE, PONTE_APPROACH_FROM, PONTE_ASPHALT_LIFT, PONTE_AXIS, PONTE_DASH, PONTE_EDGE_OFFSET, PONTE_STRIPE_LIFT, PONTE_STRIPE_W, SLOPE, SLOPE_ROUTE, cancelloCentre, ponteColliders, ponteDecks, pontePlanes, ponteStripes, ponteY, slopeDecks, slopePlanes, slopePointAt } from './rotonda';
+import { PASSERELLA, PONTE, PONTE_APPROACH_FROM, PONTE_ASPHALT_LIFT, PONTE_AXIS, PONTE_DASH, PONTE_EDGE_OFFSET, PONTE_STRIPE_LIFT, PONTE_STRIPE_W, SLOPE, SLOPE_ROUTE, cancelloCentre, passerellaColliders, ponteColliders, ponteDecks, pontePlanes, ponteStripes, ponteY, slopeDecks, slopePavingCut, slopePlanes, slopePointAt } from './rotonda';
 import { CANAL_FRAMES, fenceGap } from './canale-saline';
 
 describe('bridge over the channel mouth and ramp to the cycle path', () => {
@@ -206,6 +206,53 @@ describe('bridge over the channel mouth and ramp to the cycle path', () => {
     };
     expect(at(53)).toBeNull();
     expect(at(40)).not.toBeNull();
+
+    // the south-west cube at the end of the span is gone, mesh and
+    // colliders: standing where it stood (deck edge at s=46, 1.4 m out)
+    // nothing pushes, and the passerella rails guard both sides of the
+    // 3 m wooden walkway while its centre stays walkable top to foot
+    const cubeTop = slopePointAt(46, 0);
+    const out: [number, number] = [
+      cubeTop.p[0] + (cubeTop.p[0] - PONTE_AXIS[23].p[0]) * 0.25,
+      cubeTop.p[1] + (cubeTop.p[1] - PONTE_AXIS[23].p[1]) * 0.25];
+    expect(colliders.push(out[0], out[1], cubeTop.y, 0.35)).toBeNull();
+    const rails = new Colliders();
+    rails.set('passerella', passerellaColliders());
+    for (const pt of SLOPE_ROUTE.map((r) => slopePointAt(47.5, r.v))) {
+      expect(rails.push(pt.p[0], pt.p[1], pt.y + PASSERELLA.lift, 0.35)).toBeNull();
+      for (const s of [PASSERELLA.s0, PASSERELLA.s1]) {
+        const edge = slopePointAt(s, Math.min(0.95, Math.max(0.05, pt.v)));
+        expect(rails.push(edge.p[0] + (pt.p[0] - edge.p[0]) * 0.05, edge.p[1] + (pt.p[1] - edge.p[1]) * 0.05, edge.y + PASSERELLA.lift, 0.35)).not.toBeNull();
+      }
+    }
+    const w0 = slopePointAt(PASSERELLA.s0, 0.5).p, w1 = slopePointAt(PASSERELLA.s1, 0.5).p;
+    expect(Math.hypot(w1[0] - w0[0], w1[1] - w0[1])).toBeGreaterThan(2.5);
+  });
+
+  it('paving cut takes the sanpietrini off the bank, never the road or the cycle path', () => {
+    // point-in-ring, the same test the paving shader runs (cuts.ts)
+    const ring = slopePavingCut();
+    const inside = (p: [number, number]) => {
+      let hit = false;
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const a = ring[i], b = ring[j];
+        if ((a[1] > p[1]) !== (b[1] > p[1]) &&
+            p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) hit = !hit;
+      }
+      return hit;
+    };
+    // the whole bank, both sides of the passerella, is cut (grass shows)
+    for (let s = SLOPE.s0 + 1; s < SLOPE.s1; s += 2)
+      for (const v of [0.15, 0.5, 0.85])
+        expect(inside(slopePointAt(s, v).p)).toBe(true);
+    // the carriageway, the sidewalk and the cycle path are not: axis and
+    // lane centres the whole bridge, and a point past the foot of the bank
+    for (const sm of PONTE_AXIS)
+      for (const o of [-4.5, -1.75, 0, 1.75, 4.5])
+        expect(inside([sm.p[0] + sm.n[0] * o, sm.p[1] + sm.n[1] * o])).toBe(false);
+    expect(inside(slopePointAt(47.5, 1.25).p)).toBe(false);
+    // fits the shared cut uniforms next to the models' own cuts (cuts.ts)
+    expect(ring.length).toBeLessThanOrEqual(40);
   });
 });
 

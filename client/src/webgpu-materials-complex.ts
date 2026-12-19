@@ -478,10 +478,13 @@ function paving(args: PavingArgs): THREE.Material {
       tone.assign(float(0.85).add(hashA(floor(q)).mul(0.25)).add(hashA(floor(p.mul(80))).sub(0.5).mul(0.08).mul(fine)));
     }).ElseIf(k.greaterThan(0.35), () => {   // zebra (the off half is discarded in the mask)
       tone.assign(float(0.95).add(noiseA(p.mul(6)).mul(0.05)));
-    }).ElseIf(k.greaterThan(0.325), () => {  // ferry ramp steel plate
-      col.assign(mix(lamieraR.rgb, lamieraG.rgb, ss(0.42, 0.68, noiseA(p.mul(0.3)))));
+    }).ElseIf(k.greaterThan(0.325), () => {  // ferry ramp steel plate: rust dominant and dark, warm tint,
+      // grey worn steel only in patches (owner 2026-12-18: "Non si vede la lastra di ferro"), seams both ways
+      col.assign(mix(lamieraR.rgb, lamieraG.rgb, ss(0.55, 0.85, noiseA(p.mul(0.3))).mul(0.45))
+        .mul(vec3(1.1, 0.65, 0.45)));
+      gPhoto.assign(col.x.mul(0.3).add(col.y.mul(0.59)).add(col.z.mul(0.11)).div(0.16));
       const sq = abs(fract(p.div(vec2(2.4, 1.2)).add(0.5)).sub(0.5)).mul(vec2(2.4, 1.2));
-      If(sq.x.lessThan(0.012), () => { col.mulAssign(0.55); });
+      If(min(sq.x, sq.y).lessThan(0.018), () => { col.mulAssign(0.45); });
     }).ElseIf(k.greaterThan(0.28), () => {   // grass
       tone.assign(float(0.75).add(noiseA(p.mul(2.5)).mul(0.35)).add(hashA(floor(p.mul(40))).mul(0.2).mul(fine)));
     }).ElseIf(k.greaterThan(0.13), () => {   // terrazzo photo

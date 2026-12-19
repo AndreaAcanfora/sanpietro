@@ -15,7 +15,8 @@ from shapely.ops import unary_union
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent.parent))
-from streets import (APRON_TOP_V, APRON_Z, KERB_OFF, PALMS, Z_NORTH, Z_SOUTH, ferry_apron, lm_frame, lm_line,  # noqa: E402
+from streets import (APRON_HALF, APRON_LEN, APRON_TOP_S, APRON_U, APRON_W, APRON_Z, KERB_OFF, PALMS, Z_NORTH, Z_SOUTH,  # noqa: E402
+                     apron_point, ferry_apron, lm_frame, lm_line,
                      lm_point, lungomare_area)
 from common import ORIGIN, WORK  # noqa: E402
 from build_details import dbgt  # noqa: E402
@@ -99,7 +100,8 @@ _notch = Polygon(NOTCH)
 # 1.58 m, step faces on both sides. The RIGHT side (strip south of the plate + north lanes
 # + approach) keeps the one-height homogeneous road from ba535c9.
 _az = (APRON_Z[0] + APRON_Z[1]) / 2
-_pa, _pb = lm_point(_az, -KERB_OFF), lm_point(_az, APRON_TOP_V)
+# rotated in line with the ferry (streets.apron_point): the slope runs along the ship axis
+_pa, _pb = apron_point(0.05, 0), apron_point(APRON_TOP_S, 0)
 APRON_TOP = 1.58
 APRON_PLANE = {"ring": [[round(x, 2), round(z, 2)] for x, z in ferry_apron().exterior.coords[:-1]],
                "a": [round(_pa[0], 2), round(_pa[1], 2)], "b": [round(_pb[0], 2), round(_pb[1], 2)],
@@ -112,8 +114,12 @@ BERTH_YA, BERTH_YB = 0.76, 1.41
 # the frontage outline: apron + strip south of it + the bridge east to the molo's west
 # corner (there was a water slit between the plate and the quay there); the strip alone is
 # the frontage minus the raised apron, sharing its south edge (the step face)
-FRONTAGE = [[3440.65, -655.99], [3461.32, -646.74], [3458.06, -639.44], [3455.2, -635.9], [3456.63, -633.2], [3433.24, -638.59], [3437.38, -648.69]]
-STRIP = [[3433.24, -638.59], [3456.63, -633.2], [3455.2, -635.9], [3458.06, -639.44], [3437.38, -648.69]]
+_nw = [round(c, 2) for c in apron_point(0, -APRON_HALF)]
+_ne = [round(c, 2) for c in apron_point(APRON_LEN, -APRON_HALF)]
+_se = [round(c, 2) for c in apron_point(APRON_LEN, APRON_HALF)]
+_sw = [round(c, 2) for c in apron_point(0, APRON_HALF)]
+FRONTAGE = [_nw, _ne, _se, [3455.2, -635.9], [3456.63, -633.2], [3433.24, -638.59], _sw]
+STRIP = [[3433.24, -638.59], [3456.63, -633.2], [3455.2, -635.9], _se, _sw]
 PIER_Y = 1.05
 # skirt: the road paving round the strip meets its edge over 4 m instead of a 10-14 cm step with
 # nothing drawn on it (build_hero.skirt_heights, pipeline/check_ground.py); not on the raised
@@ -373,7 +379,8 @@ for ln in getattr(coast_lines, "geoms", [coast_lines]):
 
 # the boarding apron of the ferry berth (streets.ferry_apron): a tilted plane from the road at the kerb to the top
 # of the slope, flat on the steel plate to the water; asphalt, the plate rusty steel (IMG_4224, 4225)
-_plate = Polygon([lm_point(APRON_Z[0], APRON_TOP_V), lm_point(APRON_Z[0], 14), lm_point(APRON_Z[1], 14), lm_point(APRON_Z[1], APRON_TOP_V)])
+_plate = Polygon([apron_point(APRON_TOP_S, -APRON_HALF), apron_point(APRON_LEN, -APRON_HALF),
+                  apron_point(APRON_LEN, APRON_HALF), apron_point(APRON_TOP_S, APRON_HALF)])
 for g, mat, col, lay in ((APRON.difference(_plate), "asphalt", "#6f7173", 62),
                          (APRON.intersection(_plate), "steel_plate", "#7a4a30", 63)):
     for poly in coords(g):
@@ -388,30 +395,33 @@ for g, mat, col, lay in ((APRON.difference(_plate), "asphalt", "#6f7173", 62),
 # with nothing drawn on it (pipeline/check_ground.py, 2026-12-18).
 surfaces.append({"material": "steel_plate", "color": "#7a4a30", "angle": A0 + 90.0, "layer": 63, "deck": True,
                  "deck_y": APRON_TOP + 0.01,
-                 "polygon": [[3458.06, -639.44], [3461.32, -646.74], [3459.38, -647.61],
-                             [3458.92, -646.16], [3458.24, -639.85]]})
+                 "polygon": [_se, _ne, [round(c, 2) for c in apron_point(APRON_LEN - 1.9, -APRON_HALF)],
+                             [round(c, 2) for c in apron_point(APRON_LEN - 1.9, APRON_HALF)]]})
 # the bare beige patch inside the plate's south-east (owner photo 2026-12-17): the plate
 # surface is clipped there, showing the apron under it. Fill only the plate's own
 # rectangle with the plate's exact steel (same material, colour, angle, layer; world UVs
 # in build_surfaces keep the rust continuous), flat at the plate's height.
 surfaces.append({"material": "steel_plate", "color": "#7a4a30", "angle": A0 + 90.0, "layer": 63,
                  "deck": True, "deck_y": APRON_TOP + 0.01,
-                 "polygon": [[3450.3, -642.91], [3458.06, -639.44], [3461.32, -646.74],
-                             [3453.57, -650.21]]})
+                 "polygon": [[round(c, 2) for c in apron_point(APRON_TOP_S, APRON_HALF)], _se, _ne,
+                             [round(c, 2) for c in apron_point(APRON_TOP_S, -APRON_HALF)]]})
 # one homogeneous asphalt over the road-side strip (bridge to the molo corner included),
 # at the road's own layer and colour: no granite/concrete strip and no water slit in front
 # of the docking. The raised apron left of it keeps its own surfaces above.
 surfaces.append({"material": "asphalt", "color": "#77797a", "angle": A0 + 90.0, "layer": 62,
                  "polygon": STRIP})
-# its sides: towards the promenade (north, east of the column square) and the pier road (south), where they differ
-for zz, side in ((APRON_Z[0], -1.0), (APRON_Z[1], 1.0)):
+# its sides: towards the promenade (north) and the pier road (south), where they differ;
+# along the rotated edges now (in line with the ferry, owner 2026-12-18)
+for side in (-1.0, 1.0):
     pts = []
-    for k in range(0, 50):
-        v = STATUE_V + 0.5 * k if side < 0 else -KERB_OFF + 0.5 * k
-        x, z = lm_point(zz, v)
+    s0 = 9.9 if side < 0 else 0.0     # north face starts where the square's seaward edge ends
+    for k in range(0, 60):
+        ss = s0 + 0.5 * k
+        if ss > APRON_LEN:
+            break
+        x, z = apron_point(ss, side * APRON_HALF)
         if not land.buffer(-0.3).contains(Point(x, z)):
             break
-        t = lm_frame(zz)[1]
         # step faces both sides of the raised apron, as before: north against the flat
         # quay, south against the flush road-side strip (the scalino the owner wants kept)
         other = berth_y(x, z) if side > 0 else FLOOR + 0.02
@@ -421,26 +431,22 @@ for zz, side in ((APRON_Z[0], -1.0), (APRON_Z[1], 1.0)):
         props.append({"kind": "wall", "x": pts[0][0], "z": pts[0][1], "style": "granite", "pts": pts})
 # the barrier across the apron before the steel plate: cabinet at the column square's side, arm towards the pier
 # (IMG_4223, 4225); appended after the other apron props
-_bp = lm_point(APRON_Z[0] + 0.45, APRON_TOP_V - 0.7)
-_bt = lm_frame(APRON_Z[0])[1]
+_bp = apron_point(APRON_TOP_S - 0.7, -APRON_HALF + 0.45)
+_bt = (-APRON_U[1], APRON_U[0])   # south across the apron, the arm's direction
 props.append({"asset": "barrier_arm", "x": round(_bp[0], 2), "z": round(_bp[1], 2),
-              "yaw": round(math.atan2(_bt[1], -_bt[0]), 3), "dy": round(apron_y(*_bp) - ground(*_bp) + 0.03, 3)})
+              "yaw": round(math.atan2(-_bt[1], _bt[0]), 3), "dy": round(apron_y(*_bp) - ground(*_bp) + 0.03, 3)})
 # two yellow barriers on the apron (IMG_4226), along the road
-for zz in (-650.26, -647.26):   # on the apron, shifted north with it twice (owner 2026-12-18)
-    p = lm_point(zz, -4.0)
-    t = lm_frame(zz)[1]
-    props.append({"asset": "barrier_yellow", "x": round(p[0], 2), "z": round(p[1], 2), "yaw": round(math.atan2(-t[1], t[0]), 3),
+for oo in (-1.59, 1.70):   # on the apron, rotated with it (owner 2026-12-18)
+    p = apron_point(4.65, oo)
+    props.append({"asset": "barrier_yellow", "x": round(p[0], 2), "z": round(p[1], 2),
+                  "yaw": round(math.atan2(APRON_U[0], APRON_U[1]), 3),   # long side across the apron, as before
                   "dy": round(apron_y(*p) - ground(*p) + 0.03, 3)})
 # the quay wall under the steel plate's east edge (owner 2026-12-17: "si è [sparito] il muro
 # sotto la lastra di ferro", on this north berth): the coast wall above starts at the
 # plate's north-east corner and runs north, so under the plate itself there was a void and
 # the plate hung over the water. A granite face along the plate's east profile, from that
 # corner to its south-east corner, down into the water. Appended last, indexes preserved.
-# the face follows the plate's outer edge, fill strip included: with the piece shifted
-# north twice the fill runs past the old profile, and the plate hung over the water
-# east of its wall (pipeline/check_ground.py over_water/past_quay, 2026-12-18)
-_plate_edge = [(3459.46, -647.85), (3459.38, -647.61), (3461.32, -646.74),
-               (3458.06, -639.44), (3457.0, -639.59)]   # shifted north with the plate, twice
+_plate_edge = [apron_point(APRON_LEN, -APRON_HALF), apron_point(APRON_LEN, APRON_HALF)]   # rotated plate east edge
 _wall_pts = []
 for (x0, z0), (x1, z1) in zip(_plate_edge, _plate_edge[1:]):
     n = max(1, int(math.hypot(x1 - x0, z1 - z0) // 2.0))
@@ -465,6 +471,26 @@ surfaces.append({"material": "asphalt", "color": "#77797a", "angle": A0 + 90.0, 
                  "polygon": PATCH})
 PATCH_PLANE = {"ring": PATCH, "a": BERTH_A, "b": BERTH_B,
                "ya": BERTH_YA, "yb": BERTH_YB, "hard": True, "cut": True, "skirt": 4.0}
+
+# the wedge between the square's south side and the rotated apron's north edge
+# (owner photo 2026-12-19, red outline: "deve essere in salita e di asfalto, il
+# continuo di quello che c'e' sulla destra"): it was flat porphyry at the square's
+# floor with a step down to the asphalt, left behind when the apron rotated away
+# from the square. Now it is asphalt on the apron's own slope, extended west:
+# same plane anchors as APRON_PLANE, so it rises from the road at its west corner
+# to the square's floor at the plate side, flush with the apron along their
+# shared edge and meeting the square's south wall at its foot.
+_sq_sw = lm_point(STATUE_Z[1], -KERB_OFF - 0.05)
+_sq_se = lm_point(STATUE_Z[1], STATUE_V)
+_s_east = ((_sq_se[0] - APRON_W[0]) * APRON_U[0]
+           + (_sq_se[1] - APRON_W[1]) * APRON_U[1])   # square SE corner along the apron axis
+WEDGE = [[round(x, 2), round(z, 2)] for x, z in
+         (_sq_sw, _sq_se, apron_point(_s_east, -APRON_HALF), apron_point(0, -APRON_HALF))]
+surfaces.append({"material": "asphalt", "color": "#6f7173", "angle": A0 + 90.0, "layer": 62,
+                 "polygon": WEDGE})
+WEDGE_ASPHALT_PLANE = {"ring": WEDGE, "a": APRON_PLANE["a"], "b": APRON_PLANE["b"],
+                       "ya": APRON_PLANE["ya"], "yb": APRON_PLANE["yb"],
+                       "hard": True, "cut": True, "skirt": 4.0}
 
 for p in _extra_kerb_railing:   # appended last, see the square railing above
     p["dy"] = round(rise(p["x"], p["z"]), 3)
@@ -495,8 +521,7 @@ for _edge, _lo, _hi, _style in (
 # porphyry walls that stood above the road (the plane formulas only, no terrain: appended last
 # so no prop index shifts).
 KERB_OVER = 0.08   # the promenade's floor over the road's gradient there (the ground check's upper paving)
-_apron_west = [(3437.46, -649.0), (3438.0, -650.2), (3438.41, -651.0), (3439.0, -652.31),
-               (3439.76, -654.0), (3440.49, -655.64)]
+_apron_west = [apron_point(0, -APRON_HALF), apron_point(0, APRON_HALF)]   # rotated with the apron
 _pts = []
 for (x0, z0), (x1, z1) in zip(_apron_west, _apron_west[1:]):
     _n = max(1, int(math.hypot(x1 - x0, z1 - z0) // 0.5))
@@ -523,7 +548,7 @@ hero = {
     "trees": trees,
     "props": props,
     "surfaces": surfaces,
-    "planes": [PLANE, STATUE_PLANE, APRON_PLANE, PIER_PLANE, WEDGE_PLANE] + ROAD_PLANES + [PATCH_PLANE],     # tilted/flat planes the paving and the walker follow, terrain lowered under
+    "planes": [PLANE, STATUE_PLANE, APRON_PLANE, PIER_PLANE, WEDGE_PLANE] + ROAD_PLANES + [PATCH_PLANE, WEDGE_ASPHALT_PLANE],     # tilted/flat planes the paving and the walker follow, terrain lowered under
     "deck_cut_extra": [FRONTAGE],   # the berth frontage is land the area draws itself: no water slit by the plate
     "sources": [
         {"photo": "ortho:Regione Sardegna, volo costa 2022", "note": "palm planters, kerb, zebra crossings, quay edge, granite bands (8 px/m)"},

@@ -7,7 +7,7 @@ import { useRenderer } from './gltf';
 import { releaseGeometry, setReleaseRenderer } from './release';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { buildingMaterial, Buildings } from './buildings';
-import { Boats, GIUNCO_WALL_TRIM, GUIDI_WALL_OPENING, Trees, Walls, setDeckCuts, setWallCuts, wallMaterial, type DetailsIndex } from './details';
+import { Boats, GIUNCO_WALL_TRIM, GUIDI_WALL_OPENING, PASSERELLA_FENCE_OPENING, Trees, Walls, setDeckCuts, setWallCuts, wallMaterial, type DetailsIndex } from './details';
 import { DayNight, loadLamps, NAPOLEONE_LAMP_EXCLUSIONS } from './daynight';
 import { Heroes } from './hero';
 import { Models, modelGroundCuts, modelHideBoxes, modelShapes } from './models';
@@ -79,7 +79,7 @@ import { FerryWake } from './ferry/wake';
 import { Gozzo, GozzoDrive, ExternalBoat, quayWall, quayBasin, pierQuay, type DrivableBoat } from './boat';
 import { MOORINGS, QUAY_EDGES, cutEdges, type BoatType } from './moorings';
 import { CANAL, canalBasins, canalColliders, canalDecks, canalMesh, canalPlanes } from './canale-saline';
-import { rotondaColliders, rotondaDecks, rotondaMesh, rotondaPlanes } from './rotonda';
+import { rotondaColliders, rotondaDecks, rotondaMesh, rotondaPlanes, slopePavingCut } from './rotonda';
 import { onSurface, surfaceY } from './decks';
 import { patches } from './car/surface';
 import { Fleet, carToWorld } from './car/fleet';
@@ -429,10 +429,12 @@ async function main() {
   // the buildings without it (the published world still has the old textured building under the model)
   buildingStream.hideBoxes = community.models.flatMap(modelHideBoxes);
   heroes.hideBoxes = buildingStream.hideBoxes;   // and the hero facade-detail meshes over the same buildings
-  walls.hideBoxes = [...buildingStream.hideBoxes, GUIDI_WALL_OPENING, GIUNCO_WALL_TRIM];   // model-rebuilt walls, the Guidi junction opening and the Giunco wall trim
+  walls.hideBoxes = [...buildingStream.hideBoxes, GUIDI_WALL_OPENING, GIUNCO_WALL_TRIM, PASSERELLA_FENCE_OPENING];   // model-rebuilt walls, the Guidi junction opening and the Giunco wall trim
   // a model that laid its own paving (Partenope's lungomare slab) cuts the hero ground paving under
-  // it: that mesh follows the DTM and its asphalt poked through the flat slab in dark blotches
-  setPavingCuts(community.models.flatMap(modelGroundCuts));
+  // it: that mesh follows the DTM and its asphalt poked through the flat slab in dark blotches.
+  // The grass bank down to the cycle path cuts the old-town sanpietrini laid over its apron the
+  // same way (owner 2026-12-19), so the passerella descends through grass, not cobbles
+  setPavingCuts([...community.models.flatMap(modelGroundCuts), slopePavingCut()]);
   scene.add(community.group);
   if (community.treeExclusions.length) trees.setExclusions([...heroes.exclusions, ...napoleoneTrees, ...community.treeExclusions]);
   for (const m of community.models) {                                                // walls and steps of the models
