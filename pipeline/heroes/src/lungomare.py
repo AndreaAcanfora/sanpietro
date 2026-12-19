@@ -488,13 +488,37 @@ _sq_sw = lm_point(STATUE_Z[1], -KERB_OFF - 0.05)
 _sq_se = lm_point(STATUE_Z[1], STATUE_V)
 _s_east = ((_sq_se[0] - APRON_W[0]) * APRON_U[0]
            + (_sq_se[1] - APRON_W[1]) * APRON_U[1])   # square SE corner along the apron axis
-WEDGE = [[round(x, 2), round(z, 2)] for x, z in
-         (_sq_sw, _sq_se, apron_point(_s_east, -APRON_HALF), apron_point(0, -APRON_HALF))]
+WEDGE_RING = [[round(x, 2), round(z, 2)] for x, z in
+              (_sq_sw, _sq_se, apron_point(_s_east, -APRON_HALF), apron_point(0, -APRON_HALF))]
+# the porphyry triangle east of the wedge, between the granite band across the
+# promenade and the apron/plate north edge, tapering to the quay edge (owner
+# photo 2026-12-19, red outline: asphalt there, prolonging the existing asphalt
+# with no new texture, the porphyry cut out and the white granite border kept):
+# the same wedge asphalt surface prolonged east over the triangle, flat at the
+# quay floor the porphyry lay at, so it stays flush with the white border on
+# its north side and the step down to the sloping apron on its south side is
+# the one already faced by the apron's north wall. The granite bands crossing
+# the triangle are pinned above the asphalt, so the white border stays drawn.
+TRIANGLE = [[round(_sq_se[0], 2), -653.05], [3455.0, -650.53], [3459.37, -648.33],
+            [round(c, 2) for c in apron_point(APRON_TOP_S, -APRON_HALF)],
+            WEDGE_RING[2]]
+WEDGE = [WEDGE_RING[0], WEDGE_RING[1]] + TRIANGLE + [WEDGE_RING[3]]
+for _srf in surfaces:
+    if _srf["material"] == "porphyry_setts":
+        _cut = Polygon(_srf["polygon"]).difference(Polygon(TRIANGLE))
+        if not _cut.is_empty and _cut.area < Polygon(_srf["polygon"]).area:
+            _parts = coords(_cut)
+            assert len(_parts) == 1, _parts   # the triangle is on its boundary: no split, no index shift
+            _srf["polygon"] = _parts[0]
+    elif _srf["material"] == "granite_slabs" and Polygon(_srf["polygon"]).intersects(Polygon(TRIANGLE)):
+        _srf["layer"] = 64   # the white border over the prolonged asphalt
 surfaces.append({"material": "asphalt", "color": "#6f7173", "angle": A0 + 90.0, "layer": 62,
                  "polygon": WEDGE})
-WEDGE_ASPHALT_PLANE = {"ring": WEDGE, "a": APRON_PLANE["a"], "b": APRON_PLANE["b"],
+WEDGE_ASPHALT_PLANE = {"ring": WEDGE_RING, "a": APRON_PLANE["a"], "b": APRON_PLANE["b"],
                        "ya": APRON_PLANE["ya"], "yb": APRON_PLANE["yb"],
                        "hard": True, "cut": True, "skirt": 4.0}
+TRIANGLE_PLANE = {"ring": TRIANGLE, "a": TRIANGLE[0], "b": TRIANGLE[2],
+                  "ya": FLOOR, "yb": FLOOR, "hard": True, "cut": True}
 
 for p in _extra_kerb_railing:   # appended last, see the square railing above
     p["dy"] = round(rise(p["x"], p["z"]), 3)
@@ -552,7 +576,7 @@ hero = {
     "trees": trees,
     "props": props,
     "surfaces": surfaces,
-    "planes": [PLANE, STATUE_PLANE, APRON_PLANE, PIER_PLANE, WEDGE_PLANE] + ROAD_PLANES + [PATCH_PLANE, WEDGE_ASPHALT_PLANE],     # tilted/flat planes the paving and the walker follow, terrain lowered under
+    "planes": [PLANE, STATUE_PLANE, APRON_PLANE, PIER_PLANE, WEDGE_PLANE] + ROAD_PLANES + [PATCH_PLANE, WEDGE_ASPHALT_PLANE, TRIANGLE_PLANE],     # tilted/flat planes the paving and the walker follow, terrain lowered under
     "deck_cut_extra": [FRONTAGE],   # the berth frontage is land the area draws itself: no water slit by the plate
     "sources": [
         {"photo": "ortho:Regione Sardegna, volo costa 2022", "note": "palm planters, kerb, zebra crossings, quay edge, granite bands (8 px/m)"},
