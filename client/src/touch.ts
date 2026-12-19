@@ -5,6 +5,15 @@ export function isTouch(): boolean {
   return new URLSearchParams(location.search).has('touch') || matchMedia('(pointer: coarse)').matches;
 }
 
+/** elements a touch may start on without becoming joystick/camera: real controls, panels, and the
+ *  mission objective pills that act as the interact button on touch (flamingo pickup, mission 2), every
+ *  prompt and every panel that scrolls or holds controls (a claimed touch would kill its click or its scroll) */
+export const TOUCH_CONTROL_SELECTOR =
+  'button, a, input, textarea, select, label, summary, [role="button"], #nav-hud, #pause, #places, #bigmap, #minimap, ' +
+  '#flamingo-hud, #m2-hud, .fly-hud, #chat-panel, .fly-panel, #editor-inventory, #npc-panel, #zm-panel, #zm-shop, #zm-over, ' +
+  '#bug-panel, #start, #loading, #emote-menu, #editor, #brush, #race-tools, #race-lobby, #race-results, #race-news, ' +
+  '#whats-new, #server-bar, #heli-prompt, #interior-prompt, #exercise-hud, #ios-full, #rotate';
+
 /**
  * Mobile controls in landscape, as in third/first-person mobile games:
  * - left half: floating joystick (appears where the thumb lands), push further to run;
@@ -59,13 +68,15 @@ export function setupTouch(player: Player, canvas: HTMLCanvasElement, toggleMenu
     }
     if (lookId !== null && !live.has(lookId)) lookId = null;
   };
-  // Touches that start on a real control keep that control: buttons, panels, the map. Everything else — the
-  // canvas and the display-only HUD over it (mission pill, chat, hints) — is joystick/camera ground, so an
-  // overlay can never swallow the steering thumb the way a canvas-only listener allowed.
+  // Touches that start on a real control keep that control: buttons, panels, the map, and the mission
+  // objective pills that are themselves the interact button on touch (#flamingo-hud, #m2-hud — plain
+  // divs with a click handler, so without this the tap was claimed as camera ground, preventDefault
+  // killed the click, and the flamingo could never be picked up on a tablet). Everything else — the
+  // canvas and the display-only HUD over it (chat, hints) — is joystick/camera ground, so an overlay
+  // can never swallow the steering thumb the way a canvas-only listener allowed.
   const onControl = (e: TouchEvent) => {
     const el = e.target as Element | null;
-    return !!el?.closest?.('button, a, input, textarea, select, #nav-hud, #pause, #places, #bigmap, #minimap, ' +
-      '#chat-panel, .fly-panel, #editor-inventory, #npc-panel, #zm-panel, #bug-panel, #start, #loading');
+    return !!el?.closest?.(TOUCH_CONTROL_SELECTOR);
   };
   const onStart = (e: TouchEvent) => {
     reconcile(e);

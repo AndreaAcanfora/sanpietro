@@ -30,6 +30,12 @@ export const WEAPONS: Record<WeaponId, WeaponSpec> = {
   pistol: { mag: 12, gap: 0.2, serverGap: 140, reload: 1.7, auto: false, damage: { head: 50, body: 25, legs: 18 } },
   smg: { mag: 30, gap: 0.1, serverGap: 70, reload: 2.2, auto: true, damage: { head: 34, body: 17, legs: 12 } },
 };
+/**
+ * The Gatling of the zombie horde's shop (zombies/shop.ts): the submachine gun's slot, upgraded: a long belt, a
+ * rate of fire half as slow again, a bit more punch. Not a weapon of its own on the wire (the network and the server
+ * still see the submachine gun), so it needs no server change.
+ */
+export const GATLING: WeaponSpec = { mag: 150, gap: 0.062, serverGap: 50, reload: 3.6, auto: true, damage: { head: 38, body: 20, legs: 14 } };
 /** a weapon name off the network: anything but 'smg' is the pistol (older games send nothing) */
 export const cleanWeapon = (v: unknown): WeaponId => (v === 'smg' ? 'smg' : 'pistol');
 /** the other gun, where swapping is allowed at all: a desktop only, never on a phone */
@@ -154,7 +160,9 @@ export class Gun {
   reloading = 0;
   private cool = 0;
 
-  get spec(): WeaponSpec { return WEAPONS[this.weapon]; }
+  /** the horde's Gatling is in the submachine gun's place (see GATLING) */
+  gatling = false;
+  get spec(): WeaponSpec { return this.gatling && this.weapon === 'smg' ? GATLING : WEAPONS[this.weapon]; }
   get ammo(): number { return this.ammoBy[this.weapon]; }
   set ammo(n: number) { this.ammoBy[this.weapon] = n; }
 
@@ -191,6 +199,7 @@ export class Gun {
   /** a new life: the pistol, both magazines full */
   reset() {
     this.weapon = 'pistol';
+    this.gatling = false;
     this.ammoBy = { pistol: WEAPONS.pistol.mag, smg: WEAPONS.smg.mag };
     this.reloading = 0; this.cool = 0;
   }

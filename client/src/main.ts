@@ -7,7 +7,7 @@ import { useRenderer } from './gltf';
 import { releaseGeometry, setReleaseRenderer } from './release';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { buildingMaterial, Buildings } from './buildings';
-import { Boats, GIUNCO_WALL_TRIM, GUIDI_WALL_OPENING, PASSERELLA_FENCE_OPENING, Trees, Walls, setDeckCuts, setWallCuts, wallMaterial, type DetailsIndex } from './details';
+import { Boats, CARABINIERI_FENCE_OPENING, GIUNCO_WALL_TRIM, GUIDI_WALL_OPENING, PASSERELLA_FENCE_OPENING, Trees, Walls, setDeckCuts, setWallCuts, wallMaterial, type DetailsIndex } from './details';
 import { DayNight, loadLamps, NAPOLEONE_LAMP_EXCLUSIONS } from './daynight';
 import { Heroes } from './hero';
 import { Models, modelGroundCuts, modelHideBoxes, modelShapes } from './models';
@@ -32,13 +32,13 @@ import { peerPose, storeAdminKey, Sync } from './sync';
 import { bubbleSprite, fitBubble, RemotePlayers } from './players';
 import { bubbleSeconds } from './chat';
 import { MuseNpc, Npcs, npcNavReady, startBarPair, updateBarOutings } from './npc';
-import { addressedToNpc, barTableCount, MUSE_PLACES, museReply, norm, NPC_BARS, NPC_PERSONAS, npcVehicleBody, NpcThinking, parseMuseCommand, type MuseCommand, type NpcTrafficBody } from './musenpc';
+import { addressedToNpc, barTableCount, MUSE_PLACES, museReply, norm, NPC_BARS, NPC_PERSONAS, npcVehicleBody, npcWorldCollider, NpcThinking, parseMuseCommand, type MuseCommand, type NpcTrafficBody } from './musenpc';
 import { npcSample, type NpcLogId } from './npclog';
 import { encodeNpc, encodePatrol, npcSnapshotEvery, NpcReplica } from './npcnet';
 import { ARREST_RESPAWN, Patrol, PATROL_ID, PATROL_PERSONA, type PatrolPlayer } from './patrol';
 import { loadRaceCar, RaceMission } from './mission';
 import { ZombieMode } from './zombies/mode';
-import { FLY_REFUSED, PEACE_REFUSED, ZombieRules } from './zombies/rules';
+import { PEACE_REFUSED, ZombieRules, flyRefusedText } from './zombies/rules';
 import { grimTown } from './zombies/mood';
 import { anchoredFrontSpot, FlyMission, flightDone, type AnchoredSpot, type MissionNpc } from './flymission';
 import { Mission2, mission2HidesNavPanel } from './mission2';
@@ -137,6 +137,8 @@ async function main() {
   let chat: Chat | undefined;
   let raceRef: RaceMission | undefined;
   let zombieRef: ZombieMode | undefined;
+  /** the zombie shop's motorbikes: how many were bought, and the id of the last (zombies/mode.ts moto) */
+  let hordeMotos = 0, hordeMotoId = '';
   let flyRef: FlyMission | undefined;
   let mission2Ref: Mission2 | undefined;
   let flamingoRef: FlamingoMission | undefined;
@@ -429,7 +431,7 @@ async function main() {
   // the buildings without it (the published world still has the old textured building under the model)
   buildingStream.hideBoxes = community.models.flatMap(modelHideBoxes);
   heroes.hideBoxes = buildingStream.hideBoxes;   // and the hero facade-detail meshes over the same buildings
-  walls.hideBoxes = [...buildingStream.hideBoxes, GUIDI_WALL_OPENING, GIUNCO_WALL_TRIM, PASSERELLA_FENCE_OPENING];   // model-rebuilt walls, the Guidi junction opening and the Giunco wall trim
+  walls.hideBoxes = [...buildingStream.hideBoxes, GUIDI_WALL_OPENING, GIUNCO_WALL_TRIM, PASSERELLA_FENCE_OPENING, CARABINIERI_FENCE_OPENING];   // model-rebuilt walls, the Guidi/Giunco openings, the passerella and Carabinieri gate fence pieces (drawn and solid)
   // a model that laid its own paving (Partenope's lungomare slab) cuts the hero ground paving under
   // it: that mesh follows the DTM and its asphalt poked through the flat slab in dark blotches.
   // The grass bank down to the cycle path cuts the old-town sanpietrini laid over its apron the
@@ -563,7 +565,7 @@ async function main() {
   };
   const player = new Player(camera, playerGround, canvas);
   player.flyLocked = () => !zombieRules.canFly() || !!mission2Ref?.active || !!flamingoRef?.carrying;   // no free flight during mission 2
-  player.onFlyRefused = () => ruleSay(FLY_REFUSED);
+  player.onFlyRefused = () => ruleSay(flyRefusedText({ zombies: !zombieRules.canFly(), mission2: !!mission2Ref?.active, flamingo: !!flamingoRef?.carrying }));
   player.seaAt = (x, z) => water.heightAt(x, z);       // swimmers ride the swell
   // start: one of the five spawn points in Carloforte (combat.ts), at random among those with nobody near (or
   // ?x=&z=&yaw= for tests)
@@ -1265,7 +1267,9 @@ async function main() {
   let heli: Helicopter | undefined;
   let sup: SupGuidi | undefined;
   const gunplay = new Gunplay({
-    player, character, camera, world: terrain, fx: shotFx, audio: gunAudio, others, touch,
+    player, character, camera, world: terrain, fx: shotFx, audio: gunAudio, touch,
+    // in a co-op horde the players are friends: their shots pass through each other (zombies/coop.ts)
+    others: { targets: () => (zombieRef?.friendly ? [] : others.targets()), name: (id: string) => others.name(id) },
     npcs: {
       targets: () => [...allNpcs.filter((c) => !c.brain.dead && !zombieRef?.active).map((c) => ({ id: c.persona.id, name: c.persona.name, ...c.targetPos() })),
         ...(zombieRef?.targets() ?? [])],
@@ -1309,6 +1313,7 @@ async function main() {
     onExplode: (id, at, inside) => carExploded(id, at, inside),
     onRespawnKey: () => { race.respawn(); },
     autopilot: (manual, dt) => nav?.driveControls(manual, dt) ?? null,
+    heldOnGrid: () => !!raceRef?.countdown,   // Paolino's countdown: rev all you like, the car leaves at VIA
     left: sync ? (c) => sync.leftCar(c) : undefined,
     // passengers (car/seats.ts): who drives what, and the server assigns the seats
     others: sync ? () => [...sync.players.values()] : undefined,
@@ -1319,6 +1324,7 @@ async function main() {
   // arrested (#349): out of the car, weapon away (peaceful), respawn on the
   // street in front of the barracks (the station's own point is indoors)
   applyArrest = () => {
+    if (zombieRef?.active) return;   // the horde's house rules: no Carabinieri in the mission, whoever hosts the NPCs (zombies/rules.ts)
     driving.arrestedExit();
     player.fly = false;
     applyPeaceful(true, true);
@@ -1388,9 +1394,10 @@ async function main() {
       const fx = -Math.sin(car.yaw), fz = -Math.cos(car.yaw), lx = -Math.cos(car.yaw), lz = Math.sin(car.yaw);
       const body = { x: cx, z: cz, yaw: car.yaw, L: car.spec.L, W: car.spec.W,
         vx: fx * car.vx + lx * car.vy, vz: fz * car.vx + lz * car.vy };
+      zombieRef?.runOver(body);   // the horde's dead are hurt by how fast we go (zombies/mode.ts)
       for (const c of allNpcs) {
         const b = c.brain;
-        if (b.dead || b.seated || b.fly || b.knock.active || runOverCool.has(c.persona.id)) continue;
+        if (b.dead || b.seated || b.rideSeat || b.heliSeat || b.scooterPassenger || b.fly || b.knock.active || runOverCool.has(c.persona.id)) continue;   // our own passenger is not run over by her own seat
         const hit = carHitsPerson(body, { x: b.x, z: b.z, vx: -Math.sin(b.heading) * b.speed, vz: -Math.cos(b.heading) * b.speed });
         if (!hit) continue;
         runOverCool.set(c.persona.id, 3);
@@ -1900,8 +1907,29 @@ async function main() {
     gun: {
       get dead() { return gunplay.dead; }, get hp() { return gunplay.hp; }, bite: (dmg) => { gunplay.npcHit(dmg, 'uno zombie'); },
       lockSmg: (on) => gunplay.lockSmg(on), give: (w) => gunplay.give(w),
+      setGatling: (on) => gunplay.setGatling(on), mount: (on) => gunplay.mount(on),
+      get spreadScale() { return gunplay.spreadScale; }, set spreadScale(v) { gunplay.spreadScale = v; },
     },
+    // the shop's motorbike: a vehicle of the game's fleet put down in front of the player (a wrecked one can be bought again)
+    moto: {
+      spawn: (x, z, yaw) => {
+        const id = `horde-moto-${++hordeMotos}`;
+        if (!fleet.spawn({ id, kind: 'moto', colour: '#8a1c14', x, y: terrain.heightAt(x, z), z, yaw })) { hordeMotos--; return false; }
+        hordeMotoId = id;
+        return true;
+      },
+      alive: () => { const at = hordeMotoId ? fleet.where(hordeMotoId) : undefined; return !!at && !at.broken; },
+    },
+    // the co-op (zombies/coop.ts): the other players of the room and the line to the server
+    coop: sync ? {
+      id: () => sync.id,
+      players: () => [...sync.players.values()].filter((q) => q.id !== sync.id && q.x !== undefined && q.z !== undefined).map((q) => ({ id: q.id, name: q.name, x: q.x!, z: q.z!, dead: !!q.dead })),
+      host: () => sync.hordeHost,
+      send: (m) => sync.horde(m),
+      listen: (f) => { const prev = sync.onHorde; sync.onHorde = (m) => { prev?.(m); f(m); }; },
+    } : undefined,
     camera,
+    toggleView: () => character.toggleView(),
     solid: (key, x, z, r, top) => terrain.colliders.set(key, r > 0 ? [{ x, z, r, top }] : []),
     // the allied policeman's shots (zombies/allies.ts)
     shot: (from, to) => {
@@ -3034,7 +3062,9 @@ async function main() {
       }
     }
     if (!hordeOn) updateRecovery(dt);
-    for (const c of allNpcs) { if (zombieRef?.active) { terrain.colliders.set(`npc:${c.persona.id}`, []); continue; } const s = c.spot; terrain.colliders.set(`npc:${c.persona.id}`, [{ x: c.brain.vehicle ? c.brain.vehicleX : s.x, z: c.brain.vehicle ? c.brain.vehicleZ : s.z, r: c.brain.vehicle === 'boat' ? 2.2 : c.brain.vehicle === 'car' ? 1.6 : c.brain.vehicle ? 0.8 : 0.35, top: s.y + 1.8 }]); }
+    // a companion seated in the player's vehicle (mission 2, helicopter) gets no circle:
+    // inside the driven body it shoved the vehicle along by itself (npcWorldCollider)
+    for (const c of allNpcs) { if (zombieRef?.active) { terrain.colliders.set(`npc:${c.persona.id}`, []); continue; } const col = npcWorldCollider(c.brain, c.spot); terrain.colliders.set(`npc:${c.persona.id}`, col ? [col] : []); }
     if (!hordeOn) race.update(dt);   // Paolino is not there during the horde
     if (!hordeOn) flyMission.update(Math.min(rawDt, 0.5));   // real seconds: the 2 minutes are real even on a slow frame
     if (mission2.active && player.fly) { player.fly = false; player.vy = 0; player.mode = Mode.Ground; }

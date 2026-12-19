@@ -12,7 +12,7 @@
  *   Far from the player they think less often (every third frame), as nobody can see the difference.
  */
 
-export const MAX_PLANKS = 5;
+export const MAX_PLANKS = 6;
 /** seconds a zombie takes to tear off a plank, and the player to put one back (holding the key) */
 export const TEAR_TIME = 1.4;
 export const REPAIR_TIME = 0.9;
@@ -22,6 +22,20 @@ export const REPAIR_REACH = 2.6;
 export const REACH = 1.05;
 export const HIT_GAP = 1.1;
 export const HIT_DMG = 22;
+/** the hellhounds (variant DOG): small, quick, little health, a bite that comes oftener but hurts less */
+export const DOG = 2;
+export const DOG_DMG = 14;
+export const DOG_GAP = 0.6;
+export const DOG_REACH = 0.95;
+/** dogs in wave n: none for the first two, then a pack every other wave that grows with it */
+export function dogsIn(n: number): number { return n < 3 || n % 2 === 0 ? 0 : Math.min(14, 2 + Math.floor(n * 0.9)); }
+/** a dog's health (a third of a zombie's: it is the speed that kills) and its speed (m/s), r in [0, 1) */
+export function dogHp(n: number): number { return Math.round(waveHp(n) * 0.35); }
+export function dogSpeed(n: number, r: number): number { return 5.2 + Math.min(1.6, 0.12 * n) + r * 0.9; }
+/** how far the low wall's top is from the ground (m): a zombie climbing over it is lifted by this much at the wall */
+export const WALL_TOP = 0.95;
+/** metres each side of a broken barricade where the dead slow down and climb */
+export const CLIMB_ZONE = 0.9;
 /** zombies alive at once, at most (the rest wait their turn at the spawn points) */
 export const MAX_ALIVE = 150;
 export const RADIUS = 0.32;
@@ -43,10 +57,10 @@ export const WALK = 1.05, RUN = 2.9;
  * comes in strung out rather than in a block.
  */
 const GAITS: [number, number, (n: number) => number][] = [
-  [0.5, 0.75, (n) => Math.max(0.06, 0.35 - 0.025 * (n - 1))],            // draggers
-  [0.9, 1.3, () => 1],                                                     // shamblers: what the others leave
-  [1.7, 2.3, (n) => (n < 3 ? 0 : Math.min(0.3, 0.06 * (n - 2)))],          // joggers
-  [3.0, 3.9, (n) => (n < 5 ? 0 : Math.min(0.38, 0.05 * (n - 4)))],         // sprinters
+  [0.6, 0.9, (n) => Math.max(0.03, 0.14 - 0.012 * (n - 1))],             // draggers: only a few, and fewer later
+  [1.15, 1.65, () => 1],                                                   // shamblers: what the others leave (brisk already)
+  [1.9, 2.6, (n) => Math.min(0.36, 0.16 + 0.05 * (n - 1))],                // joggers: from the first wave
+  [3.1, 4.1, (n) => (n < 3 ? 0 : Math.min(0.42, 0.06 * (n - 2)))],         // sprinters: from the third
 ];
 /** the speed of a zombie of wave n, from a random r in [0, 1): its gait by r, its pace within the gait by what is left */
 export function speedFor(n: number, r: number): number {
@@ -227,6 +241,8 @@ export class Horde {
   private bar: Int16Array;                                         // the barricade being torn
   private prey: Int16Array;                                        // who it bites: -1 the player, k an ally
   private hitT: Float32Array;
+  /** how high a zombie climbing over a broken barricade's low wall is lifted (m) */
+  readonly lift: Float32Array;
   private think: Uint8Array;
   private frame = 0;
   private dir: [number, number] = [0, 0];
@@ -237,7 +253,7 @@ export class Horde {
   constructor(readonly grid: Grid, readonly barricades: Barricade[], cap = MAX_ALIVE + 20) {
     this.cap = cap;
     const f = () => new Float32Array(cap);
-    this.x = f(); this.z = f(); this.y = f(); this.yaw = f(); this.hp = f(); this.speed = f(); this.t = f(); this.tint = f(); this.hitT = f();
+    this.x = f(); this.z = f(); this.y = f(); this.yaw = f(); this.hp = f(); this.speed = f(); this.t = f(); this.tint = f(); this.hitT = f(); this.lift = f();
     this.state = new Uint8Array(cap); this.variant = new Uint8Array(cap); this.think = new Uint8Array(cap);
     this.bar = new Int16Array(cap).fill(-1);
     this.prey = new Int16Array(cap).fill(-1);
@@ -253,7 +269,7 @@ export class Horde {
     const i = this.slot();
     if (i < 0) return -1;
     this.x[i] = x; this.z[i] = z; this.hp[i] = hp; this.speed[i] = speed; this.variant[i] = variant; this.tint[i] = tint;
-    this.state[i] = Z.Walk; this.t[i] = Math.random() * 3; this.bar[i] = -1; this.prey[i] = -1; this.hitT[i] = 0; this.yaw[i] = 0;
+    this.lift[i] = 0; this.state[i] = Z.Walk; this.t[i] = Math.random() * 3; this.bar[i] = -1; this.prey[i] = -1; this.hitT[i] = 0; this.yaw[i] = 0;
     this.think[i] = i % 3;
     return i;
   }
@@ -285,41 +301,45 @@ export class Horde {
       const s = state[i];
       if (s === Z.Free) continue;
       t[i] += dt;
-      if (s === Z.Dying) { if (t[i] > Horde.BODY) state[i] = Z.Free; continue; }
+      if (s === Z.Dying) { this.lift[i] = 0; if (t[i] > Horde.BODY) state[i] = Z.Free; continue; }
+      const dog = this.variant[i] === DOG;
+      const reach = dog ? DOG_REACH : REACH, gap = dog ? DOG_GAP : HIT_GAP, dmg = dog ? DOG_DMG : HIT_DMG;
       const dxp = P.x - x[i], dzp = P.z - z[i], dp = Math.hypot(dxp, dzp);
       // an ally within reach is bitten first (the player is who they walk to)
       if (w.others && s === Z.Walk) {
         for (let k = 0; k < w.others.length; k++) {
           const o = w.others[k];
-          if (o.alive && Math.hypot(o.x - x[i], o.z - z[i]) < REACH) { state[i] = Z.Bite; t[i] = 0; this.hitT[i] = 0.45; this.prey[i] = k; break; }
+          if (o.alive && Math.hypot(o.x - x[i], o.z - z[i]) < reach) { state[i] = Z.Bite; t[i] = 0; this.hitT[i] = 0.45; this.prey[i] = k; break; }
         }
         if (state[i] === Z.Bite) continue;
       }
       if (s === Z.Bite && this.prey[i] >= 0) {
         const o = w.others?.[this.prey[i]];
-        if (!o || !o.alive || Math.hypot(o.x - x[i], o.z - z[i]) > REACH * 1.35) { state[i] = Z.Walk; this.prey[i] = -1; continue; }
+        if (!o || !o.alive || Math.hypot(o.x - x[i], o.z - z[i]) > reach * 1.35) { state[i] = Z.Walk; this.prey[i] = -1; continue; }
         yaw[i] = Math.atan2(-(o.x - x[i]), -(o.z - z[i]));
         this.hitT[i] -= dt;
-        if (this.hitT[i] <= 0) { this.hitT[i] = HIT_GAP; w.biteOther?.(this.prey[i], HIT_DMG); }
+        if (this.hitT[i] <= 0) { this.hitT[i] = gap; w.biteOther?.(this.prey[i], dmg); }
         continue;
       }
       // far away: think every third frame, with three frames' time
       const far = dp > 45;
       if (far && (this.frame + this.think[i]) % 3) continue;
       const h = far ? dt * 3 : dt;
-      if (s === Z.Bite || (P.alive && dp < REACH && s === Z.Walk)) {
-        if (!P.alive || dp > REACH * 1.35) { state[i] = Z.Walk; continue; }
+      if (s === Z.Bite || (P.alive && dp < reach && s === Z.Walk)) {
+        this.lift[i] = 0;
+        if (!P.alive || dp > reach * 1.35) { state[i] = Z.Walk; continue; }
         if (s !== Z.Bite) { state[i] = Z.Bite; t[i] = 0; this.hitT[i] = 0.45; this.prey[i] = -1; }
         yaw[i] = Math.atan2(-dxp, -dzp);
         this.hitT[i] -= h;
-        if (this.hitT[i] <= 0) { this.hitT[i] = HIT_GAP; w.bite(HIT_DMG); }
+        if (this.hitT[i] <= 0) { this.hitT[i] = gap; w.bite(dmg); }
         continue;
       }
       if (s === Z.Tear) {
+        this.lift[i] = 0;
         const b = this.barricades[this.bar[i]];
         if (!b || b.planks <= 0) { state[i] = Z.Walk; this.bar[i] = -1; continue; }
         this.hitT[i] -= h;
-        if (this.hitT[i] <= 0) { this.hitT[i] = TEAR_TIME; b.planks--; w.torn?.(b); }
+        if (this.hitT[i] <= 0) { this.hitT[i] = dog ? TEAR_TIME * 0.6 : TEAR_TIME; b.planks--; w.torn?.(b); }
         continue;
       }
       // walking: down the field, kept apart from the others, stopped by a barricade with planks
@@ -330,7 +350,17 @@ export class Horde {
       let vx = ux + sx, vz = uz + sz;
       const vl = Math.hypot(vx, vz);
       if (vl > 1e-6) { vx /= vl; vz /= vl; }
-      const nx = x[i] + vx * speed[i] * h, nz = z[i] + vz * speed[i] * h;
+      // a broken barricade's low wall is still there: the dead climb it, slowly, lifted over its top
+      let climb = 0;
+      for (let k = 0; k < this.barricades.length; k++) {
+        const b = this.barricades[k];
+        if (b.planks > 0) continue;
+        const d = distTo(b, x[i], z[i]);
+        if (d < CLIMB_ZONE) climb = Math.max(climb, 1 - d / CLIMB_ZONE);
+      }
+      this.lift[i] = WALL_TOP * Math.sin(Math.min(1, climb * 1.4) * Math.PI / 2) * (dog ? 0.8 : 1);
+      const pace = speed[i] * (1 - 0.55 * climb);
+      const nx = x[i] + vx * pace * h, nz = z[i] + vz * pace * h;
       let stop = false;
       for (let k = 0; k < this.barricades.length; k++) {
         const b = this.barricades[k];
@@ -355,7 +385,7 @@ export class Horde {
       const d = Math.atan2(Math.sin(want - yaw[i]), Math.cos(want - yaw[i]));
       yaw[i] += d * Math.min(1, h * 6);
     }
-    for (let i = 0; i < this.cap; i++) if (state[i] !== Z.Free) this.y[i] = w.ground(x[i], z[i]);
+    for (let i = 0; i < this.cap; i++) if (state[i] !== Z.Free) this.y[i] = w.ground(x[i], z[i]) + this.lift[i];
   }
 
   private key(x: number, z: number) { return (Math.floor(x / 2) + 4096) * 8192 + (Math.floor(z / 2) + 4096); }

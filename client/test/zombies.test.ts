@@ -39,9 +39,11 @@ describe('the waves', () => {
     const speeds = (n: number) => Array.from({ length: 1000 }, (_, k) => speedFor(n, (k + 0.5) / 1000));
     const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
     const w1 = speeds(1), w6 = speeds(6), w15 = speeds(15);
-    expect(Math.max(...w1)).toBeLessThan(1.5);                  // nobody runs in the first wave
-    expect(w1.filter((v) => v < 0.8).length).toBeGreaterThan(250);   // a third drag their feet
-    expect(w6.some((v) => v > 3)).toBe(true);                   // sprinters from wave 5
+    expect(Math.max(...w1)).toBeLessThan(3);                    // no sprinters in the first wave
+    expect(w1.filter((v) => v > 1.8).length).toBeGreaterThan(100);   // but joggers from the very first
+    expect(w1.filter((v) => v < 0.95).length).toBeGreaterThan(80);   // a few still drag their feet
+    expect(Math.max(...speeds(3))).toBeGreaterThan(3);          // sprinters from the third wave
+    expect(w6.some((v) => v > 3)).toBe(true);
     expect(w15.filter((v) => v > 1.6).length).toBeGreaterThan(550);
     expect(w15.some((v) => v < 0.8)).toBe(true);                // and still a few slow ones
     expect(mean(w15)).toBeGreaterThan(mean(w6));
