@@ -105,6 +105,7 @@ export function rotondaColliders(): Segment[] {
   }
   for (const s of ROTONDA_SIGNS) out.push({ x0: s.x - 0.05, z0: s.z, x1: s.x + 0.05, z1: s.z, top: ROTONDA.y + 2.6 });
   out.push(...ponteColliders());
+  out.push(...passerellaColliders());
   return out;
 }
 
@@ -636,9 +637,13 @@ function abutments(): { c: Pt; dir: Pt }[] {
   const out: { c: Pt; dir: Pt }[] = [];
   for (const sm of [ponteAt(PONTE_RISE), ponteAt(PONTE_SPAN_END)])
     for (const o of [-PONTE.width / 2 - 1.4, PONTE.width / 2 + 1.4]) {
-      // the north-west block at the start of the span is gone (owner
-      // 2026-12-18, photo: "un cubo, levalo")
+      // two blocks are gone (owner 2026-12-18, photos: "un cubo, levalo"):
+      // the north-east block at the start of the span, and the south-west
+      // block at the end of the span -- the cube in his cycle-path photo,
+      // beside the floating slab, where the passerella now descends.
+      // Mesh and colliders both come from this list, so neither remains.
       if (sm.s < PONTE_SPAN_END && o < 0) continue;
+      if (sm.s >= PONTE_SPAN_END && o > 0) continue;
       out.push({ c: pontePoint(sm, o), dir: sm.dir });
     }
   return out;
@@ -857,13 +862,16 @@ export function slopeMesh(): THREE.Group {
   const group = new THREE.Group();
   group.name = 'discesa-ciclabile';
   const paving: THREE.BufferGeometry[] = [];
-  const stone: [number, number, number] = [0.561, 0.545, 0.525];
+  // grass bank, not a stone slab: the owner rejected the broad paved
+  // surface as the old floating texture still there (2026-12-18). The
+  // graded ground descends gently and the passerella on it is the way down.
+  const grass: [number, number, number] = [0.45, 0.47, 0.32];
   const fascia: [number, number, number] = [0.55, 0.52, 0.46];
   for (let s = SLOPE.s0; s < SLOPE.s1; s += SLOPE.ds)
     for (let v = 0; v < 1; v += SLOPE.dv) {
       const q = [slopePointAt(s, v), slopePointAt(s, v + SLOPE.dv),
                  slopePointAt(s + SLOPE.ds, v + SLOPE.dv), slopePointAt(s + SLOPE.ds, v)];
-      paving.push(quadY(q.map((x) => [x.p, x.y] as [Pt, number]), 66 / 255, stone));
+      paving.push(quadY(q.map((x) => [x.p, x.y] as [Pt, number]), 0.31, grass));
     }
   // low stone fascia round the sides and under the top edge: graded ground
   // with a body, feathered to the apron, never a floating slab
@@ -880,5 +888,103 @@ export function slopeMesh(): THREE.Group {
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   group.add(mesh);
+  group.add(passerellaMesh());
+  return group;
+}
+
+/**
+ * The passerella itself: a clearly delimited wooden walkway, 3 m wide,
+ * laid on the graded bank in the middle of the red-marked area, from the
+ * opening in the bridge railing (south-west sidewalk, s = 47.5, west of
+ * the white building south of the road) gently down
+ * to the cycle path. Dark steel railings both sides, posts and stringers
+ * down to the bank so nothing floats; the carriageway is untouched and
+ * both car lanes stay clear. Deck a few centimetres over the bank, flush
+ * enough at both ends that there is no step on or off.
+ */
+export const PASSERELLA = { s0: 45.8, s1: 49.2, lift: 0.12 };
+
+export function passerellaColliders(): Segment[] {
+  const out: Segment[] = [];
+  for (const s of [PASSERELLA.s0, PASSERELLA.s1])
+    for (let v = 0; v < 1; v += 0.1) {
+      const a = slopePointAt(s, v), b = slopePointAt(s, v + 0.1);
+      out.push({
+        x0: a.p[0], z0: a.p[1], x1: b.p[0], z1: b.p[1],
+        top: Math.max(a.y, b.y) + PASSERELLA.lift + 1.0,
+        bottom: Math.min(a.y, b.y) - 0.2,
+      });
+    }
+  return out;
+}
+
+function passerellaMesh(): THREE.Group {
+  const group = new THREE.Group();
+  group.name = 'passerella-ciclabile';
+  const wood = new THREE.MeshStandardMaterial({ color: 0x9a6a34, roughness: 0.9, side: THREE.DoubleSide });
+  const woodDark = new THREE.MeshStandardMaterial({ color: 0x6e4c2a, roughness: 0.95 });
+  const steel = new THREE.MeshStandardMaterial({ color: 0x3f4245, roughness: 0.55, metalness: 0.7 });
+  // plank deck: transverse boards following the gentle profile
+  const planks: THREE.BufferGeometry[] = [];
+  for (let v = 0; v < 1; v += 0.025) {
+    const q = [slopePointAt(PASSERELLA.s0, v), slopePointAt(PASSERELLA.s1, v),
+               slopePointAt(PASSERELLA.s1, v + 0.022), slopePointAt(PASSERELLA.s0, v + 0.022)];
+    const pos: number[] = [], nor: number[] = [];
+    for (const i of [0, 1, 2, 0, 2, 3]) {
+      pos.push(q[i].p[0], q[i].y + PASSERELLA.lift, q[i].p[1]);
+      nor.push(0, 1, 0);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    planks.push(g);
+  }
+  const deck = new THREE.Mesh(mergeGeometries(planks), wood);
+  deck.castShadow = true;
+  deck.receiveShadow = true;
+  group.add(deck);
+  // stringers and support posts down to the bank, railings both sides
+  const beams: THREE.BufferGeometry[] = [];
+  const beam = (a: Pt, ya: number, b: Pt, yb: number, thick: number) => {
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1], yb - ya);
+    const g = new THREE.BoxGeometry(len, thick, thick);
+    const m = new THREE.Matrix4().makeRotationY(-Math.atan2(b[1] - a[1], b[0] - a[0]))
+      .multiply(new THREE.Matrix4().makeRotationZ(Math.atan2(yb - ya, Math.hypot(b[0] - a[0], b[1] - a[1]))))
+      .setPosition((a[0] + b[0]) / 2, (ya + yb) / 2, (a[1] + b[1]) / 2);
+    g.applyMatrix4(m);
+    beams.push(g);
+  };
+  for (const s of [PASSERELLA.s0, PASSERELLA.s1]) {
+    for (let v = 0; v < 1; v += 0.1) {
+      const a = slopePointAt(s, v), b = slopePointAt(s, v + 0.1);
+      beam(a.p, a.y + PASSERELLA.lift + 1.0, b.p, b.y + PASSERELLA.lift + 1.0, 0.07);
+      beam(a.p, a.y + PASSERELLA.lift + 0.55, b.p, b.y + PASSERELLA.lift + 0.55, 0.05);
+      beam(a.p, a.y - 0.25, a.p, a.y + PASSERELLA.lift + 1.0, 0.08);   // post into the bank
+    }
+    const foot = slopePointAt(s, 1);
+    beam(foot.p, foot.y - 0.25, foot.p, foot.y + PASSERELLA.lift + 1.0, 0.08);
+  }
+  const rails = new THREE.Mesh(mergeGeometries(beams.map((g) => g.toNonIndexed())), steel);
+  rails.castShadow = true;
+  group.add(rails);
+  // dark edge boards along both sides of the deck, so the walkway reads
+  // as one built piece from above and from the cycle path
+  const edges: THREE.BufferGeometry[] = [];
+  for (const s of [PASSERELLA.s0, PASSERELLA.s1])
+    for (let v = 0; v < 1; v += 0.1) {
+      const a = slopePointAt(s, v), b = slopePointAt(s, v + 0.1);
+      const g = new THREE.BoxGeometry(
+        Math.hypot(b.p[0] - a.p[0], b.p[1] - a.p[1], b.y - a.y), 0.16, 0.06);
+      const m = new THREE.Matrix4().makeRotationY(-Math.atan2(b.p[1] - a.p[1], b.p[0] - a.p[0]))
+        .multiply(new THREE.Matrix4().makeRotationZ(
+          Math.atan2(b.y - a.y, Math.hypot(b.p[0] - a.p[0], b.p[1] - a.p[1]))))
+        .setPosition((a.p[0] + b.p[0]) / 2, (a.y + b.y) / 2 + PASSERELLA.lift - 0.04,
+                     (a.p[1] + b.p[1]) / 2);
+      g.applyMatrix4(m);
+      edges.push(g);
+    }
+  const edgeMesh = new THREE.Mesh(mergeGeometries(edges.map((g) => g.toNonIndexed())), woodDark);
+  edgeMesh.castShadow = true;
+  group.add(edgeMesh);
   return group;
 }

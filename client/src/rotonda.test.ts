@@ -79,7 +79,7 @@ describe('roundabout at the harbour end of the channel', () => {
   });
 });
 
-import { PONTE, PONTE_APPROACH_FROM, PONTE_ASPHALT_LIFT, PONTE_AXIS, PONTE_DASH, PONTE_EDGE_OFFSET, PONTE_STRIPE_LIFT, PONTE_STRIPE_W, SLOPE, SLOPE_ROUTE, cancelloCentre, ponteColliders, ponteDecks, pontePlanes, ponteStripes, ponteY, slopeDecks, slopePlanes, slopePointAt } from './rotonda';
+import { PASSERELLA, PONTE, PONTE_APPROACH_FROM, PONTE_ASPHALT_LIFT, PONTE_AXIS, PONTE_DASH, PONTE_EDGE_OFFSET, PONTE_STRIPE_LIFT, PONTE_STRIPE_W, SLOPE, SLOPE_ROUTE, cancelloCentre, passerellaColliders, ponteColliders, ponteDecks, pontePlanes, ponteStripes, ponteY, slopeDecks, slopePlanes, slopePointAt } from './rotonda';
 import { CANAL_FRAMES, fenceGap } from './canale-saline';
 
 describe('bridge over the channel mouth and ramp to the cycle path', () => {
@@ -206,6 +206,27 @@ describe('bridge over the channel mouth and ramp to the cycle path', () => {
     };
     expect(at(53)).toBeNull();
     expect(at(40)).not.toBeNull();
+
+    // the south-west cube at the end of the span is gone, mesh and
+    // colliders: standing where it stood (deck edge at s=46, 1.4 m out)
+    // nothing pushes, and the passerella rails guard both sides of the
+    // 3 m wooden walkway while its centre stays walkable top to foot
+    const cubeTop = slopePointAt(46, 0);
+    const out: [number, number] = [
+      cubeTop.p[0] + (cubeTop.p[0] - PONTE_AXIS[23].p[0]) * 0.25,
+      cubeTop.p[1] + (cubeTop.p[1] - PONTE_AXIS[23].p[1]) * 0.25];
+    expect(colliders.push(out[0], out[1], cubeTop.y, 0.35)).toBeNull();
+    const rails = new Colliders();
+    rails.set('passerella', passerellaColliders());
+    for (const pt of SLOPE_ROUTE.map((r) => slopePointAt(47.5, r.v))) {
+      expect(rails.push(pt.p[0], pt.p[1], pt.y + PASSERELLA.lift, 0.35)).toBeNull();
+      for (const s of [PASSERELLA.s0, PASSERELLA.s1]) {
+        const edge = slopePointAt(s, Math.min(0.95, Math.max(0.05, pt.v)));
+        expect(rails.push(edge.p[0] + (pt.p[0] - edge.p[0]) * 0.05, edge.p[1] + (pt.p[1] - edge.p[1]) * 0.05, edge.y + PASSERELLA.lift, 0.35)).not.toBeNull();
+      }
+    }
+    const w0 = slopePointAt(PASSERELLA.s0, 0.5).p, w1 = slopePointAt(PASSERELLA.s1, 0.5).p;
+    expect(Math.hypot(w1[0] - w0[0], w1[1] - w0[1])).toBeGreaterThan(2.5);
   });
 });
 

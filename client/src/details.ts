@@ -340,6 +340,15 @@ export const GIUNCO_WALL_TRIM: HideRing = [
   [3123.9, 1878.6], [3126.1, 1878.6], [3126.1, 1882.0], [3123.9, 1882.0],
 ];
 
+/** The generated fence crossing the foot of the passerella from the bridge
+ * road down to the salt-pan cycle path (owner photos, 18 Dec 2026): only
+ * the piece across the wooden walkway is opened, drawn and solid, so a
+ * walker descending reaches the cycle path and the fence stands either
+ * side. Until a world release rebuilds the walls without that piece. */
+export const PASSERELLA_FENCE_OPENING: HideRing = [
+  [3497.0, -128.0], [3522.0, -147.0], [3527.0, -139.0], [3507.0, -121.0],
+];
+
 export class Walls {
   readonly group = new THREE.Group();
   private loaded = new Map<string, THREE.Object3D | 'loading'>();
