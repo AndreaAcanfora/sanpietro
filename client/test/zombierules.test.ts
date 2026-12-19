@@ -39,7 +39,8 @@ describe('the zombie house rules', () => {
     expect(r.exit()).toEqual({ peaceful: false });
   });
 
-  it('the shop sells no allies: no NPCs in the mission', () => {
-    expect(ITEMS).toEqual(['smg']);
+  it('the shop sells the guns, the allies, the motorbike and the post', () => {
+    expect(ITEMS[0]).toBe('smg');
+    for (const k of ['gatling', 'police', 'faris_adept', 'danilo_adept', 'faris', 'danilo', 'moto', 'post']) expect(ITEMS).toContain(k);
   });
 });

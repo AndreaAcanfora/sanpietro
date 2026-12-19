@@ -183,13 +183,13 @@ def test_other_side_north_berth_and_no_step_or_pink_strip():
     assert napron["yb"] == 1.58                    # the raised boarding quay, as before
     wedge = lung["planes"][4]                      # strip south of the plate:
     assert Polygon(wedge["ring"]).contains(Point(3452, -635))
-    # the whole square/statue/walkway piece shifted another 2 m left on 2026-12-18
-    # (owner-approved screenshots), so the plate and its wall sit 2 m further on
+    # the plate was then turned and moved closer to the side pier on 2026-12-19
+    # (owner-approved), so its east wall now starts at the plate's new corner
     wall = next(p for p in lung["props"] if p.get("kind") == "wall"
-                and abs(p["x"] - 3459.46) < 0.01 and abs(p["z"] + 647.85) < 0.01
+                and abs(p["x"] - 3461.2) < 0.01 and abs(p["z"] + 647.8) < 0.01
                 and p["pts"][0][2] <= -1.5)        # not the coast wall north from the corner
     assert wall["pts"][0][2] <= -1.5 and wall["pts"][-1][3] >= 1.6    # water -> raised plate top
-    assert LineString([(q[0], q[1]) for q in wall["pts"]]).length >= 8.0   # whole east edge
+    assert LineString([(q[0], q[1]) for q in wall["pts"]]).length >= 7.9   # whole east edge
     for p in lung["props"]:
         if p.get("asset") == "bitta":              # base on the granite edge strip / berth paving
             assert p["y_abs"] >= 1.38, p
@@ -217,7 +217,7 @@ def test_berth_frontage_one_height_homogeneous_road():
         assert max(hs) - min(hs) < 0.005, (s, hs)
     napron = lung["planes"][2]                     # left: raised boarding quay, shifted with the piece
     assert (napron["a"], napron["b"], napron["ya"], napron["yb"]) == \
-        ([3439.06, -652.32], [3451.93, -646.56], 0.82, 1.58)
+        ([3438.27, -648.79], [3452.03, -645.74], 0.82, 1.58)
     plate = Point(3456, -646)                      # on the steel plate, in its shifted place
     assert _plane_y(napron, plate) - _plane_y(approach, plate) > 0.15   # the scalino stays
     strip = Polygon(lung["planes"][3]["ring"])     # road-side strip stops at the step face
@@ -279,4 +279,4 @@ def test_ferry_plate_east_corner_filled_with_same_steel():
         (plate["color"], plate["angle"], plate["layer"])
     assert fill.get("deck") is True
     assert Polygon(fill["polygon"]).contains(Point(3459.5, -643))   # the bare corner, shifted with the plate
-    assert Polygon(fill["polygon"]).area < 12                          # only the strip
+    assert Polygon(fill["polygon"]).area < 20                          # only the strip, not the 68 m2 plate

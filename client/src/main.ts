@@ -137,6 +137,8 @@ async function main() {
   let chat: Chat | undefined;
   let raceRef: RaceMission | undefined;
   let zombieRef: ZombieMode | undefined;
+  /** the zombie shop's motorbikes: how many were bought, and the id of the last (zombies/mode.ts moto) */
+  let hordeMotos = 0, hordeMotoId = '';
   let flyRef: FlyMission | undefined;
   let mission2Ref: Mission2 | undefined;
   let flamingoRef: FlamingoMission | undefined;
@@ -1389,6 +1391,7 @@ async function main() {
       const fx = -Math.sin(car.yaw), fz = -Math.cos(car.yaw), lx = -Math.cos(car.yaw), lz = Math.sin(car.yaw);
       const body = { x: cx, z: cz, yaw: car.yaw, L: car.spec.L, W: car.spec.W,
         vx: fx * car.vx + lx * car.vy, vz: fz * car.vx + lz * car.vy };
+      zombieRef?.runOver(body);   // the horde's dead are hurt by how fast we go (zombies/mode.ts)
       for (const c of allNpcs) {
         const b = c.brain;
         if (b.dead || b.seated || b.rideSeat || b.heliSeat || b.scooterPassenger || b.fly || b.knock.active || runOverCool.has(c.persona.id)) continue;   // our own passenger is not run over by her own seat
@@ -1901,8 +1904,21 @@ async function main() {
     gun: {
       get dead() { return gunplay.dead; }, get hp() { return gunplay.hp; }, bite: (dmg) => { gunplay.npcHit(dmg, 'uno zombie'); },
       lockSmg: (on) => gunplay.lockSmg(on), give: (w) => gunplay.give(w),
+      setGatling: (on) => gunplay.setGatling(on), mount: (on) => gunplay.mount(on),
+      get spreadScale() { return gunplay.spreadScale; }, set spreadScale(v) { gunplay.spreadScale = v; },
+    },
+    // the shop's motorbike: a vehicle of the game's fleet put down in front of the player (a wrecked one can be bought again)
+    moto: {
+      spawn: (x, z, yaw) => {
+        const id = `horde-moto-${++hordeMotos}`;
+        if (!fleet.spawn({ id, kind: 'moto', colour: '#8a1c14', x, y: terrain.heightAt(x, z), z, yaw })) { hordeMotos--; return false; }
+        hordeMotoId = id;
+        return true;
+      },
+      alive: () => { const at = hordeMotoId ? fleet.where(hordeMotoId) : undefined; return !!at && !at.broken; },
     },
     camera,
+    toggleView: () => character.toggleView(),
     solid: (key, x, z, r, top) => terrain.colliders.set(key, r > 0 ? [{ x, z, r, top }] : []),
     // the allied policeman's shots (zombies/allies.ts)
     shot: (from, to) => {

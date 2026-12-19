@@ -68,11 +68,12 @@ export class Scenery {
     this.decals(take([...wall, ...open], lite ? 90 : 170, 1.6), r);
     this.rubble(take(wall, lite ? 50 : 90, 1.2), r);
     step?.('Fuochi');
-    this.barrels(take(wall, lite ? 5 : 8, 14), r);
+    this.barrels(take(wall, lite ? 7 : 12, 11), r);
     step?.('Oggetti abbandonati');
-    await this.knocked(take(wall, lite ? 26 : 40, 2.5), r);
+    this.supplies(take(wall, lite ? 22 : 40, 3.2), r);
+    await this.knocked(take(wall, lite ? 40 : 70, 2.2), r);
     step?.('Auto bruciate');
-    await this.wreckCars(take(open, lite ? 2 : 4, 18), r);
+    await this.wreckCars(take(open, lite ? 3 : 6, 14), r);
   }
 
   /**
@@ -156,6 +157,50 @@ export class Scenery {
     this.group.add(M);
   }
 
+  /**
+   * What the survivors left along the walls: stacks of crates, rows of sandbags and sheets of tarpaulin thrown over
+   * something, three instanced meshes of plain boxes (a hundred triangles each, no new material per piece).
+   */
+  private supplies(at: [number, number][], r: () => number) {
+    const crates: THREE.Matrix4[] = [], bags: THREE.Matrix4[] = [], tarps: THREE.Matrix4[] = [];
+    const colour = { crates: [] as THREE.Color[], bags: [] as THREE.Color[], tarps: [] as THREE.Color[] };
+    const q = new THREE.Quaternion(), e = new THREE.Euler();
+    const put = (list: THREE.Matrix4[], cols: THREE.Color[], x: number, y: number, z: number, yaw: number, sx: number, sy: number, sz: number, c: THREE.Color, tilt = 0) => {
+      list.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q.clone().setFromEuler(e.set(tilt, yaw, 0)), new THREE.Vector3(sx, sy, sz)));
+      cols.push(c);
+    };
+    for (const [x, z] of at) {
+      const y0 = this.d.heightAt(x, z), yaw = r() * Math.PI, kind = r();
+      const cx = Math.cos(yaw), cz = -Math.sin(yaw);
+      if (kind < 0.4) {
+        // a stack of crates: two below, one on top, a little askew
+        for (const [dx, lv] of [[-0.4, 0], [0.4, 0], [0.0, 1]] as const) {
+          const g = 0.28 + r() * 0.12;
+          put(crates, colour.crates, x + cx * dx, y0 + 0.3 + lv * 0.6, z + cz * dx, yaw + (r() - 0.5) * 0.3, 0.75, 0.6, 0.75, new THREE.Color(g * 1.25, g, g * 0.7));
+        }
+      } else if (kind < 0.75) {
+        // a low wall of sandbags, two courses of five
+        for (let lv = 0; lv < 2; lv++) for (let i = 0; i < 5; i++) {
+          const off = (i - 2) * 0.55 + (lv ? 0.27 : 0), g = 0.42 + r() * 0.1;
+          put(bags, colour.bags, x + cx * off, y0 + 0.14 + lv * 0.26, z + cz * off, yaw + (r() - 0.5) * 0.12, 0.54, 0.26, 0.34, new THREE.Color(g, g * 0.94, g * 0.78));
+        }
+      } else {
+        // a tarpaulin thrown over a crate, in a dull blue, green or grey
+        const pick = r(), c = pick < 0.33 ? new THREE.Color(0.1, 0.17, 0.3) : pick < 0.66 ? new THREE.Color(0.14, 0.22, 0.12) : new THREE.Color(0.25, 0.25, 0.26);
+        const g = 0.3 + r() * 0.08;
+        put(crates, colour.crates, x, y0 + 0.28, z, yaw, 0.8, 0.56, 0.7, new THREE.Color(g * 1.25, g, g * 0.7));
+        put(tarps, colour.tarps, x + cx * 0.1, y0 + 0.6, z + cz * 0.1, yaw, 1.5, 0.07, 1.2, c, 0.1);
+      }
+    }
+    for (const [list, cols, color] of [[crates, colour.crates, 0xffffff], [bags, colour.bags, 0xffffff], [tarps, colour.tarps, 0xffffff]] as const) {
+      if (!list.length) continue;
+      const M = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color, roughness: 1 }), list.length);
+      list.forEach((m, k) => { M.setMatrixAt(k, m); M.setColorAt(k, cols[k]); });
+      M.castShadow = !this.d.lite; M.receiveShadow = true;
+      this.group.add(M);
+    }
+  }
+
   // ---------------------------------------------------------------------------------------------- fires
   private barrels(at: [number, number][], r: () => number) {
     const mat = new THREE.MeshStandardMaterial({ color: 0x5a3a28, roughness: 0.85, metalness: 0.3 });
@@ -206,7 +251,8 @@ export class Scenery {
   // ---------------------------------------------------------------------------------------------- objects
   /** chairs, tables, bins and barriers along the walls, most of them knocked over */
   private async knocked(at: [number, number][], r: () => number) {
-    const names = ['cafe_chair', 'chair_resin_black', 'cafe_table_round', 'bins_recycling', 'bin_cast_iron', 'barrier_yellow'];
+    const names = ['cafe_chair', 'chair_resin_black', 'cafe_table_round', 'bins_recycling', 'bin_cast_iron', 'barrier_yellow',
+      'cafe_umbrella', 'parasol_large', 'bench_black_metal', 'planter_terracotta', 'menu_board_black', 'table_black', 'sign_stop', 'sign_no_entry', 'railing_segment'];
     const placed = new Map<string, { x: number; z: number; yaw: number; lying: boolean }[]>();
     for (const [x, z] of at) {
       const name = names[(r() * names.length) | 0];

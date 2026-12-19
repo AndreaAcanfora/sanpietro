@@ -143,6 +143,23 @@ export class HordeAudio {
   }
 
   /** a plank torn off: a crack and splinters */
+  /** a hellhound's snarl and bark: a sawtooth dropping fast under a growl of filtered noise, two barks close together */
+  bark(dist: number, pan: number, behind = 0) {
+    if (!this.ready) return;
+    const c = this.ctx!, t = c.currentTime, vol = (0.55 / (1 + dist * dist / 160)) * noiseFade(dist) * behindGain(behind);
+    if (vol < 0.01) return;
+    for (const dt of [0, 0.22]) {
+      const { g } = this.chain(t + dt, pan);
+      const o = c.createOscillator(); o.type = 'sawtooth';
+      o.frequency.setValueAtTime(420, t + dt); o.frequency.exponentialRampToValueAtTime(130, t + dt + 0.16);
+      const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 900; bp.Q.value = 1.2;
+      o.connect(bp); bp.connect(g);
+      const n = this.noiseSrc(t + dt, 0.2), lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 700;
+      n.connect(lp); lp.connect(g);
+      g.gain.setValueAtTime(0.0001, t + dt); g.gain.linearRampToValueAtTime(vol, t + dt + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t + dt + 0.2);
+      o.start(t + dt); o.stop(t + dt + 0.22);
+    }
+  }
   tear(dist: number, pan: number, behind = 0) {
     if (!this.ready) return;
     const c = this.ctx!, t = c.currentTime, vol = (0.5 / (1 + dist * dist / 80)) * noiseFade(dist) * behindGain(behind);
