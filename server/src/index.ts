@@ -68,6 +68,14 @@
  *                                clients see her come and take part; on hello it sends the current reservations
  *                                { t:'mission-npc', act:'list', list, room }. A reservation ends on release, expiry or
  *                                disconnect.
+ *                                Zombie co-op (client/src/zombies/coop.ts): one player of the room hosts the horde and runs its
+ *                                simulation; the others only see it. Client { t:'horde', k:'host' } (claim it: refused while
+ *                                another player holds it), { k:'end' } (the host is done); the host also sends { k:'snap', … }
+ *                                (the horde, ten times a second), { k:'bite'|'kill'|'over'|…, to? }; a guest sends { k:'hit'|
+ *                                'plank'|'down'|'join', … } to the host. Server { t:'horde', k:'host', host, name? } to everybody
+ *                                (and on connecting), and every other message { t:'horde', from, … } to its recipient (`to`) or to
+ *                                the others. Only the host may send host messages and only guests guest messages; at most
+ *                                HORDE_RATE a second per connection; the host role ends with its connection.
  *                                Helicopter (client/src/helicopter.ts, helisave.ts): client { t:'heli', x, y, z, yaw, pitch,
  *                                roll, rotor, landed, pilot } while flying or parking it; server { t:'heli', … } to the
  *                                others and on connecting (kv 'heli'). The pilot named is the connection that sent it.
@@ -173,6 +181,9 @@ const POSE_MS = 45;       // at most ~22 poses a second per connection (the game
 // interest management: a pose goes every time to the players within NEAR m, at most every MID_MS to those within
 // MID m, every FAR_MS to the rest (the minimap); a pose at rest always goes (it may be their last for a while)
 const NEAR = 250, MID = 800, MID_MS = 250, FAR_MS = 1000;
+const HORDE_HOST_KINDS = new Set(['snap', 'bite', 'kill', 'over', 'pts']);   // only the host sends these
+const HORDE_GUEST_KINDS = new Set(['hit', 'plank', 'down', 'join']);          // guests only, and only to the host
+const HORDE_RATE = 60;    // horde messages a second per connection
 const MAX_MSG = 32_000;   // bytes; larger messages are ignored
 const MAX_ADDED = 5000;
 const MAX_CARS = 400;     // cars left by the players that are remembered (the oldest is forgotten: back where it was parked)
@@ -305,6 +316,9 @@ export class Island extends DurableObject<Env> {
    * a hibernated object re-elects on the next hello and the host re-sends) */
   private npcHostId: string | null = null;
   private npcSnap: { host: string; list: unknown; at: number } | null = null;
+  /** who hosts the zombie horde (client/src/zombies/coop.ts), in memory: a snapshot from the host re-claims it after a sleep */
+  private hordeHost: string | null = null;
+  private hordeRate = new Map<string, { at: number; n: number }>();
   /** group races (racenet.ts), kept in kv 'rallies': an idle object is put to sleep and loses its memory */
   private rallies = new RallyBook();
   private saveRallies() { this.ctx.storage.sql.exec(`INSERT OR REPLACE INTO kv (k, v) VALUES ('rallies', ?)`, this.rallies.save()); }
@@ -654,6 +668,7 @@ export class Island extends DurableObject<Env> {
       ws.serializeAttachment(att);
       this.electNpcHost();
       ws.send(JSON.stringify({ t: 'npc-host', host: this.npcHostId }));
+      ws.send(JSON.stringify({ t: 'horde', k: 'host', host: this.hordeHost, name: this.hordeHost ? this.nameOf(this.hordeHost) : undefined }));
       if (this.npcSnap && Date.now() - this.npcSnap.at < 10_000)
         ws.send(JSON.stringify({ t: 'npcs', host: this.npcSnap.host, list: this.npcSnap.list }));
       return;
@@ -706,6 +721,38 @@ export class Island extends DurableObject<Env> {
       this.time = m.mode === 'fixed' && typeof m.hours === 'number' && m.hours >= 0 && m.hours < 24 ? { mode: 'fixed', hours: m.hours } : { mode: 'real' };
       this.ctx.storage.sql.exec(`INSERT OR REPLACE INTO kv (k, v) VALUES ('time', ?)`, JSON.stringify(this.time));
       this.broadcast({ t: 'time', ...this.time });
+      return;
+    }
+    if (msg.t === 'horde') {                        // the zombie co-op (coop.ts): host arbitration and relay
+      if (!att.joined) return;
+      const m = msg as { k?: unknown; to?: unknown };
+      const k = typeof m.k === 'string' ? m.k : '';
+      const now = Date.now();
+      const r = this.hordeRate.get(att.id);
+      if (!r || now - r.at >= 1000) this.hordeRate.set(att.id, { at: now, n: 1 });
+      else if (++r.n > HORDE_RATE) return;
+      if (k === 'host') {
+        const cur = this.hordeHost && this.hordeHost !== att.id && this.socketOf(this.hordeHost) ? this.hordeHost : null;
+        if (cur) { ws.send(JSON.stringify({ t: 'horde', k: 'host', host: cur, name: this.nameOf(cur) })); return; }
+        this.hordeHost = att.id;
+        this.broadcast({ t: 'horde', k: 'host', host: att.id, name: att.name });
+        return;
+      }
+      if (k === 'end') {
+        if (att.id !== this.hordeHost) return;
+        this.hordeHost = null;
+        this.broadcast({ t: 'horde', k: 'host', host: null });
+        return;
+      }
+      const hostKind = HORDE_HOST_KINDS.has(k), guestKind = HORDE_GUEST_KINDS.has(k);
+      if (!hostKind && !guestKind) return;
+      if (hostKind && !this.hordeHost && k === 'snap') { this.hordeHost = att.id; this.broadcast({ t: 'horde', k: 'host', host: att.id, name: att.name }); }
+      if (hostKind !== (att.id === this.hordeHost)) return;
+      const out = JSON.stringify({ ...(msg as object), t: 'horde', from: att.id, to: undefined });
+      if (out.length > 12_000) return;
+      const to = guestKind ? this.hordeHost : typeof m.to === 'string' ? m.to : null;
+      if (to) { const w = this.socketOf(to); if (w && w !== ws) { try { w.send(out); } catch { /* gone */ } } return; }
+      for (const w of this.ctx.getWebSockets()) if (w !== ws) { try { w.send(out); } catch { /* gone */ } }
       return;
     }
     if (msg.t === 'rtc') {                          // voice chat signalling (WebRTC offer / answer / ICE), relayed to one player
@@ -1065,6 +1112,9 @@ export class Island extends DurableObject<Env> {
     this.broadcast({ t: 'op', op: msg.op, by: att.name, id: att.id }, ws);
   }
 
+  private nameOf(id: string): string | undefined {
+    return (this.socketOf(id)?.deserializeAttachment() as Att | null)?.name;
+  }
   private socketOf(id: string): WebSocket | undefined {
     return this.ctx.getWebSockets().find((w) => (w.deserializeAttachment() as Att | null)?.id === id);
   }
@@ -1171,6 +1221,8 @@ export class Island extends DurableObject<Env> {
   private left(ws: WebSocket) {
     const att = ws.deserializeAttachment() as Att | null;
     if (att) this.freeSeat(ws, att);
+    if (att) this.hordeRate.delete(att.id);
+    if (att && att.id === this.hordeHost) { this.hordeHost = null; this.broadcast({ t: 'horde', k: 'host', host: null }, ws); }   // the horde ends with its host
     if (att) { const leftBoard = this.sups.leave(att.id);
       if (leftBoard !== undefined) { const shared = this.sups.shared(leftBoard);
         this.broadcast({ t: 'sup', a: 'crew', shared: shared ?? { board: leftBoard, x: 0, z: 0, yaw: 0, speed: 0, slots: [null, null], poses: [0, 0] } }, ws); } }

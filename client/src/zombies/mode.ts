@@ -12,6 +12,8 @@ import { Scenery } from './scenery';
 import { HordeAudio } from './sound';
 import { noiseBehind, noisePan } from '../positional';
 import { HordeView } from './render';
+import { applyHorde, chaseTarget, easeHorde, encodeHorde, hordeCentre, makeMirror, SNAP_HZ, type Mirror } from './coop';
+import { esc } from '../sync';
 import {
   cellOf, DOG, dogHp, dogsIn, dogSpeed, flowField, Horde, INF, makeGrid, MAX_ALIVE, MAX_PLANKS, POINTS, REPAIR_REACH, REPAIR_TIME, RUN,
   spawnGap, speedFor, WALK, waveHp, waveSize, Z, type Barricade, type Grid,
@@ -44,6 +46,14 @@ export interface ZombieDeps {
     setGatling(on: boolean): void; mount(on: boolean): void; spreadScale: number;
   };
   /** the shop's motorbike: put it down at (x, z) facing yaw (false while its model still loads), and whether it still runs */
+  /** the zombie co-op (coop.ts): the other players of the room and the line to them (null: no server, solo only) */
+  coop?: {
+    id(): string | undefined;
+    players(): { id: string; name: string; x: number; z: number; dead: boolean }[];
+    host(): { id: string; name: string } | null;
+    send(m: Record<string, unknown>): void;
+    listen(f: (m: Record<string, unknown>) => void): void;
+  };
   moto?: { spawn(x: number, z: number, yaw: number): boolean; alive(): boolean };
   /** the camera, for the flames and the smoke turned to it (scenery.ts) */
   camera?: THREE.Camera;
@@ -109,6 +119,16 @@ export class ZombieMode {
   /** the Gatling post being manned */
   private mounted?: Post;
   private leftDogs = 0;
+  /** solo, hosting the horde for the others, or a guest drawing the host's horde (coop.ts) */
+  role: 'solo' | 'host' | 'guest' = 'solo';
+  /** the players who joined our horde (host side) */
+  private members = new Map<string, { down: boolean }>();
+  private remote: { id: string; x: number; z: number; alive: boolean }[] = [];
+  private snapT = 0;
+  private mirror?: Mirror;
+  /** the zombies still to put down, as the host last said (guest side) */
+  private coopLeft = 0;
+  private chase?: string;
   private dogT = 0;
   private dogBarkT = 0;
   /** the horde's prey besides the player: the allies, then the posts (sim.ts HordeWorld.others), one array kept */
@@ -127,6 +147,7 @@ export class ZombieMode {
     d.scene.add(this.group);
     this.policeman();
     this.makeUi();
+    d.coop?.listen((m) => this.onCoop(m));
     addEventListener('keydown', (e) => {
       if (e.code === 'KeyE' && !e.repeat) {
         if (this.active && this.phase !== 'loading' && this.tryMount()) { e.stopImmediatePropagation(); return; }
@@ -147,6 +168,8 @@ export class ZombieMode {
   /** E is the policeman's (or the barricade's) here, not the editor's */
   get ownsE(): boolean { return this.nearCop || !!this.mounted || this.phase === 'wave' || this.phase === 'break'; }
   get active(): boolean { return this.phase !== 'off' && this.phase !== 'over'; }
+  /** playing with others: the players cannot shoot each other (main.ts) */
+  get friendly(): boolean { return this.active && this.role !== 'solo'; }
 
   // ---------------------------------------------------------------------------------------------- the policeman
   private policeman() {
@@ -171,8 +194,10 @@ export class ZombieMode {
   }
 
   // ---------------------------------------------------------------------------------------------- start and end
-  private async start() {
+  private async start(role: 'solo' | 'host' | 'guest' = 'solo') {
     if (this.phase !== 'off' && this.phase !== 'over') return;
+    this.role = role;
+    this.members.clear();
     this.phase = 'loading';
     this.d.onActiveChange?.(true);   // from the click: no NPCs, no fly, no peaceful (rules.ts)
     this.sound.resume();                                // on the click that starts it: browsers allow audio then
@@ -194,6 +219,7 @@ export class ZombieMode {
       console.warn('zombies', e);
       this.loading('', 1);
       this.phase = 'off';
+      this.role = 'solo';
       this.d.onActiveChange?.(false);
       this.say('Non riesco a preparare l\'orda: riprova');
       return;
@@ -208,7 +234,11 @@ export class ZombieMode {
     for (const b of this.bars) b.planks = MAX_PLANKS;
     this.drawPlanks();
     this.fenceSolids(true);
-    this.nextWave();
+    this.mirror = makeMirror(this.horde!.cap);
+    this.snapT = 0; this.coopLeft = 0; this.chase = undefined;
+    if (role === 'host') this.d.coop?.send({ k: 'host' });
+    if (role === 'guest') { this.phase = 'break'; this.breakT = 0; this.d.coop?.send({ k: 'join', on: true }); this.say('Ti unisci alla partita…', 3); }
+    else this.nextWave();
   }
 
   /** the grid, the barricades, the spawn points and the ruined town of the zone, and the horde (once) */
@@ -280,6 +310,9 @@ export class ZombieMode {
   }
 
   private end(why: string) {
+    if (this.role === 'host') { this.tell('over', { why }); this.d.coop?.send({ k: 'end' }); }
+    else if (this.role === 'guest') this.d.coop?.send({ k: 'join', on: false });
+    this.members.clear();
     this.phase = 'over';
     this.d.onActiveChange?.(false);   // the town, free-fly and the peaceful preference come back
     let rec = 0;
@@ -330,6 +363,7 @@ export class ZombieMode {
     if (!h || !id.startsWith('z:')) return false;
     const i = Number(id.slice(2));
     this.points += POINTS.hit;
+    if (this.role === 'guest') { this.d.coop?.send({ k: 'hit', i, dmg: Math.round(dmg), part }); return false; }   // the host's horde takes it
     const fell = h.hurt(i, dmg);
     if (fell) { this.kills++; this.points += POINTS.kill + (part === 'head' ? POINTS.head : 0); }
     return fell;
@@ -353,18 +387,32 @@ export class ZombieMode {
     this.ui.prompt.hidden = !this.nearCop || this.panelOpen;
     if (this.phase === 'off' || this.phase === 'loading') return;
     const h = this.horde!, g = this.grid!;
-    if (this.phase === 'over') { h.update(dt, this.world()); this.view!.update(h); if (h.alive === 0 && ![...h.state].some((s) => s)) this.phase = 'off'; return; }
+    if (this.phase === 'over') { h.update(dt, this.world()); this.view!.update(h); if (h.alive === 0 && ![...h.state].some((s) => s)) { this.phase = 'off'; this.role = 'solo'; } return; }
+    if (this.role === 'guest') {
+      if (this.phase === 'break') this.breakT = Math.max(0, this.breakT - dt);
+      easeHorde(h, this.mirror!, dt, (x, z) => this.d.heightAt(x, z));
+      this.view!.update(h);
+      for (let i = 0; i < this.runCool.length; i++) if (this.runCool[i] > 0) this.runCool[i] -= dt;
+      this.sound.update(dt, h.alive, () => this.someZombie());
+      if (this.shopOpen) this.drawShop();
+      this.tail(dt, p);
+      return;
+    }
+    this.remote = this.remoteList();
+    // who the horde chases: the player nearest to it (one of us, or a friend)
+    const tgt = chaseTarget([{ id: 'me', x: p.x, z: p.z }, ...this.remote.filter((r) => r.alive)], hordeCentre(h), this.chase) ?? { id: 'me', x: p.x, z: p.z };
+    this.chase = tgt.id;
     // the field, again when the player moved to another cell or a third of a second went by
     this.fieldT -= dt;
-    const pc = cellOf(g, p.x, p.z);
+    const pc = cellOf(g, tgt.x, tgt.z);
     if ((pc !== this.fieldCell && this.fieldT <= 0 || this.fieldT < -0.6) && !this.asked) {
       this.fieldCell = pc; this.fieldT = 0.33;
       if (this.worker) {
         this.asked = true;
         const back = this.spare; this.spare = null;
-        if (back) this.worker.postMessage({ x: p.x, z: p.z, dist: back }, [back.buffer]);
-        else this.worker.postMessage({ x: p.x, z: p.z });
-      } else flowField(g, p.x, p.z);
+        if (back) this.worker.postMessage({ x: tgt.x, z: tgt.z, dist: back }, [back.buffer]);
+        else this.worker.postMessage({ x: tgt.x, z: tgt.z });
+      } else flowField(g, tgt.x, tgt.z);
     }
     // the waves
     if (this.phase === 'break') {
@@ -375,7 +423,7 @@ export class ZombieMode {
       if (this.left > 0 && this.spawnT <= 0 && h.alive < MAX_ALIVE && this.spawnAt.length) {
         this.spawnT = spawnGap(this.wave);
         // from the spawn points nearer the player more often (they come where the fight is)
-        const s = this.pickSpawn(p.x, p.z);
+        const s = this.pickSpawn(tgt.x, tgt.z);
         const sp = speedFor(this.wave, Math.random());
         if (h.spawn(s[0], s[1], waveHp(this.wave), sp, Math.random() < 0.5 ? 0 : 1, Math.random()) >= 0) this.left--;
       }
@@ -385,10 +433,10 @@ export class ZombieMode {
         this.dogT = 3 + Math.random() * 5;
         const pack = Math.min(this.leftDogs, 1 + ((Math.random() * 3) | 0));
         for (let k = 0; k < pack; k++) {
-          const s = this.pickSpawn(p.x, p.z);
+          const s = this.pickSpawn(tgt.x, tgt.z);
           if (h.spawn(s[0], s[1], dogHp(this.wave), dogSpeed(this.wave, Math.random()), DOG, Math.random()) >= 0) this.leftDogs--;
         }
-        const s0 = this.pickSpawn(p.x, p.z), [d, pan, behind] = this.where(s0[0], s0[1]);
+        const s0 = this.pickSpawn(tgt.x, tgt.z), [d, pan, behind] = this.where(s0[0], s0[1]);
         this.sound.bark(Math.min(d, 30), pan, behind);
       }
       if (this.left === 0 && this.leftDogs === 0 && h.alive === 0) { this.sound.toll(); this.nextWave(); }
@@ -402,6 +450,12 @@ export class ZombieMode {
     for (let i = 0; i < this.runCool.length; i++) if (this.runCool[i] > 0) this.runCool[i] -= dt;
     this.sound.update(dt, h.alive, () => this.someZombie());
     if (this.shopOpen) this.drawShop();
+    this.snapshots(dt);
+    this.tail(dt, p);
+  }
+
+  /** what is left of a frame once the horde moved: the player's own death, the zone, the barricades, the Gatling post, the HUD */
+  private tail(dt: number, p: THREE.Vector3): void {
     // the player: dead, or gone
     if (this.d.gun.dead) { this.end('Ti hanno preso'); return; }
     const out = !inside(ZONE, p.x, p.z) && !this.d.player.fly;
@@ -413,7 +467,12 @@ export class ZombieMode {
     if (b && this.d.touch) this.ui.fix.textContent = `🔨 ${b.planks}/${MAX_PLANKS}`;
     if (b && this.repairHeld) {
       this.repairT += dt;
-      if (this.repairT >= REPAIR_TIME) { this.repairT = 0; b.planks++; this.points += POINTS.plank; this.drawPlanks(); this.sound.hammer(); }
+      if (this.repairT >= REPAIR_TIME) {
+        this.repairT = 0;
+        if (this.role === 'guest') this.d.coop?.send({ k: 'plank', b: this.bars.indexOf(b) });   // the host puts it back and pays us
+        else { b.planks++; this.points += POINTS.plank; this.drawPlanks(); }
+        this.sound.hammer();
+      }
     } else this.repairT = 0;
     // manning a Gatling post: held at it, the gun turned where we look; a wrecked post, or our death, lets go
     const m = this.mounted;
@@ -435,7 +494,12 @@ export class ZombieMode {
       bite: (dmg: number) => this.d.gun.bite(dmg),
       torn: (b: Barricade) => { this.drawPlanks(); const [d, pan, behind] = this.where((b.ax + b.bx) / 2, (b.az + b.bz) / 2); this.sound.tear(d, pan, behind); },
       others: this.preyList(),
-      biteOther: (k: number, dmg: number) => { const n = this.allies?.list.length ?? 0; if (k < n) this.allies?.bite(k, dmg); else this.posts?.bite(k - n, dmg); },
+      biteOther: (k: number, dmg: number) => {
+        const n = this.allies?.list.length ?? 0, m = this.posts?.list.length ?? 0;
+        if (k < n) this.allies?.bite(k, dmg);
+        else if (k < n + m) this.posts?.bite(k - n, dmg);
+        else { const r = this.remote[k - n - m]; if (r) this.d.coop?.send({ k: 'bite', to: r.id, dmg }); }   // a friend: bitten on their own screen
+      },
     };
   }
 
@@ -463,6 +527,7 @@ export class ZombieMode {
     this.prey.length = 0;
     for (const a of this.allies?.list ?? []) this.prey.push(a);
     for (const p of this.posts?.list ?? []) this.prey.push(p);
+    for (const r of this.remote) this.prey.push(r);
     return this.prey;
   }
 
@@ -658,7 +723,7 @@ export class ZombieMode {
   }
   private hud(out: boolean) {
     const h = this.horde!;
-    const left = this.left + this.leftDogs + h.alive;
+    const left = this.role === 'guest' ? this.coopLeft : this.left + this.leftDogs + h.alive;
     const next = this.phase === 'break' ? ` · prossima tra ${Math.ceil(this.breakT)} s` : ` · 🧟 ${left}`;
     this.ui.hud.innerHTML = `Ondata <b>${this.wave}</b>${next} · 💰 <b>${this.points}</b>` + (out ? ' · <span class="warn">torna nella zona!</span>' : '');
     this.ui.hud.hidden = false;
@@ -670,15 +735,19 @@ export class ZombieMode {
     if (document.pointerLockElement) document.exitPointerLock();
     let rec = 0;
     try { rec = Number(localStorage.getItem(RECORD_KEY)) || 0; } catch { /* private */ }
+    const c = this.d.coop, host = c?.host() ?? null, joinable = !!host && host.id !== c?.id(), friends = !!c && !host && c.players().length > 0;
     this.ui.panel.innerHTML = `<h3>👮 Agente Sanna</h3>` +
       `<p>«Stanno arrivando dal paese: non li fermiamo più. Tieni il porto fino alla <b>Piazza dei 4 alberi</b>: ` +
       `le palizzate reggono poco, ripara le assi (tieni premuto <b>E</b>) e spara alla testa. Ogni zombie abbattuto sono soldi: ` +
       `col negozio (<b>U</b>) ti compri il mitra, la Gatling, alleati, una moto e le postazioni. Attento ai cani.»</p>` +
       (rec ? `<p>🏆 Il tuo record: ondata <b>${rec}</b></p>` : '') +
-      `<div class="row"><button id="zm-go">🧟 Difendi il porto</button><button id="zm-close">Chiudi</button></div>`;
+      `<div class="row"><button id="zm-go">🧟 Difendi il porto</button>${joinable ? `<button id="zm-join">👥 Unisciti a ${esc(host!.name || 'un amico')}</button>` : friends ? '<button id="zm-coop">👥 Difendi il porto insieme</button>' : ''}<button id="zm-close">Chiudi</button></div>` +
+      (joinable ? `<p><small>${esc(host!.name || 'Un amico')} sta già difendendo il porto: unendoti combattete insieme.</small></p>` : friends ? '<p><small>Insieme: gli amici nella stanza possono unirsi parlando con me. Non vi potete sparare tra voi.</small></p>' : '');
     this.ui.panel.hidden = false;
     this.panelOpen = true;
     this.ui.panel.querySelector('#zm-go')!.addEventListener('click', () => { this.close(true); void this.start(); });
+    this.ui.panel.querySelector('#zm-join')?.addEventListener('click', () => { this.close(true); void this.start('guest'); });
+    this.ui.panel.querySelector('#zm-coop')?.addEventListener('click', () => { this.close(true); void this.start('host'); });
     this.ui.panel.querySelector('#zm-close')!.addEventListener('click', () => this.close(true));
   }
   private close(back: boolean) {
@@ -713,7 +782,7 @@ export class ZombieMode {
   /** the list, again only when something it shows changed (the points go up while it is open: the horde keeps coming) */
   private drawShop() {
     const s = this.shopState();
-    const rows = ITEMS.map((it) => ({ it, name: itemName(it, s), price: priceOf(it, s), no: refusal(it, s) }));
+    const rows = ITEMS.filter((it) => this.role !== 'guest' || it === 'smg' || it === 'gatling' || it === 'moto').map((it) => ({ it, name: itemName(it, s), price: priceOf(it, s), no: refusal(it, s) }));
     const key = this.points + '|' + rows.map((r) => r.name + r.no).join('|');
     if (key === this.shopKey) return;
     this.shopKey = key;
@@ -769,6 +838,82 @@ export class ZombieMode {
     return [p.x, p.z];
   }
 
+  // ---------------------------------------------------------------------------------------------- co-op (coop.ts)
+  /** the friends in our horde, with where they are (a friend who left, or is down, is no prey) */
+  private remoteList() {
+    const out: { id: string; x: number; z: number; alive: boolean }[] = [];
+    if (this.role !== 'host') return out;
+    const here = new Map((this.d.coop?.players() ?? []).map((q) => [q.id, q]));
+    for (const [id, m] of [...this.members]) {
+      const q = here.get(id);
+      if (!q) { this.members.delete(id); continue; }
+      out.push({ id, x: q.x, z: q.z, alive: !m.down && !q.dead });
+    }
+    return out;
+  }
+  /** a message to every friend in our horde */
+  private tell(k: string, extra: Record<string, unknown> = {}) {
+    for (const id of this.members.keys()) this.d.coop?.send({ k, to: id, ...extra });
+  }
+  /** the host's snapshot, eight times a second, to the friends who joined */
+  private snapshots(dt: number) {
+    if (this.role !== 'host' || !this.members.size || !this.horde) return;
+    this.snapT -= dt;
+    if (this.snapT > 0) return;
+    this.snapT = 1 / SNAP_HZ;
+    const h = this.horde;
+    this.tell('snap', {
+      wave: this.wave, phase: this.phase === 'wave' ? 1 : 0, left: this.left + this.leftDogs + h.alive, breakT: Math.round(this.breakT),
+      planks: this.bars.map((b) => b.planks), z: encodeHorde(h),
+    });
+  }
+  private onCoop(m: Record<string, unknown>) {
+    const k = m.k, from = typeof m.from === 'string' ? m.from : '';
+    const me = this.d.coop?.id();
+    if (k === 'host') {
+      const hid = typeof m.host === 'string' ? m.host : null;
+      if (this.role === 'host' && hid && hid !== me && this.active) this.end('Un altro giocatore aveva già aperto la partita');
+      else if (this.role === 'guest' && this.active && hid === null) this.end('Chi guidava la partita se n\'è andato');
+      return;
+    }
+    if (this.role === 'host') {
+      const h = this.horde;
+      if (k === 'join') {
+        if (m.on === false) { this.members.delete(from); return; }
+        this.members.set(from, { down: false });
+        this.say(`${esc(this.d.coop?.players().find((q) => q.id === from)?.name ?? 'Un amico')} si è unito`, 2.5, true);
+        this.snapT = 0;
+      } else if (k === 'down') { const q = this.members.get(from); if (q) q.down = true; }
+      else if (k === 'hit' && h && this.members.has(from)) {
+        const i = Number(m.i), dmg = Math.max(0, Math.min(250, Number(m.dmg) || 0));
+        if (Number.isInteger(i) && i >= 0 && i < h.cap && h.hurt(i, dmg)) this.d.coop?.send({ k: 'kill', to: from, part: m.part === 'head' ? 'head' : 'body' });
+      } else if (k === 'plank' && this.members.has(from)) {
+        const b = this.bars[Number(m.b)];
+        if (b && b.planks < MAX_PLANKS) { b.planks++; this.drawPlanks(); this.d.coop?.send({ k: 'pts', to: from, n: POINTS.plank }); }
+      }
+      return;
+    }
+    if (this.role !== 'guest' || !this.horde || from !== this.d.coop?.host()?.id) return;
+    if (k === 'snap') {
+      const wave = Number(m.wave) || 0, wasBreak = this.phase === 'break';
+      if (wave !== this.wave) { this.wave = wave; this.say(`Ondata ${wave}`, 3); }
+      this.phase = m.phase === 1 ? 'wave' : 'break';
+      if (this.phase === 'wave' && wasBreak && wave > 0) this.sound.siren();
+      this.coopLeft = Number(m.left) || 0;
+      this.breakT = Number(m.breakT) || 0;
+      const pl = m.planks as unknown[] | undefined;
+      if (Array.isArray(pl) && pl.length === this.bars.length) {
+        let changed = false;
+        this.bars.forEach((b, i) => { const n = Number(pl[i]) | 0; if (n !== b.planks) { b.planks = n; changed = true; } });
+        if (changed) this.drawPlanks();
+      }
+      if (typeof m.z === 'string') applyHorde(this.horde, this.mirror!, m.z);
+    } else if (k === 'bite') this.d.gun.bite(Math.max(0, Math.min(60, Number(m.dmg) || 0)));
+    else if (k === 'kill') { this.kills++; this.points += POINTS.kill + (m.part === 'head' ? POINTS.head : 0); }
+    else if (k === 'pts') this.points += Math.max(0, Math.min(200, Number(m.n) || 0));
+    else if (k === 'over') this.end(typeof m.why === 'string' ? m.why : 'La partita è finita');
+  }
+
   /** a car or motorbike of ours at speed: the dead it meets are hurt by how fast it goes (main.ts, our own vehicle) */
   runOver(body: { x: number; z: number; yaw: number; L: number; W: number; vx: number; vz: number }): void {
     const h = this.horde;
@@ -783,6 +928,7 @@ export class ZombieMode {
       // a car fells the dead at once at any real speed; slowly it only hurts
       const dmg = runOverDamage(hit.speed) * 4;
       this.points += POINTS.hit;
+      if (this.role === 'guest') { this.d.coop?.send({ k: 'hit', i, dmg: Math.round(dmg) }); continue; }
       if (h.hurt(i, dmg)) { this.kills++; this.points += POINTS.kill; const [d, pan] = this.where(h.x[i], h.z[i]); this.sound.blow(d, pan, true); }
       else h.push(i, hit.vx * 0.15, hit.vz * 0.15);
     }
