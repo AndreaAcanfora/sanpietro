@@ -398,7 +398,7 @@ GENERATED_MODELS = {"fontana_piazza", "faro_capo_sandalo", "via_solferino_palazz
                     "hotel_riviera", "istituto_nautico", "bar_garibaldi_sud", "mura_porta_leone",
                     "mura_porta_leone_sudovest", "mura_porta_leone_sud", "scuola_pagani",
                     "via_xx_settembre_nord", "via_xx_settembre_sud",
-                    "edicola_giurnoli", "via_garibaldi_caritas"}   # built from code/photos at publish time
+                    "edicola_giurnoli", "via_garibaldi_caritas", "via_san_martino_angolo"}   # built from code/photos at publish time
 
 
 def build_generated_models() -> None:
@@ -513,6 +513,13 @@ def build_generated_models() -> None:
     caritas = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(caritas)
     caritas.main()
+    # Via San Martino at Via Garibaldi, the yellow corner house, in the same style (assets/src/via_san_martino_angolo.py
+    # writes model.glb and model.json; it replaces the thin POR-YEL facade of assets/src/houses/solferino.json)
+    martino_src = MODELS.parent / "src" / "via_san_martino_angolo.py"
+    spec = importlib.util.spec_from_file_location("via_san_martino_angolo", martino_src)
+    martino = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(martino)
+    martino.main()
 
 
 def validate_parking(o: dict) -> list[str]:
