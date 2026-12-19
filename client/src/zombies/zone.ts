@@ -13,7 +13,7 @@ export const ZONE: [number, number][] = [
 /** the grid's reach around the zone (m): the streets the horde walks in on */
 export const MARGIN = 55;
 /** the policeman who starts it all, on the corner of Piazza Carlo Emanuele, looking at the square */
-export const POLICE = { x: 3410.5, z: -646.5, heading: 2.3 };
+export const POLICE = { x: 3434, z: -640, heading: -Math.PI / 2 };   // on the open quay beside the ferry, looking at it (east): easy to spot, 2026-12-19
 /** the church the girl is fetched from (San Carlo Borromeo, on its square at the zone's west end), and the ferry she
  * leaves on (the escort quest, escort.ts); the church's point is its building's middle: she waits at the nearest open
  * ground */
