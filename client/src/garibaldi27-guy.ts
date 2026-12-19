@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import { bubbleSeconds } from './chat';
 import { mergeByMaterial } from './merge';
+import { bubbleSprite, fitBubble } from './players';
 
 /** beyond this (m) the figure is a few pixels: not drawn (before: up to 260 m, every one of its parts a draw call) */
 const VIEW = 90;
@@ -16,36 +18,82 @@ function mergeParts(root: THREE.Object3D, upper: THREE.Object3D, head: THREE.Obj
 }
 
 /**
- * The young man Danilo asked to stand in front of the door of Via Garibaldi 47
- * (his photo, 18 December 2026): short dark hair and beard, sunglasses, a navy
- * button shirt with rolled sleeves, white trousers, black-and-white high-top
- * sneakers, hands in his pockets and legs crossed, leaning on the door.
- * Stylised from the photo's features and clothing only — no photographic face
- * texture is committed.
+ * The young man Danilo asked for (his photo, 18 December 2026): short dark
+ * hair and beard, sunglasses, a navy button shirt with rolled sleeves, white
+ * trousers, black-and-white high-top sneakers, hands in his pockets and legs
+ * crossed, leaning on the door. Stylised from the photo's features and
+ * clothing only — no photographic face texture is committed.
  *
- * Placement is anchored to the modelled house (assets/src/houses/garibaldi.json,
- * slug via_garibaldi_47): footprint x 3337.3..3341.8, street front z -686.8,
- * and the door with the 47 plaque is the western opening, centre s 0.69 m from
- * the west corner, 1.2 m wide. The OSM address node 4492704680
- * (Via Giuseppe Garibaldi 47, 39.1458190, 8.3067553) confirms the civic on this
- * front. Local frame: x east along the facade, y up from the pavement, z out
- * towards the street (south); the root sits on the facade line at the door
- * centre, so the lean, the feet and the pockets are measurable in metres.
- * Pavement height is the published terrain height at the door (1.90 m).
+ * He stands at Via Garibaldi 27, where Beppe asked to move him (he first
+ * stood at the 47). OSM has no address node for the 27: the odd numbers on
+ * this front run 35 (39.1458171, 8.3069103) to 25 (39.1458157, 8.3070248),
+ * and the 27 falls between them at about x 3359.3 in game coordinates. The
+ * building front there is z -686.5 (OSM building footprint) and the pavement
+ * height is the published terrain height at the door (1.58 m). Local frame:
+ * x east along the facade, y up from the pavement, z out towards the street
+ * (south); the root sits on the facade line, so the lean, the feet and the
+ * pockets are measurable in metres.
  */
-export const GARIBALDI_47 = {
-  /** centre of the door with the 47 plaque, on the street front */
-  doorX: 3337.99, facadeZ: -686.8, groundY: 1.90,
-  doorS: 0.69, doorW: 1.2,
+export const GARIBALDI_27 = {
+  /** in front of the Via Garibaldi 27 door, on the street front */
+  doorX: 3359.3, facadeZ: -686.5, groundY: 1.58,
+  doorW: 1.2,
   /** feet on the pavement in front of the door, back leant on the door */
   feetZ: 0.42, shoulderZ: 0.17, headY: 1.70, headZ: 0.15,
 } as const;
 
-/** the solid spot he occupies, like the other people standing in town */
-export const GARIBALDI_47_SPOT = {
-  x: GARIBALDI_47.doorX, z: GARIBALDI_47.facadeZ + 0.28,
-  y: GARIBALDI_47.groundY, r: 0.34, top: GARIBALDI_47.groundY + 1.84,
+export const GARIBALDI_27_SPOT = {
+  x: GARIBALDI_27.doorX, z: GARIBALDI_27.facadeZ + 0.28,
+  y: GARIBALDI_27.groundY, r: 0.34, top: GARIBALDI_27.groundY + 1.84,
 } as const;
+
+/** what Beppe asked him to say to everybody who walks past the door */
+export const GARIBALDI_27_LINE = "EIA TU?";
+
+/** somebody who can walk past him: a player (local or remote) or an NPC */
+export interface Garibaldi27Passer {
+  id: string;
+  x: number;
+  z: number;
+}
+
+/**
+ * Decides when the line is said again. Somebody counts as passing in front of
+ * him when they come within a few metres of the door on the street side; the
+ * line is said once as they arrive, and not again until they have gone well
+ * clear of the door and come back, so standing in front of him (or a crowd
+ * milling about) does not make him repeat himself every frame. A short
+ * cooldown also spaces the line out when several people pass one after
+ * another. Kept apart from the model so the timing can be tested without a
+ * browser: `now` is seconds on any clock that only moves forwards.
+ */
+export class Garibaldi27Line {
+  private readonly inside = new Set<string>();
+  private nextAt = 0;
+
+  /** true on the frame somebody new has come in front of him and he speaks */
+  update(passers: readonly Garibaldi27Passer[], now: number): boolean {
+    let speak = false;
+    const seen = new Set<string>();
+    for (const p of passers) {
+      seen.add(p.id);
+      const dx = p.x - GARIBALDI_27.doorX, dz = p.z - GARIBALDI_27.facadeZ;
+      const d = Math.hypot(dx, dz - 0.3);
+      if (dz > 0.2 && d < 3.5) {
+        if (!this.inside.has(p.id)) {
+          this.inside.add(p.id);
+          if (now >= this.nextAt) { speak = true; this.nextAt = now + 10; }
+        }
+      } else if (d > 5 || dz < 0) {
+        this.inside.delete(p.id);
+      }
+    }
+    // somebody who left the game while standing here must not block the line
+    // for themselves if they come back later under the same id
+    for (const id of this.inside) if (!seen.has(id)) this.inside.delete(id);
+    return speak;
+  }
+}
 
 const mat = (color: number, roughness = 0.85) =>
   new THREE.MeshStandardMaterial({ color, roughness, metalness: 0.02 });
@@ -111,22 +159,26 @@ function sneaker(side: -1 | 1): THREE.Group {
 }
 
 /**
- * The guy at Via Garibaldi 47: back leant on the door, hands in his pockets,
- * one leg crossed over the other. `update` gives him a subtle idle sway and
+ * The guy at Via Garibaldi 27: back leant on the door, hands in his pockets,
+ * one leg crossed over the other. `update` gives him a subtle idle sway,
  * turns his head towards a player who comes near, clamped so he never twists
- * through the facade.
+ * through the facade, and has him say his line (GARIBALDI_27_LINE) in a speech
+ * bubble whenever a player or an NPC walks past in front of the door.
  */
-export class Garibaldi47Guy {
+export class Garibaldi27Guy {
   readonly group = new THREE.Group();
   private upper = new THREE.Group();      // pivots at the hips: sway + shoulder turn
   private head = new THREE.Group();
   private phase = Math.random() * Math.PI * 2;
   private headYaw = 0;
   private headPitch = 0.03;
+  private readonly line = new Garibaldi27Line();
+  private clock = 0;
+  private bubble?: { sprite: THREE.Sprite; until: number };
 
   constructor() {
-    this.group.position.set(GARIBALDI_47.doorX, GARIBALDI_47.groundY, GARIBALDI_47.facadeZ);
-    this.group.name = 'garibaldi47-guy';
+    this.group.position.set(GARIBALDI_27.doorX, GARIBALDI_27.groundY, GARIBALDI_27.facadeZ);
+    this.group.name = 'garibaldi27-guy';
 
     // legs crossed as in the photo: his right leg straight, his left leg over
     // it, both feet on the pavement in front of the door
@@ -171,8 +223,8 @@ export class Garibaldi47Guy {
     U(chest, 0, 1.44, 0.18);
     const hem = box(0.46, 0.18, 0.29, SHIRT_DARK, 'shirt-hem'); hem.rotation.x = lean;
     U(hem, 0, 1.03, 0.23);
-    U(ball(0.105, SHIRT, 'shoulder-right', 0, 0, 0, 1.08, 0.82, 1), -0.23, 1.51, GARIBALDI_47.shoulderZ);
-    U(ball(0.105, SHIRT, 'shoulder-left', 0, 0, 0, 1.08, 0.82, 1), 0.23, 1.51, GARIBALDI_47.shoulderZ);
+    U(ball(0.105, SHIRT, 'shoulder-right', 0, 0, 0, 1.08, 0.82, 1), -0.23, 1.51, GARIBALDI_27.shoulderZ);
+    U(ball(0.105, SHIRT, 'shoulder-left', 0, 0, 0, 1.08, 0.82, 1), 0.23, 1.51, GARIBALDI_27.shoulderZ);
     // open collar with the skin of the V, and the white buttons down the front
     const veeShape = new THREE.Shape([new THREE.Vector2(-0.042, 0.075),
       new THREE.Vector2(0.042, 0.075), new THREE.Vector2(0, -0.085)]);
@@ -194,7 +246,7 @@ export class Garibaldi47Guy {
 
     // arms: navy sleeves rolled to the elbow, bare forearms, hands in pockets
     const arm = (side: -1 | 1, name: string) => {
-      const shoulder: [number, number, number] = [side * 0.235, 1.51, GARIBALDI_47.shoulderZ];
+      const shoulder: [number, number, number] = [side * 0.235, 1.51, GARIBALDI_27.shoulderZ];
       const elbow: [number, number, number] = [side * 0.335, 1.16, 0.26];
       const wrist: [number, number, number] = [side * 0.20, 1.03, 0.325];
       const seg = (a: [number, number, number], b: [number, number, number], r: number,
@@ -219,7 +271,7 @@ export class Garibaldi47Guy {
     arm(1, 'left');
 
     // head: short dark hair, beard, sunglasses, a smile
-    this.head.position.set(0, GARIBALDI_47.headY - 0.97, GARIBALDI_47.headZ - 0.21);
+    this.head.position.set(0, GARIBALDI_27.headY - 0.97, GARIBALDI_27.headZ - 0.21);
     this.upper.add(this.head);
     const H = (m: THREE.Object3D) => { this.head.add(m); return m; };
     H(ball(0.148, SKIN, 'head', 0, 0, 0, 0.92, 1.08, 0.98));
@@ -254,24 +306,59 @@ export class Garibaldi47Guy {
     H(ball(0.105, HAIR, 'hair-back', 0, 0.015, -0.105, 0.95, 1.05, 0.62));
   }
 
+  /** he said something: a speech bubble over his head, like the NPCs' in npc.ts */
+  say(text: string) {
+    if (!text.trim()) return;
+    if (this.bubble) {
+      this.group.remove(this.bubble.sprite);
+      this.bubble.sprite.material.map?.dispose();
+      this.bubble.sprite.material.dispose();
+    }
+    const sprite = bubbleSprite(text);
+    sprite.name = 'garibaldi27-bubble';
+    sprite.position.set(0, 2.05 + 0.30 + fitBubble(sprite, 4) / 2, 0.15);
+    this.group.add(sprite);
+    this.bubble = { sprite, until: performance.now() + bubbleSeconds(text) * 1000 };
+  }
+
   /** the parts merged for drawing (main.ts, once): a few draw calls instead of some eighty; the named parts are
    * gone after it, so the tests, which look them up by name, do not call it */
   bake() { mergeParts(this.group, this.upper, this.head); }
 
-  /** idle sway and head tracking; px/py/pz is the player's eye position */
-  update(dt: number, px: number, py: number, pz: number) {
+  /**
+   * Idle sway, head tracking and his line; px/py/pz is the local player's eye
+   * position (the viewer the bubble is fitted for) and `passers` is everybody
+   * who can walk past the door, the local player included.
+   */
+  update(dt: number, px: number, py: number, pz: number,
+    passers: readonly Garibaldi27Passer[] = []) {
     const c = this.group.position;
     const d = Math.hypot(px - c.x, pz - c.z);
     this.group.visible = d < VIEW;
     if (!this.group.visible) return;
     this.phase += dt;
+    this.clock += dt;
+    if (this.line.update(passers, this.clock)) this.say(GARIBALDI_27_LINE);
+    if (this.bubble) {
+      const left = this.bubble.until - performance.now();
+      if (left <= 0) {
+        this.group.remove(this.bubble.sprite);
+        this.bubble.sprite.material.map?.dispose();
+        this.bubble.sprite.material.dispose();
+        this.bubble = undefined;
+      } else {
+        this.bubble.sprite.visible = d < 60;
+        this.bubble.sprite.position.y = 2.05 + 0.30 + fitBubble(this.bubble.sprite, d) / 2;
+        this.bubble.sprite.material.opacity = Math.min(1, left / 600);
+      }
+    }
     this.upper.rotation.x = Math.sin(this.phase * 0.85) * 0.008;
     this.upper.rotation.z = Math.sin(this.phase * 0.58 + 0.7) * 0.008;
     const local = this.group.worldToLocal(new THREE.Vector3(px, py, pz));
     const near = d < 35;
     const wantYaw = near ? THREE.MathUtils.clamp(Math.atan2(local.x, Math.max(0.4, local.z)), -0.55, 0.55) : 0;
     const wantPitch = near
-      ? THREE.MathUtils.clamp(Math.atan2(GARIBALDI_47.headY - local.y,
+      ? THREE.MathUtils.clamp(Math.atan2(GARIBALDI_27.headY - local.y,
         Math.max(1, Math.hypot(local.x, local.z))), -0.10, 0.42)
       : 0.03;
     const k = Math.min(1, dt * 3.5);

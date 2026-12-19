@@ -14,7 +14,7 @@ import { Models, modelGroundCuts, modelHideBoxes, modelShapes } from './models';
 import { setPavingCuts } from './cuts';
 import { CapreraInterior } from './interior';
 import { CapreraBalconyGuy } from './caprera-balcony';
-import { GARIBALDI_47_SPOT, Garibaldi47Guy } from './garibaldi47-guy';
+import { GARIBALDI_27, GARIBALDI_27_SPOT, Garibaldi27Guy } from './garibaldi27-guy';
 import { enterLandscape, isTouch, setupTouch, toSettings } from './touch';
 import { Character } from './character';
 import { characterById, characterThumb, characterUrl, loadTemplate } from './characters';
@@ -959,8 +959,8 @@ async function main() {
   const balconyGuy = new CapreraBalconyGuy();
   balconyGuy.bake();
   scene.add(balconyGuy.group);
-  // the young man leaning on the door of Via Garibaldi 47, hands in his pockets
-  const garibaldiGuy = new Garibaldi47Guy();
+  // the young man leaning on the door of Via Garibaldi 27, hands in his pockets
+  const garibaldiGuy = new Garibaldi27Guy();
   garibaldiGuy.bake();
   scene.add(garibaldiGuy.group);
   // Muse, the free mixed NPC (musenpc.ts): strolls while somebody is online, obeys chat
@@ -1256,7 +1256,7 @@ async function main() {
     chat?.add(museReply(cmd, name, npcName, npc.brain.meet(name)), npcName);
   };
   for (const s of npcs.spots()) terrain.colliders.set(`npc:${s.x},${s.z}`, [{ x: s.x, z: s.z, r: 0.35, top: s.y + 1.8 }]);
-  terrain.colliders.set('npc:garibaldi47', [{ ...GARIBALDI_47_SPOT }]);
+  terrain.colliders.set('npc:garibaldi27', [{ ...GARIBALDI_27_SPOT }]);
   // the shoot-out: a pistol in everybody's hand, health, shots seen and heard, born again at a spawn point
   const shotFx = new ShotFx(), gunAudio = new GunAudio();
   scene.add(shotFx.group);
@@ -1957,7 +1957,7 @@ async function main() {
         for (const c of companions) c.root.visible = false;
         npcs.group.visible = false;
         for (const s of npcs.spots()) terrain.colliders.set(`npc:${s.x},${s.z}`, []);
-        terrain.colliders.set('npc:garibaldi47', []);
+        terrain.colliders.set('npc:garibaldi27', []);
       } else {
         const left = zombieRules.exit();
         if (!left) return;
@@ -1965,7 +1965,7 @@ async function main() {
         for (const c of companions) c.root.visible = true;
         npcs.group.visible = true;
         for (const s of npcs.spots()) terrain.colliders.set(`npc:${s.x},${s.z}`, [{ x: s.x, z: s.z, r: 0.35, top: s.y + 1.8 }]);
-        terrain.colliders.set('npc:garibaldi47', [{ ...GARIBALDI_47_SPOT }]);
+        terrain.colliders.set('npc:garibaldi27', [{ ...GARIBALDI_27_SPOT }]);
       }
       renderPause();
     },
@@ -2857,7 +2857,27 @@ async function main() {
     const hordeOn = !!zombieRef?.active;
     npcs.group.visible = !hordeOn;
     for (const c of allNpcs) c.root.visible = !hordeOn;   // Lisanna & co. are gone too, not standing frozen
-    if (!hordeOn) { npcs.update(dt, player.pos.x, player.pos.z); balconyGuy.update(dt, player.pos.x, player.pos.y, player.pos.z); garibaldiGuy.update(dt, player.pos.x, player.pos.y, player.pos.z); }
+    if (!hordeOn) {
+      npcs.update(dt, player.pos.x, player.pos.z);
+      balconyGuy.update(dt, player.pos.x, player.pos.y, player.pos.z);
+      // everybody who can walk past the Via Garibaldi 27 door and set off his
+      // line: the local player, the other players online and the NPC
+      // companions (with the patrol). Only gathered while the local player is
+      // near enough to see the bubble, so the list costs nothing elsewhere.
+      const garibaldiPassers = Math.hypot(player.pos.x - GARIBALDI_27.doorX,
+        player.pos.z - GARIBALDI_27.facadeZ) < 80 ? [
+        { id: 'local-player', x: player.pos.x, z: player.pos.z },
+        ...(sync ? [...sync.players.values()].flatMap((p) => p.id !== sync.id && !p.dead
+          && p.x !== undefined && p.z !== undefined && !p.fly
+          ? [{ id: p.id, x: p.x, z: p.z }] : []) : []),
+        ...allNpcs.filter((c) => !c.brain.dead).map((c) => ({
+          id: c.persona.id,
+          x: c.brain.vehicle ? c.brain.vehicleX : c.brain.x,
+          z: c.brain.vehicle ? c.brain.vehicleZ : c.brain.z,
+        })),
+      ] : [];
+      garibaldiGuy.update(dt, player.pos.x, player.pos.y, player.pos.z, garibaldiPassers);
+    }
     else { balconyGuy.group.visible = false; garibaldiGuy.group.visible = false; }
     zombieRef?.update(dt);
     updateBarOutings(companions, dt, entered && !hordeOn && npcAuthority());
