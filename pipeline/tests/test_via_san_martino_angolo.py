@@ -23,9 +23,12 @@ spec.loader.exec_module(sm)
 
 COMMITTED = json.loads((ROOT / "assets" / "models" / "via_san_martino_angolo" / "model.json").read_text())
 # inside the house (LiDAR: roof at 8 or 11 m there) and outside it (the streets, the lower or other houses)
-INSIDE = [(3310.0, -690.0), (3315.5, -689.5), (3310.8, -697.0), (3307.0, -698.0), (3304.0, -690.0), (3314.0, -692.5)]
-OUTSIDE = [(3301.5, -690.5), (3318.0, -692.0), (3307.0, -701.5), (3310.0, -685.0), (3318.0, -687.0), (3311.0, -700.5),
-           (3304.0, -696.0 - 6.0)]
+INSIDE = [(3310.0, -690.0), (3315.5, -689.5), (3310.8, -697.0), (3307.0, -698.0), (3304.0, -690.0), (3314.0, -692.5),
+          (3305.5, -702.0), (3304.0, -696.0), (3304.5, -704.0),         # the prolongation: the old residual triangle
+          (3299.0, -700.0), (3299.0, -690.0), (3301.5, -690.5), (3288.0, -692.0)]   # the block west (its outlines carve)
+# the streets, the houses beyond the block (west, north), Via Garibaldi
+OUTSIDE = [(3318.0, -692.0), (3309.0, -702.0), (3310.0, -685.0), (3318.0, -687.0), (3311.0, -700.5),
+           (3283.0, -692.0), (3302.0, -711.0), (3299.0, -686.0)]
 
 
 def test_builds_validates_and_matches_the_committed_json(tmp_path):
@@ -53,18 +56,61 @@ def test_the_plan_follows_the_lidar_roofs():
     assert sm.EAVE + sm.PARAPET == sm.TOP
 
 
+def test_the_diagonal_wall_and_the_west_wall_meet_at_the_tip():
+    # owner, 2026-12-19 (a red outline): the street wall runs straight from the corner to the tip, the west wall
+    # straight from Via Garibaldi to the tip; the prolongation fills the triangle between the old block and them
+    def cross(a, b, c):
+        return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+    L = math.hypot(sm.TIP[0] - sm.B[0], sm.TIP[1] - sm.B[1])
+    assert abs(cross(sm.B, sm.F, sm.TIP)) / L < 0.1                  # B, F and the tip on one line
+    assert sm.SW0[0] == sm.N3[0] == sm.TIP[0]                        # the west wall without the old notch
+    ext = Polygon(sm.EXT).buffer(0)
+    assert ext.is_valid and 20 < ext.area < 40
+    assert not ext.intersects(Polygon(sm.TALL).buffer(0).buffer(-0.01))
+    assert sm.EXT_TOP < sm.TOP                                       # a lower house, the tall block rises behind it
+
+
+def test_the_block_west_of_the_house_reaches_the_next_building():
+    vols = [Polygon(v).buffer(0) for v in (sm.ADJ_Z1, sm.ADJ_Z2, sm.ADJ_Z3, sm.ADJ_Z4)]
+    house = unary_union([Polygon(sm.TALL).buffer(0), Polygon(sm.WING).buffer(0), Polygon(sm.EXT).buffer(0)])
+    for v in vols:
+        assert v.is_valid and v.area > 25
+        assert v.intersection(house).area < 0.05                     # next to the house, not into it
+    for i, v in enumerate(vols):
+        for w in vols[i + 1:]:
+            assert v.intersection(w).area < 0.05
+    block = unary_union(vols)
+    # owner, 2026-12-19: it must run all the way to the next building (osmw1571752591, east wall at x 3285.1)
+    assert abs(block.bounds[0] - 3285.1) < 0.05 and abs(sm.ADJ_X0 - 3285.1) < 0.05
+    # from Via Garibaldi to the north end, and it touches the house along its whole west wall
+    assert block.bounds[1] < -709 and block.bounds[3] >= -688.0 + 0.0
+    assert block.buffer(0.05).intersection(house).length > 15
+    # no holes between the volumes along the house's west wall
+    assert block.buffer(0.05).contains(Point(3299.0, -700.0)) and block.buffer(0.05).contains(Point(3288.0, -692.0))
+    assert 12.0 < sm.ADJ_EAVE[0] < 13.5 and 8.0 < sm.ADJ_EAVE[1] < 9.5
+
+
 def test_the_carve_takes_the_house_out_and_nothing_round_it():
     carved = carved_area([{**COMMITTED, "slug": "via_san_martino_angolo"}])
     for p in INSIDE:
         assert carved.contains(Point(p)), p
     for p in OUTSIDE:
         assert not carved.contains(Point(p)), p
-    # every hide box lies inside the house
-    house = unary_union([Polygon(sm.TALL).buffer(0), Polygon(sm.WING).buffer(0)]).buffer(0.05)
+    # the old block's walls stand on my walls' lines, so the boxes straddle them: but none reaches further than a
+    # step from the house (they must not take the neighbours' geometry), and the diagonal wall is covered end to end
+    house = unary_union([Polygon(sm.TALL).buffer(0), Polygon(sm.WING).buffer(0), Polygon(sm.EXT).buffer(0)])
     ox, oz = COMMITTED["x"], COMMITTED["z"]
-    for x0, z0, x1, z1 in COMMITTED["hide"]:
-        box = Polygon([(ox + x, oz + z) for x, z in ((x0, z0), (x1, z0), (x1, z1), (x0, z1))])
-        assert box.difference(house).area < 0.05, (x0, z0)
+    boxes = [Polygon([(ox + x, oz + z) for x, z in ((x0, z0), (x1, z0), (x1, z1), (x0, z1))])
+             for x0, z0, x1, z1 in COMMITTED["hide"]]
+    for box in boxes:
+        assert box.difference(house.buffer(2.6)).area < 0.05
+    cover = unary_union(boxes)
+    n = 60
+    for k in range(n + 1):
+        assert cover.contains(Point(sm.diag(sm._LT * k / n))), k          # every point of the street wall
+    for p in [(3310.0, -687.8), (3305.0, -687.8), (3303.8, -690.0), (3303.8, -693.0)]:
+        assert cover.contains(Point(p)), p                               # the south wall and the old west wall
+    assert len(boxes) <= 16
 
 
 def test_openings_fit_their_faces_and_stand_under_the_cornice():
