@@ -7,7 +7,7 @@ import { useRenderer } from './gltf';
 import { releaseGeometry, setReleaseRenderer } from './release';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { buildingMaterial, Buildings } from './buildings';
-import { Boats, GIUNCO_WALL_TRIM, GUIDI_WALL_OPENING, PASSERELLA_FENCE_OPENING, Trees, Walls, setDeckCuts, setWallCuts, wallMaterial, type DetailsIndex } from './details';
+import { Boats, CARABINIERI_FENCE_OPENING, GIUNCO_WALL_TRIM, GUIDI_WALL_OPENING, PASSERELLA_FENCE_OPENING, Trees, Walls, setDeckCuts, setWallCuts, wallMaterial, type DetailsIndex } from './details';
 import { DayNight, loadLamps, NAPOLEONE_LAMP_EXCLUSIONS } from './daynight';
 import { Heroes } from './hero';
 import { Models, modelGroundCuts, modelHideBoxes, modelShapes } from './models';
@@ -38,7 +38,7 @@ import { encodeNpc, encodePatrol, npcSnapshotEvery, NpcReplica } from './npcnet'
 import { ARREST_RESPAWN, Patrol, PATROL_ID, PATROL_PERSONA, type PatrolPlayer } from './patrol';
 import { loadRaceCar, RaceMission } from './mission';
 import { ZombieMode } from './zombies/mode';
-import { FLY_REFUSED, PEACE_REFUSED, ZombieRules } from './zombies/rules';
+import { PEACE_REFUSED, ZombieRules, flyRefusedText } from './zombies/rules';
 import { grimTown } from './zombies/mood';
 import { anchoredFrontSpot, FlyMission, flightDone, type AnchoredSpot, type MissionNpc } from './flymission';
 import { Mission2, mission2HidesNavPanel } from './mission2';
@@ -431,7 +431,7 @@ async function main() {
   // the buildings without it (the published world still has the old textured building under the model)
   buildingStream.hideBoxes = community.models.flatMap(modelHideBoxes);
   heroes.hideBoxes = buildingStream.hideBoxes;   // and the hero facade-detail meshes over the same buildings
-  walls.hideBoxes = [...buildingStream.hideBoxes, GUIDI_WALL_OPENING, GIUNCO_WALL_TRIM, PASSERELLA_FENCE_OPENING];   // model-rebuilt walls, the Guidi junction opening and the Giunco wall trim
+  walls.hideBoxes = [...buildingStream.hideBoxes, GUIDI_WALL_OPENING, GIUNCO_WALL_TRIM, PASSERELLA_FENCE_OPENING, CARABINIERI_FENCE_OPENING];   // model-rebuilt walls, the Guidi/Giunco openings, the passerella and Carabinieri gate fence pieces (drawn and solid)
   // a model that laid its own paving (Partenope's lungomare slab) cuts the hero ground paving under
   // it: that mesh follows the DTM and its asphalt poked through the flat slab in dark blotches.
   // The grass bank down to the cycle path cuts the old-town sanpietrini laid over its apron the
@@ -565,7 +565,7 @@ async function main() {
   };
   const player = new Player(camera, playerGround, canvas);
   player.flyLocked = () => !zombieRules.canFly() || !!mission2Ref?.active || !!flamingoRef?.carrying;   // no free flight during mission 2
-  player.onFlyRefused = () => ruleSay(FLY_REFUSED);
+  player.onFlyRefused = () => ruleSay(flyRefusedText({ zombies: !zombieRules.canFly(), mission2: !!mission2Ref?.active, flamingo: !!flamingoRef?.carrying }));
   player.seaAt = (x, z) => water.heightAt(x, z);       // swimmers ride the swell
   // start: one of the five spawn points in Carloforte (combat.ts), at random among those with nobody near (or
   // ?x=&z=&yaw= for tests)

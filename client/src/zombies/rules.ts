@@ -5,6 +5,14 @@
  * saved one is not touched), leaving gives it back.
  */
 export const FLY_REFUSED = '🧟 Durante gli zombie niente volo';
+/** why free-fly is refused right now, in the player's words: the zombie line
+ * only during the horde — during mission 2 (or carrying the flamingo) the
+ * same lock used to blame the zombies (owner, 19 Dec 2026) */
+export function flyRefusedText(locks: { zombies: boolean; mission2: boolean; flamingo: boolean }): string {
+  if (locks.zombies) return FLY_REFUSED;
+  if (locks.mission2) return '✈ Durante la missione niente volo libero';
+  return '🦩 Col fenicottero in braccio niente volo libero';
+}
 export const PEACE_REFUSED = '🧟 Durante gli zombie niente modalità pacifica';
 
 export class ZombieRules {
