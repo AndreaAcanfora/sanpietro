@@ -446,15 +446,19 @@ for oo in (-1.59, 1.70):   # on the apron, rotated with it (owner 2026-12-18)
 # plate's north-east corner and runs north, so under the plate itself there was a void and
 # the plate hung over the water. A granite face along the plate's east profile, from that
 # corner to its south-east corner, down into the water. Appended last, indexes preserved.
-_plate_edge = [apron_point(APRON_LEN, -APRON_HALF), apron_point(APRON_LEN, APRON_HALF)]   # rotated plate east edge
+# The plate's north and south edges also hang over the sea for the last 2.5 m before the east edge
+# (the quay wall now starts further east), so the face turns the two corners and runs back along them;
+# its top is never below the plate (pipeline/check_ground.py: over_water, 2026-12-19).
+_plate_edge = [apron_point(APRON_LEN - 2.5, -APRON_HALF), apron_point(APRON_LEN, -APRON_HALF),
+               apron_point(APRON_LEN, APRON_HALF), apron_point(APRON_LEN - 2.5, APRON_HALF)]
 _wall_pts = []
 for (x0, z0), (x1, z1) in zip(_plate_edge, _plate_edge[1:]):
     n = max(1, int(math.hypot(x1 - x0, z1 - z0) // 2.0))
     for k in range(n):
         _wx, _wz = round(x0 + (x1 - x0) * k / n, 2), round(z0 + (z1 - z0) * k / n, 2)
-        _wall_pts.append([_wx, _wz, -1.6, round(apron_y(_wx, _wz) + 0.12, 2)])
+        _wall_pts.append([_wx, _wz, -1.6, round(max(apron_y(_wx, _wz) + 0.12, APRON_TOP + 0.08), 2)])
 _wall_pts.append([_plate_edge[-1][0], _plate_edge[-1][1], -1.6,
-                  round(apron_y(*_plate_edge[-1]) + 0.12, 2)])
+                  round(max(apron_y(*_plate_edge[-1]) + 0.12, APRON_TOP + 0.08), 2)])
 props.append({"kind": "wall", "x": _wall_pts[0][0], "z": _wall_pts[0][1], "style": "granite",
               "pts": _wall_pts})
 # the carriageway reaches the carriageway on this side too (owner 2026-12-17, photo of the
