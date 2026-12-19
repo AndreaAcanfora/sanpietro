@@ -202,6 +202,10 @@ export const VOICES: Record<string, Voice> = {
 export const voiceOf = (id: string): Voice => VOICES[id] ?? VOICES.lisanna;
 /** the speeding line only mentions the package in her lap once it has been picked up */
 export const fastLine = (v: Voice, carrying: string): string => carrying === 'none' ? v.fastBefore : v.fast;
+/** the companion's speed warning: once per mission run, however long the
+ * speeding lasts (it used to repeat every 14 s — owner, 19 Dec 2026) */
+export const speedWarningDue = (kmh: number, alreadyWarned: boolean): boolean =>
+  kmh > 55 && !alreadyWarned;
 /**
  * A seat's hip point in the world, from the vehicle's centre and full attitude
  * (euler pitch/yaw/roll as car/model.ts place(): rotation.set(pitch, yaw, -roll)).
@@ -309,20 +313,6 @@ export function makeCarabinieriSign(): THREE.Group {
   board.position.y = 2.55; board.castShadow = true; g.add(board);
   return g;
 }
-/** officer's peaked cap with red band, worn over the character model */
-export function makeCap(): THREE.Group {
-  const g = new THREE.Group(); g.name = 'm2-officer-cap';
-  const dark = new THREE.MeshStandardMaterial({ color: 0x16283f, roughness: 0.8 });
-  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.16, 0.11, 20), dark);
-  top.position.y = 0.05; g.add(top);
-  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.163, 0.163, 0.035, 20),
-    new THREE.MeshStandardMaterial({ color: 0xa51f2d, roughness: 0.7 }));
-  band.position.y = 0.005; g.add(band);
-  const peak = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.015, 20, 1, false, -0.9, 1.8),
-    new THREE.MeshStandardMaterial({ color: 0x0c0c10, roughness: 0.35 }));
-  peak.position.set(0, -0.01, -0.1); peak.rotation.y = Math.PI; g.add(peak);
-  return g;
-}
 /** the station fence gate: two posts and a mesh panel, swung open */
 export function makeGate(): THREE.Group {
   const g = new THREE.Group(); g.name = 'm2-gate';
@@ -412,6 +402,7 @@ export class Mission2 {
   private score: DriveScore = { fast: 0, crashes: 0, falls: 0, wrong: 0, opened: 0 };
   private prevSpeed = 0;
   private reactCool = 0;
+  private speedWarned = false;   // her speed warning, once per mission run
   private msgIdx = 0;
   private bestDist = Infinity;
   private wrongT = 0;
@@ -508,21 +499,10 @@ export class Mission2 {
   }
   private ensureOfficer() {
     if (this.officer) return this.officer;
-    // a light blue-grey tint: the old dark one multiplied the suit to a silhouette
-    const persona: NpcPersona = { ...NPC_PERSONAS[3], id: 'carabiniere', name: 'Carabiniere', character: 'manager', tint: 0xa9bedd };
+    // near-white tint: her suit is already dark; the uniform itself is dressed
+    // on the model's bones in npc.ts (uniform.ts), not hung on the root here
+    const persona: NpcPersona = { ...NPC_PERSONAS[3], id: 'carabiniere', name: 'Carabiniere', character: 'manager', tint: 0xe8edf5 };
     this.officer = this.d.makeNpc(persona);
-    const cap = makeCap(); cap.position.y = 1.78; this.officer.root.add(cap);
-    // red trouser stripe + chest badge + white belt, so he reads as uniform at a glance
-    const red = new THREE.MeshStandardMaterial({ color: 0xc22430, roughness: 0.6, emissive: 0x40060a });
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.85, 0.035), red);
-    stripe.position.set(0.17, 0.48, 0); this.officer.root.add(stripe);
-    const stripe2 = stripe.clone(); stripe2.position.x = -0.17; this.officer.root.add(stripe2);
-    const badge = new THREE.Mesh(new THREE.CircleGeometry(0.055, 16),
-      new THREE.MeshStandardMaterial({ color: 0xf3d27a, roughness: 0.3, metalness: 0.7, emissive: 0x332200 }));
-    badge.position.set(0.13, 1.38, -0.21); badge.rotation.y = Math.PI; this.officer.root.add(badge);
-    const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.22, 0.07, 16),
-      new THREE.MeshStandardMaterial({ color: 0xf2f2f2, roughness: 0.5 }));
-    belt.position.y = 1.02; this.officer.root.add(belt);
     // he waits inside the fence; the gate in it stands open (visual + collider gap)
     this.officer.brain.x = M2.officerInside.x; this.officer.brain.z = M2.officerInside.z;
     this.officer.brain.mode = 'stop'; this.officer.brain.heading = Math.PI / 2;   // facing the road
@@ -571,6 +551,7 @@ export class Mission2 {
     this.closePanel();
     this.startedAt = performance.now() / 1000;
     this.score = { fast: 0, crashes: 0, falls: 0, wrong: 0, opened: 0 };
+    this.speedWarned = false;
     this.say(this.voice().toScooter);
     this.setPhase('toScooter');
   }
@@ -787,7 +768,7 @@ export class Mission2 {
     this.reactCool -= dt;
     if (p.driving && this.mounted) {
       const kmh = Math.abs(p.speed) * 3.6;
-      if (kmh > 55 && this.reactCool <= 0) { this.score.fast++; this.say(fastLine(this.voice(), this.carrying)); this.reactCool = 14; }
+      if (speedWarningDue(kmh, this.speedWarned) && this.reactCool <= 0) { this.speedWarned = true; this.score.fast++; this.say(fastLine(this.voice(), this.carrying)); this.reactCool = 14; }
       if (this.prevSpeed - Math.abs(p.speed) > 6 && Math.abs(this.prevSpeed) > 7 && this.reactCool <= 0) {
         this.score.crashes++; this.say(this.voice().crash); this.reactCool = 10;
       }

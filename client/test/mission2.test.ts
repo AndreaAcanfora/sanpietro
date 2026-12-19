@@ -86,6 +86,13 @@ describe('mission 2 passenger seat + speeding line', () => {
       expect(fastLine(v, 'copy')).toBe(v.fast);
     }
   });
+  it('speed warning at most once per mission run, however long the speeding', async () => {
+    const { speedWarningDue } = await import('../src/mission2');
+    expect(speedWarningDue(80, false)).toBe(true);    // first time: she warns
+    expect(speedWarningDue(80, true)).toBe(false);    // already warned: never again this mission
+    expect(speedWarningDue(120, true)).toBe(false);
+    expect(speedWarningDue(50, false)).toBe(false);   // under the limit: no warning to spend
+  });
 });
 
 describe('mission 2 objective label on touch', () => {
