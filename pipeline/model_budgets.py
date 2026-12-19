@@ -44,8 +44,18 @@ def glb_stats(path: Path) -> dict:
 
 
 def all_models() -> list[tuple[str, str, Path]]:
-    """(kind, name, path) of every committed model: community models and library assets (not their light copies)"""
-    out = [("models", p.parent.name, p) for p in sorted((ROOT / "assets" / "models").glob("*/model.glb"))]
+    """(kind, name, path) of every committed model: community models and library assets (not their light copies).
+
+    Models generated at publish time are gitignored (see .gitignore): they exist only on a
+    machine that has built them, so including them made this check pass in a fresh CI
+    checkout and fail locally after a publish build, on the same commit."""
+    ignored = set()
+    for line in (ROOT / ".gitignore").read_text().splitlines():
+        parts = line.strip().split("/")
+        if parts[:2] == ["assets", "models"] and len(parts) >= 3:
+            ignored.add(parts[2])
+    out = [("models", p.parent.name, p) for p in sorted((ROOT / "assets" / "models").glob("*/model.glb"))
+           if p.parent.name not in ignored]
     out += [("library", p.stem, p) for p in sorted((ROOT / "assets" / "library").glob("*.glb")) if not p.stem.endswith("_lo")]
     return out
 

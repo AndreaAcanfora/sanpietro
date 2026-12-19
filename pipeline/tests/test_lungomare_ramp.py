@@ -76,20 +76,37 @@ def test_walls_and_railings_follow_both_edges():
                    for p in props)
     patch = HERO["surfaces"][-2]
     assert patch["material"] == "asphalt" and "rise" not in patch
-    assert HERO["planes"][-2]["ring"] == patch["polygon"]
-    assert HERO["planes"][-2]["ya"] == 0.76 and HERO["planes"][-2]["yb"] == 1.41
+    assert HERO["planes"][-3]["ring"] == patch["polygon"]
+    assert HERO["planes"][-3]["ya"] == 0.76 and HERO["planes"][-3]["yb"] == 1.41
     # the wedge between the square's south side and the rotated apron's north
     # edge (owner photo 2026-12-19, red outline): sloping asphalt, the
-    # continuation of the apron on its right, on the apron's own plane
+    # continuation of the apron on its right, on the apron's own plane, then
+    # prolonged east over the porphyry triangle by the quay (owner photo
+    # 2026-12-19, red triangle): same asphalt surface, no new texture, the
+    # porphyry cut out of the triangle and the white granite border kept
+    # drawn over it, flat at the quay floor the porphyry lay at
     wedge = HERO["surfaces"][-1]
     assert wedge["material"] == "asphalt" and wedge["layer"] == 62
-    assert wedge["polygon"] == [[3440.65, -655.99], [3449.68, -651.95],
-                                 [3449.34, -650.43], [3439.09, -652.71]]
-    wplane = HERO["planes"][-1]
-    assert wplane["ring"] == wedge["polygon"]
+    triangle = [[3449.68, -653.05], [3455.0, -650.53], [3459.37, -648.33],
+                [3452.9, -649.64], [3449.34, -650.43]]
+    assert wedge["polygon"] == [[3440.65, -655.99], [3449.68, -651.95]] + triangle + \
+        [[3439.09, -652.71]]
+    wplane = HERO["planes"][-2]
+    assert wplane["ring"] == [[3440.65, -655.99], [3449.68, -651.95],
+                              [3449.34, -650.43], [3439.09, -652.71]]
     apron_plane = HERO["planes"][2]
     assert (wplane["a"], wplane["b"], wplane["ya"], wplane["yb"]) == \
         (apron_plane["a"], apron_plane["b"], apron_plane["ya"], apron_plane["yb"])
+    tplane = HERO["planes"][-1]
+    assert tplane["ring"] == triangle and tplane["ya"] == tplane["yb"] == 1.33
+    from shapely.geometry import Polygon
+    centre = Polygon(triangle).centroid
+    assert not any(s["material"] == "porphyry_setts"
+                   and Polygon(s["polygon"]).contains(centre)
+                   for s in HERO["surfaces"]), "porphyry still in the triangle"
+    border = [s for s in HERO["surfaces"] if s["material"] == "granite_slabs"
+              and Polygon(s["polygon"]).intersects(Polygon(triangle))]
+    assert len(border) == 4 and all(s.get("layer") == 64 for s in border)
     assert sum(p.get("asset") == "railing_segment" for p in props) == 94
     # north side, as approved
     first, last = props[19], props[40]
@@ -117,5 +134,5 @@ def test_walls_and_railings_follow_both_edges():
     # apron furniture rotated with the apron: barrier, yellow barriers, plate wall
     assert math.dist((props[160]["x"], props[160]["z"]), (3452.12, -649.35)) < 0.1
     assert math.dist((props[161]["x"], props[161]["z"]), (3443.10, -649.35)) < 0.1
-    assert math.dist(props[163]["pts"][0][:2], (3461.2, -647.8)) < 0.1
-    assert math.dist(props[163]["pts"][-1][:2], (3459.47, -639.99)) < 0.1
+    assert math.dist(props[163]["pts"][0][:2], (3458.76, -648.33)) < 0.1
+    assert math.dist(props[163]["pts"][-1][:2], (3457.03, -640.52)) < 0.1

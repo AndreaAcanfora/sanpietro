@@ -1,74 +1,157 @@
 {
-  "name": "Via San Martino, the yellow corner house with the grey base",
-  "x": 3312.01,
-  "z": -690.81,
-  "yaw": 0.0,
-  "carve": [
+ "name": "Via San Martino, the yellow corner house with the grey base",
+ "x": 3310.0,
+ "z": -694.0,
+ "y": 2.4,
+ "yaw": 0.0,
+ "carve": [
+  [
+   [
+    -6.7,
+    6.2
+   ],
+   [
+    6.1,
+    6.2
+   ],
+   [
+    6.1,
+    2.3
+   ],
+   [
+    -1.08,
+    -5.77
+   ],
+   [
+    -5.3,
+    -5.77
+   ],
+   [
+    -5.3,
+    0.4
+   ],
+   [
+    -6.7,
+    0.4
+   ]
+  ]
+ ],
+ "hide": [
+  [
+   -6.6,
+   2.3,
+   6.0,
+   6.1
+  ],
+  [
+   -5.2,
+   -1.6,
+   2.4,
+   2.3
+  ],
+  [
+   -5.2,
+   -3.6,
+   0.8,
+   -1.6
+  ],
+  [
+   -5.2,
+   -5.6,
+   -1.0,
+   -3.6
+  ]
+ ],
+ "collide": [
+  {
+   "poly": [
     [
-      [
-        3.99,
-        -0.89
-      ],
-      [
-        0.49,
-        -4.89
-      ],
-      [
-        1.84,
-        -6.08
-      ],
-      [
-        5.34,
-        -2.08
-      ]
+     -6.7,
+     6.2
+    ],
+    [
+     4.7,
+     6.2
+    ],
+    [
+     4.7,
+     2.3
+    ],
+    [
+     6.1,
+     2.3
+    ],
+    [
+     -1.08,
+     -5.77
+    ],
+    [
+     -5.3,
+     -5.77
+    ],
+    [
+     -5.3,
+     0.4
+    ],
+    [
+     -6.7,
+     0.4
     ]
+   ],
+   "top": 11.0
+  },
+  {
+   "poly": [
+    [
+     4.7,
+     6.2
+    ],
+    [
+     6.1,
+     6.2
+    ],
+    [
+     6.1,
+     2.3
+    ],
+    [
+     4.7,
+     2.3
+    ]
+   ],
+   "top": 8.0
+  }
+ ],
+ "lights": [
+  [
+   1.25,
+   4.54,
+   6.7
   ],
-  "collide": [
-    {
-      "poly": [
-        [
-          3.69,
-          3.21
-        ],
-        [
-          -4.01,
-          3.11
-        ],
-        [
-          -4.01,
-          -0.94
-        ],
-        [
-          0.49,
-          -4.89
-        ],
-        [
-          3.99,
-          -0.89
-        ]
-      ],
-      "top": 11.0
-    }
-  ],
-  "license": "CC BY-SA 4.0",
-  "author": "Francesco",
-  "sources": [
-    {
-      "photo": "survey:photos by the repository owner, Via Porcile and Via Solferino, 7 December 2026 (IMG_4267, 4269, 4266)",
-      "note": "4267 rectified from its vanishing points, the side along Via San Martino from the corner (5.3 m of it); 11 m (LiDAR 11.6 m); the other sides in plaster"
-    },
-    {
-      "photo": "lidar:Regione Sardegna 2008, DSM and DTM 1 m",
-      "note": "heights of the roofs, ground of the streets, limits between the houses (roof steps)"
-    },
-    {
-      "photo": "dbgt:DBGT 10k Regione Sardegna, edifici",
-      "note": "front lines of the blocks"
-    },
-    {
-      "photo": "ortho:Regione Sardegna, volo costa 2022",
-      "note": "roofs"
-    }
-  ],
-  "y": 2.6
+  [
+   -0.31,
+   4.74,
+   -5.65
+  ]
+ ],
+ "license": "CC BY-SA 4.0",
+ "author": "Andrea",
+ "sources": [
+  {
+   "photo": "survey:photos by the repository owner, Via Garibaldi and Via San Martino, December 2026 (reference/to-generate-3d-models/archiotto-via-portcile-via-garibaldi, IMG_4267, 4269, 4278), each rectified from its vanishing points (assets/src/vprect.py)",
+   "note": "the Via Garibaldi front (the three axes, balconies on three corbels with a wavy railing, no. 61, the ground-floor windows, the lantern), the east face of the wing (the double door and its arch ornament, the plate VIA SAN MARTINO, the French window on its balcony), the corner part of Via San Martino (the green door no. 2, the high small window) and the long balconies, the arched window and the doors further along it. The north and west walls are not in the photos (plain plaster)"
+  },
+  {
+   "photo": "lidar:Regione Sardegna, LiDAR 2008 DSM/DTM 1 m",
+   "note": "the roof edges (the plan), the 11 m block and the 8 m wing, the climb of the street along Via San Martino"
+  },
+  {
+   "photo": "dbgt:DBGT 10k Regione Sardegna, edifici",
+   "note": "the block outline, which the roof edges agree with"
+  },
+  {
+   "photo": "ortho:Regione Sardegna, volo costa 2022",
+   "note": "flat roofs"
+  }
+ ]
 }
