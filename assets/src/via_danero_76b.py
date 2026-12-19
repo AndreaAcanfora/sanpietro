@@ -71,45 +71,107 @@ vx.SLOT.update(NEW_SLOTS)
 WHITE = (238, 236, 228)
 
 
+def _bevel_panel(d, box, col, depth=3):
+    """a raised door panel with stepped mouldings: dark groove, lit bevel, shaded bevel, flat field"""
+    x0, y0, x1, y1 = box
+    dark = tuple(int(c * 0.68) for c in col)
+    shade = tuple(int(c * 0.86) for c in col)
+    lite = tuple(min(255, int(c * 1.1)) for c in col)
+    d.rounded_rectangle(box, radius=10, fill=dark)
+    d.rounded_rectangle([x0 + depth, y0 + depth, x1 - depth, y1 - depth], radius=8, fill=lite)
+    d.rounded_rectangle([x0 + depth * 2, y0 + depth * 2, x1 - depth * 2, y1 - depth * 2], radius=7, fill=shade)
+    d.rounded_rectangle([x0 + depth * 3, y0 + depth * 2, x1 - depth * 3, y1 - depth * 3], radius=6, fill=col)
+    d.line([x0 + depth * 3, y1 - depth * 3, x1 - depth * 3, y1 - depth * 3], fill=lite, width=2)
+
+
 def draw_new_slots(img: Image.Image):
-    # the wooden door of 76B: two weathered pale plank leaves with strap hinges under a dark transom opening
+    # the wooden door of 76B, as Beppe asked it again from the photo: two tall leaves of two wide vertical
+    # planks each, pale paint weathered grey-brown with grain, streaks and damp at the foot, three pale strap
+    # hinges a leaf (also in geometry, see door_hardware), a small central handle and lock, and over the leaves
+    # the recessed transom: a dark opening with a paler inner panel at each side
     sl = vx.slot_box("door_wood76b")
     x0, y0, x1, y1 = sl
-    d = ImageDraw.Draw(img)
-    d.rectangle(sl, fill=(52, 46, 40))                       # the dark transom opening
-    d.rectangle([x0 + 30, y0 + 8, x1 - 30, y0 + 52], fill=(24, 22, 20))
-    top = y0 + 62
-    mid = (x0 + x1) // 2
+    w, h = x1 - x0, y1 - y0
     rng = np.random.default_rng(76)
-    for a, c in ((x0 + 6, mid - 2), (mid + 2, x1 - 6)):
-        for xx in range(a, c - 20, 42):                      # vertical planks, each its own pale tone
-            tone = int(rng.uniform(176, 198))
-            d.rectangle([xx, top, min(xx + 40, c), y1], fill=(tone, tone - 18, tone - 42))
-        for fy in (0.06, 0.52, 0.93):                       # the strap hinges
-            yy = top + int((y1 - top) * fy)
-            d.rectangle([a + 4, yy, c - 4, yy + 9], fill=(120, 104, 84))
-    d.rectangle([mid - 16, top + int((y1 - top) * 0.5), mid - 9, top + int((y1 - top) * 0.5) + 24],
-                fill=(70, 62, 54))                           # the handle
-    arr = np.array(img.crop((x0, top, x1, y1))).astype(float)
-    wear = np.clip(vx._noise((y1 - top, x1 - x0), 5, 77) - 0.25, 0, 1)[..., None] * 0.55
-    arr = arr * (1 - wear) + np.array((150, 138, 120), float) * wear
-    img.paste(Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8)), (x0, top))
-    # the cream door of 76: two panelled leaves, three small square lights at the top, a round knob
+    arr = np.zeros((h, w, 3), float)
+    top = 64                                                 # the leaves' top edge; the transom is above it
+    # transom: near-black opening, inner side panels catching a little light, a worn lintel shadow at the top
+    arr[:top] = (38, 34, 30)
+    arr[8:top, 14:74] = (112, 98, 80)
+    arr[8:top, w - 74:w - 14] = (104, 92, 76)
+    arr[8:top, 74:w - 74] = (16, 15, 14)
+    arr[:8] = (70, 62, 52)
+    arr[top - 5:top] *= 0.55                                 # shadow under the transom over the leaf tops
+    # planks: four across the door, each its own pale tone, lit at its left edge, shaded at the seam
+    seams = [6, w // 4, w // 2, 3 * w // 4, w - 6]
+    for i in range(4):
+        a, c = seams[i], seams[i + 1]
+        tone = np.array((232, 214, 188), float) * rng.uniform(0.92, 1.04)
+        grad = np.linspace(1.03, 0.95, c - a)[None, :, None]
+        arr[top:, a:c] = tone * grad
+    # wood grain: long vertical streaks, darker and lighter, wandering a little; a few knots
+    yy = np.arange(top, h)
+    for _ in range(150):
+        gx = rng.uniform(8, w - 8)
+        drift = np.cumsum(rng.normal(0, 0.25, h - top))
+        xs = np.clip((gx + drift).astype(int), 0, w - 1)
+        dark = rng.random() < 0.62
+        k = rng.uniform(0.88, 0.96) if dark else rng.uniform(1.02, 1.07)
+        y_start = int(rng.uniform(top, top + 120))
+        arr[y_start:, xs[y_start - top:]] *= k
+    for _ in range(9):                                       # knots with a dark heart and a pale ring
+        kx, ky = rng.uniform(24, w - 24), rng.uniform(top + 60, h - 60)
+        for r, k in ((7, 1.08), (4, 0.82), (2, 0.55)):
+            ys, xs = np.mgrid[max(top, int(ky - r)):int(ky + r), max(0, int(kx - r)):int(kx + r)]
+            m = (xs - kx) ** 2 + ((ys - ky) * 1.8) ** 2 < r * r
+            arr[ys[m], xs[m]] *= k
+    # weathering: grey blotches, rain streaks running down, scuffs and damp rising from the foot
+    wear = np.clip(vx._noise((h, w), 7, 77) - 0.35, 0, 1)[..., None] * 0.3
+    arr[top:] = arr[top:] * (1 - wear[top:]) + np.array((158, 148, 132), float) * wear[top:]
+    for _ in range(46):
+        gx = int(rng.uniform(8, w - 8)); length = int(rng.uniform(60, 320)); y_start = int(rng.uniform(top, h - length))
+        arr[y_start:y_start + length, gx:gx + 2] *= rng.uniform(0.88, 0.96)
+    damp = np.linspace(0, 0.42, 90)[:, None, None]
+    arr[h - 90:] = arr[h - 90:] * (1 - damp) + np.array((96, 82, 66), float) * damp
+    arr[top:top + 3] *= 1.12                                 # the worn top edge of the leaves catching the light
+    img.paste(Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8)), (x0, y0))
+    d = ImageDraw.Draw(img)
+    mid = (x0 + x1) // 2
+    for sx in seams[1:-1]:                                   # plank seams and the centre meeting gap
+        d.line([x0 + sx, y0 + top, x0 + sx, y1], fill=(74, 64, 52), width=3 if sx == w // 2 else 2)
+        d.line([x0 + sx + 2, y0 + top, x0 + sx + 2, y1], fill=(228, 214, 192), width=1)
+    for a, c in ((x0 + 8, mid - 4), (mid + 4, x1 - 8)):     # strap shadows under the geometry straps
+        for fy in (0.1, 0.5, 0.92):
+            yy2 = y0 + top + int((h - top) * fy)
+            d.rectangle([a, yy2 + 5, c, yy2 + 12], fill=(128, 112, 92))
+    hy = y0 + top + int((h - top) * 0.5)                     # handle shadow and the lock plate (geometry on top)
+    d.rectangle([mid - 20, hy - 16, mid - 8, hy + 22], fill=(66, 58, 48))
+    d.ellipse([mid + 6, hy + 2, mid + 20, hy + 18], fill=(52, 46, 40))
+    # the cream door of 76: three panelled columns under three small dark square lights, raised mouldings with
+    # lit and shaded bevels, a round dark knob and a small lock below it, paint a little worn at the foot
     sl = vx.slot_box("door_cream76")
     x0, y0, x1, y1 = sl
     d = ImageDraw.Draw(img)
-    cream = (216, 210, 188)
-    d.rectangle(sl, fill=tuple(int(v * 0.72) for v in cream))
-    mid = (x0 + x1) // 2
-    for a, c in ((x0 + 8, mid - 3), (mid + 3, x1 - 8)):
-        d.rectangle([a, y0 + 6, c, y1], fill=cream)
-        h = y1 - y0 - 20
-        for s, e in ((0.16, 0.52), (0.58, 0.82), (0.86, 0.98)):
-            vx._panel(d, (a + 14, y0 + 10 + int(h * s), c - 14, y0 + 10 + int(h * e)), cream)
-    for cx in (x0 + 42, mid, x1 - 42):                       # the three square lights
-        d.rectangle([cx - 20, y0 + 22, cx + 20, y0 + 62], fill=(38, 36, 34))
-    d.ellipse([mid + 26, y0 + int((y1 - y0) * 0.52), mid + 42, y0 + int((y1 - y0) * 0.52) + 16],
-              fill=(60, 56, 50))                             # the knob
+    cream = (222, 216, 192)
+    d.rectangle(sl, fill=tuple(int(v * 0.66) for v in cream))
+    cols = [(x0 + 10, x0 + 84), (x0 + 92, x1 - 92), (x1 - 84, x1 - 10)]
+    for a, c in cols:
+        d.rectangle([a, y0 + 8, c, y1 - 4], fill=cream)
+        d.line([a, y0 + 8, a, y1 - 4], fill=tuple(min(255, int(v * 1.08)) for v in cream), width=2)
+        d.line([c - 2, y0 + 8, c - 2, y1 - 4], fill=tuple(int(v * 0.8) for v in cream), width=2)
+        _bevel_panel(d, (a + 9, y0 + 84, c - 9, y0 + 322), cream)      # the long upper panel
+        _bevel_panel(d, (a + 9, y0 + 348, c - 9, y0 + 478), cream)     # the shorter lower panel
+    for a, c in cols:                                        # the three square lights, dark with a lit top edge
+        cx = (a + c) // 2
+        d.rectangle([cx - 21, y0 + 24, cx + 21, y0 + 66], fill=tuple(int(v * 0.72) for v in cream))
+        d.rectangle([cx - 18, y0 + 27, cx + 18, y0 + 63], fill=(30, 29, 28))
+        d.line([cx - 18, y0 + 27, cx + 18, y0 + 27], fill=(120, 124, 120), width=2)
+    arr = np.array(img.crop(sl)).astype(float)               # gentle wear and damp at the foot
+    wear = np.clip(vx._noise((512, 256), 9, 79) - 0.6, 0, 1)[..., None] * 0.18
+    arr = arr * (1 - wear) + np.array((176, 168, 148), float) * wear
+    damp = np.linspace(0, 0.25, 60)[:, None, None]
+    arr[452:] = arr[452:] * (1 - damp) + np.array((140, 132, 112), float) * damp
+    img.paste(Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8)), (x0, y0))
     # the small square window right of the balcony door: dark glass in a plain reveal
     sl = vx.slot_box("win_small76b")
     d = ImageDraw.Draw(img)
@@ -155,9 +217,10 @@ def materials() -> dict:
     atlas = vx.tex_atlas()
     draw_new_slots(atlas)
     return {
-        # the upper floor's sage-green render, a little weathered (the photo)
-        "w_verde": m("w_verde", None, 0.92, tex=vx.tex_plaster(COL["verde"], 761, amount=0.02, blotch=0.045,
-                                                                patches=0.03)),
+        # the upper floor's sage-green render: clean and even in the photo (Beppe asked the stains off),
+        # only the faintest plaster variation so it does not read as flat paint
+        "w_verde": m("w_verde", None, 0.92, tex=vx.tex_plaster(COL["verde"], 761, amount=0.008, blotch=0.0,
+                                                                patches=0.0)),
         # the ground floor: beige render peeled in patches down to the grey (the photo)
         "w_beige": m("w_beige", None, 0.94, tex=vx.tex_plaster(COL["beige"], 762, amount=0.03, blotch=0.09,
                                                                 patches=0.16)),
@@ -169,6 +232,8 @@ def materials() -> dict:
         "flat": m("flat", None, 0.95, tex=vx.tex_plaster((176, 170, 160), 764, amount=0.05, blotch=0.06)),
         "stone": m("stone", COL["pietra"], 0.85),
         "dark": m("dark", (40, 40, 42), 0.5, 0.5),
+        "strap": m("strap", (196, 180, 152), 0.55, 0.35),   # the wooden door's pale strap hinges
+        "iron": m("iron", (58, 54, 50), 0.45, 0.5),         # handles, lock and the cream door's knob
         "pipe": m("pipe", COL["salmone"], 0.7),
         "plaque76b": m("plaque76b", None, 0.6, tex=tex_plaque("76B")),
         "plaque76": m("plaque76", None, 0.6, tex=tex_plaque("76")),
@@ -196,6 +261,22 @@ class Front(vx.Front):
         # the balcony is wider and deeper than the street's default, on the French window over the wooden door
         self.balconies = [(WOOD_X, GF + 0.2, 3.1, 0.95, "white")]
 
+    def surround(self, o):
+        # the doors' surrounds as in the photo: worn beige stone round the wooden door, a wide white frame
+        # round the cream one; everything else keeps the street's white trim
+        if o.kind == "door" and abs(o.xc - WOOD_X) < 0.05:
+            f, mat = 0.16, "w_plinto"
+        elif o.kind == "door" and abs(o.xc - CREAM_X) < 0.05:
+            f, mat = 0.2, self.trim
+        else:
+            return super().surround(o)
+        b = self.b
+        b.box(mat, o.x0 - f, o.x0, 0.0, o.y1 + f, -vx.T, 0.045)
+        b.box(mat, o.x1, o.x1 + f, 0.0, o.y1 + f, -vx.T, 0.045)
+        b.box(mat, o.x0 - f, o.x1 + f, o.y1, o.y1 + f, -vx.T, 0.045)
+        if abs(o.xc - CREAM_X) < 0.05:                      # the cream door's stone threshold step
+            b.box("stone", o.x0 - f, o.x1 + f, -0.04, 0.05, -vx.RECESS, 0.16)
+
 
 SPEC = vx.S(gf=GF, floors=[GF + 0.2], eave=EAVE, bays=[WOOD_X, SMALL_X], upper=["bw"],
             gfo=[(WOOD_X, 1.5, "door_brown"), (CREAM_X, 1.25, "door_brown")],
@@ -216,9 +297,37 @@ def extras(b: vx.B):
     pipe.apply_translation((0.32, (EAVE - 0.2) / 2, 0.1))
     b.add("pipe", pipe)
     railing(b)
+    door_hardware(b)
     b.quad("plaque76b", WOOD_X + 0.92, WOOD_X + 1.2, 2.35, 2.56, 0.02, (0, 0, 1, 1))
     b.quad("plaque76", CREAM_X + 0.8, CREAM_X + 1.05, 2.5, 2.69, 0.02, (0, 0, 1, 1))
 
+
+
+def door_hardware(b: vx.B):
+    """the doors' ironwork in real geometry over their drawn textures (the photo): the wooden door's three pale
+    strap hinges a leaf with their rivets, its small central handle and lock, the transom's recessed dark
+    opening stepped back from the leaf tops; the cream door's round knob and small lock. Door quads sit at
+    z = -RECESS, tops at 2.7; the wooden leaves end at 2.37, under the transom"""
+    z0, z1 = -vx.RECESS, -vx.RECESS + 0.028
+    leaf_top = 2.7 * (1 - 64 / 512)
+    for a, c in ((WOOD_X - 0.72, WOOD_X - 0.06), (WOOD_X + 0.06, WOOD_X + 0.72)):
+        for fy in (0.1, 0.5, 0.92):
+            y = leaf_top * (1 - fy)
+            b.box("strap", a, c, y - 0.024, y + 0.024, z0, z1)
+            for fx in (0.08, 0.38, 0.68, 0.94):              # rivets along the strap
+                x = a + (c - a) * fx
+                b.box("iron", x - 0.011, x + 0.011, y - 0.011, y + 0.011, z1, z1 + 0.012)
+    hy = leaf_top * 0.5                                      # the small handle and lock at the meeting stile
+    b.box("iron", WOOD_X - 0.1, WOOD_X - 0.045, hy - 0.02, hy + 0.1, z0, z1 + 0.03)
+    b.box("iron", WOOD_X + 0.045, WOOD_X + 0.11, hy - 0.05, hy + 0.05, z0, z1 + 0.015)
+    # the transom stepped back: dark reveal sides and a lintel shadow over the opening
+    b.box("dark", WOOD_X - 0.75, WOOD_X - 0.68, leaf_top, 2.7, -0.3, z0)
+    b.box("dark", WOOD_X + 0.68, WOOD_X + 0.75, leaf_top, 2.7, -0.3, z0)
+    b.box("dark", WOOD_X - 0.75, WOOD_X + 0.75, 2.64, 2.7, -0.3, z0)
+    knob = trimesh.creation.icosphere(subdivisions=2, radius=0.042)   # the cream door's round knob
+    knob.apply_translation((CREAM_X + 0.17, 1.32, z1 + 0.02))
+    b.add("iron", knob)
+    b.box("iron", CREAM_X - 0.03, CREAM_X + 0.03, 0.98, 1.06, z0, z1 + 0.01)   # its small lock below
 
 
 def _bar(b: vx.B, p0, p1, t=0.03):
