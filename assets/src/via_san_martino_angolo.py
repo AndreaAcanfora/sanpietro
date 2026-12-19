@@ -23,7 +23,17 @@ each turned into a true front view with assets/src/vprect.py and read on it):
   corbels with an iron railing of scrolls (a brown French window on the first, a dark green one on the second); a
   yellow downpipe under the first balcony, a red-brown one at the north end, another marble-framed door by it.
   The street climbs 1.4 m along this face: the ground-floor openings stand on it where each is.
-- The north and west sides are party walls (the photos do not show them): plain yellow plaster.
+- Prolonged north-west (owner, 2026-12-19, a red outline on a view from above): the diagonal wall goes on from the
+  tip of the old block to meet the straight line of the west wall, filling the triangle where the generator had left
+  a small residual building. That piece is a lower house of its own (LiDAR 6.5-8 m over the street, top 9.0 over the
+  lowest street), in the same yellow with a base of grey, two doors and its windows.
+- The block west of it (from x 3303 to the next building of the world, the ochre one whose east wall is at 3285, and
+  from Via Garibaldi to 3309.5 m north) was only the orthophoto on the ground: the world has no building there (the
+  LiDAR shows 8-13 m roofs). It is built as four plain volumes that step up with
+  the street (9.1 to 13.0 m over the lowest street), flat roofs, light yellow, a regular rhythm of windows
+  on the two fronts that face a street (Via Garibaldi and the diagonal wall) and plain walls elsewhere: the simple
+  kind of building most of the town is made of.
+- The north and west walls of the house itself are party walls (the photos do not show them): plain yellow plaster.
 
 Heights: LiDAR 2008 (Regione Sardegna, DSM - DTM 1 m): the block is 11.0-11.4 m, the wing 8.0 m; the cornice and
 parapet are fitted to that (top 11.0 over the lowest street) and the floors and openings to the front views.
@@ -82,17 +92,57 @@ F = (3308.92, -699.77)                                   # the north tip of the 
 N1, N2, N3 = (3304.7, -699.77), (3304.7, -693.6), (3303.3, -693.6)
 WING = [S1, A, B, (S1[0], B[1])]
 TALL = [SW0, S1, (S1[0], B[1]), B, F, N1, N2, N3]
+TIP = (3303.3, -706.1)                                   # the diagonal wall meets the west wall's straight line
+EXT = [F, TIP, N3, N2, N1]                               # the lower house that prolongs it
+EXT_EAVE, EXT_PARAPET = 8.6, 0.4
+EXT_TOP = EXT_EAVE + EXT_PARAPET
+# the light yellow block between the house and the next building of the world (the ochre one, whose east wall is at
+# x 3285.1): four volumes from the LiDAR roof edges that step with the street, tops over Y0 from the roofs' median
+# heights (12.9, 9.1, 11.3 and 13.0)
+ADJ_X0 = 3285.1
+ADJ_Z1 = [(ADJ_X0, -688.0), (3294.0, -688.0), (3294.0, -704.0), (3290.0, -704.0), (3290.0, -700.5), (ADJ_X0, -700.5)]
+ADJ_Z2 = [(3294.0, -688.0), (3303.3, -688.0), (3303.3, -697.0), (3294.0, -697.0)]
+ADJ_Z3 = [(3294.0, -697.0), (3303.3, -697.0), (3303.3, -704.0), (3294.0, -704.0)]
+ADJ_Z4 = [(3290.0, -704.0), (3303.3, -704.0), TIP, (3300.3, -709.5), (3290.0, -709.5)]
+ADJ_EAVE = (12.5, 8.75, 10.95, 12.65)
+ADJ_PARAPET = 0.4
 _L = math.hypot(F[0] - B[0], F[1] - B[1])
 U = ((F[0] - B[0]) / _L, (F[1] - B[1]) / _L)             # along Via San Martino, from the corner to the tip
 S_STEP = 2.7                                             # where the ground floor steps up, from the corner
+_LT = math.hypot(TIP[0] - B[0], TIP[1] - B[1])           # the whole diagonal wall, from the corner to the tip
+_UT = ((TIP[0] - B[0]) / _LT, (TIP[1] - B[1]) / _LT)
+
+
+def diag(s):
+    return (B[0] + _UT[0] * s, B[1] + _UT[1] * s)
 
 
 def along(s):
     return (B[0] + U[0] * s, B[1] + U[1] * s)
 
 
+def hide_boxes():
+    """What the client hides of the generated block until the next world release carves it out (model frame, at most
+    16 boxes). The old block's walls and the facade-detail mesh of its fronts stand ON the lines of my walls, so a box
+    inside the plan never takes them (a triangle is hidden when its centroid is in a box): along the diagonal wall
+    boxes straddle the line, the south and west walls get boxes that reach 0.3 m past them."""
+    ox, oz = ORIGIN
+    boxes = [
+        (3303.4, -691.7, 3316.0, -687.5),            # the south wall (z -687.8) and the first floor's inside
+        (3303.4, -695.6, 3312.4, -691.7),            # inside, and the old west wall (x 3303.8-3306.7)
+        (3304.8, -697.6, 3310.8, -695.6), (3304.8, -699.6, 3309.0, -697.6),
+        (3305.4, -702.0, 3307.1, -699.7), (3305.3, -703.3, 3305.7, -702.0),      # the old residual triangle
+    ]
+    n = math.ceil(_LT / 2.4)
+    for k in range(n):
+        (xa, za), (xb, zb) = diag(k * 2.4), diag(min((k + 1) * 2.4, _LT))
+        boxes.append((min(xa, xb) - 0.5, min(za, zb) - 0.1, max(xa, xb) + 0.5, max(za, zb) + 0.1))
+    return [[round(x0 - ox, 2), round(z0 - oz, 2), round(x1 - ox, 2), round(z1 - oz, 2)] for x0, z0, x1, z1 in boxes]
+
+
 # the street above Y0 at a face's two ends (published terrain tiles, release world-20261204)
-STREET = {"south": (0.20, 0.04), "east": (0.02, 0.30), "d1": (0.36, 0.66), "d2": (0.66, 1.70)}
+STREET = {"south": (0.20, 0.04), "east": (0.02, 0.30), "d1": (0.36, 0.66), "d2": (0.66, 1.70),
+          "d3a": (1.71, 2.31), "d3b": (2.31, 2.98), "z1": (0.54, 0.39), "z2": (0.39, 0.22), "v3": (2.98, 3.69)}
 
 # ------------------------------------------------------------------------------------------------- atlas
 SLOTS = ["win_white", "win_dkgreen", "win_teal", "win_orange", "fr_dkgreen", "fr_teal", "fr_orange", "win_small",
@@ -230,7 +280,7 @@ def tex_plate() -> Image.Image:
     return img
 
 
-COL = {"giallo": (244, 184, 98), "grigio": (168, 154, 140), "grigio2": (136, 120, 106), "tetto": (178, 172, 162)}
+COL = {"giallo": (244, 184, 98), "grigio": (168, 154, 140), "grigio2": (136, 120, 106), "tetto": (178, 172, 162), "chiaro": (255, 240, 150)}
 
 
 def materials() -> dict:
@@ -242,6 +292,7 @@ def materials() -> dict:
                                                               patches=0.02)),
         "w_grigio2": m("w_grigio2", None, 0.95, tex=vx.tex_plaster(COL["grigio2"], 313, amount=0.055, blotch=0.08,
                                                                 patches=0.07)),
+        "w_chiaro": m("w_chiaro", None, 0.92, tex=vx.tex_plaster(COL["chiaro"], 315, amount=0.012, blotch=0.022)),
         "t_bianco": m("t_bianco", vx._lighter((238, 234, 224), 1.0), 0.8),
         "marble": m("marble", (222, 218, 208), 0.7),
         "stone": m("stone", (192, 186, 174), 0.85),
@@ -306,7 +357,7 @@ class Face:
             b.quad("win", o.x0, o.x1, o.y0, o.top, -vx.RECESS, vx.slot_uv(o.slot))
             self.surround(o)
         # string courses, the cornice and the parapet's cap
-        if y_from is None and gf > 0:
+        if y_from is None and gf > 0 and sp.get("gf_string", True):
             b.box("t_bianco", -0.02, W + 0.02, gf - 0.04, gf + 0.1, -T, 0.05)
         for y in sp.get("strings", []):
             b.box("t_bianco", -0.02, W + 0.02, y, y + 0.12, -T, 0.05)
@@ -416,12 +467,71 @@ D2 = S(gf=4.2, street=STREET["d2"], gmat="w_grigio2", strings=[6.9],
        lanterns=[(7.5, 4.9)])
 PLAIN = S(gf=0.0, strings=[6.7])
 ABOVE_WING = S(gf=0.0, from_y=WING_TOP, strings=[])
+ABOVE_EXT = S(gf=0.0, from_y=EXT_TOP, strings=[])
+
+# the lower house that prolongs the diagonal wall (F to the tip, 8.5 m, split where its ground floor steps up)
+_LE = math.hypot(TIP[0] - F[0], TIP[1] - F[1])
+UE = ((TIP[0] - F[0]) / _LE, (TIP[1] - F[1]) / _LE)
+
+
+def ext_at(s):
+    return (F[0] + UE[0] * s, F[1] + UE[1] * s)
+
+
+D3A = S(gf=4.9, eave=EXT_EAVE, parapet=EXT_PARAPET, street=STREET["d3a"], gmat="w_grigio2", strings=[],
+        ops=[op(1.5, 0.85, 0.0, 2.25, "door_brown1", "door", False, True),
+             op(3.3, 0.8, 0.9, 2.2, "win_orange", "win", False, True),
+             op(1.5, 0.85, 5.8, 7.2, "win_orange", "win"), op(3.3, 0.85, 5.8, 7.2, "win_orange", "win")])
+D3B = S(gf=5.5, eave=EXT_EAVE, parapet=EXT_PARAPET, street=STREET["d3b"], gmat="w_grigio2", strings=[],
+        ops=[op(2.0, 0.85, 0.0, 2.25, "door_brown1", "door", False, True),
+             op(3.6, 0.8, 0.9, 2.2, "win_orange", "win", False, True),
+             op(1.0, 0.85, 6.35, 7.7, "win_orange", "win"), op(3.1, 0.85, 6.35, 7.7, "win_orange", "win")])
+
+
+# the light yellow block west of the house: plain volumes, windows only on the two fronts that face a street
+def adj(eave, **kw):
+    return S(gf=kw.pop("gf", 0.0), eave=eave, parapet=ADJ_PARAPET, cornice=False, wmat="w_chiaro", gmat="w_chiaro",
+             gf_string=False, strings=[], **kw)
+
+
+def row(xs, y0, y1, slot="win_white"):
+    return [op(x, 0.9, y0, y1, slot, "win") for x in xs]
+
+
+Z1_SOUTH = adj(ADJ_EAVE[0], gf=3.5, street=STREET["z1"],
+               ops=row((1.3, 7.6), 1.0, 2.3) + [op(4.45, 0.95, 0.0, 2.25, "door_brown1", "door")]
+               + row((1.3, 4.45, 7.6), 4.5, 5.9) + row((1.3, 4.45, 7.6), 7.2, 8.6) + row((1.3, 4.45, 7.6), 9.9, 11.3))
+Z2_SOUTH = adj(ADJ_EAVE[1], gf=3.5, street=STREET["z2"],
+               ops=row((1.4, 7.9), 1.0, 2.3) + [op(4.65, 0.95, 0.0, 2.25, "door_brown1", "door")]
+               + row((1.4, 4.65, 7.9), 4.5, 5.9) + row((1.4, 4.65, 7.9), 7.1, 8.4))
+Z4_DIAG = adj(ADJ_EAVE[3], gf=6.2, street=STREET["v3"],
+              ops=[op(1.2, 0.95, 0.0, 2.25, "door_brown1", "door")] + row((3.2,), 0.9, 2.2)
+              + row((1.2, 3.2), 7.2, 8.6) + row((1.2, 3.2), 9.9, 11.3))
+Z_PLAIN = [adj(e) for e in ADJ_EAVE]
+Z2_TOP, Z3_TOP = ADJ_EAVE[1] + ADJ_PARAPET, ADJ_EAVE[2] + ADJ_PARAPET
+Z3_ABOVE_Z2 = adj(ADJ_EAVE[2], from_y=Z2_TOP)
+Z4_ABOVE_Z3 = adj(ADJ_EAVE[3], from_y=Z3_TOP)
+Z1_ABOVE_Z2 = adj(ADJ_EAVE[0], from_y=Z2_TOP)
+Z1_ABOVE_Z3 = adj(ADJ_EAVE[0], from_y=Z3_TOP)
+Z3_ABOVE_EXT = adj(ADJ_EAVE[2], from_y=EXT_TOP)
+Z4_ABOVE_EXT = adj(ADJ_EAVE[3], from_y=EXT_TOP)
 
 FACES = [
     (SW0, S1, SOUTH, TALL), (S1, A, SOUTH_WING, WING), (A, B, EAST, WING),
     (B, along(S_STEP), D1, TALL), (along(S_STEP), F, D2, TALL),
-    (F, N1, PLAIN, TALL), (N1, N2, PLAIN, TALL), (N2, N3, PLAIN, TALL), (N3, SW0, PLAIN, TALL),
+    (F, ext_at(4.2), D3A, EXT), (ext_at(4.2), TIP, D3B, EXT),
+    (F, N1, ABOVE_EXT, TALL), (N1, N2, ABOVE_EXT, TALL), (N2, N3, ABOVE_EXT, TALL), (N3, SW0, PLAIN, TALL),
     ((S1[0], S1[1]), (S1[0], B[1]), ABOVE_WING, TALL), ((S1[0], B[1]), B, ABOVE_WING, TALL),
+    # the block between the house and the next building of the world
+    ((ADJ_X0, -688.0), (3294.0, -688.0), Z1_SOUTH, ADJ_Z1), ((3294.0, -688.0), (3303.3, -688.0), Z2_SOUTH, ADJ_Z2),
+    ((ADJ_X0, -700.5), (ADJ_X0, -688.0), Z_PLAIN[0], ADJ_Z1), ((3290.0, -700.5), (ADJ_X0, -700.5), Z_PLAIN[0], ADJ_Z1),
+    ((3290.0, -704.0), (3290.0, -700.5), Z_PLAIN[0], ADJ_Z1),
+    ((3294.0, -688.0), (3294.0, -697.0), Z1_ABOVE_Z2, ADJ_Z1), ((3294.0, -697.0), (3294.0, -704.0), Z1_ABOVE_Z3, ADJ_Z1),
+    ((3294.0, -697.0), (3303.3, -697.0), Z3_ABOVE_Z2, ADJ_Z3),
+    ((3303.3, -697.0), (3303.3, -704.0), Z3_ABOVE_EXT, ADJ_Z3), ((3303.3, -704.0), TIP, Z4_ABOVE_EXT, ADJ_Z4),
+    ((3294.0, -704.0), (3303.3, -704.0), Z4_ABOVE_Z3, ADJ_Z4),
+    ((3290.0, -709.5), (3290.0, -704.0), Z_PLAIN[3], ADJ_Z4), ((3300.3, -709.5), (3290.0, -709.5), Z_PLAIN[3], ADJ_Z4),
+    (TIP, (3300.3, -709.5), Z4_DIAG, ADJ_Z4),
 ]
 
 
@@ -443,7 +553,9 @@ SOURCES = [
              "green door no. 2, the high small window) and the long balconies, the arched window and the doors "
              "further along it. The north and west walls are not in the photos (plain plaster)"},
     {"photo": "lidar:Regione Sardegna, LiDAR 2008 DSM/DTM 1 m",
-     "note": "the roof edges (the plan), the 11 m block and the 8 m wing, the climb of the street along Via San Martino"},
+     "note": "the roof edges (the plan), the 11 m block, the 8 m wing, the lower house that prolongs the diagonal wall and "
+             "the three volumes of the block west of it (their heights over the street), the climb of the street along "
+             "Via San Martino"},
     {"photo": "dbgt:DBGT 10k Regione Sardegna, edifici", "note": "the block outline, which the roof edges agree with"},
     {"photo": "ortho:Regione Sardegna, volo costa 2022", "note": "flat roofs"},
 ]
@@ -461,12 +573,17 @@ def build(out: Path = OUT):
         face = Face(L, spec)
         b.place(face.build(), M)
         lights += [vx._transform(M, p) for p in face.lights]
+    ext = Polygon([to_model(p) for p in EXT]).buffer(0)
+    adj_polys = [Polygon([to_model(p) for p in v]).buffer(0) for v in (ADJ_Z1, ADJ_Z2, ADJ_Z3, ADJ_Z4)]
     flat_roof(b, tall, EAVE + 0.02)
     flat_roof(b, wing, WING_EAVE + 0.02)
+    flat_roof(b, ext, EXT_EAVE + 0.02)
+    for poly, eave in zip(adj_polys, ADJ_EAVE):
+        flat_roof(b, poly, eave + 0.02)
     # a TV aerial on the high roof, as the photos show one over the Via Garibaldi front
     vx.aerial(b, *to_model((3312.0, -689.9)), EAVE)
     tris = b.save(out / "model.glb", mats, "via_san_martino_angolo")
-    union = unary_union([tall, wing])
+    union = unary_union([tall, wing, ext])
     ring = lambda p: [[round(x, 2), round(z, 2)] for x, z in p.exterior.coords[:-1]]       # noqa: E731
     meta = {
         "name": "Via San Martino, the yellow corner house with the grey base",
@@ -474,8 +591,10 @@ def build(out: Path = OUT):
         "carve": [ring(union.simplify(0.02))],
         # until the next world release carves it out, the client hides the generated block inside these boxes
         # (model frame; they stay inside the walls: the diagonal wall, the party walls)
-        "hide": [[-6.6, 2.3, 6.0, 6.1], [-5.2, -1.6, 2.4, 2.3], [-5.2, -3.6, 0.8, -1.6], [-5.2, -5.6, -1.0, -3.6]],
-        "collide": [{"poly": ring(tall), "top": TOP}, {"poly": ring(wing), "top": WING_TOP}],
+        "hide": hide_boxes(),
+        "collide": [{"poly": ring(tall), "top": TOP}, {"poly": ring(wing), "top": WING_TOP},
+                    {"poly": ring(ext), "top": EXT_TOP}]
+                   + [{"poly": ring(poly), "top": round(eave + ADJ_PARAPET, 2)} for poly, eave in zip(adj_polys, ADJ_EAVE)],
         "lights": [[round(v, 2) for v in p] for p in lights],
         "license": "CC BY-SA 4.0",
         "author": "Andrea",
