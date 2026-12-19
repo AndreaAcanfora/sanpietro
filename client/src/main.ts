@@ -1322,6 +1322,7 @@ async function main() {
   // arrested (#349): out of the car, weapon away (peaceful), respawn on the
   // street in front of the barracks (the station's own point is indoors)
   applyArrest = () => {
+    if (zombieRef?.active) return;   // the horde's house rules: no Carabinieri in the mission, whoever hosts the NPCs (zombies/rules.ts)
     driving.arrestedExit();
     player.fly = false;
     applyPeaceful(true, true);
