@@ -420,11 +420,15 @@ for side in (-1.0, 1.0):
         if ss > APRON_LEN:
             break
         x, z = apron_point(ss, side * APRON_HALF)
-        if not land.buffer(-0.3).contains(Point(x, z)):
-            break
         # step faces both sides of the raised apron, as before: north against the flat
-        # quay, south against the flush road-side strip (the scalino the owner wants kept)
+        # quay, south against the flush road-side strip (the scalino the owner wants kept).
+        # Past the mapped land the rotated plate hangs over the sea, so there the face
+        # runs on to the plate's east edge and down into the water, like the east wall
+        # below: stopping at the land left the plate's side edges floating over the sea
+        # (pipeline/check_ground.py over_water, 2026-12-19).
         other = berth_y(x, z) if side > 0 else FLOOR + 0.02
+        if ground(x, z) < 0 or not land.buffer(-0.3).contains(Point(x, z)):
+            other = -1.6
         ay = apron_y(x, z) + 0.03
         pts.append([round(x, 2), round(z, 2), round(min(ay, other), 2), round(max(ay, other) + 0.02, 2)])
     if len(pts) > 1:
@@ -452,9 +456,9 @@ for (x0, z0), (x1, z1) in zip(_plate_edge, _plate_edge[1:]):
     n = max(1, int(math.hypot(x1 - x0, z1 - z0) // 2.0))
     for k in range(n):
         _wx, _wz = round(x0 + (x1 - x0) * k / n, 2), round(z0 + (z1 - z0) * k / n, 2)
-        _wall_pts.append([_wx, _wz, -1.6, round(apron_y(_wx, _wz) + 0.12, 2)])
+        _wall_pts.append([_wx, _wz, -1.6, APRON_TOP + 0.12])
 _wall_pts.append([_plate_edge[-1][0], _plate_edge[-1][1], -1.6,
-                  round(apron_y(*_plate_edge[-1]) + 0.12, 2)])
+                  APRON_TOP + 0.12])
 props.append({"kind": "wall", "x": _wall_pts[0][0], "z": _wall_pts[0][1], "style": "granite",
               "pts": _wall_pts})
 # the carriageway reaches the carriageway on this side too (owner 2026-12-17, photo of the
@@ -502,7 +506,10 @@ for p in _extra_kerb_railing:   # appended last, see the square railing above
 # face north of the plate stays, along the piazza paving's east edge: with the plate
 # wall on the fill's outer edge that edge hung over the sea.
 for _edge, _lo, _hi, _style in (
-        ([(3457.9, -639.5), (3457.7, -637.5), (3457.5, -635.9)], -1.6, 1.45, "granite"),):
+        # along the strip's own east edge from the plate's south-east corner to the molo
+        # corner: the old face west of it left that edge hanging over the sea after the
+        # platform rotated (pipeline/check_ground.py over_water, 2026-12-19)
+        ([tuple(_se), (3455.2, -635.9)], -1.6, 1.55, "granite"),):
     _pts = []
     for (x0, z0), (x1, z1) in zip(_edge, _edge[1:]):
         _n = max(1, int(math.hypot(x1 - x0, z1 - z0) // 1.0))
