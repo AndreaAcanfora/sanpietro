@@ -98,3 +98,48 @@ describe('mission 2 objective label on touch', () => {
       .toBe('Porta il pacco ai Carabinieri');
   });
 });
+
+describe('mission 2 passenger does not drive the vehicle herself', () => {
+  it('no world collider while seated in the player vehicle; solid on foot and in her own', async () => {
+    const { npcWorldCollider } = await import('../src/musenpc');
+    const spot = { x: 10, y: 1, z: 20 };
+    const foot = { vehicle: null, vehicleX: 0, vehicleZ: 0, rideSeat: null, heliSeat: null, scooterPassenger: false };
+    expect(npcWorldCollider(foot, spot)).toEqual({ x: 10, z: 20, r: 0.35, top: 2.8 });
+    expect(npcWorldCollider({ ...foot, rideSeat: {} }, spot)).toBeNull();          // car passenger seat
+    expect(npcWorldCollider({ ...foot, scooterPassenger: true }, spot)).toBeNull(); // behind the rider
+    expect(npcWorldCollider({ ...foot, heliSeat: {} }, spot)).toBeNull();
+    const own = { ...foot, vehicle: 'car' as const, vehicleX: 5, vehicleZ: 6 };
+    expect(npcWorldCollider(own, spot)).toEqual({ x: 5, z: 6, r: 1.6, top: 2.8 });
+  });
+
+  it('scooter and car stay put with no input, passenger aboard; the old circle shoved them', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { Car, NO_CONTROLS } = await import('../src/car/physics');
+    const { Colliders } = await import('../src/colliders');
+    const { npcWorldCollider } = await import('../src/musenpc');
+    const specs = JSON.parse(readFileSync(new URL('../../assets/cars/cars.json', import.meta.url), 'utf8'));
+    for (const [kind, seat] of [['scooter', [0, 0.78]], ['tonda', [0.375, -0.05]]] as const) {
+      for (const passengerCircle of [true, false]) {
+        const col = new Colliders();
+        const world = { ground: () => 0, push: (x: number, z: number, y: number, r: number) => col.push(x, z, y, r) };
+        const car = new Car(specs[kind]);
+        car.place(0, 0, 0, world); car.engine = 'on'; car.rpm = 850;
+        const brain = { vehicle: null, vehicleX: 0, vehicleZ: 0, rideSeat: {}, heliSeat: null, scooterPassenger: kind === 'scooter' };
+        for (let k = 0; k < 5 * 60; k++) {
+          // her seat follows the vehicle every frame, as mission2.ts glues it; the collider
+          // is then set from it, as main.ts does — with the fix there is no circle at all
+          const [cx, cz] = car.centre();
+          const shape = passengerCircle
+            ? { x: cx + seat[0], z: cz + seat[1], r: 0.35, top: 1.8 }
+            : npcWorldCollider(brain, { x: cx + seat[0], y: 0, z: cz + seat[1] });
+          col.set('npc:lisanna', shape ? [shape] : []);
+          car.update(1 / 60, NO_CONTROLS, world);
+        }
+        const [cx, cz] = car.centre();
+        const moved = Math.hypot(cx, cz);
+        if (passengerCircle) expect(moved, `${kind} with the old passenger circle`).toBeGreaterThan(1);
+        else expect(moved, `${kind} with the fix`).toBeLessThan(0.05);
+      }
+    }
+  });
+});
