@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   FLAMINGO_SPOTS, FLEE_DRIVING, FLEE_ON_FOOT, FLOCK_COUNT, RETURN_GAME_HOURS, TORE,
-  flamingoCount, freeSpot, gameHoursDelta, initialSpot, initialSpots, nextSpot,
+  flamingoCount, flamingoPrompt, freeSpot, gameHoursDelta, initialSpot, initialSpots, nextSpot,
   saveFlamingoCount, segmentDistance, segmentSphere, shouldFlee,
 } from '../src/flamingo';
+import { TOUCH_CONTROL_SELECTOR } from '../src/touch';
 import { CANAL, CANAL_FRAMES } from '../src/canale-saline';
 
 describe('the shy flock (#247)', () => {
@@ -79,5 +80,26 @@ describe('the shy flock (#247)', () => {
     saveFlamingoCount('Andrea', 2, s);
     expect(flamingoCount('andrea', s)).toBe(2);
     expect(flamingoCount('Lisanna', s)).toBe(0);
+  });
+
+  it('near the body the prompt button picks it up, tappable on tablet and E on desktop', () => {
+    expect(flamingoPrompt('pickup', true, false, true))
+      .toEqual({ action: 'pickup', label: '🦩 Raccogli il fenicottero' });
+    expect(flamingoPrompt('pickup', true, false, false)?.label).toContain('Premi E');
+    // not yet in reach: no pickup button, the objective pill only points the way
+    expect(flamingoPrompt('pickup', false, false, true)).toBeNull();
+    expect(flamingoPrompt('hunt', false, false, true)).toBeNull();
+    // carrying it back, the same button delivers to Tore
+    expect(flamingoPrompt('carry', false, true, true))
+      .toEqual({ action: 'talk', label: '🦩 Consegna il fenicottero a Tore' });
+    expect(flamingoPrompt('idle', false, true, true)?.label).toContain('Parla con Tore');
+  });
+
+  it('a touch starting on the mission objective pill is not claimed as camera ground', () => {
+    // the pill is a plain div with a click handler: if the touch layer claims the
+    // touch and preventDefaults it, the click never fires (tablet pickup bug)
+    expect(TOUCH_CONTROL_SELECTOR).toContain('#flamingo-hud');
+    expect(TOUCH_CONTROL_SELECTOR).toContain('#m2-hud');
+    expect(TOUCH_CONTROL_SELECTOR).toContain('button');
   });
 });
