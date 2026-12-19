@@ -124,6 +124,9 @@ export class Sync {
   /** the server speaks shared NPCs (#338): once true, no host means freeze, not simulate */
   npcShared = false;
   onNpcHost?: (host: string | null) => void;
+  /** the zombie co-op (zombies/coop.ts): who hosts the horde in this room now, and every horde message of the others */
+  hordeHost: { id: string; name: string } | null = null;
+  onHorde?: (m: Record<string, unknown>) => void;
   onNpcs?: (list: (NpcShared | null)[], host: string, patrol?: { npc: NpcShared; patrol: PatrolShared } | null) => void;
   /** the host companion said a line (command replies): shown in everybody's chat */
   onNpcSay?: (npc: string, text: string) => void;
@@ -305,6 +308,10 @@ export class Sync {
         case 'restored': if (typeof m.key === 'string') { this.fallen = this.fallen.filter((x) => x.key !== m.key); this.onRestored?.(m.key); } break;
         case 'sup': this.onSup?.(m); break;
         case 'mission-npc': this.onMissionNpc?.(m); break;
+        case 'horde':
+          if (m.k === 'host') this.hordeHost = typeof m.host === 'string' ? { id: m.host, name: typeof m.name === 'string' ? m.name : '' } : null;
+          this.onHorde?.(m);
+          break;
         case 'npc-host': this.npcShared = true; this.npcHost = typeof m.host === 'string' ? m.host : null; this.onNpcHost?.(this.npcHost); break;
         case 'npcs': { const list = decodeNpcs(m.list); if (list) this.onNpcs?.(list, typeof m.host === 'string' ? m.host : '',
           Array.isArray(m.list) ? decodePatrol(m.list[NPC_PERSONAS_COUNT]) : null); break; }
@@ -328,6 +335,7 @@ export class Sync {
       if (gen !== this.generation) return;
       this.connected = false; this.onStatus?.();
       this.players.clear(); this.seats.clear(); this.npcHost = null; this.onNpcHost?.(null);
+      if (this.hordeHost) { this.hordeHost = null; this.onHorde?.({ t: 'horde', k: 'host', host: null }); }
       this.onPlayers?.([]);
       setTimeout(() => this.connect(), this.retry);
       this.retry = Math.min(this.retry * 2, 30000);
@@ -351,6 +359,8 @@ export class Sync {
   setTime(mode: 'real' | 'fixed', hours?: number) { if (this.connected) this.ws!.send(JSON.stringify({ t: 'time', mode, hours })); }
   /** peaceful: the server will not let us shoot or be shot */
   setPeaceful(on: boolean) { this.peaceful = on; if (this.connected) this.ws!.send(JSON.stringify({ t: 'peace', on })); }
+  /** a zombie co-op message (the server relays it, server/src/index.ts): not queued, a stale one is worthless */
+  horde(m: Record<string, unknown>) { if (this.connected) this.ws!.send(JSON.stringify({ t: 'horde', ...m })); }
   rtc(to: string, data: unknown) { if (this.connected) this.ws!.send(JSON.stringify({ t: 'rtc', to, data })); }
   /**
    * The ICE servers for voice chat, asked over this connection ({ t:'ice' }): STUN always, plus the TURN relay with
