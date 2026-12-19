@@ -70,8 +70,10 @@ export interface CarSpec {
   stand_pivot?: [number, number, number]; stand_axis?: [number, number, number]; stand_up?: number;
 }
 
-/** what the driver does: pedals 0..1 (accelerator, brake), steering -1 (right) .. 1 (left), handbrake */
-export interface Controls { accel: number; brake: number; steer: number; handbrake: boolean }
+/** what the driver does: pedals 0..1 (accelerator, brake), steering -1 (right) .. 1 (left), handbrake.
+ * heldOnGrid: a race countdown is running (mission.ts) — the engine revs with the accelerator, the
+ * steering still turns the wheels, but no torque reaches them and the car does not move until VIA */
+export interface Controls { accel: number; brake: number; steer: number; handbrake: boolean; heldOnGrid?: boolean }
 export const NO_CONTROLS: Controls = { accel: 0, brake: 0, steer: 0, handbrake: false };
 
 /** the world around the car */
@@ -330,8 +332,10 @@ export class Car {
   private step(c: Controls, world: CarWorld) {
     const s = this.spec, m = s.mass;
     const speed = Math.abs(this.vx);
-    // ---- gear selection (arcade automatic): hold the brake at a standstill for reverse, the accelerator for drive
-    if (speed < 0.6 && this.engine === 'on') {
+    // ---- gear selection (arcade automatic): hold the brake at a standstill for reverse, the accelerator for drive.
+    // On the grid neither pedal engages anything: first gear, ready for VIA, however long the brake is held
+    if (c.heldOnGrid) { if (this.gear < 1) this.gear = 1; this.reverseHold = 0; }
+    else if (speed < 0.6 && this.engine === 'on') {
       if (c.brake > 0.1 && c.accel < 0.1 && this.gear > 0) { this.reverseHold += H; if (this.reverseHold > 0.2) { this.gear = -1; this.reverseHold = 0; } }
       else if (c.accel > 0.1 && this.gear < 0) { this.gear = 1; this.reverseHold = 0; }
       else if (c.brake <= 0.1) this.reverseHold = 0;
@@ -381,7 +385,9 @@ export class Car {
       const wr = this.wheelRpm();
       const launch = IDLE + throttle * (Math.min(s.torque_rpm, 3200) - IDLE);
       let rpm: number, torque: number;
-      if (this.shifting > 0 || ratio === 0) {
+      if (this.shifting > 0 || ratio === 0 || c.heldOnGrid) {
+        // held on the grid the engine revs as in neutral — the accelerator is free, the wheels get nothing,
+        // so at VIA the car launches from a standstill exactly as if the pedal went down then
         rpm = this.rpm + ((IDLE + throttle * (s.redline - IDLE)) * (this.shifting > 0 ? 0.6 : 1) - this.rpm) * Math.min(1, H * 8);
         torque = 0;
       } else if (wr < launch) {                            // the clutch slips: the engine pulls at launch rpm
@@ -407,7 +413,7 @@ export class Car {
     } else this.rpm = Math.max(0, this.rpm - H * 1800);
     // ---- hill hold: standing still with no throttle, the car does not creep down the slope
     const hold = speed < 0.3 && throttle < 0.05 && Math.abs(this.vy) < 0.5;
-    if (hold) brake = Math.max(brake, 1);
+    if (hold || c.heldOnGrid) brake = Math.max(brake, 1);
     // ---- loads on the axles: weight, the slope, the load moved by acceleration
     const cosS = Math.cos(this.slopePitch) * Math.cos(this.slopeRoll);
     const transfer = (m * this.ax * CG_HEIGHT) / s.wheelbase;
@@ -511,12 +517,17 @@ export class Car {
     }
     // standing still: stay put (brakes, hill hold)
     if (ground && speed < 0.25 && brake > 0.3 && Math.abs(drive) < 1) { this.vx = 0; this.vy *= 0.5; this.r *= 0.5; }
+    // held on the grid: no creep, no roll-in, no yaw from the steering — the car leaves only at VIA,
+    // from a standstill, whatever the pedals, the handbrake or the slope under it are doing
+    if (c.heldOnGrid) { this.vx = 0; this.vy = 0; this.r = 0; }
     // ---- move, with steps and obstacles
     const f = this.fwd(), l = this.left();
     const px = this.x, pz = this.z;
-    this.x += (this.vx * f[0] + this.vy * l[0]) * H;
-    this.z += (this.vx * f[1] + this.vy * l[1]) * H;
-    this.yaw += this.r * H;
+    if (!c.heldOnGrid) {
+      this.x += (this.vx * f[0] + this.vy * l[0]) * H;
+      this.z += (this.vx * f[1] + this.vy * l[1]) * H;
+      this.yaw += this.r * H;
+    }
     let g = this.wheels(world);
     // a step too high in front of a wheel: back off, as against a wall
     const blocked = g.some((h, i) => h - this.wheelGround[i] > STEP_MAX && h - this.y > STEP_MAX);
@@ -579,7 +590,7 @@ export class Car {
     this.slideF = ground ? Math.max(over(aF) * Math.min(1, v / 5), spinFront ? 0.8 : 0) : 0;
     this.slideR = ground ? Math.max(over(aR) * Math.min(1, v / 5), c.handbrake && rearSpeed > 2 ? 0.9 : 0, spinRear ? 0.8 : 0) : 0;
     this.slide = Math.max(this.slideF, this.slideR);
-    this.braking = c.brake > 0.05 && !rev || c.accel > 0.05 && rev;
+    this.braking = !!c.heldOnGrid || c.brake > 0.05 && !rev || c.accel > 0.05 && rev;
     this.reversing = rev;
     this.spinF += ((spinFront ? Math.sign(driveF) * 25 : fLong) / s.wheel_radius) * H;
     this.spinR += (c.handbrake ? 0 : (spinRear ? Math.sign(driveR) * 25 : rLong) / s.wheel_radius) * H;

@@ -98,3 +98,131 @@ describe('mission 2 objective label on touch', () => {
       .toBe('Porta il pacco ai Carabinieri');
   });
 });
+
+describe('mission 2 passenger does not drive the vehicle herself', () => {
+  it('no world collider while seated in the player vehicle; solid on foot and in her own', async () => {
+    const { npcWorldCollider } = await import('../src/musenpc');
+    const spot = { x: 10, y: 1, z: 20 };
+    const foot = { vehicle: null, vehicleX: 0, vehicleZ: 0, rideSeat: null, heliSeat: null, scooterPassenger: false };
+    expect(npcWorldCollider(foot, spot)).toEqual({ x: 10, z: 20, r: 0.35, top: 2.8 });
+    expect(npcWorldCollider({ ...foot, rideSeat: {} }, spot)).toBeNull();          // car passenger seat
+    expect(npcWorldCollider({ ...foot, scooterPassenger: true }, spot)).toBeNull(); // behind the rider
+    expect(npcWorldCollider({ ...foot, heliSeat: {} }, spot)).toBeNull();
+    const own = { ...foot, vehicle: 'car' as const, vehicleX: 5, vehicleZ: 6 };
+    expect(npcWorldCollider(own, spot)).toEqual({ x: 5, z: 6, r: 1.6, top: 2.8 });
+  });
+
+  it('scooter and car stay put with no input, passenger aboard; the old circle shoved them', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { Car, NO_CONTROLS } = await import('../src/car/physics');
+    const { Colliders } = await import('../src/colliders');
+    const { npcWorldCollider } = await import('../src/musenpc');
+    const specs = JSON.parse(readFileSync(new URL('../../assets/cars/cars.json', import.meta.url), 'utf8'));
+    for (const [kind, seat] of [['scooter', [0, 0.78]], ['tonda', [0.375, -0.05]]] as const) {
+      for (const passengerCircle of [true, false]) {
+        const col = new Colliders();
+        const world = { ground: () => 0, push: (x: number, z: number, y: number, r: number) => col.push(x, z, y, r) };
+        const car = new Car(specs[kind]);
+        car.place(0, 0, 0, world); car.engine = 'on'; car.rpm = 850;
+        const brain = { vehicle: null, vehicleX: 0, vehicleZ: 0, rideSeat: {}, heliSeat: null, scooterPassenger: kind === 'scooter' };
+        for (let k = 0; k < 5 * 60; k++) {
+          // her seat follows the vehicle every frame, as mission2.ts glues it; the collider
+          // is then set from it, as main.ts does — with the fix there is no circle at all
+          const [cx, cz] = car.centre();
+          const shape = passengerCircle
+            ? { x: cx + seat[0], z: cz + seat[1], r: 0.35, top: 1.8 }
+            : npcWorldCollider(brain, { x: cx + seat[0], y: 0, z: cz + seat[1] });
+          col.set('npc:lisanna', shape ? [shape] : []);
+          car.update(1 / 60, NO_CONTROLS, world);
+        }
+        const [cx, cz] = car.centre();
+        const moved = Math.hypot(cx, cz);
+        if (passengerCircle) expect(moved, `${kind} with the old passenger circle`).toBeGreaterThan(1);
+        else expect(moved, `${kind} with the fix`).toBeLessThan(0.05);
+      }
+    }
+  });
+});
+
+describe('mission 2 Carabinieri gate', () => {
+  it('the fence opening drops only the gate quad, neighbours stand', async () => {
+    const { CARABINIERI_FENCE_OPENING } = await import('../src/details');
+    const { inRing } = await import('../src/decks');
+    // generated fence quad at the gate: z -1088.5..-1085.5, triangle centroids:
+    expect(inRing(CARABINIERI_FENCE_OPENING, 3317.96, -1086.52)).toBe(true);
+    expect(inRing(CARABINIERI_FENCE_OPENING, 3318.05, -1087.51)).toBe(true);
+    // neighbouring quads either side stay:
+    expect(inRing(CARABINIERI_FENCE_OPENING, 3318.24, -1089.48)).toBe(false);
+    expect(inRing(CARABINIERI_FENCE_OPENING, 3317.36, -1083.63)).toBe(false);
+    // the officer's gate waypoint sits in the opening, his post inside the fence
+    expect(inRing(CARABINIERI_FENCE_OPENING, M2.gate.x, M2.gate.z)).toBe(true);
+    expect(M2.officerInside.x).toBeGreaterThan(M2.gate.x);
+  });
+});
+
+describe('mission 2 Carabinieri exchange (Andrea photo, 19 Dec 2026)', () => {
+  it('officer comes out, takes the package, says aspetta un attimo, leaves, returns with the copy', async () => {
+    const THREE = await import('three');
+    const { Mission2 } = await import('../src/mission2');
+    // minimal DOM: Mission2 builds its panel/HUD and canvas textures in the constructor
+    const el = (): Record<string, unknown> => ({
+      hidden: false, textContent: '', innerHTML: '', style: {}, className: '', id: '', type: '',
+      classList: { add: () => {}, remove: () => {} },
+      append: () => {}, appendChild: () => {}, addEventListener: () => {}, querySelector: () => null,
+      getContext: () => new Proxy({}, { get: () => () => {} }),
+    });
+    const g = globalThis as Record<string, unknown>;
+    const saved = { document: g.document, addEventListener: g.addEventListener, localStorage: g.localStorage };
+    g.document = { createElement: () => el(), body: { appendChild: () => {} } };
+    g.addEventListener = () => {};
+    g.localStorage = store();
+    try {
+      const said: [string, string][] = [];
+      const player = { x: 3000, y: 11.4, z: -700, yaw: -1.57, fly: false, dead: false, driving: false,
+        kind: '', speed: 0, carX: 0, carY: 0, carZ: 0, carYaw: 0, carPitch: 0, carRoll: 0, carSeat: null };
+      const companion = { persona: { id: 'lisanna', name: 'Lisanna' }, say: () => {}, root: new THREE.Group(),
+        brain: { x: 3002, z: -699, dead: false, mode: 'mission', vehicle: null, missionEligible: true,
+          missionOwner: 'pacco', scooterPassenger: false, rideSeat: null, sitting: false, barPhase: null,
+          heading: 0, speed: 0 } };
+      const m = new Mission2({
+        scene: new THREE.Scene(), heightAt: () => 9.7,
+        safeSpot: (x: number, z: number) => ({ x, z }),
+        player: () => player, free: () => true, firstDone: () => true,
+        companions: () => [companion] as never,
+        reserve: async () => true, release: () => {},
+        makeNpc: () => {   // like MuseNpc: root hidden beyond 220 m
+          const root = new THREE.Group(); root.visible = false;
+          return { root, say: () => {},
+            brain: { x: 0, z: 0, mode: 'stop', heading: 0, speed: 0 },
+            update: (_dt: number, px: number, pz: number) => {
+              root.visible = Math.hypot(3323 - px, -1087 - pz) < 220; } } as never;
+        },
+        profileName: () => 'Andrea', say: (msg: string, name: string) => said.push([name, msg]),
+        navigate: () => {}, clearNav: () => {}, carveGate: () => {}, sitAt: () => {}, touch: false,
+      } as never);
+      const anyM = m as unknown as { npc: unknown; granted: boolean; setPhase: (p: string) => void };
+      anyM.npc = companion; anyM.granted = true;
+      anyM.setPhase('toCarabinieri');            // officer created while the player is far away
+      for (let i = 0; i < 40; i++) m.update(0.25);
+      expect(m.state.officerPos).toEqual({ x: M2.officerInside.x, z: M2.officerInside.z });
+      player.x = 3310; player.z = -1087;          // Andrea arrives at the fence
+      const trail: string[] = [];
+      for (let i = 0; i < 800 && m.state.phase !== 'toSea'; i++) {
+        m.update(0.25);
+        const key = `${m.state.phase}|${m.state.carrying}|${m.state.officerCarrying}`;
+        if (trail[trail.length - 1] !== key) trail.push(key);
+      }
+      expect(m.state.phase).toBe('toSea');
+      expect(m.state.carrying).toBe('copy');
+      expect(trail).toContain('swap|none|evidence');   // he took it and left with it
+      expect(trail).toContain('swap|none|copy');       // he came back with the other one
+      const officerLines = said.filter(([n]) => n === 'Carabiniere').map(([, s]) => s);
+      expect(officerLines[0]).toBe('Un momento, vengo io.');
+      expect(officerLines).toContain('Aspetta un attimo.');
+      expect(officerLines.indexOf('Aspetta un attimo.'))
+        .toBeLessThan(officerLines.findIndex((s) => s.includes('Buttatelo in mare')));
+    } finally {
+      g.document = saved.document; g.addEventListener = saved.addEventListener; g.localStorage = saved.localStorage;
+    }
+  });
+});

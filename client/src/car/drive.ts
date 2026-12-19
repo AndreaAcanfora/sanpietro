@@ -50,6 +50,9 @@ export interface DriveDeps {
   /** navigator autopilot: given the driver's own controls, returns the controls to use instead
    *  while it is engaged (navigator.ts), or null to drive manually */
   autopilot?: (manual: Controls, dt: number) => Controls | null;
+  /** a race countdown is running (mission.ts): the car is held on the grid until VIA — the pedals
+   *  still rev the engine, on keys, touch, pad or wheel alike, but it cannot set off early */
+  heldOnGrid?: () => boolean;
 }
 
 /** gyro steering from gravity (devicemotion): tilt the phone like a wheel; +1 full left, -1 full right.
@@ -799,6 +802,7 @@ export class Driving {
       // the pedal that slows it: the brake going forwards, the accelerator in reverse
       else ctl = { ...ctl, accel: car.gear < 0 ? 1 : 0, brake: car.gear < 0 ? 0 : 1 };
     }
+    if (this.step === STEP.drive && this.d.heldOnGrid?.()) ctl = { ...ctl, heldOnGrid: true };
     car.update(dt, ctl, world);
     // drawn between the last two physics steps (physics.ts view): smooth at any frame rate
     const v = car.view(), cx = v.cx, cz = v.cz;

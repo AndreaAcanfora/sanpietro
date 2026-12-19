@@ -705,6 +705,9 @@ body.touch #t-car { right: calc(18px + env(safe-area-inset-right)); bottom: 112p
 body.touch #car-hint { left: auto; right: calc(88px + env(safe-area-inset-right)); bottom: 128px; transform: none; max-width: 40vw; padding: 5px 10px; font-size: 13px; }
 body.touch #interior-prompt { left: auto; right: calc(18px + env(safe-area-inset-right)); bottom: 128px; transform: none; align-items: flex-end; gap: 6px; }
 body.touch #interior-prompt button, body.touch #npc-prompt, body.touch #flamingo-prompt { padding: 9px 14px; font-size: 14px; }
+/* the flamingo prompt is the pickup/deliver button on phone and tablet: finger-sized */
+body.touch #flamingo-prompt { min-height: 52px; padding: 12px 20px; font-size: 16px; }
+body.touch #flamingo-hud { cursor: pointer; }
 body.touch #npc-prompt, body.touch #flamingo-prompt { left: auto; right: calc(18px + env(safe-area-inset-right)); bottom: 128px; transform: none; }
 #boat-prompt { position: fixed; left: 50%; bottom: 176px; transform: translateX(-50%); }
 body.touch #boat-prompt { left: auto; right: calc(18px + env(safe-area-inset-right)); bottom: 128px; transform: none; font-size: 14px !important; }
@@ -795,3 +798,8 @@ body.touch .audio-row input[type="range"] { flex-basis: calc(100% - 64px); }
 #players button.pmute { padding: 5px 10px; background: rgba(255,255,255,.14); color: #fff; font-size: 15px; }
 #players button.pmute.on { background: rgba(240,194,122,.55); }
 body.touch #players button.pmute { min-width: 44px; min-height: 40px; }
+
+/* every contextual prompt is finger-sized on touch (boat, Paolino, Tore, Sanna, interiors, SUP, helicopter) */
+body.touch #boat-prompt, body.touch #npc-prompt, body.touch #zm-prompt, body.touch #sup-prompt,
+body.touch #heli-prompt, body.touch #interior-prompt button { min-height: 52px; }
+body.touch #zm-prompt { left: auto; right: calc(18px + env(safe-area-inset-right)); bottom: 128px; transform: none; padding: 12px 20px; font-size: 16px; }

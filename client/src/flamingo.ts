@@ -234,6 +234,20 @@ export function poseFlamingo(b: FlamingoParts, pose: BirdPose, t: number, phase:
 export type FlamingoPhase = 'idle' | 'hunt' | 'pickup' | 'carry';
 type FlockState = 'present' | 'fleeing' | 'gone' | 'returning';
 
+/** the big prompt button for the action of the moment, or null: picking the body
+ *  up must be a real tappable button on phone/tablet, not only the objective pill
+ *  at the top of the screen (a tablet player could not collect the flamingo) */
+export function flamingoPrompt(phase: FlamingoPhase, nearBody: boolean, nearTore: boolean,
+  touch: boolean): { action: 'pickup' | 'talk'; label: string } | null {
+  if (phase === 'pickup' && nearBody)
+    return { action: 'pickup', label: touch ? '🦩 Raccogli il fenicottero' : '🦩 Premi E per raccogliere il fenicottero' };
+  if (nearTore)
+    return { action: 'talk', label: phase === 'carry'
+      ? (touch ? '🦩 Consegna il fenicottero a Tore' : '🦩 Premi E per consegnare il fenicottero a Tore')
+      : (touch ? '💬 Parla con Tore' : '💬 Premi E per parlare con Tore') };
+  return null;
+}
+
 export interface FlamingoDeps {
   scene: THREE.Scene;
   heightAt: (x: number, z: number) => number;
@@ -291,6 +305,7 @@ export class FlamingoMission {
   private readonly hudArrow: HTMLSpanElement;
   private readonly hudDist: HTMLSpanElement;
   private readonly prompt: HTMLButtonElement;
+  private promptAction: 'pickup' | 'talk' = 'talk';
   /** dev/screenshot time scale, as mission2 */
   timeScale = 1;
 
@@ -327,7 +342,7 @@ export class FlamingoMission {
     this.prompt = document.createElement('button');
     this.prompt.id = 'flamingo-prompt'; this.prompt.hidden = true;
     this.prompt.textContent = d.touch ? '💬 Parla con Tore' : '💬 Premi E per parlare con Tore';
-    this.prompt.onclick = () => this.talk();
+    this.prompt.onclick = () => { if (this.promptAction === 'pickup') this.interact(); else this.talk(); };
     document.body.appendChild(this.prompt);
     addEventListener('keydown', (e) => {
       if (e.code !== 'KeyE') return;
@@ -456,11 +471,14 @@ export class FlamingoMission {
       `<div class="row"><button data-fl="close">🧂 Grazie!</button></div>`);
   }
 
-  /** E / tap the objective pill: pick the body up, or deliver it to Tore */
-  interact(): boolean {
+  private nearBody() {
     const p = this.d.player();
-    if (this.phase === 'pickup' && this.body && !p.driving
-      && Math.hypot(p.x - this.body.x, p.z - this.body.z) < 3.5) {
+    return this.phase === 'pickup' && !!this.body && !p.driving
+      && Math.hypot(p.x - this.body.x, p.z - this.body.z) < 3.5;
+  }
+  /** E / tap the objective pill or the prompt button: pick the body up, or deliver it */
+  interact(): boolean {
+    if (this.nearBody()) {
       this.phase = 'carry';
       this.d.say('Preso. Ora portamelo qui, prima che si raffreddi.', 'Tore');
       return true;
@@ -562,7 +580,10 @@ export class FlamingoMission {
         flock.goneGameHours += delta;
     this.lastGameHours = hours;
 
-    this.prompt.hidden = !(this.nearTore() && this.panel.hidden && this.d.canTalk());
+    const prompt = this.panel.hidden && this.d.canTalk()
+      ? flamingoPrompt(this.phase, this.nearBody(), this.nearTore(), this.d.touch) : null;
+    this.prompt.hidden = !prompt;
+    if (prompt) { this.promptAction = prompt.action; this.prompt.textContent = prompt.label; }
     for (const flock of this.flocks) this.stepFlock(flock, dt, now);
 
     // the dead bird: lying where it fell, or on the player's shoulder

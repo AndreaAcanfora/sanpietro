@@ -32,7 +32,7 @@ import { peerPose, storeAdminKey, Sync } from './sync';
 import { bubbleSprite, fitBubble, RemotePlayers } from './players';
 import { bubbleSeconds } from './chat';
 import { MuseNpc, Npcs, npcNavReady, startBarPair, updateBarOutings } from './npc';
-import { addressedToNpc, barTableCount, MUSE_PLACES, museReply, norm, NPC_BARS, NPC_PERSONAS, npcVehicleBody, NpcThinking, parseMuseCommand, type MuseCommand, type NpcTrafficBody } from './musenpc';
+import { addressedToNpc, barTableCount, MUSE_PLACES, museReply, norm, NPC_BARS, NPC_PERSONAS, npcVehicleBody, npcWorldCollider, NpcThinking, parseMuseCommand, type MuseCommand, type NpcTrafficBody } from './musenpc';
 import { npcSample, type NpcLogId } from './npclog';
 import { encodeNpc, encodePatrol, npcSnapshotEvery, NpcReplica } from './npcnet';
 import { ARREST_RESPAWN, Patrol, PATROL_ID, PATROL_PERSONA, type PatrolPlayer } from './patrol';
@@ -1311,6 +1311,7 @@ async function main() {
     onExplode: (id, at, inside) => carExploded(id, at, inside),
     onRespawnKey: () => { race.respawn(); },
     autopilot: (manual, dt) => nav?.driveControls(manual, dt) ?? null,
+    heldOnGrid: () => !!raceRef?.countdown,   // Paolino's countdown: rev all you like, the car leaves at VIA
     left: sync ? (c) => sync.leftCar(c) : undefined,
     // passengers (car/seats.ts): who drives what, and the server assigns the seats
     others: sync ? () => [...sync.players.values()] : undefined,
@@ -1393,7 +1394,7 @@ async function main() {
       zombieRef?.runOver(body);   // the horde's dead are hurt by how fast we go (zombies/mode.ts)
       for (const c of allNpcs) {
         const b = c.brain;
-        if (b.dead || b.seated || b.fly || b.knock.active || runOverCool.has(c.persona.id)) continue;
+        if (b.dead || b.seated || b.rideSeat || b.heliSeat || b.scooterPassenger || b.fly || b.knock.active || runOverCool.has(c.persona.id)) continue;   // our own passenger is not run over by her own seat
         const hit = carHitsPerson(body, { x: b.x, z: b.z, vx: -Math.sin(b.heading) * b.speed, vz: -Math.cos(b.heading) * b.speed });
         if (!hit) continue;
         runOverCool.set(c.persona.id, 3);
@@ -3030,7 +3031,9 @@ async function main() {
       }
     }
     if (!hordeOn) updateRecovery(dt);
-    for (const c of allNpcs) { if (zombieRef?.active) { terrain.colliders.set(`npc:${c.persona.id}`, []); continue; } const s = c.spot; terrain.colliders.set(`npc:${c.persona.id}`, [{ x: c.brain.vehicle ? c.brain.vehicleX : s.x, z: c.brain.vehicle ? c.brain.vehicleZ : s.z, r: c.brain.vehicle === 'boat' ? 2.2 : c.brain.vehicle === 'car' ? 1.6 : c.brain.vehicle ? 0.8 : 0.35, top: s.y + 1.8 }]); }
+    // a companion seated in the player's vehicle (mission 2, helicopter) gets no circle:
+    // inside the driven body it shoved the vehicle along by itself (npcWorldCollider)
+    for (const c of allNpcs) { if (zombieRef?.active) { terrain.colliders.set(`npc:${c.persona.id}`, []); continue; } const col = npcWorldCollider(c.brain, c.spot); terrain.colliders.set(`npc:${c.persona.id}`, col ? [col] : []); }
     if (!hordeOn) race.update(dt);   // Paolino is not there during the horde
     if (!hordeOn) flyMission.update(Math.min(rawDt, 0.5));   // real seconds: the 2 minutes are real even on a slow frame
     if (mission2.active && player.fly) { player.fly = false; player.vy = 0; player.mode = Mode.Ground; }

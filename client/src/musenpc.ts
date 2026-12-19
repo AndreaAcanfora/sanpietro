@@ -500,6 +500,23 @@ export function npcVehicleBody(vehicle: 'car' | 'scooter', x: number, z: number,
     : { id, x, z, heading, halfL: 0.94, halfW: 0.37, vx, vz, kind: 'scooter' };
 }
 /**
+ * Her circle in the world's colliders (main.ts sets it every frame), or null when
+ * she must not be an obstacle at all. Seated in the player's vehicle — mission 2's
+ * passenger seat, the helicopter — she is inside the body the player drives: a
+ * circle there is a wall the vehicle physics pushes against every frame, so the
+ * scooter set off by itself (her seat is behind the rider) and a car slewed
+ * sideways, whatever the driver did. On foot and in her own vehicle she stays solid.
+ */
+export function npcWorldCollider(
+  b: { vehicle: NpcVehicle | null; vehicleX: number; vehicleZ: number;
+    rideSeat: unknown; heliSeat: unknown; scooterPassenger: boolean },
+  spot: { x: number; y: number; z: number },
+): { x: number; z: number; r: number; top: number } | null {
+  if (b.rideSeat || b.heliSeat || b.scooterPassenger) return null;
+  return { x: b.vehicle ? b.vehicleX : spot.x, z: b.vehicle ? b.vehicleZ : spot.z,
+    r: b.vehicle === 'boat' ? 2.2 : b.vehicle === 'car' ? 1.6 : b.vehicle ? 0.8 : 0.35, top: spot.y + 1.8 };
+}
+/**
  * How far box `a` must move to stop overlapping box `b` (separating axes on the
  * two boxes' own axes), or null when they are apart. The push direction is the
  * shallowest way out, as a rigid body's contact normal: a glancing touch
