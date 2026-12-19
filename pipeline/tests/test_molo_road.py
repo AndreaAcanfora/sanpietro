@@ -186,7 +186,7 @@ def test_other_side_north_berth_and_no_step_or_pink_strip():
     # the plate was then turned and moved closer to the side pier on 2026-12-19
     # (owner-approved), so its east wall now starts at the plate's new corner
     wall = next(p for p in lung["props"] if p.get("kind") == "wall"
-                and abs(p["x"] - 3461.2) < 0.01 and abs(p["z"] + 647.8) < 0.01
+                and abs(p["x"] - 3458.76) < 0.01 and abs(p["z"] + 648.33) < 0.01
                 and p["pts"][0][2] <= -1.5)        # not the coast wall north from the corner
     assert wall["pts"][0][2] <= -1.5 and wall["pts"][-1][3] >= 1.6    # water -> raised plate top
     assert LineString([(q[0], q[1]) for q in wall["pts"]]).length >= 7.9   # whole east edge
