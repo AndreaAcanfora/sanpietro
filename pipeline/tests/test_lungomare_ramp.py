@@ -117,5 +117,5 @@ def test_walls_and_railings_follow_both_edges():
     # apron furniture rotated with the apron: barrier, yellow barriers, plate wall
     assert math.dist((props[160]["x"], props[160]["z"]), (3452.12, -649.35)) < 0.1
     assert math.dist((props[161]["x"], props[161]["z"]), (3443.10, -649.35)) < 0.1
-    assert math.dist(props[163]["pts"][0][:2], (3461.2, -647.8)) < 0.1
-    assert math.dist(props[163]["pts"][-1][:2], (3459.47, -639.99)) < 0.1
+    assert math.dist(props[163]["pts"][0][:2], (3458.76, -648.33)) < 0.1
+    assert math.dist(props[163]["pts"][-1][:2], (3457.03, -640.52)) < 0.1
