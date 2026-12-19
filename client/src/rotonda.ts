@@ -834,8 +834,10 @@ export const SLOPE_ROUTE: SlopePoint[] =
 interface SlopeCell { ring: Pt[]; a: Pt; b: Pt; ya: number; yb: number }
 function slopeCells(): SlopeCell[] {
   const out: SlopeCell[] = [];
+  // cells run a little past the foot (v > 1, flat at the verge height): the
+  // grass apron there is walkable ground at the same height as the mesh
   for (let s = SLOPE.s0; s < SLOPE.s1; s += SLOPE.ds)
-    for (let v = 0; v < 1; v += SLOPE.dv) {
+    for (let v = 0; v < 1.16; v += SLOPE.dv) {
       const q = [slopePointAt(s, v), slopePointAt(s, v + SLOPE.dv),
                  slopePointAt(s + SLOPE.ds, v + SLOPE.dv), slopePointAt(s + SLOPE.ds, v)];
       out.push({
@@ -858,20 +860,52 @@ export function slopePlanes(): RampPlane[] {
   return slopeCells().map((c) => ({ ring: c.ring, a: c.a, b: c.b, ya: c.ya, yb: c.yb }));
 }
 
+/**
+ * Outline of the graded bank for the paving cuts (cuts.ts): the old-town
+ * hero paving (centro_storico_sud) lays sanpietrini over this whole apron —
+ * the DBGT road area south of the bridge — draped on the raised terrain, so
+ * it poked through the grass bank on both sides of the passerella (owner
+ * photo 2026-12-19: "Leva la texture dei sanpietrini"). Inside this ring the
+ * hero paving and the terrain are not drawn and the grass bank below is the
+ * ground. The top edge is the sidewalk's outer edge exactly, so the bridge
+ * deck, its sidewalk and the carriageway are never cut; the other sides
+ * reach a little past the bank so no sanpietrini fringe survives at its foot.
+ */
+export function slopePavingCut(): Pt[] {
+  const ring: Pt[] = [];
+  for (let s = SLOPE.s0; s <= SLOPE.s1; s += SLOPE.ds) ring.push(slopePointAt(s, 0).p);
+  for (const v of [0.25, 0.5, 0.75, 1.16]) ring.push(slopePointAt(SLOPE.s1 + 0.2, v).p);
+  for (let s = SLOPE.s1 - SLOPE.ds; s >= SLOPE.s0 + SLOPE.ds; s -= SLOPE.ds)
+    ring.push(slopePointAt(s, 1.16).p);
+  for (const v of [0.75, 0.5, 0.25]) ring.push(slopePointAt(SLOPE.s0 - 0.2, v).p);
+  return ring;
+}
+
 export function slopeMesh(): THREE.Group {
   const group = new THREE.Group();
   group.name = 'discesa-ciclabile';
   const paving: THREE.BufferGeometry[] = [];
   // grass bank, not a stone slab: the owner rejected the broad paved
-  // surface as the old floating texture still there (2026-12-18). The
-  // graded ground descends gently and the passerella on it is the way down.
-  const grass: [number, number, number] = [0.45, 0.47, 0.32];
-  const fascia: [number, number, number] = [0.55, 0.52, 0.46];
+  // surface as the old floating texture still there (2026-12-18), and the
+  // sanpietrini the old-town hero lays over the apron (2026-12-19, cut by
+  // slopePavingCut above). The graded ground descends gently and the
+  // passerella on it is the way down. Its own plain vertex-colour material,
+  // not pavingMaterial: the paving shader discards fragments inside the
+  // cut, which would cut the bank itself. Colours are the paving grass
+  // (.45/.47/.32) and fascia (.55/.52/.46) after that shader's pow(2.2),
+  // so the bank matches the grass verge beside the cycle path.
+  const grass: [number, number, number] = [0.172, 0.190, 0.081];
+  const fascia: [number, number, number] = [0.268, 0.237, 0.181];
+  // the mesh runs a little past the foot (v > 1, flat at the verge height)
+  // so the grass apron covers the whole paving cut, no terrain hole at its edge
   for (let s = SLOPE.s0; s < SLOPE.s1; s += SLOPE.ds)
-    for (let v = 0; v < 1; v += SLOPE.dv) {
+    for (let v = 0; v < 1.16; v += SLOPE.dv) {
       const q = [slopePointAt(s, v), slopePointAt(s, v + SLOPE.dv),
                  slopePointAt(s + SLOPE.ds, v + SLOPE.dv), slopePointAt(s + SLOPE.ds, v)];
-      paving.push(quadY(q.map((x) => [x.p, x.y] as [Pt, number]), 0.31, grass));
+      // a little per-cell variation, so the bank reads as grass, not a flat sheet
+      const t = 0.88 + 0.24 * (Math.sin(s * 12.9898 + v * 78.233) * 43758.5453 % 1 + 1) % 1;
+      paving.push(quadY(q.map((x) => [x.p, x.y] as [Pt, number]), 0.31,
+        [grass[0] * t, grass[1] * t, grass[2] * t]));
     }
   // low stone fascia round the sides and under the top edge: graded ground
   // with a body, feathered to the apron, never a floating slab
@@ -884,7 +918,14 @@ export function slopeMesh(): THREE.Group {
     const a = slopePointAt(s, 0), b = slopePointAt(s + SLOPE.ds, 0);
     paving.push(quadY([[a.p, a.y], [b.p, b.y], [b.p, 0.72], [a.p, 0.72]], 0.55, fascia));
   }
-  const mesh = new THREE.Mesh(mergeGeometries(paving), pavingMaterial());
+  const bank = mergeGeometries(paving);
+  // quadY stores the paving pattern in colour alpha; a plain material wants rgb only
+  const col4 = bank.getAttribute('color'), col3: number[] = [];
+  for (let i = 0; i < col4.count; i++) col3.push(col4.getX(i), col4.getY(i), col4.getZ(i));
+  bank.setAttribute('color', new THREE.Float32BufferAttribute(col3, 3));
+  const mesh = new THREE.Mesh(bank, new THREE.MeshStandardMaterial({
+    vertexColors: true, roughness: 0.95, side: THREE.DoubleSide,
+  }));
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   group.add(mesh);

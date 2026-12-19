@@ -229,6 +229,14 @@ def lay(S, B, segs, reg):
                     yield material, q, ang, off
 
 
+# The grass bank south of the canal bridge, down to the cycle path (client/src/rotonda.ts
+# slopePavingCut): the DBGT road area there is the bridge apron, not an old-town street, and
+# the owner had the sanpietrini beside the wooden passerella removed (2026-12-19). The client
+# also cuts this outline at runtime, so the published hero data needs no rebuild for it.
+SLOPE_BANK = [(3515.8, -149.4), (3524.1, -139.9), (3532.2, -129.8), (3526.1, -124.2),
+              (3520.0, -118.5), (3509.3, -125.6), (3498.6, -132.6), (3507.2, -141.0)]
+
+
 def main():
     per = Polygon(PERIMETER)
     near = per.buffer(15)
@@ -254,7 +262,8 @@ def main():
         (squares if not g.buffer(-2.5).is_empty else roads).append(g)   # wider than 5 m: a square or the promenade
     R0 = unary_union(roads)
     R = unary_union([R0, R0.buffer(3.0, join_style="mitre").intersection(B.buffer(3.0))])   # up to the house fronts
-    excl = unary_union([unary_union(squares).buffer(0.3), unary_union(lungomare).buffer(1.0), asphalt(), other_heroes()])
+    excl = unary_union([unary_union(squares).buffer(0.3), unary_union(lungomare).buffer(1.0), asphalt(), other_heroes(),
+                        Polygon(SLOPE_BANK).buffer(0.5)])
     S = R.intersection(per).difference(excl).difference(B.buffer(0.02))
     S = S.buffer(0.05).buffer(-0.05)            # close slivers between the pieces subtracted
     print("streets", round(S.area), "m2")
