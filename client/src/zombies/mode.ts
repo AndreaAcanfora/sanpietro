@@ -4,13 +4,16 @@ import { Animator } from '../anims';
 import { characterById, characterUrl, loadTemplate } from '../characters';
 import { Mode } from '../player';
 import { nameSprite } from '../players';
+import { Allies, ALLY, type AllyKind } from './allies';
 import { bake, type Baked } from './body';
+import { carHitsPerson, runOverDamage } from '../runover';
+import { clampToPost, MOUNT_REACH, Posts, type Post } from './posts';
 import { Scenery } from './scenery';
 import { HordeAudio } from './sound';
 import { noiseBehind, noisePan } from '../positional';
 import { HordeView } from './render';
 import {
-  cellOf, flowField, Horde, INF, makeGrid, MAX_ALIVE, MAX_PLANKS, POINTS, REPAIR_REACH, REPAIR_TIME, RUN,
+  cellOf, DOG, dogHp, dogsIn, dogSpeed, flowField, Horde, INF, makeGrid, MAX_ALIVE, MAX_PLANKS, POINTS, REPAIR_REACH, REPAIR_TIME, RUN,
   spawnGap, speedFor, WALK, waveHp, waveSize, Z, type Barricade, type Grid,
 } from './sim';
 import { ITEMS, itemName, priceOf, refusal, type Item, type ShopState } from './shop';
@@ -35,7 +38,13 @@ export interface ZombieDeps {
   /** a wall there (the buildings' colliders), for the grid */
   wall(x: number, z: number): boolean;
   player: { pos: THREE.Vector3; mode: Mode; fly: boolean; yaw: number };
-  gun: { dead: boolean; hp: number; bite(dmg: number): void; lockSmg(on: boolean): void; give(weapon: 'smg' | 'pistol'): void };
+  gun: {
+    dead: boolean; hp: number; bite(dmg: number): void; lockSmg(on: boolean): void; give(weapon: 'smg' | 'pistol'): void;
+    /** the Gatling in the submachine gun's place, manning a post, and how steady the aim is (gunplay.ts) */
+    setGatling(on: boolean): void; mount(on: boolean): void; spreadScale: number;
+  };
+  /** the shop's motorbike: put it down at (x, z) facing yaw (false while its model still loads), and whether it still runs */
+  moto?: { spawn(x: number, z: number, yaw: number): boolean; alive(): boolean };
   /** the camera, for the flames and the smoke turned to it (scenery.ts) */
   camera?: THREE.Camera;
   /** a solid for the player to walk into (the burnt cars), or r 0 to take it away (main.ts: the colliders) */
@@ -48,6 +57,8 @@ export interface ZombieDeps {
   canTalk?: () => boolean;
   /** main.ts: the mission started (true) or is over (false): empty the town, lock fly/peaceful (rules.ts) */
   onActiveChange?: (active: boolean) => void;
+  /** first <-> third person (the V key everywhere, 👁 on phones): the horde shows a button for it */
+  toggleView?: () => void;
   /** phones: lighter bodies */
   lite: boolean;
 }
@@ -55,6 +66,8 @@ export interface ZombieDeps {
 type Phase = 'off' | 'loading' | 'break' | 'wave' | 'over';
 const RECORD_KEY = 'sanpietro-zombie-record';
 const BREAK = 9;           // seconds between two waves
+/** the aim in the horde: the game's own spread times this (the mode's weapons are steadier than in the shoot-out) */
+const SPREAD = 0.4;
 const LEAVE = 6;           // seconds outside the zone before it counts as running away
 
 export class ZombieMode {
@@ -89,6 +102,19 @@ export class ZombieMode {
   private panelOpen = false;
   private shopOpen = false;
   private smg = false;
+  private gatling = false;
+  private allies?: Allies;
+  private posts?: Posts;
+  private called: AllyKind[] = [];
+  /** the Gatling post being manned */
+  private mounted?: Post;
+  private leftDogs = 0;
+  private dogT = 0;
+  private dogBarkT = 0;
+  /** the horde's prey besides the player: the allies, then the posts (sim.ts HordeWorld.others), one array kept */
+  private prey: { x: number; z: number; alive: boolean }[] = [];
+  /** zombies a vehicle ran over a moment ago (they are not hit again at once) */
+  private runCool = new Float32Array(200);
   readonly sound = new HordeAudio();
   private scenery?: Scenery;
   /** 0 .. 1: how far the town has turned grim (main.ts darkens the light, the fog and the sky by it) */
@@ -103,6 +129,7 @@ export class ZombieMode {
     this.makeUi();
     addEventListener('keydown', (e) => {
       if (e.code === 'KeyE' && !e.repeat) {
+        if (this.active && this.phase !== 'loading' && this.tryMount()) { e.stopImmediatePropagation(); return; }
         if (this.phase === 'wave' || this.phase === 'break') { if (this.repairable()) { this.repairHeld = true; e.stopImmediatePropagation(); } }
         else if (this.nearCop && !this.panelOpen && this.d.canTalk?.() !== false) { e.stopImmediatePropagation(); this.talk(); }
       }
@@ -118,7 +145,7 @@ export class ZombieMode {
 
   get dialogOpen(): boolean { return this.panelOpen || this.shopOpen; }
   /** E is the policeman's (or the barricade's) here, not the editor's */
-  get ownsE(): boolean { return this.nearCop || this.phase === 'wave' || this.phase === 'break'; }
+  get ownsE(): boolean { return this.nearCop || !!this.mounted || this.phase === 'wave' || this.phase === 'break'; }
   get active(): boolean { return this.phase !== 'off' && this.phase !== 'over'; }
 
   // ---------------------------------------------------------------------------------------------- the policeman
@@ -172,11 +199,15 @@ export class ZombieMode {
       return;
     }
     this.wave = 0; this.points = 500; this.kills = 0;
-    this.smg = false;
+    this.smg = false; this.gatling = false; this.called = []; this.mounted = undefined;
+    this.allies!.clear(); this.posts!.clear();
+    this.d.gun.setGatling(false);
+    this.d.gun.spreadScale = SPREAD;
     this.d.gun.lockSmg(true);
     this.sound.ambience(true);
     for (const b of this.bars) b.planks = MAX_PLANKS;
     this.drawPlanks();
+    this.fenceSolids(true);
     this.nextWave();
   }
 
@@ -216,6 +247,20 @@ export class ZombieMode {
       this.view = new HordeView(this.bodies!, this.horde.cap);
       this.group.add(this.view.group);
       this.makePlanks();
+      this.allies = new Allies({
+        horde: this.horde,
+        heightAt: (x, z) => this.d.heightAt(x, z),
+        // they stay inside the barricades, and walk around the walls
+        blocked: (x, z) => { const c = cellOf(g, x, z); return c < 0 || g.blocked[c] === 1 || !inside(ZONE, x, z); },
+        player: this.d.player.pos,
+        felled: () => { this.kills++; this.points += POINTS.kill; },
+        blow: (x, z, heavy) => { const [d, pan] = this.where(x, z); this.sound.blow(d, pan, heavy); },
+        shot: (a, b) => this.d.shot?.(a, b),
+        gone: (text) => this.say(text, 4, true),
+      });
+      this.group.add(this.allies.group);
+      this.posts = new Posts({ heightAt: (x, z) => this.d.heightAt(x, z), gone: (text) => this.say(text, 3.5, true) });
+      this.group.add(this.posts.group);
     }
     const h = this.horde!;
     for (let i = 0; i < h.cap; i++) h.state[i] = Z.Free;
@@ -227,6 +272,11 @@ export class ZombieMode {
     this.phase = 'break';
     this.breakT = this.wave === 1 ? 4 : BREAK;
     this.say(`Ondata ${this.wave}`, 3);
+    this.leftDogs = dogsIn(this.wave);
+    this.dogT = 7 + Math.random() * 5;
+    if (this.leftDogs) setTimeout(() => { if (this.active && this.phase !== 'loading') this.say(`🐕 Ondata ${this.wave}: i cani infernali`, 2.6, true); }, 3000);
+    // a breath between two waves: the allies get a quarter of their health back
+    for (const a of this.allies?.list ?? []) if (a.alive) a.hp = Math.min(a.spec.hp, a.hp + a.spec.hp * 0.25);
   }
 
   private end(why: string) {
@@ -244,8 +294,16 @@ export class ZombieMode {
     if (h) for (let i = 0; i < h.cap; i++) if (h.state[i] !== Z.Free && h.state[i] !== Z.Dying) { h.state[i] = Z.Dying; h.t[i] = 0; }
     this.ui.hud.hidden = true;
     this.ui.fix.hidden = true;
+    this.ui.mount.hidden = true;
     this.ui.shopBtn.hidden = true;
+    this.ui.viewBtn.hidden = true;
     if (this.shopOpen) this.closeShop(false);
+    this.dismount();
+    this.allies?.clear();
+    this.posts?.clear();
+    this.fenceSolids(false);
+    this.d.gun.setGatling(false);
+    this.d.gun.spreadScale = 1;
     this.scenery?.show(false);
     this.sound.ambience(false);
     this.d.gun.lockSmg(false);
@@ -261,7 +319,8 @@ export class ZombieMode {
     for (let i = 0; i < h.cap; i++) {
       const s = h.state[i];
       if (s < Z.Walk || s > Z.Bite) continue;
-      out.push({ id: `z:${i}`, name: 'uno zombie', x: h.x[i] - Math.sin(h.yaw[i]) * 0.18, y: h.y[i] - 0.12, z: h.z[i] - Math.cos(h.yaw[i]) * 0.18 });
+      const dog = h.variant[i] === DOG;
+      out.push({ id: `z:${i}`, name: dog ? 'un cane infernale' : 'uno zombie', x: h.x[i] - Math.sin(h.yaw[i]) * (dog ? 0 : 0.18), y: h.y[i] - (dog ? 0.75 : 0.12), z: h.z[i] - Math.cos(h.yaw[i]) * 0.18 });
     }
     return out;
   }
@@ -320,10 +379,27 @@ export class ZombieMode {
         const sp = speedFor(this.wave, Math.random());
         if (h.spawn(s[0], s[1], waveHp(this.wave), sp, Math.random() < 0.5 ? 0 : 1, Math.random()) >= 0) this.left--;
       }
-      if (this.left === 0 && h.alive === 0) { this.sound.toll(); this.nextWave(); }
+      // the hellhounds: a pack of one to three at a time, out of the spawn points, every few seconds
+      this.dogT -= dt;
+      if (this.leftDogs > 0 && this.dogT <= 0 && h.alive < MAX_ALIVE && this.spawnAt.length) {
+        this.dogT = 3 + Math.random() * 5;
+        const pack = Math.min(this.leftDogs, 1 + ((Math.random() * 3) | 0));
+        for (let k = 0; k < pack; k++) {
+          const s = this.pickSpawn(p.x, p.z);
+          if (h.spawn(s[0], s[1], dogHp(this.wave), dogSpeed(this.wave, Math.random()), DOG, Math.random()) >= 0) this.leftDogs--;
+        }
+        const s0 = this.pickSpawn(p.x, p.z), [d, pan, behind] = this.where(s0[0], s0[1]);
+        this.sound.bark(Math.min(d, 30), pan, behind);
+      }
+      if (this.left === 0 && this.leftDogs === 0 && h.alive === 0) { this.sound.toll(); this.nextWave(); }
     }
     h.update(dt, this.world());
     this.view!.update(h);
+    this.allies!.update(dt);
+    this.posts!.update();
+    this.dogBarkT -= dt;
+    if (this.dogBarkT <= 0) { this.dogBarkT = 2.2 + Math.random() * 2.5; this.barkNear(); }
+    for (let i = 0; i < this.runCool.length; i++) if (this.runCool[i] > 0) this.runCool[i] -= dt;
     this.sound.update(dt, h.alive, () => this.someZombie());
     if (this.shopOpen) this.drawShop();
     // the player: dead, or gone
@@ -339,6 +415,15 @@ export class ZombieMode {
       this.repairT += dt;
       if (this.repairT >= REPAIR_TIME) { this.repairT = 0; b.planks++; this.points += POINTS.plank; this.drawPlanks(); this.sound.hammer(); }
     } else this.repairT = 0;
+    // manning a Gatling post: held at it, the gun turned where we look; a wrecked post, or our death, lets go
+    const m = this.mounted;
+    if (m) {
+      if (!m.alive || this.d.gun.dead) this.dismount();
+      else { const [cx, cz] = clampToPost(p.x, p.z, m); p.x = cx; p.z = cz; this.posts!.aim(m, this.d.player.yaw); }
+    }
+    const nearPost = !m && !b ? this.posts!.nearest(p.x, p.z) : undefined;
+    this.ui.mount.hidden = !(m || nearPost);
+    if (!this.ui.mount.hidden) this.ui.mount.textContent = m ? (this.d.touch ? '⬇️ Scendi' : 'Premi E per lasciare la postazione') : (this.d.touch ? '🛡️ Usa la Gatling' : 'Premi E per usare la Gatling');
     this.hud(out);
   }
 
@@ -349,8 +434,8 @@ export class ZombieMode {
       ground: (x: number, z: number) => this.d.heightAt(x, z),
       bite: (dmg: number) => this.d.gun.bite(dmg),
       torn: (b: Barricade) => { this.drawPlanks(); const [d, pan, behind] = this.where((b.ax + b.bx) / 2, (b.az + b.bz) / 2); this.sound.tear(d, pan, behind); },
-      others: [],   // no NPCs in the mission: the horde comes for the player only
-      biteOther: () => {},
+      others: this.preyList(),
+      biteOther: (k: number, dmg: number) => { const n = this.allies?.list.length ?? 0; if (k < n) this.allies?.bite(k, dmg); else this.posts?.bite(k - n, dmg); },
     };
   }
 
@@ -372,6 +457,41 @@ export class ZombieMode {
       if (c >= 0 && !g.blocked[c] && g.dist[c] < INF) return [x, z];
     }
     return s;
+  }
+
+  private preyList() {
+    this.prey.length = 0;
+    for (const a of this.allies?.list ?? []) this.prey.push(a);
+    for (const p of this.posts?.list ?? []) this.prey.push(p);
+    return this.prey;
+  }
+
+  /** a snarl from a hound within hearing, now and then (the pack is heard before it is seen) */
+  private barkNear() {
+    const h = this.horde;
+    if (!h) return;
+    for (let i = 0; i < h.cap; i++) {
+      if (h.variant[i] !== DOG || h.state[i] < Z.Walk || h.state[i] > Z.Bite) continue;
+      const [d, pan, behind] = this.where(h.x[i], h.z[i]);
+      if (d < 60) { this.sound.bark(d, pan, behind); return; }
+    }
+  }
+
+  /** man the post at hand, or let go of the one we hold; false when there is nothing to do (E goes on to the barricade) */
+  private tryMount(): boolean {
+    if (this.mounted) { this.dismount(); return true; }
+    if (!this.active || this.d.gun.dead || this.repairable()) return false;
+    const p = this.d.player.pos, post = this.posts?.nearest(p.x, p.z, MOUNT_REACH);
+    if (!post) return false;
+    this.mounted = post;
+    this.d.gun.mount(true);
+    this.say('🔥 Gatling: tieni il grilletto', 2, true);
+    return true;
+  }
+  private dismount() {
+    if (!this.mounted) return;
+    this.mounted = undefined;
+    this.d.gun.mount(false);
   }
 
   /** the damaged barricade within reach, if any */
@@ -396,32 +516,50 @@ export class ZombieMode {
    * texture drawn once (grain and knots).
    */
   private postMesh?: THREE.InstancedMesh;
+  private baseMesh?: THREE.InstancedMesh;
   private makePlanks() {
     const n = Math.max(1, this.bars.length);
     const wood = woodTexture();
     const mat = new THREE.MeshStandardMaterial({ map: wood, color: 0xffffff, roughness: 0.92 });
     const postMat = new THREE.MeshStandardMaterial({ map: wood, color: 0x8a8074, roughness: 0.95 });
-    this.plankMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat, n * (MAX_PLANKS + 1));
-    this.postMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), postMat, n * 2);
-    for (const M of [this.plankMesh, this.postMesh]) {
+    const stone = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.97 });
+    this.plankMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat, n * MAX_PLANKS);
+    this.postMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), postMat, n * 4);
+    this.baseMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), stone, n * 2);
+    for (const M of [this.plankMesh, this.postMesh, this.baseMesh]) {
       M.castShadow = true; M.receiveShadow = true; M.frustumCulled = false;
       this.group.add(M);
     }
-    // the posts stand for good: placed once
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3();
-    let k = 0;
+    // what stands for good, placed once: the low wall (a concrete block with a slab on top: nobody walks through it,
+    // the dead climb it), the two end posts and two battens the boards are nailed to
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3(), col = new THREE.Color();
+    let k = 0, kb = 0;
     for (const [bi, b] of this.bars.entries()) {
-      const yaw = Math.atan2(-(b.bz - b.az), b.bx - b.ax);
+      const len = Math.hypot(b.bx - b.ax, b.bz - b.az), yaw = Math.atan2(-(b.bz - b.az), b.bx - b.ax);
+      const mx = (b.ax + b.bx) / 2, mz = (b.az + b.bz) / 2, y = this.d.heightAt(mx, mz);
+      const dx = (b.bx - b.ax) / (len || 1), dz = (b.bz - b.az) / (len || 1);
+      const jit = Math.sin(bi * 3.7) * 0.03;
+      m.compose(v.set(mx, y + 0.47, mz), q.setFromEuler(e.set(0, yaw, 0)), sc.set(len + 0.3, 0.95, 0.5));
+      this.baseMesh.setMatrixAt(kb, m); this.baseMesh.setColorAt(kb++, col.setRGB(0.5 + jit, 0.49 + jit, 0.45 + jit));
+      m.compose(v.set(mx, y + 0.99, mz), q.setFromEuler(e.set(0, yaw, 0)), sc.set(len + 0.4, 0.1, 0.62));
+      this.baseMesh.setMatrixAt(kb, m); this.baseMesh.setColorAt(kb++, col.setRGB(0.34, 0.34, 0.33));
       for (const t of [0, 1]) {
-        const x = t ? b.bx : b.ax, z = t ? b.bz : b.az, lean = Math.sin(bi * 5.3 + t * 2.1) * 0.04;
-        m.compose(v.set(x, this.d.heightAt(x, z) + 1.05, z), q.setFromEuler(e.set(lean, yaw, lean * 0.5)), sc.set(0.16, 2.1, 0.16));
+        const x = t ? b.bx : b.ax, z = t ? b.bz : b.az, lean = Math.sin(bi * 5.3 + t * 2.1) * 0.03;
+        m.compose(v.set(x, y + 1.3, z), q.setFromEuler(e.set(lean, yaw, lean * 0.5)), sc.set(0.18, 2.6, 0.18));
+        this.postMesh.setMatrixAt(k++, m);
+      }
+      for (const f of [-0.5, 0.5]) {                 // the battens, a third of the way along either side of the middle
+        const x = mx + dx * len * f * 0.62, z = mz + dz * len * f * 0.62;
+        m.compose(v.set(x, y + 1.78, z), q.setFromEuler(e.set(0, yaw, 0)), sc.set(0.1, 1.5, 0.1));
         this.postMesh.setMatrixAt(k++, m);
       }
     }
+    this.baseMesh.count = kb; this.baseMesh.instanceMatrix.needsUpdate = true;
+    if (this.baseMesh.instanceColor) this.baseMesh.instanceColor.needsUpdate = true;
     this.postMesh.count = k;
     this.postMesh.instanceMatrix.needsUpdate = true;
   }
-  /** each barricade's beam and as many planks as it has left */
+  /** each barricade's boards, as many as it has left: close-set, one above the other from the low wall's top; torn off from the top */
   private drawPlanks() {
     const M = this.plankMesh;
     if (!M) return;
@@ -431,25 +569,15 @@ export class ZombieMode {
     for (const [bi, b] of this.bars.entries()) {
       const len = Math.hypot(b.bx - b.ax, b.bz - b.az), yaw = Math.atan2(-(b.bz - b.az), b.bx - b.ax);
       const mx = (b.ax + b.bx) / 2, mz = (b.az + b.bz) / 2, y = this.d.heightAt(mx, mz);
-      // the beam along the foot: always there (they tear the planks, not the frame)
-      m.compose(v.set(mx, y + 0.12, mz), q.setFromEuler(e.set(0, yaw, 0)), sc.set(len + 0.2, 0.22, 0.2));
-      M.setMatrixAt(k, m); M.setColorAt(k++, col.setRGB(0.55, 0.5, 0.45));
       for (let i = 0; i < b.planks; i++) {
-        const r = Math.sin(bi * 12.9898 + i * 78.233) * 43758.5453, f = r - Math.floor(r);   // a steady random per plank
+        const r = Math.sin(bi * 12.9898 + i * 78.233) * 43758.5453, f = r - Math.floor(r);   // a steady random per board
         const shade = 0.62 + f * 0.38;
         col.setRGB(shade, shade * (0.9 + f * 0.06), shade * 0.82);
-        if (i === MAX_PLANKS - 1) {
-          // the brace: corner to corner across the others, a little in front of them
-          const h = 1.6, d = Math.hypot(len, h), tilt = Math.atan2(h, len) * (bi % 2 ? 1 : -1);
-          m.compose(v.set(mx, y + 0.35 + h / 2, mz), q.setFromEuler(e.set(0, yaw, tilt)), sc.set(d + 0.1, 0.17, 0.05));
-          // pushed out of the planks' plane, towards the outside of the zone
-          const nx = Math.sin(yaw), nz = Math.cos(yaw);
-          const out = inside(ZONE, mx + nx, mz + nz) ? -0.06 : 0.06;
-          m.elements[12] += nx * out; m.elements[14] += nz * out;
-        } else {
-          const tilt = (f - 0.5) * 0.16, width = 0.2 + f * 0.1, over = 0.15 + f * 0.25;
-          m.compose(v.set(mx, y + 0.45 + i * 0.4, mz), q.setFromEuler(e.set(0, yaw, tilt)), sc.set(len + over, width, 0.035 + f * 0.02));
-        }
+        const tilt = (f - 0.5) * 0.04, over = 0.1 + f * 0.2;
+        // the boards touch (0.2 apart, 0.19 high), a little out of true; on alternate sides of the battens
+        const side = i % 2 ? 0.07 : -0.07;
+        const nx = Math.sin(yaw), nz = Math.cos(yaw);
+        m.compose(v.set(mx + nx * side, y + 1.12 + i * 0.2, mz + nz * side), q.setFromEuler(e.set(0, yaw, tilt)), sc.set(len + over, 0.19, 0.04 + f * 0.015));
         M.setMatrixAt(k, m); M.setColorAt(k++, col);
       }
     }
@@ -484,6 +612,12 @@ export class ZombieMode {
     }
     document.body.appendChild(fix);
     this.ui.fix = fix;
+    const mount = document.createElement('button');
+    mount.id = 'zm-mount';
+    mount.hidden = true;
+    mount.addEventListener('click', () => this.tryMount());
+    document.body.appendChild(mount);
+    this.ui.mount = mount;
     this.ui.shop = el('zm-shop');
     const shopBtn = document.createElement('button');
     shopBtn.id = 'zm-shopbtn';
@@ -492,6 +626,14 @@ export class ZombieMode {
     shopBtn.addEventListener('click', () => (this.shopOpen ? this.closeShop(true) : this.openShop()));
     document.body.appendChild(shopBtn);
     this.ui.shopBtn = shopBtn;
+    const viewBtn = document.createElement('button');
+    viewBtn.id = 'zm-viewbtn';
+    viewBtn.hidden = true;
+    viewBtn.textContent = this.d.touch ? '👁' : '👁 V';
+    viewBtn.title = 'Prima / terza persona';
+    viewBtn.addEventListener('click', (e) => { (e.currentTarget as HTMLElement).blur(); this.d.toggleView?.(); });
+    document.body.appendChild(viewBtn);
+    this.ui.viewBtn = viewBtn;
     this.ui.shop.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest('button');
       if (!b) return;
@@ -516,11 +658,12 @@ export class ZombieMode {
   }
   private hud(out: boolean) {
     const h = this.horde!;
-    const left = this.left + h.alive;
+    const left = this.left + this.leftDogs + h.alive;
     const next = this.phase === 'break' ? ` · prossima tra ${Math.ceil(this.breakT)} s` : ` · 🧟 ${left}`;
     this.ui.hud.innerHTML = `Ondata <b>${this.wave}</b>${next} · 💰 <b>${this.points}</b>` + (out ? ' · <span class="warn">torna nella zona!</span>' : '');
     this.ui.hud.hidden = false;
     this.ui.shopBtn.hidden = false;
+    this.ui.viewBtn.hidden = false;
   }
   private talk() {
     this.d.onPanelChange?.(true);
@@ -529,7 +672,8 @@ export class ZombieMode {
     try { rec = Number(localStorage.getItem(RECORD_KEY)) || 0; } catch { /* private */ }
     this.ui.panel.innerHTML = `<h3>👮 Agente Sanna</h3>` +
       `<p>«Stanno arrivando dal paese: non li fermiamo più. Tieni il porto fino alla <b>Piazza dei 4 alberi</b>: ` +
-      `le palizzate reggono poco, ripara le assi (tieni premuto <b>E</b>) e spara alla testa. Ogni zombie abbattuto sono soldi.»</p>` +
+      `le palizzate reggono poco, ripara le assi (tieni premuto <b>E</b>) e spara alla testa. Ogni zombie abbattuto sono soldi: ` +
+      `col negozio (<b>U</b>) ti compri il mitra, la Gatling, alleati, una moto e le postazioni. Attento ai cani.»</p>` +
       (rec ? `<p>🏆 Il tuo record: ondata <b>${rec}</b></p>` : '') +
       `<div class="row"><button id="zm-go">🧟 Difendi il porto</button><button id="zm-close">Chiudi</button></div>`;
     this.ui.panel.hidden = false;
@@ -545,7 +689,11 @@ export class ZombieMode {
 
   // ---------------------------------------------------------------------------------------------- the shop
   private shopState(): ShopState {
-    return { points: this.points, smg: this.smg, allies: [], called: [] };
+    return {
+      points: this.points, smg: this.smg, gatling: this.gatling,
+      allies: (this.allies?.list ?? []).filter((a) => a.alive).map((a) => a.kind), called: this.called,
+      moto: this.d.moto?.alive() ?? false, posts: (this.posts?.list ?? []).filter((q) => q.alive).length,
+    };
   }
   private openShop() {
     if (!this.active || this.phase === 'loading') return;
@@ -569,9 +717,14 @@ export class ZombieMode {
     const key = this.points + '|' + rows.map((r) => r.name + r.no).join('|');
     if (key === this.shopKey) return;
     this.shopKey = key;
-    const what = () => 'raffiche da 30 colpi' + (this.d.touch ? '' : ' (rotella)');
+    const what = (it: Item) => it === 'smg' ? 'raffiche da 30 colpi' + (this.d.touch ? '' : ' (rotella)')
+      : it === 'gatling' ? 'nastro da 150 colpi, cadenza altissima'
+      : it === 'moto' ? 'asfalta gli zombie, ma si può distruggere'
+      : it === 'post' ? 'Gatling fissa con nastro infinito: sali con E. Gli zombie la distruggono'
+      : ALLY[it].move === 'shoot' ? 'spara agli zombie vicini' : ALLY[it].move === 'punch' ? 'pugni' + (ALLY[it].cleave > 1 ? ' che ne abbattono tre' : '')
+        : 'calci' + (ALLY[it].cleave > 1 ? ' che ne abbattono tre' : '');
     this.ui.shop.innerHTML = `<h3>🛒 Negozio · 💰 ${this.points}</h3>` +
-      rows.map((r) => `<button data-item="${r.it}"${r.no ? ' disabled' : ''}><span>${r.name}<small>${what()}</small></span>` +
+      rows.map((r) => `<button data-item="${r.it}"${r.no ? ' disabled' : ''}><span>${r.name}<small>${what(r.it)}</small></span>` +
         `<b>${r.no ?? r.price + ' 💰'}</b></button>`).join('') +
       `<button class="close">Chiudi</button>`;
   }
@@ -584,8 +737,69 @@ export class ZombieMode {
       this.d.gun.lockSmg(false);
       this.d.gun.give('smg');
       this.say('🔫 Mitra!', 2, true);
+    } else if (it === 'gatling') {
+      this.gatling = true;
+      this.d.gun.setGatling(true);
+      this.d.gun.give('smg');
+      this.say('🔥 Gatling!', 2, true);
+    } else if (it === 'moto') {
+      const [x, z] = this.inFront(2.6), yaw = this.d.player.yaw;
+      if (this.d.moto?.spawn(x, z, yaw)) this.say('🏍️ La moto è qui davanti: E per salire', 3, true);
+      else { this.points += priceOf(it, s); this.say('La moto non è ancora arrivata: riprova tra un attimo', 3, true); }
+    } else if (it === 'post') {
+      const [x, z] = this.inFront(2.2);
+      this.posts!.add(x, z, this.d.player.yaw);
+      this.say('🛡️ Postazione Gatling pronta: E per usarla', 3, true);
+    } else {
+      if (ALLY[it].unique && !this.called.includes(it)) this.called.push(it);
+      const p = this.d.player.pos, a = Math.random() * Math.PI * 2;
+      void this.allies!.add(it, p.x + Math.cos(a) * 1.5, p.z + Math.sin(a) * 1.5);
+      this.say(it === 'faris' ? '💪 Arriva Faris!' : it === 'danilo' ? '🦵 Arriva Danilo!' : `${ALLY[it].label} è con te`, 2.5, true);
     }
     this.drawShop();
+  }
+
+  /** a point `m` metres in front of the player, on open ground (else the player's own place) */
+  private inFront(m: number): [number, number] {
+    const p = this.d.player.pos, yaw = this.d.player.yaw, g = this.grid!;
+    for (const k of [1, 0.7, 0.4]) {
+      const x = p.x - Math.sin(yaw) * m * k, z = p.z - Math.cos(yaw) * m * k, c = cellOf(g, x, z);
+      if (c >= 0 && !g.blocked[c]) return [x, z];
+    }
+    return [p.x, p.z];
+  }
+
+  /** a car or motorbike of ours at speed: the dead it meets are hurt by how fast it goes (main.ts, our own vehicle) */
+  runOver(body: { x: number; z: number; yaw: number; L: number; W: number; vx: number; vz: number }): void {
+    const h = this.horde;
+    if (!h || !this.active) return;
+    for (let i = 0; i < h.cap; i++) {
+      const st = h.state[i];
+      if (st < Z.Walk || st > Z.Bite || this.runCool[i] > 0) continue;
+      if (Math.abs(h.x[i] - body.x) > 4 || Math.abs(h.z[i] - body.z) > 4) continue;
+      const hit = carHitsPerson(body, { x: h.x[i], z: h.z[i], vx: -Math.sin(h.yaw[i]) * h.speed[i], vz: -Math.cos(h.yaw[i]) * h.speed[i] });
+      if (!hit || hit.speed < 3) continue;
+      this.runCool[i] = 0.6;
+      // a car fells the dead at once at any real speed; slowly it only hurts
+      const dmg = runOverDamage(hit.speed) * 4;
+      this.points += POINTS.hit;
+      if (h.hurt(i, dmg)) { this.kills++; this.points += POINTS.kill; const [d, pan] = this.where(h.x[i], h.z[i]); this.sound.blow(d, pan, true); }
+      else h.push(i, hit.vx * 0.15, hit.vz * 0.15);
+    }
+  }
+
+  /**
+   * The low walls of the barricades stay for good, torn planks or not: they are solid to the player (one circle every
+   * metre, higher than a jump) so nobody walks out of the zone through a broken barricade. The dead climb them.
+   */
+  private fenceSolids(on: boolean) {
+    for (const b of this.bars) {
+      const len = Math.hypot(b.bx - b.ax, b.bz - b.az), n = Math.max(1, Math.ceil(len / 0.9));
+      for (let k = 0; k <= n; k++) {
+        const x = b.ax + ((b.bx - b.ax) * k) / n, z = b.az + ((b.bz - b.az) * k) / n;
+        this.d.solid?.(`zbar:${b.id}:${k}`, x, z, on ? 0.6 : 0, this.d.heightAt(x, z) + 2.6);
+      }
+    }
   }
 
   /** distance (m), stereo pan (-1 left .. 1 right) and behind (0..1) of a point, from the player's view */

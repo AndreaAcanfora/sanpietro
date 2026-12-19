@@ -214,6 +214,31 @@ export class Gunplay {
 
   /** the zombie horde (zombies/mode.ts): the submachine gun is bought there, so until then the wheel keeps the pistol */
   smgLocked = false;
+  /** the horde tightens the aim (zombies/mode.ts): 1 is the game's own spread, less is steadier */
+  spreadScale = 1;
+  /** the horde's Gatling in the submachine gun's place, with a full belt; off again when the horde is over */
+  /** manning a Gatling post (zombies/posts.ts): the Gatling with a belt that never runs dry, the gun back as it was after */
+  private mountedFrom: { weapon: WeaponId; gatling: boolean } | null = null;
+  mount(on: boolean) {
+    if (on === !!this.mountedFrom) return;
+    if (on) {
+      this.mountedFrom = { weapon: this.gun.weapon, gatling: this.gun.gatling };
+      this.gun.gatling = true;
+      this.give('smg');
+      this.gun.ammo = this.gun.spec.mag;
+    } else {
+      const was = this.mountedFrom!; this.mountedFrom = null;
+      this.gun.gatling = was.gatling;
+      if (was.weapon !== this.gun.weapon) this.give(was.weapon);
+      if (this.smgLocked && this.gun.weapon === 'smg') this.give('pistol');
+      this.gun.ammo = Math.min(this.gun.ammo, this.gun.spec.mag);
+    }
+  }
+  setGatling(on: boolean) {
+    this.gun.gatling = on;
+    if (on && this.gun.weapon === 'smg') this.gun.ammo = this.gun.spec.mag;
+    else if (!on && this.gun.weapon === 'smg') this.gun.ammo = Math.min(this.gun.ammo, this.gun.spec.mag);
+  }
   lockSmg(on: boolean) {
     this.smgLocked = on;
     if (on && this.gun.weapon === 'smg') this.give('pistol');
@@ -258,6 +283,7 @@ export class Gunplay {
     character.dead = this.dead;
     character.weapon = this.gun.weapon;
     this.vmSmg.update(dt);
+    if (this.mountedFrom && this.gun.reloading === 0 && this.gun.ammo < this.gun.spec.mag) this.gun.ammo = this.gun.spec.mag;   // the post's belt never runs dry
     if (!document.pointerLockElement && !this.d.touch) this.mouseHeld = false;   // the menu took the pointer
     character.armed = !this.d.busy() && !this.peaceful && !this.emoteActive;
     player.aimSlow = aiming ? 0.5 : 1;
@@ -289,7 +315,7 @@ export class Gunplay {
     const o = camera.getWorldPosition(new THREE.Vector3());
     const dir = camera.getWorldDirection(new THREE.Vector3());
     const moving = character.moveSpeed > 0.5 ? 1 : 0;
-    const spread = ((((this.aimHeld || this.aimPad) ? 0.25 : 1.6) + moving * ((this.aimHeld || this.aimPad) ? 0.5 : 1.2)) * (smg ? 1.5 : 1)) * (Math.PI / 180);
+    const spread = ((((this.aimHeld || this.aimPad) ? 0.25 : 1.6) + moving * ((this.aimHeld || this.aimPad) ? 0.5 : 1.2)) * (smg ? 1.5 : 1) * this.spreadScale) * (Math.PI / 180);
     if (spread > 0) {
       const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * spread;
       const u = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0)).normalize(), v = new THREE.Vector3().crossVectors(u, dir);
@@ -502,6 +528,7 @@ export class Gunplay {
     if (smg) vm.position.set(0.17 * (1 - aim), -0.15 - 0.045 * (1 - aim) + bob - rl * 0.08, -0.52 - aim * 0.03 + this.vmKick * 0.025);
     else vm.position.set(0.16 * (1 - aim), -0.105 - 0.07 * (1 - aim) + bob - rl * 0.1, -0.46 - aim * 0.06 + this.vmKick * 0.04);
     vm.rotation.set(this.vmKick * (smg ? 0.1 : 0.18) - rl * 0.5, Math.PI + 0.05 * (1 - aim), -rl * 0.6);   // the barrel along -z, away from us
+    this.vmSmg.group.scale.setScalar(this.gun.gatling ? 1.3 : 1);   // the horde's Gatling: the same frame, bigger
     this.vmLight.intensity = 0.4 + 1.8 * daylight;
     const auto = renderer.autoClear;
     renderer.autoClear = false;

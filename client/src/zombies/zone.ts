@@ -1,15 +1,14 @@
 import { cellOf, MAX_PLANKS, type Barricade, type Grid } from './sim';
 
 /**
- * Where the horde comes: the port and the first streets of the town, from the ferry's quay and the statue past the
- * Piazza dei 4 alberi (Piazza della Repubblica, client/src/poi.ts) to the Municipio and Piazza San Carlo, as Matteo
- * drew it on the map (its edges run through the blocks behind the streets that close it, not along them);
- * wherever it crosses open ground (a street's mouth, a lane, the waterfront road) a barricade closes it, found on
- * the grid itself (barricades below), so no way in is left open whatever the buildings are like there.
+ * Where the horde comes: the port, the main street and the Piazza dei 4 alberi (Piazza della Repubblica,
+ * client/src/poi.ts) as far as San Carlo Borromeo, and nothing else: the side streets are left out (Matteo), so the
+ * fight is one long way from the quay to the church. The outline runs through the blocks beside the main street;
+ * wherever it crosses open ground (a side street's mouth, the waterfront road) a barricade closes it, found on the
+ * grid itself (barricades below), so no way in is left open whatever the buildings are like there.
  */
 export const ZONE: [number, number][] = [
-  [3227, -697], [3418, -701], [3466, -708], [3462, -562], [3432, -561], [3376, -578], [3313, -588], [3260, -592],
-  [3226, -629],
+  [3228, -674], [3401, -674], [3418, -701], [3466, -708], [3462, -562], [3432, -561], [3376, -578], [3376, -632], [3228, -632],
 ];
 /** the grid's reach around the zone (m): the streets the horde walks in on */
 export const MARGIN = 55;
