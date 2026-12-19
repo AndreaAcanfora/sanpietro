@@ -1,0 +1,73 @@
+{
+ "name": "Via Bruno Danero 76B",
+ "x": 3200.56,
+ "z": -437.95,
+ "y": 1.86,
+ "yaw": 2.60409,
+ "carve": [
+  [
+   [
+    -5.315,
+    0.0
+   ],
+   [
+    5.315,
+    0.0
+   ],
+   [
+    5.315,
+    -9.0
+   ],
+   [
+    -5.315,
+    -9.0
+   ]
+  ]
+ ],
+ "hide": [
+  [
+   -5.615,
+   -9.3,
+   5.615,
+   0.3
+  ]
+ ],
+ "collide": [
+  {
+   "poly": [
+    [
+     -5.32,
+     0.0
+    ],
+    [
+     5.32,
+     0.0
+    ],
+    [
+     5.32,
+     -9.0
+    ],
+    [
+     -5.32,
+     -9.0
+    ]
+   ],
+   "top": 7.5
+  }
+ ],
+ "license": "CC BY-SA 4.0",
+ "author": "Beppe",
+ "sources": [
+  {
+   "photo": "own:Beppe, Via Bruno Danero 76B from the street, 19 December 2026 (reference/photos/own-danero76b.jpg) and his street video of the same morning (not committed: cars and plates in it)",
+   "note": "the whole front: sage-green upper floor with white cornice and string course, the French window with white louvred shutters on the balcony with the scalloped white railing, stone slab on four corbels, the small square window to its right; the weathered beige ground floor peeled to the grey over the stained plinth, the pale wooden double door of 76B with its dark transom and plaque, the cream panelled door of 76 with three square lights and its plaque, the salmon-pink downpipe at the left end. The pink house with the decorated pilaster begins right of the 76 door and the beige house with the arched door left of the downpipe (the video), so both doors are this house's front"
+  },
+  {
+   "photo": "osm:OpenStreetMap contributors (ODbL): the block outline (way 1571739669) and the address nodes of nos. 76 and 76a on Via Bruno Danero, which put the two doors"
+  },
+  {
+   "photo": "ortho:Regione Sardegna, volo costa 2022",
+   "note": "the roof behind the cornice is not in the photo: a flat roof, low confidence"
+  }
+ ]
+}
