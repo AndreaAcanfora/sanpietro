@@ -6,11 +6,13 @@ export function isTouch(): boolean {
 }
 
 /** elements a touch may start on without becoming joystick/camera: real controls, panels, and the
- *  mission objective pills that act as the interact button on touch (flamingo pickup, mission 2) */
+ *  mission objective pills that act as the interact button on touch (flamingo pickup, mission 2), every
+ *  prompt and every panel that scrolls or holds controls (a claimed touch would kill its click or its scroll) */
 export const TOUCH_CONTROL_SELECTOR =
-  'button, a, input, textarea, select, #nav-hud, #pause, #places, #bigmap, #minimap, ' +
-  '#flamingo-hud, #m2-hud, #chat-panel, .fly-panel, #editor-inventory, #npc-panel, #zm-panel, ' +
-  '#bug-panel, #start, #loading';
+  'button, a, input, textarea, select, label, summary, [role="button"], #nav-hud, #pause, #places, #bigmap, #minimap, ' +
+  '#flamingo-hud, #m2-hud, .fly-hud, #chat-panel, .fly-panel, #editor-inventory, #npc-panel, #zm-panel, #zm-shop, #zm-over, ' +
+  '#bug-panel, #start, #loading, #emote-menu, #editor, #brush, #race-tools, #race-lobby, #race-results, #race-news, ' +
+  '#whats-new, #server-bar, #heli-prompt, #interior-prompt, #exercise-hud, #ios-full, #rotate';
 
 /**
  * Mobile controls in landscape, as in third/first-person mobile games:

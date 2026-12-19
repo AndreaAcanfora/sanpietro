@@ -10,6 +10,7 @@ import { bubbleSprite, drawHealthBar, fitBubble, healthBarSprite, nameSprite } f
 /** how far a person of the town is drawn (m): beyond it, a few pixels for a full skinned body */
 const NPC_VIEW = 220;
 import { bubbleScale, bubbleSeconds } from './chat';
+import { dressOfficer } from './uniform';
 
 /**
  * Non-player characters: people who stand in the world for everybody, the same on every client (no server
@@ -262,6 +263,7 @@ export class MuseNpc {
         const tint = (m: THREE.Material) => { const c2 = m.clone() as THREE.MeshStandardMaterial; c2.color?.multiply(new THREE.Color(persona.tint)); return c2; };
         mesh.material = Array.isArray(mesh.material) ? mesh.material.map(tint) : tint(mesh.material);
       });
+      if (persona.id === 'carabiniere') dressOfficer(this.model);   // uniform on her bones (uniform.ts)
       this.root.add(this.model);
       this.anim = new Animator(new THREE.AnimationMixer(this.model), t);
       // her pistol, in the right hand like the other players' (players.ts): out only while hunting

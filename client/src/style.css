@@ -794,3 +794,8 @@ body.touch .audio-row input[type="range"] { flex-basis: calc(100% - 64px); }
 #players button.pmute { padding: 5px 10px; background: rgba(255,255,255,.14); color: #fff; font-size: 15px; }
 #players button.pmute.on { background: rgba(240,194,122,.55); }
 body.touch #players button.pmute { min-width: 44px; min-height: 40px; }
+
+/* every contextual prompt is finger-sized on touch (boat, Paolino, Tore, Sanna, interiors, SUP, helicopter) */
+body.touch #boat-prompt, body.touch #npc-prompt, body.touch #zm-prompt, body.touch #sup-prompt,
+body.touch #heli-prompt, body.touch #interior-prompt button { min-height: 52px; }
+body.touch #zm-prompt { left: auto; right: calc(18px + env(safe-area-inset-right)); bottom: 128px; transform: none; padding: 12px 20px; font-size: 16px; }

@@ -96,6 +96,21 @@ describe('race actions on desktop and touch', () => {
     expect(race.active).toBe(false);
     expect(race.raceInfo).toBeNull();
   });
+
+  it('countdown holds the car on the grid until VIA, and only then', () => {
+    const { race } = setup(false);
+    expect(race.countdown).toBe(false);          // no race: free to drive
+    race.start('giunco');
+    expect(race.countdown).toBe(true);           // 3, 2, 1: held (main.ts -> car/physics.ts heldOnGrid)
+    race.update(1.5);
+    expect(race.countdown).toBe(true);
+    race.update(1.6);                            // VIA
+    expect(race.countdown).toBe(false);
+    race.restart();                              // ↻ held again for the new countdown
+    expect(race.countdown).toBe(true);
+    race.cancel();
+    expect(race.countdown).toBe(false);
+  });
 });
 
 describe('the Gara tab in the pause menu', () => {

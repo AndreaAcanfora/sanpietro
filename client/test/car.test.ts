@@ -381,6 +381,43 @@ describe('the race coupé', () => {
   });
 });
 
+describe('held on the grid (a race countdown, mission.ts)', () => {
+  it('full throttle for the whole countdown revs the engine but the car does not move, then it launches at VIA', () => {
+    const car = running('sportiva');
+    const x0 = car.x, z0 = car.z, yaw0 = car.yaw;
+    run(car, go({ accel: 1, heldOnGrid: true }), flat, () => false, 3);
+    expect(Math.hypot(car.x - x0, car.z - z0)).toBe(0);        // still on its grid spot at VIA
+    expect(car.yaw).toBe(yaw0);
+    expect(car.speed).toBe(0);
+    expect(car.rpm).toBeGreaterThan(4000);                     // but the engine revved freely
+    expect(car.gear).toBe(1);
+    // VIA: the same pedal now drives it, from a standstill, no stored-up jump
+    run(car, go({ accel: 1 }), flat, () => false, 1);
+    expect(car.kmh).toBeGreaterThan(15);
+    expect(car.kmh).toBeLessThan(60);
+    expect(Math.hypot(car.x - x0, car.z - z0)).toBeGreaterThan(2);
+  });
+
+  it('neither the brake (no reverse), the steering nor the handbrake shifts it, even rolling in or on a slope', () => {
+    for (const c of [go({ brake: 1, heldOnGrid: true }), go({ accel: 1, steer: 1, heldOnGrid: true }),
+      go({ accel: 1, handbrake: true, heldOnGrid: true }), go({ brake: 1, steer: -1, handbrake: true, heldOnGrid: true })]) {
+      const car = running('sportiva');
+      const x0 = car.x, z0 = car.z, yaw0 = car.yaw;
+      run(car, c, flat, () => false, 3);
+      expect(Math.hypot(car.x - x0, car.z - z0)).toBe(0);
+      expect(car.yaw).toBe(yaw0);
+      expect(car.gear).toBe(1);                                // holding the brake never engaged reverse
+    }
+    const slope: CarWorld = { ground: (_x, z) => -z * 0.15 };
+    const car = running('sportiva', slope);
+    car.vx = 1.5;                                              // rolled into the ring still moving
+    const x0 = car.x, z0 = car.z;
+    run(car, go({ accel: 1, heldOnGrid: true }), slope, () => false, 3);
+    expect(Math.hypot(car.x - x0, car.z - z0)).toBe(0);
+    expect(car.speed).toBe(0);
+  });
+});
+
 describe('four-wheel drive', () => {
   const dirt = SURFACES.find((x) => x.kind === 'dirt')!;
   const onDirt: CarWorld = { ground: () => 0, surface: () => dirt };
