@@ -1267,7 +1267,9 @@ async function main() {
   let heli: Helicopter | undefined;
   let sup: SupGuidi | undefined;
   const gunplay = new Gunplay({
-    player, character, camera, world: terrain, fx: shotFx, audio: gunAudio, others, touch,
+    player, character, camera, world: terrain, fx: shotFx, audio: gunAudio, touch,
+    // in a co-op horde the players are friends: their shots pass through each other (zombies/coop.ts)
+    others: { targets: () => (zombieRef?.friendly ? [] : others.targets()), name: (id: string) => others.name(id) },
     npcs: {
       targets: () => [...allNpcs.filter((c) => !c.brain.dead && !zombieRef?.active).map((c) => ({ id: c.persona.id, name: c.persona.name, ...c.targetPos() })),
         ...(zombieRef?.targets() ?? [])],
@@ -1918,6 +1920,14 @@ async function main() {
       },
       alive: () => { const at = hordeMotoId ? fleet.where(hordeMotoId) : undefined; return !!at && !at.broken; },
     },
+    // the co-op (zombies/coop.ts): the other players of the room and the line to the server
+    coop: sync ? {
+      id: () => sync.id,
+      players: () => [...sync.players.values()].filter((q) => q.id !== sync.id && q.x !== undefined && q.z !== undefined).map((q) => ({ id: q.id, name: q.name, x: q.x!, z: q.z!, dead: !!q.dead })),
+      host: () => sync.hordeHost,
+      send: (m) => sync.horde(m),
+      listen: (f) => { const prev = sync.onHorde; sync.onHorde = (m) => { prev?.(m); f(m); }; },
+    } : undefined,
     camera,
     toggleView: () => character.toggleView(),
     solid: (key, x, z, r, top) => terrain.colliders.set(key, r > 0 ? [{ x, z, r, top }] : []),

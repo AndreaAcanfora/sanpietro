@@ -607,6 +607,34 @@ racer.ws.close();
   const parked = lastHeli();
   check('pilot gone landed: helicopter stays where it was parked', parked?.x === 100 && parked?.z === 200 && parked?.landed === true && parked?.pilot === null, JSON.stringify(parked));
 }
+
+// zombie co-op relay (client/src/zombies/coop.ts): one host per room, guest messages go to the host only
+{
+  const host = await open('hostess', undefined, 'hordetest'), guest = await open('guesty', undefined, 'hordetest'), other = await open('bystander', undefined, 'hordetest');
+  await sleep(400);
+  const last = (c, k) => c.msgs.filter((m) => m.t === 'horde' && m.k === k).pop();
+  const id = (c) => c.msgs.find((m) => m.t === 'welcome')?.id;
+  check('horde: nobody hosts at first', last(guest, 'host')?.host === null);
+  host.ws.send(JSON.stringify({ t: 'horde', k: 'host' }));
+  await sleep(300);
+  check('horde: a claim is told to everybody', last(guest, 'host')?.host === id(host) && last(other, 'host')?.host === id(host));
+  guest.ws.send(JSON.stringify({ t: 'horde', k: 'host' }));
+  await sleep(300);
+  check('horde: a second claim is refused', last(guest, 'host')?.host === id(host));
+  guest.ws.send(JSON.stringify({ t: 'horde', k: 'snap', z: 'x' }));
+  host.ws.send(JSON.stringify({ t: 'horde', k: 'hit', i: 3, dmg: 30 }));
+  await sleep(300);
+  check('horde: a guest cannot send host messages, nor the host guest ones', !last(host, 'snap') && !last(guest, 'hit'));
+  guest.ws.send(JSON.stringify({ t: 'horde', k: 'hit', i: 3, dmg: 30 }));
+  host.ws.send(JSON.stringify({ t: 'horde', k: 'snap', to: id(guest), z: 'AAAA', wave: 2 }));
+  await sleep(300);
+  check('horde: a guest hit reaches the host only', last(host, 'hit')?.i === 3 && last(host, 'hit')?.from === id(guest) && !last(other, 'hit'));
+  check('horde: a snapshot addressed to a guest reaches only them', last(guest, 'snap')?.wave === 2 && !last(other, 'snap'));
+  host.ws.close();
+  await sleep(500);
+  check('horde: the horde ends with its host', last(guest, 'host')?.host === null);
+  for (const c of [guest, other]) c.ws.close();
+}
 for (const c of [adm, v, v2, watcher]) c.ws.close();
 console.log(results.join('\n'));
 process.exit(results.some((x) => x.startsWith('FAIL')) ? 1 : 0);
